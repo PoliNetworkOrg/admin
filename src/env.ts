@@ -24,6 +24,20 @@ export const env = createEnv({
      * backend (e.g. one minted by the backend's dev IdP shim). Permissions then come from the backend's `me.access`.
      */
     AGENT_BACKEND_TOKEN: z.string().optional(),
+    /**
+     * Development only: the PoliNetwork Auth roles the agent-mode user signs their email as (Account › Email
+     * signature), comma-separated; `none` for no roles.
+     */
+    AGENT_ROLES: z.string().default("direttivo,presidente,socio"),
+    /**
+     * The PoliNetwork logo in email signatures: a public HTTPS PNG, as mail clients load it from every reader's inbox
+     * and block `data:` images.
+     */
+    SIGNATURE_LOGO_URL: z
+      .url({ protocol: /^https$/ })
+      .default(
+        "https://raw.githubusercontent.com/PoliNetworkOrg/backend/597155632582db2692fa3c97473a7483b93b20a1/src/emails/assets/logo.png"
+      ),
     NODE_ENV: z.enum(["development", "test", "production"]),
     BACKEND_URL: z.url(),
   },

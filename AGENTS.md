@@ -57,6 +57,12 @@ What the app is and how to run it: [`README.md`](README.md). UI rules: [`docs/de
   from the backend. A secret draft (`secret`) is seen only by its creator and the members they add, permissions
   notwithstanding, and its procedure stays closed until the creator makes it visible (`drafts.reveal`, for good). Every PDF opens in `PdfDialog`. The editor connects to the collab service with a single-use ticket
   from a server function, never a token. UI copy is Italian. Details: `docs/regulations/README.md`.
+- **Email signature** (`src/features/signature/`, Account › Email signature, `people:self`): a PoliNetwork signature to
+  paste into Gmail, Outlook, Apple Mail or Thunderbird. One template per kind of role held: Carica (Presidente,
+  Segretario) and Direttivo from PoliNetwork Auth's roles (the backend's `me.roles`; `AGENT_ROLES` in agent mode),
+  Admin, Team from the People record, Socio from Auth. Name, email and roles come from the backend and can't be
+  edited; the person picks the roles shown, the layout, the language and adds pronouns, phone and LinkedIn.
+  `signature.ts` builds the email-safe HTML (tables, inline styles, the `SIGNATURE_LOGO_URL` PNG) and is unit-tested.
 - **MCP** (`src/mcp/`, `docs/mcp.md`): `POST /api/mcp` serves the dashboard's server functions to AI agents as the
   caller (bearer access token plus the MCP client's ID token), each operation in `src/mcp/operations/<area>.ts` behind
   its own middleware. `src/mcp/client/` is the downloadable stdio bridge (`pnpm mcp:build`): Node only, nothing from

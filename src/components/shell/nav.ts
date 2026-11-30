@@ -31,6 +31,7 @@ import {
   PenLine,
   Send,
   ShieldCheck,
+  Signature,
   Tags,
   UserCog,
   UserRound,
@@ -119,6 +120,7 @@ export type PageMatch =
   | { kind: "overview" }
   | { kind: "account" }
   | { kind: "account-me" }
+  | { kind: "account-signature" }
   | { kind: "people-overview" }
   | { kind: "people-person"; personId: string }
   | { kind: "people-soci" }
@@ -189,6 +191,14 @@ const account: Service = {
       title: "My area",
       icon: UserRound,
       path: "/dashboard/account/me",
+      permission: "people:self",
+      selfService: true,
+    },
+    {
+      id: "signature",
+      title: "Email signature",
+      icon: Signature,
+      path: "/dashboard/account/signature",
       permission: "people:self",
       selfService: true,
     },
@@ -566,6 +576,8 @@ export function matchPath(pathname: string): PageMatch {
   if (head === undefined) return { kind: "overview" }
   if (head === "account" && second === undefined) return { kind: "account" }
   if (head === "account" && second === "me" && third === undefined && rest.length === 0) return { kind: "account-me" }
+  if (head === "account" && second === "signature" && third === undefined && rest.length === 0)
+    return { kind: "account-signature" }
 
   // Category pages take the whole label path as their splat.
   if (head === "web" && second === "groups-by-label" && third !== undefined) {
@@ -665,6 +677,7 @@ export function serviceFor(match: PageMatch): Service {
       return overview
     case "account":
     case "account-me":
+    case "account-signature":
       return account
     case "people-overview":
     case "people-person":
@@ -733,6 +746,8 @@ export function sectionFor(match: PageMatch): Section | null {
       return section(account, "security")
     case "account-me":
       return section(account, "me")
+    case "account-signature":
+      return section(account, "signature")
     case "people-overview":
     case "people-person":
       return section(people, "overview")

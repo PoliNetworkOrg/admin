@@ -147,6 +147,7 @@ does not move when data arrives.
 | Record          | `record`   | Telegram user                                                  |
 | Workspace       | `record`   | New signature request (`PageContent fill`)                     |
 | Settings        | `settings` | Account                                                        |
+| Editor          | `wide`     | Email signature (preview and install left, choices right)      |
 | Overview        | `overview` | Overview                                                       |
 
 **List.** A `DataTable` with search and filters in the toolbar. One row height (52px), no dense mode. Columns declare a
@@ -187,6 +188,10 @@ column is as tall as its content, up to the pane's height, with its primary acti
 row: the one page whose primary isn't in the page header, because the primary belongs under the last thing checked
 before it. A longer column scrolls inside under the pinned footer. Stacked, the footer is sticky at the bottom of the
 window and every control in the column has an 80px bottom scroll margin, so what takes the focus stops above it.
+
+**Editor.** A preview of what the page produces, with the choices that shape it in a 380px column (400px from
+1040px of container width) and the way to use the result under the preview. Narrower, the choices follow the preview and
+the instructions come last. The preview renders in a sandboxed `iframe`, so the dashboard's styles don't reach it.
 
 **Settings.** `SectionCard`s in one column, each with a title and an action slot. The destructive card goes last,
 further apart, without a red border.

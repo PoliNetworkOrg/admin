@@ -55,6 +55,7 @@ import {
   getPersonInput,
   getRecentLinks,
 } from "@/features/people/people.functions"
+import { getMySignature } from "@/features/signature/signature.functions"
 
 import { destructive, read, write } from "../operation"
 
@@ -220,6 +221,11 @@ export const peopleOperations = [
   read("people.me.roles", getMyPeopleRoles, {
     guard: "peopleSelfMiddleware",
     description: "The caller's Capo Admin scope and the teams they lead, from their own record.",
+  }),
+  read("people.me.signature", getMySignature, {
+    guard: "peopleSelfMiddleware",
+    description:
+      "What the caller's email signature says: their name and email, their People assignments, their PoliNetwork Auth roles (null when unavailable) and the logo URL.",
   }),
   read("people.capoArea.get", getCapoArea, {
     guard: "peopleSelfMiddleware",
