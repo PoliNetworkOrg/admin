@@ -18,8 +18,8 @@ import { Route as DashboardWebRouteImport } from './routes/dashboard/web'
 import { Route as AuthLogoutRouteImport } from './routes/auth/logout'
 import { Route as AuthLoginRouteImport } from './routes/auth/login'
 import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
-import { Route as DashboardAuditLogIndexRouteImport } from './routes/dashboard/audit-log/index'
 import { Route as DashboardPeopleIndexRouteImport } from './routes/dashboard/people/index'
+import { Route as DashboardAuditLogIndexRouteImport } from './routes/dashboard/audit-log/index'
 import { Route as DashboardAccountIndexRouteImport } from './routes/dashboard/account/index'
 import { Route as DashboardWhatsappGroupsRouteImport } from './routes/dashboard/whatsapp/groups'
 import { Route as DashboardWebProjectsRouteImport } from './routes/dashboard/web/projects'
@@ -104,12 +104,14 @@ const AuthCallbackRoute = AuthCallbackRouteImport.update({
   path: '/auth/callback',
   getParentRoute: () => rootRouteImport,
 } as any)
-const DashboardAuditLogIndexRoute = DashboardAuditLogIndexRouteImport.update({
-  id: '/audit-log/',
-  path: '/audit-log/',
 const DashboardPeopleIndexRoute = DashboardPeopleIndexRouteImport.update({
   id: '/people/',
   path: '/people/',
+  getParentRoute: () => DashboardRoute,
+} as any)
+const DashboardAuditLogIndexRoute = DashboardAuditLogIndexRouteImport.update({
+  id: '/audit-log/',
+  path: '/audit-log/',
   getParentRoute: () => DashboardRoute,
 } as any)
 const DashboardAccountIndexRoute = DashboardAccountIndexRouteImport.update({
@@ -351,8 +353,8 @@ export interface FileRoutesByFullPath {
   '/dashboard/web/guides': typeof DashboardWebGuidesRoute
   '/dashboard/web/projects': typeof DashboardWebProjectsRoute
   '/dashboard/whatsapp/groups': typeof DashboardWhatsappGroupsRoute
-  '/dashboard/audit-log/': typeof DashboardAuditLogIndexRoute
   '/dashboard/account/': typeof DashboardAccountIndexRoute
+  '/dashboard/audit-log/': typeof DashboardAuditLogIndexRoute
   '/dashboard/people/': typeof DashboardPeopleIndexRoute
   '/api/esign/agent/$': typeof ApiEsignAgentSplatRoute
   '/dashboard/esign/requests/$requestId': typeof DashboardEsignRequestsRequestIdRoute
@@ -401,8 +403,8 @@ export interface FileRoutesByTo {
   '/dashboard/web/guides': typeof DashboardWebGuidesRoute
   '/dashboard/web/projects': typeof DashboardWebProjectsRoute
   '/dashboard/whatsapp/groups': typeof DashboardWhatsappGroupsRoute
-  '/dashboard/audit-log': typeof DashboardAuditLogIndexRoute
   '/dashboard/account': typeof DashboardAccountIndexRoute
+  '/dashboard/audit-log': typeof DashboardAuditLogIndexRoute
   '/dashboard/people': typeof DashboardPeopleIndexRoute
   '/api/esign/agent/$': typeof ApiEsignAgentSplatRoute
   '/dashboard/esign/requests/$requestId': typeof DashboardEsignRequestsRequestIdRoute
@@ -453,8 +455,8 @@ export interface FileRoutesById {
   '/dashboard/web/guides': typeof DashboardWebGuidesRoute
   '/dashboard/web/projects': typeof DashboardWebProjectsRoute
   '/dashboard/whatsapp/groups': typeof DashboardWhatsappGroupsRoute
-  '/dashboard/audit-log/': typeof DashboardAuditLogIndexRoute
   '/dashboard/account/': typeof DashboardAccountIndexRoute
+  '/dashboard/audit-log/': typeof DashboardAuditLogIndexRoute
   '/dashboard/people/': typeof DashboardPeopleIndexRoute
   '/api/esign/agent/$': typeof ApiEsignAgentSplatRoute
   '/dashboard/esign/requests/$requestId': typeof DashboardEsignRequestsRequestIdRoute
@@ -506,8 +508,8 @@ export interface FileRouteTypes {
     | '/dashboard/web/guides'
     | '/dashboard/web/projects'
     | '/dashboard/whatsapp/groups'
-    | '/dashboard/audit-log/'
     | '/dashboard/account/'
+    | '/dashboard/audit-log/'
     | '/dashboard/people/'
     | '/api/esign/agent/$'
     | '/dashboard/esign/requests/$requestId'
@@ -556,8 +558,8 @@ export interface FileRouteTypes {
     | '/dashboard/web/guides'
     | '/dashboard/web/projects'
     | '/dashboard/whatsapp/groups'
-    | '/dashboard/audit-log'
     | '/dashboard/account'
+    | '/dashboard/audit-log'
     | '/dashboard/people'
     | '/api/esign/agent/$'
     | '/dashboard/esign/requests/$requestId'
@@ -607,8 +609,8 @@ export interface FileRouteTypes {
     | '/dashboard/web/guides'
     | '/dashboard/web/projects'
     | '/dashboard/whatsapp/groups'
-    | '/dashboard/audit-log/'
     | '/dashboard/account/'
+    | '/dashboard/audit-log/'
     | '/dashboard/people/'
     | '/api/esign/agent/$'
     | '/dashboard/esign/requests/$requestId'
@@ -700,16 +702,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/dashboard/audit-log/': {
-      id: '/dashboard/audit-log/'
-      path: '/audit-log'
-      fullPath: '/dashboard/audit-log/'
-      preLoaderRoute: typeof DashboardAuditLogIndexRouteImport
     '/dashboard/people/': {
       id: '/dashboard/people/'
       path: '/people'
       fullPath: '/dashboard/people/'
       preLoaderRoute: typeof DashboardPeopleIndexRouteImport
+      parentRoute: typeof DashboardRoute
+    }
+    '/dashboard/audit-log/': {
+      id: '/dashboard/audit-log/'
+      path: '/audit-log'
+      fullPath: '/dashboard/audit-log/'
+      preLoaderRoute: typeof DashboardAuditLogIndexRouteImport
       parentRoute: typeof DashboardRoute
     }
     '/dashboard/account/': {
@@ -1031,8 +1035,8 @@ interface DashboardRouteChildren {
   DashboardTelegramGrantsRoute: typeof DashboardTelegramGrantsRoute
   DashboardTelegramGroupsRoute: typeof DashboardTelegramGroupsRoute
   DashboardWhatsappGroupsRoute: typeof DashboardWhatsappGroupsRoute
-  DashboardAuditLogIndexRoute: typeof DashboardAuditLogIndexRoute
   DashboardAccountIndexRoute: typeof DashboardAccountIndexRoute
+  DashboardAuditLogIndexRoute: typeof DashboardAuditLogIndexRoute
   DashboardPeopleIndexRoute: typeof DashboardPeopleIndexRoute
   DashboardEsignRequestsRequestIdRoute: typeof DashboardEsignRequestsRequestIdRoute
   DashboardPeopleCensusCampaignIdRoute: typeof DashboardPeopleCensusCampaignIdRoute
@@ -1066,8 +1070,8 @@ const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardTelegramGrantsRoute: DashboardTelegramGrantsRoute,
   DashboardTelegramGroupsRoute: DashboardTelegramGroupsRoute,
   DashboardWhatsappGroupsRoute: DashboardWhatsappGroupsRoute,
-  DashboardAuditLogIndexRoute: DashboardAuditLogIndexRoute,
   DashboardAccountIndexRoute: DashboardAccountIndexRoute,
+  DashboardAuditLogIndexRoute: DashboardAuditLogIndexRoute,
   DashboardPeopleIndexRoute: DashboardPeopleIndexRoute,
   DashboardEsignRequestsRequestIdRoute: DashboardEsignRequestsRequestIdRoute,
   DashboardPeopleCensusCampaignIdRoute: DashboardPeopleCensusCampaignIdRoute,
