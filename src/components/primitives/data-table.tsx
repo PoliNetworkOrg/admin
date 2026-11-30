@@ -1,3 +1,4 @@
+import { useRouter } from "@tanstack/react-router"
 import { ChevronDown, ChevronsUpDown, ChevronUp } from "lucide-react"
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react"
 
@@ -59,6 +60,7 @@ type DataTableProps<T> = {
   getRowId: (row: T) => string | number
   sort?: TableSort
   onSort?: (sort: TableSort) => void
+  /** Opens the row. Defaults to navigating to `rowHref`, so a `rowHref` alone makes the row clickable. */
   onRowClick?: (row: T) => void
   /** Name used in the row's "Open {name}" label. */
   rowLabel?: (row: T) => string
@@ -82,7 +84,14 @@ type DataTableProps<T> = {
   className?: string
   /** Keep short edition rows in one line on mobile. */
   compactMobile?: boolean
+  /** The table's own words (the actions header, "Open {name}", loading) in Italian, for the Regolamenti pages. */
+  locale?: "en" | "it"
 }
+
+const COPY = {
+  en: { actions: "Actions", open: (name: string) => `Open ${name}`, loading: "Loading…" },
+  it: { actions: "Azioni", open: (name: string) => `Apri ${name}`, loading: "Caricamento…" },
+} as const
 
 const DEFAULT_MIN_WIDTH = 140
 // `max-width: 0` drops the column's min-content width, so the auto table layout gives it the leftover space.
@@ -160,6 +169,21 @@ function isPlainClick(event: MouseEvent) {
 }
 
 /**
+ * A click that belongs to a control inside the row (a link, a button, a field) rather than to the row itself. The
+ * first cell's own link is the row's, so it opens the row.
+ */
+function isControlClick(event: MouseEvent<HTMLTableRowElement>) {
+  if (!(event.target instanceof Element)) return false
+  const control = event.target.closest("a, button, input, select, textarea, label, [role='button'], [role='menuitem']")
+  return control !== null && event.currentTarget.contains(control) && !control.hasAttribute("data-row-link")
+}
+
+/** Text the user just selected by dragging across the row: releasing the mouse shouldn't open it. */
+function isSelectingText() {
+  return (globalThis.getSelection?.()?.toString() ?? "") !== ""
+}
+
+/**
  * Whether the table fits its container. While it does, the container clips instead of scrolling: a scroll container
  * would hold the sticky header, which then never sticks to the page's scroll area. A table wider than its container
  * scrolls sideways instead, and its header scrolls away with it.
@@ -200,14 +224,17 @@ export function DataTable<T>({
   rowProps,
   pagination,
   loading = false,
-  loadingLabel = "Loading…",
+  loadingLabel,
   empty,
   error,
   selectedRowId,
   className,
   compactMobile = false,
+  locale = "en",
 }: DataTableProps<T>) {
+  const copy = COPY[locale]
   const { tableRef, fits } = useTableFits()
+  const router = useRouter()
   const hasActions = actions !== undefined
   const cellCount = columns.length + (hasActions ? 1 : 0)
   const hideClasses = columnHideClasses(columns, hasActions ? actionsWidth : 0)
@@ -225,11 +252,17 @@ export function DataTable<T>({
     onSort({ column, direction })
   }
 
+  function open(row: T) {
+    if (onRowClick) return onRowClick(row)
+    const href = rowHref?.(row)
+    if (href != null) router.navigate({ href }).catch((error) => console.error(error))
+  }
+
   function openRow(event: KeyboardEvent<HTMLTableRowElement>, row: T) {
     if (event.target !== event.currentTarget) return
     if (event.key !== "Enter" && event.key !== " ") return
     event.preventDefault()
-    onRowClick?.(row)
+    open(row)
   }
 
   function renderFirstCell(href: string | null | undefined, content: ReactNode) {
@@ -238,6 +271,7 @@ export function DataTable<T>({
       <a
         href={href}
         tabIndex={-1}
+        data-row-link
         onClick={(event) => {
           if (isPlainClick(event)) event.preventDefault()
         }}
@@ -288,18 +322,18 @@ export function DataTable<T>({
       const id = getRowId(row)
       const extra = rowProps?.(row)
       const href = rowHref?.(row)
-      const interactive = onRowClick !== undefined && (rowHref === undefined || href != null)
+      const interactive = rowHref === undefined ? onRowClick !== undefined : href != null
       return (
         <TableRow
           key={id}
           data-state={extra?.["data-state"]}
           tabIndex={interactive ? 0 : undefined}
-          aria-label={interactive && rowLabel ? `Open ${rowLabel(row)}` : undefined}
+          aria-label={interactive && rowLabel ? copy.open(rowLabel(row)) : undefined}
           data-selected={selectedRowId === id || undefined}
           onClick={
             interactive
               ? (event) => {
-                  if (isPlainClick(event)) onRowClick(row)
+                  if (isPlainClick(event) && !isControlClick(event) && !isSelectingText()) open(row)
                 }
               : undefined
           }
@@ -366,7 +400,7 @@ export function DataTable<T>({
       )}
     >
       <span role="status" className="sr-only">
-        {loading ? loadingLabel : ""}
+        {loading ? (loadingLabel ?? copy.loading) : ""}
       </span>
       <Table
         ref={tableRef}
@@ -420,7 +454,7 @@ export function DataTable<T>({
                 className="h-10.5 w-px pr-4 pl-4 text-right text-xs font-medium text-(--pn-fg-muted)"
                 style={fixedLayout ? { width: actionsWidth } : undefined}
               >
-                Actions
+                {copy.actions}
               </TableHead>
             )}
           </TableRow>

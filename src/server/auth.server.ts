@@ -1,10 +1,12 @@
 import { getCookie, setResponseStatus } from "@tanstack/react-start/server"
+import { z } from "zod"
 
 import { env } from "@/env"
 import type { DashboardAccess } from "@/lib/auth"
 import { type AuthConfig, CALLBACK_PATH, resolveAuthConfig } from "@/server/auth-config"
 import type { BackendClient } from "@/server/backend.server"
 import { expiredCookie, serializeCookie } from "@/server/cookies"
+import { currentMcpRequest } from "@/server/mcp-request.server"
 import { completeLogin, LOGIN_STATE_MAX_AGE_S, openLoginState, safeReturnTo, sealLoginState } from "@/server/oidc-login"
 import {
   authorizationUrl,
@@ -41,10 +43,42 @@ export type RequestSession = {
   key: string
 }
 
-const agentSession: RequestSession = {
-  user: { sub: "agent-preview-user", name: "Preview Agent", email: "agent@polinetwork.org", picture: null },
-  accessToken: null,
-  key: "agent-preview-session",
+const agentUser: SessionUser = {
+  sub: "agent-preview-user",
+  name: "Preview Agent",
+  email: "agent@polinetwork.org",
+  picture: null,
+}
+
+const tokenClaims = z.object({ sub: z.string(), name: z.string().optional(), email: z.string().optional() })
+
+/** A JWT's payload, unverified: only to show who a development token belongs to. */
+function decodeJwtPayload(token: string) {
+  try {
+    return JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8"))
+  } catch (error) {
+    console.error(error)
+    return null
+  }
+}
+
+/**
+ * Agent mode's session. With `AGENT_BACKEND_TOKEN` it carries that token and shows its subject (read, not verified:
+ * the backend verifies it), so two dev servers with two tokens are two people on one local backend.
+ */
+export function agentSession(): RequestSession {
+  const token = env.AGENT_BACKEND_TOKEN ?? null
+  if (!token) return { user: agentUser, accessToken: null, key: "agent-preview-session" }
+  const payload = tokenClaims.safeParse(decodeJwtPayload(token))
+  const user = payload.success
+    ? {
+        sub: payload.data.sub,
+        name: payload.data.name ?? payload.data.sub,
+        email: payload.data.email ?? "",
+        picture: null,
+      }
+    : agentUser
+  return { user, accessToken: token, key: `agent-session-${user.sub}` }
 }
 
 export function isAgentMode() {
@@ -115,7 +149,10 @@ async function readStoredSession(key: string, now: number) {
  * or when the IdP is down and the access token has expired: the dashboard fails closed.
  */
 export async function readRequestSession(): Promise<RequestSession | null> {
-  if (isAgentMode()) return agentSession
+  // An admin MCP call carries its own bearer session and never reads the cookie.
+  const mcp = currentMcpRequest()
+  if (mcp) return mcp.session
+  if (isAgentMode()) return agentSession()
   const id = getCookie(authConfig().sessionCookie)
   if (!id) return null
   const key = await sessionKey(id)
@@ -166,7 +203,9 @@ function cacheAccess(key: string, access: DashboardAccess, now: number) {
  * recovers.
  */
 export async function loadAccess(session: RequestSession, backend: BackendClient): Promise<DashboardAccess> {
-  if (isAgentMode()) {
+  const mcp = currentMcpRequest()
+  if (mcp && mcp.session.key === session.key) return mcp.access
+  if (isAgentMode() && !session.accessToken) {
     return {
       status: "authorized",
       user: { ...session.user, telegramId: "1" },
@@ -177,13 +216,37 @@ export async function loadAccess(session: RequestSession, backend: BackendClient
   const cached = accessCache.get(session.key)
   if (cached && now - cached.loadedAt < ACCESS_CACHE_MS) return cached.access
 
-  const result = await backend.me.access.query()
-  const user = { ...session.user, telegramId: result.telegramId }
-  const access: DashboardAccess = canEnterDashboard(result.permissions)
-    ? { status: "authorized", user, permissions: result.permissions }
-    : { status: "forbidden", user, stale: result.stale }
+  const access = await accessOf(session, await backend.me.access.query())
   cacheAccess(session.key, access, now)
   return access
+}
+
+/** Whether `me.access` admits the session's account to the dashboard, with the permissions it holds. */
+export async function accessOf(
+  session: RequestSession,
+  result: { telegramId: string | null; permissions: string[]; stale: boolean }
+): Promise<DashboardAccess> {
+  const user = { ...session.user, telegramId: result.telegramId }
+  const admitted =
+    canEnterDashboard(result.permissions) || (!result.stale && (await hasRegulationsAccess(session.accessToken)))
+  return admitted
+    ? { status: "authorized", user, permissions: result.permissions }
+    : { status: "forbidden", user, stale: result.stale }
+}
+
+/**
+ * Whether someone without `admin:access` or `people:self` has a way into Regolamenti: a draft they're assigned to, or a
+ * delega to rectify (`regulations.me.get`, open to any signed-in account). A failure denies.
+ */
+async function hasRegulationsAccess(accessToken: string | null) {
+  try {
+    const { backendRegulationsApi } = await import("@/features/regulations/regulations.api.server")
+    const me = await backendRegulationsApi(accessToken).getMe()
+    return me.assignedDrafts + me.deleghe > 0
+  } catch (error) {
+    console.error(error)
+    return false
+  }
 }
 
 function redirectResponse(location: string, cookies: string[], status = 303) {

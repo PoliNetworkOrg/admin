@@ -1,10 +1,10 @@
 import { createServerFn } from "@tanstack/react-start"
 import { z } from "zod"
 
-import { peopleReadMiddleware, peopleSelfMiddleware, peopleWriteMiddleware } from "@/server/auth.middleware"
+import { peopleReadMiddleware, peopleSelfMiddleware } from "@/server/auth.middleware"
 
 import { peopleApi } from "./people.api.server"
-import { answersInputSchema, personIdSchema, searchAccountsInputSchema } from "./people.contract"
+import { personIdSchema } from "./people.contract"
 
 /** The Capo Admin scope and led teams on the signed-in person's record; they open Capo Admin and their team page. */
 export const getMyPeopleRoles = createServerFn({ method: "GET" })
@@ -15,28 +15,37 @@ export const getPeople = createServerFn({ method: "GET" })
   .middleware([peopleReadMiddleware])
   .handler(async ({ context }) => (await peopleApi(context)).listPeople())
 
+/** Every Politecnico course, active and inactive: the course picker offers the active ones. */
+export const getCourses = createServerFn({ method: "GET" })
+  .middleware([peopleReadMiddleware])
+  .handler(async ({ context }) => (await peopleApi(context)).listCourses())
+
+/** Association names already on records, most used first, so new entries keep the same spelling. */
+export const getAssociationSuggestions = createServerFn({ method: "GET" })
+  .middleware([peopleReadMiddleware])
+  .handler(async ({ context }) => (await peopleApi(context)).suggestAssociations())
+
+export const getPersonInput = z.object({ id: personIdSchema })
+
 export const getPerson = createServerFn({ method: "GET" })
   .middleware([peopleReadMiddleware])
-  .validator(z.object({ id: personIdSchema }))
+  .validator(getPersonInput)
   .handler(async ({ data, context }) => (await peopleApi(context)).getPerson(data.id))
 
-/** People › Linking's Needs review queue: sign-ins the backend couldn't link on its own. */
-export const getLinkingReviews = createServerFn({ method: "GET" })
+/** People › Admins: current admins with their Capo Admin of reference, and the Capo Admins with their admins. */
+export const getAdminsAndCapos = createServerFn({ method: "GET" })
   .middleware([peopleReadMiddleware])
-  .handler(async ({ context }) => (await peopleApi(context)).listReviews())
+  .handler(async ({ context }) => {
+    const api = await peopleApi(context)
+    const [admins, capos] = await Promise.all([api.listAdmins(), api.listCapos()])
+    return { admins, capos }
+  })
 
 export const getPendingInvites = createServerFn({ method: "GET" })
   .middleware([peopleReadMiddleware])
   .handler(async ({ context }) => (await peopleApi(context)).listInvites())
 
-/** A census year's full answers: HR and the Direttivo only (`people:read`). */
-export const getCensusAnswers = createServerFn({ method: "GET" })
+/** Links made in the last 30 days, so a mistake or a forwarded invite is easy to spot and undo. */
+export const getRecentLinks = createServerFn({ method: "GET" })
   .middleware([peopleReadMiddleware])
-  .validator(answersInputSchema)
-  .handler(async ({ data, context }) => (await peopleApi(context)).getAnswers(data))
-
-/** Sign-in accounts that could be this person's, with why they match. Needed only to link, hence the write scope. */
-export const searchPeopleAccounts = createServerFn({ method: "GET" })
-  .middleware([peopleWriteMiddleware])
-  .validator(searchAccountsInputSchema)
-  .handler(async ({ data, context }) => (await peopleApi(context)).searchAccounts(data))
+  .handler(async ({ context }) => (await peopleApi(context)).listRecentLinks())
