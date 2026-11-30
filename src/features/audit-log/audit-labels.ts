@@ -8,7 +8,10 @@ export const AREA_LABEL = {
   groups: "Labels",
   azure: "Microsoft 365",
   esign: "Signatures",
-  auth: "Accounts",
+  people: "People",
+  soci: "Soci",
+  regulations: "Regolamenti",
+  me: "My area",
 } satisfies Record<AuditArea, string>
 
 export const OUTCOME = {
@@ -139,12 +142,11 @@ export function actorName(event: AuditEvent) {
   if (event.actorName) return event.actorName
   if (event.actorKind === "service") return event.actorClient ?? "A service"
   if (event.actorTgId !== null) return `User ${event.actorTgId}`
-  return event.actorSub ?? (event.actorKind === "legacy" ? "Unidentified legacy caller" : "Unknown")
+  return event.actorSub ?? "Unknown"
 }
 
-/** How they acted: through which client, or the legacy path. */
+/** How they acted: through which client. */
 export function actorVia(event: AuditEvent) {
-  if (event.actorKind === "legacy") return "Legacy call without a token"
   if (event.actorKind === "telegram") return `On Telegram, through ${event.actorClient ?? "the bot"}`
   if (event.actorKind === "service") return "Service"
   return event.actorClient === "admin-dashboard" ? "Dashboard" : (event.actorClient ?? null)

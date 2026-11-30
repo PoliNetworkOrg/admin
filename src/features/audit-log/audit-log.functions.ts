@@ -3,7 +3,18 @@ import { z } from "zod"
 
 import { auditReadMiddleware } from "@/server/auth.middleware"
 
-export const AUDIT_AREAS = ["tg", "wa", "web", "groups", "azure", "esign", "auth"] as const
+export const AUDIT_AREAS = [
+  "tg",
+  "wa",
+  "web",
+  "groups",
+  "azure",
+  "esign",
+  "people",
+  "soci",
+  "regulations",
+  "me",
+] as const
 export const AUDIT_OUTCOMES = ["success", "failure", "denied"] as const
 
 /** One page of the audit log, newest first; `cursor` is the previous page's `nextCursor`. */

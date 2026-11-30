@@ -1,6 +1,7 @@
 import type { AppRouter } from "@polinetwork/backend"
-import type { inferRouterOutputs } from "@trpc/server"
+import type { inferRouterInputs, inferRouterOutputs } from "@trpc/server"
 
+export type ApiInput = inferRouterInputs<AppRouter>
 export type ApiOutput = inferRouterOutputs<AppRouter>
 
 export type TgUser = NonNullable<ApiOutput["tg"]["users"]["get"]["user"]>

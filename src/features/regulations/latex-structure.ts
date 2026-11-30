@@ -354,7 +354,7 @@ export function parseStructure(text: string): Structure {
   }
 
   return {
-    nodes: nodes.map(({ children, ...node }) => (void children, node)),
+    nodes: nodes.map(({ children: _children, ...node }) => node),
     problems: problems.sort((a, b) => a.from - b.from),
   }
 }
