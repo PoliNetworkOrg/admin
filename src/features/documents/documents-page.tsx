@@ -420,13 +420,22 @@ export function DocumentsPage({ categories: loaded }: { categories: DocumentCate
                   selectCategory(saved.categoryId)
                   setOpenIds([saved.id])
                 } else if (saved.categoryId !== category.id) {
-                  // Moving into or out of "Non pubblicati" changes whether the website lists it: say so
+                  // Moving into or out of "Non pubblicati" changes whether the website lists it: say so. Without a
+                  // version it is on the website in neither, and a new slug means a new link.
+                  const published = documentDialog.document.versions.length > 0
+                  const sameLink = saved.slug === documentDialog.document.slug
                   const listing =
                     hidden === isUnlisted(category)
                       ? ""
-                      : hidden
-                        ? " It is no longer listed on the website, but its link still works."
-                        : " It is now listed on the website."
+                      : !published
+                        ? hidden
+                          ? " Once it has a version, it opens only from its link, without being listed on the website."
+                          : " Upload a version to show it on the website."
+                        : hidden
+                          ? sameLink
+                            ? " It is no longer listed on the website, but its link still works."
+                            : " It is no longer listed on the website, and opens only from its new link."
+                          : " It is now listed on the website."
                   appToast.success(`Document moved to ${target?.title ?? "another category"}.${listing}`)
                 } else {
                   appToast.success("Document updated.")

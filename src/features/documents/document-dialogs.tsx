@@ -225,8 +225,8 @@ type DocumentDialogProps = {
   document: WebDocument | null
   categoryId: number
   categories: DocumentCategory[]
-  /** Reloads the route; runs before the dialog closes, with the saved document's id and category. */
-  onSaved: (saved: { id: number; categoryId: number }) => Promise<void>
+  /** Reloads the route; runs before the dialog closes, with the saved document's id, category and slug. */
+  onSaved: (saved: { id: number; categoryId: number; slug: string }) => Promise<void>
   /** Where focus goes on close, e.g. when moving the document unmounted the button that opened the dialog. */
   finalFocus?: () => HTMLElement | null
 }
@@ -267,7 +267,7 @@ export function DocumentDialog({
     }
     fields.setErrors({})
     setCategoryError(undefined)
-    let saved: { id: number; categoryId: number }
+    let saved: { id: number; categoryId: number; slug: string }
     try {
       saved = document
         ? await updateFn({ data: { id: document.id, ...parsed.data } })
@@ -291,7 +291,7 @@ export function DocumentDialog({
         )
       )
     }
-    await onSaved({ id: saved.id, categoryId: saved.categoryId })
+    await onSaved({ id: saved.id, categoryId: saved.categoryId, slug: saved.slug })
     onOpenChange(false)
   }
 

@@ -259,7 +259,7 @@ export const websiteOperations = [
   read("website.documents.list", getDocumentsCatalog, {
     guard: "adminMiddleware",
     description:
-      "List the website's document categories, each with its documents and their PDF versions (newest first), empty ones included.",
+      'List the website\'s document categories, each with its documents and their PDF versions (newest first), empty ones included. The category with listed: false ("Non pubblicati") comes last: the website does not list its documents, which open only from their link.',
   }),
   write("website.documents.createCategory", createDocumentCategory, {
     guard: "webContentWriteMiddleware",
@@ -275,12 +275,14 @@ export const websiteOperations = [
   write("website.documents.reorderCategories", reorderDocumentCategories, {
     guard: "webContentWriteMiddleware",
     input: reorderDocumentCategoriesInput,
-    description: "Set the website order of the document categories: every category id, in the new order.",
+    description:
+      "Set the website order of the document categories: every listed category id, in the new order. The unlisted category (listed: false) stays last and is ignored if sent.",
   }),
   destructive("website.documents.deleteCategory", deleteDocumentCategory, {
     guard: "webContentWriteMiddleware",
     input: documentIdInput,
-    description: "Delete one empty document category (id from website.documents.list) from the public website.",
+    description:
+      "Delete one empty document category (id from website.documents.list) from the public website. The unlisted category (listed: false) cannot be deleted.",
   }),
   write("website.documents.create", createDocument, {
     guard: "webContentWriteMiddleware",
