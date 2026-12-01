@@ -23,6 +23,7 @@ function mount(invalidate) {
   const context = {
     router: { invalidate },
     reorderRequest: { current: requests },
+    savedOrders: { current: new Map() },
     clearOptimistic: (scope) => cleared.push(scope),
     appToast: { warning: (message) => warnings.push(message), error() {} },
     errorHasCode: () => false,
@@ -51,4 +52,30 @@ void test("a successful refresh releases only the latest optimistic order", asyn
   })
   await newer.settleReorder("categories", Promise.resolve(), 1)
   assert.deepEqual(newer.cleared, [])
+})
+
+void test("a later reload retires saved fallback orders from every scope", async () => {
+  let offline = true
+  const view = mount(async () => {
+    if (offline) throw new Error("offline")
+  })
+  await view.settleReorder("categories", Promise.resolve(), 1)
+  assert.deepEqual(view.cleared, [])
+  offline = false
+  view.requests.set(42, 2)
+  await view.settleReorder(42, Promise.resolve(), 2)
+  assert.deepEqual(view.cleared, ["categories", 42])
+})
+
+void test("a reload preserves a newer pending reorder in another scope", async () => {
+  let offline = true
+  const view = mount(async () => {
+    if (offline) throw new Error("offline")
+  })
+  await view.settleReorder("categories", Promise.resolve(), 1)
+  offline = false
+  view.requests.set("categories", 3)
+  view.requests.set(42, 2)
+  await view.settleReorder(42, Promise.resolve(), 2)
+  assert.deepEqual(view.cleared, [42])
 })

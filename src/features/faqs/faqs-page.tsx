@@ -69,6 +69,8 @@ export function FAQsPage({ categories: loaded }: { categories: FAQs }) {
   const [optimistic, setOptimistic] = useState<ReadonlyMap<Order["scope"], number[]>>(new Map())
   // The latest request per scope: a newer reorder of the same list supersedes it, one of another list doesn't.
   const reorderRequest = useRef(new Map<Order["scope"], number>())
+  // Saved orders survive a failed reload, but must yield to the next successful reload.
+  const savedOrders = useRef(new Map<Order["scope"], number>())
   const reorderCount = useRef(0)
   const reorderQueue = useRef<Promise<unknown>>(Promise.resolve())
 
@@ -117,8 +119,15 @@ export function FAQsPage({ categories: loaded }: { categories: FAQs }) {
   }
 
   async function refresh(saved = true) {
+    const completed = new Map(savedOrders.current)
     try {
       await router.invalidate({ sync: true })
+      for (const [scope, request] of completed) {
+        if (savedOrders.current.get(scope) === request && reorderRequest.current.get(scope) === request) {
+          savedOrders.current.delete(scope)
+          clearOptimistic(scope)
+        }
+      }
       return true
     } catch (error) {
       console.error(error)
@@ -136,6 +145,7 @@ export function FAQsPage({ categories: loaded }: { categories: FAQs }) {
     reorderCount.current += 1
     const request = reorderCount.current
     reorderRequest.current.set(scope, request)
+    savedOrders.current.delete(scope)
     flushSync(() => {
       // Keep the category shown when it is the first one by default and moves away from the top.
       if (scope === "categories" && category && category.categoryId !== selectedId) setSelectedId(category.categoryId)
@@ -169,8 +179,8 @@ export function FAQsPage({ categories: loaded }: { categories: FAQs }) {
       return
     }
     if (reorderRequest.current.get(scope) !== request) return
-    const refreshed = await refresh()
-    if (refreshed && reorderRequest.current.get(scope) === request) clearOptimistic(scope)
+    savedOrders.current.set(scope, request)
+    await refresh()
   }
 
   function clearOptimistic(scope: Order["scope"]) {
@@ -210,7 +220,7 @@ export function FAQsPage({ categories: loaded }: { categories: FAQs }) {
         console.error(error)
         throw new Error("Couldn't save the FAQ.")
       }
-      await router.invalidate({ sync: true })
+      await refresh()
       finishEdit(savedId)
     } finally {
       setSaving(false)
@@ -412,7 +422,7 @@ export function FAQsPage({ categories: loaded }: { categories: FAQs }) {
           onOpenChange={setCategoryDialogOpen}
           category={categoryDialog.category}
           onSaved={async (categoryId) => {
-            await router.invalidate({ sync: true })
+            await refresh()
             // A new category opens unless that would drop an edit in progress.
             if (edit.editingId === null) setSelectedId(categoryId)
           }}
@@ -440,7 +450,7 @@ export function FAQsPage({ categories: loaded }: { categories: FAQs }) {
           editDirty.current = false
           setSelectedId(null)
           setOpenIds([])
-          await router.invalidate({ sync: true })
+          await refresh()
           appToast.success("Category deleted.")
         }}
       />
@@ -463,7 +473,7 @@ export function FAQsPage({ categories: loaded }: { categories: FAQs }) {
                 : "Couldn't delete the FAQ."
             )
           }
-          await router.invalidate({ sync: true })
+          await refresh()
           setOpenIds((current) => current.filter((id) => id !== deletingFaq.faqId))
           appToast.success("FAQ deleted.")
         }}
