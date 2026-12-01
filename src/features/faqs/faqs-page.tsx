@@ -122,6 +122,10 @@ export function FAQsPage({ categories: loaded }: { categories: FAQs }) {
     const completed = new Map(savedOrders.current)
     try {
       await router.invalidate({ sync: true })
+      // invalidate() resolves even when a loader fails: keep the saved order until a reload really succeeded.
+      if (router.state.matches.some((match) => match.status === "error" || match.status === "notFound")) {
+        throw new Error("Couldn't load the latest FAQs.")
+      }
       for (const [scope, request] of completed) {
         if (savedOrders.current.get(scope) === request && reorderRequest.current.get(scope) === request) {
           savedOrders.current.delete(scope)
