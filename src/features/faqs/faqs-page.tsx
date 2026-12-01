@@ -119,6 +119,7 @@ export function FAQsPage({ categories: loaded }: { categories: FAQs }) {
   async function refresh(saved = true) {
     try {
       await router.invalidate({ sync: true })
+      return true
     } catch (error) {
       console.error(error)
       appToast.warning(
@@ -126,6 +127,7 @@ export function FAQsPage({ categories: loaded }: { categories: FAQs }) {
           ? "Your change was saved, but the latest FAQs could not be loaded."
           : "The latest FAQs could not be loaded. Reload the page."
       )
+      return false
     }
   }
 
@@ -167,8 +169,8 @@ export function FAQsPage({ categories: loaded }: { categories: FAQs }) {
       return
     }
     if (reorderRequest.current.get(scope) !== request) return
-    await refresh()
-    if (reorderRequest.current.get(scope) === request) clearOptimistic(scope)
+    const refreshed = await refresh()
+    if (refreshed && reorderRequest.current.get(scope) === request) clearOptimistic(scope)
   }
 
   function clearOptimistic(scope: Order["scope"]) {
