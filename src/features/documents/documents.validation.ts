@@ -101,6 +101,9 @@ export function documentsErrorMessage(cause: unknown, subject: Subject, fallback
   if (errorHasCode(cause, "CATEGORY_NOT_EMPTY")) {
     return "This category still has documents. Move them to another category or delete them first."
   }
+  if (errorHasCode(cause, "CATEGORY_PROTECTED")) {
+    return "The category of unlisted documents cannot be deleted: it is where documents off the website are kept."
+  }
   if (errorHasCode(cause, "CATEGORY_NOT_FOUND")) {
     return "The chosen category no longer exists. Reload the page and choose another one."
   }
