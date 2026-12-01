@@ -1,7 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
 import { Hash, Search, TriangleAlert } from "lucide-react"
-import { useState } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 
 import {
   checkboxControl,
@@ -542,8 +542,18 @@ function ExistingAccountLookup({
   const find = useServerFn(findSociAccount)
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
+  const activeRequest = useRef<symbol | null>(null)
+
+  useLayoutEffect(() => {
+    return () => {
+      activeRequest.current = null
+    }
+  }, [])
 
   function change(next: string) {
+    if (next === value) return
+    activeRequest.current = null
+    setPending(false)
     onValueChange(next)
     setError(null)
     if (result) onResult(null)
@@ -555,16 +565,23 @@ function ExistingAccountLookup({
       setError(`Enter a PoliNetwork address, like name.surname@${MAIL_DOMAIN}.`)
       return
     }
+    const request = Symbol()
+    activeRequest.current = request
     setPending(true)
     setError(null)
     try {
-      onResult(await find({ data: { mail: mail.data } }))
+      const answer = await find({ data: { mail: mail.data } })
+      if (activeRequest.current === request) onResult(answer)
     } catch (caught) {
       console.error(caught)
+      if (activeRequest.current !== request) return
       onResult(null)
       setError(errorMessage(caught, "Couldn't look up the account. Try again."))
     } finally {
-      setPending(false)
+      if (activeRequest.current === request) {
+        activeRequest.current = null
+        setPending(false)
+      }
     }
   }
 
