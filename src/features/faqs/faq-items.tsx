@@ -1,5 +1,7 @@
 import { Accordion as AccordionPrimitive } from "@base-ui/react/accordion"
-import { ChevronDown, Pencil, Trash2 } from "lucide-react"
+import { useSortable } from "@dnd-kit/react/sortable"
+import { ChevronDown, GripVertical, Pencil, Trash2 } from "lucide-react"
+import { useReducedMotion } from "motion/react"
 import { type KeyboardEvent, type RefObject, useEffect, useRef, useState } from "react"
 
 import {
@@ -64,22 +66,64 @@ function LanguageLine({ lang, children, muted }: { lang: "IT" | "EN"; children: 
   )
 }
 
+const SORT_TRANSITION = { duration: 160, easing: "cubic-bezier(0.45, 0, 0.2, 1)", idle: false }
+
 type FaqRowProps = {
   faq: FAQItem
   canWrite: boolean
+  /** Writers drag the row by its grip into the category's website order, within `group`. */
+  sortable?: { index: number; group: string }
   onEdit: () => void
   onDelete: (trigger: HTMLElement) => void
 }
 
+type SortableRefs = {
+  itemRef: (element: Element | null) => void
+  handleRef: (element: Element | null) => void
+  lifted: boolean
+}
+
 /** One accordion item in view mode: IT/EN questions, chevron, edit and delete. */
-export function FaqRow({ faq, canWrite, onEdit, onDelete }: FaqRowProps) {
+export function FaqRow(props: FaqRowProps) {
+  // Unsortable rows stay unregistered: dnd-kit marks every registered item as a disabled drag source otherwise.
+  return props.sortable ? <SortableFaqRow {...props} sortable={props.sortable} /> : <FaqRowView {...props} />
+}
+
+function SortableFaqRow(props: FaqRowProps & { sortable: { index: number; group: string } }) {
+  const reduceMotion = useReducedMotion()
+  // Only the grip drags, so the accordion trigger, the actions and the open panel keep their own keys and clicks.
+  const { ref, handleRef, isDragging, isDropping } = useSortable({
+    id: props.faq.faqId,
+    index: props.sortable.index,
+    group: props.sortable.group,
+    transition: reduceMotion ? null : SORT_TRANSITION,
+  })
+  return <FaqRowView {...props} sortableRefs={{ itemRef: ref, handleRef, lifted: isDragging || isDropping }} />
+}
+
+function FaqRowView({ faq, canWrite, onEdit, onDelete, sortableRefs }: FaqRowProps & { sortableRefs?: SortableRefs }) {
   return (
     // Hovering the header (the clickable part) tints the whole item, so an open item's answers are not left out.
     <AccordionItem
+      ref={sortableRefs?.itemRef}
       value={faq.faqId}
-      className="border-(--pn-line) transition-[background-color] duration-120 pointer-fine:has-[>h3:hover]:bg-(--pn-hover)"
+      className={cn(
+        "border-(--pn-line) transition-[background-color] duration-120 pointer-fine:has-[>h3:hover]:bg-(--pn-hover)",
+        sortableRefs && "relative bg-(--pn-surface)",
+        sortableRefs?.lifted && "z-10 shadow-(--pn-shadow-float)"
+      )}
     >
       <AccordionPrimitive.Header className="flex min-h-12 items-center gap-3 pr-3 pl-5">
+        {sortableRefs ? (
+          <button
+            ref={sortableRefs.handleRef}
+            type="button"
+            aria-label={`Reorder ${faq.titleIt}`}
+            className="-my-2 -mr-2 -ml-4 flex size-8 shrink-0 cursor-grab items-center justify-center rounded-(--pn-r-2) text-(--pn-fg-subtle) select-none hover:text-(--pn-fg-muted) active:cursor-grabbing"
+          >
+            <GripVertical aria-hidden className="size-4" />
+          </button>
+        ) : null}
         <AccordionPrimitive.Trigger className="group/trigger flex min-w-0 flex-1 items-center gap-3 self-stretch py-3 text-left outline-offset-[-2px]">
           <span className="flex min-w-0 flex-1 flex-col gap-1">
             <LanguageLine lang="IT">{faq.titleIt}</LanguageLine>
