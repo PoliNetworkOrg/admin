@@ -4,13 +4,17 @@ import { TRPCClientError } from "@trpc/client"
 import { errorMessage } from "@/lib/errors"
 import { peopleInviteMiddleware } from "@/server/auth.middleware"
 
+import { isClosedInviteReason, peopleReasonOf } from "./people-reasons"
 import { peopleApi } from "./people.api.server"
-import { type Assignment, type InvitePreview, inviteTokenInputSchema } from "./people.contract"
+import { type Assignment, type InvitePreview, inviteTokenInputSchema, type PeopleReason } from "./people.contract"
 
-/** Who the invite is for, or why the link no longer works, in the backend's words. */
+/** Who the invite is for, or why the link no longer works: the backend's reason code and its words. */
 export type InviteCheck =
   | { status: "valid"; preview: InvitePreview; account: string }
-  | { status: "invalid"; message: string; account: string }
+  | { status: "invalid"; reason: PeopleReason | null; message: string; account: string }
+
+/** `closed`: the link stopped working, or the account turned out linked elsewhere; the page checks it again. */
+export type InviteAcceptance = { status: "linked" } | { status: "closed" }
 
 /** After accepting: the record's roles once the account can read them, or `waiting` while Auth applies them. */
 export type InviteOutcome =
@@ -36,15 +40,34 @@ export const checkPeopleInvite = createServerFn({ method: "GET" })
       // retry instead of telling the person to ask for a new invite.
       const deadLink = error instanceof TRPCClientError ? error.data?.code === "NOT_FOUND" : context.agentMode
       if (!deadLink) throw error
-      return { status: "invalid", message: errorMessage(error, "This invite link doesn't work."), account }
+      return {
+        status: "invalid",
+        reason: peopleReasonOf(error),
+        message: errorMessage(error, "This invite link doesn't work."),
+        account,
+      }
     }
   })
 
-/** Links the signed-in account to the invited record; each pending role then goes to Auth as whoever assigned it. */
+/**
+ * Links the signed-in account to the invited record; each pending role then goes to Auth as whoever assigned it. When
+ * the link closed since the page loaded, or the account is linked to another record, the page checks the invite
+ * again and explains; other failures are thrown.
+ */
 export const acceptPeopleInvite = createServerFn({ method: "POST" })
   .middleware([peopleInviteMiddleware])
   .validator(inviteTokenInputSchema)
-  .handler(async ({ data, context }) => (await peopleApi(context)).acceptInvite(data))
+  .handler(async ({ data, context }): Promise<InviteAcceptance> => {
+    try {
+      await (await peopleApi(context)).acceptInvite(data)
+      return { status: "linked" }
+    } catch (error) {
+      console.error(error)
+      const reason = peopleReasonOf(error)
+      if (isClosedInviteReason(reason) || reason === "account_linked") return { status: "closed" }
+      throw error
+    }
+  })
 
 /**
  * The linked record's roles and where they stand with Auth. My area needs `people:self`, which most people only hold

@@ -3,11 +3,23 @@ import { z } from "zod"
 
 import { env } from "@/env"
 import type { DashboardAccess } from "@/lib/auth"
-import { type AuthConfig, CALLBACK_PATH, resolveAuthConfig } from "@/server/auth-config"
+import { type AuthConfig, CALLBACK_PATH, RETURN_COOKIE_PATH, resolveAuthConfig } from "@/server/auth-config"
 import type { BackendClient } from "@/server/backend.server"
 import { expiredCookie, serializeCookie } from "@/server/cookies"
 import { currentMcpRequest } from "@/server/mcp-request.server"
-import { completeLogin, LOGIN_STATE_MAX_AGE_S, openLoginState, safeReturnTo, sealLoginState } from "@/server/oidc-login"
+import {
+  afterFailedLogin,
+  completeLogin,
+  keptReturnState,
+  LOGIN_STATE_MAX_AGE_S,
+  openLoginState,
+  openReturnState,
+  RETURN_STATE_MAX_AGE_S,
+  type ReturnState,
+  safeReturnTo,
+  sealLoginState,
+  sealReturnState,
+} from "@/server/oidc-login"
 import {
   authorizationUrl,
   endSessionUrl,
@@ -273,12 +285,10 @@ export async function startLogin(request: Request) {
     console.error(error)
     return serviceUnavailable()
   }
+  const now = Date.now()
+  const returnTo = safeReturnTo(new URL(request.url).searchParams.get("returnTo"))
   const sealed = await sealLoginState(
-    {
-      ...checks,
-      returnTo: safeReturnTo(new URL(request.url).searchParams.get("returnTo")),
-      expiresAt: Date.now() + LOGIN_STATE_MAX_AGE_S * 1000,
-    },
+    { ...checks, returnTo, expiresAt: now + LOGIN_STATE_MAX_AGE_S * 1000 },
     current.sessionSecret
   )
   const loginCookie = serializeCookie(current.loginCookie, sealed, {
@@ -286,7 +296,22 @@ export async function startLogin(request: Request) {
     maxAgeSeconds: LOGIN_STATE_MAX_AGE_S,
     secure: current.secureCookies,
   })
-  return redirectResponse(location.href, [loginCookie], 302)
+  const previous = await openReturnState(getCookie(current.returnCookie), current.sessionSecret, now)
+  return redirectResponse(
+    location.href,
+    [loginCookie, await returnCookieHeader(keptReturnState(returnTo, previous, now))],
+    302
+  )
+}
+
+/** The page kept across sign-in attempts, sealed like the login state. */
+async function returnCookieHeader(returnState: ReturnState) {
+  const current = authConfig()
+  return serializeCookie(current.returnCookie, await sealReturnState(returnState, current.sessionSecret), {
+    path: RETURN_COOKIE_PATH,
+    maxAgeSeconds: RETURN_STATE_MAX_AGE_S,
+    secure: current.secureCookies,
+  })
 }
 
 /**
@@ -305,7 +330,12 @@ export async function finishLogin(request: Request) {
     exchange: (url, checks) => exchangeCode(current, url, checks),
   })
   if (result.status === "failed") {
-    return redirectResponse(`/login?error=${result.reason}`, [clearLogin])
+    // A failed or expired sign-in starts again once, by itself, towards the page it was going to; otherwise /login
+    // says what happened, with Try again towards that page.
+    const kept = await openReturnState(getCookie(current.returnCookie), current.sessionSecret, Date.now())
+    const next = afterFailedLogin(result.reason, kept)
+    if (next.action === "restart") return redirectResponse(next.url, [clearLogin, await returnCookieHeader(next.kept)])
+    return redirectResponse(next.url, [clearLogin])
   }
 
   const now = Date.now()
@@ -325,7 +355,8 @@ export async function finishLogin(request: Request) {
     console.error(error)
     return serviceUnavailable([clearLogin])
   }
-  return redirectResponse(result.returnTo, [clearLogin, sessionCookieHeader(id)])
+  const clearReturn = expiredCookie(current.returnCookie, { path: RETURN_COOKIE_PATH, secure: current.secureCookies })
+  return redirectResponse(result.returnTo, [clearLogin, clearReturn, sessionCookieHeader(id)])
 }
 
 /**

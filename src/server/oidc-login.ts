@@ -8,6 +8,8 @@ import type { SessionTokens, SessionUser } from "./session.ts"
  */
 
 export const LOGIN_STATE_MAX_AGE_S = 10 * 60
+/** The page a sign-in returns to outlives one attempt, so a failed or expired one can start again towards it. */
+export const RETURN_STATE_MAX_AGE_S = 60 * 60
 export const DEFAULT_RETURN_TO = "/dashboard"
 
 export type LoginState = {
@@ -19,13 +21,25 @@ export type LoginState = {
   expiresAt: number
 }
 
+/** Where a sign-in goes back to, kept for {@link RETURN_STATE_MAX_AGE_S} across attempts. */
+export type ReturnState = {
+  returnTo: string
+  /** Whether a sign-in towards it was already restarted on its own: it happens once, to avoid loops. */
+  restarted: boolean
+  /** Epoch milliseconds. */
+  expiresAt: number
+}
+
 const IV_BYTES = 12
 const encoder = new TextEncoder()
+const LOGIN_STATE_INFO = "pn-admin/login-state/v1"
+const RETURN_STATE_INFO = "pn-admin/return-state/v1"
 
-async function loginStateKey(secret: string) {
+/** One key per cookie (HKDF `info`), so a value sealed for one can't be passed off as the other. */
+async function cookieKey(secret: string, info: string) {
   const material = await crypto.subtle.importKey("raw", encoder.encode(secret), "HKDF", false, ["deriveKey"])
   return crypto.subtle.deriveKey(
-    { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info: encoder.encode("pn-admin/login-state/v1") },
+    { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info: encoder.encode(info) },
     material,
     { name: "AES-GCM", length: 256 },
     false,
@@ -34,14 +48,45 @@ async function loginStateKey(secret: string) {
 }
 
 /** AES-256-GCM, so the cookie can be neither read nor altered by the browser. */
-export async function sealLoginState(loginState: LoginState, secret: string) {
+async function seal(value: LoginState | ReturnState, secret: string, info: string) {
   const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES))
   const sealed = await crypto.subtle.encrypt(
     { name: "AES-GCM", iv },
-    await loginStateKey(secret),
-    encoder.encode(JSON.stringify(loginState))
+    await cookieKey(secret, info),
+    encoder.encode(JSON.stringify(value))
   )
   return Buffer.concat([iv, new Uint8Array(sealed)]).toString("base64url")
+}
+
+/** The sealed value, or null when it is missing, altered, expired or sealed with another secret. */
+async function open<T extends { expiresAt: number }>(
+  value: string | undefined,
+  secret: string,
+  info: string,
+  schema: z.ZodType<T>,
+  now: number
+) {
+  if (!value) return null
+  try {
+    const bytes = Buffer.from(value, "base64url")
+    if (bytes.length <= IV_BYTES) return null
+    const opened = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: bytes.subarray(0, IV_BYTES) },
+      await cookieKey(secret, info),
+      bytes.subarray(IV_BYTES)
+    )
+    const parsed = schema.safeParse(JSON.parse(new TextDecoder().decode(opened)))
+    if (!parsed.success || parsed.data.expiresAt <= now) return null
+    return parsed.data
+  } catch (error) {
+    // A failed decryption is an expected outcome (stale cookie, rotated secret); it is still logged.
+    console.error(error)
+    return null
+  }
+}
+
+export function sealLoginState(loginState: LoginState, secret: string) {
+  return seal(loginState, secret, LOGIN_STATE_INFO)
 }
 
 const loginStateSchema = z.object({
@@ -53,23 +98,29 @@ const loginStateSchema = z.object({
 })
 
 /** The sealed state, or null when it is missing, altered, expired or sealed with another secret. */
-export async function openLoginState(value: string | undefined, secret: string, now: number) {
-  if (!value) return null
-  try {
-    const bytes = Buffer.from(value, "base64url")
-    if (bytes.length <= IV_BYTES) return null
-    const opened = await crypto.subtle.decrypt(
-      { name: "AES-GCM", iv: bytes.subarray(0, IV_BYTES) },
-      await loginStateKey(secret),
-      bytes.subarray(IV_BYTES)
-    )
-    const parsed = loginStateSchema.safeParse(JSON.parse(new TextDecoder().decode(opened)))
-    if (!parsed.success || parsed.data.expiresAt <= now) return null
-    return parsed.data
-  } catch (error) {
-    // A failed decryption is an expected outcome (stale cookie, rotated secret); it is still logged.
-    console.error(error)
-    return null
+export function openLoginState(value: string | undefined, secret: string, now: number) {
+  return open(value, secret, LOGIN_STATE_INFO, loginStateSchema, now)
+}
+
+const returnStateSchema = z.object({ returnTo: z.string(), restarted: z.boolean(), expiresAt: z.number() })
+
+export function sealReturnState(returnState: ReturnState, secret: string) {
+  return seal(returnState, secret, RETURN_STATE_INFO)
+}
+
+export function openReturnState(value: string | undefined, secret: string, now: number) {
+  return open(value, secret, RETURN_STATE_INFO, returnStateSchema, now)
+}
+
+/**
+ * The page kept for a new sign-in towards `returnTo`: a sign-in that starts again towards the same page keeps its
+ * `restarted` mark, so the automatic restart still happens only once.
+ */
+export function keptReturnState(returnTo: string, previous: ReturnState | null, now: number): ReturnState {
+  return {
+    returnTo,
+    restarted: previous?.returnTo === returnTo && previous.restarted,
+    expiresAt: now + RETURN_STATE_MAX_AGE_S * 1000,
   }
 }
 
@@ -87,7 +138,18 @@ export function safeReturnTo(value: string | null | undefined) {
   }
 }
 
-export type LoginFailure = "missing-state" | "state-mismatch" | "denied" | "exchange-failed"
+/**
+ * Why a sign-in didn't complete. From PoliNetwork Auth's `error` (docs/service-integration-guide.md): `cancelled` is
+ * `access_denied` (the person cancelled, or Auth refused the account and said why), `login-required` is
+ * `login_required` (Auth's sign-in page expired), `denied` anything else.
+ */
+export type LoginFailure =
+  | "missing-state"
+  | "state-mismatch"
+  | "cancelled"
+  | "login-required"
+  | "denied"
+  | "exchange-failed"
 
 export type ExchangedLogin = { tokens: SessionTokens; user: SessionUser; sid: string | null }
 
@@ -106,9 +168,14 @@ type CompleteLoginOptions = {
 }
 
 export async function completeLogin({ callbackUrl, loginState, exchange }: CompleteLoginOptions): Promise<LoginResult> {
+  // An error from Auth says why before anything is checked: nobody is signed in either way, and a cancel whose
+  // sign-in state has also expired must still read as a cancel, not restart on its own.
+  const error = callbackUrl.searchParams.get("error")
+  if (error === "access_denied") return { status: "failed", reason: "cancelled" }
+  if (error === "login_required") return { status: "failed", reason: "login-required" }
+  if (error !== null) return { status: "failed", reason: "denied" }
   if (!loginState) return { status: "failed", reason: "missing-state" }
   if (callbackUrl.searchParams.get("state") !== loginState.state) return { status: "failed", reason: "state-mismatch" }
-  if (callbackUrl.searchParams.has("error")) return { status: "failed", reason: "denied" }
   try {
     const login = await exchange(callbackUrl, {
       state: loginState.state,
@@ -120,4 +187,37 @@ export async function completeLogin({ callbackUrl, loginState, exchange }: Compl
     console.error(error)
     return { status: "failed", reason: "exchange-failed" }
   }
+}
+
+/** What `/login?error=` says: the kinds of failure a person can tell apart, and act on. */
+export type LoginError = "cancelled" | "expired" | "denied" | "exchange-failed"
+
+/** Failures that a new sign-in fixes: an expired or interrupted one. */
+const RETRYABLE: ReadonlySet<LoginFailure> = new Set(["missing-state", "state-mismatch", "login-required"])
+
+/**
+ * After a failed sign-in: start again, once and by itself, towards the kept page when a retry fixes it; otherwise
+ * `/login` explains, with the kept page for its Try again.
+ */
+export function afterFailedLogin(
+  reason: LoginFailure,
+  kept: ReturnState | null
+): { action: "restart"; url: string; kept: ReturnState } | { action: "explain"; url: string } {
+  if (RETRYABLE.has(reason)) {
+    if (kept && !kept.restarted)
+      return { action: "restart", url: restartLoginUrl(kept.returnTo), kept: { ...kept, restarted: true } }
+    return { action: "explain", url: loginErrorUrl("expired", kept?.returnTo ?? null) }
+  }
+  const error = reason === "cancelled" || reason === "exchange-failed" ? reason : "denied"
+  return { action: "explain", url: loginErrorUrl(error, kept?.returnTo ?? null) }
+}
+
+/** `/login?error=…&returnTo=…`, or `/auth/login?returnTo=…` for a restart. */
+export function loginErrorUrl(error: LoginError, returnTo: string | null) {
+  const query = new URLSearchParams({ error })
+  if (returnTo) query.set("returnTo", safeReturnTo(returnTo))
+  return `/login?${query}`
+}
+export function restartLoginUrl(returnTo: string) {
+  return `/auth/login?${new URLSearchParams({ returnTo: safeReturnTo(returnTo) })}`
 }

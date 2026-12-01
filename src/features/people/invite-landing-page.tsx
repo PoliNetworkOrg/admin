@@ -1,6 +1,6 @@
 import { useNavigate, useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
-import { Link2, LinkIcon, LogOut, RefreshCw, TriangleAlert } from "lucide-react"
+import { CircleCheck, Link2, LinkIcon, LogOut, RefreshCw, TriangleAlert } from "lucide-react"
 import { useState } from "react"
 
 import { AppMark } from "@/components/app-mark"
@@ -13,15 +13,14 @@ import { submitSignOut } from "@/lib/sign-out"
 import { assignmentLabel, formatDay, openAssignments } from "./people-format"
 import { errorMessage } from "./people-hooks"
 import { acceptPeopleInvite, type InviteCheck, type InviteOutcome } from "./people-invite-landing.functions"
+import { closedInviteCopy, linkedElsewhereText } from "./people-reasons"
 import { AssignmentBadge, RefusalText } from "./people-ui"
+import type { PeopleReason } from "./people.contract"
 
 export type InviteLandingState =
   | { step: "malformed" }
   | { step: "check"; token: string; check: InviteCheck }
   | { step: "linked"; outcome: InviteOutcome }
-
-/** Who to ask when a link is spent or expired: the invite comes from HR or a Team Lead. */
-const NEW_LINK = "Ask whoever invited you (HR, or your Team Lead) to send a new invite."
 
 /**
  * The page a People invite email links to: confirm, link, and see the roles arrive. It stands outside the dashboard
@@ -36,12 +35,15 @@ export function InviteLandingPage({ state }: { state: InviteLandingState }) {
       </header>
       <Card className="m-auto w-full max-w-[480px] [--card-spacing:--spacing(6)]">
         {state.step === "malformed" ? (
-          <Invalid message="This link is incomplete. Open it again from the email, without changing it." />
+          <Invalid
+            reason="invite_invalid"
+            message="This link is incomplete. Open it again from the email, without changing it."
+          />
         ) : state.step === "check" ? (
           state.check.status === "valid" ? (
             <Confirm token={state.token} check={state.check} />
           ) : (
-            <Invalid message={state.check.message} account={state.check.account} />
+            <Invalid reason={state.check.reason} message={state.check.message} account={state.check.account} />
           )
         ) : (
           <Outcome outcome={state.outcome} />
@@ -87,18 +89,21 @@ function SignOutButton({ label = "Use another account" }: { label?: string }) {
   )
 }
 
-function Invalid({ message, account }: { message: string; account?: string }) {
+/** A link that can't be used: what happened (the backend's message, with its dates), then what to do. */
+function Invalid({ reason, message, account }: { reason: PeopleReason | null; message: string; account?: string }) {
+  const copy = closedInviteCopy(reason)
   return (
     <>
-      <Heading icon={TriangleAlert} title="This link doesn't work" text={message} />
+      <Heading icon={copy.setUp ? CircleCheck : TriangleAlert} title={copy.title} text={message} />
       <CardContent className="space-y-4">
-        <p className="text-sm leading-6 text-muted-foreground">
-          An invite link works once and expires after 14 days. {NEW_LINK}
-        </p>
+        <p className="text-sm leading-6 text-muted-foreground">{copy.next}</p>
         {account ? <SignedInAs account={account} /> : null}
-        <a href="/dashboard" className={buttonVariants({ variant: "outline" })}>
-          Open the dashboard
-        </a>
+        <div className="flex flex-wrap gap-2">
+          <a href="/dashboard" className={buttonVariants({ variant: copy.setUp ? "default" : "outline" })}>
+            Open the dashboard
+          </a>
+          {copy.setUp ? <SignOutButton /> : null}
+        </div>
       </CardContent>
     </>
   )
@@ -107,15 +112,24 @@ function Invalid({ message, account }: { message: string; account?: string }) {
 function Confirm({ token, check }: { token: string; check: Extract<InviteCheck, { status: "valid" }> }) {
   const accept = useServerFn(acceptPeopleInvite)
   const navigate = useNavigate()
+  const router = useRouter()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const { preview, account } = check
+  // Linking would fail: say so before the click
+  const linkedTo = preview.account.linkedTo
 
   async function link() {
     setPending(true)
     setError(null)
     try {
-      await accept({ data: { token } })
+      const result = await accept({ data: { token } })
+      if (result.status === "closed") {
+        // The link closed since the page loaded, or the account is linked elsewhere: check again, and explain
+        await router.invalidate({ sync: true })
+        setPending(false)
+        return
+      }
     } catch (caught) {
       console.error(caught)
       setError(errorMessage(caught, "Couldn't link your account. Try again."))
@@ -146,9 +160,16 @@ function Confirm({ token, check }: { token: string; check: Extract<InviteCheck, 
           </p>
         </div>
         <SignedInAs account={account} />
+        {linkedTo ? <InlineAlert tone="warning">{linkedElsewhereText(linkedTo.name)}</InlineAlert> : null}
         {error ? <InlineAlert tone="danger">{error}</InlineAlert> : null}
         <div className="flex flex-wrap gap-2">
-          <LoadingButton size="default" icon={LinkIcon} pending={pending} onClick={() => void link()}>
+          <LoadingButton
+            size="default"
+            icon={LinkIcon}
+            pending={pending}
+            disabled={Boolean(linkedTo)}
+            onClick={() => void link()}
+          >
             Link this account
           </LoadingButton>
           <SignOutButton />

@@ -9,6 +9,12 @@ What the app is and how to run it: [`README.md`](README.md). UI rules: [`docs/de
 - **Auth**: `/auth/login`, `/auth/callback` and POST `/auth/logout` implement OIDC with PKCE/state/nonce through
   `openid-client`. ID tokens are signature-checked. Tokens remain in the dedicated Redis server session store.
   `src/start.ts` validates the configured Origin on all state-changing requests. There is no Better Auth proxy.
+  The page a sign-in returns to is kept for an hour in its own sealed cookie (`returnCookie`): a sign-in that fails in
+  a way a retry fixes (expired, interrupted, Auth's `login_required`) restarts once towards it, and `/login?error=`
+  explains the rest with Try again towards it (`afterFailedLogin` in `src/server/oidc-login.ts`).
+  The page a sign-in returns to is kept for an hour in its own sealed cookie (`returnCookie`): a sign-in that fails in
+  a way a retry fixes (expired, interrupted, Auth's `login_required`) restarts once towards it, and `/login?error=`
+  explains the rest with Try again towards it (`afterFailedLogin` in `src/server/oidc-login.ts`).
 - **Server functions** attach `adminMiddleware` for reads, and their exact permission middleware for mutations:
   grants, Telegram groups, WhatsApp groups, labels, website content, reports, People (write, appoint, link, team), and
   Soci (`soci:write`: admit, register, edit, change number), and Regolamenti (`regulations:write`, `:manage`,

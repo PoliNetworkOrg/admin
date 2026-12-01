@@ -4,7 +4,17 @@ import test from "node:test"
 import { resolveAuthConfig } from "../src/server/auth-config.ts"
 import { serializeCookie } from "../src/server/cookies.ts"
 import { isTrustedRequest } from "../src/server/csrf.ts"
-import { completeLogin, sealLoginState, openLoginState, safeReturnTo } from "../src/server/oidc-login.ts"
+import {
+  afterFailedLogin,
+  completeLogin,
+  keptReturnState,
+  RETURN_STATE_MAX_AGE_S,
+  sealLoginState,
+  sealReturnState,
+  openLoginState,
+  openReturnState,
+  safeReturnTo,
+} from "../src/server/oidc-login.ts"
 import {
   ensureFreshSession,
   SessionEndedError,
@@ -113,6 +123,68 @@ void test("callback never exchanges without matching state; return path cannot r
   assert.equal((await completeLogin({ callbackUrl, loginState, exchange })).returnTo, "/dashboard")
   for (const target of ["https://evil.example", "//evil.example", "/\\evil.example"])
     assert.equal(safeReturnTo(target), "/dashboard")
+})
+void test("Auth's error says why the sign-in stopped, before the state is checked, and never exchanges", async () => {
+  let exchanges = 0
+  const exchange = async () => {
+    exchanges++
+    return { tokens: successor, user: { sub: "person" }, sid: null }
+  }
+  const loginState = { state: "good", nonce: "n", codeVerifier: "v", expiresAt: 1000, returnTo: "/people/invite" }
+  const failed = (query, state = loginState) =>
+    completeLogin({ callbackUrl: new URL(`https://admin.example/auth/callback?${query}`), loginState: state, exchange })
+  assert.equal((await failed("state=good&error=access_denied")).reason, "cancelled")
+  // A cancel whose sign-in state also expired is still a cancel: it must not restart on its own
+  assert.equal((await failed("state=good&error=access_denied", null)).reason, "cancelled")
+  assert.equal((await failed("state=good&error=login_required", null)).reason, "login-required")
+  assert.equal((await failed("state=good&error=server_error")).reason, "denied")
+  assert.equal((await failed("state=good&code=c", null)).reason, "missing-state")
+  assert.equal(exchanges, 0)
+})
+void test("the kept page outlives the sign-in state, sealed under its own key", async () => {
+  const kept = keptReturnState("/people/invite?token=t", null, 0)
+  assert.deepEqual(kept, {
+    returnTo: "/people/invite?token=t",
+    restarted: false,
+    expiresAt: RETURN_STATE_MAX_AGE_S * 1000,
+  })
+  const sealed = await sealReturnState(kept, secret)
+  assert.deepEqual(await openReturnState(sealed, secret, 10 * 60 * 1000), kept)
+  assert.equal(await openReturnState(sealed, secret, RETURN_STATE_MAX_AGE_S * 1000), null)
+  // Neither cookie opens as the other
+  assert.equal(await openLoginState(sealed, secret, 100), null)
+  const login = { state: "s", nonce: "n", codeVerifier: "v", returnTo: "/dashboard", expiresAt: 1000 }
+  assert.equal(await openReturnState(await sealLoginState(login, secret), secret, 100), null)
+  // A new sign-in towards the same page keeps the restart mark; another page starts fresh
+  const restarted = { ...kept, restarted: true }
+  assert.equal(keptReturnState("/people/invite?token=t", restarted, 5).restarted, true)
+  assert.equal(keptReturnState("/dashboard", restarted, 5).restarted, false)
+})
+void test("a retryable failure restarts once towards the kept page; then /login explains, with Try again there", () => {
+  const kept = { returnTo: "/people/invite?token=t", restarted: false, expiresAt: 1 }
+  for (const reason of ["missing-state", "state-mismatch", "login-required"]) {
+    const restart = afterFailedLogin(reason, kept)
+    assert.equal(restart.action, "restart")
+    assert.equal(restart.url, "/auth/login?returnTo=%2Fpeople%2Finvite%3Ftoken%3Dt")
+    assert.equal(restart.kept.restarted, true)
+    assert.deepEqual(afterFailedLogin(reason, restart.kept), {
+      action: "explain",
+      url: "/login?error=expired&returnTo=%2Fpeople%2Finvite%3Ftoken%3Dt",
+    })
+  }
+  assert.deepEqual(afterFailedLogin("missing-state", null), { action: "explain", url: "/login?error=expired" })
+  // A cancel or a failure a retry doesn't fix never restarts on its own
+  assert.equal(
+    afterFailedLogin("cancelled", kept).url,
+    "/login?error=cancelled&returnTo=%2Fpeople%2Finvite%3Ftoken%3Dt"
+  )
+  assert.equal(afterFailedLogin("exchange-failed", kept).url.startsWith("/login?error=exchange-failed&"), true)
+  assert.equal(afterFailedLogin("denied", null).url, "/login?error=denied")
+  // The kept page is still only ever a same-origin path
+  assert.equal(
+    afterFailedLogin("login-required", { ...kept, returnTo: "//evil.example" }).url,
+    "/auth/login?returnTo=%2Fdashboard"
+  )
 })
 void test("absolute seven-day and idle one-day deadlines cannot be extended", () => {
   assert.equal(isSessionExpired(record(), SESSION_IDLE_MS), true)
