@@ -2,6 +2,8 @@ import assert from "node:assert/strict"
 import { registerHooks } from "node:module"
 import test from "node:test"
 
+import { TRPCClientError } from "@trpc/client"
+
 registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier.startsWith(".") && !/\.[cm]?[jt]s$/.test(specifier)) {
@@ -17,6 +19,13 @@ const { PEOPLE_REASONS, invitePreviewSchema } = await import("../src/features/pe
 const { loginNotice } = await import("../src/features/auth/login-errors.ts")
 
 void test("the reason of a People error is read from error.data.reason, and only a known one", () => {
+  // As the untyped tRPC client throws it: the response's error shape becomes `data`
+  const fromBackend = new TRPCClientError("This invite expired", {
+    result: {
+      error: { message: "This invite expired", code: -32004, data: { code: "NOT_FOUND", reason: "invite_expired" } },
+    },
+  })
+  assert.equal(peopleReasonOf(fromBackend), "invite_expired")
   assert.equal(peopleReasonOf({ data: { code: "NOT_FOUND", reason: "invite_expired" } }), "invite_expired")
   assert.equal(peopleReasonOf({ data: { code: "NOT_FOUND", reason: null } }), null)
   assert.equal(peopleReasonOf({ data: { reason: "something_new" } }), null)
@@ -27,10 +36,14 @@ void test("the reason of a People error is read from error.data.reason, and only
 void test("each dead-link reason has its own copy; set-up ones lead to the dashboard", () => {
   assert.ok(CLOSED_INVITE_REASONS.every((reason) => PEOPLE_REASONS.includes(reason)))
   const titles = CLOSED_INVITE_REASONS.map((reason) => closedInviteCopy(reason).title)
-  // used and record_linked share "You're already set up"; every other reason reads differently
-  assert.equal(new Set(titles).size, CLOSED_INVITE_REASONS.length - 1)
+  assert.equal(new Set(titles).size, CLOSED_INVITE_REASONS.length)
+  // Only a used invite is surely this person's: a linked record may be someone else's account
   assert.deepEqual(
     CLOSED_INVITE_REASONS.filter((reason) => closedInviteCopy(reason).setUp),
+    ["invite_used"]
+  )
+  assert.deepEqual(
+    CLOSED_INVITE_REASONS.filter((reason) => closedInviteCopy(reason).signOut),
     ["invite_used", "record_linked"]
   )
   assert.match(closedInviteCopy("invite_expired").next, /HR/)

@@ -102,7 +102,7 @@ function Invalid({ reason, message, account }: { reason: PeopleReason | null; me
           <a href="/dashboard" className={buttonVariants({ variant: copy.setUp ? "default" : "outline" })}>
             Open the dashboard
           </a>
-          {copy.setUp ? <SignOutButton /> : null}
+          {copy.signOut ? <SignOutButton /> : null}
         </div>
       </CardContent>
     </>

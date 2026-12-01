@@ -113,13 +113,18 @@ export function openReturnState(value: string | undefined, secret: string, now: 
 }
 
 /**
- * The page kept for a new sign-in towards `returnTo`: a sign-in that starts again towards the same page keeps its
- * `restarted` mark, so the automatic restart still happens only once.
+ * The page kept for a new sign-in towards `returnTo`. The automatic restart (`automatic`) keeps the `restarted` mark
+ * the callback set, so it happens only once; a sign-in the person starts (Try again) is a fresh attempt.
  */
-export function keptReturnState(returnTo: string, previous: ReturnState | null, now: number): ReturnState {
+export function keptReturnState(
+  returnTo: string,
+  previous: ReturnState | null,
+  now: number,
+  automatic: boolean
+): ReturnState {
   return {
     returnTo,
-    restarted: previous?.returnTo === returnTo && previous.restarted,
+    restarted: automatic && previous?.returnTo === returnTo && previous.restarted,
     expiresAt: now + RETURN_STATE_MAX_AGE_S * 1000,
   }
 }
@@ -168,14 +173,16 @@ type CompleteLoginOptions = {
 }
 
 export async function completeLogin({ callbackUrl, loginState, exchange }: CompleteLoginOptions): Promise<LoginResult> {
-  // An error from Auth says why before anything is checked: nobody is signed in either way, and a cancel whose
-  // sign-in state has also expired must still read as a cancel, not restart on its own.
+  // Auth's error responses carry `state` too, checked like a success: while a sign-in is in progress, an answer that
+  // isn't for it (another tab, or a forged link) is a mismatch whatever it says. Once the sign-in state has expired,
+  // Auth's error is all there is: a cancel must still read as a cancel, not restart on its own.
   const error = callbackUrl.searchParams.get("error")
+  if (loginState && callbackUrl.searchParams.get("state") !== loginState.state)
+    return { status: "failed", reason: "state-mismatch" }
   if (error === "access_denied") return { status: "failed", reason: "cancelled" }
   if (error === "login_required") return { status: "failed", reason: "login-required" }
   if (error !== null) return { status: "failed", reason: "denied" }
   if (!loginState) return { status: "failed", reason: "missing-state" }
-  if (callbackUrl.searchParams.get("state") !== loginState.state) return { status: "failed", reason: "state-mismatch" }
   try {
     const login = await exchange(callbackUrl, {
       state: loginState.state,
@@ -218,6 +225,7 @@ export function loginErrorUrl(error: LoginError, returnTo: string | null) {
   if (returnTo) query.set("returnTo", safeReturnTo(returnTo))
   return `/login?${query}`
 }
+/** The automatic restart: `restart=1` tells `/auth/login` to keep the restart mark. */
 export function restartLoginUrl(returnTo: string) {
-  return `/auth/login?${new URLSearchParams({ returnTo: safeReturnTo(returnTo) })}`
+  return `/auth/login?${new URLSearchParams({ returnTo: safeReturnTo(returnTo), restart: "1" })}`
 }

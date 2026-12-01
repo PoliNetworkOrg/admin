@@ -188,7 +188,7 @@ void test("an account with no permissions can preview and accept an invite, whic
   assert.equal(linked.account.status, "linked")
   assert.equal(linked.account.method, "invite")
   assert.ok(linked.assignments.filter((a) => a.endedOn === null).every((a) => a.status === "sent"))
-  // The spent link says why, with the reason code the real backend sends
-  await assert.rejects(nobody.previewInvite({ token }), (error) => error.data.reason === "invite_invalid")
+  // The spent link says it was used, with the reason code the real backend sends
+  await assert.rejects(nobody.previewInvite({ token }), (error) => error.data.reason === "invite_used")
   assert.ok((await hr.listRecentLinks()).some((link) => link.person.id === invited.id && link.method === "invite"))
 })

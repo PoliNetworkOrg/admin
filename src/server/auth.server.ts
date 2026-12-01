@@ -286,7 +286,10 @@ export async function startLogin(request: Request) {
     return serviceUnavailable()
   }
   const now = Date.now()
-  const returnTo = safeReturnTo(new URL(request.url).searchParams.get("returnTo"))
+  const query = new URL(request.url).searchParams
+  const returnTo = safeReturnTo(query.get("returnTo"))
+  // Only the callback's automatic restart sends `restart=1`; at worst a forged one keeps a mark it already had
+  const automatic = query.get("restart") === "1"
   const sealed = await sealLoginState(
     { ...checks, returnTo, expiresAt: now + LOGIN_STATE_MAX_AGE_S * 1000 },
     current.sessionSecret
@@ -299,7 +302,7 @@ export async function startLogin(request: Request) {
   const previous = await openReturnState(getCookie(current.returnCookie), current.sessionSecret, now)
   return redirectResponse(
     location.href,
-    [loginCookie, await returnCookieHeader(keptReturnState(returnTo, previous, now))],
+    [loginCookie, await returnCookieHeader(keptReturnState(returnTo, previous, now, automatic))],
     302
   )
 }

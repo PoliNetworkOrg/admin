@@ -124,7 +124,7 @@ void test("callback never exchanges without matching state; return path cannot r
   for (const target of ["https://evil.example", "//evil.example", "/\\evil.example"])
     assert.equal(safeReturnTo(target), "/dashboard")
 })
-void test("Auth's error says why the sign-in stopped, before the state is checked, and never exchanges", async () => {
+void test("Auth's error says why the sign-in stopped, once its state matches, and never exchanges", async () => {
   let exchanges = 0
   const exchange = async () => {
     exchanges++
@@ -139,10 +139,13 @@ void test("Auth's error says why the sign-in stopped, before the state is checke
   assert.equal((await failed("state=good&error=login_required", null)).reason, "login-required")
   assert.equal((await failed("state=good&error=server_error")).reason, "denied")
   assert.equal((await failed("state=good&code=c", null)).reason, "missing-state")
+  // An error that isn't for the sign-in in progress (another tab, or a forged link) is a mismatch, whatever it says
+  assert.equal((await failed("state=attacker&error=login_required")).reason, "state-mismatch")
+  assert.equal((await failed("error=access_denied")).reason, "state-mismatch")
   assert.equal(exchanges, 0)
 })
 void test("the kept page outlives the sign-in state, sealed under its own key", async () => {
-  const kept = keptReturnState("/people/invite?token=t", null, 0)
+  const kept = keptReturnState("/people/invite?token=t", null, 0, false)
   assert.deepEqual(kept, {
     returnTo: "/people/invite?token=t",
     restarted: false,
@@ -155,17 +158,18 @@ void test("the kept page outlives the sign-in state, sealed under its own key", 
   assert.equal(await openLoginState(sealed, secret, 100), null)
   const login = { state: "s", nonce: "n", codeVerifier: "v", returnTo: "/dashboard", expiresAt: 1000 }
   assert.equal(await openReturnState(await sealLoginState(login, secret), secret, 100), null)
-  // A new sign-in towards the same page keeps the restart mark; another page starts fresh
+  // The automatic restart keeps the mark; Try again, or a sign-in towards another page, starts fresh
   const restarted = { ...kept, restarted: true }
-  assert.equal(keptReturnState("/people/invite?token=t", restarted, 5).restarted, true)
-  assert.equal(keptReturnState("/dashboard", restarted, 5).restarted, false)
+  assert.equal(keptReturnState("/people/invite?token=t", restarted, 5, true).restarted, true)
+  assert.equal(keptReturnState("/people/invite?token=t", restarted, 5, false).restarted, false)
+  assert.equal(keptReturnState("/dashboard", restarted, 5, true).restarted, false)
 })
 void test("a retryable failure restarts once towards the kept page; then /login explains, with Try again there", () => {
   const kept = { returnTo: "/people/invite?token=t", restarted: false, expiresAt: 1 }
   for (const reason of ["missing-state", "state-mismatch", "login-required"]) {
     const restart = afterFailedLogin(reason, kept)
     assert.equal(restart.action, "restart")
-    assert.equal(restart.url, "/auth/login?returnTo=%2Fpeople%2Finvite%3Ftoken%3Dt")
+    assert.equal(restart.url, "/auth/login?returnTo=%2Fpeople%2Finvite%3Ftoken%3Dt&restart=1")
     assert.equal(restart.kept.restarted, true)
     assert.deepEqual(afterFailedLogin(reason, restart.kept), {
       action: "explain",
@@ -183,7 +187,7 @@ void test("a retryable failure restarts once towards the kept page; then /login 
   // The kept page is still only ever a same-origin path
   assert.equal(
     afterFailedLogin("login-required", { ...kept, returnTo: "//evil.example" }).url,
-    "/auth/login?returnTo=%2Fdashboard"
+    "/auth/login?returnTo=%2Fdashboard&restart=1"
   )
 })
 void test("absolute seven-day and idle one-day deadlines cannot be extended", () => {

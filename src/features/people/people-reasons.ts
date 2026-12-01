@@ -33,40 +33,52 @@ export function isClosedInviteReason(reason: PeopleReason | null): reason is Clo
  * shown between them, says what happened with its dates. `setUp`: the person already has their account linked, so the
  * dashboard is the way forward.
  */
-export type ClosedInviteCopy = { title: string; next: string; setUp: boolean }
+export type ClosedInviteCopy = { title: string; next: string; setUp: boolean; signOut: boolean }
 
 export function closedInviteCopy(reason: PeopleReason | null): ClosedInviteCopy {
   switch (reason) {
     case "invite_used":
-    case "record_linked":
       return {
         title: "You're already set up",
         next: "Open the dashboard to see your roles. If you linked another account, sign out and sign in with that one.",
         setUp: true,
+        signOut: true,
+      }
+    case "record_linked":
+      // Linked, but maybe not to the account signed in now: HR may have linked another one
+      return {
+        title: "This record is already linked",
+        next: "Sign in with the account it's linked to. If that isn't yours, or you can't, tell HR.",
+        setUp: false,
+        signOut: true,
       }
     case "invite_expired":
       return {
         title: "This invite has expired",
         next: "Tell HR, or whoever invited you, so they can send you a new one.",
         setUp: false,
+        signOut: false,
       }
     case "invite_replaced":
       return {
         title: "There's a newer invite",
         next: "Open the link in the most recent email from PoliNetwork: this one stopped working when that was sent.",
         setUp: false,
+        signOut: false,
       }
     case "invite_revoked":
       return {
         title: "This invite was withdrawn",
         next: "Ask HR if you still need to link your account.",
         setUp: false,
+        signOut: false,
       }
     case "invite_invalid":
       return {
         title: "This link doesn't work",
         next: "Each invite link works once, exactly as it appears in the email. If yours still doesn't, ask HR for a new one.",
         setUp: false,
+        signOut: false,
       }
     default:
       // A backend before #168, or a reason added since: its message says what happened
@@ -74,6 +86,7 @@ export function closedInviteCopy(reason: PeopleReason | null): ClosedInviteCopy 
         title: "This link doesn't work",
         next: "An invite link works once and expires after 14 days. Ask whoever invited you (HR, or your Team Lead) to send a new invite.",
         setUp: false,
+        signOut: false,
       }
   }
 }

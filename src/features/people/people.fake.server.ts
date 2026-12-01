@@ -47,6 +47,8 @@ function reasoned(reason: PeopleReason, message: string) {
 let store: PeopleStore | null = null
 /** The record the agent user linked through an invite link, which replaces `AGENT_PERSON`. */
 let invitedId: string | null = null
+/** Accepted invite tokens and when, so reopening one says it was used, as the backend does; per process, like the rest. */
+const usedInvites = new Map<string, string>()
 /** How long fake Auth takes to confirm a change. */
 const AUTH_DELAY = 4000
 
@@ -398,6 +400,8 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
   }
 
   function inviteFor(token: string) {
+    const used = usedInvites.get(token)
+    if (used) throw reasoned("invite_used", `This invite was already used on ${used}. If that wasn't you, tell HR.`)
     const person = data().people.find(
       (candidate) =>
         candidate.invite && !candidate.accountSub && inviteToken(candidate.id, candidate.invite.sentOn) === token
@@ -813,6 +817,7 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
       const person = inviteFor(input.token)
       // Agent mode accepts as a fresh account; from then on it acts as the invited record.
       link(person, "sub-agent", "sub-agent", "invite", "Accepted the email invite")
+      usedInvites.set(input.token, today())
       invitedId = person.id
     },
   }
