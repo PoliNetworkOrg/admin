@@ -1,7 +1,7 @@
-import { useNavigate } from "@tanstack/react-router"
+import { Link, useNavigate } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
-import { Hash, TriangleAlert } from "lucide-react"
-import { useState } from "react"
+import { Hash, Search, TriangleAlert } from "lucide-react"
+import { useLayoutEffect, useRef, useState } from "react"
 
 import {
   checkboxControl,
@@ -12,6 +12,8 @@ import {
   FormDialog,
   FormField,
   InlineAlert,
+  inlineLink,
+  LoadingButton,
   SegmentedControl,
   SelectField,
 } from "@/components/primitives"
@@ -24,8 +26,18 @@ import { cn } from "@/lib/utils"
 import { isLocalPart, isPoliNetworkAddress, MAIL_DOMAIN, type MailboxKind, standardLocalPart } from "./mailbox"
 import { isMemberNumber } from "./member-number"
 import { formatMemberNumber, socioName } from "./soci-format"
-import { admitSocio, registerSocio, setSocioNumber, updateSocio } from "./soci-write.functions"
 import {
+  admitExistingSocio,
+  admitSocio,
+  findSociAccount,
+  registerSocio,
+  setSocioNumber,
+  updateSocio,
+} from "./soci-write.functions"
+import {
+  type AccountCandidate,
+  accountMailSchema,
+  admitExistingInputSchema,
   admitInputSchema,
   registerInputSchema,
   type SocioRecord,
@@ -46,6 +58,13 @@ import {
 } from "./socio-form"
 
 type DialogProps = { open: boolean; onOpenChange: (open: boolean) => void }
+
+type AccountSource = "new" | "existing"
+
+const ACCOUNT_SOURCES = [
+  { value: "new", label: "New account" },
+  { value: "existing", label: "Existing account" },
+] as const satisfies readonly { value: AccountSource; label: string }[]
 
 const MAILBOX_KINDS = [
   { value: "standard", label: "Standard" },
@@ -89,14 +108,21 @@ function AdmissionDate({
 }
 
 /**
- * Admit socio: today's Microsoft 365 account (name, address, member number, welcome email), the bookkeeping data and
- * the admission date. The backend creates the account in Soci, then writes the record, and deletes the account if the
- * record can't be written.
+ * Admit socio: a new Microsoft 365 account (name, address, member number, welcome email), or the PoliNetwork account
+ * the person already has, then the bookkeeping data and the admission date. For a new account the backend creates it in
+ * Soci, then writes the record, and deletes the account if the record can't be written. An existing account is added
+ * to Soci, and taken out again if the record can't be written; nothing is created and no email is sent.
  */
 export function AdmitSocioDialog({ open, onOpenChange, register }: DialogProps & { register: readonly SocioRow[] }) {
   const admit = useServerFn(admitSocio)
+  const admitExisting = useServerFn(admitExistingSocio)
   const refresh = useRefreshAfter()
   const navigate = useNavigate()
+  const [source, setSource] = useState<AccountSource>("new")
+  /** "Existing account": the address typed and what Find answered for it. */
+  const [lookup, setLookup] = useState("")
+  const [found, setFound] = useState<AccountCandidate | null>(null)
+  const existing = found?.status === "admissible" ? found.account : null
   const [firstName, setFirstName] = useState("")
   const [lastName, setLastName] = useState("")
   const [mailbox, setMailbox] = useState<MailboxKind>("standard")
@@ -133,8 +159,11 @@ export function AdmitSocioDialog({ open, onOpenChange, register }: DialogProps &
         ? "This is the address being created and has no mailbox yet. Use the person's personal email."
         : undefined
     : undefined
-  const numberError = submitted && !isMemberNumber(number) ? NUMBER_ERROR : errors.number
-  const takenNumber = register.find((socio) => String(socio.number) === number)
+  // An existing account keeps the number Microsoft 365 holds, if it has one.
+  const fixedNumber =
+    source === "existing" && existing?.employeeId && isMemberNumber(existing.employeeId) ? existing.employeeId : null
+  const numberError = submitted && !fixedNumber && !isMemberNumber(number) ? NUMBER_ERROR : errors.number
+  const takenNumber = fixedNumber ? undefined : register.find((socio) => String(socio.number) === number)
 
   function setAccountName(next: { firstName?: string; lastName?: string }) {
     const first = next.firstName ?? firstName
@@ -144,9 +173,59 @@ export function AdmitSocioDialog({ open, onOpenChange, register }: DialogProps &
     if (!legalEdited) setDetails((current) => ({ ...current, firstName: first, lastName: last }))
   }
 
+  /** What Find answered: an admissible account's name fills the legal name, until that is edited. */
+  function chooseFound(next: AccountCandidate | null) {
+    setFound(next)
+    setNumber("")
+    setErrors({})
+    setSubmitted(false)
+    const account = next?.status === "admissible" ? next.account : null
+    if (!legalEdited)
+      setDetails((current) => ({ ...current, ...(account ? nameOf(account) : { firstName: "", lastName: "" }) }))
+  }
+
+  function changeSource(next: AccountSource) {
+    setSource(next)
+    setNumber("")
+    setErrors({})
+    setSubmitted(false)
+    if (legalEdited) return
+    const name =
+      next === "existing" ? (existing ? nameOf(existing) : { firstName: "", lastName: "" }) : { firstName, lastName }
+    setDetails((current) => ({ ...current, ...name }))
+  }
+
   const dirty =
-    [firstName, lastName, customLocalPart, email, number].some((value) => value.trim() !== "") ||
-    JSON.stringify(details) !== JSON.stringify({ ...EMPTY_DETAILS, firstName, lastName })
+    [firstName, lastName, customLocalPart, email, number, lookup].some((value) => value.trim() !== "") ||
+    JSON.stringify(details) !==
+      JSON.stringify({
+        ...EMPTY_DETAILS,
+        ...(source === "existing" ? (existing ? nameOf(existing) : {}) : { firstName, lastName }),
+      })
+
+  async function createFromExisting(account: AdmissibleAccount) {
+    const parsed = admitExistingInputSchema.parse(existingInput(account))
+    try {
+      const result = await admitExisting({ data: parsed })
+      onOpenChange(false)
+      await refresh(`${formatMemberNumber(result.number)} admitted: ${result.mailbox} added to Soci.`)
+      await navigate({ to: "/dashboard/people/soci/$number", params: { number: String(result.number) } })
+    } catch (caught) {
+      console.error(caught)
+      throw new Error(errorMessage(caught, "Couldn't admit the socio. Check the values and try again."), {
+        cause: caught,
+      })
+    }
+  }
+
+  function existingInput(account: AdmissibleAccount) {
+    return {
+      entraObjectId: account.entraObjectId,
+      number: fixedNumber ? undefined : Number.parseInt(number, 10),
+      details: detailsInput(details),
+      admittedOn,
+    }
+  }
 
   async function create() {
     const parsed = admitInputSchema.parse(input())
@@ -187,6 +266,15 @@ export function AdmitSocioDialog({ open, onOpenChange, register }: DialogProps &
 
   async function submit() {
     setSubmitted(true)
+    if (source === "existing") {
+      if (!existing) return
+      const parsed = admitExistingInputSchema.safeParse(existingInput(existing))
+      setErrors(fieldErrors(parsed.error))
+      if ((!fixedNumber && !isMemberNumber(number)) || takenNumber) return
+      if (!parsed.success || detailsBlocked(details, register)) return
+      await createFromExisting(existing)
+      return
+    }
     const parsed = admitInputSchema.safeParse(input())
     setErrors(fieldErrors(parsed.error))
     if (!isMemberNumber(number) || takenNumber) return
@@ -205,125 +293,183 @@ export function AdmitSocioDialog({ open, onOpenChange, register }: DialogProps &
       onOpenChange={onOpenChange}
       size="lg"
       title="Admit socio"
-      description="Creates their Microsoft 365 account in Soci and their record in the register."
+      description={
+        source === "existing"
+          ? "Adds their PoliNetwork account to Soci and writes their record in the register. The account keeps its password."
+          : "Creates their Microsoft 365 account in Soci and their record in the register."
+      }
       noun="admission"
       dirty={dirty}
-      canSubmit={namesGiven && recipient !== "" && number !== ""}
+      canSubmit={
+        source === "existing"
+          ? existing !== null && (fixedNumber !== null || number !== "")
+          : namesGiven && recipient !== "" && number !== ""
+      }
       submitLabel="Admit socio"
       onSubmit={submit}
     >
       <FormSection title="Microsoft 365 account">
-        <div className="grid gap-4 min-[480px]:grid-cols-2">
-          <FormField
-            label="First name"
-            htmlFor="admit-first-name"
-            hint="As the account shows it."
-            error={errors.accountFirstName}
-          >
-            <Input
-              id="admit-first-name"
-              value={firstName}
-              autoComplete="off"
-              aria-invalid={errors.accountFirstName ? true : undefined}
-              aria-describedby={fieldHintId("admit-first-name")}
-              onChange={(event) => setAccountName({ firstName: event.target.value })}
-              className={cn("h-9", fieldControl)}
+        <SegmentedControl label="Account" items={ACCOUNT_SOURCES} value={source} onValueChange={changeSource} />
+        {source === "existing" ? (
+          <>
+            <ExistingAccountLookup
+              value={lookup}
+              onValueChange={setLookup}
+              result={found}
+              onResult={chooseFound}
+              onOpenChange={onOpenChange}
             />
-          </FormField>
-          <FormField label="Last name" htmlFor="admit-last-name" error={errors.accountLastName}>
-            <Input
-              id="admit-last-name"
-              value={lastName}
-              autoComplete="off"
-              aria-invalid={errors.accountLastName ? true : undefined}
-              aria-describedby={errors.accountLastName ? fieldHintId("admit-last-name") : undefined}
-              onChange={(event) => setAccountName({ lastName: event.target.value })}
-              className={cn("h-9", fieldControl)}
-            />
-          </FormField>
-        </div>
-        <div role="group" aria-labelledby="admit-address-label" className="flex flex-col gap-1.5">
-          <span id="admit-address-label" className="text-[13px] leading-5 font-medium text-(--pn-fg)">
-            New Microsoft 365 address
-          </span>
-          <SegmentedControl label="Address format" items={MAILBOX_KINDS} value={mailbox} onValueChange={setMailbox} />
-          {mailbox === "standard" ? (
-            <output
-              aria-live="polite"
-              aria-describedby={fieldHintId("admit-address")}
-              className={cn(
-                "flex min-h-9 items-center rounded-(--pn-r-3) border border-(--pn-line) bg-(--pn-muted) px-3 font-mono text-[13px] break-all",
-                address ? "text-(--pn-fg)" : "text-(--pn-fg-subtle)"
-              )}
-            >
-              {address ?? `firstname.lastname@${MAIL_DOMAIN}`}
-            </output>
-          ) : (
-            <div className="flex items-center gap-2">
-              <Input
-                id="admit-local-part"
-                value={customLocalPart}
-                autoComplete="off"
-                spellCheck={false}
-                aria-label="Address before @polinetwork.org"
-                aria-invalid={addressError ? true : undefined}
-                aria-describedby={fieldHintId("admit-address")}
-                onChange={(event) => setCustomLocalPart(event.target.value.replace(/\s/g, "").toLowerCase())}
-                className={cn("h-9 min-w-0 flex-1 font-mono", fieldControl)}
-              />
-              <span className="shrink-0 font-mono text-[13px] text-(--pn-fg-muted)">@{MAIL_DOMAIN}</span>
+            {existing ? (
+              fixedNumber ? (
+                <p className="text-[13px] text-(--pn-fg-muted)">
+                  Member number{" "}
+                  <span className="font-mono text-(--pn-fg)">{formatMemberNumber(Number(fixedNumber))}</span>, from
+                  Microsoft 365. Change it after admitting, if needed.
+                </p>
+              ) : (
+                <FormField
+                  label="Member number"
+                  htmlFor="admit-number"
+                  hint="The account has none in Microsoft 365: it gets this one."
+                  error={
+                    numberError ??
+                    (takenNumber ? `Already given to ${socioName(takenNumber)}: numbers are never reused.` : undefined)
+                  }
+                >
+                  <Input
+                    id="admit-number"
+                    inputMode="numeric"
+                    value={number}
+                    autoComplete="off"
+                    aria-invalid={numberError || takenNumber ? true : undefined}
+                    aria-describedby={fieldHintId("admit-number")}
+                    onChange={(event) => setNumber(event.target.value.trim())}
+                    className={cn("h-9 max-w-40 font-mono tabular-nums", fieldControl)}
+                  />
+                </FormField>
+              )
+            ) : null}
+          </>
+        ) : (
+          <>
+            <div className="grid gap-4 min-[480px]:grid-cols-2">
+              <FormField
+                label="First name"
+                htmlFor="admit-first-name"
+                hint="As the account shows it."
+                error={errors.accountFirstName}
+              >
+                <Input
+                  id="admit-first-name"
+                  value={firstName}
+                  autoComplete="off"
+                  aria-invalid={errors.accountFirstName ? true : undefined}
+                  aria-describedby={fieldHintId("admit-first-name")}
+                  onChange={(event) => setAccountName({ firstName: event.target.value })}
+                  className={cn("h-9", fieldControl)}
+                />
+              </FormField>
+              <FormField label="Last name" htmlFor="admit-last-name" error={errors.accountLastName}>
+                <Input
+                  id="admit-last-name"
+                  value={lastName}
+                  autoComplete="off"
+                  aria-invalid={errors.accountLastName ? true : undefined}
+                  aria-describedby={errors.accountLastName ? fieldHintId("admit-last-name") : undefined}
+                  onChange={(event) => setAccountName({ lastName: event.target.value })}
+                  className={cn("h-9", fieldControl)}
+                />
+              </FormField>
             </div>
-          )}
-          <p
-            id={fieldHintId("admit-address")}
-            className={cn("text-xs", addressError ? "text-(--pn-danger-fg)" : "text-(--pn-fg-muted)")}
-          >
-            {addressError ??
-              (mailbox === "standard"
-                ? "Built from the first and last name, without accents, apostrophes or spaces."
-                : "Lowercase letters, digits, dots and hyphens.")}
-          </p>
-        </div>
-        <div className="grid gap-4 min-[480px]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-          <FormField
-            label="Send the welcome email to"
-            htmlFor="admit-email"
-            hint="Their personal email. It isn't stored."
-            error={emailError}
-          >
-            <Input
-              id="admit-email"
-              type="email"
-              value={email}
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="name@example.com"
-              aria-invalid={emailError ? true : undefined}
-              aria-describedby={fieldHintId("admit-email")}
-              onChange={(event) => setEmail(event.target.value)}
-              className={cn("h-9", fieldControl)}
-            />
-          </FormField>
-          <FormField
-            label="Member number"
-            htmlFor="admit-number"
-            error={
-              numberError ??
-              (takenNumber ? `Already given to ${socioName(takenNumber)}: numbers are never reused.` : undefined)
-            }
-          >
-            <Input
-              id="admit-number"
-              inputMode="numeric"
-              value={number}
-              autoComplete="off"
-              aria-invalid={numberError || takenNumber ? true : undefined}
-              aria-describedby={numberError || takenNumber ? fieldHintId("admit-number") : undefined}
-              onChange={(event) => setNumber(event.target.value.trim())}
-              className={cn("h-9 font-mono tabular-nums", fieldControl)}
-            />
-          </FormField>
-        </div>
+            <div role="group" aria-labelledby="admit-address-label" className="flex flex-col gap-1.5">
+              <span id="admit-address-label" className="text-[13px] leading-5 font-medium text-(--pn-fg)">
+                New Microsoft 365 address
+              </span>
+              <SegmentedControl
+                label="Address format"
+                items={MAILBOX_KINDS}
+                value={mailbox}
+                onValueChange={setMailbox}
+              />
+              {mailbox === "standard" ? (
+                <output
+                  aria-live="polite"
+                  aria-describedby={fieldHintId("admit-address")}
+                  className={cn(
+                    "flex min-h-9 items-center rounded-(--pn-r-3) border border-(--pn-line) bg-(--pn-muted) px-3 font-mono text-[13px] break-all",
+                    address ? "text-(--pn-fg)" : "text-(--pn-fg-subtle)"
+                  )}
+                >
+                  {address ?? `firstname.lastname@${MAIL_DOMAIN}`}
+                </output>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <Input
+                    id="admit-local-part"
+                    value={customLocalPart}
+                    autoComplete="off"
+                    spellCheck={false}
+                    aria-label="Address before @polinetwork.org"
+                    aria-invalid={addressError ? true : undefined}
+                    aria-describedby={fieldHintId("admit-address")}
+                    onChange={(event) => setCustomLocalPart(event.target.value.replace(/\s/g, "").toLowerCase())}
+                    className={cn("h-9 min-w-0 flex-1 font-mono", fieldControl)}
+                  />
+                  <span className="shrink-0 font-mono text-[13px] text-(--pn-fg-muted)">@{MAIL_DOMAIN}</span>
+                </div>
+              )}
+              <p
+                id={fieldHintId("admit-address")}
+                className={cn("text-xs", addressError ? "text-(--pn-danger-fg)" : "text-(--pn-fg-muted)")}
+              >
+                {addressError ??
+                  (mailbox === "standard"
+                    ? "Built from the first and last name, without accents, apostrophes or spaces."
+                    : "Lowercase letters, digits, dots and hyphens.")}
+              </p>
+            </div>
+            <div className="grid gap-4 min-[480px]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+              <FormField
+                label="Send the welcome email to"
+                htmlFor="admit-email"
+                hint="Their personal email. It isn't stored."
+                error={emailError}
+              >
+                <Input
+                  id="admit-email"
+                  type="email"
+                  value={email}
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder="name@example.com"
+                  aria-invalid={emailError ? true : undefined}
+                  aria-describedby={fieldHintId("admit-email")}
+                  onChange={(event) => setEmail(event.target.value)}
+                  className={cn("h-9", fieldControl)}
+                />
+              </FormField>
+              <FormField
+                label="Member number"
+                htmlFor="admit-number"
+                error={
+                  numberError ??
+                  (takenNumber ? `Already given to ${socioName(takenNumber)}: numbers are never reused.` : undefined)
+                }
+              >
+                <Input
+                  id="admit-number"
+                  inputMode="numeric"
+                  value={number}
+                  autoComplete="off"
+                  aria-invalid={numberError || takenNumber ? true : undefined}
+                  aria-describedby={numberError || takenNumber ? fieldHintId("admit-number") : undefined}
+                  onChange={(event) => setNumber(event.target.value.trim())}
+                  className={cn("h-9 font-mono tabular-nums", fieldControl)}
+                />
+              </FormField>
+            </div>
+          </>
+        )}
       </FormSection>
       <FormSection title="Bookkeeping data">
         <DetailsFields
@@ -362,6 +508,153 @@ export function AdmitSocioDialog({ open, onOpenChange, register }: DialogProps &
         onConfirm={create}
       />
     </FormDialog>
+  )
+}
+
+type AdmissibleAccount = NonNullable<AccountCandidate["account"]>
+
+/** The legal name an existing account suggests: its given name, and the rest of its display name. */
+function nameOf(account: AdmissibleAccount) {
+  const firstName = account.givenName?.trim() ?? ""
+  const display = account.displayName?.trim() ?? ""
+  const lastName = firstName && display.startsWith(`${firstName} `) ? display.slice(firstName.length + 1) : ""
+  return { firstName, lastName }
+}
+
+/**
+ * Admit socio's "Existing account": finds one PoliNetwork account by address. An admissible one is shown as found;
+ * otherwise it says what to do instead: register it (already in Soci) or open its record. The dialog keeps the address
+ * and the answer, so switching to New account and back loses neither.
+ */
+function ExistingAccountLookup({
+  value,
+  onValueChange,
+  result,
+  onResult,
+  onOpenChange,
+}: {
+  value: string
+  onValueChange: (value: string) => void
+  result: AccountCandidate | null
+  onResult: (result: AccountCandidate | null) => void
+  onOpenChange: (open: boolean) => void
+}) {
+  const find = useServerFn(findSociAccount)
+  const [error, setError] = useState<string | null>(null)
+  const [pending, setPending] = useState(false)
+  const activeRequest = useRef<symbol | null>(null)
+
+  useLayoutEffect(() => {
+    return () => {
+      activeRequest.current = null
+    }
+  }, [])
+
+  function change(next: string) {
+    if (next === value) return
+    activeRequest.current = null
+    setPending(false)
+    onValueChange(next)
+    setError(null)
+    if (result) onResult(null)
+  }
+
+  async function search() {
+    const mail = accountMailSchema.safeParse(value)
+    if (!mail.success) {
+      setError(`Enter a PoliNetwork address, like name.surname@${MAIL_DOMAIN}.`)
+      return
+    }
+    const request = Symbol()
+    activeRequest.current = request
+    setPending(true)
+    setError(null)
+    try {
+      const answer = await find({ data: { mail: mail.data } })
+      if (activeRequest.current === request) onResult(answer)
+    } catch (caught) {
+      console.error(caught)
+      if (activeRequest.current !== request) return
+      onResult(null)
+      setError(errorMessage(caught, "Couldn't look up the account. Try again."))
+    } finally {
+      if (activeRequest.current === request) {
+        activeRequest.current = null
+        setPending(false)
+      }
+    }
+  }
+
+  const account = result?.account ?? null
+  return (
+    <div className="flex flex-col gap-3">
+      <FormField
+        label="PoliNetwork address"
+        htmlFor="admit-existing-address"
+        hint="The account they already have. It keeps its password and joins Soci."
+        error={error ?? undefined}
+      >
+        <div className="flex items-center gap-2">
+          <Input
+            id="admit-existing-address"
+            value={value}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder={`name.surname@${MAIL_DOMAIN}`}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={fieldHintId("admit-existing-address")}
+            onChange={(event) => change(event.target.value)}
+            onKeyDown={(event) => {
+              // Enter looks the account up instead of submitting the admission.
+              if (event.key !== "Enter") return
+              event.preventDefault()
+              void search()
+            }}
+            className={cn("h-9 min-w-0 flex-1 font-mono", fieldControl)}
+          />
+          <LoadingButton
+            type="button"
+            variant="outline"
+            icon={Search}
+            pending={pending}
+            disabled={value.trim() === ""}
+            onClick={() => void search()}
+          >
+            Find
+          </LoadingButton>
+        </div>
+      </FormField>
+      {result?.status === "admissible" && account ? (
+        <InlineAlert tone="success">
+          <span className="font-medium">{account.displayName ?? account.mail}</span>
+          {" · "}
+          <span className="font-mono break-all">{account.mail}</span>
+          {". Not in Soci yet: it joins when you admit them."}
+        </InlineAlert>
+      ) : result?.status === "in_soci" ? (
+        <InlineAlert tone="warning">
+          <span className="font-mono break-all">{account?.mail}</span> is already in Soci without a record. Close this
+          and use Register in the alert above the register.
+        </InlineAlert>
+      ) : result?.status === "has_record" && result.socioNumber !== null ? (
+        <InlineAlert tone="warning">
+          <span className="font-mono break-all">{account?.mail}</span> already has a record:{" "}
+          <Link
+            to="/dashboard/people/soci/$number"
+            params={{ number: String(result.socioNumber) }}
+            className={inlineLink}
+            onClick={() => onOpenChange(false)}
+          >
+            {formatMemberNumber(result.socioNumber)}
+          </Link>
+          . To admit them again, ask IT.
+        </InlineAlert>
+      ) : result?.status === "not_found" ? (
+        <InlineAlert tone="neutral">
+          No PoliNetwork account has this address. Check it, or choose New account.
+        </InlineAlert>
+      ) : null}
+    </div>
   )
 }
 
