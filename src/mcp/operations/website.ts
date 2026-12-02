@@ -42,6 +42,8 @@ import {
   editFAQ,
   editFAQCategory,
   listFAQs,
+  reorderFAQCategories,
+  reorderFAQs,
 } from "@/features/faqs/faqs.functions"
 import {
   addFAQCategoryInput,
@@ -50,6 +52,8 @@ import {
   deleteFAQInput,
   editFAQCategoryInput,
   editFAQInput,
+  reorderFAQCategoriesInput,
+  reorderFAQsInput,
 } from "@/features/faqs/faqs.validation"
 import {
   getFreshmanContent,
@@ -169,6 +173,12 @@ export const websiteOperations = [
     description:
       "Replace one FAQ (id = faqId from website.faqs.list) on the public website; a different categoryId moves it.",
   }),
+  write("website.faqs.reorder", reorderFAQs, {
+    guard: "webContentWriteMiddleware",
+    input: reorderFAQsInput,
+    description:
+      "Set the website order of one category's FAQs: every faqId of that category (from website.faqs.list), in the new order.",
+  }),
   destructive("website.faqs.delete", deleteFAQ, {
     guard: "webContentWriteMiddleware",
     input: deleteFAQInput,
@@ -186,6 +196,11 @@ export const websiteOperations = [
     input: editFAQCategoryInput,
     description:
       "Replace one FAQ category's titles and icon (id = categoryId from website.faqs.list) on the public website; an omitted icon is removed.",
+  }),
+  write("website.faqs.reorderCategories", reorderFAQCategories, {
+    guard: "webContentWriteMiddleware",
+    input: reorderFAQCategoriesInput,
+    description: "Set the website order of the FAQ categories: every categoryId, in the new order.",
   }),
   destructive("website.faqs.deleteCategory", deleteFAQCategory, {
     guard: "webContentWriteMiddleware",
