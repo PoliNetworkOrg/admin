@@ -42,7 +42,7 @@ export const sociOperations = [
   read("soci.register.get", getSociRegister, {
     guard: "sociReadMiddleware",
     description:
-      "The Libro Soci: every socio by member number, mismatches with the Microsoft 365 Soci group, and its accounts without a record (null if unreadable).",
+      "The Libro Soci: every socio by member number, mismatches with the Microsoft 365 Soci group, the suggested next member number (nextNumber, null if Microsoft 365 is unreadable), and the Soci group's accounts without a record (null if unreadable).",
   }),
   read("soci.socios.list", getSociList, {
     guard: "sociReadMiddleware",
