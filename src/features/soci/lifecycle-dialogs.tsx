@@ -109,6 +109,7 @@ export function MembershipStatusDialog({ open, onOpenChange, socio, onChanged }:
           id="membership-note"
           value={note}
           maxLength={500}
+          aria-required={restoring}
           onChange={(event) => {
             setNote(event.target.value)
             setErrors((current) => ({ ...current, reason: "", endNote: "" }))

@@ -166,7 +166,7 @@ export function RegisterPage({
 }: {
   register: SociList
   unregistered: Unregistered[] | null
-  lapse: LapsePreview
+  lapse: LapsePreview | null
 }) {
   const canWrite = useCan("soci:write")
   const admit = useDialogState()
@@ -270,7 +270,13 @@ export function RegisterPage({
         }
       />
       <PageContent>
-        <LapseWarning preview={lapse} />
+        {lapse ? (
+          <LapseWarning preview={lapse} />
+        ) : (
+          <InlineAlert tone="neutral">
+            The lapse preview couldn't be loaded: soci who would lapse for unpaid fees aren't shown.
+          </InlineAlert>
+        )}
         <div className="flex flex-col gap-4">
           {unregistered === null || !register.directoryAvailable ? (
             <InlineAlert tone="neutral">

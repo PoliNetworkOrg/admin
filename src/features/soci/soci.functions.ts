@@ -20,7 +20,11 @@ export const getSociRegister = createServerFn({ method: "GET" })
         console.error(error)
         return null
       }),
-      api.lapsePreview(),
+      // Nor does a failed lapse preview keep the register closed; the page then says it's unavailable.
+      api.lapsePreview().catch((error) => {
+        console.error(error)
+        return null
+      }),
     ])
     return { register, unregistered, lapse }
   })
