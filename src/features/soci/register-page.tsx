@@ -385,6 +385,7 @@ export function RegisterPage({
           open={admit.open}
           onOpenChange={admit.onOpenChange}
           register={members}
+          nextNumber={register.nextNumber}
         />
       ) : null}
       {canWrite && edit.target ? (
@@ -403,6 +404,7 @@ export function RegisterPage({
           onOpenChange={registerDialog.onOpenChange}
           accounts={unregistered}
           register={members}
+          nextNumber={register.nextNumber}
         />
       ) : null}
     </>

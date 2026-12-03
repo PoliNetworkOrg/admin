@@ -5,6 +5,11 @@ import { env } from "@/env"
 import { createUntypedBackendClient } from "@/server/backend.server"
 
 import {
+  type AccountCandidate,
+  accountCandidateSchema,
+  type AdmitExistingInput,
+  type AdmitExistingResult,
+  admitExistingResultSchema,
   type EndInput,
   type RestoreInput,
   type DeleteAccountInput,
@@ -20,6 +25,7 @@ import {
   type FeesList,
   type FeesListInput,
   feesListSchema,
+  type FindAccountInput,
   fileSchema,
   type MarkPaidInput,
   type Me,
@@ -50,6 +56,9 @@ export type SociApi = {
   get: (input: NumberInput) => Promise<SocioRecord>
   unregistered: () => Promise<Unregistered[]>
   admit: (input: AdmitInput) => Promise<AdmitResult>
+  /** One PoliNetwork account by address, and whether `admitExisting` can take it. */
+  findAccount: (input: FindAccountInput) => Promise<AccountCandidate>
+  admitExisting: (input: AdmitExistingInput) => Promise<AdmitExistingResult>
   register: (input: RegisterInput) => Promise<NumberInput>
   update: (input: UpdateInput) => Promise<void>
   setNumber: (input: SetNumberInput) => Promise<SetNumberResult>
@@ -92,6 +101,8 @@ function backendSociApi(accessToken: string | null): SociApi {
     get: (input) => query("members.get", input, socioRecordSchema),
     unregistered: () => query("members.unregistered", undefined, unregisteredSchema.array()),
     admit: (input) => mutate("members.admit", input, admitResultSchema),
+    findAccount: (input) => query("members.findAccount", input, accountCandidateSchema),
+    admitExisting: (input) => mutate("members.admitExisting", input, admitExistingResultSchema),
     register: (input) => mutate("members.register", input, numberInputSchema),
     update: (input) => run("members.update", input),
     setNumber: (input) => mutate("members.setNumber", input, setNumberResultSchema),

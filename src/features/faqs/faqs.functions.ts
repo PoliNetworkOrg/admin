@@ -9,6 +9,8 @@ import {
   deleteFAQInput,
   editFAQCategoryInput,
   editFAQInput,
+  reorderFAQCategoriesInput,
+  reorderFAQsInput,
 } from "./faqs.validation"
 
 export const listFAQs = createServerFn()
@@ -40,6 +42,15 @@ export const deleteFAQ = createServerFn({ method: "POST" })
     return result
   })
 
+export const reorderFAQs = createServerFn({ method: "POST" })
+  .middleware([webContentWriteMiddleware])
+  .validator(reorderFAQsInput)
+  .handler(async ({ data, context }) => {
+    const result = await context.backend.web.faqs.reorderFaqs.mutate(data)
+    if (result.error) throw new Error(result.error)
+    return result
+  })
+
 export const addFAQCategory = createServerFn({ method: "POST" })
   .middleware([webContentWriteMiddleware])
   .validator(addFAQCategoryInput)
@@ -59,6 +70,15 @@ export const editFAQCategory = createServerFn({ method: "POST" })
       icon: data.icon ?? null,
     })
     if ("error" in result) throw new Error(result.error)
+    return result
+  })
+
+export const reorderFAQCategories = createServerFn({ method: "POST" })
+  .middleware([webContentWriteMiddleware])
+  .validator(reorderFAQCategoriesInput)
+  .handler(async ({ data, context }) => {
+    const result = await context.backend.web.faqs.reorderFaqsCategories.mutate(data)
+    if (result.error) throw new Error(result.error)
     return result
   })
 
