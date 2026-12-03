@@ -24,10 +24,13 @@ export const Route = createFileRoute("/unauthorized")({
   loader: async () => {
     const [accountUrl, outcome] = await Promise.all([
       getIdpAccountUrl(),
-      getPeopleInviteOutcome().catch((error) => {
-        console.error(error)
-        return null
-      }),
+      getPeopleInviteOutcome().then(
+        (outcome) => ({ status: "loaded", outcome }) as const,
+        (error) => {
+          console.error(error)
+          return { status: "unavailable" } as const
+        }
+      ),
     ])
     return { accountUrl, outcome }
   },
@@ -37,7 +40,8 @@ export const Route = createFileRoute("/unauthorized")({
 function Unauthorized() {
   const { user, stale } = Route.useRouteContext()
   const { accountUrl, outcome } = Route.useLoaderData()
-  const linked = outcome?.person ? outcome : null
+  const linked = outcome.status === "loaded" && outcome.outcome.person ? outcome.outcome : null
+  const unavailable = outcome.status === "unavailable"
   const router = useRouter()
   const [checking, setChecking] = useState(false)
   async function checkAgain() {
@@ -59,23 +63,27 @@ function Unauthorized() {
         <ThemeToggle />
       </header>
       <Card className="m-auto w-full max-w-[460px] [--card-spacing:--spacing(6)]">
-        <CardHeader lang={linked ? "it" : undefined}>
+        <CardHeader lang={linked || unavailable ? "it" : undefined}>
           <span className="mb-3 flex size-11 items-center justify-center rounded-lg bg-accent text-destructive">
             <ShieldX className="size-5" />
           </span>
           <CardTitle className="text-2xl tracking-[-0.035em]">
             {linked
               ? "Account collegato"
-              : stale
-                ? "Permissions are temporarily unavailable"
-                : "Administrator access required"}
+              : unavailable
+                ? "Stato dell’accesso non disponibile"
+                : stale
+                  ? "Permissions are temporarily unavailable"
+                  : "Administrator access required"}
           </CardTitle>
           <CardDescription className="leading-6">
             {linked
               ? inviteAccessMessage(linked.assignments, linked.canOpenDashboard)
-              : stale
-                ? "The dashboard can't confirm your permissions right now. Try again in a few minutes."
-                : "Your PoliNetwork account does not have dashboard access. Contact an IT administrator if this is unexpected."}
+              : unavailable
+                ? "Non siamo riusciti a verificare lo stato del tuo account. Riprova tra poco."
+                : stale
+                  ? "The dashboard can't confirm your permissions right now. Try again in a few minutes."
+                  : "Your PoliNetwork account does not have dashboard access. Contact an IT administrator if this is unexpected."}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -90,7 +98,7 @@ function Unauthorized() {
             )}
           <p className="text-xs text-muted-foreground">Signed in as {user.email || user.name}</p>
           <div className="flex flex-wrap gap-2">
-            {linked ? (
+            {linked || unavailable ? (
               <Button lang="it" disabled={checking} onClick={() => void checkAgain()}>
                 Verifica di nuovo
               </Button>

@@ -9,13 +9,13 @@ export const inviteRoleLabel: Record<AssignmentStatus, string> = {
 }
 
 export function inviteAccessMessage(assignments: MyStatus["assignments"], canOpenDashboard: boolean) {
+  if (canOpenDashboard) return "Puoi aprire la tua area personale."
   if (assignments.some(({ status }) => status === "needs_approval"))
     return "Uno o più ruoli sono in attesa di approvazione da parte di HR."
   if (assignments.some(({ status }) => status === "refused"))
     return "PoliNetwork Auth ha rifiutato uno o più ruoli. Contatta HR per sbloccare l’accesso."
   if (assignments.some(({ status }) => status === "sent" || status === "pending"))
     return "PoliNetwork Auth sta applicando i tuoi ruoli."
-  if (canOpenDashboard) return "Puoi aprire la tua area personale."
   if (assignments.length) return "I ruoli sono attivi. La dashboard sta aggiornando i tuoi permessi."
   return "Alla tua scheda non sono ancora assegnati ruoli. Contatta HR se ti aspetti di averne uno."
 }

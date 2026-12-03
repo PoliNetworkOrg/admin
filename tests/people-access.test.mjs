@@ -203,3 +203,30 @@ void test("an account with no permissions can preview and accept an invite, whic
   await hr.sendInvite({ personId: invited.id })
   assert.equal((await nobody.previewInvite({ token })).personId, invited.id)
 })
+
+void test("Auth refusal on linking leaves roles open for approval and ending a Capo clears references", async () => {
+  const personId = "P-0012"
+  await hr.unlinkAccount({ personId, reason: "Test" })
+  await hr.appointCapo({ personId, scope: "Test", since: "2026-01-01" })
+  await hr.setCapoOfReference({ personId: "P-0014", capoId: personId })
+  await hr.linkAccount({ personId, accountId: "sub-0012", reason: "Test" })
+
+  const roles = (await hr.listApprovals()).filter(({ person }) => person.id === personId)
+  assert.deepEqual(roles.map(({ assignment }) => assignment.kind).sort(), ["admin", "capo"])
+  for (const role of roles) assert.match(role.problem, /permissions/)
+
+  const assignmentIds = roles.map(({ assignment }) => assignment.id)
+  const preview = await hr.approveAssignments({ assignmentIds, dryRun: true })
+  assert.deepEqual(
+    preview.map(({ status }) => status),
+    ["done", "done"]
+  )
+  const result = await hr.approveAssignments({ assignmentIds })
+  assert.deepEqual(
+    result.map(({ reason }) => reason),
+    ["auth_refused", "auth_refused"]
+  )
+
+  await hr.endCapo({ personId, reason: "Test" })
+  assert.equal(current(await hr.getPerson("P-0014"), "admin").capoOfReference, null)
+})

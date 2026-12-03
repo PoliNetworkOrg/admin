@@ -87,4 +87,5 @@ void test("the invite waits for access propagation and shows approval or refusal
   assert.equal(shouldPollInvite([], false), false)
   assert.match(inviteAccessMessage([{ status: "needs_approval" }], false), /approvazione.*HR/)
   assert.match(inviteAccessMessage([{ status: "refused" }], false), /rifiutato/)
+  assert.match(inviteAccessMessage([{ status: "refused" }], true), /Puoi aprire la tua area personale/)
 })

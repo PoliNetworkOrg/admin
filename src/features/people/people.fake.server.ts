@@ -452,13 +452,19 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
     for (const assignment of person.assignments) {
       if (assignment.endedOn !== null || assignment.status !== "pending") continue
       const by = method === "invite" ? assignment.assignedBy : actor
-      const problem = by === accountSub ? "Nobody can give themselves a role." : LOST_PERMISSION.get(by)
+      const problem =
+        by === accountSub
+          ? "Nobody can give themselves a role."
+          : (LOST_PERMISSION.get(by) ?? (REFUSING_ACCOUNTS.has(accountSub) ? REFUSAL : undefined))
       if (problem) Object.assign(assignment, { status: "needs_approval", refusal: problem })
       else Object.assign(assignment, { status: "sent", settlesAt: Date.now() + AUTH_DELAY })
     }
   }
 
-  /** A bulk call's rows: each assignment checked on its own, then `apply` for the ones that pass unless a dry run. */
+  /**
+   * Check against the same starting state for dry runs and writes. The backend groups all approved roles for
+   * one person into a single Auth command, so no row in that group waits on any other row in the same request.
+   */
   function bulk(
     ids: string[],
     dryRun: boolean,
@@ -669,7 +675,7 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
       authorize(person, { kind: "capo" }, "unassign")
       end(person, assignment, input.reason)
       // For a linked record, once Auth confirms (`settle`): a refusal keeps them Capo Admin of the same admins.
-      if (!person.accountSub) clearCapoReferences(data(), person, sub())
+      if (!person.accountSub || assignment.status === "needs_approval") clearCapoReferences(data(), person, sub())
       log(person, sub(), `Ended Capo Admin: ${input.reason}`)
       push(person, assignment)
     },

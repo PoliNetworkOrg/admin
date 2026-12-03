@@ -53,10 +53,10 @@ export function RoleReviewDialog({
   const [offset, setOffset] = useState(0)
   const batch = issues?.slice(offset, offset + BULK_MAX) ?? []
   const action = approvals === null ? "Assign as me" : "Approve as me"
-  const [preview, setPreview] = useState<BulkRow[] | null>(null)
+  const [preview, setPreview] = useState<{ batch: AssignmentIssue[]; rows: BulkRow[] } | null>(null)
   const [result, setResult] = useState<BulkRow[] | null>(null)
-  const eligible = preview?.filter((row) => row.status === "done") ?? []
-  const rows = result ?? preview
+  const eligible = preview?.rows.filter((row) => row.status === "done") ?? []
+  const rows = result ?? preview?.rows
 
   return (
     <FormDialog
@@ -71,12 +71,15 @@ export function RoleReviewDialog({
       noun="role review"
       dirty={false}
       size="lg"
-      submitLabel={result || !batch.length ? undefined : preview ? action : "Preview changes"}
+      submitLabel={result ? undefined : preview ? action : batch.length ? "Preview changes" : undefined}
       canSubmit={!preview || eligible.length > 0}
       onSubmit={async () => {
         const run = approvals === null ? adopt : approve
         if (!preview) {
-          setPreview(await run({ data: { assignmentIds: batch.map(({ assignment }) => assignment.id), dryRun: true } }))
+          const rows = await run({
+            data: { assignmentIds: batch.map(({ assignment }) => assignment.id), dryRun: true },
+          })
+          setPreview({ batch, rows })
           return
         }
         const updated = await run({ data: { assignmentIds: eligible.map((row) => row.assignmentId) } })
@@ -93,7 +96,7 @@ export function RoleReviewDialog({
           <p className="text-sm">{result ? "Result" : `${eligible.length} of ${rows.length} roles can be updated.`}</p>
           <ul className="divide-y divide-border">
             {rows.map((row) => {
-              const issue = batch.find(({ assignment }) => assignment.id === row.assignmentId)
+              const issue = preview?.batch.find(({ assignment }) => assignment.id === row.assignmentId)
               return (
                 <li key={row.assignmentId} className="py-2 text-sm">
                   {issue ? `${issue.person.name} · ${assignmentLabel(issue.assignment)}` : row.assignmentId}

@@ -56,14 +56,28 @@ export function InviteLandingPage({ state }: { state: InviteLandingState }) {
   )
 }
 
-function Heading({ icon: Icon, title, text }: { icon: typeof Link2; title: string; text?: string }) {
+function Heading({
+  icon: Icon,
+  title,
+  text,
+  announce = false,
+}: {
+  icon: typeof Link2
+  title: string
+  text?: string
+  announce?: boolean
+}) {
   return (
     <CardHeader>
       <span className="mb-3 flex size-11 items-center justify-center rounded-lg bg-accent text-(--pn-accent)">
         <Icon className="size-5" />
       </span>
       <CardTitle className="text-2xl tracking-[-0.035em]">{title}</CardTitle>
-      {text ? <CardDescription className="leading-6">{text}</CardDescription> : null}
+      {text || announce ? (
+        <CardDescription role={announce ? "status" : undefined} className="leading-6">
+          {text}
+        </CardDescription>
+      ) : null}
     </CardHeader>
   )
 }
@@ -195,14 +209,16 @@ function Outcome({ outcome }: { outcome: InviteOutcome }) {
     const deadline = Date.now() + 120_000
     let stopped = false
     let timer: ReturnType<typeof setTimeout>
+    const timeout = setTimeout(() => {
+      stopped = true
+      clearTimeout(timer)
+      setPollFinished(true)
+    }, 120_000)
+
     function schedule() {
-      if (stopped) return
-      const remaining = deadline - Date.now()
-      if (remaining < 3_000) {
-        setPollFinished(true)
-        return
-      }
+      if (stopped || Date.now() + 3_000 >= deadline) return
       timer = setTimeout(async () => {
+        if (stopped || Date.now() >= deadline) return
         try {
           await router.invalidate({ sync: true })
         } catch (error) {
@@ -211,10 +227,12 @@ function Outcome({ outcome }: { outcome: InviteOutcome }) {
         schedule()
       }, 3_000)
     }
+
     schedule()
     return () => {
       stopped = true
       clearTimeout(timer)
+      clearTimeout(timeout)
     }
   }, [polling, router])
 
@@ -233,6 +251,7 @@ function Outcome({ outcome }: { outcome: InviteOutcome }) {
     <>
       <Heading
         icon={Link2}
+        announce
         title={person ? `Account collegato alla scheda di ${person.name}` : "Collegamento dell’account"}
         text={
           person
@@ -258,11 +277,7 @@ function Outcome({ outcome }: { outcome: InviteOutcome }) {
             ))}
           </ul>
         ) : null}
-        {polling ? (
-          <p role="status" className="text-sm text-muted-foreground">
-            Verifica dei permessi in corso…
-          </p>
-        ) : null}
+        {polling ? <p className="text-sm text-muted-foreground">Verifica dei permessi in corso…</p> : null}
         <div className="flex flex-wrap gap-2">
           {canOpenDashboard ? (
             <a href="/dashboard/account/me" className={buttonVariants()}>
