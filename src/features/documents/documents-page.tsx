@@ -3,7 +3,18 @@ import { DragDropProvider, type DragEndEvent } from "@dnd-kit/react"
 import { isSortable, useSortable } from "@dnd-kit/react/sortable"
 import { useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
-import { ChevronDown, Download, FileText, FolderPlus, GripVertical, Pencil, Plus, Trash2, Upload } from "lucide-react"
+import {
+  ChevronDown,
+  Download,
+  EyeOff,
+  FileText,
+  FolderPlus,
+  GripVertical,
+  Pencil,
+  Plus,
+  Trash2,
+  Upload,
+} from "lucide-react"
 import { useReducedMotion } from "motion/react"
 import { useRef, useState } from "react"
 import { flushSync } from "react-dom"
@@ -36,7 +47,7 @@ import {
   reorderDocuments,
 } from "./documents.functions"
 import { documentsErrorMessage } from "./documents.validation"
-import type { DocumentCategory, DocumentVersion, WebDocument } from "./types"
+import { type DocumentCategory, type DocumentVersion, isUnlisted, type WebDocument } from "./types"
 
 const SORT_TRANSITION = { duration: 160, easing: "cubic-bezier(0.45, 0, 0.2, 1)", idle: false }
 const CATEGORY_GROUP = "document-categories"
@@ -92,7 +103,13 @@ export function DocumentsPage({ categories: loaded }: { categories: DocumentCate
   const reorderCount = useRef(0)
   const reorderQueue = useRef<Promise<unknown>>(Promise.resolve())
 
-  const categories = inOrder(loaded, optimistic.get("categories"))
+  // The website's order covers the listed categories; "Non pubblicati" sits apart, after them
+  const listed = inOrder(
+    loaded.filter((item) => !isUnlisted(item)),
+    optimistic.get("categories")
+  )
+  const unlisted = loaded.filter(isUnlisted)
+  const categories = [...listed, ...unlisted]
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const category = categories.find((item) => item.id === selectedId) ?? categories[0] ?? null
   const documents = category ? inOrder(category.documents, optimistic.get(category.id)) : []
@@ -108,7 +125,7 @@ export function DocumentsPage({ categories: loaded }: { categories: DocumentCate
   const [deletingVersion, setDeletingVersion] = useState<DeletingVersion | null>(null)
   const [deleteVersionOpen, setDeleteVersionOpen] = useState(false)
 
-  const totalDocuments = categories.reduce((sum, item) => sum + item.documents.length, 0)
+  const totalDocuments = listed.reduce((sum, item) => sum + item.documents.length, 0)
 
   async function refresh(saved = true) {
     try {
@@ -286,7 +303,7 @@ export function DocumentsPage({ categories: loaded }: { categories: DocumentCate
   return (
     <>
       <PageBar
-        description={`${pluralize(totalDocuments, "document")} in ${pluralize(categories.length, "category")}, shown on the website in this order${canWrite ? " — drag to reorder" : ""}`}
+        description={`${pluralize(totalDocuments, "document")} in ${pluralize(listed.length, "category")}, shown on the website in this order${canWrite ? " — drag to reorder" : ""}`}
         right={canWrite ? addDocumentButton : undefined}
       />
       <PageContent>
@@ -294,7 +311,7 @@ export function DocumentsPage({ categories: loaded }: { categories: DocumentCate
           {categories.length > 0 || canWrite ? (
             <DragDropProvider
               onDragEnd={(event) => {
-                const ordered = droppedOrder(event, categories)
+                const ordered = droppedOrder(event, listed)
                 if (ordered)
                   reorder(
                     "categories",
@@ -304,9 +321,10 @@ export function DocumentsPage({ categories: loaded }: { categories: DocumentCate
             >
               <DropSettle />
               <CategoryList
-                categories={categories}
+                categories={listed}
+                unlisted={unlisted}
                 currentId={category?.id ?? null}
-                sortable={canWrite && categories.length > 1}
+                sortable={canWrite && listed.length > 1}
                 onSelect={selectCategory}
                 onAdd={canWrite ? () => openCategoryDialog(null) : undefined}
               />
@@ -329,6 +347,16 @@ export function DocumentsPage({ categories: loaded }: { categories: DocumentCate
                       {category.description}
                     </p>
                   ) : null}
+                  {isUnlisted(category) ? (
+                    <p className="mt-1.5 flex items-start gap-1.5 text-[13px] text-(--pn-fg-muted)">
+                      <EyeOff aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+                      <span>
+                        Not listed on the website: each document opens only from its link,{" "}
+                        <span className="font-mono">/documenti/view/&lt;slug&gt;</span>. Use it for documents such as a
+                        form's privacy notice.
+                      </span>
+                    </p>
+                  ) : null}
                 </div>
                 {canWrite ? (
                   <RowActions className="max-shell:ml-0">
@@ -338,13 +366,16 @@ export function DocumentsPage({ categories: loaded }: { categories: DocumentCate
                       icon={Pencil}
                       onClick={() => openCategoryDialog(category)}
                     />
-                    <IconButton
-                      label="Delete category"
-                      ariaLabel={`Delete ${category.title}`}
-                      icon={Trash2}
-                      tone="danger"
-                      onClick={() => setDeleteCategoryOpen(true)}
-                    />
+                    {/* Unlisted documents have nowhere else to go: this category stays */}
+                    {isUnlisted(category) ? null : (
+                      <IconButton
+                        label="Delete category"
+                        ariaLabel={`Delete ${category.title}`}
+                        icon={Trash2}
+                        tone="danger"
+                        onClick={() => setDeleteCategoryOpen(true)}
+                      />
+                    )}
                   </RowActions>
                 ) : null}
               </div>
@@ -379,12 +410,33 @@ export function DocumentsPage({ categories: loaded }: { categories: DocumentCate
               onSaved={async (saved) => {
                 await refresh()
                 const target = categories.find((item) => item.id === saved.categoryId)
+                const hidden = target ? isUnlisted(target) : false
                 if (!documentDialog.document) {
-                  appToast.success("Document added. Upload its first version to show it on the website.")
+                  appToast.success(
+                    hidden
+                      ? "Document added. Upload its first version: it then opens from its link, without being listed on the website."
+                      : "Document added. Upload its first version to show it on the website."
+                  )
                   selectCategory(saved.categoryId)
                   setOpenIds([saved.id])
                 } else if (saved.categoryId !== category.id) {
-                  appToast.success(`Document moved to ${target?.title ?? "another category"}.`)
+                  // Moving into or out of "Non pubblicati" changes whether the website lists it: say so. Without a
+                  // version it is on the website in neither, and a new slug means a new link.
+                  const published = documentDialog.document.versions.length > 0
+                  const sameLink = saved.slug === documentDialog.document.slug
+                  const listing =
+                    hidden === isUnlisted(category)
+                      ? ""
+                      : !published
+                        ? hidden
+                          ? " Once it has a version, it opens only from its link, without being listed on the website."
+                          : " Upload a version to show it on the website."
+                        : hidden
+                          ? sameLink
+                            ? " It is no longer listed on the website, but its link still works."
+                            : " It is no longer listed on the website, and opens only from its new link."
+                          : " It is now listed on the website."
+                  appToast.success(`Document moved to ${target?.title ?? "another category"}.${listing}`)
                 } else {
                   appToast.success("Document updated.")
                 }
@@ -485,7 +537,7 @@ function deleteVersionConsequence({ document, version }: DeletingVersion) {
   const deleted = `Version ${version.version} and its PDF are deleted.`
   const [current, next] = document.versions
   if (document.versions.length === 1) {
-    return `${deleted} It is the only version, so ${document.title} disappears from the website until a new version is uploaded.`
+    return `${deleted} It is the only version, so ${document.title} is off the website, and its link stops working, until a new version is uploaded.`
   }
   if (current?.id === version.id && next) {
     return `${deleted} Version ${next.version} of ${displayDate(next.date)} becomes the current one on the website.`
@@ -494,7 +546,10 @@ function deleteVersionConsequence({ document, version }: DeletingVersion) {
 }
 
 type CategoryListProps = {
+  /** The listed categories, in the website's order */
   categories: DocumentCategory[]
+  /** "Non pubblicati": shown apart, never reordered */
+  unlisted: DocumentCategory[]
   currentId: number | null
   sortable: boolean
   onSelect: (categoryId: number) => void
@@ -506,7 +561,7 @@ type CategoryListProps = {
  * The categories as a list beside the documents (title, document count); below 1100px a scrolling row of pills.
  * Writers drag them to reorder. The current one is marked with `aria-current`.
  */
-function CategoryList({ categories, currentId, sortable, onSelect, onAdd }: CategoryListProps) {
+function CategoryList({ categories, unlisted, currentId, sortable, onSelect, onAdd }: CategoryListProps) {
   return (
     <nav
       aria-label="Document categories"
@@ -536,6 +591,23 @@ function CategoryList({ categories, currentId, sortable, onSelect, onAdd }: Cate
           <FolderPlus aria-hidden data-icon="inline-start" />
           Add category
         </Button>
+      ) : null}
+      {unlisted.length > 0 ? (
+        <>
+          <p className="px-3 pt-3 pb-1.5 text-xs font-medium text-(--pn-fg-muted) max-[1099px]:hidden min-[1100px]:mt-1.5 min-[1100px]:border-t min-[1100px]:border-(--pn-line)">
+            Not on the website
+          </p>
+          {unlisted.map((item, index) => (
+            <CategoryPill
+              key={item.id}
+              category={item}
+              index={index}
+              current={item.id === currentId}
+              sortable={false}
+              onSelect={() => onSelect(item.id)}
+            />
+          ))}
+        </>
       ) : null}
     </nav>
   )
@@ -608,7 +680,12 @@ function CategoryPill({
           sortableRefs && "pl-8"
         )}
       >
-        <span className="min-w-0 truncate">{category.title}</span>
+        {/* Marks "Non pubblicati" in the row of pills too, where its section heading is hidden (also from screen readers) */}
+        {isUnlisted(category) ? <EyeOff aria-hidden className="size-3.5 shrink-0" /> : null}
+        <span className="min-w-0 truncate">
+          {category.title}
+          {isUnlisted(category) ? <span className="sr-only"> (not on the website)</span> : null}
+        </span>
         <span className="ml-auto font-mono text-xs font-normal text-(--pn-fg-muted) tabular-nums max-[1099px]:ml-1">
           {formatNumber(category.documents.length)}
         </span>
@@ -722,7 +799,7 @@ function DocumentRowView({
             <Hint overflowOnly label={document.title}>
               <span className="truncate text-[14px] leading-5 font-medium text-(--pn-fg)">{document.title}</span>
             </Hint>
-            <span className="truncate font-mono text-xs text-(--pn-fg-muted)">/documents/view/{document.slug}</span>
+            <span className="truncate font-mono text-xs text-(--pn-fg-muted)">/documenti/view/{document.slug}</span>
             {!current && (
               <StatusBadge tone="warning" className="mt-1 max-w-full self-start whitespace-normal shell:hidden">
                 Not on the website
