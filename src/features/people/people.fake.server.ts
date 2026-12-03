@@ -701,6 +701,8 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
       if (person.accountSub || !person.contactEmail) throw new Error("Account already linked or contact email missing")
       const sentOn = today()
       person.invite = { email: person.contactEmail, sentOn, expiresOn: addDays(sentOn, 14), sentBy: sub() }
+      // The token comes from the record and the day: a new invite on the day an earlier one was accepted reuses it
+      usedInvites.delete(inviteToken(person.id, sentOn))
       log(person, sub(), "Queued an account invite")
       console.info(`[agent mode] Invite link for ${person.id}: /people/invite?token=${inviteToken(person.id, sentOn)}`)
     },

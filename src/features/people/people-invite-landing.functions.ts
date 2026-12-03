@@ -13,8 +13,11 @@ export type InviteCheck =
   | { status: "valid"; preview: InvitePreview; account: string }
   | { status: "invalid"; reason: PeopleReason | null; message: string; account: string }
 
-/** `closed`: the link stopped working, or the account turned out linked elsewhere; the page checks it again. */
-export type InviteAcceptance = { status: "linked" } | { status: "closed" }
+/**
+ * The code an acceptance fails with when the link stopped working, or the account turned out linked elsewhere: the
+ * page then checks the invite again, and an MCP caller gets an error naming the reason.
+ */
+export const INVITE_CLOSED = "INVITE_CLOSED"
 
 /** After accepting: the record's roles once the account can read them, or `waiting` while Auth applies them. */
 export type InviteOutcome =
@@ -51,20 +54,20 @@ export const checkPeopleInvite = createServerFn({ method: "GET" })
 
 /**
  * Links the signed-in account to the invited record; each pending role then goes to Auth as whoever assigned it. When
- * the link closed since the page loaded, or the account is linked to another record, the page checks the invite
- * again and explains; other failures are thrown.
+ * the link closed since the page loaded, or the account is linked to another record, it fails with `INVITE_CLOSED`
+ * and the reason (the page checks the invite again and explains); other failures are thrown as they are.
  */
 export const acceptPeopleInvite = createServerFn({ method: "POST" })
   .middleware([peopleInviteMiddleware])
   .validator(inviteTokenInputSchema)
-  .handler(async ({ data, context }): Promise<InviteAcceptance> => {
+  .handler(async ({ data, context }) => {
     try {
       await (await peopleApi(context)).acceptInvite(data)
-      return { status: "linked" }
     } catch (error) {
       console.error(error)
       const reason = peopleReasonOf(error)
-      if (isClosedInviteReason(reason) || reason === "account_linked") return { status: "closed" }
+      if (isClosedInviteReason(reason) || reason === "account_linked")
+        throw new Error(`${INVITE_CLOSED} (${reason}): ${errorMessage(error, "The invite was not accepted.")}`)
       throw error
     }
   })

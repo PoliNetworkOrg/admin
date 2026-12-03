@@ -8,11 +8,17 @@ import { InlineAlert, LoadingButton } from "@/components/primitives"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { errorHasCode } from "@/lib/errors"
 import { submitSignOut } from "@/lib/sign-out"
 
 import { assignmentLabel, formatDay, openAssignments } from "./people-format"
 import { errorMessage } from "./people-hooks"
-import { acceptPeopleInvite, type InviteCheck, type InviteOutcome } from "./people-invite-landing.functions"
+import {
+  acceptPeopleInvite,
+  INVITE_CLOSED,
+  type InviteCheck,
+  type InviteOutcome,
+} from "./people-invite-landing.functions"
 import { closedInviteCopy, linkedElsewhereText } from "./people-reasons"
 import { AssignmentBadge, RefusalText } from "./people-ui"
 import type { PeopleReason } from "./people.contract"
@@ -123,16 +129,15 @@ function Confirm({ token, check }: { token: string; check: Extract<InviteCheck, 
     setPending(true)
     setError(null)
     try {
-      const result = await accept({ data: { token } })
-      if (result.status === "closed") {
-        // The link closed since the page loaded, or the account is linked elsewhere: check again, and explain
-        await router.invalidate({ sync: true })
-        setPending(false)
-        return
-      }
+      await accept({ data: { token } })
     } catch (caught) {
       console.error(caught)
-      setError(errorMessage(caught, "Couldn't link your account. Try again."))
+      if (errorHasCode(caught, INVITE_CLOSED)) {
+        // The link closed since the page loaded, or the account is linked elsewhere: check again, and explain
+        await router.invalidate({ sync: true })
+      } else {
+        setError(errorMessage(caught, "Couldn't link your account. Try again."))
+      }
       setPending(false)
       return
     }
