@@ -4,7 +4,9 @@ import { sociWriteMiddleware } from "@/server/auth.middleware"
 
 import { sociApi } from "./soci.api.server"
 import {
+  admitExistingInputSchema,
   admitInputSchema,
+  findAccountInputSchema,
   markPaidInputSchema,
   registerInputSchema,
   rejectInputSchema,
@@ -21,6 +23,24 @@ export const admitSocio = createServerFn({ method: "POST" })
   .middleware([sociWriteMiddleware])
   .validator(admitInputSchema)
   .handler(async ({ data, context }) => (await sociApi(context)).admit(data))
+
+/**
+ * One PoliNetwork account by address, and whether Admit socio can take it as an existing account. A POST, so the
+ * address stays out of URLs and logs; it changes nothing.
+ */
+export const findSociAccount = createServerFn({ method: "POST" })
+  .middleware([sociWriteMiddleware])
+  .validator(findAccountInputSchema)
+  .handler(async ({ data, context }) => (await sociApi(context)).findAccount(data))
+
+/**
+ * Admit someone who already has a PoliNetwork account: the backend adds that account to Soci and writes the record,
+ * and takes the account out of Soci again if the record can't be written. Nothing is created, no email is sent.
+ */
+export const admitExistingSocio = createServerFn({ method: "POST" })
+  .middleware([sociWriteMiddleware])
+  .validator(admitExistingInputSchema)
+  .handler(async ({ data, context }) => (await sociApi(context)).admitExisting(data))
 
 /** A record for an account already in Soci, with its current member number. */
 export const registerSocio = createServerFn({ method: "POST" })
