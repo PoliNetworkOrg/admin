@@ -83,10 +83,19 @@ export function RoleReviewDialog({
           return
         }
         const updated = await run({ data: { assignmentIds: eligible.map((row) => row.assignmentId) } })
-        setResult(updated)
-        const done = updated.filter((row) => row.status === "done").length
-        await refresh(`${done} of ${updated.length} roles updated.`, done === updated.length ? "success" : "warning")
-        if (done === updated.length) onOpenChange(false)
+        const byId = new Map(updated.map((row) => [row.assignmentId, row]))
+        const reviewed = preview.rows.map((row): BulkRow => {
+          if (row.status !== "done") return row
+          const applied = byId.get(row.assignmentId)
+          return applied
+            ? { ...applied, index: row.index }
+            : { ...row, status: "failed", message: "No result was returned for this role." }
+        })
+        setResult(reviewed)
+        const done = reviewed.filter((row) => row.status === "done").length
+        const complete = done === reviewed.length
+        await refresh(`${done} of ${reviewed.length} roles updated.`, complete ? "success" : "warning")
+        if (complete) onOpenChange(false)
       }}
     >
       {pending.failed ? (

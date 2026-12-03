@@ -230,3 +230,23 @@ void test("Auth refusal on linking leaves roles open for approval and ending a C
   await hr.endCapo({ personId, reason: "Test" })
   assert.equal(current(await hr.getPerson("P-0014"), "admin").capoOfReference, null)
 })
+
+void test("manual linking sends only the roles the linker can grant", async () => {
+  const { id } = await hr.createPerson({
+    firstName: "Manuale",
+    lastName: "Collegamento",
+    contactEmail: "",
+    phone: "",
+    telegramUsername: "",
+  })
+  await hr.assignAdmin({ personId: id, since: "2026-01-01", capoId: null })
+  await hr.appointCapo({ personId: id, scope: "Test", since: "2026-01-01" })
+  const linker = fakePeopleApi({ permissions: ["people:link", "people:write"], personId: "P-0002" })
+  await linker.linkAccount({ personId: id, accountId: "sub-0104", reason: "Test" })
+
+  const linked = await hr.getPerson(id)
+  assert.equal(linked.account.status, "linked")
+  assert.equal(current(linked, "admin").status, "sent")
+  assert.equal(current(linked, "capo").status, "needs_approval")
+  assert.match(current(linked, "capo").refusal, /people:appoint/)
+})

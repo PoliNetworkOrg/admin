@@ -76,7 +76,7 @@ function Unauthorized() {
                   ? "Permissions are temporarily unavailable"
                   : "Administrator access required"}
           </CardTitle>
-          <CardDescription className="leading-6">
+          <CardDescription role="status" className="leading-6">
             {linked
               ? inviteAccessMessage(linked.assignments, linked.canOpenDashboard)
               : unavailable

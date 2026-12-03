@@ -202,7 +202,15 @@ function Outcome({ outcome }: { outcome: InviteOutcome }) {
   const [refreshing, setRefreshing] = useState(false)
   const [pollFinished, setPollFinished] = useState(false)
   const { person, assignments, canOpenDashboard, account } = outcome
-  const polling = !pollFinished && shouldPollInvite(assignments, canOpenDashboard)
+  const waitingForAccess = shouldPollInvite(assignments, canOpenDashboard)
+  const polling = !pollFinished && waitingForAccess
+  const accessMessage = person
+    ? inviteAccessMessage(assignments, canOpenDashboard)
+    : "Questo account non è collegato a una scheda People."
+  const outcomeMessage =
+    pollFinished && waitingForAccess
+      ? `${accessMessage} La verifica automatica è terminata. Seleziona «Verifica di nuovo» per aggiornare lo stato.`
+      : accessMessage
 
   useEffect(() => {
     if (!polling) return
@@ -253,11 +261,7 @@ function Outcome({ outcome }: { outcome: InviteOutcome }) {
         icon={Link2}
         announce
         title={person ? `Account collegato alla scheda di ${person.name}` : "Collegamento dell’account"}
-        text={
-          person
-            ? inviteAccessMessage(assignments, canOpenDashboard)
-            : "Questo account non è collegato a una scheda People."
-        }
+        text={outcomeMessage}
       />
       <CardContent className="space-y-4">
         <SignedInAs account={account} />

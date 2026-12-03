@@ -324,6 +324,21 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
     }
   }
 
+  function rolePermissionProblem(binding: Binding): string | null {
+    if (binding.kind === "capo")
+      return viewer.permissions.includes("people:appoint")
+        ? null
+        : "Appointing or ending a Capo Admin needs people:appoint and admin:access."
+    if (binding.kind === "team" && binding.role === "lead")
+      return viewer.permissions.includes("people:appoint")
+        ? null
+        : "Appointing or ending a Lead needs people:appoint and admin:access."
+    if (viewer.permissions.includes("people:write")) return null
+    if (binding.kind === "team")
+      return leads(binding.team) ? null : "Changing this role needs people:write and admin:access, or leading the team."
+    return "Changing this role needs people:write and admin:access."
+  }
+
   /**
    * The same gate as the backend's `rules.ts`, for the bindings agent mode knows. Nobody gives themselves a role, but
    * giving one up is always allowed; a role that isn't bound can still be ended.
@@ -335,12 +350,7 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
       )
     const own = person.accountSub !== null && person.accountSub === sub()
     if (own && action === "assign") throw new Error("Nobody can give themselves a role.")
-    const appointment = binding.kind === "capo" || (binding.kind === "team" && binding.role === "lead")
-    if (own) {
-      // Giving up one's own role.
-    } else if (appointment) require(viewer, "people:appoint")
-    else if (!viewer.permissions.includes("people:write") && !(binding.kind === "team" && leads(binding.team)))
-      throw new Error("UNAUTHORIZED")
+    if (!own && rolePermissionProblem(binding)) throw new Error("UNAUTHORIZED")
     if (person.accountSub && person.assignments.some((a) => a.status === "sent"))
       throw new Error("A change for this person is waiting for PoliNetwork Auth: try again once it answers.")
   }
@@ -455,7 +465,8 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
       const problem =
         by === accountSub
           ? "Nobody can give themselves a role."
-          : (LOST_PERMISSION.get(by) ?? (REFUSING_ACCOUNTS.has(accountSub) ? REFUSAL : undefined))
+          : ((method === "manual" ? rolePermissionProblem(bindingOf(assignment)) : LOST_PERMISSION.get(by)) ??
+            (REFUSING_ACCOUNTS.has(accountSub) ? REFUSAL : null))
       if (problem) Object.assign(assignment, { status: "needs_approval", refusal: problem })
       else Object.assign(assignment, { status: "sent", settlesAt: Date.now() + AUTH_DELAY })
     }
