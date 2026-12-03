@@ -4,6 +4,8 @@ import type { PeopleApi, PeopleViewer } from "./people.api.server"
 import {
   type Account,
   type Assignment,
+  type AssignmentIssue,
+  type BulkRow,
   CAMPUSES,
   type CreatePersonInput,
   type MyArea,
@@ -20,8 +22,10 @@ import {
 } from "./people.contract"
 import {
   addDays,
+  assignmentId,
   BOUND_TEAM_ROLES,
   buildPeopleStore,
+  LOST_PERMISSION,
   type PeopleStore,
   REFUSAL,
   REFUSING_ACCOUNTS,
@@ -128,9 +132,15 @@ function current(person: StoredPerson, kind: Assignment["kind"], team?: TeamId) 
   )
 }
 
-/** Current and in effect, as the backend's `confirmed`: not ended, and not a start still waiting for Auth. */
+/**
+ * Current and in effect, as the backend's `confirmed`: not ended, and not a start still waiting for Auth or for
+ * someone to approve it.
+ */
 function confirmed(assignment: Assignment) {
-  return assignment.endedOn === null && !(assignment.change === "start" && assignment.status === "sent")
+  return (
+    assignment.endedOn === null &&
+    !(assignment.change === "start" && (assignment.status === "sent" || assignment.status === "needs_approval"))
+  )
 }
 
 /** The current assignment of a kind (and team) when it is in effect. */
@@ -337,6 +347,11 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
 
   /** A change to the record's roles: pending while it isn't linked, sent to fake Auth once it is. */
   function push(person: StoredPerson, assignment: StoredAssignment) {
+    // Auth never held one waiting for approval: ending it is People's alone, and keeps why it waited.
+    if (assignment.endedOn !== null && assignment.status === "needs_approval") {
+      assignment.status = "refused"
+      return
+    }
     if (!person.accountSub) {
       assignment.status = "pending"
       return
@@ -355,7 +370,7 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
   function start(person: StoredPerson, fields: Partial<StoredAssignment> & Pick<Assignment, "kind" | "since">) {
     if (fields.since > today()) throw new Error("Start date is in the future")
     const assignment: StoredAssignment = {
-      id: `A-${String(data().nextAssignment++).padStart(4, "0")}`,
+      id: assignmentId(data().nextAssignment++),
       team: null,
       teamRole: null,
       capoScope: null,
@@ -419,7 +434,10 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
     return person
   }
 
-  /** Links the account and sends the pending assignments to fake Auth. */
+  /**
+   * Links the account and sends the pending assignments to fake Auth, acting as whoever links by hand or, for an
+   * invite, as each assigner. One its actor can't give now waits for approval, as in the backend.
+   */
   function link(person: StoredPerson, accountSub: string, actor: string, method: "invite" | "manual", how: string) {
     if (person.accountSub) throw new Error("Unlink the existing account first")
     const other = data().people.find((candidate) => candidate.accountSub === accountSub)
@@ -431,9 +449,57 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
     Object.assign(person, { accountSub, linkMethod: method, linkedOn: today(), linkedBy: actor, invite: null })
     touch(person, actor)
     log(person, actor, `Linked account ${accountSub} (${method === "invite" ? "email invite" : "by hand"}): ${how}`)
-    for (const assignment of person.assignments)
-      if (assignment.endedOn === null && assignment.status === "pending")
-        Object.assign(assignment, { status: "sent", settlesAt: Date.now() + AUTH_DELAY })
+    for (const assignment of person.assignments) {
+      if (assignment.endedOn !== null || assignment.status !== "pending") continue
+      const by = method === "invite" ? assignment.assignedBy : actor
+      const problem = by === accountSub ? "Nobody can give themselves a role." : LOST_PERMISSION.get(by)
+      if (problem) Object.assign(assignment, { status: "needs_approval", refusal: problem })
+      else Object.assign(assignment, { status: "sent", settlesAt: Date.now() + AUTH_DELAY })
+    }
+  }
+
+  /** A bulk call's rows: each assignment checked on its own, then `apply` for the ones that pass unless a dry run. */
+  function bulk(
+    ids: string[],
+    dryRun: boolean,
+    check: (
+      person: StoredPerson,
+      assignment: StoredAssignment
+    ) => Omit<BulkRow, "index" | "assignmentId" | "personId"> | null,
+    apply: (person: StoredPerson, assignment: StoredAssignment) => Pick<BulkRow, "message"> & Partial<BulkRow>
+  ): BulkRow[] {
+    const found = ids.map((id) => {
+      for (const person of data().people) {
+        const assignment = person.assignments.find((candidate) => candidate.id === id)
+        if (assignment) return { person, assignment }
+      }
+      return null
+    })
+    const rows = ids.map((assignmentId, index): BulkRow => {
+      const entry = found[index]
+      const row = { index, assignmentId, personId: entry?.person.id ?? null }
+      if (!entry) return { ...row, status: "failed", reason: "assignment_not_found", message: "No such assignment." }
+      const problem = check(entry.person, entry.assignment)
+      if (problem) return { ...row, ...problem }
+      try {
+        authorize(entry.person, bindingOf(entry.assignment), "assign")
+      } catch (error) {
+        console.error(error)
+        const message =
+          error instanceof Error && error.message !== "UNAUTHORIZED" ? error.message : "You can't give this role."
+        return { ...row, status: "failed", reason: "role_change_forbidden", message }
+      }
+      return { ...row, status: "done", message: "It can be done." }
+    })
+    if (dryRun) return rows
+    return rows.map((row, index) => {
+      const entry = found[index]
+      return row.status === "done" && entry ? { ...row, ...apply(entry.person, entry.assignment) } : row
+    })
+  }
+
+  function issue(person: StoredPerson, assignment: StoredAssignment, problem: string): AssignmentIssue {
+    return { person: ref(person), assignment: assignmentView(assignment), problem }
   }
 
   return {
@@ -749,6 +815,83 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
           Object.assign(assignment, { status: "pending", change: "start", refusal: null, settlesAt: null })
       Object.assign(person, { accountSub: null, linkMethod: null, linkedOn: null, linkedBy: null })
       touch(person, sub())
+    },
+
+    listApprovals: async () => {
+      require(viewer, "people:read")
+      return data().people.flatMap((person) =>
+        person.assignments
+          .filter((assignment) => assignment.endedOn === null && assignment.status === "needs_approval")
+          .map((assignment) => issue(person, assignment, assignment.refusal ?? ""))
+      )
+    },
+    approveAssignments: async (input) =>
+      bulk(
+        input.assignmentIds,
+        input.dryRun ?? false,
+        (_person, assignment) =>
+          assignment.endedOn !== null || assignment.status !== "needs_approval"
+            ? { status: "skipped", reason: "not_awaiting_approval", message: "It isn't waiting for approval." }
+            : null,
+        (person, assignment) => {
+          log(person, sub(), `Approved ${assignment.kind}, assigned by ${assignment.assignedBy}`)
+          assignment.assignedBy = sub()
+          touch(person, sub())
+          if (person.accountSub && REFUSING_ACCOUNTS.has(person.accountSub)) {
+            assignment.refusal = REFUSAL
+            return {
+              status: "failed",
+              reason: "auth_refused",
+              message: `PoliNetwork Auth refused the change: ${REFUSAL}`,
+            }
+          }
+          Object.assign(assignment, { status: "sent", refusal: null, settlesAt: Date.now() + AUTH_DELAY })
+          return { message: "Sent to PoliNetwork Auth, which hasn't answered yet: it is sent again." }
+        }
+      ),
+    checkPending: async () => {
+      require(viewer, "people:read")
+      return data().people.flatMap((person) =>
+        person.accountSub
+          ? []
+          : person.assignments.flatMap((assignment) => {
+              const problem = assignment.status === "pending" ? LOST_PERMISSION.get(assignment.assignedBy) : undefined
+              return assignment.endedOn === null && problem ? [issue(person, assignment, problem)] : []
+            })
+      )
+    },
+    adoptAssignments: async (input) =>
+      bulk(
+        input.assignmentIds,
+        input.dryRun ?? false,
+        (_person, assignment) =>
+          assignment.endedOn !== null || assignment.status !== "pending"
+            ? { status: "skipped", reason: "not_pending", message: "It isn't waiting for its record to be linked." }
+            : assignment.assignedBy === sub()
+              ? { status: "skipped", message: "You assigned it already." }
+              : null,
+        (person, assignment) => {
+          log(person, sub(), `Took over ${assignment.kind}, assigned by ${assignment.assignedBy}`)
+          assignment.assignedBy = sub()
+          touch(person, sub())
+          return { message: "It will be given acting as you." }
+        }
+      ),
+    getMyStatus: async () => {
+      const person = mine()
+      return {
+        person: person ? ref(person) : null,
+        assignments: (person?.assignments ?? [])
+          .filter((assignment) => assignment.endedOn === null)
+          .map(({ kind, team, teamRole, since, status, refusal }) => ({
+            kind,
+            team,
+            teamRole,
+            since,
+            status,
+            refusal,
+          })),
+      }
     },
 
     getCapoArea: async () => {

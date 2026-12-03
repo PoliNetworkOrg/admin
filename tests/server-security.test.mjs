@@ -226,6 +226,7 @@ test("dashboard server functions attach their scoped authorization middleware", 
     "src/features/people/people-self.functions.ts",
     "src/features/people/people-invites.functions.ts",
     "src/features/people/people-link.functions.ts",
+    "src/features/people/people-approvals.functions.ts",
     "src/features/people/people-invite-landing.functions.ts",
     "src/features/soci/soci.functions.ts",
     "src/features/soci/soci-write.functions.ts",
@@ -279,7 +280,10 @@ test("dashboard mutations enforce their exact write scope", async () => {
       ],
     ],
     ["reportsManageMiddleware", ["src/features/group-link-reports/reports.functions.ts"]],
-    ["peopleWriteMiddleware", ["src/features/people/people-write.functions.ts"]],
+    [
+      "peopleWriteMiddleware",
+      ["src/features/people/people-write.functions.ts", "src/features/people/people-approvals.functions.ts"],
+    ],
     ["peopleAppointMiddleware", ["src/features/people/people-appoint.functions.ts"]],
     [
       "peopleTeamWriteMiddleware",
@@ -421,6 +425,7 @@ test("event handlers integrate protected server-function redirects with the rout
     "src/features/people/account-action-dialog.tsx": ["sendPersonInvite", "revokePersonInvite"],
     "src/features/people/link-account-dialog.tsx": ["linkPersonAccount", "unlinkPersonAccount"],
     "src/features/people/invite-landing-page.tsx": ["acceptPeopleInvite"],
+    "src/features/people/role-review.tsx": ["approveRoles", "adoptRoles"],
     "src/features/people/team-dialogs.tsx": ["addTeamMember", "updateTeamFields", "endTeamMembership"],
     "src/features/people/admin-dialogs.tsx": [
       "assignAdmin",

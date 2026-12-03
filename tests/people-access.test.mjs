@@ -40,13 +40,14 @@ void test("agent mode covers linked and unlinked records and every assignment st
   const accounts = new Set(records.map((person) => person.account.status))
   assert.deepEqual([...accounts].sort(), ["invite", "linked", "none"])
   const statuses = new Set(records.flatMap((person) => person.assignments.map((a) => a.status)))
-  assert.deepEqual([...statuses].sort(), ["applied", "pending", "refused", "sent"])
+  assert.deepEqual([...statuses].sort(), ["applied", "needs_approval", "pending", "refused", "sent"])
   for (const person of records)
     for (const assignment of person.assignments) {
       // Pending means not linked: Auth knows nothing of the record yet.
       if (assignment.status === "pending" && assignment.endedOn === null)
         assert.notEqual(person.account.status, "linked", `${person.id} ${assignment.id}`)
-      if (assignment.status === "refused") assert.ok(assignment.refusal, `${person.id} ${assignment.id}`)
+      if (assignment.status === "refused" || assignment.status === "needs_approval")
+        assert.ok(assignment.refusal, `${person.id} ${assignment.id}`)
     }
   const today = new Date().toISOString().slice(0, 10)
   const invites = records.flatMap((person) => (person.account.status === "invite" ? [person.account] : []))
