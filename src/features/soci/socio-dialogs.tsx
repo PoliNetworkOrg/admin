@@ -73,6 +73,10 @@ const MAILBOX_KINDS = [
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const NUMBER_ERROR = "Enter a positive member number."
+const SUGGESTED_NUMBER_HINT = "The next number in order."
+
+/** The number to start from: the register's suggestion, or empty when there is none. */
+const suggestedNumber = (nextNumber: number | null) => (nextNumber === null ? "" : String(nextNumber))
 
 /** Today's fee year, written `2026/27`: it starts on 1 September. */
 function feeYear(date: string) {
@@ -113,7 +117,13 @@ function AdmissionDate({
  * Soci, then writes the record, and deletes the account if the record can't be written. An existing account is added
  * to Soci, and taken out again if the record can't be written; nothing is created and no email is sent.
  */
-export function AdmitSocioDialog({ open, onOpenChange, register }: DialogProps & { register: readonly SocioRow[] }) {
+export function AdmitSocioDialog({
+  open,
+  onOpenChange,
+  register,
+  nextNumber,
+}: DialogProps & { register: readonly SocioRow[]; nextNumber: number | null }) {
+  const suggested = suggestedNumber(nextNumber)
   const admit = useServerFn(admitSocio)
   const admitExisting = useServerFn(admitExistingSocio)
   const refresh = useRefreshAfter()
@@ -128,7 +138,7 @@ export function AdmitSocioDialog({ open, onOpenChange, register }: DialogProps &
   const [mailbox, setMailbox] = useState<MailboxKind>("standard")
   const [customLocalPart, setCustomLocalPart] = useState("")
   const [email, setEmail] = useState("")
-  const [number, setNumber] = useState("")
+  const [number, setNumber] = useState(suggested)
   const [details, setDetails] = useState<DetailsDraft>(EMPTY_DETAILS)
   /** The legal name follows the account's until it is edited. */
   const [legalEdited, setLegalEdited] = useState(false)
@@ -176,7 +186,7 @@ export function AdmitSocioDialog({ open, onOpenChange, register }: DialogProps &
   /** What Find answered: an admissible account's name fills the legal name, until that is edited. */
   function chooseFound(next: AccountCandidate | null) {
     setFound(next)
-    setNumber("")
+    setNumber(suggested)
     setErrors({})
     setSubmitted(false)
     const account = next?.status === "admissible" ? next.account : null
@@ -186,7 +196,7 @@ export function AdmitSocioDialog({ open, onOpenChange, register }: DialogProps &
 
   function changeSource(next: AccountSource) {
     setSource(next)
-    setNumber("")
+    setNumber(suggested)
     setErrors({})
     setSubmitted(false)
     if (legalEdited) return
@@ -196,7 +206,8 @@ export function AdmitSocioDialog({ open, onOpenChange, register }: DialogProps &
   }
 
   const dirty =
-    [firstName, lastName, customLocalPart, email, number, lookup].some((value) => value.trim() !== "") ||
+    [firstName, lastName, customLocalPart, email, lookup].some((value) => value.trim() !== "") ||
+    number !== suggested ||
     JSON.stringify(details) !==
       JSON.stringify({
         ...EMPTY_DETAILS,
@@ -330,7 +341,7 @@ export function AdmitSocioDialog({ open, onOpenChange, register }: DialogProps &
                 <FormField
                   label="Member number"
                   htmlFor="admit-number"
-                  hint="The account has none in Microsoft 365: it gets this one."
+                  hint={`The account has none in Microsoft 365: it gets this one.${suggested !== "" && number === suggested ? ` ${SUGGESTED_NUMBER_HINT}` : ""}`}
                   error={
                     numberError ??
                     (takenNumber ? `Already given to ${socioName(takenNumber)}: numbers are never reused.` : undefined)
@@ -451,6 +462,7 @@ export function AdmitSocioDialog({ open, onOpenChange, register }: DialogProps &
               <FormField
                 label="Member number"
                 htmlFor="admit-number"
+                hint={suggested !== "" && number === suggested ? SUGGESTED_NUMBER_HINT : undefined}
                 error={
                   numberError ??
                   (takenNumber ? `Already given to ${socioName(takenNumber)}: numbers are never reused.` : undefined)
@@ -462,7 +474,7 @@ export function AdmitSocioDialog({ open, onOpenChange, register }: DialogProps &
                   value={number}
                   autoComplete="off"
                   aria-invalid={numberError || takenNumber ? true : undefined}
-                  aria-describedby={numberError || takenNumber ? fieldHintId("admit-number") : undefined}
+                  aria-describedby={fieldHintId("admit-number")}
                   onChange={(event) => setNumber(event.target.value.trim())}
                   className={cn("h-9 font-mono tabular-nums", fieldControl)}
                 />
@@ -667,7 +679,9 @@ export function RegisterSocioDialog({
   onOpenChange,
   accounts,
   register,
-}: DialogProps & { accounts: readonly Unregistered[]; register: readonly SocioRow[] }) {
+  nextNumber,
+}: DialogProps & { accounts: readonly Unregistered[]; register: readonly SocioRow[]; nextNumber: number | null }) {
+  const suggested = suggestedNumber(nextNumber)
   const registerSocioFn = useServerFn(registerSocio)
   const refresh = useRefreshAfter()
   const [accountId, setAccountId] = useState<string | null>(
@@ -676,7 +690,8 @@ export function RegisterSocioDialog({
   const account = accounts.find((candidate) => candidate.entraObjectId === accountId) ?? null
   const [details, setDetails] = useState<DetailsDraft>(() => prefill(account))
   const [admittedOn, setAdmittedOn] = useState(() => suggestedDate(account))
-  const [number, setNumber] = useState("")
+  // Used only when the account has no number of its own.
+  const [number, setNumber] = useState(suggested)
   const [errors, setErrors] = useState<FieldErrors>({})
   const fixedNumber = account?.employeeId && isMemberNumber(account.employeeId) ? account.employeeId : null
 
@@ -693,7 +708,7 @@ export function RegisterSocioDialog({
     setAccountId(id)
     setDetails(prefill(next))
     setAdmittedOn(suggestedDate(next))
-    setNumber("")
+    setNumber(suggested)
     setErrors({})
   }
 
@@ -736,7 +751,7 @@ export function RegisterSocioDialog({
         account !== null &&
         (JSON.stringify(details) !== JSON.stringify(prefill(account)) ||
           admittedOn !== suggestedDate(account) ||
-          number !== "")
+          (!fixedNumber && number !== suggested))
       }
       canSubmit={account !== null}
       submitLabel="Register socio"
@@ -766,7 +781,7 @@ export function RegisterSocioDialog({
             <FormField
               label="Member number"
               htmlFor="register-number"
-              hint="The account has none in Microsoft 365: it gets this one."
+              hint={`The account has none in Microsoft 365: it gets this one.${suggested !== "" && number === suggested ? ` ${SUGGESTED_NUMBER_HINT}` : ""}`}
               error={errors.number}
             >
               <Input
