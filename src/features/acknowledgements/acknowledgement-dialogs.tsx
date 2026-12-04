@@ -22,7 +22,14 @@ import {
   acknowledgementsErrorMessage,
   fieldErrors,
 } from "./acknowledgements.validation"
-import type { Acknowledgement, AcknowledgementGroup, AcknowledgementIconName, AcknowledgementList } from "./types"
+import {
+  type Acknowledgement,
+  type AcknowledgementGroup,
+  type AcknowledgementIconName,
+  type AcknowledgementList,
+  detailEnOf,
+  titleEnOf,
+} from "./types"
 
 const ARROW_STEPS = new Map([
   ["ArrowRight", 1],
@@ -95,21 +102,28 @@ export function AcknowledgementGroupDialog({ open, onOpenChange, group, onSaved 
   const createFn = useServerFn(createAcknowledgementGroup)
   const updateFn = useServerFn(updateAcknowledgementGroup)
   const titleId = useId()
+  const titleEnId = useId()
   const initialIcon: AcknowledgementIconName = group?.icon ?? "smile"
   const initialTitle = group?.title ?? ""
+  const initialTitleEn = group ? titleEnOf(group) : ""
   const [icon, setIcon] = useState<AcknowledgementIconName>(initialIcon)
   const [title, setTitle] = useState(initialTitle)
+  const [titleEn, setTitleEn] = useState(initialTitleEn)
   const [titleError, setTitleError] = useState<string | undefined>(undefined)
-  const dirty = icon !== initialIcon || title !== initialTitle
+  const [titleEnError, setTitleEnError] = useState<string | undefined>(undefined)
+  const dirty = icon !== initialIcon || title !== initialTitle || titleEn !== initialTitleEn
 
   async function submit() {
-    const parsed = acknowledgementGroupInput.safeParse({ title, icon })
+    const parsed = acknowledgementGroupInput.safeParse({ title, titleEn, icon })
     if (!parsed.success) {
-      setTitleError(fieldErrors(parsed.error, ["title"] as const).title)
-      document.getElementById(titleId)?.focus()
+      const errors = fieldErrors(parsed.error, ["title", "titleEn"] as const)
+      setTitleError(errors.title)
+      setTitleEnError(errors.titleEn)
+      document.getElementById(errors.title ? titleId : titleEnId)?.focus()
       return
     }
     setTitleError(undefined)
+    setTitleEnError(undefined)
     let groupId: number
     try {
       groupId = group
@@ -160,11 +174,32 @@ export function AcknowledgementGroupDialog({ open, onOpenChange, group, onSaved 
           onChange={(event) => setTitle(event.target.value)}
         />
       </FormField>
+      <FormField
+        label="Titolo in inglese"
+        htmlFor={titleEnId}
+        optional
+        error={titleEnError}
+        hint="Per la versione inglese del sito. Se vuoto, si usa quello italiano."
+        counter={{ length: titleEn.length, max: ACKNOWLEDGEMENT_TITLE_MAX_LENGTH }}
+      >
+        <Input
+          id={titleEnId}
+          lang="en"
+          value={titleEn}
+          maxLength={ACKNOWLEDGEMENT_TITLE_MAX_LENGTH}
+          placeholder={title.trim() || "For example Designer, Developer…"}
+          autoComplete="off"
+          aria-invalid={titleEnError ? true : undefined}
+          aria-describedby={fieldHintId(titleEnId)}
+          className={cn("h-9 px-3", fieldControl)}
+          onChange={(event) => setTitleEn(event.target.value)}
+        />
+      </FormField>
     </FormDialog>
   )
 }
 
-const ENTRY_FIELDS = ["name", "detail"] as const
+const ENTRY_FIELDS = ["name", "detail", "detailEn"] as const
 type EntryErrors = Partial<Record<(typeof ENTRY_FIELDS)[number], string>>
 
 type EntryDialogProps = {
@@ -195,10 +230,10 @@ export function AcknowledgementDialog({
   const updateFn = useServerFn(updateAcknowledgement)
   const prefix = useId()
   const id = (field: string) => `${prefix}-${field}`
-  const initial = { name: entry?.name ?? "", detail: entry?.detail ?? "" }
+  const initial = { name: entry?.name ?? "", detail: entry?.detail ?? "", detailEn: entry ? detailEnOf(entry) : "" }
   const [values, setValues] = useState(initial)
   const [errors, setErrors] = useState<EntryErrors>({})
-  const dirty = values.name !== initial.name || values.detail !== initial.detail
+  const dirty = ENTRY_FIELDS.some((field) => values[field] !== initial[field])
   const projects = list.section === "projects"
 
   async function submit() {
@@ -211,9 +246,9 @@ export function AcknowledgementDialog({
       return
     }
     setErrors({})
-    const { name, detail } = parsed.data
+    const { name, detail, detailEn } = parsed.data
     try {
-      if (entry) await updateFn({ data: { id: entry.id, name, detail } })
+      if (entry) await updateFn({ data: { id: entry.id, name, detail, detailEn } })
       else await createFn({ data: parsed.data })
     } catch (error) {
       console.error(error)
@@ -283,6 +318,26 @@ export function AcknowledgementDialog({
           aria-describedby={fieldHintId(id("detail"))}
           className={cn("h-9 px-3", fieldControl)}
           onChange={(event) => setValues((current) => ({ ...current, detail: event.target.value }))}
+        />
+      </FormField>
+      <FormField
+        label={projects ? "Progetto in inglese (facoltativo)" : "Dettaglio in inglese (facoltativo)"}
+        htmlFor={id("detailEn")}
+        error={errors.detailEn}
+        hint="Per la versione inglese del sito. Se vuoto, si usa quello italiano."
+        counter={{ length: values.detailEn.length, max: ACKNOWLEDGEMENT_DETAIL_MAX_LENGTH }}
+      >
+        <Input
+          id={id("detailEn")}
+          lang="en"
+          value={values.detailEn}
+          maxLength={ACKNOWLEDGEMENT_DETAIL_MAX_LENGTH}
+          placeholder={values.detail.trim() || (projects ? "For example PoliAule" : "For example Design system")}
+          autoComplete="off"
+          aria-invalid={errors.detailEn ? true : undefined}
+          aria-describedby={fieldHintId(id("detailEn"))}
+          className={cn("h-9 px-3", fieldControl)}
+          onChange={(event) => setValues((current) => ({ ...current, detailEn: event.target.value }))}
         />
       </FormField>
     </FormDialog>
