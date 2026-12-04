@@ -55,3 +55,6 @@ export const PROJECT_RESOURCE_KIND_LABELS: Record<ProjectResourceKind, string> =
   ios: "iOS",
   source: "Source code",
 }
+
+/** The backend's limit for a resource's label. */
+export const PROJECT_RESOURCE_LABEL_MAX_LENGTH = 60

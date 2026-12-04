@@ -6,6 +6,7 @@ import {
   PROJECT_LOGO_MAX_SIZE,
   PROJECT_LOGO_TYPES,
   PROJECT_RESOURCE_KINDS,
+  PROJECT_RESOURCE_LABEL_MAX_LENGTH,
 } from "./projects.constants.ts"
 
 const projectCategorySchema = z.enum(["news", "general", "deprecated"])
@@ -92,7 +93,15 @@ const resourceUrl = z
   .transform((url) => new URL(url).href)
 const positiveId = z.number().int().positive()
 
-export const projectResourceFields = z.object({ kind: resourceKind, url: resourceUrl }).strict()
+/** Tells apart two resources of the same kind ("x64", "ARM64"); empty means none. */
+const resourceLabel = z
+  .string()
+  .trim()
+  .max(PROJECT_RESOURCE_LABEL_MAX_LENGTH, `Use at most ${PROJECT_RESOURCE_LABEL_MAX_LENGTH} characters.`)
+  .nullish()
+  .transform((label) => label || null)
+
+export const projectResourceFields = z.object({ kind: resourceKind, url: resourceUrl, label: resourceLabel }).strict()
 export const projectResourceInput = projectResourceFields.extend({ projectId: positiveId }).strict()
 export const editProjectResourceInput = projectResourceFields.extend({ id: positiveId }).strict()
 export const projectResourceIdInput = z.object({ id: positiveId }).strict()

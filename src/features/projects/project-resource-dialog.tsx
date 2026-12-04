@@ -9,6 +9,7 @@ import { fieldErrors } from "../acknowledgements/acknowledgements.validation"
 import {
   PROJECT_LINK_MAX_LENGTH,
   PROJECT_RESOURCE_KIND_LABELS,
+  PROJECT_RESOURCE_LABEL_MAX_LENGTH,
   PROJECT_RESOURCE_KINDS,
   type ProjectResourceKind,
 } from "./projects.constants"
@@ -16,7 +17,7 @@ import { addProjectResource, editProjectResource } from "./projects.functions"
 import { projectResourceErrorMessage, projectResourceFields } from "./projects.validation"
 import type { ProjectResource } from "./types"
 
-const FIELDS = ["kind", "url"] as const
+const FIELDS = ["kind", "url", "label"] as const
 type Errors = Partial<Record<(typeof FIELDS)[number], string>>
 
 const KIND_OPTIONS = PROJECT_RESOURCE_KINDS.map((value) => ({ value, label: PROJECT_RESOURCE_KIND_LABELS[value] }))
@@ -59,13 +60,15 @@ export function ProjectResourceDialog({
   const id = (field: string) => `${prefix}-${field}`
   const initialKind: ProjectResourceKind | null = resource?.kind ?? null
   const initialUrl = resource?.url ?? ""
+  const initialLabel = resource?.label ?? ""
   const [kind, setKind] = useState<ProjectResourceKind | null>(initialKind)
   const [url, setUrl] = useState(initialUrl)
+  const [label, setLabel] = useState(initialLabel)
   const [errors, setErrors] = useState<Errors>({})
-  const dirty = kind !== initialKind || url !== initialUrl
+  const dirty = kind !== initialKind || url !== initialUrl || label !== initialLabel
 
   async function submit() {
-    const parsed = projectResourceFields.safeParse({ kind, url })
+    const parsed = projectResourceFields.safeParse({ kind, url, label })
     if (!parsed.success) {
       const next = fieldErrors(parsed.error, FIELDS)
       setErrors(next)
@@ -135,6 +138,28 @@ export function ProjectResourceDialog({
           onChange={(event) => {
             setUrl(event.target.value)
             setErrors((current) => ({ ...current, url: undefined }))
+          }}
+        />
+      </FormField>
+      <FormField
+        label="Label (optional)"
+        htmlFor={id("label")}
+        error={errors.label}
+        hint="Tells apart two links of the same type, like x64 and ARM64. Shown beside the type on the website."
+        counter={{ length: label.length, max: PROJECT_RESOURCE_LABEL_MAX_LENGTH }}
+      >
+        <Input
+          id={id("label")}
+          value={label}
+          maxLength={PROJECT_RESOURCE_LABEL_MAX_LENGTH}
+          placeholder="For example ARM64"
+          autoComplete="off"
+          aria-invalid={errors.label ? true : undefined}
+          aria-describedby={fieldHintId(id("label"))}
+          className={cn("h-9 px-3", fieldControl)}
+          onChange={(event) => {
+            setLabel(event.target.value)
+            setErrors((current) => ({ ...current, label: undefined }))
           }}
         />
       </FormField>

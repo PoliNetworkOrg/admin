@@ -69,10 +69,16 @@ type DialogState = { key: number; open: boolean; resource: ProjectResource | nul
  */
 const reorderQueues = new Map<number, Promise<unknown>>()
 
-/** "Windows (example.org)": the kind, and the host that tells apart two links of the same kind. */
-function resourceName(resource: ProjectResource) {
+/** "Windows · ARM64": the kind, and the label that tells apart two links of the same kind. */
+function resourceTitle(resource: ProjectResource) {
   const kind = PROJECT_RESOURCE_KIND_LABELS[resource.kind]
-  return URL.canParse(resource.url) ? `${kind} (${new URL(resource.url).host})` : kind
+  return resource.label ? `${kind} · ${resource.label}` : kind
+}
+
+/** "Windows · ARM64 (example.org)": the title and the host, for the row's actions. */
+function resourceName(resource: ProjectResource) {
+  const title = resourceTitle(resource)
+  return URL.canParse(resource.url) ? `${title} (${new URL(resource.url).host})` : title
 }
 
 function noop() {}
@@ -271,7 +277,7 @@ export function ProjectPage({ project }: { project: ProjectDetail }) {
         finalFocus={focus.target}
         description={
           deleting
-            ? `The ${PROJECT_RESOURCE_KIND_LABELS[deleting.kind]} link ${deleting.url} is removed from the project's page on the website. This cannot be undone.`
+            ? `The ${resourceTitle(deleting)} link ${deleting.url} is removed from the project's page on the website. This cannot be undone.`
             : ""
         }
         confirmLabel="Delete link"
@@ -331,7 +337,7 @@ function ResourceRowView({
   sortableRefs,
 }: ResourceRowProps & { sortableRefs?: SortableRefs }) {
   const Icon = KIND_ICONS[resource.kind]
-  const label = PROJECT_RESOURCE_KIND_LABELS[resource.kind]
+  const title = resourceTitle(resource)
   const name = resourceName(resource)
   return (
     <li
@@ -356,7 +362,7 @@ function ResourceRowView({
         <Icon aria-hidden strokeWidth={1.75} className="size-4" />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="text-[14px] leading-5 font-medium text-(--pn-fg)">{label}</span>
+        <span className="truncate text-[14px] leading-5 font-medium text-(--pn-fg)">{title}</span>
         <Hint overflowOnly label={resource.url}>
           <a
             href={resource.url}

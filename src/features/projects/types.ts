@@ -2,7 +2,8 @@ import type { WebProject } from "@/lib/api/types"
 
 import type { getProjectDetail } from "./projects.functions"
 
-export type Project = WebProject
+/** A project as the list shows it; its resources are on its own page. */
+export type Project = Omit<WebProject, "resources">
 export type ProjectCategory = Project["category"]
 
 /** The inline edit's values; `logo` is the shown image (saved URL or a chosen file's preview). */
