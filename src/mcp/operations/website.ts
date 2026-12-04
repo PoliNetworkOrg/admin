@@ -71,16 +71,25 @@ import {
 import { createGuide, deleteGuide, getGuides } from "@/features/guides/guides.functions"
 import { guideFormFields, guideIdInput } from "@/features/guides/guides.validation"
 import {
+  addProjectResource,
   createProject,
   deleteProject,
+  deleteProjectResource,
   editProject,
+  editProjectResource,
+  getProjectDetail,
   getProjects,
+  reorderProjectResources,
   reorderProjects,
 } from "@/features/projects/projects.functions"
 import {
   editProjectFormFields,
+  editProjectResourceInput,
   projectFormFields,
   projectIdInput,
+  projectResourceIdInput,
+  projectResourceInput,
+  reorderProjectResourcesInput,
   reorderProjectsInput,
 } from "@/features/projects/projects.validation"
 
@@ -126,6 +135,35 @@ export const websiteOperations = [
     guard: "webContentWriteMiddleware",
     input: projectIdInput,
     description: "Delete one project from the public website (id from website.projects.list).",
+  }),
+  read("website.projects.get", getProjectDetail, {
+    guard: "adminMiddleware",
+    input: projectIdInput,
+    description:
+      "One project (id from website.projects.list) with its resources: the links and downloads its website page shows, in order (kind: web, telegram, windows, macos, linux, android, ios or source; labelIt and labelEn: null or a short name, in Italian and English, that tells apart two of the same kind, like x64 and ARM64; the English site falls back to labelIt). Null if it doesn't exist.",
+  }),
+  write("website.projects.resources.add", addProjectResource, {
+    guard: "webContentWriteMiddleware",
+    input: projectResourceInput,
+    description:
+      "Add a link or download to a project's website page, after its other resources. The url is http(s); labelIt and labelEn (optional, empty for none) tell apart two resources of the same kind, in Italian and English; the English site falls back to labelIt.",
+  }),
+  write("website.projects.resources.edit", editProjectResource, {
+    guard: "webContentWriteMiddleware",
+    input: editProjectResourceInput,
+    description:
+      "Replace one resource's kind, url, labelIt and labelEn (id from website.projects.get); an empty label removes it.",
+  }),
+  write("website.projects.resources.reorder", reorderProjectResources, {
+    guard: "webContentWriteMiddleware",
+    input: reorderProjectResourcesInput,
+    description:
+      "Set the order of a project's resources on its website page: every resource id of the project (from website.projects.get), in order.",
+  }),
+  destructive("website.projects.resources.delete", deleteProjectResource, {
+    guard: "webContentWriteMiddleware",
+    input: projectResourceIdInput,
+    description: "Remove one link or download from a project's website page (id from website.projects.get).",
   }),
 
   read("website.associations.list", getAssociations, {
