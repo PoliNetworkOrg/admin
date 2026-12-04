@@ -1,7 +1,12 @@
 import { z } from "zod"
 
 import { errorHasCode } from "../../lib/errors.ts"
-import { PROJECT_LOGO_MAX_SIZE, PROJECT_LOGO_TYPES } from "./projects.constants.ts"
+import {
+  PROJECT_LINK_MAX_LENGTH,
+  PROJECT_LOGO_MAX_SIZE,
+  PROJECT_LOGO_TYPES,
+  PROJECT_RESOURCE_KINDS,
+} from "./projects.constants.ts"
 
 const projectCategorySchema = z.enum(["news", "general", "deprecated"])
 const IMAGE_TYPES = new Set<string>(PROJECT_LOGO_TYPES)
@@ -75,6 +80,38 @@ export const editProjectFormFields = projectFormFields.extend({ id: z.number().i
 
 export const projectIdInput = z.object({ id: z.number().int().positive() })
 export const reorderProjectsInput = z.object({ projectIds: z.array(z.number().int().positive()).min(1) })
+
+const resourceKind = z.enum(PROJECT_RESOURCE_KINDS, "Choose what the link is.")
+const resourceUrl = z
+  .string()
+  .trim()
+  .min(1, "Enter the link.")
+  .max(PROJECT_LINK_MAX_LENGTH, `Use at most ${PROJECT_LINK_MAX_LENGTH} characters.`)
+  .pipe(z.url({ protocol: /^https?$/, error: "Enter a valid HTTP or HTTPS link." }))
+const positiveId = z.number().int().positive()
+
+export const projectResourceFields = z.object({ kind: resourceKind, url: resourceUrl }).strict()
+export const projectResourceInput = projectResourceFields.extend({ projectId: positiveId }).strict()
+export const editProjectResourceInput = projectResourceFields.extend({ id: positiveId }).strict()
+export const projectResourceIdInput = z.object({ id: positiveId }).strict()
+/** Every resource of the project once, in order: the backend refuses a partial list. */
+export const reorderProjectResourcesInput = z
+  .object({
+    projectId: positiveId,
+    resourceIds: z
+      .array(positiveId)
+      .min(1)
+      .refine((ids) => new Set(ids).size === ids.length, "Duplicate ids"),
+  })
+  .strict()
+
+/** A clear message for every error the project resource procedures report. */
+export function projectResourceErrorMessage(cause: unknown, fallback: string) {
+  if (errorHasCode(cause, "UNAUTHORIZED")) return "You don't have permission to edit the website's projects."
+  if (errorHasCode(cause, "NOT_FOUND")) return "It no longer exists. Reload the page."
+  if (errorHasCode(cause, "INVALID_ORDER")) return "The links changed while you reordered them. Reload and try again."
+  return fallback
+}
 
 export function projectSaveErrorMessage(cause: unknown) {
   if (errorHasCode(cause, "INVALID_LINK")) return "Enter a valid HTTP or HTTPS project URL."

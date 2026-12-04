@@ -1,0 +1,374 @@
+import { DragDropProvider } from "@dnd-kit/react"
+import { useSortable } from "@dnd-kit/react/sortable"
+import { useRouter } from "@tanstack/react-router"
+import { useServerFn } from "@tanstack/react-start"
+import {
+  AppWindow,
+  ExternalLink,
+  Globe,
+  GripVertical,
+  Laptop,
+  Link2,
+  type LucideIcon,
+  Monitor,
+  Pencil,
+  Plus,
+  Send,
+  Smartphone,
+  Terminal,
+  Trash2,
+} from "lucide-react"
+import { useReducedMotion } from "motion/react"
+import { useRef, useState } from "react"
+import { flushSync } from "react-dom"
+
+import {
+  buttonMotion,
+  ConfirmDialog,
+  EmptyState,
+  Hint,
+  IconButton,
+  RecordHeader,
+  RowActions,
+  StatusBadge,
+  useFocusAfterRemoval,
+} from "@/components/primitives"
+import { appToast, PageBar, PageContent, useCan } from "@/components/shell"
+import { GithubIcon } from "@/components/shell/github-icon"
+import { Button } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
+
+import { droppedOrder, inOrder } from "../documents/documents-page"
+import { WebLogo } from "../web/logo-upload"
+import { ProjectResourceDialog } from "./project-resource-dialog"
+import { DropSettle } from "./projects-page"
+import { getProjectCategoryLabel, PROJECT_RESOURCE_KIND_LABELS, type ProjectResourceKind } from "./projects.constants"
+import { deleteProjectResource, reorderProjectResources } from "./projects.functions"
+import { projectResourceErrorMessage } from "./projects.validation"
+import type { ProjectDetail, ProjectResource } from "./types"
+
+const SORT_TRANSITION = { duration: 160, easing: "cubic-bezier(0.45, 0, 0.2, 1)", idle: false }
+const ROW_SELECTOR = "[data-slot=project-resource-row]"
+
+const KIND_ICONS: Record<ProjectResourceKind, LucideIcon> = {
+  web: Globe,
+  telegram: Send,
+  windows: Monitor,
+  macos: Laptop,
+  linux: Terminal,
+  android: Smartphone,
+  ios: AppWindow,
+  source: GithubIcon,
+}
+
+type DialogState = { key: number; open: boolean; resource: ProjectResource | null }
+
+function noop() {}
+
+/** A project's page: its header and the links the website shows on the project's page, sortable. */
+export function ProjectPage({ project }: { project: ProjectDetail }) {
+  const router = useRouter()
+  const canWrite = useCan("web:content:write")
+  const deleteFn = useServerFn(deleteProjectResource)
+  const reorderFn = useServerFn(reorderProjectResources)
+
+  // The order shown while a reorder is saving; cleared (back to the loader data) once it settles.
+  const [optimistic, setOptimistic] = useState<number[] | undefined>(undefined)
+  const reorderRequest = useRef(0)
+  const reorderQueue = useRef<Promise<unknown>>(Promise.resolve())
+  const resources = inOrder(project.resources, optimistic)
+  const focus = useFocusAfterRemoval<HTMLDivElement>(ROW_SELECTOR)
+
+  const [dialog, setDialog] = useState<DialogState>({ key: 0, open: false, resource: null })
+  const [deleting, setDeleting] = useState<ProjectResource | null>(null)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+
+  async function refresh(saved = true) {
+    try {
+      await router.invalidate({ sync: true })
+    } catch (error) {
+      console.error(error)
+      appToast.warning(
+        saved
+          ? "Your change was saved, but the project's links could not be refreshed."
+          : "The project's links could not be refreshed. Reload the page."
+      )
+    }
+  }
+
+  function openDialog(resource: ProjectResource | null) {
+    setDialog((current) => ({ key: current.key + 1, open: true, resource }))
+  }
+
+  /** Reorders run one at a time, in the order they were made; only the latest one clears or reverts the order shown. */
+  function reorder(ids: number[]) {
+    reorderRequest.current += 1
+    const request = reorderRequest.current
+    flushSync(() => setOptimistic(ids))
+    const operation = reorderQueue.current.then(() => reorderFn({ data: { projectId: project.id, resourceIds: ids } }))
+    // The caller handles the failure; the queue only needs to know it settled.
+    reorderQueue.current = operation.then(noop, noop)
+    void settleReorder(operation, request)
+  }
+
+  async function settleReorder(operation: Promise<unknown>, request: number) {
+    try {
+      await operation
+    } catch (error) {
+      console.error(error)
+      if (reorderRequest.current !== request) return
+      setOptimistic(undefined)
+      appToast.error(projectResourceErrorMessage(error, "Couldn't save the order of the links."))
+      void refresh(false)
+      return
+    }
+    if (reorderRequest.current !== request) return
+    await refresh()
+    if (reorderRequest.current === request) setOptimistic(undefined)
+  }
+
+  const addButton = (
+    <Button size="sm" className={buttonMotion} onClick={() => openDialog(null)}>
+      <Plus aria-hidden data-icon="inline-start" />
+      Add link
+    </Button>
+  )
+
+  const sortable = canWrite && resources.length > 1
+
+  return (
+    <>
+      <PageBar
+        width="record"
+        back={{ label: "projects", link: { to: "/dashboard/web/projects" } }}
+        context={project.title}
+        right={canWrite ? addButton : undefined}
+      />
+      <PageContent width="record">
+        <div className="flex flex-col gap-6">
+          <RecordHeader
+            title={project.title}
+            avatar={
+              <WebLogo src={project.logo} name={project.title} fallback="PR" className="size-14 rounded-(--pn-r-4)" />
+            }
+            badge={<StatusBadge tone="neutral">{getProjectCategoryLabel(project.category)}</StatusBadge>}
+            meta={
+              project.link ? (
+                <a
+                  href={project.link}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex max-w-full items-center gap-1 text-(--pn-accent) hover:text-(--pn-accent-hover) hover:underline"
+                >
+                  <span className="truncate">{project.link.replace(/^https?:\/\//, "")}</span>
+                  <ExternalLink aria-hidden className="size-3 shrink-0" />
+                </a>
+              ) : undefined
+            }
+          />
+
+          <section aria-labelledby="project-links" className="flex min-w-0 flex-col gap-3.5">
+            <div className="flex min-w-0 flex-col">
+              <h2 id="project-links" className="text-[18px] leading-6 font-semibold">
+                Links and downloads
+              </h2>
+              <span className="text-[13px] text-(--pn-fg-muted)">
+                Shown on the project's page on the website in this order{sortable ? ", drag to reorder" : ""}
+              </span>
+            </div>
+            <div
+              ref={focus.surfaceRef}
+              tabIndex={-1}
+              className="overflow-hidden rounded-(--pn-r-5) border border-(--pn-line) bg-(--pn-surface)"
+            >
+              {resources.length === 0 ? (
+                <EmptyState
+                  icon={Link2}
+                  title="No links yet"
+                  text={
+                    project.link
+                      ? "Until you add one, the website shows the project's main link."
+                      : "The website shows no way to use or get this project."
+                  }
+                  action={
+                    canWrite ? (
+                      <Button variant="outline" size="sm" className={buttonMotion} onClick={() => openDialog(null)}>
+                        <Plus aria-hidden data-icon="inline-start" />
+                        Add link
+                      </Button>
+                    ) : undefined
+                  }
+                />
+              ) : (
+                <DragDropProvider
+                  onDragEnd={(event) => {
+                    const ordered = droppedOrder(event, resources)
+                    if (ordered) reorder(ordered.map((item) => item.id))
+                  }}
+                >
+                  <DropSettle />
+                  <ul aria-label={`Links of ${project.title}`}>
+                    {resources.map((resource, index) => (
+                      <ResourceRow
+                        key={resource.id}
+                        resource={resource}
+                        index={index}
+                        sortable={sortable}
+                        canWrite={canWrite}
+                        onEdit={(trigger) => {
+                          focus.capture(trigger)
+                          openDialog(resource)
+                        }}
+                        onDelete={(trigger) => {
+                          focus.capture(trigger)
+                          setDeleting(resource)
+                          setDeleteOpen(true)
+                        }}
+                      />
+                    ))}
+                  </ul>
+                </DragDropProvider>
+              )}
+            </div>
+          </section>
+        </div>
+      </PageContent>
+
+      {canWrite && (
+        <ProjectResourceDialog
+          key={dialog.key}
+          open={dialog.open}
+          onOpenChange={(open) => setDialog((current) => ({ ...current, open }))}
+          projectId={project.id}
+          resource={dialog.resource}
+          finalFocus={dialog.resource ? focus.target : undefined}
+          onSaved={async () => {
+            await refresh()
+            appToast.success(dialog.resource ? "Link updated." : "Link added.")
+          }}
+        />
+      )}
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title="Delete link?"
+        finalFocus={focus.target}
+        description={
+          deleting
+            ? `The ${PROJECT_RESOURCE_KIND_LABELS[deleting.kind]} link is removed from the project's page on the website. This cannot be undone.`
+            : ""
+        }
+        confirmLabel="Delete link"
+        onConfirm={async () => {
+          if (!deleting) return
+          try {
+            await deleteFn({ data: { id: deleting.id } })
+          } catch (error) {
+            console.error(error)
+            throw new Error(projectResourceErrorMessage(error, "Couldn't delete the link."))
+          }
+          await refresh()
+          appToast.success("Link deleted.")
+        }}
+      />
+    </>
+  )
+}
+
+type ResourceRowProps = {
+  resource: ProjectResource
+  index: number
+  sortable: boolean
+  canWrite: boolean
+  onEdit: (trigger: HTMLElement) => void
+  onDelete: (trigger: HTMLElement) => void
+}
+
+type SortableRefs = {
+  itemRef: (element: Element | null) => void
+  handleRef: (element: Element | null) => void
+  lifted: boolean
+}
+
+function ResourceRow(props: ResourceRowProps) {
+  return props.sortable ? <SortableResourceRow {...props} /> : <ResourceRowView {...props} />
+}
+
+function SortableResourceRow(props: ResourceRowProps) {
+  const reduceMotion = useReducedMotion()
+  // Only the grip drags, so the link and the actions keep their own keys and clicks.
+  const { ref, handleRef, isDragging, isDropping } = useSortable({
+    id: props.resource.id,
+    index: props.index,
+    group: "project-resources",
+    transition: reduceMotion ? null : SORT_TRANSITION,
+  })
+  return <ResourceRowView {...props} sortableRefs={{ itemRef: ref, handleRef, lifted: isDragging || isDropping }} />
+}
+
+/** One link: what it is, its address, and the row actions. */
+function ResourceRowView({
+  resource,
+  canWrite,
+  onEdit,
+  onDelete,
+  sortableRefs,
+}: ResourceRowProps & { sortableRefs?: SortableRefs }) {
+  const Icon = KIND_ICONS[resource.kind]
+  const label = PROJECT_RESOURCE_KIND_LABELS[resource.kind]
+  return (
+    <li
+      ref={sortableRefs?.itemRef}
+      data-slot="project-resource-row"
+      className={cn(
+        "relative flex min-h-14 items-center gap-3 border-b border-(--pn-line) bg-(--pn-surface) py-2 pr-3 pl-5 last:border-b-0",
+        sortableRefs?.lifted && "z-10 shadow-(--pn-shadow-float)"
+      )}
+    >
+      {sortableRefs ? (
+        <button
+          ref={sortableRefs.handleRef}
+          type="button"
+          aria-label={`Reorder the ${label} link`}
+          className="-my-2 -mr-2 -ml-4 flex size-8 shrink-0 cursor-grab items-center justify-center rounded-(--pn-r-2) text-(--pn-fg-subtle) select-none hover:text-(--pn-fg-muted) active:cursor-grabbing"
+        >
+          <GripVertical aria-hidden className="size-4" />
+        </button>
+      ) : null}
+      <span className="grid size-9 shrink-0 place-items-center rounded-[9px] border border-(--pn-line) bg-(--pn-muted) text-(--pn-fg)">
+        <Icon aria-hidden strokeWidth={1.75} className="size-4" />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="text-[14px] leading-5 font-medium text-(--pn-fg)">{label}</span>
+        <Hint overflowOnly label={resource.url}>
+          <a
+            href={resource.url}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex max-w-full items-center gap-1 text-[13px] leading-5 text-(--pn-accent) transition-[color] duration-120 hover:text-(--pn-accent-hover) hover:underline"
+          >
+            <span className="truncate">{resource.url.replace(/^https?:\/\//, "")}</span>
+            <ExternalLink aria-hidden className="size-3 shrink-0" />
+          </a>
+        </Hint>
+      </span>
+      {canWrite && (
+        <RowActions>
+          <IconButton
+            label="Edit"
+            ariaLabel={`Edit the ${label} link`}
+            icon={Pencil}
+            onClick={(event) => onEdit(event.currentTarget)}
+          />
+          <IconButton
+            label="Delete"
+            ariaLabel={`Delete the ${label} link`}
+            icon={Trash2}
+            tone="danger"
+            onClick={(event) => onDelete(event.currentTarget)}
+          />
+        </RowActions>
+      )}
+    </li>
+  )
+}
