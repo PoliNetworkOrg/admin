@@ -7,6 +7,7 @@ import {
   editProjectFormFields,
   parseEditProjectForm,
   parseProjectForm,
+  projectFormData,
   projectFormFields,
   projectSaveErrorMessage,
   projectSlug,
@@ -127,4 +128,34 @@ void test("the backend's DUPLICATE_SLUG from add and edit reaches the page as an
   }
   assert.match(source, /formData\.set\("slug", data\.slug\)/)
   assert.match(source, /slug: project\.slug/)
+})
+
+void test("an edit sends the slug only when it was changed, so an older copy can't put back a slug changed since", () => {
+  const values = {
+    title: " Aule ",
+    slug: "aule",
+    descriptionIt: "Aule libere",
+    descriptionEn: "Free classrooms",
+    logo: null,
+    link: "",
+    logoFile: null,
+  }
+  const saved = { id: 8, slug: "aule" }
+
+  // A new project sends what is typed; empty, the backend generates it
+  assert.equal(projectFormData(values, "news").get("slug"), "aule")
+  assert.equal(projectFormData({ ...values, slug: "" }, "news").get("slug"), "")
+  assert.equal(projectFormData(values, "news").has("id"), false)
+
+  // Unchanged (or changed and typed back): left out, and the backend keeps whatever slug the project has now
+  const unchanged = projectFormData({ ...values, slug: " aule " }, "general", saved)
+  assert.equal(unchanged.has("slug"), false)
+  assert.equal(unchanged.get("id"), "8")
+  assert.equal(unchanged.get("title"), "Aule")
+  assert.equal(parseEditProjectForm(unchanged).slug, null)
+
+  // Changed by hand: sent
+  const changed = projectFormData({ ...values, slug: "poliaule" }, "news", saved)
+  assert.equal(changed.get("slug"), "poliaule")
+  assert.equal(parseEditProjectForm(changed).slug, "poliaule")
 })

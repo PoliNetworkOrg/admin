@@ -15,7 +15,7 @@ import { errorHasCode } from "@/lib/errors"
 import { ProjectCard, type ProjectEditSession } from "./project-card"
 import { getProjectCategoryLabel, PROJECT_CATEGORIES } from "./projects.constants"
 import { createProject, deleteProject, editProject, reorderProjects } from "./projects.functions"
-import { projectSaveErrorMessage, projectSlugError, suggestedSlug } from "./projects.validation"
+import { projectFormData, projectSaveErrorMessage, projectSlugError, suggestedSlug } from "./projects.validation"
 import type { Project, ProjectCategory, ProjectForm } from "./types"
 
 const DRAFT_ID = -1
@@ -50,21 +50,6 @@ function isHttpUrl(value: string) {
   if (!URL.canParse(value)) return false
   const { protocol } = new URL(value)
   return protocol === "http:" || protocol === "https:"
-}
-
-/** The multipart body `createProject`/`editProject` validate; the logo is sent only when a new file was chosen. */
-function projectFormData(values: ProjectForm, category: ProjectCategory, id?: number) {
-  const data = new FormData()
-  if (id !== undefined) data.set("id", String(id))
-  data.set("title", values.title.trim())
-  // Empty: a new project gets one generated from its title.
-  data.set("slug", values.slug.trim())
-  data.set("descriptionIt", values.descriptionIt.trim())
-  data.set("descriptionEn", values.descriptionEn.trim())
-  data.set("link", values.link.trim())
-  data.set("category", category)
-  if (values.logoFile) data.set("logoFile", values.logoFile)
-  return data
 }
 
 /** `projects` with the active category's cards in `ordered`'s order, everything else in place. */
@@ -217,7 +202,7 @@ export function ProjectsPage({ loadedProjects }: { loadedProjects: Project[] }) 
         else appToast.warning("Project added, but its position couldn't be saved.")
       } else if (editingProject) {
         const saved = await editProjectFn({
-          data: projectFormData(values, editingProject.category, editingProject.id),
+          data: projectFormData(values, editingProject.category, editingProject),
         })
         await refresh()
         if (saved.slug === editingProject.slug) appToast.success("Project updated.")
@@ -260,7 +245,7 @@ export function ProjectsPage({ loadedProjects }: { loadedProjects: Project[] }) 
 
   async function moveProject(project: Project, target: ProjectCategory) {
     try {
-      await editProjectFn({ data: projectFormData(formOf(project), target, project.id) })
+      await editProjectFn({ data: projectFormData(formOf(project), target, project) })
     } catch (error) {
       console.error(error)
       appToast.error("Couldn't move the project.")

@@ -10,6 +10,7 @@ import {
   PROJECT_RESOURCE_LABEL_MAX_LENGTH,
   PROJECT_SLUG_MAX_LENGTH,
 } from "./projects.constants.ts"
+import type { Project, ProjectCategory, ProjectForm } from "./types.ts"
 
 const projectCategorySchema = z.enum(["news", "general", "deprecated"])
 const IMAGE_TYPES = new Set<string>(PROJECT_LOGO_TYPES)
@@ -87,6 +88,26 @@ function optionalSlug(data: FormData) {
   const result = projectSlug.safeParse(value.data)
   if (!result.success) throw new Error("INVALID_SLUG")
   return result.data
+}
+
+/**
+ * The multipart body `createProject`/`editProject` validate; the logo is sent only when a new file was chosen. Editing
+ * `saved`, the slug is sent only when it was changed: an edit made on an older copy of the project then can't put back
+ * a slug someone else has since changed, breaking its new address without the warning.
+ */
+export function projectFormData(values: ProjectForm, category: ProjectCategory, saved?: Pick<Project, "id" | "slug">) {
+  const data = new FormData()
+  if (saved) data.set("id", String(saved.id))
+  data.set("title", values.title.trim())
+  const slug = values.slug.trim()
+  // Empty on a new project: the backend generates it from the title.
+  if (slug !== saved?.slug) data.set("slug", slug)
+  data.set("descriptionIt", values.descriptionIt.trim())
+  data.set("descriptionEn", values.descriptionEn.trim())
+  data.set("link", values.link.trim())
+  data.set("category", category)
+  if (values.logoFile) data.set("logoFile", values.logoFile)
+  return data
 }
 
 export function parseProjectForm(data: FormData) {
