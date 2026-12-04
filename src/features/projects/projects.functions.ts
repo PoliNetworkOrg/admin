@@ -91,7 +91,7 @@ export const getProjectDetail = createServerFn()
     if (!project) return null
     return {
       ...projectFields(project),
-      resources: project.resources.map(({ id, kind, url, label }) => ({ id, kind, url, label })),
+      resources: project.resources.map(({ id, kind, url, labelIt, labelEn }) => ({ id, kind, url, labelIt, labelEn })),
     }
   })
 
@@ -101,7 +101,7 @@ export const addProjectResource = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const result = await context.backend.web.projects.addProjectResource.mutate(data)
     if ("error" in result) throw new Error(result.error)
-    return { id: result.id, kind: result.kind, url: result.url, label: result.label }
+    return { id: result.id, kind: result.kind, url: result.url, labelIt: result.labelIt, labelEn: result.labelEn }
   })
 
 export const editProjectResource = createServerFn({ method: "POST" })
@@ -110,7 +110,7 @@ export const editProjectResource = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const result = await context.backend.web.projects.editProjectResource.mutate(data)
     if ("error" in result) throw new Error(result.error)
-    return { id: result.id, kind: result.kind, url: result.url, label: result.label }
+    return { id: result.id, kind: result.kind, url: result.url, labelIt: result.labelIt, labelEn: result.labelEn }
   })
 
 export const reorderProjectResources = createServerFn({ method: "POST" })

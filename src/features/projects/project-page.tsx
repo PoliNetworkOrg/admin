@@ -72,7 +72,7 @@ const reorderQueues = new Map<number, Promise<unknown>>()
 /** "Windows · ARM64": the kind, and the label that tells apart two links of the same kind. */
 function resourceTitle(resource: ProjectResource) {
   const kind = PROJECT_RESOURCE_KIND_LABELS[resource.kind]
-  return resource.label ? `${kind} · ${resource.label}` : kind
+  return resource.labelIt ? `${kind} · ${resource.labelIt}` : kind
 }
 
 /** "Windows · ARM64 (example.org)": the title and the host, for the row's actions. */

@@ -101,7 +101,9 @@ const resourceLabel = z
   .nullish()
   .transform((label) => label || null)
 
-export const projectResourceFields = z.object({ kind: resourceKind, url: resourceUrl, label: resourceLabel }).strict()
+export const projectResourceFields = z
+  .object({ kind: resourceKind, url: resourceUrl, labelIt: resourceLabel, labelEn: resourceLabel })
+  .strict()
 export const projectResourceInput = projectResourceFields.extend({ projectId: positiveId }).strict()
 export const editProjectResourceInput = projectResourceFields.extend({ id: positiveId }).strict()
 export const projectResourceIdInput = z.object({ id: positiveId }).strict()

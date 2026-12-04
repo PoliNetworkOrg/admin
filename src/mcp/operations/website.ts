@@ -140,19 +140,19 @@ export const websiteOperations = [
     guard: "adminMiddleware",
     input: projectIdInput,
     description:
-      "One project (id from website.projects.list) with its resources: the links and downloads its website page shows, in order (kind: web, telegram, windows, macos, linux, android, ios or source; label: null or a short name that tells apart two of the same kind, like x64 and ARM64). Null if it doesn't exist.",
+      "One project (id from website.projects.list) with its resources: the links and downloads its website page shows, in order (kind: web, telegram, windows, macos, linux, android, ios or source; labelIt and labelEn: null or a short name, in Italian and English, that tells apart two of the same kind, like x64 and ARM64; the English site falls back to labelIt). Null if it doesn't exist.",
   }),
   write("website.projects.resources.add", addProjectResource, {
     guard: "webContentWriteMiddleware",
     input: projectResourceInput,
     description:
-      "Add a link or download to a project's website page, after its other resources. The url is http(s); label (optional, empty for none) tells apart two resources of the same kind.",
+      "Add a link or download to a project's website page, after its other resources. The url is http(s); labelIt and labelEn (optional, empty for none) tell apart two resources of the same kind, in Italian and English; the English site falls back to labelIt.",
   }),
   write("website.projects.resources.edit", editProjectResource, {
     guard: "webContentWriteMiddleware",
     input: editProjectResourceInput,
     description:
-      "Replace one resource's kind, url and label (id from website.projects.get); an empty label removes it.",
+      "Replace one resource's kind, url, labelIt and labelEn (id from website.projects.get); an empty label removes it.",
   }),
   write("website.projects.resources.reorder", reorderProjectResources, {
     guard: "webContentWriteMiddleware",

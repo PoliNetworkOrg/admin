@@ -42,9 +42,18 @@ void test("a project's page is a deep page of Website › Projects, for any admi
 })
 
 void test("a resource is one of the backend's kinds with an http(s) link", () => {
-  const valid = { projectId: 1, kind: "telegram", url: " https://t.me/polinetwork ", label: "" }
-  assert.deepEqual(projectResourceInput.parse(valid), { ...valid, url: "https://t.me/polinetwork", label: null })
-  assert.equal(projectResourceInput.parse({ ...valid, label: "  ARM64 " }).label, "ARM64")
+  const valid = { projectId: 1, kind: "telegram", url: " https://t.me/polinetwork ", labelIt: "", labelEn: "" }
+  assert.deepEqual(projectResourceInput.parse(valid), {
+    ...valid,
+    url: "https://t.me/polinetwork",
+    labelIt: null,
+    labelEn: null,
+  })
+  assert.equal(projectResourceInput.parse({ ...valid, labelIt: "  ARM64 " }).labelIt, "ARM64")
+  assert.equal(
+    projectResourceInput.parse({ ...valid, labelEn: " ARM64, newer laptops " }).labelEn,
+    "ARM64, newer laptops"
+  )
   // Written out in full: the website must not resolve "https:host/path" against its own page.
   assert.equal(
     projectResourceInput.parse({ ...valid, url: "https:downloads.example.org/app" }).url,
@@ -57,7 +66,8 @@ void test("a resource is one of the backend's kinds with an http(s) link", () =>
     { ...valid, url: "ftp://example.com/app" },
     { ...valid, url: "" },
     { ...valid, url: `https://example.com/${"a".repeat(2048)}` },
-    { ...valid, label: "a".repeat(61) },
+    { ...valid, labelIt: "a".repeat(61) },
+    { ...valid, labelEn: "a".repeat(61) },
   ]) {
     assert.equal(projectResourceInput.safeParse(invalid).success, false, JSON.stringify(invalid).slice(0, 80))
   }
