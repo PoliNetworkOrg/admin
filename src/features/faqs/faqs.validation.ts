@@ -29,3 +29,12 @@ export const editFAQCategoryInput = addFAQCategoryInput.extend({
 export const deleteFAQCategoryInput = z.object({
   id: z.number().int().positive(),
 })
+
+const order = z
+  .array(z.number().int().positive())
+  .min(1)
+  .refine((ids) => new Set(ids).size === ids.length, "Duplicate ids")
+
+export const reorderFAQCategoriesInput = z.object({ ids: order }).strict()
+
+export const reorderFAQsInput = z.object({ categoryId: z.number().int().positive(), ids: order }).strict()

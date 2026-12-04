@@ -47,10 +47,14 @@ export type AuthConfig = {
   secureCookies: boolean
   sessionCookie: string
   loginCookie: string
+  /** The page a sign-in returns to, kept across attempts (`RETURN_STATE_MAX_AGE_S`). */
+  returnCookie: string
 }
 
 export const SCOPES = "openid profile email offline_access backend:admin"
 export const CALLBACK_PATH = "/auth/callback"
+/** Covers `/auth/login`, which keeps the page, and `/auth/callback`, which reads it after a failure. */
+export const RETURN_COOKIE_PATH = "/auth"
 
 const sourceSchema = z.object({
   IDP_URL: z.url().default(DEFAULT_IDP_URL),
@@ -118,5 +122,6 @@ export function resolveAuthConfig(source: Record<string, string | undefined>, no
     // `__Host-`: Secure, Path=/, no Domain, so no subdomain can set or read it. Browsers reject the prefixes on HTTP.
     sessionCookie: secureCookies ? "__Host-pn-admin-session" : "pn-admin-session",
     loginCookie: secureCookies ? "__Secure-pn-admin-login" : "pn-admin-login",
+    returnCookie: secureCookies ? "__Secure-pn-admin-return" : "pn-admin-return",
   } satisfies AuthConfig
 }

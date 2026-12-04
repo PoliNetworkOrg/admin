@@ -3,10 +3,23 @@ import { z } from "zod"
 
 import { env } from "@/env"
 import type { DashboardAccess } from "@/lib/auth"
-import { type AuthConfig, CALLBACK_PATH, resolveAuthConfig } from "@/server/auth-config"
+import { type AuthConfig, CALLBACK_PATH, RETURN_COOKIE_PATH, resolveAuthConfig } from "@/server/auth-config"
 import type { BackendClient } from "@/server/backend.server"
 import { expiredCookie, serializeCookie } from "@/server/cookies"
-import { completeLogin, LOGIN_STATE_MAX_AGE_S, openLoginState, safeReturnTo, sealLoginState } from "@/server/oidc-login"
+import { currentMcpRequest } from "@/server/mcp-request.server"
+import {
+  afterFailedLogin,
+  completeLogin,
+  keptReturnState,
+  LOGIN_STATE_MAX_AGE_S,
+  openLoginState,
+  openReturnState,
+  RETURN_STATE_MAX_AGE_S,
+  type ReturnState,
+  safeReturnTo,
+  sealLoginState,
+  sealReturnState,
+} from "@/server/oidc-login"
 import {
   authorizationUrl,
   endSessionUrl,
@@ -15,7 +28,7 @@ import {
   refreshTokens,
   revokeRefreshToken,
 } from "@/server/oidc.server"
-import { agentPermissions, isAgentModeEnabled } from "@/server/permissions"
+import { agentPermissions, canEnterDashboard, isAgentModeEnabled } from "@/server/permissions"
 import {
   AuthUnavailableError,
   ensureFreshSession,
@@ -65,7 +78,7 @@ function decodeJwtPayload(token: string) {
  * Agent mode's session. With `AGENT_BACKEND_TOKEN` it carries that token and shows its subject (read, not verified:
  * the backend verifies it), so two dev servers with two tokens are two people on one local backend.
  */
-function agentSession(): RequestSession {
+export function agentSession(): RequestSession {
   const token = env.AGENT_BACKEND_TOKEN ?? null
   if (!token) return { user: agentUser, accessToken: null, key: "agent-preview-session" }
   const payload = tokenClaims.safeParse(decodeJwtPayload(token))
@@ -148,6 +161,9 @@ async function readStoredSession(key: string, now: number) {
  * or when the IdP is down and the access token has expired: the dashboard fails closed.
  */
 export async function readRequestSession(): Promise<RequestSession | null> {
+  // An admin MCP call carries its own bearer session and never reads the cookie.
+  const mcp = currentMcpRequest()
+  if (mcp) return mcp.session
   if (isAgentMode()) return agentSession()
   const id = getCookie(authConfig().sessionCookie)
   if (!id) return null
@@ -199,6 +215,8 @@ function cacheAccess(key: string, access: DashboardAccess, now: number) {
  * recovers.
  */
 export async function loadAccess(session: RequestSession, backend: BackendClient): Promise<DashboardAccess> {
+  const mcp = currentMcpRequest()
+  if (mcp && mcp.session.key === session.key) return mcp.access
   if (isAgentMode() && !session.accessToken) {
     return {
       status: "authorized",
@@ -210,16 +228,37 @@ export async function loadAccess(session: RequestSession, backend: BackendClient
   const cached = accessCache.get(session.key)
   if (cached && now - cached.loadedAt < ACCESS_CACHE_MS) return cached.access
 
-  const result = await backend.me.access.query()
-  const user = { ...session.user, telegramId: result.telegramId }
-  // Any signed-in account may apply to represent an association. Navigation and server functions still gate
-  // internal services; a stale permission snapshot never admits an operator or applicant.
-  const admitted = !result.stale
-  const access: DashboardAccess = admitted
-    ? { status: "authorized", user, permissions: result.permissions }
-    : { status: "forbidden", user, stale: result.stale }
+  const access = await accessOf(session, await backend.me.access.query())
   cacheAccess(session.key, access, now)
   return access
+}
+
+/** Whether `me.access` admits the session's account to the dashboard, with the permissions it holds. */
+export async function accessOf(
+  session: RequestSession,
+  result: { telegramId: string | null; permissions: string[]; stale: boolean }
+): Promise<DashboardAccess> {
+  const user = { ...session.user, telegramId: result.telegramId }
+  const admitted =
+    canEnterDashboard(result.permissions) || (!result.stale && (await hasRegulationsAccess(session.accessToken)))
+  return admitted
+    ? { status: "authorized", user, permissions: result.permissions }
+    : { status: "forbidden", user, stale: result.stale }
+}
+
+/**
+ * Whether someone without `admin:access` or `people:self` has a way into Regolamenti: a draft they're assigned to, or a
+ * delega to rectify (`regulations.me.get`, open to any signed-in account). A failure denies.
+ */
+async function hasRegulationsAccess(accessToken: string | null) {
+  try {
+    const { backendRegulationsApi } = await import("@/features/regulations/regulations.api.server")
+    const me = await backendRegulationsApi(accessToken).getMe()
+    return me.assignedDrafts + me.deleghe > 0
+  } catch (error) {
+    console.error(error)
+    return false
+  }
 }
 
 function redirectResponse(location: string, cookies: string[], status = 303) {
@@ -246,12 +285,13 @@ export async function startLogin(request: Request) {
     console.error(error)
     return serviceUnavailable()
   }
+  const now = Date.now()
+  const query = new URL(request.url).searchParams
+  const returnTo = safeReturnTo(query.get("returnTo"))
+  // Only the callback's automatic restart sends `restart=1`; at worst a forged one keeps a mark it already had
+  const automatic = query.get("restart") === "1"
   const sealed = await sealLoginState(
-    {
-      ...checks,
-      returnTo: safeReturnTo(new URL(request.url).searchParams.get("returnTo")),
-      expiresAt: Date.now() + LOGIN_STATE_MAX_AGE_S * 1000,
-    },
+    { ...checks, returnTo, expiresAt: now + LOGIN_STATE_MAX_AGE_S * 1000 },
     current.sessionSecret
   )
   const loginCookie = serializeCookie(current.loginCookie, sealed, {
@@ -259,7 +299,22 @@ export async function startLogin(request: Request) {
     maxAgeSeconds: LOGIN_STATE_MAX_AGE_S,
     secure: current.secureCookies,
   })
-  return redirectResponse(location.href, [loginCookie], 302)
+  const previous = await openReturnState(getCookie(current.returnCookie), current.sessionSecret, now)
+  return redirectResponse(
+    location.href,
+    [loginCookie, await returnCookieHeader(keptReturnState(returnTo, previous, now, automatic))],
+    302
+  )
+}
+
+/** The page kept across sign-in attempts, sealed like the login state. */
+async function returnCookieHeader(returnState: ReturnState) {
+  const current = authConfig()
+  return serializeCookie(current.returnCookie, await sealReturnState(returnState, current.sessionSecret), {
+    path: RETURN_COOKIE_PATH,
+    maxAgeSeconds: RETURN_STATE_MAX_AGE_S,
+    secure: current.secureCookies,
+  })
 }
 
 /**
@@ -278,7 +333,12 @@ export async function finishLogin(request: Request) {
     exchange: (url, checks) => exchangeCode(current, url, checks),
   })
   if (result.status === "failed") {
-    return redirectResponse(`/login?error=${result.reason}`, [clearLogin])
+    // A failed or expired sign-in starts again once, by itself, towards the page it was going to; otherwise /login
+    // says what happened, with Try again towards that page.
+    const kept = await openReturnState(getCookie(current.returnCookie), current.sessionSecret, Date.now())
+    const next = afterFailedLogin(result.reason, kept)
+    if (next.action === "restart") return redirectResponse(next.url, [clearLogin, await returnCookieHeader(next.kept)])
+    return redirectResponse(next.url, [clearLogin])
   }
 
   const now = Date.now()
@@ -298,7 +358,8 @@ export async function finishLogin(request: Request) {
     console.error(error)
     return serviceUnavailable([clearLogin])
   }
-  return redirectResponse(result.returnTo, [clearLogin, sessionCookieHeader(id)])
+  const clearReturn = expiredCookie(current.returnCookie, { path: RETURN_COOKIE_PATH, secure: current.secureCookies })
+  return redirectResponse(result.returnTo, [clearLogin, clearReturn, sessionCookieHeader(id)])
 }
 
 /**
