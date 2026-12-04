@@ -32,12 +32,13 @@ export const acknowledgementsOperations = [
     guard: "webContentWriteMiddleware",
     input: acknowledgementGroupInput,
     description:
-      "Add a role group to the website section of the public acknowledgements page. An empty group isn't shown.",
+      "Add a role group to the website section of the public acknowledgements page; title is Italian, titleEn its optional English version. An empty group isn't shown.",
   }),
   write("acknowledgements.groups.update", updateAcknowledgementGroup, {
     guard: "webContentWriteMiddleware",
     input: updateAcknowledgementGroupInput,
-    description: "Rename a role group or change its icon (id from acknowledgements.page.get) on the public website.",
+    description:
+      "Rename a role group (title in Italian; titleEn, in English, changes only when sent) or change its icon (id from acknowledgements.page.get) on the public website.",
   }),
   write("acknowledgements.groups.reorder", reorderAcknowledgementGroups, {
     guard: "webContentWriteMiddleware",
@@ -53,12 +54,13 @@ export const acknowledgementsOperations = [
     guard: "webContentWriteMiddleware",
     input: acknowledgementInput,
     description:
-      "Add a person to a role group (list: { section: website, groupId }) or to the projects list (list: { section: projects }); detail is optional.",
+      "Add a person to a role group (list: { section: website, groupId }) or to the projects list (list: { section: projects }); detail (Italian) and detailEn (English) are optional.",
   }),
   write("acknowledgements.entries.update", updateAcknowledgement, {
     guard: "webContentWriteMiddleware",
     input: updateAcknowledgementInput,
-    description: "Edit a person's name or detail (id from acknowledgements.page.get); an empty detail removes it.",
+    description:
+      "Edit a person's name, detail (Italian) or detailEn (English; changes only when sent) (id from acknowledgements.page.get); an empty detail removes it.",
   }),
   write("acknowledgements.entries.reorder", reorderAcknowledgements, {
     guard: "webContentWriteMiddleware",

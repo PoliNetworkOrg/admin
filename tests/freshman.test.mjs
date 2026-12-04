@@ -43,6 +43,20 @@ void test("Freshman destinations reject executable URLs and credentials", () => 
   assert.equal(updateFreshmanCardInput.safeParse({ ...card, href: "" }).success, true)
 })
 
+void test("cards take optional English titles and descriptions, which stay as they are when left out", () => {
+  assert.deepEqual(updateFreshmanCardInput.parse({ ...card, titleEn: " Updated ", descriptionEn: "" }), {
+    ...card,
+    titleEn: "Updated",
+    descriptionEn: "",
+  })
+  assert.equal("titleEn" in updateFreshmanCardInput.parse(card), false)
+  for (const input of [{ titleEn: "x".repeat(121) }, { descriptionEn: "x".repeat(1001) }, { titleEn: null }])
+    assert.equal(updateFreshmanCardInput.safeParse({ ...card, ...input }).success, false, JSON.stringify(input))
+  const telegram = { id: "telegram-1", title: "", icon: "bell", telegramGroupId: -1001 }
+  assert.equal(updateFreshmanTelegramCardInput.parse({ ...telegram, titleEn: " General " }).titleEn, "General")
+  assert.equal(updateFreshmanTelegramCardInput.safeParse({ ...telegram, titleEn: "x".repeat(121) }).success, false)
+})
+
 void test("Telegram slots link a group by its Telegram ID, with an optional display name", () => {
   const telegram = { id: "telegram-8", title: "", icon: "bell", telegramGroupId: -1001234567890 }
   assert.equal(updateFreshmanTelegramCardInput.safeParse(telegram).success, true)

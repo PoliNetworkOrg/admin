@@ -18,6 +18,11 @@ const title = z
   .trim()
   .min(1, "Inserisci un titolo.")
   .max(ACKNOWLEDGEMENT_TITLE_MAX_LENGTH, `Usa al massimo ${ACKNOWLEDGEMENT_TITLE_MAX_LENGTH} caratteri.`)
+/** The title in English; empty shows the Italian one. */
+const titleEn = z
+  .string()
+  .trim()
+  .max(ACKNOWLEDGEMENT_TITLE_MAX_LENGTH, `Usa al massimo ${ACKNOWLEDGEMENT_TITLE_MAX_LENGTH} caratteri.`)
 const icon = z.enum(ACKNOWLEDGEMENT_ICONS, "Scegli un'icona.")
 const name = z
   .string()
@@ -34,12 +39,13 @@ const list = z.discriminatedUnion("section", [
   z.object({ section: z.literal("projects") }).strict(),
 ])
 
-export const acknowledgementGroupInput = z.object({ title, icon }).strict()
+/** `title` and `detail` are Italian; their English versions, left out, stay as they are. */
+export const acknowledgementGroupInput = z.object({ title, titleEn: titleEn.optional(), icon }).strict()
 export const updateAcknowledgementGroupInput = acknowledgementGroupInput.extend({ id }).strict()
 export const reorderAcknowledgementGroupsInput = z.object({ ids: order }).strict()
 
-export const acknowledgementInput = z.object({ list, name, detail }).strict()
-export const updateAcknowledgementInput = z.object({ id, name, detail }).strict()
+export const acknowledgementInput = z.object({ list, name, detail, detailEn: detail.optional() }).strict()
+export const updateAcknowledgementInput = z.object({ id, name, detail, detailEn: detail.optional() }).strict()
 export const reorderAcknowledgementsInput = z.object({ list, ids: order }).strict()
 
 export const acknowledgementIdInput = z.object({ id }).strict()

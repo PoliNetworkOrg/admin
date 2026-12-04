@@ -16,9 +16,12 @@ const destination = z
 
 export const freshmanIconInput = z.enum(FRESHMAN_ICON_NAMES)
 
+/** `title` and `description` are Italian; the English ones, left out, stay as they are. */
 export const freshmanCardInput = z.object({
   title: z.string().trim().min(1, "Enter a title.").max(120),
   description: z.string().trim().max(1000),
+  titleEn: z.string().trim().max(120).optional(),
+  descriptionEn: z.string().trim().max(1000).optional(),
   icon: freshmanIconInput,
   href: destination,
 })
@@ -37,6 +40,8 @@ export const updateFreshmanTelegramCardInput = z
     id: z.string().regex(/^telegram-[1-8]$/, "Unknown Telegram slot."),
     /** Empty shows the group's own title. */
     title: z.string().trim().max(120),
+    /** The English name; empty shows the Italian one. Left out, it stays as it is. */
+    titleEn: z.string().trim().max(120).optional(),
     icon: freshmanIconInput,
     telegramGroupId: z.number({ error: "Choose a group." }).int(),
   })
