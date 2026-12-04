@@ -256,13 +256,13 @@ export const websiteOperations = [
     guard: "webContentWriteMiddleware",
     input: updateFreshmanCardInput,
     description:
-      "Replace one resource card of the public freshman page (slot id from website.freshman.get, not a telegram-* slot); href is a site path or an HTTP(S) URL.",
+      "Replace one resource card of the public freshman page (slot id from website.freshman.get, not a telegram-* slot); href is a site path or an HTTP(S) URL. title and description are Italian; titleEn and descriptionEn, in English, change only when sent.",
   }),
   write("website.freshman.updateTelegramCard", updateFreshmanTelegramCard, {
     guard: "webContentWriteMiddleware",
     input: updateFreshmanTelegramCardInput,
     description:
-      "Link one Telegram slot of the public freshman page (telegram-1…8) to a Telegram group (telegramGroupId from telegram.groups.list; it needs an invite link): the website shows the group's current link. title is a display name, empty for the group's own.",
+      "Link one Telegram slot of the public freshman page (telegram-1…8) to a Telegram group (telegramGroupId from telegram.groups.list; it needs an invite link): the website shows the group's current link. title is a display name, empty for the group's own; titleEn its English version (empty shows title), changed only when sent.",
   }),
   write("website.freshman.moveCard", moveFreshmanCard, {
     guard: "webContentWriteMiddleware",

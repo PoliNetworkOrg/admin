@@ -70,7 +70,13 @@ export {
 export { Spinner } from "./spinner"
 export { StatusBadge, type StatusTone } from "./status-badge"
 export { PAGE_SIZES, TablePaginationBar, type TablePagination } from "./table-pagination"
-export { TranslationGroup, type TranslationLanguage, TranslationPanel, TranslationText } from "./translation-panel"
+export {
+  LanguageTag,
+  TranslationGroup,
+  type TranslationLanguage,
+  TranslationPanel,
+  TranslationText,
+} from "./translation-panel"
 export { Unset } from "./unset"
 export { useModifierKey } from "./use-modifier-key"
 export { useOpenGeneration } from "./use-open-generation"
