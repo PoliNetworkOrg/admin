@@ -40,13 +40,14 @@ void test("agent mode covers linked and unlinked records and every assignment st
   const accounts = new Set(records.map((person) => person.account.status))
   assert.deepEqual([...accounts].sort(), ["invite", "linked", "none"])
   const statuses = new Set(records.flatMap((person) => person.assignments.map((a) => a.status)))
-  assert.deepEqual([...statuses].sort(), ["applied", "pending", "refused", "sent"])
+  assert.deepEqual([...statuses].sort(), ["applied", "needs_approval", "pending", "refused", "sent"])
   for (const person of records)
     for (const assignment of person.assignments) {
       // Pending means not linked: Auth knows nothing of the record yet.
       if (assignment.status === "pending" && assignment.endedOn === null)
         assert.notEqual(person.account.status, "linked", `${person.id} ${assignment.id}`)
-      if (assignment.status === "refused") assert.ok(assignment.refusal, `${person.id} ${assignment.id}`)
+      if (assignment.status === "refused" || assignment.status === "needs_approval")
+        assert.ok(assignment.refusal, `${person.id} ${assignment.id}`)
     }
   const today = new Date().toISOString().slice(0, 10)
   const invites = records.flatMap((person) => (person.account.status === "invite" ? [person.account] : []))
@@ -201,4 +202,51 @@ void test("an account with no permissions can preview and accept an invite, whic
   await hr.unlinkAccount({ personId: invited.id, reason: "Wrong account" })
   await hr.sendInvite({ personId: invited.id })
   assert.equal((await nobody.previewInvite({ token })).personId, invited.id)
+})
+
+void test("Auth refusal on linking leaves roles open for approval and ending a Capo clears references", async () => {
+  const personId = "P-0012"
+  await hr.unlinkAccount({ personId, reason: "Test" })
+  await hr.appointCapo({ personId, scope: "Test", since: "2026-01-01" })
+  await hr.setCapoOfReference({ personId: "P-0014", capoId: personId })
+  await hr.linkAccount({ personId, accountId: "sub-0012", reason: "Test" })
+
+  const roles = (await hr.listApprovals()).filter(({ person }) => person.id === personId)
+  assert.deepEqual(roles.map(({ assignment }) => assignment.kind).sort(), ["admin", "capo"])
+  for (const role of roles) assert.match(role.problem, /permissions/)
+
+  const assignmentIds = roles.map(({ assignment }) => assignment.id)
+  const preview = await hr.approveAssignments({ assignmentIds, dryRun: true })
+  assert.deepEqual(
+    preview.map(({ status }) => status),
+    ["done", "done"]
+  )
+  const result = await hr.approveAssignments({ assignmentIds })
+  assert.deepEqual(
+    result.map(({ reason }) => reason),
+    ["auth_refused", "auth_refused"]
+  )
+
+  await hr.endCapo({ personId, reason: "Test" })
+  assert.equal(current(await hr.getPerson("P-0014"), "admin").capoOfReference, null)
+})
+
+void test("manual linking sends only the roles the linker can grant", async () => {
+  const { id } = await hr.createPerson({
+    firstName: "Manuale",
+    lastName: "Collegamento",
+    contactEmail: "",
+    phone: "",
+    telegramUsername: "",
+  })
+  await hr.assignAdmin({ personId: id, since: "2026-01-01", capoId: null })
+  await hr.appointCapo({ personId: id, scope: "Test", since: "2026-01-01" })
+  const linker = fakePeopleApi({ permissions: ["people:link", "people:write"], personId: "P-0002" })
+  await linker.linkAccount({ personId: id, accountId: "sub-0104", reason: "Test" })
+
+  const linked = await hr.getPerson(id)
+  assert.equal(linked.account.status, "linked")
+  assert.equal(current(linked, "admin").status, "sent")
+  assert.equal(current(linked, "capo").status, "needs_approval")
+  assert.match(current(linked, "capo").refusal, /people:appoint/)
 })

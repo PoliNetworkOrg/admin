@@ -29,7 +29,7 @@ export const Route = createFileRoute("/people/invite")({
       check: await checkPeopleInvite({ data: { token: token.data } }),
     } as const
   },
-  head: () => ({ meta: [{ title: "Link your account - PoliNetwork Admin" }] }),
+  head: () => ({ meta: [{ title: "Collega il tuo account - PoliNetwork Admin" }] }),
   component: InviteRoute,
 })
 

@@ -850,13 +850,14 @@ export function documentTitle(match: PageMatch): string {
 }
 
 /**
- * Counts that mark a service or one of its sections: open reports, documents waiting for the user's signature, and
- * transfer receipts waiting for review in this fee year.
+ * Counts that mark a service or one of its sections: open reports, documents waiting for the user's signature,
+ * transfer receipts waiting for review in this fee year, and People roles waiting for approval.
  */
 export type PendingCounts = {
   reports: Promise<number | null>
   signatures: Promise<number | null>
   fees: Promise<number | null>
+  approvals: Promise<number | null>
 }
 
 const NO_COUNT: Promise<number | null> = Promise.resolve(null)
@@ -880,5 +881,6 @@ export function sectionPending(
   if (serviceId === "reports" && sectionId === "open") return pending.reports
   if (serviceId === "esign" && sectionId === "inbox") return pending.signatures
   if (serviceId === "people" && sectionId === "fees") return pending.fees
+  if (serviceId === "people" && sectionId === "linking") return pending.approvals
   return NO_COUNT
 }

@@ -75,6 +75,10 @@ export const BOUND_TEAM_ROLES = {
 /** Accounts fake Auth refuses every change for, as if their assigner had lost clearance. */
 export const REFUSING_ACCOUNTS = new Set(["sub-0012"])
 export const REFUSAL = "The actor can't give a role with permissions they don't hold: tg:messages:delete"
+/** Accounts that assigned roles and have lost the permission to give them since: why each can't give them now. */
+export const LOST_PERMISSION = new Map([["sub-0031", "Changing this role needs people:write and admin:access."]])
+/** An assignment's ID, shaped like the backend's UUIDs. */
+export const assignmentId = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`
 
 const FIRST = [
   "Giulia",
@@ -466,7 +470,7 @@ export function buildPeopleStore(): PeopleStore {
   const assign = (n: number, fields: Partial<StoredAssignment> & Pick<Assignment, "kind" | "since">) => {
     const person = byNumber(n)
     const assignment: StoredAssignment = {
-      id: `A-${pad(nextAssignment++)}`,
+      id: assignmentId(nextAssignment++),
       team: null,
       teamRole: null,
       capoScope: null,
@@ -560,6 +564,27 @@ export function buildPeopleStore(): PeopleStore {
         fields: FIELDS[team](n),
       })
   }
+  // Roles waiting for approval at linking: one whose assigner has lost the permission since, and one the person gave
+  // themselves. And a pending role on an invited record that would wait the same way when the invite is accepted.
+  assign(33, {
+    kind: "admin",
+    since: addDays(now, -12),
+    assignedBy: "sub-0031",
+    status: "needs_approval",
+    refusal: LOST_PERMISSION.get("sub-0031") ?? null,
+  })
+  assign(36, {
+    kind: "team",
+    team: "events",
+    teamRole: "member",
+    since: addDays(now, -5),
+    assignedBy: "sub-0036",
+    status: "needs_approval",
+    refusal: "Nobody can give themselves a role.",
+    fields: FIELDS.events(36),
+  })
+  assign(34, { kind: "admin", since: addDays(now, -15), assignedBy: "sub-0031" })
+
   // Auth refused to end this membership: the role is still held, and the record says why.
   const refusedEnd = byNumber(22).assignments.find((assignment) => assignment.team === "it")
   if (refusedEnd)

@@ -85,7 +85,9 @@ export function teamName(team: TeamId) {
 }
 
 /** "Admin", "Capo Admin · Informatica", "IT · Lead", "HR". */
-export function assignmentLabel(assignment: Assignment) {
+export function assignmentLabel(
+  assignment: Pick<Assignment, "kind" | "team" | "teamRole"> & Partial<Pick<Assignment, "capoScope">>
+) {
   if (assignment.kind === "admin") return "Admin"
   if (assignment.kind === "capo") return assignment.capoScope ? `Capo Admin · ${assignment.capoScope}` : "Capo Admin"
   if (!assignment.team) return "Team"
@@ -112,6 +114,8 @@ export function assignmentState(assignment: Pick<Assignment, "status" | "change"
       return { label: "Pending until linked", tone: "neutral" }
     case "sent":
       return { label: assignment.change === "end" ? "Ending · waiting for Auth" : "Waiting for Auth", tone: "brand" }
+    case "needs_approval":
+      return { label: "Waiting for HR’s approval", tone: "warning" }
     case "refused":
       return { label: "Refused by Auth", tone: "danger" }
     case "applied":
