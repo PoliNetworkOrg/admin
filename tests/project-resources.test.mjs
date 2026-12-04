@@ -105,7 +105,7 @@ void test("a reorder lists each resource once, and each error has its message", 
   assert.equal(projectResourceErrorMessage(new Error("boom"), "fallback"), "fallback")
 })
 
-// The page's own refresh and settleReorder, with a real TanStack router and only the UI side effects replaced.
+// The page's own refresh and settleReorder, with the router and the server function replaced by recorders.
 async function projectPage() {
   const source = await readFile("src/features/projects/project-page.tsx", "utf8")
   const ast = ts.createSourceFile("project-page.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
@@ -117,65 +117,134 @@ async function projectPage() {
     compilerOptions: { target: ts.ScriptTarget.ES2022 },
   }).outputText
 
-  let fail = false
-  const root = createRootRoute()
-  const route = createRoute({
-    getParentRoute: () => root,
-    path: "/",
-    loader: () => {
-      if (fail) throw new Error("offline")
-      return []
-    },
-  })
-  const router = createRouter({
-    routeTree: root.addChildren([route]),
-    history: createMemoryHistory({ initialEntries: ["/"] }),
-    isServer: false,
-  })
-  await router.load()
-
-  const shown = [],
+  const view = { fail: false, result: { id: 7, resources: [] } }
+  const invalidations = [],
+    projects = [],
+    shown = [],
     warnings = []
   const context = {
-    router,
+    PROJECT_ROUTE_ID: "/dashboard/web/projects/$projectId",
+    project: { id: 7 },
+    router: { invalidate: async (options) => void invalidations.push(options) },
+    getFn: async ({ data }) => {
+      assert.equal(data.id, 7)
+      if (view.fail) throw new Error("offline")
+      return view.result
+    },
     reorderRequest: { current: 1 },
-    savedOrder: { current: null },
+    settledRequest: { current: 0 },
+    acceptedOrder: { current: null },
+    setProject: (project) => projects.push(project),
     setOptimistic: (order) => shown.push(order),
     appToast: { warning: (message) => warnings.push(message), error() {} },
     projectResourceErrorMessage,
     console: { error() {} },
   }
   runInNewContext(code, context)
-  return {
-    ...context,
-    shown,
-    warnings,
-    fail: (value) => {
-      fail = value
-    },
-  }
+  return { ...context, view, invalidations, projects, shown, warnings }
 }
 
-void test("a saved reorder stays shown, with a warning, while reloading the links fails", async () => {
+void test("a refresh reloads the other loaders, never the project's route, and applies the project once loaded", async () => {
   const page = await projectPage()
-  page.fail(true)
-  await page.settleReorder(Promise.resolve(), 1)
+  await page.refresh()
+  assert.equal(page.invalidations.length, 1)
+  const { filter } = page.invalidations[0]
+  assert.equal(filter({ routeId: "/dashboard/web/projects/$projectId" }), false)
+  assert.equal(filter({ routeId: "/dashboard" }), true)
+  assert.deepEqual(page.projects, [page.view.result])
+  assert.deepEqual(page.warnings, [])
+})
+
+void test("a failed refresh keeps the project and the saved order shown, with a warning", async () => {
+  const page = await projectPage()
+  page.view.fail = true
+  await page.settleReorder(Promise.resolve(), 1, [3, 1, 2])
+  assert.deepEqual(page.projects, [])
   assert.deepEqual(page.shown, [])
   assert.equal(page.warnings.length, 1)
-  // The next successful reload brings the saved order, so the page lets go of its own.
-  page.fail(false)
+  // The next refresh that loads brings the saved order, so the page lets go of its own.
+  page.view.fail = false
   await page.refresh()
   assert.deepEqual(page.shown, [undefined])
 })
 
+void test("a failed reorder goes back to the last order the backend accepted", async () => {
+  const page = await projectPage()
+  page.reorderRequest.current = 2
+  // The first reorder saves while a second one is waiting, then the second fails.
+  await page.settleReorder(Promise.resolve(), 1, [3, 1, 2])
+  assert.deepEqual(page.shown, [])
+  page.view.fail = true
+  await page.settleReorder(Promise.reject(new Error("INVALID_ORDER")), 2, [2, 3, 1])
+  assert.deepEqual(page.shown, [[3, 1, 2]])
+  // Kept while reloading fails, then the loaded project has it.
+  page.view.fail = false
+  await page.refresh(false)
+  assert.deepEqual(page.shown, [[3, 1, 2], undefined])
+})
+
+void test("with no accepted reorder, a failed one goes back to the project's order", async () => {
+  const page = await projectPage()
+  await page.settleReorder(Promise.reject(new Error("boom")), 1, [2, 1])
+  assert.equal(page.shown[0], undefined)
+})
+
 void test("a saved reorder clears only if it is still the latest", async () => {
   const page = await projectPage()
-  await page.settleReorder(Promise.resolve(), 1)
-  assert.deepEqual(page.shown, [undefined])
-  assert.deepEqual(page.warnings, [])
+  page.reorderRequest.current = 2
+  await page.settleReorder(Promise.resolve(), 1, [3, 1, 2])
+  assert.deepEqual(page.shown, [])
+  assert.deepEqual(page.invalidations, [])
+})
 
-  const newer = await projectPage()
-  newer.reorderRequest.current = 2
-  await newer.settleReorder(Promise.resolve(), 1)
-  assert.deepEqual(newer.shown, [])
+void test("a project deleted meanwhile reloads its route, which shows not found", async () => {
+  const page = await projectPage()
+  page.view.result = null
+  await page.refresh()
+  assert.equal(page.invalidations.length, 2)
+  assert.equal(page.invalidations[1].filter, undefined)
+  assert.deepEqual(page.projects, [])
+})
+
+void test("the page's refresh doesn't rerun the project's loader, so a failure there can't replace the page", async () => {
+  // The route's own shouldReload, on a real router, refreshed as the page does.
+  const source = await readFile("src/routes/dashboard/web/projects/$projectId.tsx", "utf8")
+  const ast = ts.createSourceFile("route.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+  let shouldReloadText = ""
+  ast.forEachChild(function visit(node) {
+    if (ts.isPropertyAssignment(node) && node.name.getText(ast) === "shouldReload")
+      shouldReloadText = node.initializer.getText(ast)
+    else node.forEachChild(visit)
+  })
+  assert.ok(shouldReloadText, "the project route declares shouldReload")
+  const shouldReload = runInNewContext("(" + shouldReloadText + ")")
+
+  const loads = { shell: 0, project: 0 }
+  const root = createRootRoute()
+  const shell = createRoute({ getParentRoute: () => root, id: "shell", loader: () => void loads.shell++ })
+  const project = createRoute({
+    getParentRoute: () => shell,
+    path: "/projects/$projectId",
+    shouldReload,
+    loader: () => {
+      loads.project++
+      if (loads.project > 1) throw new Error("offline")
+    },
+  })
+  const router = createRouter({
+    routeTree: root.addChildren([shell.addChildren([project])]),
+    history: createMemoryHistory({ initialEntries: ["/projects/7"] }),
+    isServer: false,
+  })
+  await router.load()
+  assert.deepEqual(loads, { shell: 1, project: 1 })
+
+  await router.invalidate({ sync: true, filter: (match) => match.routeId !== project.id })
+  assert.deepEqual(loads, { shell: 2, project: 1 })
+  assert.ok(router.state.matches.every((match) => match.status === "success"))
+
+  // A full invalidation still reloads it, with the router's own error handling.
+  await router.invalidate({ sync: true })
+  assert.equal(loads.project, 2)
+  assert.equal(router.state.matches.at(-1).status, "error")
 })

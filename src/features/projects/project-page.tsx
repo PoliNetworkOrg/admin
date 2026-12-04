@@ -38,13 +38,14 @@ import { appToast, PageBar, PageContent, useCan } from "@/components/shell"
 import { GithubIcon } from "@/components/shell/github-icon"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
+import type { FileRoutesById } from "@/routeTree.gen"
 
 import { droppedOrder, inOrder } from "../documents/documents-page"
 import { WebLogo } from "../web/logo-upload"
 import { ProjectResourceDialog } from "./project-resource-dialog"
 import { DropSettle } from "./projects-page"
 import { getProjectCategoryLabel, PROJECT_RESOURCE_KIND_LABELS, type ProjectResourceKind } from "./projects.constants"
-import { deleteProjectResource, reorderProjectResources } from "./projects.functions"
+import { deleteProjectResource, getProjectDetail, reorderProjectResources } from "./projects.functions"
 import { projectResourceErrorMessage } from "./projects.validation"
 import type { ProjectDetail, ProjectResource } from "./types"
 
@@ -85,18 +86,31 @@ function resourceName(resource: ProjectResource) {
 
 function noop() {}
 
+/** This page's route: a refresh reloads every other loader through the router, and the project itself. */
+const PROJECT_ROUTE_ID: keyof FileRoutesById = "/dashboard/web/projects/$projectId"
+
 /** A project's page: its header and the links the website shows on the project's page, sortable. */
-export function ProjectPage({ project }: { project: ProjectDetail }) {
+export function ProjectPage({ project: loaded }: { project: ProjectDetail }) {
   const router = useRouter()
   const canWrite = useCan("web:content:write")
+  const getFn = useServerFn(getProjectDetail)
   const deleteFn = useServerFn(deleteProjectResource)
   const reorderFn = useServerFn(reorderProjectResources)
 
-  // The order shown while a reorder is saving; cleared (back to the loader data) once it settles.
+  // The project as last loaded: the route's, then each refresh's. A failed refresh keeps it shown.
+  const [project, setProject] = useState(loaded)
+  const [loadedFrom, setLoadedFrom] = useState(loaded)
+  if (loaded !== loadedFrom) {
+    setLoadedFrom(loaded)
+    setProject(loaded)
+  }
+
+  // The order shown while a reorder is saving or the backend's order isn't loaded yet; else the project's.
   const [optimistic, setOptimistic] = useState<number[] | undefined>(undefined)
   const reorderRequest = useRef(0)
-  // The saved reorder whose order stays shown until a reload brings it from the backend.
-  const savedOrder = useRef<number | null>(null)
+  const settledRequest = useRef(0)
+  // The last order the backend accepted, until a refresh loads it: a later reorder that fails reverts to it.
+  const acceptedOrder = useRef<number[] | null>(null)
   const addButtonRef = useRef<HTMLButtonElement>(null)
   const resources = inOrder(project.resources, optimistic)
   const focus = useFocusAfterRemoval<HTMLDivElement>(ROW_SELECTOR)
@@ -105,18 +119,26 @@ export function ProjectPage({ project }: { project: ProjectDetail }) {
   const [deleting, setDeleting] = useState<ProjectResource | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
 
+  /**
+   * Reloads the project and, through the router, the shell's data. The project's route isn't invalidated: a failed
+   * reload there would replace the page with the route error, so the page applies the project only once it loaded.
+   */
   async function refresh(saved = true) {
-    const completed = savedOrder.current
+    const accepted = acceptedOrder.current
     try {
-      await router.invalidate({ sync: true })
-      // invalidate() resolves even when a loader fails: keep the saved order until a reload really succeeded.
-      if (router.state.matches.some((match) => match.status === "error" || match.status === "notFound")) {
-        throw new Error("Couldn't load the project's links.")
+      const [fresh] = await Promise.all([
+        getFn({ data: { id: project.id } }),
+        router.invalidate({ sync: true, filter: (match) => match.routeId !== PROJECT_ROUTE_ID }),
+      ])
+      if (!fresh) {
+        // Deleted meanwhile: the route's loader shows the not-found page.
+        await router.invalidate({ sync: true })
+        return
       }
-      if (completed !== null && savedOrder.current === completed && reorderRequest.current === completed) {
-        savedOrder.current = null
-        setOptimistic(undefined)
-      }
+      setProject(fresh)
+      // The loaded project has every order accepted before it was fetched.
+      if (acceptedOrder.current === accepted) acceptedOrder.current = null
+      if (settledRequest.current === reorderRequest.current) setOptimistic(acceptedOrder.current ?? undefined)
     } catch (error) {
       console.error(error)
       appToast.warning(
@@ -144,23 +166,25 @@ export function ProjectPage({ project }: { project: ProjectDetail }) {
     void settled.then(() => {
       if (reorderQueues.get(project.id) === settled) reorderQueues.delete(project.id)
     })
-    void settleReorder(operation, request)
+    void settleReorder(operation, request, ids)
   }
 
-  async function settleReorder(operation: Promise<unknown>, request: number) {
+  async function settleReorder(operation: Promise<unknown>, request: number, ids: number[]) {
     try {
       await operation
     } catch (error) {
       console.error(error)
+      settledRequest.current = request
       if (reorderRequest.current !== request) return
-      savedOrder.current = null
-      setOptimistic(undefined)
+      // Back to the last order the backend accepted, or the project's when none was since it loaded.
+      setOptimistic(acceptedOrder.current ?? undefined)
       appToast.error(projectResourceErrorMessage(error, "Couldn't save the order of the links."))
       void refresh(false)
       return
     }
+    settledRequest.current = request
+    acceptedOrder.current = ids
     if (reorderRequest.current !== request) return
-    savedOrder.current = request
     await refresh()
   }
 

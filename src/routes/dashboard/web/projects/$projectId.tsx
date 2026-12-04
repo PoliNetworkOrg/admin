@@ -16,6 +16,9 @@ export const Route = createFileRoute("/dashboard/web/projects/$projectId")({
     if (!project) throw notFound()
     return project
   },
+  // While the page stays open, only an invalidation reloads it: the page refreshes the project itself, so a failed
+  // background reload keeps it shown instead of replacing it with the route error. Opening the page always loads.
+  shouldReload: ({ cause }) => cause !== "stay",
   pendingComponent: ProjectPending,
   component: ProjectRoute,
 })
@@ -32,5 +35,7 @@ function ProjectPending() {
 }
 
 function ProjectRoute() {
-  return <ProjectPage project={Route.useLoaderData()} />
+  const project = Route.useLoaderData()
+  // A fresh page per project, so one project's pending order never shows on another.
+  return <ProjectPage key={project.id} project={project} />
 }
