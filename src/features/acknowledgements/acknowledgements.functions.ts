@@ -56,6 +56,7 @@ export const createAcknowledgement = createServerFn({ method: "POST" })
     const result = await context.backend.web.acknowledgements.createEntry.mutate({
       ...data,
       detail: data.detail || null,
+      ...(data.detailEn !== undefined && { detailEn: data.detailEn || null }),
     })
     if ("error" in result) throw new Error(result.error)
     return result
@@ -68,6 +69,7 @@ export const updateAcknowledgement = createServerFn({ method: "POST" })
     const result = await context.backend.web.acknowledgements.updateEntry.mutate({
       ...data,
       detail: data.detail || null,
+      ...(data.detailEn !== undefined && { detailEn: data.detailEn || null }),
     })
     if ("error" in result) throw new Error(result.error)
     return result

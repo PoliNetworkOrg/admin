@@ -44,6 +44,28 @@ void test("people go in a website group or the projects list, with an optional d
   assert.equal(updateAcknowledgementInput.safeParse({ name: "Mario", detail: "" }).success, false)
 })
 
+void test("group titles and people's details take an optional English version", () => {
+  assert.equal(
+    acknowledgementGroupInput.parse({ title: "Sviluppo", titleEn: " Development ", icon: "code" }).titleEn,
+    "Development"
+  )
+  assert.equal("titleEn" in acknowledgementGroupInput.parse({ title: "Sviluppo", icon: "code" }), false)
+  assert.equal(
+    acknowledgementGroupInput.safeParse({ title: "X", titleEn: "x".repeat(81), icon: "code" }).success,
+    false
+  )
+  const list = { section: "projects" }
+  assert.equal(
+    acknowledgementInput.parse({ list, name: "Mario", detail: "Orario", detailEn: " Timetable " }).detailEn,
+    "Timetable"
+  )
+  assert.equal("detailEn" in updateAcknowledgementInput.parse({ id: 2, name: "Mario", detail: "" }), false)
+  assert.equal(
+    updateAcknowledgementInput.safeParse({ id: 2, name: "Mario", detail: "", detailEn: "x".repeat(81) }).success,
+    false
+  )
+})
+
 void test("acknowledgement reorders need unique ids", () => {
   const list = { section: "projects" }
   assert.equal(reorderAcknowledgementsInput.safeParse({ list, ids: [3, 1, 2] }).success, true)
