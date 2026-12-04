@@ -110,20 +110,22 @@ const ASSOCIATION_LOGO: UploadFile = {
 export const websiteOperations = [
   read("website.projects.list", getProjects, {
     guard: "adminMiddleware",
-    description: "List the projects shown on the PoliNetwork website, in website order, with their category.",
+    description:
+      "List the projects shown on the PoliNetwork website, in website order, with their category and slug (the page polinetwork.org/progetti/<slug>).",
   }),
   write("website.projects.create", createProject, {
     guard: "webContentWriteMiddleware",
     input: projectFormFields,
     files: [PROJECT_LOGO],
-    description: "Add a project to the public PoliNetwork website.",
+    description:
+      "Add a project to the public PoliNetwork website. Its page is polinetwork.org/progetti/<slug>: slug is lowercase kebab-case with at least one letter (an all-digit path is an old numeric id) and unique across projects; omitted, the backend generates it from the title.",
   }),
   write("website.projects.edit", editProject, {
     guard: "webContentWriteMiddleware",
     input: editProjectFormFields,
     files: [PROJECT_LOGO],
     description:
-      "Replace one project's fields on the public website (id from website.projects.list); an omitted link is removed. Changing category moves it.",
+      "Replace one project's fields on the public website (id from website.projects.list); an omitted link is removed. Changing category moves it. An omitted slug stays as it is; a new slug (lowercase kebab-case with at least one letter, unique across projects) moves the project's page to polinetwork.org/progetti/<slug> and breaks the old address: every link and search result pointing at /progetti/<old slug> answers 404. Change it only when the user asks for it.",
   }),
   write("website.projects.reorder", reorderProjects, {
     guard: "webContentWriteMiddleware",

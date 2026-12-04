@@ -18,6 +18,7 @@ function projectFields(project: Project) {
   return {
     id: project.id,
     title: project.title,
+    slug: project.slug,
     descriptionIt: project.descriptionIt,
     descriptionEn: project.descriptionEn,
     logo: project.logo,
@@ -29,6 +30,8 @@ function projectFields(project: Project) {
 function projectFormData(data: ReturnType<typeof parseProjectForm>) {
   const formData = new FormData()
   formData.set("title", data.title)
+  // Left out, a new project gets one generated from its title and an existing one keeps its own.
+  if (data.slug) formData.set("slug", data.slug)
   formData.set("descriptionIt", data.descriptionIt)
   formData.set("descriptionEn", data.descriptionEn)
   formData.set("link", data.link ?? "")
@@ -49,8 +52,9 @@ export const createProject = createServerFn({ method: "POST" })
   .validator(parseProjectForm)
   .handler(async ({ data, context }) => {
     const formData = projectFormData(data)
-    const project = await context.backend.web.projects.addProject.mutate(formData)
-    return projectFields(project)
+    const result = await context.backend.web.projects.addProject.mutate(formData)
+    if ("error" in result) throw new Error(result.error)
+    return projectFields(result)
   })
 
 export const editProject = createServerFn({ method: "POST" })

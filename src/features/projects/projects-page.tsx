@@ -10,16 +10,18 @@ import { flushSync } from "react-dom"
 import { buttonMotion, EmptyState, SegmentedControl, useEditSlot } from "@/components/primitives"
 import { appToast, PageBar, PageContent, Toolbar, useCan } from "@/components/shell"
 import { Button } from "@/components/ui/button"
+import { errorHasCode } from "@/lib/errors"
 
 import { ProjectCard, type ProjectEditSession } from "./project-card"
 import { getProjectCategoryLabel, PROJECT_CATEGORIES } from "./projects.constants"
 import { createProject, deleteProject, editProject, reorderProjects } from "./projects.functions"
-import { projectSaveErrorMessage } from "./projects.validation"
+import { projectSaveErrorMessage, projectSlugError, suggestedSlug } from "./projects.validation"
 import type { Project, ProjectCategory, ProjectForm } from "./types"
 
 const DRAFT_ID = -1
 const EMPTY_FORM: ProjectForm = {
   title: "",
+  slug: "",
   link: "",
   descriptionIt: "",
   descriptionEn: "",
@@ -29,13 +31,14 @@ const EMPTY_FORM: ProjectForm = {
 const LINK_ERROR = "Enter a valid HTTP or HTTPS project URL."
 const ORDER_ERROR = "Couldn't save the project order."
 
-function formOf({ title, descriptionIt, descriptionEn, logo, link }: Project): ProjectForm {
-  return { title, descriptionIt, descriptionEn, logo, link: link ?? "", logoFile: null }
+function formOf({ title, slug, descriptionIt, descriptionEn, logo, link }: Project): ProjectForm {
+  return { title, slug, descriptionIt, descriptionEn, logo, link: link ?? "", logoFile: null }
 }
 
 function sameForm(a: ProjectForm, b: ProjectForm) {
   return (
     a.title === b.title &&
+    a.slug === b.slug &&
     a.link === b.link &&
     a.descriptionIt === b.descriptionIt &&
     a.descriptionEn === b.descriptionEn &&
@@ -54,6 +57,8 @@ function projectFormData(values: ProjectForm, category: ProjectCategory, id?: nu
   const data = new FormData()
   if (id !== undefined) data.set("id", String(id))
   data.set("title", values.title.trim())
+  // Empty: a new project gets one generated from its title.
+  data.set("slug", values.slug.trim())
   data.set("descriptionIt", values.descriptionIt.trim())
   data.set("descriptionEn", values.descriptionEn.trim())
   data.set("link", values.link.trim())
@@ -108,6 +113,10 @@ export function ProjectsPage({ loadedProjects }: { loadedProjects: Project[] }) 
   // The link is validated on the first Save attempt, then again on blur once it has errored.
   const [linkErrored, setLinkErrored] = useState(false)
   const [linkError, setLinkError] = useState<string | undefined>(undefined)
+  // The slug likewise; a new project's slug follows its title until it is edited by hand.
+  const [slugErrored, setSlugErrored] = useState(false)
+  const [slugError, setSlugError] = useState<string | undefined>(undefined)
+  const [slugEdited, setSlugEdited] = useState(false)
   const [logoError, setLogoError] = useState<string | null>(null)
   const [sessionFor, setSessionFor] = useState<number | null>(null)
   if (sessionFor !== slot.editingId) {
@@ -116,6 +125,9 @@ export function ProjectsPage({ loadedProjects }: { loadedProjects: Project[] }) 
     setSaveError(undefined)
     setLinkErrored(false)
     setLinkError(undefined)
+    setSlugErrored(false)
+    setSlugError(undefined)
+    setSlugEdited(false)
     setLogoError(null)
   }
 
@@ -125,6 +137,8 @@ export function ProjectsPage({ loadedProjects }: { loadedProjects: Project[] }) 
   const values = form ?? initial
   const dirty = slot.editingId !== null && !sameForm(values, initial)
   const linkInvalid = values.link.trim() !== "" && !isHttpUrl(values.link.trim())
+  // A new project may leave it empty, for the backend to generate; an existing one keeps one.
+  const slugProblem = editingDraft && values.slug.trim() === "" ? null : projectSlugError(values.slug)
   const valid =
     values.title.trim() !== "" &&
     values.descriptionIt.trim() !== "" &&
@@ -150,6 +164,14 @@ export function ProjectsPage({ loadedProjects }: { loadedProjects: Project[] }) 
     // The caller handles the failure; the queue only needs to know it settled.
     reorderQueue.current = operation.then(noop, noop)
     return operation
+  }
+
+  function changeForm(next: ProjectForm) {
+    if (next.slug !== values.slug) setSlugEdited(true)
+    else if (editingDraft && !slugEdited && next.title !== values.title) {
+      next = { ...next, slug: suggestedSlug(next.title) }
+    }
+    setForm(next)
   }
 
   function startEdit(id: number) {
@@ -178,9 +200,11 @@ export function ProjectsPage({ loadedProjects }: { loadedProjects: Project[] }) 
 
   async function saveEdit() {
     if (!valid || saving || slot.editingId === null) return
-    if (linkInvalid) {
-      setLinkErrored(true)
-      setLinkError(LINK_ERROR)
+    if (linkInvalid || slugProblem) {
+      setLinkErrored(linkErrored || linkInvalid)
+      if (linkInvalid) setLinkError(LINK_ERROR)
+      setSlugErrored(slugErrored || slugProblem !== null)
+      if (slugProblem) setSlugError(slugProblem)
       return
     }
     setSaving(true)
@@ -192,14 +216,22 @@ export function ProjectsPage({ loadedProjects }: { loadedProjects: Project[] }) 
         if (ordered) appToast.success("Project added.")
         else appToast.warning("Project added, but its position couldn't be saved.")
       } else if (editingProject) {
-        await editProjectFn({ data: projectFormData(values, editingProject.category, editingProject.id) })
+        const saved = await editProjectFn({
+          data: projectFormData(values, editingProject.category, editingProject.id),
+        })
         await refresh()
-        appToast.success("Project updated.")
+        if (saved.slug === editingProject.slug) appToast.success("Project updated.")
+        else appToast.success(`Project updated. Its page is now at /progetti/${saved.slug}.`)
       }
       slot.stop()
     } catch (error) {
       console.error(error)
-      setSaveError(projectSaveErrorMessage(error))
+      if (errorHasCode(error, "DUPLICATE_SLUG") || errorHasCode(error, "INVALID_SLUG")) {
+        setSlugErrored(true)
+        setSlugError(projectSaveErrorMessage(error))
+      } else {
+        setSaveError(projectSaveErrorMessage(error))
+      }
     } finally {
       setSaving(false)
     }
@@ -207,17 +239,21 @@ export function ProjectsPage({ loadedProjects }: { loadedProjects: Project[] }) 
 
   const session: ProjectEditSession = {
     values,
-    onChange: setForm,
+    onChange: changeForm,
     dirty,
     valid,
     saving,
     error: saveError,
     message: logoError ?? undefined,
     linkError,
+    slugError,
     onSave: () => void saveEdit(),
     onCancel: slot.stop,
     onLinkBlur: () => {
       if (linkErrored) setLinkError(linkInvalid ? LINK_ERROR : undefined)
+    },
+    onSlugBlur: () => {
+      if (slugErrored) setSlugError(slugProblem ?? undefined)
     },
     onLogoError: setLogoError,
   }
