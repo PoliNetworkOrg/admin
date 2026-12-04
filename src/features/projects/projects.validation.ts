@@ -88,6 +88,8 @@ const resourceUrl = z
   .min(1, "Enter the link.")
   .max(PROJECT_LINK_MAX_LENGTH, `Use at most ${PROJECT_LINK_MAX_LENGTH} characters.`)
   .pipe(z.url({ protocol: /^https?$/, error: "Enter a valid HTTP or HTTPS link." }))
+  // Written out in full, as the website links it: "https:host/path" would resolve against the website's own page.
+  .transform((url) => new URL(url).href)
 const positiveId = z.number().int().positive()
 
 export const projectResourceFields = z.object({ kind: resourceKind, url: resourceUrl }).strict()

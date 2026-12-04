@@ -63,6 +63,18 @@ const KIND_ICONS: Record<ProjectResourceKind, LucideIcon> = {
 
 type DialogState = { key: number; open: boolean; resource: ProjectResource | null }
 
+/**
+ * Each project's reorders, one at a time in the order they were made. Kept outside the page, so leaving and reopening
+ * a project can't send a newer order before an older one that is still waiting.
+ */
+const reorderQueues = new Map<number, Promise<unknown>>()
+
+/** "Windows (example.org)": the kind, and the host that tells apart two links of the same kind. */
+function resourceName(resource: ProjectResource) {
+  const kind = PROJECT_RESOURCE_KIND_LABELS[resource.kind]
+  return URL.canParse(resource.url) ? `${kind} (${new URL(resource.url).host})` : kind
+}
+
 function noop() {}
 
 /** A project's page: its header and the links the website shows on the project's page, sortable. */
@@ -75,7 +87,6 @@ export function ProjectPage({ project }: { project: ProjectDetail }) {
   // The order shown while a reorder is saving; cleared (back to the loader data) once it settles.
   const [optimistic, setOptimistic] = useState<number[] | undefined>(undefined)
   const reorderRequest = useRef(0)
-  const reorderQueue = useRef<Promise<unknown>>(Promise.resolve())
   const resources = inOrder(project.resources, optimistic)
   const focus = useFocusAfterRemoval<HTMLDivElement>(ROW_SELECTOR)
 
@@ -105,9 +116,14 @@ export function ProjectPage({ project }: { project: ProjectDetail }) {
     reorderRequest.current += 1
     const request = reorderRequest.current
     flushSync(() => setOptimistic(ids))
-    const operation = reorderQueue.current.then(() => reorderFn({ data: { projectId: project.id, resourceIds: ids } }))
+    const queue = reorderQueues.get(project.id) ?? Promise.resolve()
+    const operation = queue.then(() => reorderFn({ data: { projectId: project.id, resourceIds: ids } }))
     // The caller handles the failure; the queue only needs to know it settled.
-    reorderQueue.current = operation.then(noop, noop)
+    const settled = operation.then(noop, noop)
+    reorderQueues.set(project.id, settled)
+    void settled.then(() => {
+      if (reorderQueues.get(project.id) === settled) reorderQueues.delete(project.id)
+    })
     void settleReorder(operation, request)
   }
 
@@ -255,7 +271,7 @@ export function ProjectPage({ project }: { project: ProjectDetail }) {
         finalFocus={focus.target}
         description={
           deleting
-            ? `The ${PROJECT_RESOURCE_KIND_LABELS[deleting.kind]} link is removed from the project's page on the website. This cannot be undone.`
+            ? `The ${PROJECT_RESOURCE_KIND_LABELS[deleting.kind]} link ${deleting.url} is removed from the project's page on the website. This cannot be undone.`
             : ""
         }
         confirmLabel="Delete link"
@@ -316,6 +332,7 @@ function ResourceRowView({
 }: ResourceRowProps & { sortableRefs?: SortableRefs }) {
   const Icon = KIND_ICONS[resource.kind]
   const label = PROJECT_RESOURCE_KIND_LABELS[resource.kind]
+  const name = resourceName(resource)
   return (
     <li
       ref={sortableRefs?.itemRef}
@@ -329,7 +346,7 @@ function ResourceRowView({
         <button
           ref={sortableRefs.handleRef}
           type="button"
-          aria-label={`Reorder the ${label} link`}
+          aria-label={`Reorder the ${name} link`}
           className="-my-2 -mr-2 -ml-4 flex size-8 shrink-0 cursor-grab items-center justify-center rounded-(--pn-r-2) text-(--pn-fg-subtle) select-none hover:text-(--pn-fg-muted) active:cursor-grabbing"
         >
           <GripVertical aria-hidden className="size-4" />
@@ -356,13 +373,13 @@ function ResourceRowView({
         <RowActions>
           <IconButton
             label="Edit"
-            ariaLabel={`Edit the ${label} link`}
+            ariaLabel={`Edit the ${name} link`}
             icon={Pencil}
             onClick={(event) => onEdit(event.currentTarget)}
           />
           <IconButton
             label="Delete"
-            ariaLabel={`Delete the ${label} link`}
+            ariaLabel={`Delete the ${name} link`}
             icon={Trash2}
             tone="danger"
             onClick={(event) => onDelete(event.currentTarget)}
