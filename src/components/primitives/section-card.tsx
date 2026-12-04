@@ -16,7 +16,7 @@ const headerPadding = {
 }
 
 type SectionCardProps = {
-  title?: ReactNode
+  title?: string
   count?: number
   description?: ReactNode
   /** Right-aligned slot in the header row: a status chip or one action button. */

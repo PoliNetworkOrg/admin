@@ -14,6 +14,8 @@ import {
   signatureContent,
   signatureHtml,
   signatureText,
+  STAGES,
+  stageOf,
   telegramHandle,
   TEMPLATE_IDS,
   validate,
@@ -98,6 +100,32 @@ void test("checks name each invalid field and accept empty optional ones", () =>
   assert.match(validate(values("personal", { logoUrl: "https://example.org/logo.svg" })).logoUrl, /SVG/)
   assert.match(validate(values("personal", { logoUrl: "" })).logoUrl, /No logo/)
   assert.deepEqual(validate(values("personal", { logo: "none", roles: [{ title: "", detail: "" }] })), {})
+})
+
+void test("every field belongs to a stage of the guided path, in the order the path asks for them", () => {
+  const fields = Object.keys(
+    validate(
+      values("personal", {
+        name: "",
+        email: "x",
+        phone: "1",
+        linkedin: "https://example.org",
+        telegram: "@a",
+        personalLink: "x",
+        website: "x",
+        logoUrl: "",
+        color: "x",
+        roles: [{ title: "x".repeat(61), detail: "" }],
+      })
+    )
+  )
+  assert.equal(stageOf("name"), "you")
+  assert.equal(stageOf("role-0-title"), "you")
+  assert.equal(stageOf("organization"), "you")
+  assert.equal(stageOf("telegram"), "contacts")
+  assert.equal(stageOf("logoUrl"), "style")
+  const order = fields.map((field) => STAGES.indexOf(stageOf(field)))
+  assert.ok(order.every((stage) => stage >= 0 && stage < STAGES.indexOf("install")))
 })
 
 void test("links are normalized from what people paste", () => {

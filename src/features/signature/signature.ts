@@ -316,6 +316,35 @@ export function fieldOrder(values: SignatureValues): FieldId[] {
   ]
 }
 
+/** The guided path after the template, one stage at a time. */
+export const STAGES = ["you", "contacts", "style", "install"] as const
+export type Stage = (typeof STAGES)[number]
+
+export const STAGE_LABELS = {
+  you: "Your info",
+  contacts: "Contacts",
+  style: "Customization",
+  install: "Add to your mail",
+} satisfies Record<Stage, string>
+
+/** The stage a field is filled in at, so an invalid one can be shown wherever the person is. */
+export function stageOf(field: FieldId): Stage {
+  switch (field) {
+    case "email":
+    case "phone":
+    case "linkedin":
+    case "telegram":
+    case "personalLink":
+    case "website":
+      return "contacts"
+    case "logoUrl":
+    case "color":
+      return "style"
+    default:
+      return "you"
+  }
+}
+
 function channels(hex: string) {
   return [1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16))
 }

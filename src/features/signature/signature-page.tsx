@@ -1,4 +1,4 @@
-import { Copy, Download, FileText, RotateCcw } from "lucide-react"
+import { ArrowLeft, ArrowRight, Copy, Download, FileText, RotateCcw } from "lucide-react"
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 import { z } from "zod"
 
@@ -19,6 +19,10 @@ import {
   MAX_ROLES,
   type SignatureErrors,
   type SignatureValues,
+  type Stage,
+  STAGE_LABELS,
+  STAGES,
+  stageOf,
   signatureContent,
   signatureDocument,
   signatureHtml,
@@ -28,7 +32,7 @@ import {
   validate,
   webUrl,
 } from "./signature"
-import { type FieldRefs, SignatureForm, Step } from "./signature-form"
+import { ContactFields, type FieldRefs, InfoFields, StyleFields, TemplatePicker } from "./signature-form"
 
 /**
  * The signature this browser remembers between visits, so coming back to change one detail doesn't mean filling it
@@ -119,7 +123,20 @@ export function SignaturePage({ user }: { user: { name: string; email: string } 
   const [values, setValues] = useState(() => initialValues(user))
   const [errors, setErrors] = useState<SignatureErrors>({})
   const [restored, setRestored] = useState(false)
+  const [stage, setStage] = useState<Stage>("you")
+  // A field to focus once its stage shows: a new object each time, so asking twice for the same field still focuses it.
+  const [focusRequest, setFocusRequest] = useState<{ field: FieldId } | null>(null)
   const refs = useRef<FieldRefs>(new Map())
+
+  useEffect(() => {
+    if (focusRequest) refs.current.get(focusRequest.field)?.focus()
+  }, [focusRequest])
+
+  /** Opens the stage an invalid field is in and focuses it. */
+  const showField = (field: FieldId) => {
+    setStage(stageOf(field))
+    setFocusRequest({ field })
+  }
 
   // The remembered signature loads after hydration, since the server can't read this browser's storage.
   useEffect(() => {
@@ -168,10 +185,26 @@ export function SignaturePage({ user }: { user: { name: string; email: string } 
     setErrors(found)
     const first = fieldOrder(values).find((field) => found[field])
     if (first) {
-      refs.current.get(first)?.focus()
+      showField(first)
       appToast.error("Fix the highlighted field first.")
     }
     return first === undefined
+  }
+
+  /** Next checks only the stage being left: the others are checked when they're reached, or before a copy. */
+  const goNext = () => {
+    const found = validate(values)
+    const invalid = fieldOrder(values).filter((field) => found[field] && stageOf(field) === stage)
+    if (invalid.length > 0) {
+      setErrors((current) => {
+        const next = { ...current }
+        for (const field of invalid) next[field] = found[field]
+        return next
+      })
+      showField(invalid[0])
+      return
+    }
+    setStage(STAGES[STAGES.indexOf(stage) + 1] ?? stage)
   }
 
   const copySignature = async () => {
@@ -216,8 +249,11 @@ export function SignaturePage({ user }: { user: { name: string; email: string } 
     store(null)
     setValues(initialValues(user))
     setErrors({})
+    setStage("you")
     appToast.success("Started over from your account's name and email.")
   }
+
+  const fieldProps = { values, errors, refs: refs.current, onChange: change, onFieldBlur: blurField }
 
   return (
     <>
@@ -242,30 +278,39 @@ export function SignaturePage({ user }: { user: { name: string; email: string } 
       />
       <PageContent>
         {/*
-         * One column: the preview, then the path that shapes it, ending with how to add it to a mail client. On a
-         * window tall enough to keep room for the steps, the preview stays pinned above them as they scroll.
+         * Wide: the preview over the guided path, the template beside both. Narrow: the preview, the template, then
+         * the path. Each stage fits in the window, so moving through them needs no scrolling.
          */}
-        <div className="flex max-w-[800px] flex-col">
-          <div className="-mt-4 bg-(--pn-bg) pt-4 pb-6 [@media(min-height:860px)_and_(min-width:768px)]:sticky [@media(min-height:860px)_and_(min-width:768px)]:top-0 [@media(min-height:860px)_and_(min-width:768px)]:z-10">
-            <PreviewCard html={html} />
+        <div className="@container">
+          <div className="grid gap-5 @min-[900px]:grid-cols-[minmax(0,1fr)_340px] @min-[1100px]:grid-cols-[minmax(0,1fr)_380px]">
+            <div className="min-w-0 @min-[900px]:col-start-1 @min-[900px]:row-start-1">
+              <PreviewCard html={html} />
+            </div>
+            <div className="min-w-0 @min-[900px]:col-start-2 @min-[900px]:row-span-2 @min-[900px]:row-start-1 @min-[900px]:self-start">
+              <TemplatePicker value={values.template} onTemplate={chooseTemplate} />
+            </div>
+            <div className="min-w-0 @min-[900px]:col-start-1 @min-[900px]:row-start-2">
+              <GuidedPath
+                stage={stage}
+                invalid={new Set(fieldOrder(values).flatMap((field) => (errors[field] ? [stageOf(field)] : [])))}
+                onStage={setStage}
+                onNext={goNext}
+                onCopy={() => void copySignature()}
+                stages={{
+                  you: <InfoFields {...fieldProps} />,
+                  contacts: <ContactFields {...fieldProps} />,
+                  style: <StyleFields {...fieldProps} logoStatus={logo.status} />,
+                  install: (
+                    <InstallSteps
+                      onCopyHtml={() => void copyText(html, "HTML code copied.")}
+                      onCopyText={() => void copyText(plain, "Plain-text signature copied.")}
+                      onDownload={download}
+                    />
+                  ),
+                }}
+              />
+            </div>
           </div>
-          <ol aria-label="Steps" className="flex flex-col gap-6">
-            <SignatureForm
-              values={values}
-              errors={errors}
-              refs={refs.current}
-              logoStatus={logo.status}
-              onChange={change}
-              onTemplate={chooseTemplate}
-              onFieldBlur={blurField}
-            />
-            <InstallStep
-              onCopy={() => void copySignature()}
-              onCopyHtml={() => void copyText(html, "HTML code copied.")}
-              onCopyText={() => void copyText(plain, "Plain-text signature copied.")}
-              onDownload={download}
-            />
-          </ol>
         </div>
       </PageContent>
     </>
@@ -280,7 +325,7 @@ type PreviewWidth = (typeof PREVIEW_WIDTHS)[number]["value"]
 
 /**
  * The signature as a mail client shows it: in a frame of its own, so none of the dashboard's styles reach it, on the
- * white of a message under a line of text. Phone narrows the frame to 360px.
+ * white of a message. Phone narrows the frame to 360px.
  */
 function PreviewCard({ html }: { html: string }) {
   const [width, setWidth] = useState<PreviewWidth>("desktop")
@@ -314,7 +359,7 @@ function PreviewCard({ html }: { html: string }) {
         />
       }
     >
-      <div className="overflow-x-auto rounded-(--pn-r-4) border border-(--pn-line) bg-(--pn-muted) p-3">
+      <div className="overflow-x-auto rounded-(--pn-r-4) border border-(--pn-line) bg-(--pn-muted) p-2">
         <iframe
           ref={frame}
           title="Signature preview"
@@ -334,8 +379,7 @@ function PreviewCard({ html }: { html: string }) {
 }
 
 function previewDocument(html: string) {
-  const message = `<p style="margin:0 0 4px;font:14px/20px Arial,Helvetica,sans-serif;color:#1f2937">Ciao,<br>a presto!</p><p style="margin:0 0 16px;font:14px/20px Arial,Helvetica,sans-serif;color:#9ca3af">--</p>`
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><base target="_blank"><style>html,body{margin:0;background:#fff}body{padding:20px}</style></head><body>${message}${html}</body></html>`
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><base target="_blank"><style>html,body{margin:0;background:#fff}body{padding:16px}</style></head><body>${html}</body></html>`
 }
 
 const CLIENTS = [
@@ -392,49 +436,158 @@ const STEPS: Record<Client, ReactNode[]> = {
   ],
 }
 
-function InstallStep({
+/**
+ * Everything after the template, one stage at a time: the stages along the top (any can be opened directly, and one
+ * with an invalid field carries a dot), Back and Next along the bottom, where the last stage offers Copy signature.
+ * Every stage stays rendered in the same cell, so the card keeps the tallest one's height and the buttons don't move;
+ * the others are hidden and inert. Narrow, the hidden ones take no room, and the current stage's tab scrolls into view.
+ */
+function GuidedPath({
+  stage,
+  invalid,
+  stages,
+  onStage,
+  onNext,
   onCopy,
+}: {
+  stage: Stage
+  /** Stages with a field to fix. */
+  invalid: ReadonlySet<Stage>
+  stages: Record<Stage, ReactNode>
+  onStage: (stage: Stage) => void
+  onNext: () => void
+  onCopy: () => void
+}) {
+  const index = STAGES.indexOf(stage)
+  const next = STAGES[index + 1]
+  const current = useRef<HTMLButtonElement>(null)
+  const shown = useRef(stage)
+
+  useEffect(() => {
+    // Only on a change: opening the page doesn't scroll it.
+    if (shown.current === stage) return
+    shown.current = stage
+    current.current?.scrollIntoView({ block: "nearest", inline: "nearest" })
+  }, [stage])
+  return (
+    <section className="overflow-hidden rounded-(--pn-r-5) border border-(--pn-line) bg-(--pn-surface) text-(--pn-fg)">
+      <nav
+        aria-label="Signature steps"
+        className="overflow-x-auto border-b border-(--pn-line) px-2 [scrollbar-width:none]"
+      >
+        <ol className="flex">
+          {STAGES.map((item, at) => (
+            <li key={item} className="shrink-0">
+              <button
+                ref={item === stage ? current : undefined}
+                type="button"
+                aria-current={item === stage ? "step" : undefined}
+                onClick={() => onStage(item)}
+                className="group relative flex h-12 items-center gap-2 px-3 text-[14px] whitespace-nowrap text-(--pn-fg-muted) transition-colors duration-120 outline-none hover:text-(--pn-fg) focus-visible:ring-2 focus-visible:ring-(--pn-focus) focus-visible:ring-inset aria-[current=step]:font-medium aria-[current=step]:text-(--pn-fg) after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-(--pn-accent) after:opacity-0 after:transition-opacity after:duration-120 aria-[current=step]:after:opacity-100"
+              >
+                <span
+                  aria-hidden
+                  className={cn(
+                    "grid size-5 place-items-center rounded-full text-[11px] font-semibold tabular-nums",
+                    at < index
+                      ? "bg-(--pn-accent-soft) text-(--pn-accent)"
+                      : at === index
+                        ? "bg-(--pn-accent-solid) text-(--pn-accent-solid-fg)"
+                        : "bg-(--pn-muted) text-(--pn-fg-muted)"
+                  )}
+                >
+                  {at + 1}
+                </span>
+                {STAGE_LABELS[item]}
+                {invalid.has(item) && (
+                  <span className="size-1.5 rounded-full bg-(--pn-danger-solid)">
+                    <span className="sr-only">(has a field to fix)</span>
+                  </span>
+                )}
+              </button>
+            </li>
+          ))}
+        </ol>
+      </nav>
+      <div className="grid p-4">
+        {STAGES.map((item) => (
+          <div
+            key={item}
+            inert={item !== stage}
+            className={cn(
+              "@container min-w-0 [grid-area:1/1]",
+              // Narrow, where the page scrolls anyway, each stage takes only its own height.
+              item !== stage && "invisible @max-[900px]:hidden"
+            )}
+          >
+            {stages[item]}
+          </div>
+        ))}
+      </div>
+      <footer className="flex items-center justify-between gap-2 border-t border-(--pn-line) px-4 py-3">
+        <Button
+          variant="outline"
+          className={cn(buttonMotion, index === 0 && "invisible")}
+          onClick={() => onStage(STAGES[index - 1] ?? stage)}
+        >
+          <ArrowLeft aria-hidden data-icon="inline-start" />
+          Back
+        </Button>
+        <span className="text-xs text-(--pn-fg-muted) tabular-nums max-[420px]:hidden">
+          Step {index + 1} of {STAGES.length}
+        </span>
+        {next ? (
+          <Button className={buttonMotion} onClick={onNext}>
+            Next: {STAGE_LABELS[next]}
+            <ArrowRight aria-hidden data-icon="inline-end" />
+          </Button>
+        ) : (
+          <Button className={buttonMotion} onClick={onCopy}>
+            <Copy aria-hidden data-icon="inline-start" />
+            Copy signature
+          </Button>
+        )}
+      </footer>
+    </section>
+  )
+}
+
+/** How to add the signature to each mail client, with the other ways to take it (Copy signature is in the footer). */
+function InstallSteps({
   onCopyHtml,
   onCopyText,
   onDownload,
 }: {
-  onCopy: () => void
   onCopyHtml: () => void
   onCopyText: () => void
   onDownload: () => void
 }) {
   const [client, setClient] = useState<Client>("gmail")
   return (
-    <Step number={5} title="Add it to your mail client">
-      <div className="flex flex-col gap-4">
-        <div className="max-w-full overflow-x-auto">
-          <SegmentedControl label="Mail client" items={CLIENTS} value={client} onValueChange={setClient} />
-        </div>
-        <ol className="flex list-decimal flex-col gap-2 pl-5 text-[14px] text-pretty text-(--pn-fg-muted) marker:text-(--pn-fg-muted) [&_b]:font-medium [&_b]:text-(--pn-fg)">
-          {STEPS[client].map((step, index) => (
-            <li key={index}>{step}</li>
-          ))}
-        </ol>
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" className={buttonMotion} onClick={onCopy}>
-            <Copy aria-hidden data-icon="inline-start" />
-            Copy signature
-          </Button>
-          <Button variant="outline" size="sm" className={buttonMotion} onClick={onCopyHtml}>
-            <Copy aria-hidden data-icon="inline-start" />
-            Copy HTML code
-          </Button>
-          <Button variant="outline" size="sm" className={buttonMotion} onClick={onCopyText}>
-            <FileText aria-hidden data-icon="inline-start" />
-            Copy plain text
-          </Button>
-          <Button variant="outline" size="sm" className={buttonMotion} onClick={onDownload}>
-            <Download aria-hidden data-icon="inline-start" />
-            Download .htm
-          </Button>
-        </div>
+    <div className="flex flex-col gap-4">
+      <div className="max-w-full overflow-x-auto">
+        <SegmentedControl label="Mail client" items={CLIENTS} value={client} onValueChange={setClient} />
       </div>
-    </Step>
+      <ol className="flex list-decimal flex-col gap-2 pl-5 text-[14px] text-pretty text-(--pn-fg-muted) marker:text-(--pn-fg-muted) [&_b]:font-medium [&_b]:text-(--pn-fg)">
+        {STEPS[client].map((step, index) => (
+          <li key={index}>{step}</li>
+        ))}
+      </ol>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" size="sm" className={buttonMotion} onClick={onCopyHtml}>
+          <Copy aria-hidden data-icon="inline-start" />
+          Copy HTML code
+        </Button>
+        <Button variant="outline" size="sm" className={buttonMotion} onClick={onCopyText}>
+          <FileText aria-hidden data-icon="inline-start" />
+          Copy plain text
+        </Button>
+        <Button variant="outline" size="sm" className={buttonMotion} onClick={onDownload}>
+          <Download aria-hidden data-icon="inline-start" />
+          Download .htm
+        </Button>
+      </div>
+    </div>
   )
 }
 

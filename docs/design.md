@@ -147,7 +147,7 @@ does not move when data arrives.
 | Record          | `record`   | Telegram user, website project                                 |
 | Workspace       | `record`   | New signature request (`PageContent fill`)                     |
 | Settings        | `settings` | Account                                                        |
-| Editor          | `wide`     | Email signature (preview, then numbered steps)                 |
+| Editor          | `wide`     | Email signature (preview over a guided path, template right)   |
 | Overview        | `overview` | Overview                                                       |
 
 **List.** A `DataTable` with search and filters in the toolbar. One row height (52px), no dense mode. Columns declare a
@@ -189,11 +189,14 @@ row: the one page whose primary isn't in the page header, because the primary be
 before it. A longer column scrolls inside under the pinned footer. Stacked, the footer is sticky at the bottom of the
 window and every control in the column has an 80px bottom scroll margin, so what takes the focus stops above it.
 
-**Editor.** A preview of what the page produces, then the path that shapes it as numbered `SectionCard` steps in one
-column up to 800px wide (Template, Your info, Contacts, Customization, Add it to your mail client), each number joined
-to the one before by a line. Fields pair up from 560px of card width. On a window at least 860px tall and 768px wide the
-preview stays pinned above the steps as they scroll. The preview renders in a sandboxed `iframe`, so the dashboard's
-styles don't reach it.
+**Editor.** A preview of what the page produces over a guided path, with the starting point (Templates) in a 340px
+column on the right (380px from 1100px of container width). The path is one card: its stages along the top, which open
+directly and carry a red dot while one of their fields is invalid; the current stage; Back and Next along the bottom,
+the last stage's Next being the primary action. Next checks only the stage it leaves; a failed copy opens the stage of
+the first invalid field and focuses it. Wide, every stage shares one grid cell (the others `invisible` and `inert`), so
+the card keeps its height and the page fits a 900px window without scrolling. Below 900px of container width, the
+preview, the templates and the path stack, and each stage takes only its own height. The preview renders in a
+sandboxed `iframe`, so the dashboard's styles don't reach it.
 
 **Settings.** `SectionCard`s in one column, each with a title and an action slot. The destructive card goes last,
 further apart, without a red border.

@@ -46,14 +46,12 @@ import {
 /** Registers each field's input, so a failed copy can focus the first invalid one. */
 export type FieldRefs = Map<FieldId, HTMLInputElement | null>
 
-type FormProps = {
+type FieldsProps = {
   values: SignatureValues
   errors: SignatureErrors
   refs: FieldRefs
-  logoStatus: "idle" | "loading" | "ok" | "error"
   onChange: (patch: Partial<SignatureValues>) => void
-  onTemplate: (template: TemplateId) => void
-  /** Clears a field's error once its value is valid again; only fields that have errored are checked. */
+  /** Shows a field's error once the person leaves it. */
   onFieldBlur: (field: FieldId) => void
 }
 
@@ -83,58 +81,63 @@ type TextFieldOptions = {
   maxLength?: number
 }
 
-/**
- * Steps 1 to 4 of the signature's path, in the order a person fills them: the template to start from, who they are,
- * how to reach them, and how it looks. Every value is editable; a template only fills them in.
- */
-export function SignatureForm({ values, errors, refs, logoStatus, onChange, onTemplate, onFieldBlur }: FormProps) {
-  const register = (field: FieldId) => (element: HTMLInputElement | null) => {
+function registrar(refs: FieldRefs) {
+  return (field: FieldId) => (element: HTMLInputElement | null) => {
     refs.set(field, element)
   }
+}
 
-  const textField = (field: TextFieldId, options: TextFieldOptions) => {
-    const id = `signature-${field}`
-    const value = values[field]
-    return (
-      <FormField
-        label={options.label}
-        htmlFor={id}
-        optional={options.optional}
-        hint={options.hint}
-        error={errors[field]}
-      >
-        <Input
-          ref={register(field)}
-          id={id}
-          value={value}
-          onChange={(event) => onChange({ [field]: event.target.value })}
-          onBlur={() => onFieldBlur(field)}
-          aria-invalid={errors[field] ? true : undefined}
-          aria-describedby={fieldHintId(id)}
-          className={fieldControl}
-          placeholder={options.placeholder}
-          type={options.type}
-          inputMode={options.inputMode}
-          autoComplete={options.autoComplete ?? "off"}
-          maxLength={options.maxLength}
-        />
-      </FormField>
-    )
-  }
-
+function TextField({
+  field,
+  options,
+  values,
+  errors,
+  refs,
+  onChange,
+  onFieldBlur,
+}: FieldsProps & { field: TextFieldId; options: TextFieldOptions }) {
+  const id = `signature-${field}`
   return (
-    <>
-      <Step
-        number={1}
-        title="Template"
-        description="A template fills in the roles, the organization, the logo and the style. You can change any of them in the next steps; your name and contacts stay when you switch."
-      >
+    <FormField label={options.label} htmlFor={id} optional={options.optional} hint={options.hint} error={errors[field]}>
+      <Input
+        ref={registrar(refs)(field)}
+        id={id}
+        value={values[field]}
+        onChange={(event) => onChange({ [field]: event.target.value })}
+        onBlur={() => onFieldBlur(field)}
+        aria-invalid={errors[field] ? true : undefined}
+        aria-describedby={fieldHintId(id)}
+        className={fieldControl}
+        placeholder={options.placeholder}
+        type={options.type}
+        inputMode={options.inputMode}
+        autoComplete={options.autoComplete ?? "off"}
+        maxLength={options.maxLength}
+      />
+    </FormField>
+  )
+}
+
+/** The templates, beside the path: one fills in the roles, organization, logo and style; every value stays editable. */
+export function TemplatePicker({
+  value,
+  onTemplate,
+}: {
+  value: TemplateId
+  onTemplate: (template: TemplateId) => void
+}) {
+  return (
+    <SectionCard
+      title="Template"
+      description="Fills in the roles, the organization, the logo and the style. Your name and contacts stay when you switch."
+    >
+      <div className="@container">
         <RadioCardGroup
           label="Template"
           hideLabel
-          value={values.template}
+          value={value}
           onValueChange={onTemplate}
-          className="grid @min-[560px]:grid-cols-2"
+          className="grid @min-[480px]:grid-cols-2"
         >
           {TEMPLATE_IDS.map((template) => (
             <RadioCard
@@ -145,185 +148,200 @@ export function SignatureForm({ values, errors, refs, logoStatus, onChange, onTe
             />
           ))}
         </RadioCardGroup>
-      </Step>
-
-      <Step number={2} title="Your info">
-        <div className="grid gap-4 @min-[560px]:grid-cols-2">
-          {textField("name", {
-            label: "Name",
-            placeholder: "Maria Rossi",
-            autoComplete: "name",
-            maxLength: LIMITS.name,
-          })}
-          {textField("pronouns", {
-            label: "Pronouns",
-            optional: true,
-            hint: "Shown after your name, like “lei/sua” or “they/them”.",
-            placeholder: "lei/sua",
-            maxLength: LIMITS.pronouns,
-          })}
-          <div className="@min-[560px]:col-span-2">
-            <RolesEditor values={values} errors={errors} register={register} onChange={onChange} onBlur={onFieldBlur} />
-          </div>
-          {textField("organization", {
-            label: "Organization",
-            optional: true,
-            placeholder: "PoliNetwork APS",
-            autoComplete: "organization",
-            maxLength: LIMITS.organization,
-          })}
-        </div>
-      </Step>
-
-      <Step number={3} title="Contacts" description="Leave a field empty to leave it out.">
-        <div className="grid gap-4 @min-[560px]:grid-cols-2">
-          {textField("email", {
-            label: "Email",
-            optional: true,
-            placeholder: "maria.rossi@polinetwork.org",
-            type: "email",
-            inputMode: "email",
-            autoComplete: "email",
-          })}
-          {textField("phone", {
-            label: "Phone",
-            optional: true,
-            hint: "With the country code, for readers abroad.",
-            placeholder: "+39 333 123 4567",
-            type: "tel",
-            inputMode: "tel",
-            autoComplete: "tel",
-            maxLength: LIMITS.phone,
-          })}
-          {textField("linkedin", {
-            label: "LinkedIn",
-            optional: true,
-            hint: "Your profile link or handle.",
-            placeholder: "linkedin.com/in/…",
-            inputMode: "url",
-          })}
-          {textField("telegram", {
-            label: "Telegram",
-            optional: true,
-            hint: "Your username: people can write to you on t.me.",
-            placeholder: "@mariorossi",
-          })}
-          {textField("personalLink", {
-            label: "Personal link",
-            optional: true,
-            hint: "A website, portfolio or GitHub profile.",
-            placeholder: "mariarossi.dev",
-            inputMode: "url",
-            maxLength: LIMITS.url,
-          })}
-          {textField("website", {
-            label: "Organization website",
-            optional: true,
-            placeholder: "polinetwork.org",
-            inputMode: "url",
-            maxLength: LIMITS.url,
-          })}
-        </div>
-      </Step>
-
-      <Step number={4} title="Customization">
-        <div className="grid gap-5 @min-[560px]:grid-cols-2">
-          <LabelledControl label="Layout">
-            <SegmentedControl
-              label="Layout"
-              items={LAYOUTS.map((layout) => ({ value: layout, label: LAYOUT_LABELS[layout] }))}
-              value={values.layout}
-              onValueChange={(layout: Layout) => onChange({ layout })}
-            />
-          </LabelledControl>
-          <LabelledControl label="Logo">
-            <SegmentedControl
-              label="Logo"
-              items={[
-                { value: "polinetwork", label: "PoliNetwork" },
-                { value: "custom", label: "Your own" },
-                { value: "none", label: "None" },
-              ]}
-              value={values.logo}
-              onValueChange={(logo: LogoSource) => onChange({ logo })}
-            />
-          </LabelledControl>
-          {values.logo === "custom" && (
-            <div className="@min-[560px]:col-span-2">
-              {textField("logoUrl", {
-                label: "Logo address",
-                hint: logoHint(logoStatus),
-                placeholder: "https://example.org/logo.png",
-                inputMode: "url",
-                maxLength: LIMITS.url,
-              })}
-            </div>
-          )}
-          {values.logo !== "none" && (
-            <LabelledControl label="Logo size">
-              <SegmentedControl
-                label="Logo size"
-                items={LOGO_SIZES.map((size) => ({ value: size, label: SIZE_LABELS[size] }))}
-                value={values.logoSize}
-                onValueChange={(logoSize: LogoSize) => onChange({ logoSize })}
-              />
-            </LabelledControl>
-          )}
-          <div className="@min-[560px]:col-span-2">
-            <ColorField
-              value={values.color}
-              error={errors.color}
-              register={register("color")}
-              onChange={(color) => onChange({ color })}
-              onBlur={() => onFieldBlur("color")}
-            />
-          </div>
-        </div>
-      </Step>
-    </>
+      </div>
+    </SectionCard>
   )
 }
 
-/**
- * One step of the signature's path, numbered in its title and joined to the step before by a line from that step's
- * number. Steps go in an `<ol>`, which also gives screen readers the count.
- */
-export function Step({
-  number,
-  title,
-  description,
-  children,
-}: {
-  number: number
-  title: string
-  description?: ReactNode
-  children: ReactNode
-}) {
+/** Your info: name, pronouns, roles and organization. */
+export function InfoFields(props: FieldsProps) {
+  const { values, errors, refs, onChange, onFieldBlur } = props
   return (
-    <li className="relative not-first:before:absolute not-first:before:bottom-full not-first:before:left-[28.5px] not-first:before:h-6 not-first:before:w-px not-first:before:bg-(--pn-line-strong)">
-      <SectionCard
-        title={
-          <span className="flex items-center gap-2.5">
-            <span
-              aria-hidden
-              className="grid size-6 shrink-0 place-items-center rounded-full bg-(--pn-accent-soft) text-xs font-semibold text-(--pn-accent) tabular-nums"
-            >
-              {number}
-            </span>
-            {title}
-          </span>
-        }
-        description={description && <span className="block pl-[34px]">{description}</span>}
-      >
-        <div className="@container">{children}</div>
-      </SectionCard>
-    </li>
+    <div className="grid gap-4 @min-[560px]:grid-cols-2">
+      <TextField
+        {...props}
+        field="name"
+        options={{ label: "Name", placeholder: "Maria Rossi", autoComplete: "name", maxLength: LIMITS.name }}
+      />
+      <TextField
+        {...props}
+        field="pronouns"
+        options={{
+          label: "Pronouns",
+          optional: true,
+          hint: "Shown after your name, like “lei/sua” or “they/them”.",
+          placeholder: "lei/sua",
+          maxLength: LIMITS.pronouns,
+        }}
+      />
+      <div className="@min-[560px]:col-span-2">
+        <RolesEditor
+          values={values}
+          errors={errors}
+          register={registrar(refs)}
+          onChange={onChange}
+          onBlur={onFieldBlur}
+        />
+      </div>
+      <TextField
+        {...props}
+        field="organization"
+        options={{
+          label: "Organization",
+          optional: true,
+          placeholder: "PoliNetwork APS",
+          autoComplete: "organization",
+          maxLength: LIMITS.organization,
+        }}
+      />
+    </div>
+  )
+}
+
+/** Contacts: each one left empty is left out. */
+export function ContactFields(props: FieldsProps) {
+  return (
+    <div className="grid gap-4 @min-[560px]:grid-cols-2">
+      <TextField
+        {...props}
+        field="email"
+        options={{
+          label: "Email",
+          optional: true,
+          placeholder: "maria.rossi@polinetwork.org",
+          type: "email",
+          inputMode: "email",
+          autoComplete: "email",
+        }}
+      />
+      <TextField
+        {...props}
+        field="phone"
+        options={{
+          label: "Phone",
+          optional: true,
+          hint: "With the country code, for readers abroad.",
+          placeholder: "+39 333 123 4567",
+          type: "tel",
+          inputMode: "tel",
+          autoComplete: "tel",
+          maxLength: LIMITS.phone,
+        }}
+      />
+      <TextField
+        {...props}
+        field="linkedin"
+        options={{
+          label: "LinkedIn",
+          optional: true,
+          hint: "Your profile link or handle.",
+          placeholder: "linkedin.com/in/…",
+          inputMode: "url",
+        }}
+      />
+      <TextField
+        {...props}
+        field="telegram"
+        options={{
+          label: "Telegram",
+          optional: true,
+          hint: "Your username: people can write to you on t.me.",
+          placeholder: "@mariorossi",
+        }}
+      />
+      <TextField
+        {...props}
+        field="personalLink"
+        options={{
+          label: "Personal link",
+          optional: true,
+          hint: "A website, portfolio or GitHub profile.",
+          placeholder: "mariarossi.dev",
+          inputMode: "url",
+          maxLength: LIMITS.url,
+        }}
+      />
+      <TextField
+        {...props}
+        field="website"
+        options={{
+          label: "Organization website",
+          optional: true,
+          placeholder: "polinetwork.org",
+          inputMode: "url",
+          maxLength: LIMITS.url,
+        }}
+      />
+    </div>
+  )
+}
+
+/** Customization: layout, logo and color. */
+export function StyleFields(props: FieldsProps & { logoStatus: "idle" | "loading" | "ok" | "error" }) {
+  const { values, errors, refs, onChange, onFieldBlur, logoStatus } = props
+  return (
+    <div className="grid gap-5 @min-[560px]:grid-cols-2">
+      <LabelledControl label="Layout">
+        <SegmentedControl
+          label="Layout"
+          items={LAYOUTS.map((layout) => ({ value: layout, label: LAYOUT_LABELS[layout] }))}
+          value={values.layout}
+          onValueChange={(layout: Layout) => onChange({ layout })}
+        />
+      </LabelledControl>
+      <LabelledControl label="Logo">
+        <SegmentedControl
+          label="Logo"
+          items={[
+            { value: "polinetwork", label: "PoliNetwork" },
+            { value: "custom", label: "Your own" },
+            { value: "none", label: "None" },
+          ]}
+          value={values.logo}
+          onValueChange={(logo: LogoSource) => onChange({ logo })}
+        />
+      </LabelledControl>
+      {values.logo === "custom" && (
+        <div className="@min-[560px]:col-span-2">
+          <TextField
+            {...props}
+            field="logoUrl"
+            options={{
+              label: "Logo address",
+              hint: logoHint(logoStatus),
+              placeholder: "https://example.org/logo.png",
+              inputMode: "url",
+              maxLength: LIMITS.url,
+            }}
+          />
+        </div>
+      )}
+      {values.logo !== "none" && (
+        <LabelledControl label="Logo size">
+          <SegmentedControl
+            label="Logo size"
+            items={LOGO_SIZES.map((size) => ({ value: size, label: SIZE_LABELS[size] }))}
+            value={values.logoSize}
+            onValueChange={(logoSize: LogoSize) => onChange({ logoSize })}
+          />
+        </LabelledControl>
+      )}
+      <div className="@min-[560px]:col-span-2">
+        <ColorField
+          value={values.color}
+          error={errors.color}
+          register={registrar(refs)("color")}
+          onChange={(color) => onChange({ color })}
+          onBlur={() => onFieldBlur("color")}
+        />
+      </div>
+    </div>
   )
 }
 
 const SIZE_LABELS = { small: "Small", medium: "Medium", large: "Large" } satisfies Record<LogoSize, string>
 
-function logoHint(status: FormProps["logoStatus"]): ReactNode {
+function logoHint(status: "idle" | "loading" | "ok" | "error"): ReactNode {
   if (status === "loading") return "Loading the image…"
   if (status === "error")
     return (
