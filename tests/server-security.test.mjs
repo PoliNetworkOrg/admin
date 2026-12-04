@@ -402,7 +402,11 @@ test("event handlers integrate protected server-function redirects with the rout
   const consumers = {
     "src/components/telegram/create-grant-dialog.tsx": ["createTelegramGrant", "findTelegramUser"],
     "src/features/association-portal/portal-ui.tsx": ["uploadPortalLogo"],
-    "src/features/association-portal/portal-index.tsx": ["createPortalAssociation", "changePortalAssociation"],
+    "src/features/association-portal/portal-index.tsx": [
+      "createPortalAssociation",
+      "changePortalAssociation",
+      "resolvePortalRoleIssue",
+    ],
     "src/features/association-portal/portal-detail.tsx": ["changePortalAssociation", "reviewPortalAssociation"],
     "src/routes/associations/invite.tsx": ["acceptPortalInvitation"],
     "src/features/soci/socio-dialogs.tsx": [

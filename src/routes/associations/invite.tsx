@@ -16,9 +16,10 @@ export const Route = createFileRoute("/associations/invite")({
     if (!(await getSessionState()).signedIn) throw signInRedirect(location.href)
   },
   loaderDeps: ({ search }) => search,
-  loader: async ({ deps }) => {
+  loader: async ({ deps, location }) => {
     const access = await getDashboardAccess()
-    if (access.status === "unauthenticated") throw signInRedirect()
+    // The session may expire after beforeLoad: sign-in must still come back to this invitation.
+    if (access.status === "unauthenticated") throw signInRedirect(location.href)
     return { invite: await getPortalInvitation({ data: deps }), account: access.user.email || access.user.name }
   },
   head: () => ({

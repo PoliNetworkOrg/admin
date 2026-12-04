@@ -2,12 +2,16 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import { eventLabel } from "../src/features/association-portal/portal-events.ts"
+import { cleanProfile, linkNumbers, parseForm } from "../src/features/association-portal/portal-form.ts"
 import {
   applicantActions,
+  createSchema,
+  dashboardSchema,
   isApplicantAction,
   isOperatorAction,
   logoFormSchema,
   operatorActions,
+  roleIssueActionSchema,
 } from "../src/features/association-portal/portal.contract.ts"
 
 void test("operator and applicant actions never overlap", () => {
@@ -42,4 +46,41 @@ void test("history events are shown in Italian, unknown ones as recorded", () =>
   assert.equal(eventLabel("Request approved"), "Richiesta approvata")
   assert.equal(eventLabel("Association suspended"), "Associazione sospesa")
   assert.equal(eventLabel("Something new"), "Something new")
+})
+
+void test("a link error names the row the form shows, not its place once empty rows are dropped", () => {
+  const profile = {
+    name: "Associazione",
+    acronym: "",
+    descriptionIt: "",
+    descriptionEn: "",
+    email: "",
+    logo: null,
+    links: [
+      { platform: "website", label: "", url: "" },
+      { platform: "telegram", label: "Canale", url: "not a url" },
+    ],
+  }
+  const value = { profile: cleanProfile(profile), explanation: "Rappresento l’associazione", submit: false }
+  const data = { ...value, commandId: "00000000-0000-4000-8000-000000000001" }
+  assert.deepEqual(linkNumbers(profile), [2])
+  assert.throws(() => parseForm(createSchema, data, linkNumbers(profile)), /^Error: Collegamento 2 · Indirizzo/)
+})
+
+void test("role issues carry the person's name, their state and attempts, and take retry or dismiss", () => {
+  const issue = {
+    id: "00000000-0000-4000-8000-000000000002",
+    sub: "sub",
+    name: "Maria Rossi",
+    intent: "give",
+    state: "stuck",
+    message: "503 Unavailable",
+    attempts: 4,
+    at: "2026-12-04T10:00:00.000Z",
+  }
+  const dashboard = { operator: true, roleIssues: [issue], associations: [], requests: [] }
+  assert.deepEqual(dashboardSchema.parse(dashboard).roleIssues, [issue])
+  assert.equal(dashboardSchema.safeParse({ ...dashboard, roleIssues: [{ ...issue, state: "lost" }] }).success, false)
+  assert.equal(roleIssueActionSchema.safeParse({ id: issue.id, action: "retry" }).success, true)
+  assert.equal(roleIssueActionSchema.safeParse({ id: issue.id, action: "approve" }).success, false)
 })

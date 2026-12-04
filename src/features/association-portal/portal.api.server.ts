@@ -16,6 +16,8 @@ export function portalApi(context: Context) {
       C.detailSchema.parse(await client.query("associationPortal.get", input)),
     create: async (input: z.infer<typeof C.createSchema>) =>
       C.refSchema.parse(await client.mutation("associationPortal.create", input)),
+    resolveRoleIssue: async (input: z.infer<typeof C.roleIssueActionSchema>) =>
+      C.refSchema.parse(await client.mutation("associationPortal.roleIssue", input)),
     command: async (input: C.Command) => C.refSchema.parse(await client.mutation("associationPortal.command", input)),
     invitation: async (input: z.infer<typeof C.inviteSchema>) =>
       C.invitationSchema.parse(await client.query("associationPortal.invitation", input)),

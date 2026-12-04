@@ -51,6 +51,8 @@ export const MCP_EXCLUDED = {
     "Association portal self-service: representatives, who usually have no PoliNetwork account, apply and edit in the browser.",
   "src/features/association-portal/portal-review.functions.ts#reviewPortalAssociation":
     "Approving a representative means checking their identity through an official channel of the association: a person's decision, made in the dashboard.",
+  "src/features/association-portal/portal-review.functions.ts#resolvePortalRoleIssue":
+    "Retrying or dismissing a representative role change follows the Direttivo checking the person in Auth: a decision made in the dashboard, next to the approvals.",
   "src/features/auth/auth.functions.ts#getSessionState": "Browser session plumbing; whoami describes the MCP caller.",
   "src/features/auth/auth.functions.ts#getDashboardAccess":
     "Browser session plumbing; whoami describes the MCP caller.",
