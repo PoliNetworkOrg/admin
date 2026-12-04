@@ -28,7 +28,7 @@ import {
   validate,
   webUrl,
 } from "./signature"
-import { type FieldRefs, SignatureForm } from "./signature-form"
+import { type FieldRefs, SignatureForm, Step } from "./signature-form"
 
 /**
  * The signature this browser remembers between visits, so coming back to change one detail doesn't mean filling it
@@ -241,37 +241,31 @@ export function SignaturePage({ user }: { user: { name: string; email: string } 
         }
       />
       <PageContent>
-        <div className="@container">
-          {/*
-           * Narrow: preview, the choices, then how to install (the left column's box drops out, so its cards order
-           * among the others). Wide: the choices beside the preview and the instructions, which stay in view while
-           * the choices scroll when the window is tall enough to hold both.
-           */}
-          <div className="grid gap-6 @min-[900px]:grid-cols-[minmax(0,1fr)_380px] @min-[1040px]:grid-cols-[minmax(0,1fr)_420px]">
-            <div className="contents @min-[900px]:flex @min-[900px]:min-w-0 @min-[900px]:flex-col @min-[900px]:gap-6 @min-[900px]:self-start [@media(min-height:900px)]:@min-[900px]:sticky [@media(min-height:900px)]:@min-[900px]:top-4">
-              <div className="order-1 min-w-0">
-                <PreviewCard html={html} />
-              </div>
-              <div className="order-3 min-w-0">
-                <InstallCard
-                  onCopyHtml={() => void copyText(html, "HTML code copied.")}
-                  onCopyText={() => void copyText(plain, "Plain-text signature copied.")}
-                  onDownload={download}
-                />
-              </div>
-            </div>
-            <div className="order-2 flex min-w-0 flex-col gap-6">
-              <SignatureForm
-                values={values}
-                errors={errors}
-                refs={refs.current}
-                logoStatus={logo.status}
-                onChange={change}
-                onTemplate={chooseTemplate}
-                onFieldBlur={blurField}
-              />
-            </div>
+        {/*
+         * One column: the preview, then the path that shapes it, ending with how to add it to a mail client. On a
+         * window tall enough to keep room for the steps, the preview stays pinned above them as they scroll.
+         */}
+        <div className="flex max-w-[800px] flex-col">
+          <div className="-mt-4 bg-(--pn-bg) pt-4 pb-6 [@media(min-height:860px)_and_(min-width:768px)]:sticky [@media(min-height:860px)_and_(min-width:768px)]:top-0 [@media(min-height:860px)_and_(min-width:768px)]:z-10">
+            <PreviewCard html={html} />
           </div>
+          <ol aria-label="Steps" className="flex flex-col gap-6">
+            <SignatureForm
+              values={values}
+              errors={errors}
+              refs={refs.current}
+              logoStatus={logo.status}
+              onChange={change}
+              onTemplate={chooseTemplate}
+              onFieldBlur={blurField}
+            />
+            <InstallStep
+              onCopy={() => void copySignature()}
+              onCopyHtml={() => void copyText(html, "HTML code copied.")}
+              onCopyText={() => void copyText(plain, "Plain-text signature copied.")}
+              onDownload={download}
+            />
+          </ol>
         </div>
       </PageContent>
     </>
@@ -398,18 +392,20 @@ const STEPS: Record<Client, ReactNode[]> = {
   ],
 }
 
-function InstallCard({
+function InstallStep({
+  onCopy,
   onCopyHtml,
   onCopyText,
   onDownload,
 }: {
+  onCopy: () => void
   onCopyHtml: () => void
   onCopyText: () => void
   onDownload: () => void
 }) {
   const [client, setClient] = useState<Client>("gmail")
   return (
-    <SectionCard title="Add it to your mail">
+    <Step number={5} title="Add it to your mail client">
       <div className="flex flex-col gap-4">
         <div className="max-w-full overflow-x-auto">
           <SegmentedControl label="Mail client" items={CLIENTS} value={client} onValueChange={setClient} />
@@ -420,6 +416,10 @@ function InstallCard({
           ))}
         </ol>
         <div className="flex flex-wrap gap-2">
+          <Button size="sm" className={buttonMotion} onClick={onCopy}>
+            <Copy aria-hidden data-icon="inline-start" />
+            Copy signature
+          </Button>
           <Button variant="outline" size="sm" className={buttonMotion} onClick={onCopyHtml}>
             <Copy aria-hidden data-icon="inline-start" />
             Copy HTML code
@@ -434,7 +434,7 @@ function InstallCard({
           </Button>
         </div>
       </div>
-    </SectionCard>
+    </Step>
   )
 }
 

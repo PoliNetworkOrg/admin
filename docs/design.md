@@ -147,7 +147,7 @@ does not move when data arrives.
 | Record          | `record`   | Telegram user, website project                                 |
 | Workspace       | `record`   | New signature request (`PageContent fill`)                     |
 | Settings        | `settings` | Account                                                        |
-| Editor          | `wide`     | Email signature (preview and install left, choices right)      |
+| Editor          | `wide`     | Email signature (preview, then numbered steps)                 |
 | Overview        | `overview` | Overview                                                       |
 
 **List.** A `DataTable` with search and filters in the toolbar. One row height (52px), no dense mode. Columns declare a
@@ -189,10 +189,11 @@ row: the one page whose primary isn't in the page header, because the primary be
 before it. A longer column scrolls inside under the pinned footer. Stacked, the footer is sticky at the bottom of the
 window and every control in the column has an 80px bottom scroll margin, so what takes the focus stops above it.
 
-**Editor.** A preview of what the page produces, with the choices that shape it in a 380px column (420px from
-1040px of container width) and the way to use the result under the preview; both stay in view while the choices scroll
-when the window is at least 900px tall. Narrower, the choices follow the preview and the instructions come last. The preview renders in a sandboxed
-`iframe`, so the dashboard's styles don't reach it.
+**Editor.** A preview of what the page produces, then the path that shapes it as numbered `SectionCard` steps in one
+column up to 800px wide (Template, Your info, Contacts, Customization, Add it to your mail client), each number joined
+to the one before by a line. Fields pair up from 560px of card width. On a window at least 860px tall and 768px wide the
+preview stays pinned above the steps as they scroll. The preview renders in a sandboxed `iframe`, so the dashboard's
+styles don't reach it.
 
 **Settings.** `SectionCard`s in one column, each with a title and an action slot. The destructive card goes last,
 further apart, without a red border.

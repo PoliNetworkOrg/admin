@@ -84,7 +84,7 @@ type TextFieldOptions = {
 }
 
 /**
- * The choices that shape the signature, in the order a person fills them: the template to start from, who they are,
+ * Steps 1 to 4 of the signature's path, in the order a person fills them: the template to start from, who they are,
  * how to reach them, and how it looks. Every value is editable; a template only fills them in.
  */
 export function SignatureForm({ values, errors, refs, logoStatus, onChange, onTemplate, onFieldBlur }: FormProps) {
@@ -124,27 +124,31 @@ export function SignatureForm({ values, errors, refs, logoStatus, onChange, onTe
 
   return (
     <>
-      <SectionCard title="Template">
-        <div className="flex flex-col gap-3">
-          <RadioCardGroup label="Template" hideLabel value={values.template} onValueChange={onTemplate}>
-            {TEMPLATE_IDS.map((template) => (
-              <RadioCard
-                key={template}
-                value={template}
-                label={TEMPLATES[template].label}
-                description={TEMPLATES[template].description}
-              />
-            ))}
-          </RadioCardGroup>
-          <p className="text-xs text-pretty text-(--pn-fg-muted)">
-            A template fills in the roles, the organization, the logo and the style. Change any of them below; your name
-            and contacts stay when you switch.
-          </p>
-        </div>
-      </SectionCard>
+      <Step
+        number={1}
+        title="Template"
+        description="A template fills in the roles, the organization, the logo and the style. You can change any of them in the next steps; your name and contacts stay when you switch."
+      >
+        <RadioCardGroup
+          label="Template"
+          hideLabel
+          value={values.template}
+          onValueChange={onTemplate}
+          className="grid @min-[560px]:grid-cols-2"
+        >
+          {TEMPLATE_IDS.map((template) => (
+            <RadioCard
+              key={template}
+              value={template}
+              label={TEMPLATES[template].label}
+              description={TEMPLATES[template].description}
+            />
+          ))}
+        </RadioCardGroup>
+      </Step>
 
-      <SectionCard title="You">
-        <div className="flex flex-col gap-4">
+      <Step number={2} title="Your info">
+        <div className="grid gap-4 @min-[560px]:grid-cols-2">
           {textField("name", {
             label: "Name",
             placeholder: "Maria Rossi",
@@ -158,7 +162,9 @@ export function SignatureForm({ values, errors, refs, logoStatus, onChange, onTe
             placeholder: "lei/sua",
             maxLength: LIMITS.pronouns,
           })}
-          <RolesEditor values={values} errors={errors} register={register} onChange={onChange} onBlur={onFieldBlur} />
+          <div className="@min-[560px]:col-span-2">
+            <RolesEditor values={values} errors={errors} register={register} onChange={onChange} onBlur={onFieldBlur} />
+          </div>
           {textField("organization", {
             label: "Organization",
             optional: true,
@@ -167,11 +173,10 @@ export function SignatureForm({ values, errors, refs, logoStatus, onChange, onTe
             maxLength: LIMITS.organization,
           })}
         </div>
-      </SectionCard>
+      </Step>
 
-      <SectionCard title="Contacts">
-        <div className="flex flex-col gap-4">
-          <p className="text-xs text-pretty text-(--pn-fg-muted)">Leave a field empty to leave it out.</p>
+      <Step number={3} title="Contacts" description="Leave a field empty to leave it out.">
+        <div className="grid gap-4 @min-[560px]:grid-cols-2">
           {textField("email", {
             label: "Email",
             optional: true,
@@ -219,10 +224,10 @@ export function SignatureForm({ values, errors, refs, logoStatus, onChange, onTe
             maxLength: LIMITS.url,
           })}
         </div>
-      </SectionCard>
+      </Step>
 
-      <SectionCard title="Style">
-        <div className="flex flex-col gap-5">
+      <Step number={4} title="Customization">
+        <div className="grid gap-5 @min-[560px]:grid-cols-2">
           <LabelledControl label="Layout">
             <SegmentedControl
               label="Layout"
@@ -243,14 +248,17 @@ export function SignatureForm({ values, errors, refs, logoStatus, onChange, onTe
               onValueChange={(logo: LogoSource) => onChange({ logo })}
             />
           </LabelledControl>
-          {values.logo === "custom" &&
-            textField("logoUrl", {
-              label: "Logo address",
-              hint: logoHint(logoStatus),
-              placeholder: "https://example.org/logo.png",
-              inputMode: "url",
-              maxLength: LIMITS.url,
-            })}
+          {values.logo === "custom" && (
+            <div className="@min-[560px]:col-span-2">
+              {textField("logoUrl", {
+                label: "Logo address",
+                hint: logoHint(logoStatus),
+                placeholder: "https://example.org/logo.png",
+                inputMode: "url",
+                maxLength: LIMITS.url,
+              })}
+            </div>
+          )}
           {values.logo !== "none" && (
             <LabelledControl label="Logo size">
               <SegmentedControl
@@ -261,16 +269,55 @@ export function SignatureForm({ values, errors, refs, logoStatus, onChange, onTe
               />
             </LabelledControl>
           )}
-          <ColorField
-            value={values.color}
-            error={errors.color}
-            register={register("color")}
-            onChange={(color) => onChange({ color })}
-            onBlur={() => onFieldBlur("color")}
-          />
+          <div className="@min-[560px]:col-span-2">
+            <ColorField
+              value={values.color}
+              error={errors.color}
+              register={register("color")}
+              onChange={(color) => onChange({ color })}
+              onBlur={() => onFieldBlur("color")}
+            />
+          </div>
         </div>
-      </SectionCard>
+      </Step>
     </>
+  )
+}
+
+/**
+ * One step of the signature's path, numbered in its title and joined to the step before by a line from that step's
+ * number. Steps go in an `<ol>`, which also gives screen readers the count.
+ */
+export function Step({
+  number,
+  title,
+  description,
+  children,
+}: {
+  number: number
+  title: string
+  description?: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <li className="relative not-first:before:absolute not-first:before:bottom-full not-first:before:left-[28.5px] not-first:before:h-6 not-first:before:w-px not-first:before:bg-(--pn-line-strong)">
+      <SectionCard
+        title={
+          <span className="flex items-center gap-2.5">
+            <span
+              aria-hidden
+              className="grid size-6 shrink-0 place-items-center rounded-full bg-(--pn-accent-soft) text-xs font-semibold text-(--pn-accent) tabular-nums"
+            >
+              {number}
+            </span>
+            {title}
+          </span>
+        }
+        description={description && <span className="block pl-[34px]">{description}</span>}
+      >
+        <div className="@container">{children}</div>
+      </SectionCard>
+    </li>
   )
 }
 
