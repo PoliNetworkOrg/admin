@@ -243,7 +243,7 @@ test("dashboard server functions attach their scoped authorization middleware", 
       assert.ok(
         serverFunction.middleware.includes("adminMiddleware") ||
           serverFunction.middleware.some((name) =>
-            /(?:Read|Write|Manage|Create|Self|Appoint|Link|Invite|Sign|Assignee|Rectify)Middleware$/.test(name)
+            /(?:Read|Write|Manage|Create|Self|Appoint|Link|Invite|Sign|Assignee|Rectify|Review)Middleware$/.test(name)
           ),
         `${file}:${serverFunction.name} must authorize access`
       )
@@ -256,7 +256,7 @@ test("dashboard mutations enforce their exact write scope", async () => {
   const combinedScopes = {}
   const entries = [
     ["associationSelfMiddleware", ["src/features/association-portal/portal.functions.ts"]],
-    ["webContentWriteMiddleware", ["src/features/association-portal/portal-review.functions.ts"]],
+    ["associationReviewMiddleware", ["src/features/association-portal/portal-review.functions.ts"]],
     ["esignSignWriteMiddleware", ["src/features/esign/esign.functions.ts"]],
     ["esignRequestsManageMiddleware", ["src/features/esign/requests.functions.ts"]],
     ["esignDrivesManageMiddleware", ["src/features/esign/drives.functions.ts"]],

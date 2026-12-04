@@ -87,8 +87,16 @@ export const detailSchema = summarySchema.extend({
   canManage: z.boolean(),
   operator: z.boolean(),
 })
+/** A representative role change PoliNetwork Auth refused in the last 30 days, shown to operators word for word. */
+export const roleIssueSchema = z.object({
+  sub: z.string(),
+  intent: z.enum(["give", "drop"]),
+  message: z.string(),
+  at: z.string(),
+})
 export const dashboardSchema = z.object({
   operator: z.boolean(),
+  roleIssues: z.array(roleIssueSchema),
   associations: z.array(summarySchema),
   requests: z.array(requestSchema.extend({ associationId: z.uuid(), associationName: z.string() })),
 })
@@ -161,7 +169,7 @@ export const commandSchema = z.discriminatedUnion("action", [
   z.object({ ...base, action: z.literal("leave"), reason }),
   z.object({ ...base, action: z.literal("revoke"), sub: z.string().min(1).max(200), reason }),
 ])
-/** Commands only PoliNetwork operators may send (`web:content:write`); every other action is an applicant action. */
+/** Commands only approvers may send (`associations:review`); every other action is an applicant action. */
 export const operatorActions = ["redirect", "review", "status", "unpublish", "note", "revoke"] as const
 export const applicantActions = [
   "save",

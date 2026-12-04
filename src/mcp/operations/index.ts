@@ -33,6 +33,24 @@ export const OPERATIONS: readonly Operation[] = [
 
 /** Server functions the MCP deliberately leaves out (`file#export`), each with the reason. */
 export const MCP_EXCLUDED = {
+  "src/features/association-portal/portal.functions.ts#getPortal":
+    "Association portal self-service: representatives, who usually have no PoliNetwork account, apply and edit in the browser.",
+  "src/features/association-portal/portal.functions.ts#getPortalDirectory":
+    "Association portal self-service: representatives, who usually have no PoliNetwork account, apply and edit in the browser.",
+  "src/features/association-portal/portal.functions.ts#getPortalAssociation":
+    "Association portal self-service: representatives, who usually have no PoliNetwork account, apply and edit in the browser.",
+  "src/features/association-portal/portal.functions.ts#getPortalInvitation":
+    "Association portal self-service: representatives, who usually have no PoliNetwork account, apply and edit in the browser.",
+  "src/features/association-portal/portal.functions.ts#createPortalAssociation":
+    "Association portal self-service: representatives, who usually have no PoliNetwork account, apply and edit in the browser.",
+  "src/features/association-portal/portal.functions.ts#changePortalAssociation":
+    "Association portal self-service: representatives, who usually have no PoliNetwork account, apply and edit in the browser.",
+  "src/features/association-portal/portal.functions.ts#acceptPortalInvitation":
+    "Association portal self-service: representatives, who usually have no PoliNetwork account, apply and edit in the browser.",
+  "src/features/association-portal/portal.functions.ts#uploadPortalLogo":
+    "Association portal self-service: representatives, who usually have no PoliNetwork account, apply and edit in the browser.",
+  "src/features/association-portal/portal-review.functions.ts#reviewPortalAssociation":
+    "Approving a representative means checking their identity through an official channel of the association: a person's decision, made in the dashboard.",
   "src/features/auth/auth.functions.ts#getSessionState": "Browser session plumbing; whoami describes the MCP caller.",
   "src/features/auth/auth.functions.ts#getDashboardAccess":
     "Browser session plumbing; whoami describes the MCP caller.",

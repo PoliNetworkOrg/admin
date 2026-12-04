@@ -67,7 +67,7 @@ What the app is and how to run it: [`README.md`](README.md). UI rules: [`docs/de
   the admin's server code; Account › Sign-in & security links it.
 - **Shared UI**: `src/components/shell`, `src/components/primitives`, `src/components/ui`.
 
-- **Associazioni** (`src/features/association-portal/`): register, representatives and review; see `docs/associations/README.md`. The shell admits every signed-in account with a fresh `me.access`, so any function using `dashboardUserMiddleware` must add its own permission check; `associationSelfMiddleware` grants none. Operator commands (`operatorActions` in `portal.contract.ts`) go through `reviewPortalAssociation` (`web:content:write`); `changePortalAssociation` accepts only `applicantActions`. The backend checks membership on every call. UI copy is Italian.
+- **Associazioni** (`src/features/association-portal/`): register, representatives and review; see `docs/associations/README.md`. The shell admits every signed-in account with a fresh `me.access`, so any function using `dashboardUserMiddleware` must add its own permission check; `associationSelfMiddleware` grants none. Approver commands (`operatorActions` in `portal.contract.ts`) go through `reviewPortalAssociation` (`associationReviewMiddleware`: `admin:access` + `associations:review`, given to the Direttivo); `changePortalAssociation` accepts only `applicantActions`. Approving a representative makes the backend ask PoliNetwork Auth for the role "Referente associazione" (`associations:manage`); a representative acts on an association only with that role and the approved membership, both checked by the backend on every call. Refusals from Auth are listed to approvers (`roleIssues`). UI copy is Italian.
 
 ## Conventions
 

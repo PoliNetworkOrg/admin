@@ -594,12 +594,12 @@ export function PortalDetail({ association: a }: { association: Detail }) {
             <ProfileFields
               associationId={a.id}
               value={edit.profile}
-              onChange={(profile) => setEdit({ ...edit, profile })}
+              onChange={(profile) => setEdit((current) => current && { ...current, profile })}
             />
             <TextField
               label="Motivazione e riferimenti per la verifica"
               value={edit.explanation}
-              onChange={(explanation) => setEdit({ ...edit, explanation })}
+              onChange={(explanation) => setEdit((current) => current && { ...current, explanation })}
               multiline
             />
           </FormDialog>

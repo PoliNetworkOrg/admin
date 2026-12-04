@@ -38,6 +38,8 @@ export function PortalIndex({
   const [explanation, setExplanation] = useState("")
   const [commandId, setCommandId] = useState(() => crypto.randomUUID())
   const [claim, setClaim] = useState<(typeof directory)[number] | null>(null)
+  // "Salva bozza" and "Invia richiesta" share one command ID: only one of them may run at a time.
+  const [saving, setSaving] = useState(false)
   async function reload() {
     try {
       await router.invalidate({ sync: true })
@@ -47,14 +49,24 @@ export function PortalIndex({
     }
   }
   async function save(submit: boolean) {
-    const data = parseForm(createSchema, { profile: cleanProfile(profile), explanation, submit, commandId })
-    const result = await create({ data })
+    if (saving) return
+    setSaving(true)
+    let result: { id: string }
+    try {
+      const data = parseForm(createSchema, { profile: cleanProfile(profile), explanation, submit, commandId })
+      result = await create({ data })
+    } finally {
+      setSaving(false)
+    }
     // The command is spent: a further save would be a new one, never a replay of this idempotency key.
     setCommandId(crypto.randomUUID())
     await reload()
     setCreating(false)
     await router.navigate({ to: "/dashboard/associations/$id", params: { id: result.id } })
   }
+  // An approved representation the viewer can't act on yet: Auth hasn't given the role, or the session predates it.
+  const approved = (id: string) =>
+    portal.requests.some((r) => r.associationId === id && r.status === "approved" && r.kind !== "content" && !r.remove)
   const matches = (name: string) => name.toLocaleLowerCase().includes(query.toLocaleLowerCase())
   return (
     <>
@@ -81,6 +93,26 @@ export function PortalIndex({
       />
       <PageContent width="wide">
         <div className="space-y-6">
+          {portal.operator && portal.roleIssues.length > 0 && (
+            <section className={`${panelClass} space-y-2`} aria-labelledby="role-issues">
+              <h2 id="role-issues" className="font-medium">
+                Ruoli che PoliNetwork Auth non ha assegnato
+              </h2>
+              <p className="text-sm text-(--pn-fg-muted)">
+                L’approvazione è registrata, ma il ruolo «Referente associazione» non è cambiato. Risolvi in Auth, poi
+                approva di nuovo o assegna il ruolo a mano.
+              </p>
+              <ul className="space-y-1 text-sm">
+                {portal.roleIssues.map((issue) => (
+                  <li key={`${issue.sub}-${issue.at}`}>
+                    <span className="font-mono">{issue.sub}</span> ·{" "}
+                    {issue.intent === "give" ? "da assegnare" : "da togliere"} ·{" "}
+                    {new Date(issue.at).toLocaleString("it-IT")}: {issue.message}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <div className="overflow-x-auto">
             <SegmentedControl
               label="Viste associazioni"
@@ -118,6 +150,12 @@ export function PortalIndex({
                         <p className="text-sm">Nessun responsabile attivo</p>
                       )}
                       {!!a.pending && <p className="text-sm">{a.pending} richieste in revisione</p>}
+                      {!portal.operator && !a.role && approved(a.id) && (
+                        <p className="text-sm">
+                          Approvata: l’accesso si attiva quando PoliNetwork Auth ti assegna il ruolo di referente. Se
+                          dopo qualche minuto non lo vedi, esci e rientra.
+                        </p>
+                      )}
                     </Link>
                   ))}
               </div>
@@ -191,14 +229,14 @@ export function PortalIndex({
           noun="associazione"
           locale="it"
           size="lg"
-          dirty={profile.name !== "" || explanation !== ""}
+          dirty={JSON.stringify(profile) !== JSON.stringify(EMPTY_PROFILE) || explanation !== ""}
           submitLabel="Invia richiesta"
-          canSubmit={!!profile.name.trim() && !!explanation.trim()}
+          canSubmit={!saving && !!profile.name.trim() && !!explanation.trim()}
           onSubmit={() => save(true)}
           footerStart={
             <Button
               variant="ghost"
-              disabled={!profile.name.trim() || !explanation.trim()}
+              disabled={saving || !profile.name.trim() || !explanation.trim()}
               onClick={async () => {
                 try {
                   await save(false)

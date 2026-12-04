@@ -1,5 +1,5 @@
 import { useServerFn } from "@tanstack/react-start"
-import { useId, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import type { z } from "zod"
 
 import { FileButton, FormDialog, FormField, SelectField, fieldControl } from "@/components/primitives"
@@ -161,6 +161,16 @@ export function ProfileFields({
   associationId?: string
 }) {
   const upload = useServerFn(uploadPortalLogo)
+  // An upload finishing later must apply to the profile as it is then, and never to a dialog closed meanwhile.
+  const latest = useRef(value)
+  latest.current = value
+  const mounted = useRef(true)
+  useEffect(
+    () => () => {
+      mounted.current = false
+    },
+    []
+  )
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState("")
   const prefix = useId()
@@ -221,12 +231,12 @@ export function ProfileFields({
                 data.set("id", associationId)
                 data.set("file", file)
                 const result = await upload({ data })
-                onChange({ ...value, logo: result.url })
+                if (mounted.current) onChange({ ...latest.current, logo: result.url })
               } catch (error) {
                 console.error(error)
-                setUploadError(error instanceof Error ? error.message : "Caricamento non riuscito")
+                if (mounted.current) setUploadError(error instanceof Error ? error.message : "Caricamento non riuscito")
               } finally {
-                setUploading(false)
+                if (mounted.current) setUploading(false)
               }
             }}
           />
@@ -299,7 +309,12 @@ export function ProfilePreview({ profile }: { profile: Profile | null }) {
   return (
     <div className="space-y-3 break-words">
       {profile.logo && (
-        <img src={profile.logo} alt="" referrerPolicy="no-referrer" className="size-16 rounded-lg object-contain" />
+        <img
+          src={profile.logo}
+          alt={`Logo di ${profile.name}`}
+          referrerPolicy="no-referrer"
+          className="size-16 rounded-lg object-contain"
+        />
       )}
       <h3 className="font-semibold">
         {profile.name}

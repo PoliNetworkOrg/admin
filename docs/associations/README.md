@@ -1,6 +1,8 @@
 # Registro e portale delle associazioni
 
-Ogni persona accede a `admin.polinetwork.org` con il proprio account. Non riceve permessi amministrativi globali: il backend verifica a ogni operazione il collegamento alla singola associazione. Gli operatori PoliNetwork che possiedono insieme `admin:access` e `web:content:write` gestiscono registro e approvazioni.
+Ogni persona accede a `admin.polinetwork.org` con il proprio account, di solito Google: i referenti in genere non hanno un account PoliNetwork, che hanno solo i soci. Chiunque abbia fatto l'accesso può chiedere di registrare un'associazione o di rappresentarne una già presente. Approvano le persone del Direttivo con `admin:access` e `associations:review`.
+
+Quando una richiesta viene approvata, il backend chiede a PoliNetwork Auth di assegnare il ruolo «Referente associazione» (`associations:manage`). Il referente gestisce un'associazione solo con entrambe le cose: il collegamento approvato a quella associazione e il ruolo in Auth. Il ruolo viene tolto quando la persona non rappresenta più nessuna associazione (revoca, uscita, archiviazione). Se Auth rifiuta un cambio di ruolo, chi approva lo vede in cima al registro con il motivo. Anche i collaboratori passano dall'approvazione, al massimo 10 referenti per associazione.
 
 ## Tre decisioni distinte
 
@@ -37,6 +39,6 @@ Il backend espone `associationPortal.*`. Il BFF valida tutte le risposte con `po
 
 Il backend conserva registro, richieste, storico e collegamenti in un aggregato transazionale PostgreSQL. Revisioni ottimistiche, blocchi di riga e chiavi di idempotenza proteggono da approvazioni concorrenti e retry. Le email usano una coda durevole con retry; lo stato è consultabile anche nel portale. Nessuna modifica deve essere ripetuta solo perché il successivo aggiornamento della pagina fallisce.
 
-Le tre PR vanno coordinate: migrazione e backend, poi admin; il sito supporta sia la vecchia risposta sia `extraLinks`. Durante il breve intervallo tra backend e admin, il vecchio editor rifiuta le scritture. La migrazione conserva identificativi e schede pubbliche esistenti, senza assegnare referenti. Verificare `ESIGN_DASHBOARD_URL=https://admin.polinetwork.org`, configurazione email e storage Azure del backend. Non sono richieste nuove autorizzazioni globali nel repository Auth.
+Le tre PR vanno coordinate: migrazione e backend, poi admin; il sito supporta sia la vecchia risposta sia `extraLinks`. Durante il breve intervallo tra backend e admin, il vecchio editor rifiuta le scritture. La migrazione conserva identificativi e schede pubbliche esistenti, senza assegnare referenti. Verificare `ESIGN_DASHBOARD_URL=https://admin.polinetwork.org`, configurazione email e storage Azure del backend. Prima va rilasciato PoliNetwork Auth con il ruolo collegato `association` e i permessi `associations:manage` e `associations:review` (PoliNetworkOrg/auth#116), poi il backend (PoliNetworkOrg/backend#186), poi la dashboard.
 
 Il rilascio richiede backup e normale procedura di migrazione del backend. Queste PR non eseguono migrazioni né deployment in produzione. Dopo il rilascio verificare login reale, consegna invito via email e caricamento logo contro i servizi configurati; la prova automatizzata locale usa account e recapiti fittizi.
