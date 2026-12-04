@@ -46,7 +46,7 @@ import { ProjectResourceDialog } from "./project-resource-dialog"
 import { DropSettle } from "./projects-page"
 import { getProjectCategoryLabel, PROJECT_RESOURCE_KIND_LABELS, type ProjectResourceKind } from "./projects.constants"
 import { deleteProjectResource, getProjectDetail, reorderProjectResources } from "./projects.functions"
-import { projectResourceErrorMessage } from "./projects.validation"
+import { projectResourceErrorMessage, projectWebsiteUrl } from "./projects.validation"
 import type { ProjectDetail, ProjectResource } from "./types"
 
 const SORT_TRANSITION = { duration: 160, easing: "cubic-bezier(0.45, 0, 0.2, 1)", idle: false }
@@ -214,17 +214,29 @@ export function ProjectPage({ project: loaded }: { project: ProjectDetail }) {
             }
             badge={<StatusBadge tone="neutral">{getProjectCategoryLabel(project.category)}</StatusBadge>}
             meta={
-              project.link ? (
+              <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
                 <a
-                  href={project.link}
+                  href={projectWebsiteUrl(project.slug)}
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex max-w-full items-center gap-1 text-(--pn-accent) hover:text-(--pn-accent-hover) hover:underline"
                 >
-                  <span className="truncate">{project.link.replace(/^https?:\/\//, "")}</span>
+                  <Globe aria-hidden className="size-3.5 shrink-0" />
+                  <span className="truncate">polinetwork.org/progetti/{project.slug}</span>
                   <ExternalLink aria-hidden className="size-3 shrink-0" />
                 </a>
-              ) : undefined
+                {project.link && (
+                  <a
+                    href={project.link}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex max-w-full items-center gap-1 text-(--pn-accent) hover:text-(--pn-accent-hover) hover:underline"
+                  >
+                    <span className="truncate">{project.link.replace(/^https?:\/\//, "")}</span>
+                    <ExternalLink aria-hidden className="size-3 shrink-0" />
+                  </a>
+                )}
+              </div>
             }
           />
 

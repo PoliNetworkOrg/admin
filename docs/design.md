@@ -467,7 +467,12 @@ Rules that the templates above don't imply.
   reorder (pointer after 5px, so its buttons and links still click; touch after a 250ms press; keyboard with
   Space/Enter on the focused card). A grip marks the card's left edge from 760px and its border takes the hover line.
   A failed reorder reverts. Project links truncate at every width (the hint shows the full URL). Segments replace `Count`.
-- **Project page** (Website › Projects › a project, from its title or Links and downloads): a Record page whose one
+  The slug sets the project's page, `polinetwork.org/progetti/<slug>` (its hint, and the globe action in view mode): a
+  new project's follows the title until edited (empty, the backend makes it from the title), an existing one's never
+  changes on its own. Typing a different slug for a saved project shows a bordered danger `InlineAlert` under the
+  fields, with Keep the current slug: the old address will answer 404, breaking every shared link and search result.
+- **Project page** (Website › Projects › a project, from its title or Links and downloads): a Record page, its meta the
+  project's website page and main link, whose one
   `SectionCard` lists the links and downloads in their website order, each with its kind's icon, "Kind · label" (the
   Italian label, else the English one) and its address. Writers drag them by the grip, as in Documents, and edit or
   delete them from the row; without `web:content:write` the page is read-only. With no links the empty state says
