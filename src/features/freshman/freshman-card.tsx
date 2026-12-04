@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowUp, Pencil } from "lucide-react"
 import type { ReactNode } from "react"
 
-import { IconButton } from "@/components/primitives"
+import { IconButton, LanguageTag } from "@/components/primitives"
 
 import { FRESHMAN_ICONS } from "./freshman-icon"
 import { englishOf, type FreshmanCard } from "./types"
@@ -40,12 +40,7 @@ export function FreshmanCardRow({
         {card.description && <p className="mt-1 text-[13px] text-(--pn-fg-muted)">{card.description}</p>}
         {(english.titleEn || english.descriptionEn) && (
           <p lang="en" className="mt-1 flex items-start gap-1.5 text-[13px] break-words text-(--pn-fg-muted)">
-            <span
-              aria-hidden
-              className="mt-px inline-flex h-4.5 shrink-0 items-center rounded-(--pn-r-1) border border-(--pn-line) px-1.25 font-mono text-[10px] tracking-[0.06em]"
-            >
-              EN
-            </span>
+            <LanguageTag lang="en" className="mt-px" />
             <span className="min-w-0">
               {english.titleEn && <span className="font-medium text-(--pn-fg)">{english.titleEn}</span>}
               {english.titleEn && english.descriptionEn && " — "}

@@ -13,6 +13,7 @@ import {
   EmptyState,
   Hint,
   IconButton,
+  LanguageTag,
   RowActions,
   SegmentedControl,
   useFocusAfterRemoval,
@@ -326,6 +327,7 @@ export function AcknowledgementsPage({ data }: { data: Acknowledgements }) {
                     <span className="truncate text-[13px] text-(--pn-fg-muted)">
                       {titleEnOf(group) ? (
                         <>
+                          <LanguageTag lang="en" className="mr-1.5 align-middle" />
                           <span lang="en">{titleEnOf(group)}</span>
                           {" · "}
                         </>
@@ -620,8 +622,12 @@ function EntryRowView({
         {entry.detail || detailEnOf(entry) ? (
           <span className="truncate text-xs font-medium tracking-wide text-(--pn-fg-muted) uppercase">
             {entry.detail}
-            {entry.detail && detailEnOf(entry) ? " · " : null}
-            {detailEnOf(entry) ? <span lang="en">{detailEnOf(entry)}</span> : null}
+            {detailEnOf(entry) ? (
+              <>
+                <LanguageTag lang="en" className={cn("mr-1.5 align-middle", entry.detail && "ml-2")} />
+                <span lang="en">{detailEnOf(entry)}</span>
+              </>
+            ) : null}
           </span>
         ) : null}
       </span>

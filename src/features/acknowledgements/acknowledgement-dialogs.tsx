@@ -175,9 +175,8 @@ export function AcknowledgementGroupDialog({ open, onOpenChange, group, onSaved 
         />
       </FormField>
       <FormField
-        label="Titolo in inglese"
+        label="Titolo in inglese (facoltativo)"
         htmlFor={titleEnId}
-        optional
         error={titleEnError}
         hint="Per la versione inglese del sito. Se vuoto, si usa quello italiano."
         counter={{ length: titleEn.length, max: ACKNOWLEDGEMENT_TITLE_MAX_LENGTH }}
