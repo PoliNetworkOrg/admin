@@ -91,6 +91,7 @@ void test("a title suggests a valid slug", () => {
 void test("every backend error code has its own message", () => {
   const cases = [
     ["CATEGORY_NOT_EMPTY", "category", /still has documents/],
+    ["CATEGORY_PROTECTED", "category", /unlisted documents cannot be deleted/],
     ["CATEGORY_NOT_FOUND", "document", /chosen category no longer exists/],
     ["DUPLICATE_SLUG", "category", /Another category/],
     ["DUPLICATE_SLUG", "document", /Another document/],
@@ -105,4 +106,13 @@ void test("every backend error code has its own message", () => {
   for (const [code, subject, expected] of cases)
     assert.match(documentsErrorMessage(new Error(code), subject, "fallback"), expected, code)
   assert.equal(documentsErrorMessage(new Error("boom"), "document", "fallback"), "fallback")
+})
+
+void test("only a category marked listed: false is the unlisted one", async () => {
+  const { isUnlisted } = await import("../src/features/documents/types.ts")
+  const category = { id: 1, slug: "x", title: "X", description: "", position: 0, documents: [] }
+  assert.equal(isUnlisted({ ...category, listed: false }), true)
+  assert.equal(isUnlisted({ ...category, listed: true }), false)
+  // A backend that predates the field lists every category
+  assert.equal(isUnlisted(category), false)
 })

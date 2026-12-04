@@ -419,6 +419,7 @@ export function fakeSociApi({ socio }: { socio: string }): SociApi {
       return {
         members: s.records.toSorted((a, b) => a.number - b.number).map((r) => row(s, r)),
         directoryAvailable: true,
+        nextNumber: Math.max(0, ...s.held.keys(), ...s.accounts.map((a) => Number(a.employeeId ?? 0))) + 1,
       }
     },
 

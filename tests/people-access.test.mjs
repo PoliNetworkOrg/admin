@@ -174,7 +174,13 @@ void test("My area shows the record, or nothing yet for a sign-in without one", 
 // Last: accepting an invite makes agent mode act as the invited record from then on.
 void test("an account with no permissions can preview and accept an invite, which works once", async () => {
   const { createHash } = await import("node:crypto")
-  const invited = records.find((person) => person.account.status === "none" && person.contactEmail)
+  // Without current roles, so it can be unlinked at once below (fake Auth applies roles after a delay)
+  const invited = records.find(
+    (person) =>
+      person.account.status === "none" &&
+      person.contactEmail &&
+      !person.assignments.some((assignment) => assignment.endedOn === null)
+  )
   await hr.sendInvite({ personId: invited.id })
   const { account } = await hr.getPerson(invited.id)
   assert.equal(account.status, "invite")
@@ -182,11 +188,17 @@ void test("an account with no permissions can preview and accept an invite, whic
   const nobody = fakePeopleApi({ permissions: [], personId: "none" })
   const preview = await nobody.previewInvite({ token })
   assert.equal(preview.personId, invited.id)
+  assert.deepEqual(preview.account, { linkedTo: null })
   await nobody.acceptInvite({ token })
   const linked = await hr.getPerson(invited.id)
   assert.equal(linked.account.status, "linked")
   assert.equal(linked.account.method, "invite")
   assert.ok(linked.assignments.filter((a) => a.endedOn === null).every((a) => a.status === "sent"))
-  await assert.rejects(nobody.previewInvite({ token }), /no longer valid/)
+  // The spent link says it was used, with the reason code the real backend sends
+  await assert.rejects(nobody.previewInvite({ token }), (error) => error.data.reason === "invite_used")
   assert.ok((await hr.listRecentLinks()).some((link) => link.person.id === invited.id && link.method === "invite"))
+  // Unlinked and invited again the same day: the new invite works, though its token is the accepted one
+  await hr.unlinkAccount({ personId: invited.id, reason: "Wrong account" })
+  await hr.sendInvite({ personId: invited.id })
+  assert.equal((await nobody.previewInvite({ token })).personId, invited.id)
 })

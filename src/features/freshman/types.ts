@@ -13,3 +13,11 @@ export type FreshmanTelegramCardInput = z.infer<typeof updateFreshmanTelegramCar
 export type FreshmanContent = ApiOutput["web"]["freshman"]["getContent"]
 export type FreshmanFaq = FAQItem
 export type FreshmanCardErrors = Partial<Record<keyof FreshmanCardInput, string>>
+
+/**
+ * A card's English title and description, empty until translated. Read loosely, as the published SDK predates them:
+ * absent means none.
+ */
+export function englishOf(card: FreshmanCard & { titleEn?: string; descriptionEn?: string }) {
+  return { titleEn: card.titleEn ?? "", descriptionEn: card.descriptionEn ?? "" }
+}

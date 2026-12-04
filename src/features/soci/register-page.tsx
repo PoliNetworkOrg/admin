@@ -368,6 +368,7 @@ export function RegisterPage({ register, unregistered }: { register: SociList; u
           open={admit.open}
           onOpenChange={admit.onOpenChange}
           register={members}
+          nextNumber={register.nextNumber}
         />
       ) : null}
       {canWrite && edit.target ? (
@@ -386,6 +387,7 @@ export function RegisterPage({ register, unregistered }: { register: SociList; u
           onOpenChange={registerDialog.onOpenChange}
           accounts={unregistered}
           register={members}
+          nextNumber={register.nextNumber}
         />
       ) : null}
     </>

@@ -144,7 +144,7 @@ does not move when data arrives.
 | Grouped         | `wide`     | Microsoft 365 groups                                           |
 | Browser         | `wide`     | Categories root and nodes, tag page                            |
 | Tree            | `tree`     | Labels, Freshman guide                                         |
-| Record          | `record`   | Telegram user                                                  |
+| Record          | `record`   | Telegram user, website project                                 |
 | Workspace       | `record`   | New signature request (`PageContent fill`)                     |
 | Settings        | `settings` | Account                                                        |
 | Editor          | `wide`     | Email signature (preview and install left, choices right)      |
@@ -473,6 +473,11 @@ Rules that the templates above don't imply.
   reorder (pointer after 5px, so its buttons and links still click; touch after a 250ms press; keyboard with
   Space/Enter on the focused card). A grip marks the card's left edge from 760px and its border takes the hover line.
   A failed reorder reverts. Project links truncate at every width (the hint shows the full URL). Segments replace `Count`.
+- **Project page** (Website › Projects › a project, from its title or Links and downloads): a Record page whose one
+  `SectionCard` lists the links and downloads in their website order, each with its kind's icon, "Kind · label" (the
+  Italian label, else the English one) and its address. Writers drag them by the grip, as in Documents, and edit or
+  delete them from the row; without `web:content:write` the page is read-only. With no links the empty state says
+  whether the website falls back to the project's main link.
 - **Associations**: 17px semibold titles, IT/EN tags in a left column beside the description, and a divided footer
   with the public-link count left and Manage links right; edit/delete stay in the header. Links are edited in their
   own dialog, not inline.

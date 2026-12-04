@@ -7,16 +7,22 @@ import { buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
 
-const errorMessages = new Map([
-  ["missing-state", "The sign-in took too long or was started in another tab. Sign in again."],
-  ["state-mismatch", "The sign-in took too long or was started in another tab. Sign in again."],
-  ["denied", "Sign-in was cancelled or refused by PoliNetwork Auth."],
-  ["exchange-failed", "PoliNetwork Auth could not complete the sign-in. Try again."],
-])
+import { loginNotice } from "./login-errors"
 
 /** Sign-in happens at PoliNetwork Auth; this page is where sign-out and failed sign-ins land. */
-export function LoginPage({ error, agentMode }: { error: string | undefined; agentMode: boolean }) {
-  const notice = error ? (errorMessages.get(error) ?? "The sign-in failed. Try again.") : null
+export function LoginPage({
+  error,
+  returnTo,
+  agentMode,
+}: {
+  error: string | undefined
+  /** The page a failed sign-in was going to: Try again goes back towards it. */
+  returnTo?: string
+  agentMode: boolean
+}) {
+  const notice = loginNotice(error)
+  // `/auth/login` checks it again (`safeReturnTo`): only same-origin paths
+  const signIn = returnTo ? `/auth/login?${new URLSearchParams({ returnTo })}` : "/auth/login"
 
   return (
     <main className="grid min-h-dvh grid-cols-[minmax(320px,0.8fr)_minmax(480px,1.2fr)] bg-background max-[820px]:grid-cols-1">
@@ -57,8 +63,8 @@ export function LoginPage({ error, agentMode }: { error: string | undefined; age
               </Alert>
             )}
             {/* A document navigation: `/auth/login` is a server route that redirects to the IdP. */}
-            <a href={agentMode ? "/dashboard" : "/auth/login"} className={cn(buttonVariants({ size: "lg" }), "w-full")}>
-              {agentMode ? "Open dashboard" : "Continue with PoliNetwork"}
+            <a href={agentMode ? "/dashboard" : signIn} className={cn(buttonVariants({ size: "lg" }), "w-full")}>
+              {agentMode ? "Open dashboard" : notice ? "Try again" : "Continue with PoliNetwork"}
               <ArrowRight data-icon="inline-end" className="ml-auto" />
             </a>
           </CardContent>

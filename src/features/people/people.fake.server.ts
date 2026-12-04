@@ -7,6 +7,7 @@ import {
   CAMPUSES,
   type CreatePersonInput,
   type MyArea,
+  type PeopleReason,
   type PersonRecord,
   type PersonRow,
   REPRESENTATIVE_LABELS,
@@ -29,6 +30,11 @@ import {
   type StoredPerson,
 } from "./people.fixtures.server"
 
+/** An error carrying a reason code where the real backend puts it (`error.data.reason`), for `peopleReasonOf`. */
+function reasoned(reason: PeopleReason, message: string) {
+  return Object.assign(new Error(message), { data: { reason } })
+}
+
 /**
  * Agent mode's stand-in for the backend's `people.*` procedures, over `people.fixtures.server.ts`. State lives for the
  * dev server's lifetime, so mutations show up on reload. It follows the backend's rules where a page depends on them:
@@ -41,6 +47,8 @@ import {
 let store: PeopleStore | null = null
 /** The record the agent user linked through an invite link, which replaces `AGENT_PERSON`. */
 let invitedId: string | null = null
+/** Accepted invite tokens and when, so reopening one says it was used, as the backend does; per process, like the rest. */
+const usedInvites = new Map<string, string>()
 /** How long fake Auth takes to confirm a change. */
 const AUTH_DELAY = 4000
 
@@ -392,14 +400,22 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
   }
 
   function inviteFor(token: string) {
+    const used = usedInvites.get(token)
+    if (used) throw reasoned("invite_used", `This invite was already used on ${used}. If that wasn't you, tell HR.`)
     const person = data().people.find(
       (candidate) =>
-        candidate.invite &&
-        !candidate.accountSub &&
-        inviteToken(candidate.id, candidate.invite.sentOn) === token &&
-        candidate.invite.expiresOn >= today()
+        candidate.invite && !candidate.accountSub && inviteToken(candidate.id, candidate.invite.sentOn) === token
     )
-    if (!person) throw new Error("This invite link is no longer valid: ask for a new one")
+    if (!person)
+      throw reasoned(
+        "invite_invalid",
+        "This invite link isn't valid. Check that you opened the whole link from the email, or ask HR for a new one."
+      )
+    if ((person.invite?.expiresOn ?? "") < today())
+      throw reasoned(
+        "invite_expired",
+        `This invite expired on ${person.invite?.expiresOn}. Ask whoever invited you for a new one.`
+      )
     return person
   }
 
@@ -407,7 +423,11 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
   function link(person: StoredPerson, accountSub: string, actor: string, method: "invite" | "manual", how: string) {
     if (person.accountSub) throw new Error("Unlink the existing account first")
     const other = data().people.find((candidate) => candidate.accountSub === accountSub)
-    if (other) throw new Error(`This account is already linked to ${other.id}`)
+    if (other)
+      throw reasoned(
+        "account_linked",
+        `This account is already linked to ${fullName(other)} (${other.id}). Sign out and use another account, or tell HR if both are you.`
+      )
     Object.assign(person, { accountSub, linkMethod: method, linkedOn: today(), linkedBy: actor, invite: null })
     touch(person, actor)
     log(person, actor, `Linked account ${accountSub} (${method === "invite" ? "email invite" : "by hand"}): ${how}`)
@@ -681,6 +701,8 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
       if (person.accountSub || !person.contactEmail) throw new Error("Account already linked or contact email missing")
       const sentOn = today()
       person.invite = { email: person.contactEmail, sentOn, expiresOn: addDays(sentOn, 14), sentBy: sub() }
+      // The token comes from the record and the day: a new invite on the day an earlier one was accepted reuses it
+      usedInvites.delete(inviteToken(person.id, sentOn))
       log(person, sub(), "Queued an account invite")
       console.info(`[agent mode] Invite link for ${person.id}: /people/invite?token=${inviteToken(person.id, sentOn)}`)
     },
@@ -782,12 +804,22 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
     },
     previewInvite: async (input) => {
       const person = inviteFor(input.token)
-      return { personId: person.id, name: fullName(person), expiresOn: person.invite?.expiresOn ?? today() }
+      // Agent mode accepts as "sub-agent": warn when that account already holds another record
+      const linked = data().people.find(
+        (candidate) => candidate.accountSub === "sub-agent" && candidate.id !== person.id
+      )
+      return {
+        personId: person.id,
+        name: fullName(person),
+        expiresOn: person.invite?.expiresOn ?? today(),
+        account: { linkedTo: linked ? ref(linked) : null },
+      }
     },
     acceptInvite: async (input) => {
       const person = inviteFor(input.token)
       // Agent mode accepts as a fresh account; from then on it acts as the invited record.
       link(person, "sub-agent", "sub-agent", "invite", "Accepted the email invite")
+      usedInvites.set(input.token, today())
       invitedId = person.id
     },
   }

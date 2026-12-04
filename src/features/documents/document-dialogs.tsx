@@ -35,7 +35,7 @@ import {
   isValidDocumentFile,
   slugFromTitle,
 } from "./documents.validation"
-import type { DocumentCategory, DocumentVersion, WebDocument } from "./types"
+import { type DocumentCategory, type DocumentVersion, isUnlisted, type WebDocument } from "./types"
 
 const TEXT_FIELDS = ["title", "slug", "description"] as const
 type TextErrors = Partial<Record<(typeof TEXT_FIELDS)[number], string>>
@@ -192,7 +192,11 @@ export function DocumentCategoryDialog({ open, onOpenChange, category, onSaved }
       open={open}
       onOpenChange={onOpenChange}
       title={category ? "Edit category" : "Add category"}
-      description="Categories group the documents on the website's documents page, in this order."
+      description={
+        category && isUnlisted(category)
+          ? "Its documents are not listed on the website: each one opens only from its link."
+          : "Categories group the documents on the website's documents page, in this order."
+      }
       noun="category"
       dirty={fields.dirty}
       submitLabel={category ? "Save changes" : "Create category"}
@@ -204,7 +208,11 @@ export function DocumentCategoryDialog({ open, onOpenChange, category, onSaved }
         fields={fields}
         slugHint="Lowercase letters, numbers and hyphens. It identifies the category on the website."
         descriptionOptional
-        descriptionPlaceholder="Shown under the category title on the website"
+        descriptionPlaceholder={
+          category && isUnlisted(category)
+            ? "A note for editors: this category is not shown on the website"
+            : "Shown under the category title on the website"
+        }
       />
     </FormDialog>
   )
@@ -217,8 +225,8 @@ type DocumentDialogProps = {
   document: WebDocument | null
   categoryId: number
   categories: DocumentCategory[]
-  /** Reloads the route; runs before the dialog closes, with the saved document's id and category. */
-  onSaved: (saved: { id: number; categoryId: number }) => Promise<void>
+  /** Reloads the route; runs before the dialog closes, with the saved document's id, category and slug. */
+  onSaved: (saved: { id: number; categoryId: number; slug: string }) => Promise<void>
   /** Where focus goes on close, e.g. when moving the document unmounted the button that opened the dialog. */
   finalFocus?: () => HTMLElement | null
 }
@@ -241,6 +249,8 @@ export function DocumentDialog({
     document === null
   )
   const [category, setCategory] = useState(String(categoryId))
+  // The chosen category is "Non pubblicati": the document will open from its link without being listed
+  const selectedUnlisted = categories.some((item) => String(item.id) === category && isUnlisted(item))
   const [categoryError, setCategoryError] = useState<string | undefined>(undefined)
   const dirty = fields.dirty || category !== String(categoryId)
   const slugChanged = document !== null && fields.values.slug.trim() !== document.slug
@@ -257,7 +267,7 @@ export function DocumentDialog({
     }
     fields.setErrors({})
     setCategoryError(undefined)
-    let saved: { id: number; categoryId: number }
+    let saved: { id: number; categoryId: number; slug: string }
     try {
       saved = document
         ? await updateFn({ data: { id: document.id, ...parsed.data } })
@@ -281,11 +291,11 @@ export function DocumentDialog({
         )
       )
     }
-    await onSaved({ id: saved.id, categoryId: saved.categoryId })
+    await onSaved({ id: saved.id, categoryId: saved.categoryId, slug: saved.slug })
     onOpenChange(false)
   }
 
-  const publicPath = `/documents/view/${fields.values.slug.trim() || "…"}`
+  const publicPath = `/documenti/view/${fields.values.slug.trim() || "…"}`
 
   return (
     <FormDialog
@@ -296,7 +306,9 @@ export function DocumentDialog({
       description={
         document
           ? undefined
-          : "The document appears on the website once it has a version: upload one after creating it."
+          : selectedUnlisted
+            ? "Not listed on the website: once it has a version, it opens only from its public link. Upload one after creating it."
+            : "The document appears on the website once it has a version: upload one after creating it."
       }
       noun="document"
       dirty={dirty}
@@ -313,7 +325,10 @@ export function DocumentDialog({
         <SelectField
           id={`${prefix}-category`}
           value={category}
-          options={categories.map((item) => ({ value: String(item.id), label: item.title }))}
+          options={categories.map((item) => ({
+            value: String(item.id),
+            label: isUnlisted(item) ? `${item.title} (not listed on the website)` : item.title,
+          }))}
           onChange={(next) => {
             setCategory(next)
             setCategoryError(undefined)
@@ -328,7 +343,7 @@ export function DocumentDialog({
         fields={fields}
         slugHint={
           slugChanged
-            ? `The public link becomes ${publicPath}: links to /documents/view/${document.slug} that were already shared stop working.`
+            ? `The public link becomes ${publicPath}: links to /documenti/view/${document.slug} that were already shared stop working.`
             : `Lowercase letters, numbers and hyphens. Public link: ${publicPath}${document ? ". Changing it breaks links already shared." : ""}`
         }
         descriptionOptional
