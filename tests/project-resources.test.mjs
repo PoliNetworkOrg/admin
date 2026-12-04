@@ -3,9 +3,12 @@ import { readFile } from "node:fs/promises"
 import test from "node:test"
 import { runInNewContext } from "node:vm"
 
+import { createMemoryHistory, createRootRoute, createRoute, createRouter } from "@tanstack/react-router"
 import ts from "@typescript/typescript6"
 
 import {
+  editProjectResourceInput,
+  projectIdInput,
   projectResourceErrorMessage,
   projectResourceInput,
   reorderProjectResourcesInput,
@@ -75,10 +78,104 @@ void test("a resource is one of the backend's kinds with an http(s) link", () =>
   }
 })
 
-void test("a reorder lists each resource once, and a changed list says to reload", () => {
+void test("an edit that leaves the labels out keeps them, and an empty one clears it", () => {
+  const edit = { id: 5, kind: "windows", url: "https://example.org/app.exe" }
+  const kept = editProjectResourceInput.parse(edit)
+  assert.equal(kept.labelIt, undefined)
+  assert.equal(kept.labelEn, undefined)
+  const cleared = editProjectResourceInput.parse({ ...edit, labelIt: "", labelEn: null })
+  assert.equal(cleared.labelIt, null)
+  assert.equal(cleared.labelEn, null)
+})
+
+void test("ids stay within the backend's integer column", () => {
+  assert.equal(projectIdInput.safeParse({ id: 2_147_483_647 }).success, true)
+  assert.equal(projectIdInput.safeParse({ id: 2_147_483_648 }).success, false)
+  assert.equal(reorderProjectResourcesInput.safeParse({ projectId: 1, resourceIds: [2_147_483_648] }).success, false)
+})
+
+void test("a reorder lists each resource once, and each error has its message", () => {
   assert.equal(reorderProjectResourcesInput.safeParse({ projectId: 1, resourceIds: [3, 1, 2] }).success, true)
   assert.equal(reorderProjectResourcesInput.safeParse({ projectId: 1, resourceIds: [3, 3] }).success, false)
   assert.equal(reorderProjectResourcesInput.safeParse({ projectId: 1, resourceIds: [] }).success, false)
-  assert.match(projectResourceErrorMessage(new Error("INVALID_ORDER"), "fallback"), /Reload/)
+  // The page has already reloaded the links: the user only needs to try again.
+  assert.match(projectResourceErrorMessage(new Error("INVALID_ORDER"), "fallback"), /Try again/)
+  assert.match(projectResourceErrorMessage(new Error("NOT_FOUND"), "fallback"), /no longer exists/)
+  assert.match(projectResourceErrorMessage(new Error("UNAUTHORIZED"), "fallback"), /permission/)
   assert.equal(projectResourceErrorMessage(new Error("boom"), "fallback"), "fallback")
+})
+
+// The page's own refresh and settleReorder, with a real TanStack router and only the UI side effects replaced.
+async function projectPage() {
+  const source = await readFile("src/features/projects/project-page.tsx", "utf8")
+  const ast = ts.createSourceFile("project-page.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+  const page = ast.statements.find((node) => ts.isFunctionDeclaration(node) && node.name?.text === "ProjectPage")
+  const handlers = page.body.statements.filter(
+    (node) => ts.isFunctionDeclaration(node) && ["refresh", "settleReorder"].includes(node.name?.text)
+  )
+  const code = ts.transpileModule(handlers.map((node) => node.getText(ast)).join("\n"), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 },
+  }).outputText
+
+  let fail = false
+  const root = createRootRoute()
+  const route = createRoute({
+    getParentRoute: () => root,
+    path: "/",
+    loader: () => {
+      if (fail) throw new Error("offline")
+      return []
+    },
+  })
+  const router = createRouter({
+    routeTree: root.addChildren([route]),
+    history: createMemoryHistory({ initialEntries: ["/"] }),
+    isServer: false,
+  })
+  await router.load()
+
+  const shown = [],
+    warnings = []
+  const context = {
+    router,
+    reorderRequest: { current: 1 },
+    savedOrder: { current: null },
+    setOptimistic: (order) => shown.push(order),
+    appToast: { warning: (message) => warnings.push(message), error() {} },
+    projectResourceErrorMessage,
+    console: { error() {} },
+  }
+  runInNewContext(code, context)
+  return {
+    ...context,
+    shown,
+    warnings,
+    fail: (value) => {
+      fail = value
+    },
+  }
+}
+
+void test("a saved reorder stays shown, with a warning, while reloading the links fails", async () => {
+  const page = await projectPage()
+  page.fail(true)
+  await page.settleReorder(Promise.resolve(), 1)
+  assert.deepEqual(page.shown, [])
+  assert.equal(page.warnings.length, 1)
+  // The next successful reload brings the saved order, so the page lets go of its own.
+  page.fail(false)
+  await page.refresh()
+  assert.deepEqual(page.shown, [undefined])
+})
+
+void test("a saved reorder clears only if it is still the latest", async () => {
+  const page = await projectPage()
+  await page.settleReorder(Promise.resolve(), 1)
+  assert.deepEqual(page.shown, [undefined])
+  assert.deepEqual(page.warnings, [])
+
+  const newer = await projectPage()
+  newer.reorderRequest.current = 2
+  await newer.settleReorder(Promise.resolve(), 1)
+  assert.deepEqual(newer.shown, [])
 })

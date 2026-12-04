@@ -30,6 +30,7 @@ import {
   IconButton,
   RecordHeader,
   RowActions,
+  SectionCard,
   StatusBadge,
   useFocusAfterRemoval,
 } from "@/components/primitives"
@@ -69,10 +70,11 @@ type DialogState = { key: number; open: boolean; resource: ProjectResource | nul
  */
 const reorderQueues = new Map<number, Promise<unknown>>()
 
-/** "Windows · ARM64": the kind, and the label that tells apart two links of the same kind. */
+/** "Windows · ARM64": the kind, and the label that tells apart two links of the same kind (Italian, else English). */
 function resourceTitle(resource: ProjectResource) {
   const kind = PROJECT_RESOURCE_KIND_LABELS[resource.kind]
-  return resource.labelIt ? `${kind} · ${resource.labelIt}` : kind
+  const label = resource.labelIt || resource.labelEn
+  return label ? `${kind} · ${label}` : kind
 }
 
 /** "Windows · ARM64 (example.org)": the title and the host, for the row's actions. */
@@ -93,6 +95,9 @@ export function ProjectPage({ project }: { project: ProjectDetail }) {
   // The order shown while a reorder is saving; cleared (back to the loader data) once it settles.
   const [optimistic, setOptimistic] = useState<number[] | undefined>(undefined)
   const reorderRequest = useRef(0)
+  // The saved reorder whose order stays shown until a reload brings it from the backend.
+  const savedOrder = useRef<number | null>(null)
+  const addButtonRef = useRef<HTMLButtonElement>(null)
   const resources = inOrder(project.resources, optimistic)
   const focus = useFocusAfterRemoval<HTMLDivElement>(ROW_SELECTOR)
 
@@ -101,8 +106,17 @@ export function ProjectPage({ project }: { project: ProjectDetail }) {
   const [deleteOpen, setDeleteOpen] = useState(false)
 
   async function refresh(saved = true) {
+    const completed = savedOrder.current
     try {
       await router.invalidate({ sync: true })
+      // invalidate() resolves even when a loader fails: keep the saved order until a reload really succeeded.
+      if (router.state.matches.some((match) => match.status === "error" || match.status === "notFound")) {
+        throw new Error("Couldn't load the project's links.")
+      }
+      if (completed !== null && savedOrder.current === completed && reorderRequest.current === completed) {
+        savedOrder.current = null
+        setOptimistic(undefined)
+      }
     } catch (error) {
       console.error(error)
       appToast.warning(
@@ -139,18 +153,19 @@ export function ProjectPage({ project }: { project: ProjectDetail }) {
     } catch (error) {
       console.error(error)
       if (reorderRequest.current !== request) return
+      savedOrder.current = null
       setOptimistic(undefined)
       appToast.error(projectResourceErrorMessage(error, "Couldn't save the order of the links."))
       void refresh(false)
       return
     }
     if (reorderRequest.current !== request) return
+    savedOrder.current = request
     await refresh()
-    if (reorderRequest.current === request) setOptimistic(undefined)
   }
 
   const addButton = (
-    <Button size="sm" className={buttonMotion} onClick={() => openDialog(null)}>
+    <Button ref={addButtonRef} size="sm" className={buttonMotion} onClick={() => openDialog(null)}>
       <Plus aria-hidden data-icon="inline-start" />
       Add link
     </Button>
@@ -189,20 +204,8 @@ export function ProjectPage({ project }: { project: ProjectDetail }) {
             }
           />
 
-          <section aria-labelledby="project-links" className="flex min-w-0 flex-col gap-3.5">
-            <div className="flex min-w-0 flex-col">
-              <h2 id="project-links" className="text-[18px] leading-6 font-semibold">
-                Links and downloads
-              </h2>
-              <span className="text-[13px] text-(--pn-fg-muted)">
-                Shown on the project's page on the website in this order{sortable ? ", drag to reorder" : ""}
-              </span>
-            </div>
-            <div
-              ref={focus.surfaceRef}
-              tabIndex={-1}
-              className="overflow-hidden rounded-(--pn-r-5) border border-(--pn-line) bg-(--pn-surface)"
-            >
+          <SectionCard title="Links and downloads" count={resources.length} padding="flush">
+            <div ref={focus.surfaceRef} tabIndex={-1}>
               {resources.length === 0 ? (
                 <EmptyState
                   icon={Link2}
@@ -252,7 +255,7 @@ export function ProjectPage({ project }: { project: ProjectDetail }) {
                 </DragDropProvider>
               )}
             </div>
-          </section>
+          </SectionCard>
         </div>
       </PageContent>
 
@@ -263,7 +266,8 @@ export function ProjectPage({ project }: { project: ProjectDetail }) {
           onOpenChange={(open) => setDialog((current) => ({ ...current, open }))}
           projectId={project.id}
           resource={dialog.resource}
-          finalFocus={dialog.resource ? focus.target : undefined}
+          // Adding from the empty state unmounts its button once the list appears: return to the page's Add link.
+          finalFocus={dialog.resource ? focus.target : () => addButtonRef.current}
           onSaved={async () => {
             await refresh()
             appToast.success(dialog.resource ? "Link updated." : "Link added.")
@@ -362,7 +366,9 @@ function ResourceRowView({
         <Icon aria-hidden strokeWidth={1.75} className="size-4" />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="truncate text-[14px] leading-5 font-medium text-(--pn-fg)">{title}</span>
+        <Hint overflowOnly label={title}>
+          <span className="truncate text-[14px] leading-5 font-medium text-(--pn-fg)">{title}</span>
+        </Hint>
         <Hint overflowOnly label={resource.url}>
           <a
             href={resource.url}

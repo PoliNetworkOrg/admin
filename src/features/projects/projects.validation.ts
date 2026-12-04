@@ -79,7 +79,11 @@ export const projectFormFields = z.object({
 })
 export const editProjectFormFields = projectFormFields.extend({ id: z.number().int().positive() })
 
-export const projectIdInput = z.object({ id: z.number().int().positive() })
+/** The largest id the backend's Postgres `integer` columns hold. */
+export const MAX_ID = 2_147_483_647
+const positiveId = z.number().int().positive().max(MAX_ID)
+
+export const projectIdInput = z.object({ id: positiveId })
 export const reorderProjectsInput = z.object({ projectIds: z.array(z.number().int().positive()).min(1) })
 
 const resourceKind = z.enum(PROJECT_RESOURCE_KINDS, "Choose what the link is.")
@@ -93,15 +97,17 @@ const resourceUrl = z
   .transform((url) => new URL(url).href)
   // The backend caps the saved address, which percent-encoding can make several times longer than the one typed.
   .pipe(z.string().max(PROJECT_LINK_MAX_LENGTH, "This link is too long once written out in full."))
-const positiveId = z.number().int().positive()
 
-/** Tells apart two resources of the same kind ("x64", "ARM64"); empty means none. */
+/**
+ * Tells apart two resources of the same kind ("x64", "ARM64"); empty or `null` means none. Left out, it stays as it
+ * is, as the backend does: an MCP edit that only fixes the address keeps the link's labels.
+ */
 const resourceLabel = z
   .string()
   .trim()
   .max(PROJECT_RESOURCE_LABEL_MAX_LENGTH, `Use at most ${PROJECT_RESOURCE_LABEL_MAX_LENGTH} characters.`)
   .nullish()
-  .transform((label) => label || null)
+  .transform((label) => (label === undefined ? undefined : label || null))
 
 export const projectResourceFields = z
   .object({ kind: resourceKind, url: resourceUrl, labelIt: resourceLabel, labelEn: resourceLabel })
@@ -123,8 +129,9 @@ export const reorderProjectResourcesInput = z
 /** A clear message for every error the project resource procedures report. */
 export function projectResourceErrorMessage(cause: unknown, fallback: string) {
   if (errorHasCode(cause, "UNAUTHORIZED")) return "You don't have permission to edit the website's projects."
-  if (errorHasCode(cause, "NOT_FOUND")) return "It no longer exists. Reload the page."
-  if (errorHasCode(cause, "INVALID_ORDER")) return "The links changed while you reordered them. Reload and try again."
+  if (errorHasCode(cause, "NOT_FOUND")) return "The link or its project no longer exists. Reload the page."
+  // The page has already reloaded the links by the time this shows.
+  if (errorHasCode(cause, "INVALID_ORDER")) return "The links changed while you reordered them. Try again."
   return fallback
 }
 
