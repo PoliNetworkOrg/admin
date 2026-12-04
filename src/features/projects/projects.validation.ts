@@ -91,6 +91,8 @@ const resourceUrl = z
   .pipe(z.url({ protocol: /^https?$/, error: "Enter a valid HTTP or HTTPS link." }))
   // Written out in full, as the website links it: "https:host/path" would resolve against the website's own page.
   .transform((url) => new URL(url).href)
+  // The backend caps the saved address, which percent-encoding can make several times longer than the one typed.
+  .pipe(z.string().max(PROJECT_LINK_MAX_LENGTH, "This link is too long once written out in full."))
 const positiveId = z.number().int().positive()
 
 /** Tells apart two resources of the same kind ("x64", "ARM64"); empty means none. */

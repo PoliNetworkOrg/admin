@@ -66,6 +66,8 @@ void test("a resource is one of the backend's kinds with an http(s) link", () =>
     { ...valid, url: "ftp://example.com/app" },
     { ...valid, url: "" },
     { ...valid, url: `https://example.com/${"a".repeat(2048)}` },
+    // Short as typed, but over the cap once written out in full.
+    { ...valid, url: `https://example.com/${"é".repeat(400)}` },
     { ...valid, labelIt: "a".repeat(61) },
     { ...valid, labelEn: "a".repeat(61) },
   ]) {
