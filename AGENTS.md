@@ -5,7 +5,7 @@ settings and [docs/design.md](docs/design.md) for UI rules.
 
 ## Architecture
 
-- **Routes** (`src/routes/`): `/dashboard` loads `me.access` via the BFF and requires `admin:access`. The route context
+- **Routes** (`src/routes/`): `/dashboard` loads a fresh `me.access` via the BFF. Authenticated applicants can open Associazioni; internal areas retain their exact permissions. The route context
   carries display user data and permissions, never tokens. Navigation and mutation controls use exact permissions.
 - **Auth**: `/auth/login`, `/auth/callback` and POST `/auth/logout` implement OIDC with PKCE/state/nonce through
   `openid-client`. ID tokens are signature-checked. Tokens remain in the dedicated Redis server session store.
@@ -67,6 +67,8 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   its own middleware. `src/mcp/client/` is the downloadable stdio bridge (`pnpm mcp:build`): Node only, nothing from
   the admin's server code; Account › Sign-in & security links it.
 - **Shared UI**: `src/components/shell`, `src/components/primitives`, `src/components/ui`.
+
+- **Associazioni** (`src/features/association-portal/`): register, representatives and review; see `docs/associations/README.md`. The shell admits every signed-in account with a fresh `me.access`, so any function using `dashboardUserMiddleware` must add its own permission check; `associationSelfMiddleware` grants none. Approver commands (`operatorActions` in `portal.contract.ts`) go through `reviewPortalAssociation` (`associationReviewMiddleware`: `admin:access` + `associations:review`, given to the Direttivo); `changePortalAssociation` accepts only `applicantActions`. Approving a representative makes the backend ask PoliNetwork Auth for the role "Referente associazione" (`associations:manage`); a representative acts on an association only with that role and the approved membership, both checked by the backend on every call. Role changes Auth refused or hasn't answered after 3 attempts are listed to the Direttivo (`roleIssues`, with the person's name) until one retries or dismisses them (`resolvePortalRoleIssue`, `associationReviewMiddleware`). UI copy is Italian.
 
 ## Conventions
 

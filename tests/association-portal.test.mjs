@@ -1,0 +1,86 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+
+import { eventLabel } from "../src/features/association-portal/portal-events.ts"
+import { cleanProfile, linkNumbers, parseForm } from "../src/features/association-portal/portal-form.ts"
+import {
+  applicantActions,
+  createSchema,
+  dashboardSchema,
+  isApplicantAction,
+  isOperatorAction,
+  logoFormSchema,
+  operatorActions,
+  roleIssueActionSchema,
+} from "../src/features/association-portal/portal.contract.ts"
+
+void test("operator and applicant actions never overlap", () => {
+  for (const action of operatorActions) {
+    assert.equal(isOperatorAction(action), true)
+    assert.equal(isApplicantAction(action), false)
+  }
+  for (const action of applicantActions) assert.equal(isApplicantAction(action), true)
+  assert.equal(isApplicantAction("something-new"), false)
+})
+
+void test("logo uploads are PNG or JPEG of at most 1 MiB for a known association", () => {
+  const form = (file, id = "00000000-0000-4000-8000-000000000001") => {
+    const data = new FormData()
+    data.set("id", id)
+    if (file) data.set("file", file)
+    return data
+  }
+  const png = new File([new Uint8Array(8)], "logo.png", { type: "image/png" })
+  assert.equal(logoFormSchema.safeParse(form(png)).success, true)
+  assert.equal(logoFormSchema.safeParse(form(new File(["<svg/>"], "l.svg", { type: "image/svg+xml" }))).success, false)
+  assert.equal(
+    logoFormSchema.safeParse(form(new File([new Uint8Array(1024 * 1024 + 1)], "l.png", { type: "image/png" }))).success,
+    false
+  )
+  assert.equal(logoFormSchema.safeParse(form(png, "nope")).success, false)
+  assert.equal(logoFormSchema.safeParse(form(null)).success, false)
+})
+
+void test("history events are shown in Italian, unknown ones as recorded", () => {
+  assert.equal(eventLabel("Draft saved"), "Bozza salvata")
+  assert.equal(eventLabel("Request approved"), "Richiesta approvata")
+  assert.equal(eventLabel("Association suspended"), "Associazione sospesa")
+  assert.equal(eventLabel("Something new"), "Something new")
+})
+
+void test("a link error names the row the form shows, not its place once empty rows are dropped", () => {
+  const profile = {
+    name: "Associazione",
+    acronym: "",
+    descriptionIt: "",
+    descriptionEn: "",
+    email: "",
+    logo: null,
+    links: [
+      { platform: "website", label: "", url: "" },
+      { platform: "telegram", label: "Canale", url: "not a url" },
+    ],
+  }
+  const value = { profile: cleanProfile(profile), explanation: "Rappresento l’associazione", submit: false }
+  const data = { ...value, commandId: "00000000-0000-4000-8000-000000000001" }
+  assert.deepEqual(linkNumbers(profile), [2])
+  assert.throws(() => parseForm(createSchema, data, linkNumbers(profile)), /^Error: Collegamento 2 · Indirizzo/)
+})
+
+void test("role issues carry the person's name, their state and attempts, and take retry or dismiss", () => {
+  const issue = {
+    id: "00000000-0000-4000-8000-000000000002",
+    sub: "sub",
+    name: "Maria Rossi",
+    intent: "give",
+    state: "stuck",
+    message: "503 Unavailable",
+    attempts: 4,
+    at: "2026-12-04T10:00:00.000Z",
+  }
+  const dashboard = { operator: true, roleIssues: [issue], associations: [], requests: [] }
+  assert.deepEqual(dashboardSchema.parse(dashboard).roleIssues, [issue])
+  assert.equal(dashboardSchema.safeParse({ ...dashboard, roleIssues: [{ ...issue, state: "lost" }] }).success, false)
+  assert.equal(roleIssueActionSchema.safeParse({ id: issue.id, action: "retry" }).success, true)
+  assert.equal(roleIssueActionSchema.safeParse({ id: issue.id, action: "approve" }).success, false)
+})

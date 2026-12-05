@@ -54,8 +54,9 @@ export const peopleInviteMiddleware = createMiddleware({ type: "function" })
   })
 
 /**
- * Any dashboard user: `admin:access`, or `people:self` alone for the restricted People view. Functions add their own
- * permission on top; the backend checks every procedure again.
+ * Any account with a fresh `me.access` snapshot, with or without permissions (Associazioni is open to every signed-in
+ * account). It grants nothing: every function using it must add its own `requirePermission`, and the backend checks
+ * every procedure again.
  */
 export const dashboardUserMiddleware = createMiddleware({ type: "function" })
   .middleware([authenticatedMiddleware])
@@ -311,5 +312,22 @@ export const regulationsRectifyMiddleware = createMiddleware({ type: "function" 
   .middleware([adminMiddleware])
   .server(({ next, context }) => {
     requirePermission(context.permissions, "regulations:rectify")
+    return next()
+  })
+
+/**
+ * Association portal: open to every signed-in account, so anyone can apply. Representatives act on their associations
+ * only with `associations:manage`, the role PoliNetwork Auth gives them on approval, which the backend checks with the
+ * approved membership of each record.
+ */
+export const associationSelfMiddleware = createMiddleware({ type: "function" })
+  .middleware([authenticatedMiddleware])
+  .server(({ next }) => next())
+
+/** Association portal: approve registrations, access requests and representatives (the Direttivo). */
+export const associationReviewMiddleware = createMiddleware({ type: "function" })
+  .middleware([adminMiddleware])
+  .server(({ next, context }) => {
+    requirePermission(context.permissions, "associations:review")
     return next()
   })
