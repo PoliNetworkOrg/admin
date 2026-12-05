@@ -48,12 +48,21 @@ import { DocumentDialogBody, DocumentPanes, useFileDrop } from "./document-picke
 import type { DriveFolder } from "./drive-browser"
 import { getEsignDocumentContent } from "./esign.functions"
 import { expectLanding } from "./landing"
-import { extractTextAnchors, type PdfFocus, PdfViewer, sizeOnPage, usePdfBytes } from "./pdf-viewer"
+import {
+  extractTextAnchors,
+  type PdfFocus,
+  PdfViewer,
+  type PdfViewerHandle,
+  sizeOnPage,
+  usePdfBytes,
+} from "./pdf-viewer"
+import { boxProblem, placesProblem, readingOrder } from "./placement"
 import {
   BOX_PT,
   type DraftPlace,
   defaultPlaces,
   findSpots,
+  freePlaceOn,
   freeRow,
   placeRows,
   placeUnderRole,
@@ -69,6 +78,7 @@ import { type BoxPlacement, SignatureBox } from "./signature-box"
 import { SignerPicker, SignerRow, SpotRow } from "./signer-rows"
 import { useCanSignHere } from "./signing-device"
 import { useHostedSignWithCie } from "./signing-host"
+import { SpotNav, useSpotNav } from "./spot-nav"
 import { useFillHeight } from "./use-fill-height"
 
 /**
@@ -83,8 +93,8 @@ type Staged = {
   folder: DriveFolder | null
   drive: string | null
 }
-/** Where the next click on a page puts a box: a row's existing place, or a new one when `place` is null. */
-type Placing = { row: string; place: number | null }
+/** Where the next click on a page puts a row's existing place ("Move to another spot"). */
+type Placing = { row: string; place: number }
 /** Where the focus goes once the rows render: a row's picker, role or menu, or the free picker (`row: null`). */
 type PendingFocus = { row: string | null; part: "picker" | "role" | "menu"; onlyIfLost?: boolean }
 
@@ -158,7 +168,7 @@ export function NewEsignRequestPage({
   const canSignHere = useCanSignHere()
   const modifier = useModifierKey()
   const workspace = useFillHeight<HTMLDivElement>()
-  const ids = { titleError: useId(), signersError: useId() }
+  const ids = { titleError: useId(), signersError: useId(), placementBlock: useId() }
   const hasDrives = config.drives.length > 0
   const [prefill] = useState(() =>
     source
@@ -224,6 +234,14 @@ export function NewEsignRequestPage({
   }
   const [placing, setPlacing] = useState<Placing | null>(null)
   const [focus, setFocus] = useState<PdfFocus | null>(null)
+  const viewer = useRef<PdfViewerHandle>(null)
+  /** The box just added ("row-place"), ringed for a moment. */
+  const [added, setAdded] = useState<string | null>(null)
+  useEffect(() => {
+    if (added === null) return
+    const timer = window.setTimeout(() => setAdded(null), 1600)
+    return () => window.clearTimeout(timer)
+  }, [added])
   /** The box whose menu is open, so it stands out among the same person's boxes. */
   const [highlight, setHighlight] = useState<{ row: string; place: number } | null>(null)
   /** The row with the pointer or the focus: its boxes are ringed. */
@@ -488,6 +506,17 @@ export function NewEsignRequestPage({
    * they read in signing order.
    */
   function addSigner(person: EsignProfile) {
+    // Looking at a page other than the last, the new box goes there, in clear space on screen.
+    const view = viewer.current?.view()
+    if (view?.browsed && view.page < pages.length - 1) {
+      const box = freePlaceOn(anchors ?? [], pages, view.page, allPlaces(), view)
+      const row = freeRow({ sub: person.sub, name: person.name }, "", box, "view")
+      changeRows((current) => [...current, row])
+      setFocus(focusOn(box))
+      setAdded(`${row.id}-0`)
+      pendingFocus.current = { row: row.id, part: "role" }
+      return
+    }
     const laidOut = rows.filter((r) => r.places.some((p) => p.auto === "default"))
     const fixed = rows.flatMap((r) => r.places.filter((p) => p.auto !== "default"))
     const boxes = defaultPlaces(anchors ?? [], pages, fixed, laidOut.length + 1)
@@ -598,6 +627,24 @@ export function NewEsignRequestPage({
     updatePlaces(id, (places) => places.filter((_, i) => i !== at))
   }
 
+  /**
+   * "Add spot": another box for the signer, at once, in clear space on the page in view (the page in the middle of the
+   * viewer, on screen when there is room). A mark when the signer already has a signature: the same signature shown
+   * again, which the first one draws, so one PIN signs every spot; the chip's menu makes it a full signature.
+   */
+  function addPlace(id: string) {
+    const row = rows.find((r) => r.id === id)
+    if (!row) return
+    const view = viewer.current?.view()
+    const page = Math.min(view?.page ?? 0, Math.max(pages.length - 1, 0))
+    const box = freePlaceOn(anchors ?? [], pages, page, allPlaces(), view ?? undefined)
+    const kind = row.places.some((p) => p.kind === "signature") ? ("mark" as const) : ("signature" as const)
+    updatePlaces(id, (places) => [...places, { ...box, kind }])
+    setPlacing(null)
+    setFocus(focusOn(box))
+    setAdded(`${id}-${row.places.length}`)
+  }
+
   function place(page: number, x: number, y: number) {
     if (placing === null) return
     const size = sizeOnPage(pages[page], BOX_PT.width, BOX_PT.height)
@@ -609,13 +656,7 @@ export function NewEsignRequestPage({
       y: Math.min(Math.max(y - size.height / 2, 0), 1 - size.height),
     }
     const at = placing.place
-    // Clicked places keep reading order (page, then top to bottom), which is also the order they are signed in.
-    updatePlaces(placing.row, (places) =>
-      (at === null
-        ? [...places, { ...placement, kind: "signature" as const }]
-        : places.map((p, i) => (i === at ? { ...placement, kind: p.kind } : p))
-      ).sort((a, b) => a.page - b.page || a.y - b.y || a.x - b.x)
-    )
+    updatePlaces(placing.row, (places) => places.map((p, i) => (i === at ? { ...placement, kind: p.kind } : p)))
     setPlacing(null)
   }
 
@@ -672,8 +713,20 @@ export function NewEsignRequestPage({
     fileName: saveToDrive && folder && fileName.trim() === "" ? "Name the signed file." : undefined,
     email: badEmail ? `“${badEmail}” isn't an email address.` : undefined,
   }
+  /** Boxes the backend would refuse (off a page, too small): the request waits until they are fixed. */
+  const placeProblems = new Map(
+    rows.flatMap((r) => {
+      const problem = r.person && !loading ? placesProblem(r.places, pages.length) : null
+      return problem ? [[r.id, problem] as const] : []
+    })
+  )
+  const firstPlaceProblem = rows.find((r) => placeProblems.has(r.id))
+  const placementBlock = firstPlaceProblem
+    ? `Fix the boxes of ${firstPlaceProblem.person?.name ?? firstPlaceProblem.role} first. ${placeProblems.get(firstPlaceProblem.id)}`
+    : null
   // Empty spots, and signers who may not sign these documents, block the request too; their rows say why.
-  const problems = firstEmpty !== undefined || outsiders.length > 0 || Object.values(errors).some(Boolean)
+  const problems =
+    firstEmpty !== undefined || outsiders.length > 0 || placeProblems.size > 0 || Object.values(errors).some(Boolean)
 
   function revalidate(field: keyof typeof shown) {
     if (shown[field]) setShown((current) => ({ ...current, [field]: errors[field] }))
@@ -854,6 +907,11 @@ export function NewEsignRequestPage({
   }, [])
 
   const shortcut = <Kbd onSolid>{modifier === "⌘" ? "⌘ ↵" : "Ctrl ↵"}</Kbd>
+  // Every box on the document, in reading order, for "Spot 2 of 5".
+  const spotNav = useSpotNav(
+    loading ? [] : readingOrder(rows.flatMap((row) => row.places.map((p, at) => ({ ...p, id: `${row.id}-${at}` })))),
+    (target) => setFocus(target)
+  )
   const placingName = placing === null ? null : rows.find((r) => r.id === placing.row)?.person?.name
   // The two panes share the measured height; stacked, they keep their own.
   const workspaceStyle: (CSSProperties & { "--workspace-h"?: string }) | undefined =
@@ -917,6 +975,7 @@ export function NewEsignRequestPage({
               <>
                 <div className="h-[60dvh] min-h-0 min-w-0 @min-[900px]/composer:h-full">
                   <PdfViewer
+                    handleRef={viewer}
                     fill={false}
                     data={bytes}
                     pages={pages}
@@ -925,23 +984,24 @@ export function NewEsignRequestPage({
                         ? opening
                           ? "Opening the PDF…"
                           : null
-                        : placing.place === null
-                          ? `Click where ${placingName} signs again.`
-                          : `Click the new spot for ${placingName}.`
+                        : `Click the new spot for ${placingName}.`
                     }
                     statusAction={placing !== null && <PlacingCancel onCancel={() => setPlacing(null)} />}
                     toolbarStart={
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className={buttonMotion}
-                        onClick={() => {
-                          setDocError(null)
-                          setChangingPdf(true)
-                        }}
-                      >
-                        Change PDF
-                      </Button>
+                      <>
+                        <SpotNav nav={spotNav} />
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className={buttonMotion}
+                          onClick={() => {
+                            setDocError(null)
+                            setChangingPdf(true)
+                          }}
+                        >
+                          Change PDF
+                        </Button>
+                      </>
                     }
                     cursor={placing !== null ? "crosshair" : "default"}
                     onPageClick={place}
@@ -955,9 +1015,12 @@ export function NewEsignRequestPage({
                             setBoxPointed((current) => (hovering ? row.id : current === row.id ? null : current))
                           // Keyed by the row, so a spot's box stays the same element when a person fills it.
                           const key = `${row.id}-${at}`
+                          const stepped = spotNav.flashing === key || added === key
                           return row.person ? (
                             <SignatureBox
                               key={key}
+                              boxId={key}
+                              problem={boxProblem(p, pages.length)}
                               placement={p}
                               label={row.person.name}
                               role={row.role || null}
@@ -966,7 +1029,9 @@ export function NewEsignRequestPage({
                               state="active"
                               editable
                               highlighted={
-                                (highlight?.row === row.id && highlight.place === at) || rowPointed === row.id
+                                (highlight?.row === row.id && highlight.place === at) ||
+                                rowPointed === row.id ||
+                                stepped
                               }
                               onChange={(placement) => movePlace(row.id, at, placement)}
                               onRemove={row.places.length > 1 ? () => removePlace(row.id, at) : undefined}
@@ -975,10 +1040,11 @@ export function NewEsignRequestPage({
                           ) : (
                             <SignatureBox
                               key={key}
+                              boxId={key}
                               placement={p}
                               label={row.role}
                               state="pending"
-                              highlighted={rowPointed === row.id}
+                              highlighted={rowPointed === row.id || stepped}
                               onHover={point}
                               onActivate={() => setActivation(({ count }) => ({ row: row.id, count: count + 1 }))}
                             />
@@ -1097,12 +1163,13 @@ export function NewEsignRequestPage({
                                     numbered={numberColumn}
                                     isMe={row.person.sub === me}
                                     cantSign={cantSign(row.person.sub)}
+                                    placesProblem={placeProblems.get(row.id)}
                                     attempted={attempted}
                                     {...pointProps}
                                     onRole={(role) => setRole(row.id, role)}
                                     onRoleDone={() => claimSpot(row.id)}
                                     onMove={(by) => moveRow(index, by)}
-                                    onAddPlace={() => setPlacing({ row: row.id, place: null })}
+                                    onAddPlace={() => addPlace(row.id)}
                                     onMovePlace={(at) => setPlacing({ row: row.id, place: at })}
                                     onPlaceKind={(at, kind) =>
                                       updatePlaces(row.id, (places) =>
@@ -1203,6 +1270,15 @@ export function NewEsignRequestPage({
 
                   <div className="sticky bottom-0 flex shrink-0 flex-col gap-2 rounded-b-[11px] border-t border-(--pn-line) bg-(--pn-surface) px-4 py-3">
                     {submitError && <InlineAlert>{submitError}</InlineAlert>}
+                    {placementBlock && (
+                      <p
+                        id={ids.placementBlock}
+                        className="flex items-start gap-1.5 text-[13px]/5 text-pretty text-(--pn-danger-fg)"
+                      >
+                        <TriangleAlert aria-hidden className="mt-[3px] size-3.5 shrink-0" />
+                        {placementBlock}
+                      </p>
+                    )}
                     {createdRequest && (
                       <InlineAlert tone="info">
                         Request created.{" "}
@@ -1225,7 +1301,8 @@ export function NewEsignRequestPage({
                         <LoadingButton
                           className="h-10 gap-2"
                           pending={submitting}
-                          disabled={createdRequest !== null || loading}
+                          disabled={createdRequest !== null || loading || placementBlock !== null}
+                          aria-describedby={placementBlock ? ids.placementBlock : undefined}
                           aria-keyshortcuts="Meta+Enter Control+Enter"
                           onClick={submit}
                         >
@@ -1236,7 +1313,8 @@ export function NewEsignRequestPage({
                           signing={signing}
                           className="gap-2"
                           aria-keyshortcuts="Meta+Enter Control+Enter"
-                          disabled={submitting || createdRequest !== null || loading}
+                          disabled={submitting || createdRequest !== null || loading || placementBlock !== null}
+                          describedBy={placementBlock ? ids.placementBlock : undefined}
                         >
                           {primary === "sign" ? "Sign with CIE" : "Sign and send"} {shortcut}
                         </SignTrigger>

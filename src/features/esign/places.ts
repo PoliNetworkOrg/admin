@@ -835,10 +835,10 @@ export function defaultPlaces(
 
 /**
  * `auto`: placed by the composer, and moved by it until the user moves it: in the default place, laid out again with
- * the other signers there as people are added ("default"), or under the label the typed role names ("label"). Either
- * follows the typed role.
+ * the other signers there as people are added ("default"), under the label the typed role names ("label"), or in clear
+ * space on the page the user was looking at ("view"). Each follows the typed role.
  */
-export type DraftPlace = Place & { auto?: "default" | "label" }
+export type DraftPlace = Place & { auto?: "default" | "label" | "view" }
 
 /**
  * A row of the composer's signers, in signing order: a person, a spot found in the PDF waiting for one, or a person in
@@ -918,4 +918,52 @@ export function placeRows(
     ...placed.map((r) => ("places" in r ? r : freeRow(r.person, r.role, boxes[next++], "default"))),
     ...open.map((spot) => spotRow(spot, null)),
   ]
+}
+
+/**
+ * A box of the usual size in clear space on `page`, for a place added while looking at it: covering no text, no
+ * signature and none of the boxes in `taken`, inside the band of the page on screen (`view`, fractions of its height)
+ * when there is room there, and as close to the band's middle as it can. Text gives way first, then the band; with no
+ * room at all the box sits in the middle of the band.
+ */
+export function freePlaceOn(
+  anchors: TextAnchor[],
+  pages: PageSize[],
+  index: number,
+  taken: BoxPlacement[],
+  view: { top: number; bottom: number } = { top: 0, bottom: 1 }
+): BoxPlacement {
+  const size = pages[index] ?? { width: 595, height: 842 }
+  const page = readPage(
+    anchors.filter((a) => a.page === index),
+    size
+  )
+  const boxes = taken.filter((p) => p.page === index).map((p) => grow(toRect(p, size), 6))
+  const text = [...page.segments.map(room), ...page.sideways, ...page.signatures].map((o) => grow(o, 4))
+  const width = Math.min(BOX_PT.width, size.width * 0.9)
+  const height = Math.min(BOX_PT.height, size.height * 0.5)
+  const margin = Math.min(size.width, size.height) * 0.05
+  const top = Math.max(view.top * size.height, 0)
+  const end = Math.min(view.bottom * size.height, size.height)
+  const centre = { x: size.width / 2, y: (top + end) / 2 }
+  let best: { rect: Rect; score: number } | null = null
+  for (let y = margin; y <= size.height - margin - height; y += 6) {
+    for (let x = margin; x <= size.width - margin - width; x += 6) {
+      const rect = { x, y, width, height }
+      if (boxes.some((b) => overlap(rect, b) > 0)) continue
+      const onText = text.some((t) => overlap(rect, t) > 0)
+      const shown = y >= top && y + height <= end
+      const distance = Math.hypot((x + width / 2 - centre.x) / size.width, (y + height / 2 - centre.y) / size.height)
+      // Clear of text beats being on screen, which beats being close to the middle of what is on screen.
+      const score = (onText ? 4 : 0) + (shown ? 0 : 2) + distance
+      if (!best || score < best.score) best = { rect, score }
+    }
+  }
+  const fallback = {
+    x: (size.width - width) / 2,
+    y: Math.min(Math.max(centre.y - height / 2, 0), size.height - height),
+    width,
+    height,
+  }
+  return toPlacement(best?.rect ?? fallback, index, size)
 }
