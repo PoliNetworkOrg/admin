@@ -35,10 +35,12 @@ import { Textarea } from "@/components/ui/textarea"
 import type { EsignConfig, EsignDocumentMeta, EsignPdfInfo, EsignProfile } from "@/lib/api/types"
 import { cn } from "@/lib/utils"
 
+import { MAX_BATCH } from "./agent"
 import {
   type ComposerSource,
   composerPrimary,
   declinedLine,
+  fitBatch,
   invalidRecipient,
   parseRecipients,
   prefillDraft,
@@ -188,7 +190,8 @@ export function NewEsignRequestPage({
   const [base64, setBase64] = useState<string | null>(null)
   const [busyItem, setBusyItem] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
-  const [docError, setDocError] = useState<{ from: "drive" | "upload"; message: string } | null>(
+  /** `retry`: the next of several documents couldn't be opened, and can be tried again. */
+  const [docError, setDocError] = useState<{ from: "drive" | "upload"; message: string; retry?: boolean } | null>(
     sourceError ? { from: "drive", message: sourceError } : null
   )
   /** The earlier request's PDF is being opened: the workspace shows its pages as blank sheets meanwhile. */
@@ -440,13 +443,17 @@ export function NewEsignRequestPage({
     const { pdfs, skipped } = sortPdfs(files, config.maxPdfBytes)
     const [first, ...rest] = pdfs
     if (!first) return setDocError({ from: "upload", message: skipped ?? "Choose a PDF file." })
+    // One signature covers a batch: the first replaces the document on screen, the rest join the queue while they fit.
+    const { kept, left } = fitBatch(rest, MAX_BATCH - 1 - done.length - queue.length, MAX_BATCH)
     // The document goes on, so the skipped files are named where they can be read.
-    if (skipped) appToast.error(skipped)
-    if (rest.length > 0) setQueue((current) => [...current, ...rest.map((file) => ({ key: ++queueKey.current, file }))])
+    const why = [skipped, left].filter(Boolean).join(" ")
+    if (why) appToast.error(why)
+    if (kept.length > 0) setQueue((current) => [...current, ...kept.map((file) => ({ key: ++queueKey.current, file }))])
     setUploading(true)
     setOpeningName(first.name)
     try {
       const uploaded = await uploadOnce(first)
+      uploads.current.delete(first)
       adopt(uploaded.staged, uploaded.base64)
     } catch (error) {
       console.error(error)
@@ -468,10 +475,10 @@ export function NewEsignRequestPage({
    * just created for this document; null skips it.
    */
   async function nextDocument(request: Done | null) {
-    const [item, ...rest] = queue
+    const item = queue[0]
     if (!item) return
     if (request) setDone((current) => [...current, request])
-    setQueue(rest)
+    setQueue((current) => current.filter((q) => q.key !== item.key))
     created.current = null
     setCreatedRequest(null)
     setSubmitError(null)
@@ -488,12 +495,15 @@ export function NewEsignRequestPage({
     setOpening(true)
     try {
       const uploaded = await uploadOnce(item.file)
+      uploads.current.delete(item.file)
       adopt(uploaded.staged, uploaded.base64, { carry: true })
     } catch (error) {
       console.error(error)
       setOpening(false)
+      // The document stays first in line, so Try again opens it; the requests already created stay created.
+      setQueue((current) => [item, ...current])
       const why = error instanceof Error ? ` ${error.message}` : ""
-      setDocError({ from: "upload", message: `Couldn't upload ${item.file.name}.${why}` })
+      setDocError({ from: "upload", message: `Couldn't upload ${item.file.name}.${why}`, retry: true })
     } finally {
       setOpeningName(null)
     }
@@ -1028,7 +1038,21 @@ export function NewEsignRequestPage({
     onUpload: (files: File[]) => void upload(files),
   }
   const driveError = docError?.from === "drive" && <InlineAlert className="shrink-0">{docError.message}</InlineAlert>
-  const uploadError = docError?.from === "upload" && <InlineAlert className="shrink-0">{docError.message}</InlineAlert>
+  const uploadError = docError?.from === "upload" && (
+    <InlineAlert
+      className="shrink-0"
+      action={
+        docError.retry &&
+        queue.length > 0 && (
+          <Button variant="outline" size="sm" onClick={() => void nextDocument(null)}>
+            Try again
+          </Button>
+        )
+      }
+    >
+      {docError.message}
+    </InlineAlert>
+  )
   /** The workspace shows from the start for a request started from another one, its PDF still opening. */
   const workspaceOn = staged !== null || opening
 
@@ -1063,7 +1087,11 @@ export function NewEsignRequestPage({
               queue={queue}
               busy={loading || submitting || uploading}
               onSkip={() => void nextDocument(null)}
-              onRemove={(key) => setQueue((current) => current.filter((item) => item.key !== key))}
+              onRemove={(key) => {
+                const removed = queue.find((item) => item.key === key)
+                if (removed) uploads.current.delete(removed.file)
+                setQueue((current) => current.filter((item) => item.key !== key))
+              }}
             />
           )
         }
@@ -1517,7 +1545,7 @@ function DocumentStrip({
   /** The document on screen is still being opened, or none could be. */
   opening: boolean
   queue: Queued[]
-  /** A document is opening or a request is being created: the document on screen can't be skipped meanwhile. */
+  /** A document is opening or a request is being created: no document can be skipped or left out meanwhile. */
   busy: boolean
   onSkip: () => void
   onRemove: (key: number) => void
@@ -1576,6 +1604,7 @@ function DocumentStrip({
               label={`Leave ${baseName(item.file.name)} out`}
               icon={X}
               className="size-8"
+              disabled={busy}
               onClick={() => onRemove(item.key)}
             />
           </li>

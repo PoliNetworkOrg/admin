@@ -122,6 +122,17 @@ export function sortPdfs<F extends { name: string; size: number }>(files: F[], m
   return { pdfs, skipped: lines.length ? lines.join(" ") : null }
 }
 
+/**
+ * The files that fit in a batch with `room` places left, and which were left out: one CIE signature covers at most
+ * `max` requests, so a batch holds at most `max` documents.
+ */
+export function fitBatch<F extends { name: string }>(files: F[], room: number, max: number) {
+  const kept = files.slice(0, Math.max(room, 0))
+  const out = files.slice(kept.length)
+  const left = out.length > 0 ? `Only ${max} documents at a time: left out ${out.map((f) => f.name).join(", ")}.` : null
+  return { kept, left }
+}
+
 /** What the composer's primary does among several documents, its label, and how many requests its click signs. */
 export type QueueStep = { action: "next" | "send" | "sign"; label: string; signs: number }
 

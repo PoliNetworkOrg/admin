@@ -10,6 +10,7 @@ import {
   queuePrimary,
   savedToText,
   signsFirst,
+  fitBatch,
   sortPdfs,
   withoutDroppedSpots,
 } from "../src/features/esign/composer.ts"
@@ -186,4 +187,14 @@ void test("the next document leaves out the empty spots removed by hand, but not
     withoutDroppedSpots(rows, new Set(["segretario", "presidente"])).map((r) => r.id),
     ["spot:p", "spot:t", "person:anna"]
   )
+})
+
+test("a batch holds at most one signature's worth of documents, naming the ones left out", () => {
+  const files = ["b.pdf", "c.pdf", "d.pdf"].map((name) => ({ name }))
+  assert.deepEqual(fitBatch(files, 5, 10), { kept: files, left: null })
+  assert.deepEqual(fitBatch(files, 1, 10), {
+    kept: [files[0]],
+    left: "Only 10 documents at a time: left out c.pdf, d.pdf.",
+  })
+  assert.deepEqual(fitBatch(files, -2, 10).kept, [])
 })
