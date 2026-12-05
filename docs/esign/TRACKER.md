@@ -148,6 +148,13 @@ Legend: ☐ todo · ◐ in progress · ☑ done
   longer be opened (the composer says so), is the request's first version, before anyone signed, fetched and uploaded
   again as a new document. A declined request whose PDF has the same sha256 as that version says "Same PDF as before.",
   with "Check again" for a OneDrive file (admin only).
+- ☑ Several documents in New request: PDFs dropped or chosen together (sorted by name; files that aren't PDFs or are
+  too large are named and skipped) are set up one at a time, with a strip of the documents above the composer. Each is
+  confirmed with its own click ("Send and next" / "Confirm and next"); the next document keeps the signers (filling the
+  spots its labels name), their manual boxes, the order, the folder and the email, and takes its own title and signed
+  file name. The next PDF uploads while the current one is set up. Requests the creator signs first wait, and the last
+  document's primary ("Sign N with CIE") signs them all in one agent window with one PIN; Requests opens after it, or
+  To sign if the signature stops. A queued document can be left out, the current one skipped (admin only).
 - ☐ After a backend release, optional: reuse a version as a new request's document, so Send again of an uploaded PDF
   doesn't take the bytes through the browser and opening it leaves no staged document behind.
 - ☐ Create the IdP permission `esign:drives:manage` and grant it to whoever sets drive access (master admins get it).

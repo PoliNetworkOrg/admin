@@ -97,20 +97,126 @@ async function composer(env, overrides = {}) {
       return { id: "request-1", title: "Request" }
     },
     navigate: async (options) => {
-      env.events.push(["navigate", options.params.requestId])
+      env.events.push(["navigate", options.params?.requestId ?? options.to])
+    },
+    // One document at a time, signed by the creator.
+    primary: "sign",
+    several: false,
+    done: [],
+    toSign: [],
+    nextDocument: async (request) => {
+      env.events.push(["next", request])
     },
     ...overrides,
   }
   dependencies.create = await handler(path, "create", dependencies)
   dependencies.showProblems = await handler(path, "showProblems", dependencies)
   dependencies.openRequest = await handler(path, "openRequest", dependencies)
+  dependencies.goTo = await handler(path, "goTo", dependencies)
   return {
     submit: await handler(path, "submit", dependencies),
+    confirmAndNext: await handler(path, "confirmAndNext", dependencies),
     createAndSign: await handler(path, "createAndSign", dependencies),
     signingStopped: await handler(path, "signingStopped", dependencies),
     dependencies,
   }
 }
+
+/** The third of three documents: the first request waits for the creator's signature, the second was only sent. */
+const severalDocuments = {
+  several: true,
+  done: [
+    { id: "request-a", title: "Verbale 1", signs: true },
+    { id: "request-b", title: "Verbale 2", signs: false },
+  ],
+  toSign: [{ id: "request-a", title: "Verbale 1", signs: true }],
+}
+
+void test("among several documents, confirming creates the request and opens the next with what it signs", async () => {
+  for (const [primary, signs] of [
+    ["send", false],
+    ["signAndSend", true],
+  ]) {
+    const env = environment()
+    const { confirmAndNext } = await composer(env, { primary, several: true })
+    const pending = confirmAndNext()
+    await setImmediate()
+    env.reload.resolve()
+    await pending
+    assert.deepEqual(JSON.parse(JSON.stringify(env.events)), [
+      "create",
+      "reload",
+      ["next", { id: "request-1", title: "Request", signs }],
+    ])
+    assert.equal(env.state.submitting, false)
+  }
+})
+
+void test("a blocked confirmation stays on the document, and a failed one doesn't move on", async () => {
+  const env = environment()
+  const { confirmAndNext } = await composer(env, { problems: true, several: true })
+  await confirmAndNext()
+  assert.equal(env.state.attempted, true)
+  const failing = environment()
+  const { confirmAndNext: refused } = await composer(failing, {
+    several: true,
+    createFn: async () => {
+      throw new Error("Create refused")
+    },
+  })
+  await refused()
+  assert.deepEqual(env.events, [])
+  assert.deepEqual(failing.events, [["logged", "Create refused"]])
+  assert.equal(failing.state.error, "Create refused")
+})
+
+void test("the last of several documents signs the earlier requests waiting for the creator in the same window", async () => {
+  const env = environment()
+  const { createAndSign } = await composer(env, severalDocuments)
+  const pending = createAndSign()
+  await setImmediate()
+  env.reload.resolve()
+  assert.deepEqual(JSON.parse(JSON.stringify(await pending)), [
+    { requestId: "request-a", title: "Verbale 1" },
+    { requestId: "request-1", title: "Request" },
+  ])
+  // Sent, not signed by the creator: only the earlier one.
+  const sending = environment()
+  const { createAndSign: sendAndSign } = await composer(sending, { ...severalDocuments, primary: "send" })
+  const sent = sendAndSign()
+  await setImmediate()
+  sending.reload.resolve()
+  assert.deepEqual(JSON.parse(JSON.stringify(await sent)), [{ requestId: "request-a", title: "Verbale 1" }])
+})
+
+void test("the last of several documents sent lands on Requests, which lists them all", async () => {
+  const env = environment()
+  const { submit } = await composer(env, { ...severalDocuments, toSign: [], primary: "send" })
+  const pending = submit()
+  await setImmediate()
+  env.reload.resolve()
+  await pending
+  assert.deepEqual(env.events, [
+    "create",
+    "reload",
+    ["navigate", "/dashboard/esign/requests"],
+    ["success", "3 requests sent."],
+  ])
+})
+
+void test("a stopped signature among several documents opens To sign, where they can be signed together", async () => {
+  const env = environment()
+  const { createAndSign, signingStopped } = await composer(env, severalDocuments)
+  const pending = createAndSign()
+  await setImmediate()
+  env.reload.resolve()
+  await pending
+  await signingStopped(null)
+  assert.deepEqual(env.events.slice(2), [
+    ["navigate", "/dashboard/esign/inbox"],
+    ["success", "Requests created. Sign them together from here when you're ready."],
+  ])
+})
 
 void test("creation waits for loader refresh before navigation, and the request page says the rest", async () => {
   const env = environment()
@@ -397,6 +503,7 @@ async function composerHandOff(env, painted) {
     openRequest: async (id) => {
       env.events.push(["open", id])
     },
+    several: false,
   }
   const handOff = await handler("src/features/esign/new-request-page.tsx", "handOff", dependencies)
   return { handOff, landing }
@@ -862,4 +969,20 @@ void test("background reloads run one at a time, only while active and the tab i
 
   cleanup()
   assert.equal(timers.size, 0)
+})
+
+void test("New request's hand-off among several documents opens Requests, then reloads every loader", async () => {
+  const env = environment()
+  const handOff = await handler("src/features/esign/new-request-page.tsx", "handOff", {
+    ...env.dependencies,
+    several: true,
+    goTo: async (to) => {
+      env.events.push(["navigate", to])
+    },
+  })
+  const pending = handOff(["request-a", "request-1"])
+  await setImmediate()
+  assert.deepEqual(env.events, [["navigate", "/dashboard/esign/requests"], "reload"])
+  env.reload.resolve()
+  await pending
 })

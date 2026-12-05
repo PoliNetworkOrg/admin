@@ -1,6 +1,6 @@
-import { useBlocker, useNavigate, useRouter } from "@tanstack/react-router"
+import { Link, useBlocker, useNavigate, useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
-import { TriangleAlert } from "lucide-react"
+import { Check, TriangleAlert, X } from "lucide-react"
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -21,6 +21,7 @@ import {
   ConfirmDialog,
   FormDialog,
   fieldControl,
+  IconButton,
   InlineAlert,
   Kbd,
   LoadingButton,
@@ -41,6 +42,9 @@ import {
   invalidRecipient,
   parseRecipients,
   prefillDraft,
+  type QueueStep,
+  queuePrimary,
+  sortPdfs,
 } from "./composer"
 import { FieldError, quietField } from "./composer-fields"
 import { DeliveryRows, REVEAL_MS, type SaveView } from "./delivery-rows"
@@ -83,6 +87,12 @@ type Staged = {
   folder: DriveFolder | null
   drive: string | null
 }
+/** A PDF read and uploaded, ready to become the request's document. */
+type Uploaded = { staged: Staged; base64: string }
+/** A document waiting its turn among several chosen together. */
+type Queued = { key: number; file: File }
+/** A request created earlier among several documents; `signs`: it waits for the creator's signature, given at the end. */
+type Done = { id: string; title: string; signs: boolean }
 /** Where the next click on a page puts a box: a row's existing place, or a new one when `place` is null. */
 type Placing = { row: string; place: number | null }
 /** Where the focus goes once the rows render: a row's picker, role or menu, or the free picker (`row: null`). */
@@ -135,6 +145,10 @@ const samePlace = (a: BoxPlacement, b: BoxPlacement) =>
  *
  * With a `source` it starts from an earlier request ("Send again"): everything is filled in from it, and its PDF is
  * opened again from OneDrive, so a corrected file saved over the original is the one sent.
+ *
+ * Several PDFs dropped or chosen together are set up one after the other, each confirmed with its own click: the
+ * signers, their manual boxes, the order and the delivery carry over to the next document, which gets its own title
+ * and file name. Requests the creator signs first wait, and the last document's click signs them all with one PIN.
  */
 export function NewEsignRequestPage({
   config,
@@ -184,6 +198,13 @@ export function NewEsignRequestPage({
   const [stillSame, setStillSame] = useState<string | null>(null)
   const [checking, setChecking] = useState(false)
   const [changingPdf, setChangingPdf] = useState(false)
+  /** The documents after this one, when several were chosen together. */
+  const [queue, setQueue] = useState<Queued[]>([])
+  const queueKey = useRef(0)
+  /** The requests created for the documents before this one. */
+  const [done, setDone] = useState<Done[]>([])
+  /** The file being opened while there is no document on screen, named in the documents strip. */
+  const [openingName, setOpeningName] = useState<string | null>(null)
   const bytes = usePdfBytes(base64)
   /** The text of the document on screen, where its signature spots are found; null while it is read. */
   const [anchors, setAnchors] = useState<TextAnchor[] | null>(null)
@@ -294,10 +315,8 @@ export function NewEsignRequestPage({
     return () => window.clearTimeout(timer)
   }, [blockedSubmits])
 
-  const blankPages = useMemo(
-    () => Array.from({ length: source?.original.pages ?? 0 }, () => A4),
-    [source?.original.pages]
-  )
+  /** The blank sheets shown while a document opens: the earlier request's pages, or the previous document's. */
+  const [blankPages, setBlankPages] = useState(() => Array.from({ length: source?.original.pages ?? 0 }, () => A4))
   const pages = staged?.pdf.pages ?? (opening ? blankPages : [])
   const driveLabel = (id: string) => config.drives.find((d) => d.id === id)?.label ?? "OneDrive"
 
@@ -322,6 +341,8 @@ export function NewEsignRequestPage({
   const focusAfterPick = useRef(false)
   /** The document is the earlier request's again: signers without a spot keep the places they had on it. */
   const keepPlaces = useRef(false)
+  /** The document is the next of several, set up like the one before. */
+  const carried = useRef(false)
   /** The text the rows were last laid out on: each document's text lays them out once. */
   const laidOut = useRef<TextAnchor[] | null>(null)
   useEffect(() => {
@@ -339,19 +360,24 @@ export function NewEsignRequestPage({
     setFocus(first ? focusOn(first) : { page: 0, y: 0, ifHidden: true })
     if (focusAfterPick.current && window.matchMedia("(pointer: fine)").matches) {
       const empty = next.find((r) => !r.person)
-      // A request started from another one comes complete: only a spot left to fill takes the focus.
-      if (empty || !source) pendingFocus.current = { row: empty?.id ?? null, part: "picker" }
+      // A request started from another one, or the next of several documents, comes complete: only a spot left to
+      // fill takes the focus, else the primary keeps it, ready for the next confirmation.
+      if (empty || (!source && !carried.current)) pendingFocus.current = { row: empty?.id ?? null, part: "picker" }
+      else if (carried.current && (document.activeElement === null || document.activeElement === document.body))
+        primaryRef.current?.querySelector<HTMLButtonElement>("button")?.focus()
     }
     focusAfterPick.current = false
   }, [anchors, staged, rows, source])
 
   /**
    * Shows a document and lays the rows out on it. `again`: it is the earlier request's document, opened for it or
-   * checked again, which keeps the signers' places and isn't a change made by hand.
+   * checked again, which keeps the signers' places and isn't a change made by hand. `carry`: it is the next of
+   * several documents, which keeps the signers' manual boxes and takes its own title and file name.
    */
-  function adopt(next: Staged, content: string, { again = false } = {}) {
-    if (!staged) focusAfterPick.current = true
-    keepPlaces.current = again
+  function adopt(next: Staged, content: string, { again = false, carry = false } = {}) {
+    if (!staged || carry) focusAfterPick.current = true
+    keepPlaces.current = again || carry
+    carried.current = carry
     if (!again) setEdited(true)
     setOpening(false)
     setStaged(next)
@@ -364,33 +390,106 @@ export function NewEsignRequestPage({
       setFocus(null)
     }
     const name = baseName(next.fileName)
-    if (!titleTouched || title.trim() === "") setTitle(name)
-    if (!fileNameTouched || fileName.trim() === "") setFileName(`${name} - firmato.pdf`)
+    if (carry || !titleTouched || title.trim() === "") setTitle(name)
+    if (carry || !fileNameTouched || fileName.trim() === "") setFileName(`${name} - firmato.pdf`)
+    if (carry) {
+      setTitleTouched(false)
+      setFileNameTouched(false)
+    }
     const nextFolder = next.folder && (!folderTouched || !folder) ? next.folder : folder
-    setFolder(nextFolder)
+    if (nextFolder !== folder) setFolder(nextFolder)
     // An uploaded PDF has no folder of its own: the question where to save it comes at once.
     setSaveView(hasDrives && saveToDrive && !nextFolder ? "browse" : "closed")
     setShown(({ email }) => ({ email }))
   }
 
-  async function upload(file: File) {
+  async function readAndUpload(file: File): Promise<Uploaded> {
+    const form = new FormData()
+    form.set("file", file)
+    const result = await uploadFn({ data: form })
+    const buffer = new Uint8Array(await file.arrayBuffer())
+    let binary = ""
+    for (let i = 0; i < buffer.length; i += 0x8000) binary += String.fromCharCode(...buffer.subarray(i, i + 0x8000))
+    return { staged: toStaged(result, null, null), base64: btoa(binary) }
+  }
+
+  /** Each file is uploaded once: the next of several uploads while the current one is set up. A failure tries again. */
+  const uploads = useRef(new Map<File, Promise<Uploaded>>())
+  function uploadOnce(file: File) {
+    let pending = uploads.current.get(file)
+    if (!pending) {
+      pending = readAndUpload(file)
+      uploads.current.set(file, pending)
+      pending.catch((error) => {
+        console.error(error)
+        uploads.current.delete(file)
+      })
+    }
+    return pending
+  }
+
+  /** The first PDF becomes the document, replacing the one on screen; the others wait their turn, sorted by name. */
+  async function upload(files: File[]) {
     setDocError(null)
-    if (!file.name.toLowerCase().endsWith(".pdf")) return setDocError({ from: "upload", message: "Choose a PDF file." })
-    if (file.size > config.maxPdfBytes) return setDocError({ from: "upload", message: "The PDF is larger than 30 MB." })
+    const { pdfs, skipped } = sortPdfs(files, config.maxPdfBytes)
+    const [first, ...rest] = pdfs
+    if (!first) return setDocError({ from: "upload", message: skipped ?? "Choose a PDF file." })
+    // The document goes on, so the skipped files are named where they can be read.
+    if (skipped) appToast.error(skipped)
+    if (rest.length > 0) setQueue((current) => [...current, ...rest.map((file) => ({ key: ++queueKey.current, file }))])
     setUploading(true)
+    setOpeningName(first.name)
     try {
-      const form = new FormData()
-      form.set("file", file)
-      const result = await uploadFn({ data: form })
-      const buffer = new Uint8Array(await file.arrayBuffer())
-      let binary = ""
-      for (let i = 0; i < buffer.length; i += 0x8000) binary += String.fromCharCode(...buffer.subarray(i, i + 0x8000))
-      adopt(toStaged(result, null, null), btoa(binary))
+      const uploaded = await uploadOnce(first)
+      adopt(uploaded.staged, uploaded.base64)
     } catch (error) {
       console.error(error)
       setDocError({ from: "upload", message: error instanceof Error ? error.message : "Couldn't upload the PDF." })
     } finally {
       setUploading(false)
+      setOpeningName(null)
+    }
+  }
+
+  // The next document uploads while this one is set up, so moving on to it is quick.
+  const upcoming = queue[0]?.file
+  useEffect(() => {
+    if (staged && upcoming) void uploadOnce(upcoming)
+  }, [staged, upcoming])
+
+  /**
+   * Moves on to the next of several documents, keeping the signers, the order and the delivery. `request` is the one
+   * just created for this document; null skips it.
+   */
+  async function nextDocument(request: Done | null) {
+    const [item, ...rest] = queue
+    if (!item) return
+    if (request) setDone((current) => [...current, request])
+    setQueue(rest)
+    created.current = null
+    setCreatedRequest(null)
+    setSubmitError(null)
+    setAttempted(false)
+    setShown({})
+    setPlacing(null)
+    setHighlight(null)
+    setDocError(null)
+    setCopyOf(null)
+    setBlankPages(staged?.pdf.pages ?? [])
+    setOpeningName(item.file.name)
+    setStaged(null)
+    setBase64(null)
+    setOpening(true)
+    try {
+      const uploaded = await uploadOnce(item.file)
+      adopt(uploaded.staged, uploaded.base64, { carry: true })
+    } catch (error) {
+      console.error(error)
+      setOpening(false)
+      const why = error instanceof Error ? ` ${error.message}` : ""
+      setDocError({ from: "upload", message: `Couldn't upload ${item.file.name}.${why}` })
+    } finally {
+      setOpeningName(null)
     }
   }
 
@@ -477,8 +576,8 @@ export function NewEsignRequestPage({
     }
   }
 
-  const pageDrop = useFileDrop((file) => void upload(file))
-  const dialogDrop = useFileDrop((file) => void upload(file))
+  const pageDrop = useFileDrop((files) => void upload(files))
+  const dialogDrop = useFileDrop((files) => void upload(files))
 
   const signerList = useFocusAfterRemoval<HTMLOListElement>("[data-signer-row]")
   const allPlaces = (except?: string) => rows.flatMap((r) => (r.id === except ? [] : r.places))
@@ -695,6 +794,11 @@ export function NewEsignRequestPage({
   // An empty spot will hold someone, in its place in the order.
   const signerSubs = rows.map((r) => r.person?.sub ?? "")
   const primary = composerPrimary(signerSubs, me, ordered, canSignHere)
+  /** Several documents: the earlier requests waiting for the creator's signature, and what this click does. */
+  const toSign = done.filter((d) => d.signs)
+  const step = queuePrimary(primary, { more: queue.length, toSign: toSign.length })
+  const several = queue.length > 0 || done.length > 0
+  const total = done.length + 1 + queue.length
   const numbered = ordered && signers.length > 1
   /** The rows keep room for the numbers once a second row is there, so a second person doesn't move the first. */
   const numberColumn = ordered && rows.length > 1
@@ -767,15 +871,39 @@ export function NewEsignRequestPage({
     }
   }
 
+  async function goTo(to: "/dashboard/esign/requests" | "/dashboard/esign/inbox") {
+    try {
+      await navigate({ to })
+    } catch (error) {
+      console.error(error)
+    }
+  }
+
   async function submit() {
     if (submitting || created.current) return
     if (problems || !staged) return showProblems()
     setSubmitting(true)
     const request = await create(staged.id)
     if (!request) return setSubmitting(false)
+    if (several) {
+      // The last of several: Requests lists them all.
+      await goTo("/dashboard/esign/requests")
+      appToast.success(`${done.length + 1} requests sent.`)
+    }
     // No toast: the request's page says whom it waits for and that they were emailed.
-    await openRequest(request.id)
+    else await openRequest(request.id)
     setSubmitting(false)
+  }
+
+  /** Creates this document's request and opens the next document, with the same settings, for its own confirmation. */
+  async function confirmAndNext() {
+    if (submitting || created.current) return
+    if (problems || !staged) return showProblems()
+    setSubmitting(true)
+    const signs = primary !== "send"
+    const request = await create(staged.id)
+    setSubmitting(false)
+    if (request) await nextDocument({ ...request, signs })
   }
 
   function createAndSign() {
@@ -784,12 +912,24 @@ export function NewEsignRequestPage({
       showProblems()
       return null
     }
-    return create(staged.id).then((request) => (request ? [{ requestId: request.id, title: request.title }] : []))
+    // The earlier requests the creator signs first are signed in the same agent window, with the same PIN.
+    const earlier = toSign.map((d) => ({ requestId: d.id, title: d.title }))
+    const signsThis = primary !== "send"
+    return create(staged.id).then((request) =>
+      request ? [...earlier, ...(signsThis ? [{ requestId: request.id, title: request.title }] : [])] : []
+    )
   }
 
   async function signingStopped(error: string | null) {
     const request = created.current
     if (!request) return
+    if (several) {
+      // To sign holds every request still waiting for the creator, to sign together.
+      await goTo("/dashboard/esign/inbox")
+      if (error) appToast.error(`Requests created, but the signature couldn't start. ${error}`)
+      else appToast.success("Requests created. Sign them together from here when you're ready.")
+      return
+    }
     await openRequest(request.id)
     if (error) appToast.error(`Request created, but the signature couldn't start. ${error}`)
     else appToast.success("Request created. Sign it here when you're ready.")
@@ -800,6 +940,12 @@ export function NewEsignRequestPage({
 
   /** Opens the signed request's page under the dialog, and waits for it to draw the signed spot. */
   async function handOff([requestId]: string[]) {
+    // Several documents land on Requests, which lists them all.
+    if (several) {
+      await goTo("/dashboard/esign/requests")
+      await router.invalidate({ sync: true }).catch((error) => console.error(error))
+      return
+    }
     // The composer stays under the dialog while the request's data and its signed PDF arrive.
     const matches = await router.preloadRoute({ to: "/dashboard/esign/requests/$requestId", params: { requestId } })
     const documentId = matches?.find((m) => m.routeId === "/dashboard/esign/requests/$requestId")?.loaderData
@@ -827,7 +973,13 @@ export function NewEsignRequestPage({
   const signing = useHostedSignWithCie({
     prepare: createAndSign,
     handOff,
-    onSigned: () => landing.current?.release(),
+    onSigned: () => {
+      if (!several) return landing.current?.release()
+      const count = done.length + 1
+      appToast.success(
+        step.signs === count ? `${count} documents signed.` : `${count} requests created, ${step.signs} signed.`
+      )
+    },
     onStopped: signingStopped,
     finalFocus: () => landing.current?.focus() ?? null,
   })
@@ -865,7 +1017,7 @@ export function NewEsignRequestPage({
     busyItem,
     uploading,
     onPickDriveFile: (itemId: string, from: DriveFolder) => void importFromDrive(itemId, from),
-    onUpload: (file: File) => void upload(file),
+    onUpload: (files: File[]) => void upload(files),
   }
   const driveError = docError?.from === "drive" && <InlineAlert className="shrink-0">{docError.message}</InlineAlert>
   const uploadError = docError?.from === "upload" && <InlineAlert className="shrink-0">{docError.message}</InlineAlert>
@@ -893,7 +1045,20 @@ export function NewEsignRequestPage({
       <PageBar
         width="record"
         back={{ label: "requests", link: { to: "/dashboard/esign/requests" } }}
-        context="New request"
+        context={several ? `New request ${done.length + 1} of ${total}` : "New request"}
+        left={
+          several && (
+            <DocumentStrip
+              done={done}
+              current={staged?.fileName ?? openingName}
+              opening={opening || uploading}
+              queue={queue}
+              busy={loading || submitting || uploading}
+              onSkip={() => void nextDocument(null)}
+              onRemove={(key) => setQueue((current) => current.filter((item) => item.key !== key))}
+            />
+          )
+        }
       />
       <PageContent width="record" fill>
         <div
@@ -1221,27 +1386,30 @@ export function NewEsignRequestPage({
                       aria-busy={loading || undefined}
                       className="flex flex-col items-end gap-2 self-end"
                     >
-                      {primary === "send" ? (
-                        <LoadingButton
-                          className="h-10 gap-2"
-                          pending={submitting}
-                          disabled={createdRequest !== null || loading}
-                          aria-keyshortcuts="Meta+Enter Control+Enter"
-                          onClick={submit}
-                        >
-                          Send request {shortcut}
-                        </LoadingButton>
-                      ) : (
+                      {step.action === "sign" ? (
                         <SignTrigger
                           signing={signing}
                           className="gap-2"
                           aria-keyshortcuts="Meta+Enter Control+Enter"
                           disabled={submitting || createdRequest !== null || loading}
                         >
-                          {primary === "sign" ? "Sign with CIE" : "Sign and send"} {shortcut}
+                          {step.label} {shortcut}
                         </SignTrigger>
+                      ) : (
+                        <LoadingButton
+                          className="h-10 gap-2"
+                          pending={submitting}
+                          disabled={createdRequest !== null || loading}
+                          aria-keyshortcuts="Meta+Enter Control+Enter"
+                          onClick={step.action === "next" ? confirmAndNext : submit}
+                        >
+                          {step.label} {shortcut}
+                        </LoadingButton>
                       )}
                     </div>
+                    {several && (
+                      <QueueNote action={step.action} signsThis={primary !== "send"} earlier={toSign.length} />
+                    )}
                   </div>
                 </section>
               </>
@@ -1273,12 +1441,139 @@ export function NewEsignRequestPage({
           if (!open) leave.reset?.()
         }}
         title="Discard changes?"
-        description="The document, signers and boxes you set up here will be lost."
+        description={
+          several
+            ? discardSeveral(queue.length + (createdRequest === null ? 1 : 0), done.length)
+            : "The document, signers and boxes you set up here will be lost."
+        }
         confirmLabel="Discard"
         cancelLabel="Keep editing"
         onConfirm={async () => leave.proceed?.()}
       />
     </>
+  )
+}
+
+/** What leaving loses among several documents, and what stays. */
+function discardSeveral(left: number, created: number) {
+  const lost = left === 1 ? "The document not sent yet" : `The ${left} documents not sent yet`
+  const kept =
+    created === 0
+      ? ""
+      : created === 1
+        ? " The request already created stays."
+        : ` The ${created} requests already created stay.`
+  return `${lost} will be lost.${kept}`
+}
+
+/** Under the primary, among several documents: when the creator's signatures happen. */
+function QueueNote({
+  action,
+  signsThis,
+  earlier,
+}: {
+  action: QueueStep["action"]
+  signsThis: boolean
+  earlier: number
+}) {
+  const requests = earlier === 1 ? "1 earlier request" : `${earlier} earlier requests`
+  const text =
+    action === "next"
+      ? signsThis
+        ? "You sign it at the end, with the others: one PIN for all."
+        : null
+      : earlier === 0
+        ? null
+        : signsThis
+          ? `One PIN signs this and ${requests}.`
+          : `This one is sent; one PIN signs ${requests}.`
+  if (!text) return null
+  return <p className="self-end text-right text-[13px]/5 text-pretty text-(--pn-fg-muted)">{text}</p>
+}
+
+/**
+ * The documents chosen together, in the order they are set up: the requests created (each opens in a new tab, so the
+ * composer stays), the document on screen, and the ones waiting, which can be left out.
+ */
+function DocumentStrip({
+  done,
+  current,
+  opening,
+  queue,
+  busy,
+  onSkip,
+  onRemove,
+}: {
+  done: Done[]
+  current: string | null
+  /** The document on screen is still being opened, or none could be. */
+  opening: boolean
+  queue: Queued[]
+  /** A document is opening or a request is being created: the document on screen can't be skipped meanwhile. */
+  busy: boolean
+  onSkip: () => void
+  onRemove: (key: number) => void
+}) {
+  const chip = "flex h-10 max-w-[260px] shrink-0 items-center rounded-(--pn-r-3) border"
+  const label = "flex h-full min-w-0 items-center gap-2 px-2 text-left text-[13px] font-medium"
+  const number = (n: number) => (
+    <span className="grid size-4 shrink-0 place-items-center text-[11px] text-(--pn-fg-muted) tabular-nums">{n}</span>
+  )
+  const currentName = current ? baseName(current) : opening ? "Opening…" : "Choose a PDF"
+  return (
+    <nav aria-label="Documents" className="-mx-1 flex min-w-0 gap-1 overflow-x-auto px-1 pb-1">
+      <ol className="flex gap-1">
+        {done.map((d) => (
+          <li key={d.id} className={cn(chip, "border-(--pn-line) bg-(--pn-surface) pl-1")}>
+            <Link
+              to="/dashboard/esign/requests/$requestId"
+              params={{ requestId: d.id }}
+              target="_blank"
+              rel="noreferrer"
+              className={cn(
+                label,
+                "rounded-(--pn-r-2) outline-none hover:underline focus-visible:ring-3 focus-visible:ring-(--pn-focus)/40"
+              )}
+            >
+              <Check aria-label="Created" className="size-4 shrink-0 text-(--pn-accent)" />
+              <span className="truncate">{d.title}</span>
+            </Link>
+          </li>
+        ))}
+        <li
+          aria-current="step"
+          className={cn(chip, "border-(--pn-accent) bg-(--pn-accent-soft) pl-1", queue.length === 0 && "pr-1")}
+        >
+          <span className={label}>
+            {number(done.length + 1)}
+            <span className="truncate">{currentName}</span>
+          </span>
+          {queue.length > 0 && (
+            <IconButton
+              label={current ? `Skip ${baseName(current)}` : "Skip this document"}
+              icon={X}
+              className="size-8"
+              disabled={busy}
+              onClick={onSkip}
+            />
+          )}
+        </li>
+        {queue.map((item, index) => (
+          <li key={item.key} className={cn(chip, "border-(--pn-line) bg-(--pn-surface) pl-1")}>
+            <span className={label}>
+              {number(done.length + 2 + index)}
+              <span className="truncate">{baseName(item.file.name)}</span>
+            </span>
+            <IconButton
+              label={`Leave ${baseName(item.file.name)} out`}
+              icon={X}
+              className="size-8"
+              onClick={() => onRemove(item.key)}
+            />
+          </li>
+        ))}
+      </ol>
+    </nav>
   )
 }
 
