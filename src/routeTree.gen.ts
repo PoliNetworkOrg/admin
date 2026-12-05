@@ -21,6 +21,7 @@ import { Route as AuthLoginRouteImport } from './routes/auth/login'
 import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
 import { Route as DashboardRegulationsIndexRouteImport } from './routes/dashboard/regulations/index'
 import { Route as DashboardPeopleIndexRouteImport } from './routes/dashboard/people/index'
+import { Route as DashboardAuditLogIndexRouteImport } from './routes/dashboard/audit-log/index'
 import { Route as DashboardAccountIndexRouteImport } from './routes/dashboard/account/index'
 import { Route as ApiMcpIndexRouteImport } from './routes/api/mcp/index'
 import { Route as DashboardWhatsappGroupsRouteImport } from './routes/dashboard/whatsapp/groups'
@@ -132,6 +133,11 @@ const DashboardRegulationsIndexRoute =
 const DashboardPeopleIndexRoute = DashboardPeopleIndexRouteImport.update({
   id: '/people/',
   path: '/people/',
+  getParentRoute: () => DashboardRoute,
+} as any)
+const DashboardAuditLogIndexRoute = DashboardAuditLogIndexRouteImport.update({
+  id: '/audit-log/',
+  path: '/audit-log/',
   getParentRoute: () => DashboardRoute,
 } as any)
 const DashboardAccountIndexRoute = DashboardAccountIndexRouteImport.update({
@@ -455,6 +461,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/whatsapp/groups': typeof DashboardWhatsappGroupsRoute
   '/api/mcp/': typeof ApiMcpIndexRoute
   '/dashboard/account/': typeof DashboardAccountIndexRoute
+  '/dashboard/audit-log/': typeof DashboardAuditLogIndexRoute
   '/dashboard/people/': typeof DashboardPeopleIndexRoute
   '/dashboard/regulations/': typeof DashboardRegulationsIndexRoute
   '/api/esign/agent/$': typeof ApiEsignAgentSplatRoute
@@ -519,6 +526,7 @@ export interface FileRoutesByTo {
   '/dashboard/whatsapp/groups': typeof DashboardWhatsappGroupsRoute
   '/api/mcp': typeof ApiMcpIndexRoute
   '/dashboard/account': typeof DashboardAccountIndexRoute
+  '/dashboard/audit-log': typeof DashboardAuditLogIndexRoute
   '/dashboard/people': typeof DashboardPeopleIndexRoute
   '/dashboard/regulations': typeof DashboardRegulationsIndexRoute
   '/api/esign/agent/$': typeof ApiEsignAgentSplatRoute
@@ -585,6 +593,7 @@ export interface FileRoutesById {
   '/dashboard/whatsapp/groups': typeof DashboardWhatsappGroupsRoute
   '/api/mcp/': typeof ApiMcpIndexRoute
   '/dashboard/account/': typeof DashboardAccountIndexRoute
+  '/dashboard/audit-log/': typeof DashboardAuditLogIndexRoute
   '/dashboard/people/': typeof DashboardPeopleIndexRoute
   '/dashboard/regulations/': typeof DashboardRegulationsIndexRoute
   '/api/esign/agent/$': typeof ApiEsignAgentSplatRoute
@@ -652,6 +661,7 @@ export interface FileRouteTypes {
     | '/dashboard/whatsapp/groups'
     | '/api/mcp/'
     | '/dashboard/account/'
+    | '/dashboard/audit-log/'
     | '/dashboard/people/'
     | '/dashboard/regulations/'
     | '/api/esign/agent/$'
@@ -716,6 +726,7 @@ export interface FileRouteTypes {
     | '/dashboard/whatsapp/groups'
     | '/api/mcp'
     | '/dashboard/account'
+    | '/dashboard/audit-log'
     | '/dashboard/people'
     | '/dashboard/regulations'
     | '/api/esign/agent/$'
@@ -781,6 +792,7 @@ export interface FileRouteTypes {
     | '/dashboard/whatsapp/groups'
     | '/api/mcp/'
     | '/dashboard/account/'
+    | '/dashboard/audit-log/'
     | '/dashboard/people/'
     | '/dashboard/regulations/'
     | '/api/esign/agent/$'
@@ -905,6 +917,13 @@ declare module '@tanstack/react-router' {
       path: '/people'
       fullPath: '/dashboard/people/'
       preLoaderRoute: typeof DashboardPeopleIndexRouteImport
+      parentRoute: typeof DashboardRoute
+    }
+    '/dashboard/audit-log/': {
+      id: '/dashboard/audit-log/'
+      path: '/audit-log'
+      fullPath: '/dashboard/audit-log/'
+      preLoaderRoute: typeof DashboardAuditLogIndexRouteImport
       parentRoute: typeof DashboardRoute
     }
     '/dashboard/account/': {
@@ -1324,6 +1343,7 @@ interface DashboardRouteChildren {
   DashboardTelegramGroupsRoute: typeof DashboardTelegramGroupsRoute
   DashboardWhatsappGroupsRoute: typeof DashboardWhatsappGroupsRoute
   DashboardAccountIndexRoute: typeof DashboardAccountIndexRoute
+  DashboardAuditLogIndexRoute: typeof DashboardAuditLogIndexRoute
   DashboardPeopleIndexRoute: typeof DashboardPeopleIndexRoute
   DashboardRegulationsIndexRoute: typeof DashboardRegulationsIndexRoute
   DashboardEsignRequestsRequestIdRoute: typeof DashboardEsignRequestsRequestIdRoute
@@ -1367,6 +1387,7 @@ const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardTelegramGroupsRoute: DashboardTelegramGroupsRoute,
   DashboardWhatsappGroupsRoute: DashboardWhatsappGroupsRoute,
   DashboardAccountIndexRoute: DashboardAccountIndexRoute,
+  DashboardAuditLogIndexRoute: DashboardAuditLogIndexRoute,
   DashboardPeopleIndexRoute: DashboardPeopleIndexRoute,
   DashboardRegulationsIndexRoute: DashboardRegulationsIndexRoute,
   DashboardEsignRequestsRequestIdRoute: DashboardEsignRequestsRequestIdRoute,

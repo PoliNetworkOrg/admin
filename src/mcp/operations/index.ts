@@ -1,5 +1,6 @@
 import type { Operation } from "../operation"
 import { acknowledgementsOperations } from "./acknowledgements"
+import { auditOperations } from "./audit"
 import { esignOperations } from "./esign"
 import { labelsOperations } from "./labels"
 import { microsoft365Operations } from "./microsoft365"
@@ -29,6 +30,7 @@ export const OPERATIONS: readonly Operation[] = [
   ...sociOperations,
   ...esignOperations,
   ...regulationsOperations,
+  ...auditOperations,
 ]
 
 /** Server functions the MCP deliberately leaves out (`file#export`), each with the reason. */

@@ -274,6 +274,14 @@ export const esignRequestsManageMiddleware = createMiddleware({ type: "function"
     return next()
   })
 
+/** Audit log: every change made through the backend. */
+export const auditReadMiddleware = createMiddleware({ type: "function" })
+  .middleware([adminMiddleware])
+  .server(({ next, context }) => {
+    requirePermission(context.permissions, "audit:read")
+    return next()
+  })
+
 /**
  * Regolamenti, one draft at a time: anyone the dashboard admits, since per-draft access (assignments, deleghe) is
  * backend data the backend checks on every call. Assignees and delegates have no `admin:access`.
