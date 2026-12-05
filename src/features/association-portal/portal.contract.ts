@@ -5,7 +5,7 @@ const reason = z.string().trim().min(1).max(4000)
 export const httpUrl = z
   .url()
   .max(2048)
-  .refine((s) => /^https?:\/\//i.test(s), "Use an HTTP or HTTPS link")
+  .refine((s) => /^https?:\/\//i.test(s), "Usa un link HTTP o HTTPS")
 export const linkSchema = z.object({
   platform: z.enum([
     "website",
