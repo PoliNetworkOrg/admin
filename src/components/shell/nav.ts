@@ -8,12 +8,14 @@ import {
   Cloud,
   Crown,
   FilePenLine,
+  FileText,
   Files,
   Flag,
   FolderKanban,
   FolderTree,
   Globe,
   GraduationCap,
+  HeartHandshake,
   IdCard,
   HardDrive,
   Inbox,
@@ -150,9 +152,12 @@ export type PageMatch =
   | { kind: "m365-groups" }
   | { kind: "m365-members" }
   | { kind: "web-projects" }
+  | { kind: "web-project"; projectId: number }
   | { kind: "web-associations" }
   | { kind: "web-freshman" }
+  | { kind: "web-documents" }
   | { kind: "web-faqs" }
+  | { kind: "web-acknowledgements" }
   | { kind: "web-labels" }
   | { kind: "web-categories" }
   | { kind: "web-category"; path: string }
@@ -219,7 +224,7 @@ const people: Service = {
       path: "/dashboard/people",
       permission: "people:read",
       group: "Volunteers",
-      searchPlaceholder: "Search by name, email or Telegram…",
+      searchPlaceholder: "Search by name, email, Telegram or course…",
     },
     {
       id: "admins",
@@ -371,12 +376,19 @@ const web: Service = {
   sections: [
     { id: "projects", title: "Projects", icon: FolderKanban, path: "/dashboard/web/projects" },
     { id: "freshman", title: "Freshman", icon: BookOpen, path: "/dashboard/web/freshman" },
+    { id: "documents", title: "Documents", icon: FileText, path: "/dashboard/web/documents" },
     {
       id: "faqs",
       title: "FAQs",
       icon: CircleQuestionMark,
       path: "/dashboard/web/faqs",
       searchPlaceholder: "Search questions…",
+    },
+    {
+      id: "acknowledgements",
+      title: "Riconoscimenti",
+      icon: HeartHandshake,
+      path: "/dashboard/web/acknowledgements",
     },
     {
       id: "labels",
@@ -481,28 +493,28 @@ const associations: Service = {
       title: "Promozioni",
       icon: Megaphone,
       path: "/dashboard/associations/promotions",
-      permission: "web:content:write",
+      permission: "associations:review",
     },
     {
       id: "events",
       title: "Eventi",
       icon: CalendarDays,
       path: "/dashboard/associations/events",
-      permission: "web:content:write",
+      permission: "associations:review",
     },
     {
       id: "credits",
       title: "Crediti",
       icon: Coins,
       path: "/dashboard/associations/credits",
-      permission: "web:content:write",
+      permission: "associations:review",
     },
     {
       id: "catalogue",
       title: "Corsi e sedi",
       icon: GraduationCap,
       path: "/dashboard/associations/catalogue",
-      permission: "web:content:write",
+      permission: "associations:review",
     },
   ],
 }
@@ -669,11 +681,16 @@ export function matchPath(pathname: string): PageMatch {
       if (second === "associations") return { kind: "web-associations" }
       if (second === "freshman") return { kind: "web-freshman" }
       if (second === "guides") return { kind: "web-freshman" }
+      if (second === "documents") return { kind: "web-documents" }
       if (second === "faqs") return { kind: "web-faqs" }
+      if (second === "acknowledgements") return { kind: "web-acknowledgements" }
       if (second === "group-labels") return { kind: "web-labels" }
       if (second === "groups-by-label") return { kind: "web-categories" }
     }
     if (second === "tags" && third !== undefined) return { kind: "web-tag", tag: third }
+    if (second === "projects" && third !== undefined && /^[1-9]\d*$/.test(third)) {
+      return { kind: "web-project", projectId: Number(third) }
+    }
   }
 
   if (head === "esign") {
@@ -746,9 +763,12 @@ export function serviceFor(match: PageMatch): Service {
     case "m365-members":
       return m365
     case "web-projects":
+    case "web-project":
     case "web-associations":
     case "web-freshman":
+    case "web-documents":
     case "web-faqs":
+    case "web-acknowledgements":
     case "web-labels":
     case "web-categories":
     case "web-category":
@@ -836,13 +856,18 @@ export function sectionFor(match: PageMatch): Section | null {
     case "m365-members":
       return section(m365, "members")
     case "web-projects":
+    case "web-project":
       return section(web, "projects")
     case "web-associations":
       return section(web, "associations")
     case "web-freshman":
       return section(web, "freshman")
+    case "web-documents":
+      return section(web, "documents")
     case "web-faqs":
       return section(web, "faqs")
+    case "web-acknowledgements":
+      return section(web, "acknowledgements")
     case "web-labels":
     case "web-tag":
       return section(web, "labels")
@@ -887,6 +912,7 @@ export function isDeepPage(match: PageMatch): boolean {
     match.kind === "telegram-user" ||
     match.kind === "web-category" ||
     match.kind === "web-tag" ||
+    match.kind === "web-project" ||
     match.kind === "people-person" ||
     match.kind === "people-team" ||
     match.kind === "people-socio" ||

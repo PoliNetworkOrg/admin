@@ -1,7 +1,13 @@
 import { z } from "zod"
 
 import { errorHasCode } from "../../lib/errors.ts"
-import { PROJECT_LOGO_MAX_SIZE, PROJECT_LOGO_TYPES } from "./projects.constants.ts"
+import {
+  PROJECT_LINK_MAX_LENGTH,
+  PROJECT_LOGO_MAX_SIZE,
+  PROJECT_LOGO_TYPES,
+  PROJECT_RESOURCE_KINDS,
+  PROJECT_RESOURCE_LABEL_MAX_LENGTH,
+} from "./projects.constants.ts"
 
 const projectCategorySchema = z.enum(["news", "general", "deprecated"])
 const IMAGE_TYPES = new Set<string>(PROJECT_LOGO_TYPES)
@@ -52,6 +58,81 @@ export function parseProjectForm(data: FormData) {
     logoFile,
     category: category.data,
   }
+}
+
+export function parseEditProjectForm(data: FormData) {
+  const id = Number(data.get("id"))
+  if (!Number.isInteger(id) || id <= 0) throw new Error("INVALID_ID")
+  return { id, ...parseProjectForm(data) }
+}
+
+/** The project form's text fields, as the MCP takes them; the logo is the `logoFile` file. The parsers decide. */
+export const projectFormFields = z.object({
+  title: z.string().trim().min(1).max(160),
+  descriptionIt: z.string().trim().min(1).max(5000),
+  descriptionEn: z.string().trim().min(1).max(5000),
+  link: z
+    .url({ protocol: /^https?$/ })
+    .max(2048)
+    .optional(),
+  category: projectCategorySchema,
+})
+export const editProjectFormFields = projectFormFields.extend({ id: z.number().int().positive() })
+
+/** The largest id the backend's Postgres `integer` columns hold. */
+export const MAX_ID = 2_147_483_647
+const positiveId = z.number().int().positive().max(MAX_ID)
+
+export const projectIdInput = z.object({ id: positiveId })
+export const reorderProjectsInput = z.object({ projectIds: z.array(z.number().int().positive()).min(1) })
+
+const resourceKind = z.enum(PROJECT_RESOURCE_KINDS, "Choose what the link is.")
+const resourceUrl = z
+  .string()
+  .trim()
+  .min(1, "Enter the link.")
+  .max(PROJECT_LINK_MAX_LENGTH, `Use at most ${PROJECT_LINK_MAX_LENGTH} characters.`)
+  .pipe(z.url({ protocol: /^https?$/, error: "Enter a valid HTTP or HTTPS link." }))
+  // Written out in full, as the website links it: "https:host/path" would resolve against the website's own page.
+  .transform((url) => new URL(url).href)
+  // The backend caps the saved address, which percent-encoding can make several times longer than the one typed.
+  .pipe(z.string().max(PROJECT_LINK_MAX_LENGTH, "This link is too long once written out in full."))
+
+/**
+ * Tells apart two resources of the same kind ("x64", "ARM64"); empty or `null` means none. Left out, it stays as it
+ * is, as the backend does: an MCP edit that only fixes the address keeps the link's labels.
+ */
+const resourceLabel = z
+  .string()
+  .trim()
+  .max(PROJECT_RESOURCE_LABEL_MAX_LENGTH, `Use at most ${PROJECT_RESOURCE_LABEL_MAX_LENGTH} characters.`)
+  .nullish()
+  .transform((label) => (label === undefined ? undefined : label || null))
+
+export const projectResourceFields = z
+  .object({ kind: resourceKind, url: resourceUrl, labelIt: resourceLabel, labelEn: resourceLabel })
+  .strict()
+export const projectResourceInput = projectResourceFields.extend({ projectId: positiveId }).strict()
+export const editProjectResourceInput = projectResourceFields.extend({ id: positiveId }).strict()
+export const projectResourceIdInput = z.object({ id: positiveId }).strict()
+/** Every resource of the project once, in order: the backend refuses a partial list. */
+export const reorderProjectResourcesInput = z
+  .object({
+    projectId: positiveId,
+    resourceIds: z
+      .array(positiveId)
+      .min(1)
+      .refine((ids) => new Set(ids).size === ids.length, "Duplicate ids"),
+  })
+  .strict()
+
+/** A clear message for every error the project resource procedures report. */
+export function projectResourceErrorMessage(cause: unknown, fallback: string) {
+  if (errorHasCode(cause, "UNAUTHORIZED")) return "You don't have permission to edit the website's projects."
+  if (errorHasCode(cause, "NOT_FOUND")) return "The link or its project no longer exists. Reload the page."
+  // The page has already reloaded the links by the time this shows.
+  if (errorHasCode(cause, "INVALID_ORDER")) return "The links changed while you reordered them. Try again."
+  return fallback
 }
 
 export function projectSaveErrorMessage(cause: unknown) {

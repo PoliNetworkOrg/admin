@@ -24,13 +24,15 @@ import { Route as DashboardRegulationsIndexRouteImport } from './routes/dashboar
 import { Route as DashboardPeopleIndexRouteImport } from './routes/dashboard/people/index'
 import { Route as DashboardAssociationsIndexRouteImport } from './routes/dashboard/associations/index'
 import { Route as DashboardAccountIndexRouteImport } from './routes/dashboard/account/index'
+import { Route as ApiMcpIndexRouteImport } from './routes/api/mcp/index'
 import { Route as DashboardWhatsappGroupsRouteImport } from './routes/dashboard/whatsapp/groups'
-import { Route as DashboardWebProjectsRouteImport } from './routes/dashboard/web/projects'
 import { Route as DashboardWebGuidesRouteImport } from './routes/dashboard/web/guides'
 import { Route as DashboardWebGroupLabelsRouteImport } from './routes/dashboard/web/group-labels'
 import { Route as DashboardWebFreshmanRouteImport } from './routes/dashboard/web/freshman'
 import { Route as DashboardWebFaqsRouteImport } from './routes/dashboard/web/faqs'
+import { Route as DashboardWebDocumentsRouteImport } from './routes/dashboard/web/documents'
 import { Route as DashboardWebAssociationsRouteImport } from './routes/dashboard/web/associations'
+import { Route as DashboardWebAcknowledgementsRouteImport } from './routes/dashboard/web/acknowledgements'
 import { Route as DashboardTelegramGroupsRouteImport } from './routes/dashboard/telegram/groups'
 import { Route as DashboardTelegramGrantsRouteImport } from './routes/dashboard/telegram/grants'
 import { Route as DashboardTelegramCapoRouteImport } from './routes/dashboard/telegram/capo'
@@ -52,6 +54,8 @@ import { Route as DashboardAssociationsCreditsRouteImport } from './routes/dashb
 import { Route as DashboardAssociationsCatalogueRouteImport } from './routes/dashboard/associations/catalogue'
 import { Route as DashboardAssociationsIdRouteImport } from './routes/dashboard/associations/$id'
 import { Route as DashboardAccountMeRouteImport } from './routes/dashboard/account/me'
+import { Route as ApiMcpConfigRouteImport } from './routes/api/mcp/config'
+import { Route as DashboardWebProjectsIndexRouteImport } from './routes/dashboard/web/projects/index'
 import { Route as DashboardWebGroupsByLabelIndexRouteImport } from './routes/dashboard/web/groups-by-label/index'
 import { Route as DashboardTelegramUsersIndexRouteImport } from './routes/dashboard/telegram/users/index'
 import { Route as DashboardRegulationsDraftsIndexRouteImport } from './routes/dashboard/regulations/drafts/index'
@@ -62,6 +66,7 @@ import { Route as DashboardEsignRequestsIndexRouteImport } from './routes/dashbo
 import { Route as DashboardAssociationsPromotionsIndexRouteImport } from './routes/dashboard/associations/promotions/index'
 import { Route as DashboardAssociationsEventsIndexRouteImport } from './routes/dashboard/associations/events/index'
 import { Route as DashboardWebTagsTagRouteImport } from './routes/dashboard/web/tags/$tag'
+import { Route as DashboardWebProjectsProjectIdRouteImport } from './routes/dashboard/web/projects/$projectId'
 import { Route as DashboardWebGroupsByLabelSplatRouteImport } from './routes/dashboard/web/groups-by-label/$'
 import { Route as DashboardTelegramUsersUserIdRouteImport } from './routes/dashboard/telegram/users/$userId'
 import { Route as DashboardRegulationsDocumentsDocumentKeyRouteImport } from './routes/dashboard/regulations/documents/$documentKey'
@@ -154,15 +159,15 @@ const DashboardAccountIndexRoute = DashboardAccountIndexRouteImport.update({
   path: '/account/',
   getParentRoute: () => DashboardRoute,
 } as any)
+const ApiMcpIndexRoute = ApiMcpIndexRouteImport.update({
+  id: '/api/mcp/',
+  path: '/api/mcp/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DashboardWhatsappGroupsRoute = DashboardWhatsappGroupsRouteImport.update({
   id: '/whatsapp/groups',
   path: '/whatsapp/groups',
   getParentRoute: () => DashboardRoute,
-} as any)
-const DashboardWebProjectsRoute = DashboardWebProjectsRouteImport.update({
-  id: '/projects',
-  path: '/projects',
-  getParentRoute: () => DashboardWebRoute,
 } as any)
 const DashboardWebGuidesRoute = DashboardWebGuidesRouteImport.update({
   id: '/guides',
@@ -184,10 +189,21 @@ const DashboardWebFaqsRoute = DashboardWebFaqsRouteImport.update({
   path: '/faqs',
   getParentRoute: () => DashboardWebRoute,
 } as any)
+const DashboardWebDocumentsRoute = DashboardWebDocumentsRouteImport.update({
+  id: '/documents',
+  path: '/documents',
+  getParentRoute: () => DashboardWebRoute,
+} as any)
 const DashboardWebAssociationsRoute =
   DashboardWebAssociationsRouteImport.update({
     id: '/associations',
     path: '/associations',
+    getParentRoute: () => DashboardWebRoute,
+  } as any)
+const DashboardWebAcknowledgementsRoute =
+  DashboardWebAcknowledgementsRouteImport.update({
+    id: '/acknowledgements',
+    path: '/acknowledgements',
     getParentRoute: () => DashboardWebRoute,
   } as any)
 const DashboardTelegramGroupsRoute = DashboardTelegramGroupsRouteImport.update({
@@ -300,6 +316,17 @@ const DashboardAccountMeRoute = DashboardAccountMeRouteImport.update({
   path: '/account/me',
   getParentRoute: () => DashboardRoute,
 } as any)
+const ApiMcpConfigRoute = ApiMcpConfigRouteImport.update({
+  id: '/api/mcp/config',
+  path: '/api/mcp/config',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DashboardWebProjectsIndexRoute =
+  DashboardWebProjectsIndexRouteImport.update({
+    id: '/projects/',
+    path: '/projects/',
+    getParentRoute: () => DashboardWebRoute,
+  } as any)
 const DashboardWebGroupsByLabelIndexRoute =
   DashboardWebGroupsByLabelIndexRouteImport.update({
     id: '/groups-by-label/',
@@ -359,6 +386,12 @@ const DashboardWebTagsTagRoute = DashboardWebTagsTagRouteImport.update({
   path: '/tags/$tag',
   getParentRoute: () => DashboardWebRoute,
 } as any)
+const DashboardWebProjectsProjectIdRoute =
+  DashboardWebProjectsProjectIdRouteImport.update({
+    id: '/projects/$projectId',
+    path: '/projects/$projectId',
+    getParentRoute: () => DashboardWebRoute,
+  } as any)
 const DashboardWebGroupsByLabelSplatRoute =
   DashboardWebGroupsByLabelSplatRouteImport.update({
     id: '/groups-by-label/$',
@@ -455,6 +488,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/web': typeof DashboardWebRouteWithChildren
   '/people/invite': typeof PeopleInviteRoute
   '/dashboard/': typeof DashboardIndexRoute
+  '/api/mcp/config': typeof ApiMcpConfigRoute
   '/dashboard/account/me': typeof DashboardAccountMeRoute
   '/dashboard/associations/$id': typeof DashboardAssociationsIdRoute
   '/dashboard/associations/catalogue': typeof DashboardAssociationsCatalogueRoute
@@ -476,13 +510,15 @@ export interface FileRoutesByFullPath {
   '/dashboard/telegram/capo': typeof DashboardTelegramCapoRoute
   '/dashboard/telegram/grants': typeof DashboardTelegramGrantsRoute
   '/dashboard/telegram/groups': typeof DashboardTelegramGroupsRoute
+  '/dashboard/web/acknowledgements': typeof DashboardWebAcknowledgementsRoute
   '/dashboard/web/associations': typeof DashboardWebAssociationsRoute
+  '/dashboard/web/documents': typeof DashboardWebDocumentsRoute
   '/dashboard/web/faqs': typeof DashboardWebFaqsRoute
   '/dashboard/web/freshman': typeof DashboardWebFreshmanRoute
   '/dashboard/web/group-labels': typeof DashboardWebGroupLabelsRoute
   '/dashboard/web/guides': typeof DashboardWebGuidesRoute
-  '/dashboard/web/projects': typeof DashboardWebProjectsRoute
   '/dashboard/whatsapp/groups': typeof DashboardWhatsappGroupsRoute
+  '/api/mcp/': typeof ApiMcpIndexRoute
   '/dashboard/account/': typeof DashboardAccountIndexRoute
   '/dashboard/associations/': typeof DashboardAssociationsIndexRoute
   '/dashboard/people/': typeof DashboardPeopleIndexRoute
@@ -497,6 +533,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/regulations/documents/$documentKey': typeof DashboardRegulationsDocumentsDocumentKeyRoute
   '/dashboard/telegram/users/$userId': typeof DashboardTelegramUsersUserIdRoute
   '/dashboard/web/groups-by-label/$': typeof DashboardWebGroupsByLabelSplatRoute
+  '/dashboard/web/projects/$projectId': typeof DashboardWebProjectsProjectIdRoute
   '/dashboard/web/tags/$tag': typeof DashboardWebTagsTagRoute
   '/dashboard/associations/events/': typeof DashboardAssociationsEventsIndexRoute
   '/dashboard/associations/promotions/': typeof DashboardAssociationsPromotionsIndexRoute
@@ -507,6 +544,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/regulations/drafts/': typeof DashboardRegulationsDraftsIndexRoute
   '/dashboard/telegram/users/': typeof DashboardTelegramUsersIndexRoute
   '/dashboard/web/groups-by-label/': typeof DashboardWebGroupsByLabelIndexRoute
+  '/dashboard/web/projects/': typeof DashboardWebProjectsIndexRoute
   '/dashboard/regulations/drafts/$draftId/diff': typeof DashboardRegulationsDraftsDraftIdDiffRoute
   '/dashboard/regulations/drafts/$draftId/merge': typeof DashboardRegulationsDraftsDraftIdMergeRoute
   '/dashboard/regulations/drafts/$draftId/procedure': typeof DashboardRegulationsDraftsDraftIdProcedureRoute
@@ -523,6 +561,7 @@ export interface FileRoutesByTo {
   '/dashboard/web': typeof DashboardWebRouteWithChildren
   '/people/invite': typeof PeopleInviteRoute
   '/dashboard': typeof DashboardIndexRoute
+  '/api/mcp/config': typeof ApiMcpConfigRoute
   '/dashboard/account/me': typeof DashboardAccountMeRoute
   '/dashboard/associations/$id': typeof DashboardAssociationsIdRoute
   '/dashboard/associations/catalogue': typeof DashboardAssociationsCatalogueRoute
@@ -544,13 +583,15 @@ export interface FileRoutesByTo {
   '/dashboard/telegram/capo': typeof DashboardTelegramCapoRoute
   '/dashboard/telegram/grants': typeof DashboardTelegramGrantsRoute
   '/dashboard/telegram/groups': typeof DashboardTelegramGroupsRoute
+  '/dashboard/web/acknowledgements': typeof DashboardWebAcknowledgementsRoute
   '/dashboard/web/associations': typeof DashboardWebAssociationsRoute
+  '/dashboard/web/documents': typeof DashboardWebDocumentsRoute
   '/dashboard/web/faqs': typeof DashboardWebFaqsRoute
   '/dashboard/web/freshman': typeof DashboardWebFreshmanRoute
   '/dashboard/web/group-labels': typeof DashboardWebGroupLabelsRoute
   '/dashboard/web/guides': typeof DashboardWebGuidesRoute
-  '/dashboard/web/projects': typeof DashboardWebProjectsRoute
   '/dashboard/whatsapp/groups': typeof DashboardWhatsappGroupsRoute
+  '/api/mcp': typeof ApiMcpIndexRoute
   '/dashboard/account': typeof DashboardAccountIndexRoute
   '/dashboard/associations': typeof DashboardAssociationsIndexRoute
   '/dashboard/people': typeof DashboardPeopleIndexRoute
@@ -565,6 +606,7 @@ export interface FileRoutesByTo {
   '/dashboard/regulations/documents/$documentKey': typeof DashboardRegulationsDocumentsDocumentKeyRoute
   '/dashboard/telegram/users/$userId': typeof DashboardTelegramUsersUserIdRoute
   '/dashboard/web/groups-by-label/$': typeof DashboardWebGroupsByLabelSplatRoute
+  '/dashboard/web/projects/$projectId': typeof DashboardWebProjectsProjectIdRoute
   '/dashboard/web/tags/$tag': typeof DashboardWebTagsTagRoute
   '/dashboard/associations/events': typeof DashboardAssociationsEventsIndexRoute
   '/dashboard/associations/promotions': typeof DashboardAssociationsPromotionsIndexRoute
@@ -575,6 +617,7 @@ export interface FileRoutesByTo {
   '/dashboard/regulations/drafts': typeof DashboardRegulationsDraftsIndexRoute
   '/dashboard/telegram/users': typeof DashboardTelegramUsersIndexRoute
   '/dashboard/web/groups-by-label': typeof DashboardWebGroupsByLabelIndexRoute
+  '/dashboard/web/projects': typeof DashboardWebProjectsIndexRoute
   '/dashboard/regulations/drafts/$draftId/diff': typeof DashboardRegulationsDraftsDraftIdDiffRoute
   '/dashboard/regulations/drafts/$draftId/merge': typeof DashboardRegulationsDraftsDraftIdMergeRoute
   '/dashboard/regulations/drafts/$draftId/procedure': typeof DashboardRegulationsDraftsDraftIdProcedureRoute
@@ -593,6 +636,7 @@ export interface FileRoutesById {
   '/dashboard/web': typeof DashboardWebRouteWithChildren
   '/people/invite': typeof PeopleInviteRoute
   '/dashboard/': typeof DashboardIndexRoute
+  '/api/mcp/config': typeof ApiMcpConfigRoute
   '/dashboard/account/me': typeof DashboardAccountMeRoute
   '/dashboard/associations/$id': typeof DashboardAssociationsIdRoute
   '/dashboard/associations/catalogue': typeof DashboardAssociationsCatalogueRoute
@@ -614,13 +658,15 @@ export interface FileRoutesById {
   '/dashboard/telegram/capo': typeof DashboardTelegramCapoRoute
   '/dashboard/telegram/grants': typeof DashboardTelegramGrantsRoute
   '/dashboard/telegram/groups': typeof DashboardTelegramGroupsRoute
+  '/dashboard/web/acknowledgements': typeof DashboardWebAcknowledgementsRoute
   '/dashboard/web/associations': typeof DashboardWebAssociationsRoute
+  '/dashboard/web/documents': typeof DashboardWebDocumentsRoute
   '/dashboard/web/faqs': typeof DashboardWebFaqsRoute
   '/dashboard/web/freshman': typeof DashboardWebFreshmanRoute
   '/dashboard/web/group-labels': typeof DashboardWebGroupLabelsRoute
   '/dashboard/web/guides': typeof DashboardWebGuidesRoute
-  '/dashboard/web/projects': typeof DashboardWebProjectsRoute
   '/dashboard/whatsapp/groups': typeof DashboardWhatsappGroupsRoute
+  '/api/mcp/': typeof ApiMcpIndexRoute
   '/dashboard/account/': typeof DashboardAccountIndexRoute
   '/dashboard/associations/': typeof DashboardAssociationsIndexRoute
   '/dashboard/people/': typeof DashboardPeopleIndexRoute
@@ -635,6 +681,7 @@ export interface FileRoutesById {
   '/dashboard/regulations/documents/$documentKey': typeof DashboardRegulationsDocumentsDocumentKeyRoute
   '/dashboard/telegram/users/$userId': typeof DashboardTelegramUsersUserIdRoute
   '/dashboard/web/groups-by-label/$': typeof DashboardWebGroupsByLabelSplatRoute
+  '/dashboard/web/projects/$projectId': typeof DashboardWebProjectsProjectIdRoute
   '/dashboard/web/tags/$tag': typeof DashboardWebTagsTagRoute
   '/dashboard/associations/events/': typeof DashboardAssociationsEventsIndexRoute
   '/dashboard/associations/promotions/': typeof DashboardAssociationsPromotionsIndexRoute
@@ -645,6 +692,7 @@ export interface FileRoutesById {
   '/dashboard/regulations/drafts/': typeof DashboardRegulationsDraftsIndexRoute
   '/dashboard/telegram/users/': typeof DashboardTelegramUsersIndexRoute
   '/dashboard/web/groups-by-label/': typeof DashboardWebGroupsByLabelIndexRoute
+  '/dashboard/web/projects/': typeof DashboardWebProjectsIndexRoute
   '/dashboard/regulations/drafts/$draftId/diff': typeof DashboardRegulationsDraftsDraftIdDiffRoute
   '/dashboard/regulations/drafts/$draftId/merge': typeof DashboardRegulationsDraftsDraftIdMergeRoute
   '/dashboard/regulations/drafts/$draftId/procedure': typeof DashboardRegulationsDraftsDraftIdProcedureRoute
@@ -664,6 +712,7 @@ export interface FileRouteTypes {
     | '/dashboard/web'
     | '/people/invite'
     | '/dashboard/'
+    | '/api/mcp/config'
     | '/dashboard/account/me'
     | '/dashboard/associations/$id'
     | '/dashboard/associations/catalogue'
@@ -685,13 +734,15 @@ export interface FileRouteTypes {
     | '/dashboard/telegram/capo'
     | '/dashboard/telegram/grants'
     | '/dashboard/telegram/groups'
+    | '/dashboard/web/acknowledgements'
     | '/dashboard/web/associations'
+    | '/dashboard/web/documents'
     | '/dashboard/web/faqs'
     | '/dashboard/web/freshman'
     | '/dashboard/web/group-labels'
     | '/dashboard/web/guides'
-    | '/dashboard/web/projects'
     | '/dashboard/whatsapp/groups'
+    | '/api/mcp/'
     | '/dashboard/account/'
     | '/dashboard/associations/'
     | '/dashboard/people/'
@@ -706,6 +757,7 @@ export interface FileRouteTypes {
     | '/dashboard/regulations/documents/$documentKey'
     | '/dashboard/telegram/users/$userId'
     | '/dashboard/web/groups-by-label/$'
+    | '/dashboard/web/projects/$projectId'
     | '/dashboard/web/tags/$tag'
     | '/dashboard/associations/events/'
     | '/dashboard/associations/promotions/'
@@ -716,6 +768,7 @@ export interface FileRouteTypes {
     | '/dashboard/regulations/drafts/'
     | '/dashboard/telegram/users/'
     | '/dashboard/web/groups-by-label/'
+    | '/dashboard/web/projects/'
     | '/dashboard/regulations/drafts/$draftId/diff'
     | '/dashboard/regulations/drafts/$draftId/merge'
     | '/dashboard/regulations/drafts/$draftId/procedure'
@@ -732,6 +785,7 @@ export interface FileRouteTypes {
     | '/dashboard/web'
     | '/people/invite'
     | '/dashboard'
+    | '/api/mcp/config'
     | '/dashboard/account/me'
     | '/dashboard/associations/$id'
     | '/dashboard/associations/catalogue'
@@ -753,13 +807,15 @@ export interface FileRouteTypes {
     | '/dashboard/telegram/capo'
     | '/dashboard/telegram/grants'
     | '/dashboard/telegram/groups'
+    | '/dashboard/web/acknowledgements'
     | '/dashboard/web/associations'
+    | '/dashboard/web/documents'
     | '/dashboard/web/faqs'
     | '/dashboard/web/freshman'
     | '/dashboard/web/group-labels'
     | '/dashboard/web/guides'
-    | '/dashboard/web/projects'
     | '/dashboard/whatsapp/groups'
+    | '/api/mcp'
     | '/dashboard/account'
     | '/dashboard/associations'
     | '/dashboard/people'
@@ -774,6 +830,7 @@ export interface FileRouteTypes {
     | '/dashboard/regulations/documents/$documentKey'
     | '/dashboard/telegram/users/$userId'
     | '/dashboard/web/groups-by-label/$'
+    | '/dashboard/web/projects/$projectId'
     | '/dashboard/web/tags/$tag'
     | '/dashboard/associations/events'
     | '/dashboard/associations/promotions'
@@ -784,6 +841,7 @@ export interface FileRouteTypes {
     | '/dashboard/regulations/drafts'
     | '/dashboard/telegram/users'
     | '/dashboard/web/groups-by-label'
+    | '/dashboard/web/projects'
     | '/dashboard/regulations/drafts/$draftId/diff'
     | '/dashboard/regulations/drafts/$draftId/merge'
     | '/dashboard/regulations/drafts/$draftId/procedure'
@@ -801,6 +859,7 @@ export interface FileRouteTypes {
     | '/dashboard/web'
     | '/people/invite'
     | '/dashboard/'
+    | '/api/mcp/config'
     | '/dashboard/account/me'
     | '/dashboard/associations/$id'
     | '/dashboard/associations/catalogue'
@@ -822,13 +881,15 @@ export interface FileRouteTypes {
     | '/dashboard/telegram/capo'
     | '/dashboard/telegram/grants'
     | '/dashboard/telegram/groups'
+    | '/dashboard/web/acknowledgements'
     | '/dashboard/web/associations'
+    | '/dashboard/web/documents'
     | '/dashboard/web/faqs'
     | '/dashboard/web/freshman'
     | '/dashboard/web/group-labels'
     | '/dashboard/web/guides'
-    | '/dashboard/web/projects'
     | '/dashboard/whatsapp/groups'
+    | '/api/mcp/'
     | '/dashboard/account/'
     | '/dashboard/associations/'
     | '/dashboard/people/'
@@ -843,6 +904,7 @@ export interface FileRouteTypes {
     | '/dashboard/regulations/documents/$documentKey'
     | '/dashboard/telegram/users/$userId'
     | '/dashboard/web/groups-by-label/$'
+    | '/dashboard/web/projects/$projectId'
     | '/dashboard/web/tags/$tag'
     | '/dashboard/associations/events/'
     | '/dashboard/associations/promotions/'
@@ -853,6 +915,7 @@ export interface FileRouteTypes {
     | '/dashboard/regulations/drafts/'
     | '/dashboard/telegram/users/'
     | '/dashboard/web/groups-by-label/'
+    | '/dashboard/web/projects/'
     | '/dashboard/regulations/drafts/$draftId/diff'
     | '/dashboard/regulations/drafts/$draftId/merge'
     | '/dashboard/regulations/drafts/$draftId/procedure'
@@ -869,6 +932,8 @@ export interface RootRouteChildren {
   AuthLoginRoute: typeof AuthLoginRoute
   AuthLogoutRoute: typeof AuthLogoutRoute
   PeopleInviteRoute: typeof PeopleInviteRoute
+  ApiMcpConfigRoute: typeof ApiMcpConfigRoute
+  ApiMcpIndexRoute: typeof ApiMcpIndexRoute
   ApiEsignAgentSplatRoute: typeof ApiEsignAgentSplatRoute
 }
 
@@ -979,19 +1044,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardAccountIndexRouteImport
       parentRoute: typeof DashboardRoute
     }
+    '/api/mcp/': {
+      id: '/api/mcp/'
+      path: '/api/mcp'
+      fullPath: '/api/mcp/'
+      preLoaderRoute: typeof ApiMcpIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/dashboard/whatsapp/groups': {
       id: '/dashboard/whatsapp/groups'
       path: '/whatsapp/groups'
       fullPath: '/dashboard/whatsapp/groups'
       preLoaderRoute: typeof DashboardWhatsappGroupsRouteImport
       parentRoute: typeof DashboardRoute
-    }
-    '/dashboard/web/projects': {
-      id: '/dashboard/web/projects'
-      path: '/projects'
-      fullPath: '/dashboard/web/projects'
-      preLoaderRoute: typeof DashboardWebProjectsRouteImport
-      parentRoute: typeof DashboardWebRoute
     }
     '/dashboard/web/guides': {
       id: '/dashboard/web/guides'
@@ -1021,11 +1086,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardWebFaqsRouteImport
       parentRoute: typeof DashboardWebRoute
     }
+    '/dashboard/web/documents': {
+      id: '/dashboard/web/documents'
+      path: '/documents'
+      fullPath: '/dashboard/web/documents'
+      preLoaderRoute: typeof DashboardWebDocumentsRouteImport
+      parentRoute: typeof DashboardWebRoute
+    }
     '/dashboard/web/associations': {
       id: '/dashboard/web/associations'
       path: '/associations'
       fullPath: '/dashboard/web/associations'
       preLoaderRoute: typeof DashboardWebAssociationsRouteImport
+      parentRoute: typeof DashboardWebRoute
+    }
+    '/dashboard/web/acknowledgements': {
+      id: '/dashboard/web/acknowledgements'
+      path: '/acknowledgements'
+      fullPath: '/dashboard/web/acknowledgements'
+      preLoaderRoute: typeof DashboardWebAcknowledgementsRouteImport
       parentRoute: typeof DashboardWebRoute
     }
     '/dashboard/telegram/groups': {
@@ -1175,6 +1254,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardAccountMeRouteImport
       parentRoute: typeof DashboardRoute
     }
+    '/api/mcp/config': {
+      id: '/api/mcp/config'
+      path: '/api/mcp/config'
+      fullPath: '/api/mcp/config'
+      preLoaderRoute: typeof ApiMcpConfigRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dashboard/web/projects/': {
+      id: '/dashboard/web/projects/'
+      path: '/projects'
+      fullPath: '/dashboard/web/projects/'
+      preLoaderRoute: typeof DashboardWebProjectsIndexRouteImport
+      parentRoute: typeof DashboardWebRoute
+    }
     '/dashboard/web/groups-by-label/': {
       id: '/dashboard/web/groups-by-label/'
       path: '/groups-by-label'
@@ -1243,6 +1336,13 @@ declare module '@tanstack/react-router' {
       path: '/tags/$tag'
       fullPath: '/dashboard/web/tags/$tag'
       preLoaderRoute: typeof DashboardWebTagsTagRouteImport
+      parentRoute: typeof DashboardWebRoute
+    }
+    '/dashboard/web/projects/$projectId': {
+      id: '/dashboard/web/projects/$projectId'
+      path: '/projects/$projectId'
+      fullPath: '/dashboard/web/projects/$projectId'
+      preLoaderRoute: typeof DashboardWebProjectsProjectIdRouteImport
       parentRoute: typeof DashboardWebRoute
     }
     '/dashboard/web/groups-by-label/$': {
@@ -1347,27 +1447,33 @@ declare module '@tanstack/react-router' {
 }
 
 interface DashboardWebRouteChildren {
+  DashboardWebAcknowledgementsRoute: typeof DashboardWebAcknowledgementsRoute
   DashboardWebAssociationsRoute: typeof DashboardWebAssociationsRoute
+  DashboardWebDocumentsRoute: typeof DashboardWebDocumentsRoute
   DashboardWebFaqsRoute: typeof DashboardWebFaqsRoute
   DashboardWebFreshmanRoute: typeof DashboardWebFreshmanRoute
   DashboardWebGroupLabelsRoute: typeof DashboardWebGroupLabelsRoute
   DashboardWebGuidesRoute: typeof DashboardWebGuidesRoute
-  DashboardWebProjectsRoute: typeof DashboardWebProjectsRoute
   DashboardWebGroupsByLabelSplatRoute: typeof DashboardWebGroupsByLabelSplatRoute
+  DashboardWebProjectsProjectIdRoute: typeof DashboardWebProjectsProjectIdRoute
   DashboardWebTagsTagRoute: typeof DashboardWebTagsTagRoute
   DashboardWebGroupsByLabelIndexRoute: typeof DashboardWebGroupsByLabelIndexRoute
+  DashboardWebProjectsIndexRoute: typeof DashboardWebProjectsIndexRoute
 }
 
 const DashboardWebRouteChildren: DashboardWebRouteChildren = {
+  DashboardWebAcknowledgementsRoute: DashboardWebAcknowledgementsRoute,
   DashboardWebAssociationsRoute: DashboardWebAssociationsRoute,
+  DashboardWebDocumentsRoute: DashboardWebDocumentsRoute,
   DashboardWebFaqsRoute: DashboardWebFaqsRoute,
   DashboardWebFreshmanRoute: DashboardWebFreshmanRoute,
   DashboardWebGroupLabelsRoute: DashboardWebGroupLabelsRoute,
   DashboardWebGuidesRoute: DashboardWebGuidesRoute,
-  DashboardWebProjectsRoute: DashboardWebProjectsRoute,
   DashboardWebGroupsByLabelSplatRoute: DashboardWebGroupsByLabelSplatRoute,
+  DashboardWebProjectsProjectIdRoute: DashboardWebProjectsProjectIdRoute,
   DashboardWebTagsTagRoute: DashboardWebTagsTagRoute,
   DashboardWebGroupsByLabelIndexRoute: DashboardWebGroupsByLabelIndexRoute,
+  DashboardWebProjectsIndexRoute: DashboardWebProjectsIndexRoute,
 }
 
 const DashboardWebRouteWithChildren = DashboardWebRoute._addFileChildren(
@@ -1498,6 +1604,8 @@ const rootRouteChildren: RootRouteChildren = {
   AuthLoginRoute: AuthLoginRoute,
   AuthLogoutRoute: AuthLogoutRoute,
   PeopleInviteRoute: PeopleInviteRoute,
+  ApiMcpConfigRoute: ApiMcpConfigRoute,
+  ApiMcpIndexRoute: ApiMcpIndexRoute,
   ApiEsignAgentSplatRoute: ApiEsignAgentSplatRoute,
 }
 export const routeTree = rootRouteImport

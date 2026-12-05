@@ -32,6 +32,8 @@ function backendPortalApi(accessToken: string | null) {
       C.detailSchema.parse(await client.query("associationPortal.get", input)),
     create: async (input: z.infer<typeof C.createSchema>) =>
       C.refSchema.parse(await client.mutation("associationPortal.create", input)),
+    resolveRoleIssue: async (input: z.infer<typeof C.roleIssueActionSchema>) =>
+      C.refSchema.parse(await client.mutation("associationPortal.roleIssue", input)),
     command: async (input: C.Command) => C.refSchema.parse(await client.mutation("associationPortal.command", input)),
     invitation: async (input: z.infer<typeof C.inviteSchema>) =>
       C.invitationSchema.parse(await client.query("associationPortal.invitation", input)),
@@ -96,6 +98,8 @@ async function fakePortalApi(user: { sub: string; name: string; email: string })
     },
     get: async (input) => C.detailSchema.parse(await inItalian(() => service.get(viewer, input.id))),
     create: async (input) => C.refSchema.parse(await inItalian(() => service.create(viewer, input))),
+    resolveRoleIssue: async (input) =>
+      C.refSchema.parse(await inItalian(() => service.resolveRoleIssue(viewer, input).then(() => ({ id: input.id })))),
     command: async (input) => C.refSchema.parse(await inItalian(() => service.command(viewer, input))),
     invitation: async (input) => C.invitationSchema.parse(await inItalian(() => service.invitation(input.token))),
     accept: async (input) => C.refSchema.parse(await inItalian(() => service.accept(viewer, input.token))),

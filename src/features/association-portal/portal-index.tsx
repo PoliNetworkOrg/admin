@@ -4,18 +4,19 @@ import { UsersRound } from "lucide-react"
 import { useState } from "react"
 import type { z } from "zod"
 
-import { Chip, EmptyState, FormDialog, SegmentedControl } from "@/components/primitives"
+import { Chip, ConfirmDialog, EmptyState, FormDialog, SegmentedControl } from "@/components/primitives"
 import { appToast, PageBar, PageContent, Toolbar } from "@/components/shell"
 import { Button } from "@/components/ui/button"
+import { formatDateTime } from "@/lib/format"
 
+import { cleanProfile, linkNumbers, parseForm } from "./portal-form"
 import { PortalHome } from "./portal-home"
+import { resolvePortalRoleIssue } from "./portal-review.functions"
 import {
   catalogueName,
-  cleanProfile,
   contactFunctionLabel,
   EMPTY_PROFILE,
   panelClass,
-  parseForm,
   ProfileFields,
   ReasonDialog,
   statusLabel,
@@ -28,8 +29,19 @@ import {
   type dashboardSchema,
   type directorySchema,
   type homeSchema,
+  type RoleIssue,
 } from "./portal.contract"
 import { createPortalAssociation, changePortalAssociation } from "./portal.functions"
+
+/** What the Direttivo reads about a role change Auth refused or hasn't answered, and how to fix it by hand. */
+function roleIssueText(issue: RoleIssue) {
+  const role = "il ruolo «Referente associazione»"
+  if (issue.state === "stuck")
+    return `PoliNetwork Auth non risponde dopo ${issue.attempts} tentativi: ${issue.intent === "give" ? `assegnare ${role}` : `togliere ${role}`} è ancora in coda e i cambi successivi per questa persona aspettano. Il backend continua a riprovare.`
+  return issue.intent === "give"
+    ? `PoliNetwork Auth non ha assegnato ${role}. Risolvi il motivo e riprova, oppure assegnalo a mano in Auth e segna come risolto.`
+    : `PoliNetwork Auth non ha tolto ${role}. Risolvi il motivo e riprova, oppure toglilo a mano in Auth e segna come risolto.`
+}
 
 export function PortalIndex({
   portal,
@@ -47,6 +59,8 @@ export function PortalIndex({
   const router = useRouter()
   const create = useServerFn(createPortalAssociation)
   const change = useServerFn(changePortalAssociation)
+  const resolveIssue = useServerFn(resolvePortalRoleIssue)
+  const [resolving, setResolving] = useState<{ issue: RoleIssue; action: "retry" | "dismiss" } | null>(null)
   const [view, setView] = useState(initialView)
   const [query, setQuery] = useState("")
   const [creating, setCreating] = useState(false)
@@ -54,6 +68,8 @@ export function PortalIndex({
   const [explanation, setExplanation] = useState("")
   const [commandId, setCommandId] = useState(() => crypto.randomUUID())
   const [claim, setClaim] = useState<(typeof directory)[number] | null>(null)
+  // "Salva bozza" and "Invia richiesta" share one command ID: only one of them may run at a time.
+  const [saving, setSaving] = useState(false)
   async function reload() {
     try {
       await router.invalidate({ sync: true })
@@ -62,17 +78,36 @@ export function PortalIndex({
       appToast.warning("Salvato. Non è stato possibile aggiornare la pagina: ricaricala.")
     }
   }
+  // Held until the saved draft closes: during the reload the form must not send a second create with a new key.
   async function save(submit: boolean) {
-    const data = parseForm(createSchema, { profile: cleanProfile(profile), explanation, submit, commandId })
-    const result = await create({ data })
-    // The command is spent: a further save would be a new one, never a replay of this idempotency key.
-    setCommandId(crypto.randomUUID())
-    await reload()
-    setCreating(false)
-    await router.navigate({ to: "/dashboard/associations/$id", params: { id: result.id } })
+    if (saving) return
+    setSaving(true)
+    try {
+      const data = parseForm(
+        createSchema,
+        { profile: cleanProfile(profile), explanation, submit, commandId },
+        linkNumbers(profile)
+      )
+      // A failed write keeps the key, so trying again replays the same command.
+      const result = await create({ data })
+      // The command is spent: a further save would be a new one, never a replay of this idempotency key.
+      setCommandId(crypto.randomUUID())
+      await reload()
+      setCreating(false)
+      await router.navigate({ to: "/dashboard/associations/$id", params: { id: result.id } })
+    } finally {
+      setSaving(false)
+    }
   }
+  // An approved representation the viewer can't act on yet: Auth hasn't given the role, or the session predates it.
+  const approved = (id: string) =>
+    portal.requests.some((r) => r.associationId === id && r.status === "approved" && r.kind !== "content" && !r.remove)
   const matches = (name: string) => name.toLocaleLowerCase().includes(query.toLocaleLowerCase())
   const representative = portal.associations.some((a) => a.role && a.status === "active")
+  const associations = portal.associations.filter((a) => matches(a.name))
+  const requests = portal.requests.filter((r) => matches(r.associationName))
+  const found = directory.filter((a) => matches(`${a.name} ${a.acronym}`))
+  const noMatch = <p className="text-sm text-(--pn-fg-muted)">Nessun risultato per «{query}».</p>
   return (
     <>
       <PageBar
@@ -99,6 +134,42 @@ export function PortalIndex({
       <PageContent width="wide">
         <div className="space-y-6">
           <PortalHome home={home} />
+          {portal.operator && portal.roleIssues.length > 0 && (
+            <section className={`${panelClass} space-y-2`} aria-labelledby="role-issues">
+              <h2 id="role-issues" className="font-medium">
+                Ruoli da sistemare in PoliNetwork Auth
+              </h2>
+              <p className="text-sm text-(--pn-fg-muted)">
+                Le decisioni sono registrate, ma il ruolo in Auth non è cambiato. Ogni voce resta qui finché il
+                Direttivo non la riprova o la segna come risolta.
+              </p>
+              <ul className="space-y-3 text-sm">
+                {portal.roleIssues.map((issue) => (
+                  <li key={issue.id} className="space-y-1 border-t border-(--pn-line) pt-3">
+                    <p>
+                      <span className="font-medium">{issue.name}</span> ·{" "}
+                      {issue.intent === "give" ? "da assegnare" : "da togliere"} ·{" "}
+                      {issue.state === "stuck" ? "in coda dal" : "rifiutato il"} {formatDateTime(new Date(issue.at))}
+                    </p>
+                    <p className="text-(--pn-fg-muted)">{roleIssueText(issue)}</p>
+                    {issue.message && (
+                      <p>
+                        {issue.state === "stuck" ? "Ultimo errore" : "Motivo"}: {issue.message}
+                      </p>
+                    )}
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      <Button variant="outline" size="sm" onClick={() => setResolving({ issue, action: "retry" })}>
+                        {issue.state === "stuck" ? "Riprova ora" : "Riprova"}
+                      </Button>
+                      <Button variant="ghost" size="sm" onClick={() => setResolving({ issue, action: "dismiss" })}>
+                        Segna come risolto
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <div className="overflow-x-auto">
             <SegmentedControl
               label="Viste associazioni"
@@ -118,27 +189,32 @@ export function PortalIndex({
           {view === "registry" &&
             (portal.associations.length ? (
               <div className="grid gap-4 lg:grid-cols-2">
-                {portal.associations
-                  .filter((a) => matches(a.name))
-                  .map((a) => (
-                    <Link
-                      key={a.id}
-                      to="/dashboard/associations/$id"
-                      params={{ id: a.id }}
-                      className={`${panelClass} block hover:border-(--pn-accent)`}
-                    >
-                      <h2 className="font-semibold">{a.name}</h2>
-                      <p className="text-sm text-(--pn-fg-muted)">
-                        {statusLabel[a.status]} · {a.published ? "Pubblicata" : "Non pubblicata"}
-                        {a.role ? ` · ${statusLabel[a.role]}` : ""}
+                {!associations.length && noMatch}
+                {associations.map((a) => (
+                  <Link
+                    key={a.id}
+                    to="/dashboard/associations/$id"
+                    params={{ id: a.id }}
+                    className={`${panelClass} block hover:border-(--pn-accent)`}
+                  >
+                    <h2 className="font-semibold">{a.name}</h2>
+                    <p className="text-sm text-(--pn-fg-muted)">
+                      {statusLabel[a.status]} · {a.published ? "Pubblicata" : "Non pubblicata"}
+                      {a.role ? ` · ${statusLabel[a.role]}` : ""}
+                    </p>
+                    {a.unrepresented && a.registered && portal.operator && (
+                      <p className="text-sm">Nessun responsabile attivo</p>
+                    )}
+                    {!!a.pending && <p className="text-sm">{a.pending} richieste in revisione</p>}
+                    {!portal.operator && !a.role && approved(a.id) && (
+                      <p className="text-sm">
+                        Approvata: l’accesso si attiva quando PoliNetwork Auth ti assegna il ruolo di referente. Se dopo
+                        qualche minuto non lo vedi, esci e rientra.
                       </p>
-                      {a.unrepresented && a.registered && portal.operator && (
-                        <p className="text-sm">Nessun responsabile attivo</p>
-                      )}
-                      {!!a.pending && <p className="text-sm">{a.pending} richieste in revisione</p>}
-                      {a.handover && <p className="text-sm">Passaggio di consegne in corso</p>}
-                    </Link>
-                  ))}
+                    )}
+                    {a.handover && <p className="text-sm">Passaggio di consegne in corso</p>}
+                  </Link>
+                ))}
               </div>
             ) : (
               <EmptyState
@@ -154,27 +230,27 @@ export function PortalIndex({
             ))}
           {view === "requests" && (
             <div className="space-y-3">
-              {portal.requests.length ? (
-                portal.requests
-                  .filter((r) => matches(r.associationName))
-                  .map((r) => (
-                    <Link
-                      key={r.id}
-                      to="/dashboard/associations/$id"
-                      params={{ id: r.associationId }}
-                      className={`${panelClass} block`}
-                    >
-                      <h2 className="font-medium">
-                        {r.associationName} · {statusLabel[r.kind]}
-                      </h2>
-                      <p className="text-sm">
-                        {statusLabel[r.status]} · {r.byName}
-                      </p>
-                      {r.response && <p className="text-sm text-(--pn-fg-muted)">{r.response}</p>}
-                    </Link>
-                  ))
-              ) : (
+              {!portal.requests.length ? (
                 <p className="text-sm text-(--pn-fg-muted)">Non ci sono richieste.</p>
+              ) : !requests.length ? (
+                noMatch
+              ) : (
+                requests.map((r) => (
+                  <Link
+                    key={r.id}
+                    to="/dashboard/associations/$id"
+                    params={{ id: r.associationId }}
+                    className={`${panelClass} block`}
+                  >
+                    <h2 className="font-medium">
+                      {r.associationName} · {statusLabel[r.kind]}
+                    </h2>
+                    <p className="text-sm">
+                      {statusLabel[r.status]} · {r.byName}
+                    </p>
+                    {r.response && <p className="text-sm text-(--pn-fg-muted)">{r.response}</p>}
+                  </Link>
+                ))
               )}
             </div>
           )}
@@ -185,112 +261,111 @@ export function PortalIndex({
                   ? "Le associazioni attive nel registro, con i contatti che condividono con te. Per collegarti a un’associazione, richiedi accesso: PoliNetwork verificherà il tuo ruolo."
                   : "Le associazioni attive nel registro. Per collegarti a una, richiedi accesso: PoliNetwork verificherà il tuo ruolo."}
               </p>
-              {directory
-                .filter((a) => matches(`${a.name} ${a.acronym}`))
-                .map((a) => {
-                  const own = portal.associations.some((mine) => mine.id === a.id && mine.role)
-                  const tags = [
-                    ...(a.crossProgramme ? ["Trasversale a tutti i corsi"] : []),
-                    ...a.programmes.map((slug) => catalogueName(catalogue, "programme", slug)),
-                    ...a.campuses.map((slug) => catalogueName(catalogue, "campus", slug)),
-                  ]
-                  return (
-                    <section key={a.id} className={panelClass} aria-labelledby={`directory-${a.id}`}>
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <h2 id={`directory-${a.id}`} className="font-medium">
-                            {own ? (
-                              <Link to="/dashboard/associations/$id" params={{ id: a.id }} className="underline">
-                                {a.name}
-                              </Link>
-                            ) : (
-                              a.name
-                            )}
-                            {a.acronym ? ` (${a.acronym})` : ""}
-                          </h2>
-                          {a.collaboration.open && (
-                            <p className="mt-2 text-sm">
-                              <Chip>Aperta a collaborazioni</Chip>
-                              {(() => {
-                                const dedicated = a.contacts.find((c) => c.id === a.collaboration.contactId)
-                                return dedicated ? (
-                                  <span className="ml-2">
-                                    Scrivi a{" "}
-                                    <a href={`mailto:${dedicated.email}`} className="underline">
-                                      {dedicated.email}
-                                    </a>
-                                  </span>
-                                ) : null
-                              })()}
-                            </p>
+              {found.map((a) => {
+                const own = portal.associations.some((mine) => mine.id === a.id && mine.role)
+                const tags = [
+                  ...(a.crossProgramme ? ["Trasversale a tutti i corsi"] : []),
+                  ...a.programmes.map((slug) => catalogueName(catalogue, "programme", slug)),
+                  ...a.campuses.map((slug) => catalogueName(catalogue, "campus", slug)),
+                ]
+                return (
+                  <section key={a.id} className={panelClass} aria-labelledby={`directory-${a.id}`}>
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <h2 id={`directory-${a.id}`} className="font-medium">
+                          {own ? (
+                            <Link to="/dashboard/associations/$id" params={{ id: a.id }} className="underline">
+                              {a.name}
+                            </Link>
+                          ) : (
+                            a.name
                           )}
-                          {tags.length > 0 && (
-                            <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Corsi e sedi">
-                              {tags.map((tag) => (
-                                <li key={tag}>
-                                  <Chip>{tag}</Chip>
-                                </li>
-                              ))}
-                            </ul>
-                          )}
-                        </div>
-                        {!own && (
-                          <Button variant="outline" onClick={() => setClaim(a)}>
-                            Richiedi accesso
-                          </Button>
+                          {a.acronym ? ` (${a.acronym})` : ""}
+                        </h2>
+                        {a.collaboration.open && (
+                          <p className="mt-2 text-sm">
+                            <Chip>Aperta a collaborazioni</Chip>
+                            {(() => {
+                              const dedicated = a.contacts.find((c) => c.id === a.collaboration.contactId)
+                              return dedicated ? (
+                                <span className="ml-2">
+                                  Scrivi a{" "}
+                                  <a href={`mailto:${dedicated.email}`} className="underline">
+                                    {dedicated.email}
+                                  </a>
+                                </span>
+                              ) : null
+                            })()}
+                          </p>
+                        )}
+                        {tags.length > 0 && (
+                          <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Corsi e sedi">
+                            {tags.map((tag) => (
+                              <li key={tag}>
+                                <Chip>{tag}</Chip>
+                              </li>
+                            ))}
+                          </ul>
                         )}
                       </div>
-                      {a.contacts.length > 0 && (
-                        <ul className="divide-y divide-(--pn-line) border-t border-(--pn-line) text-sm">
-                          {a.contacts.map((c) => (
-                            <li
-                              key={c.id}
-                              className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2"
-                            >
-                              <span>
-                                <span className="font-medium">{c.label}</span>
-                                {c.label !== contactFunctionLabel[c.function] && (
-                                  <span className="text-(--pn-fg-muted)"> · {contactFunctionLabel[c.function]}</span>
-                                )}
-                              </span>
-                              <span className="flex flex-wrap items-center gap-2">
-                                <a href={`mailto:${c.email}`} className="break-all underline">
-                                  {c.email}
-                                </a>
-                                {(c.name || c.phone) && (
-                                  <span className="text-(--pn-fg-muted)">
-                                    {[c.name, c.phone].filter(Boolean).join(" · ")}
-                                  </span>
-                                )}
-                                {c.visibility !== "public" && <Chip>{visibilityLabel[c.visibility]}</Chip>}
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
+                      {!own && (
+                        <Button variant="outline" onClick={() => setClaim(a)}>
+                          Richiedi accesso
+                        </Button>
                       )}
-                    </section>
-                  )
-                })}
+                    </div>
+                    {a.contacts.length > 0 && (
+                      <ul className="divide-y divide-(--pn-line) border-t border-(--pn-line) text-sm">
+                        {a.contacts.map((c) => (
+                          <li key={c.id} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2">
+                            <span>
+                              <span className="font-medium">{c.label}</span>
+                              {c.label !== contactFunctionLabel[c.function] && (
+                                <span className="text-(--pn-fg-muted)"> · {contactFunctionLabel[c.function]}</span>
+                              )}
+                            </span>
+                            <span className="flex flex-wrap items-center gap-2">
+                              <a href={`mailto:${c.email}`} className="break-all underline">
+                                {c.email}
+                              </a>
+                              {(c.name || c.phone) && (
+                                <span className="text-(--pn-fg-muted)">
+                                  {[c.name, c.phone].filter(Boolean).join(" · ")}
+                                </span>
+                              )}
+                              {c.visibility !== "public" && <Chip>{visibilityLabel[c.visibility]}</Chip>}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                )
+              })}
               {!directory.length && <p>Il registro non contiene ancora associazioni attive.</p>}
+              {!!directory.length && !found.length && noMatch}
             </div>
           )}
         </div>
         <FormDialog
           open={creating}
-          onOpenChange={setCreating}
+          // "Salva bozza" runs outside the dialog's own submit: while it is pending the dialog stays open.
+          onOpenChange={(open) => {
+            if (!saving) setCreating(open)
+          }}
           title="Registra un’associazione"
           description="L’approvazione del registro e la pubblicazione sul sito sono due passaggi distinti."
           noun="associazione"
           locale="it"
           size="lg"
-          dirty={profile.name !== "" || explanation !== ""}
+          dirty={JSON.stringify(profile) !== JSON.stringify(EMPTY_PROFILE) || explanation !== ""}
           submitLabel="Invia richiesta"
-          canSubmit={!!profile.name.trim() && !!explanation.trim()}
+          canSubmit={!saving && !!profile.name.trim() && !!explanation.trim()}
           onSubmit={() => save(true)}
           footerStart={
             <Button
               variant="ghost"
-              disabled={!profile.name.trim() || !explanation.trim()}
+              disabled={saving || !profile.name.trim() || !explanation.trim()}
               onClick={async () => {
                 try {
                   await save(false)
@@ -314,6 +389,34 @@ export function PortalIndex({
             maxLength={4000}
           />
         </FormDialog>
+        {resolving && (
+          <ConfirmDialog
+            open
+            onOpenChange={(open) => {
+              if (!open) setResolving(null)
+            }}
+            tone="primary"
+            cancelLabel="Annulla"
+            title={
+              resolving.action === "retry"
+                ? `Riprovare il ruolo di ${resolving.issue.name}?`
+                : `Segnare come risolto il ruolo di ${resolving.issue.name}?`
+            }
+            description={
+              resolving.action === "dismiss"
+                ? "Fallo solo dopo aver sistemato il ruolo a mano in PoliNetwork Auth: il backend smette di inviarlo e i cambi successivi per questa persona procedono."
+                : resolving.issue.state === "stuck"
+                  ? "Il backend invia subito di nuovo lo stesso cambio a PoliNetwork Auth."
+                  : "Il cambio viene inviato di nuovo a tuo nome. Se nel frattempo la persona non ne ha più bisogno, non viene inviato nulla."
+            }
+            confirmLabel={resolving.action === "retry" ? "Riprova" : "Segna come risolto"}
+            onConfirm={async () => {
+              await resolveIssue({ data: { id: resolving.issue.id, action: resolving.action } })
+              await reload()
+              setResolving(null)
+            }}
+          />
+        )}
         {claim && (
           <ReasonDialog
             title={`Richiedi accesso a ${claim.name}`}

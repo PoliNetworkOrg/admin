@@ -17,14 +17,8 @@ import { appToast } from "@/components/shell"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 
-import {
-  contactFunctionLabel,
-  panelClass,
-  parseForm,
-  TextField,
-  visibilityDescription,
-  visibilityLabel,
-} from "./portal-ui"
+import { parseForm } from "./portal-form"
+import { contactFunctionLabel, panelClass, TextField, visibilityDescription, visibilityLabel } from "./portal-ui"
 import { contactSchema, type Contact, type Detail } from "./portal.contract"
 
 const functions: Contact["function"][] = ["presidency", "events", "collaborations", "communications", "other"]

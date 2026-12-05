@@ -1,9 +1,17 @@
 import { createServerFn } from "@tanstack/react-start"
-import { z } from "zod"
 
 import { adminMiddleware, webContentWriteMiddleware } from "@/server/auth.middleware"
 
-import { parseProjectForm } from "./projects.validation"
+import {
+  editProjectResourceInput,
+  parseEditProjectForm,
+  parseProjectForm,
+  projectIdInput,
+  projectResourceIdInput,
+  projectResourceInput,
+  reorderProjectResourcesInput,
+  reorderProjectsInput,
+} from "./projects.validation"
 import type { Project } from "./types"
 
 function projectFields(project: Project) {
@@ -47,11 +55,7 @@ export const createProject = createServerFn({ method: "POST" })
 
 export const editProject = createServerFn({ method: "POST" })
   .middleware([webContentWriteMiddleware])
-  .validator((data: FormData) => {
-    const id = Number(data.get("id"))
-    if (!Number.isInteger(id) || id <= 0) throw new Error("INVALID_ID")
-    return { id, ...parseProjectForm(data) }
-  })
+  .validator(parseEditProjectForm)
   .handler(async ({ data, context }) => {
     const formData = projectFormData(data)
     formData.set("id", String(data.id))
@@ -62,7 +66,7 @@ export const editProject = createServerFn({ method: "POST" })
 
 export const deleteProject = createServerFn({ method: "POST" })
   .middleware([webContentWriteMiddleware])
-  .validator(z.object({ id: z.number().int().positive() }))
+  .validator(projectIdInput)
   .handler(async ({ data, context }) => {
     const result = await context.backend.web.projects.deleteProject.mutate(data)
     if (result.error) throw new Error(result.error)
@@ -71,9 +75,58 @@ export const deleteProject = createServerFn({ method: "POST" })
 
 export const reorderProjects = createServerFn({ method: "POST" })
   .middleware([webContentWriteMiddleware])
-  .validator(z.object({ projectIds: z.array(z.number().int().positive()).min(1) }))
+  .validator(reorderProjectsInput)
   .handler(async ({ data, context }) => {
     const result = await context.backend.web.projects.reorderProjects.mutate(data)
+    if (result.error) throw new Error(result.error)
+    return result
+  })
+
+/** One project with the ways to use or get it (its resources), in website order; `null` if it doesn't exist. */
+export const getProjectDetail = createServerFn()
+  .middleware([adminMiddleware])
+  .validator(projectIdInput)
+  .handler(async ({ data, context }) => {
+    const project = await context.backend.web.projects.getProject.query(data)
+    if (!project) return null
+    return {
+      ...projectFields(project),
+      resources: project.resources.map(({ id, kind, url, labelIt, labelEn }) => ({ id, kind, url, labelIt, labelEn })),
+    }
+  })
+
+export const addProjectResource = createServerFn({ method: "POST" })
+  .middleware([webContentWriteMiddleware])
+  .validator(projectResourceInput)
+  .handler(async ({ data, context }) => {
+    const result = await context.backend.web.projects.addProjectResource.mutate(data)
+    if ("error" in result) throw new Error(result.error)
+    return { id: result.id, kind: result.kind, url: result.url, labelIt: result.labelIt, labelEn: result.labelEn }
+  })
+
+export const editProjectResource = createServerFn({ method: "POST" })
+  .middleware([webContentWriteMiddleware])
+  .validator(editProjectResourceInput)
+  .handler(async ({ data, context }) => {
+    const result = await context.backend.web.projects.editProjectResource.mutate(data)
+    if ("error" in result) throw new Error(result.error)
+    return { id: result.id, kind: result.kind, url: result.url, labelIt: result.labelIt, labelEn: result.labelEn }
+  })
+
+export const reorderProjectResources = createServerFn({ method: "POST" })
+  .middleware([webContentWriteMiddleware])
+  .validator(reorderProjectResourcesInput)
+  .handler(async ({ data, context }) => {
+    const result = await context.backend.web.projects.reorderProjectResources.mutate(data)
+    if (result.error) throw new Error(result.error)
+    return result
+  })
+
+export const deleteProjectResource = createServerFn({ method: "POST" })
+  .middleware([webContentWriteMiddleware])
+  .validator(projectResourceIdInput)
+  .handler(async ({ data, context }) => {
+    const result = await context.backend.web.projects.deleteProjectResource.mutate(data)
     if (result.error) throw new Error(result.error)
     return result
   })

@@ -315,7 +315,19 @@ export const regulationsRectifyMiddleware = createMiddleware({ type: "function" 
     return next()
   })
 
-/** Association applications are open to signed-in accounts; the backend enforces membership per record. */
+/**
+ * Association portal: open to every signed-in account, so anyone can apply. Representatives act on their associations
+ * only with `associations:manage`, the role PoliNetwork Auth gives them on approval, which the backend checks with the
+ * approved membership of each record.
+ */
 export const associationSelfMiddleware = createMiddleware({ type: "function" })
   .middleware([authenticatedMiddleware])
   .server(({ next }) => next())
+
+/** Association portal: approve registrations, access requests and representatives (the Direttivo). */
+export const associationReviewMiddleware = createMiddleware({ type: "function" })
+  .middleware([adminMiddleware])
+  .server(({ next, context }) => {
+    requirePermission(context.permissions, "associations:review")
+    return next()
+  })

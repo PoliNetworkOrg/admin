@@ -1,0 +1,67 @@
+import type { z } from "zod"
+
+import type { Profile } from "./portal.contract"
+
+const keptLink = (link: Profile["links"][number]) => !!(link.label.trim() || link.url.trim())
+
+/** Drops link rows the user added but left empty, so they don't fail validation. */
+export function cleanProfile(profile: Profile): Profile {
+  return { ...profile, links: profile.links.filter(keptLink) }
+}
+
+/**
+ * The number each link `cleanProfile` keeps has in the form (from 1), for `parseForm`: an error then names the row the
+ * user sees, not its position once the empty rows are dropped.
+ */
+export function linkNumbers(profile: Profile) {
+  return profile.links.flatMap((link, index) => (keptLink(link) ? [index + 1] : []))
+}
+
+const fieldLabel = new Map([
+  ["name", "Nome ufficiale"],
+  ["acronym", "Acronimo"],
+  ["descriptionIt", "Descrizione italiana"],
+  ["descriptionEn", "Descrizione inglese"],
+  ["email", "Email"],
+  ["logo", "URL del logo"],
+  ["label", "Etichetta"],
+  ["url", "Indirizzo"],
+  ["platform", "Piattaforma"],
+  ["explanation", "Motivazione"],
+  ["reason", "Motivazione"],
+  ["note", "Note"],
+  ["token", "Invito"],
+  ["phone", "Telefono"],
+  ["programmes", "Corsi di studio"],
+  ["campuses", "Sedi"],
+])
+
+/**
+ * Parses user input and throws an Italian message naming the field, never the raw Zod issue list. `links` numbers the
+ * profile's links as the form shows them (`linkNumbers`), when empty rows were dropped.
+ */
+export function parseForm<T extends z.ZodType>(schema: T, value: z.input<T>, links?: number[]): z.output<T> {
+  const result = schema.safeParse(value)
+  if (result.success) return result.data
+  const issue = result.error.issues[0]
+  const path = issue?.path ?? []
+  const linkAt = path.indexOf("links")
+  const linkIndex = linkAt >= 0 ? Number(path[linkAt + 1]) : Number.NaN
+  const linkNumber = links?.[linkIndex] ?? linkIndex + 1
+  const key = String(path.at(-1) ?? "")
+  const label = fieldLabel.get(key)
+  const where = Number.isInteger(linkIndex)
+    ? `Collegamento ${linkNumber}${label ? ` · ${label}` : ""}`
+    : (label ?? "Dati inseriti")
+  const problem =
+    issue?.code === "too_big"
+      ? "è troppo lungo"
+      : issue?.code === "too_small"
+        ? "è obbligatorio"
+        : key === "email"
+          ? "non è un indirizzo email valido"
+          : key === "url" || key === "logo"
+            ? "deve essere un indirizzo HTTP o HTTPS valido"
+            : "non è valido"
+  throw new Error(`${where} ${problem}.`)
+}

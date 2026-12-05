@@ -29,9 +29,10 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 
+import { parseForm } from "./portal-form"
 import { creditInput, formatCredits, parseCredits } from "./portal-format"
 import { reviewPortalPromotion } from "./portal-review.functions"
-import { catalogueName, panelClass, parseForm, ProgrammeFields, TextField } from "./portal-ui"
+import { catalogueName, panelClass, ProgrammeFields, TextField } from "./portal-ui"
 import {
   type CatalogueEntry,
   type creditAccountSchema,

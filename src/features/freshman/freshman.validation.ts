@@ -16,9 +16,12 @@ const destination = z
 
 export const freshmanIconInput = z.enum(FRESHMAN_ICON_NAMES)
 
+/** `title` and `description` are Italian; the English ones, left out, stay as they are. */
 export const freshmanCardInput = z.object({
   title: z.string().trim().min(1, "Enter a title.").max(120),
   description: z.string().trim().max(1000),
+  titleEn: z.string().trim().max(120).optional(),
+  descriptionEn: z.string().trim().max(1000).optional(),
   icon: freshmanIconInput,
   href: destination,
 })
@@ -27,13 +30,22 @@ const freshmanSlotId = z
   .string()
   .regex(/^(?:featured-[12]|guides-[1-5]|materials-1|tools-[12]|telegram-[1-8])$/, "Unknown website slot.")
 
+/** Resource slots only: a Telegram slot links a group (`updateFreshmanTelegramCardInput`). */
 export const updateFreshmanCardInput = freshmanCardInput
-  .extend({ id: freshmanSlotId })
+  .extend({ id: z.string().regex(/^(?:featured-[12]|guides-[1-5]|materials-1|tools-[12])$/, "Unknown resource slot.") })
   .strict()
-  .superRefine((input, ctx) => {
-    if (input.id.startsWith("telegram-") && !input.href)
-      ctx.addIssue({ code: "custom", path: ["href"], message: "Enter a group link." })
+
+export const updateFreshmanTelegramCardInput = z
+  .object({
+    id: z.string().regex(/^telegram-[1-8]$/, "Unknown Telegram slot."),
+    /** Empty shows the group's own title. */
+    title: z.string().trim().max(120),
+    /** The English name; empty shows the Italian one. Left out, it stays as it is. */
+    titleEn: z.string().trim().max(120).optional(),
+    icon: freshmanIconInput,
+    telegramGroupId: z.number({ error: "Choose a group." }).int(),
   })
+  .strict()
 
 export const moveFreshmanCardInput = z
   .object({

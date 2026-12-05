@@ -29,9 +29,10 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 
 import { changePortalEvent, createPortalEvent } from "./event.functions"
+import { parseForm } from "./portal-form"
 import { CommentDialog, EMPTY_PROMOTION, formatMoment, NoteDialog, PromotionDialog } from "./portal-promotions"
 import { reviewPortalEvent } from "./portal-review.functions"
-import { catalogueName, panelClass, parseForm, TextField } from "./portal-ui"
+import { catalogueName, panelClass, TextField } from "./portal-ui"
 import {
   type CalendarEventCommand,
   calendarEventCommandSchema,

@@ -1,7 +1,6 @@
 import { useServerFn } from "@tanstack/react-start"
 import { X } from "lucide-react"
-import { useId, useState } from "react"
-import type { z } from "zod"
+import { useEffect, useId, useRef, useState } from "react"
 
 import {
   checkboxControl,
@@ -17,6 +16,7 @@ import {
   FormField,
   SelectField,
   fieldControl,
+  fieldHintId,
 } from "@/components/primitives"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -98,56 +98,6 @@ export const platformLabel = {
 type Platform = Profile["links"][number]["platform"]
 // SAFETY: `platformLabel` satisfies Record<Platform, string>, so its keys are exactly the contract's platforms.
 const platforms = Object.keys(platformLabel) as Platform[]
-
-/** Drops link rows the user added but left empty, so they don't fail validation. */
-export function cleanProfile(profile: Profile): Profile {
-  return { ...profile, links: profile.links.filter((link) => link.label.trim() || link.url.trim()) }
-}
-
-const fieldLabel = new Map([
-  ["name", "Nome ufficiale"],
-  ["acronym", "Acronimo"],
-  ["descriptionIt", "Descrizione italiana"],
-  ["descriptionEn", "Descrizione inglese"],
-  ["email", "Email"],
-  ["logo", "URL del logo"],
-  ["label", "Etichetta"],
-  ["url", "Indirizzo"],
-  ["platform", "Piattaforma"],
-  ["explanation", "Motivazione"],
-  ["reason", "Motivazione"],
-  ["note", "Note"],
-  ["token", "Invito"],
-  ["phone", "Telefono"],
-  ["programmes", "Corsi di studio"],
-  ["campuses", "Sedi"],
-])
-
-/** Parses user input and throws an Italian message naming the field, never the raw Zod issue list. */
-export function parseForm<T extends z.ZodType>(schema: T, value: z.input<T>): z.output<T> {
-  const result = schema.safeParse(value)
-  if (result.success) return result.data
-  const issue = result.error.issues[0]
-  const path = issue?.path ?? []
-  const linkAt = path.indexOf("links")
-  const linkIndex = linkAt >= 0 ? Number(path[linkAt + 1]) : Number.NaN
-  const key = String(path.at(-1) ?? "")
-  const label = fieldLabel.get(key)
-  const where = Number.isInteger(linkIndex)
-    ? `Collegamento ${linkIndex + 1}${label ? ` · ${label}` : ""}`
-    : (label ?? "Dati inseriti")
-  const problem =
-    issue?.code === "too_big"
-      ? "è troppo lungo"
-      : issue?.code === "too_small"
-        ? "è obbligatorio"
-        : key === "email"
-          ? "non è un indirizzo email valido"
-          : key === "url" || key === "logo"
-            ? "deve essere un indirizzo HTTP o HTTPS valido"
-            : "non è valido"
-  throw new Error(`${where} ${problem}.`)
-}
 
 export const panelClass = "rounded-xl border border-(--pn-line) bg-(--pn-surface) p-5 space-y-4"
 
@@ -321,13 +271,26 @@ export function ProfileFields({
   onChange,
   associationId,
   catalogue,
+  onUploadingChange,
 }: {
   value: Profile
   onChange: (value: Profile) => void
   associationId?: string
   catalogue: CatalogueEntry[]
+  /** While a logo uploads, so the dialog holds Save until the upload settles. */
+  onUploadingChange?: (uploading: boolean) => void
 }) {
   const upload = useServerFn(uploadPortalLogo)
+  // An upload finishing later must apply to the profile as it is then, and never to a dialog closed meanwhile.
+  const latest = useRef(value)
+  latest.current = value
+  const mounted = useRef(true)
+  useEffect(
+    () => () => {
+      mounted.current = false
+    },
+    []
+  )
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState("")
   const prefix = useId()
@@ -379,22 +342,29 @@ export function ProfileFields({
             accept="image/png,image/jpeg"
             label={uploading ? "Caricamento…" : "Scegli un file"}
             invalid={!!uploadError}
+            describedBy={fieldHintId(`${prefix}-logo`)}
             onChange={async (file) => {
               if (!file || uploading) return
               setUploadError("")
               setUploading(true)
+              onUploadingChange?.(true)
+              // A logo URL typed or cleared during the upload is the newer choice: the upload then doesn't replace it.
+              const before = latest.current.logo
               try {
                 if (file.size > LOGO_MAX_BYTES) throw new Error("Il logo non può superare 1 MB")
                 const data = new FormData()
                 data.set("id", associationId)
                 data.set("file", file)
                 const result = await upload({ data })
-                onChange({ ...value, logo: result.url })
+                if (mounted.current && latest.current.logo === before) onChange({ ...latest.current, logo: result.url })
               } catch (error) {
                 console.error(error)
-                setUploadError(error instanceof Error ? error.message : "Caricamento non riuscito")
+                if (mounted.current) setUploadError(error instanceof Error ? error.message : "Caricamento non riuscito")
               } finally {
-                setUploading(false)
+                if (mounted.current) {
+                  setUploading(false)
+                  onUploadingChange?.(false)
+                }
               }
             }}
           />
@@ -471,7 +441,12 @@ export function ProfilePreview({ profile, catalogue }: { profile: Profile | null
   return (
     <div className="space-y-3 break-words">
       {profile.logo && (
-        <img src={profile.logo} alt="" referrerPolicy="no-referrer" className="size-16 rounded-lg object-contain" />
+        <img
+          src={profile.logo}
+          alt={`Logo di ${profile.name}`}
+          referrerPolicy="no-referrer"
+          className="size-16 rounded-lg object-contain"
+        />
       )}
       <h3 className="font-semibold">
         {profile.name}

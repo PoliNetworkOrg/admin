@@ -150,8 +150,30 @@ export const detailSchema = summarySchema.extend({
   canManage: z.boolean(),
   operator: z.boolean(),
 })
+/**
+ * A representative role change that needs an operator, until one retries or dismisses it: `refused` by PoliNetwork Auth
+ * (`message` word for word, `at` when), or `stuck`, unanswered after `attempts` tries (`message` the last error, `at`
+ * when it was queued). `name` is the person's, from the directory, or their subject.
+ */
+export const roleIssueSchema = z.object({
+  id: z.uuid(),
+  sub: z.string(),
+  name: z.string(),
+  intent: z.enum(["give", "drop"]),
+  state: z.enum(["refused", "stuck"]),
+  message: z.string(),
+  attempts: z.number().int(),
+  at: z.string(),
+})
+export type RoleIssue = z.infer<typeof roleIssueSchema>
+/**
+ * `retry`: a refusal is queued again acting as the operator; a stuck change is sent again now. `dismiss`: fixed by hand
+ * in Auth; a stuck change is closed, so the person's later changes go ahead.
+ */
+export const roleIssueActionSchema = z.object({ id: z.uuid(), action: z.enum(["retry", "dismiss"]) })
 export const dashboardSchema = z.object({
   operator: z.boolean(),
+  roleIssues: z.array(roleIssueSchema),
   associations: z.array(summarySchema),
   requests: z.array(requestSchema.extend({ associationId: z.uuid(), associationName: z.string() })),
 })
@@ -248,7 +270,7 @@ export const commandSchema = z.discriminatedUnion("action", [
   z.object({ ...base, action: z.literal("leave"), reason }),
   z.object({ ...base, action: z.literal("revoke"), sub: z.string().min(1).max(200), reason }),
 ])
-/** Commands only PoliNetwork operators may send (`web:content:write`); every other action is an applicant action. */
+/** Commands only approvers may send (`associations:review`); every other action is an applicant action. */
 export const operatorActions = ["redirect", "review", "status", "unpublish", "note", "revoke"] as const
 export const applicantActions = [
   "save",

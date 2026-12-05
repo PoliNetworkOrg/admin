@@ -19,13 +19,12 @@ import { EventsTab } from "./portal-calendar"
 import { ContactsPanel } from "./portal-contacts"
 import { CreditsTab } from "./portal-credits"
 import { eventLabel } from "./portal-events"
+import { cleanProfile, linkNumbers, parseForm } from "./portal-form"
 import { HandoverCard } from "./portal-handover"
 import { PromotionsTab } from "./portal-promotions"
 import { reviewPortalAssociation } from "./portal-review.functions"
 import {
-  cleanProfile,
   panelClass,
-  parseForm,
   ProfileFields,
   ProfilePreview,
   ReasonDialog,
@@ -74,6 +73,8 @@ export function PortalDetail({
     "profile" | "contacts" | "promotions" | "events" | "credits" | "requests" | "members" | "activity"
   >("profile")
   const [edit, setEdit] = useState<{ requestId: string | null; profile: Profile; explanation: string } | null>(null)
+  // A logo upload in the open edit dialog: saving meanwhile would send the previous logo.
+  const [logoUploading, setLogoUploading] = useState(false)
   const [reasonAction, setReasonAction] = useState<{
     title: string
     description?: string
@@ -86,21 +87,31 @@ export function PortalDetail({
   const [email, setEmail] = useState("")
   const [role, setRole] = useState<"responsible" | "collaborator">("collaborator")
   const [explanation, setExplanation] = useState("")
-  const [notes, setNotes] = useState(a.notes ?? "")
-  const [syncedNotes, setSyncedNotes] = useState(a.notes ?? "")
-  // Another operator may have saved notes since this page loaded: follow the loader unless there are unsaved edits.
-  if ((a.notes ?? "") !== syncedNotes) {
-    if (notes === syncedNotes) setNotes(a.notes ?? "")
-    setSyncedNotes(a.notes ?? "")
+  const savedNotes = a.notes ?? ""
+  const [notes, setNotes] = useState(savedNotes)
+  // The saved notes the draft started from. Another operator may save notes meanwhile, and the revision moves on with
+  // any change to the record, so it can't tell: without edits (or with the same text) follow the loader, otherwise
+  // show the conflict until the operator keeps one version.
+  const [notesBase, setNotesBase] = useState(savedNotes)
+  if (savedNotes !== notesBase && (notes === notesBase || notes === savedNotes)) {
+    setNotes(savedNotes)
+    setNotesBase(savedNotes)
   }
+  const notesConflict = savedNotes !== notesBase
+  const [lookingUp, setLookingUp] = useState(false)
   const [busy, setBusy] = useState(false)
-  async function run(action: Action) {
-    const command = parseForm(commandSchema, {
-      ...action,
-      id: a.id,
-      revision: a.revision,
-      commandId: crypto.randomUUID(),
-    })
+  /** `links`: the profile's link numbers in the form (`linkNumbers`), for a save that dropped empty rows. */
+  async function run(action: Action, links?: number[]) {
+    const command = parseForm(
+      commandSchema,
+      {
+        ...action,
+        id: a.id,
+        revision: a.revision,
+        commandId: crypto.randomUUID(),
+      },
+      links
+    )
     if (isOperatorAction(action.action)) await review({ data: command })
     else await change({ data: command })
     try {
@@ -126,6 +137,7 @@ export function PortalDetail({
       setBusy(false)
     }
   }
+  const destinationOptions = destinations.filter((d) => d.id !== a.id).map((d) => ({ value: d.id, label: d.name }))
   const working = a.requests.find((q) => q.kind === "content" && ["draft", "changes", "submitted"].includes(q.status))
   const registration = a.requests.find(
     (q) => q.kind === "registration" && q.by === user.sub && ["draft", "changes"].includes(q.status)
@@ -336,13 +348,21 @@ export function PortalDetail({
                     {a.operator && q.kind === "registration" && q.status === "submitted" && (
                       <Button
                         variant="outline"
+                        disabled={lookingUp}
                         onClick={async () => {
+                          if (lookingUp) return
+                          setLookingUp(true)
                           try {
                             setDestinations(await directory())
+                            // Each transfer starts empty: never the destination or reason of one discarded before.
+                            setDestination(null)
+                            setRedirectReason("")
                             setRedirecting(q)
                           } catch (error) {
                             console.error(error)
                             appToast.error("Impossibile caricare il registro")
+                          } finally {
+                            setLookingUp(false)
                           }
                         }}
                       >
@@ -436,7 +456,19 @@ export function PortalDetail({
             <section className={panelClass}>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="font-medium">Referenti autorizzati</h2>
-                {a.canManage && a.registered && <Button onClick={() => setInviting(true)}>Invita referente</Button>}
+                {a.canManage && a.registered && (
+                  <Button
+                    onClick={() => {
+                      // A new invitation starts empty; a failed send keeps its fields, since the dialog stays open.
+                      setEmail("")
+                      setRole("collaborator")
+                      setExplanation("")
+                      setInviting(true)
+                    }}
+                  >
+                    Invita referente
+                  </Button>
+                )}
               </div>
               <p className="text-sm text-(--pn-fg-muted)">
                 Ogni nuovo referente accetta con il proprio account; PoliNetwork approva poi il collegamento. I
@@ -547,10 +579,34 @@ export function PortalDetail({
               </section>
               {a.operator && (
                 <section className={panelClass}>
-                  <h2 className="font-medium">Note riservate a PoliNetwork</h2>
+                  <h2 className="font-medium">Note riservate al Direttivo</h2>
                   <TextField label="Note interne" value={notes} onChange={setNotes} multiline />
+                  {notesConflict && (
+                    <InlineAlert tone="warning">
+                      <p>
+                        Un’altra persona del Direttivo ha cambiato le note mentre le modificavi. Le note salvate ora
+                        sono:
+                      </p>
+                      <p className="whitespace-pre-wrap">{savedNotes || "(vuote)"}</p>
+                      <div className="flex flex-wrap gap-2 pt-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setNotes(savedNotes)
+                            setNotesBase(savedNotes)
+                          }}
+                        >
+                          Usa le note salvate
+                        </Button>
+                        <Button variant="ghost" size="sm" onClick={() => setNotesBase(savedNotes)}>
+                          Tieni le mie modifiche
+                        </Button>
+                      </div>
+                    </InlineAlert>
+                  )}
                   <Button
-                    disabled={busy || notes === (a.notes ?? "")}
+                    disabled={busy || notesConflict || notes === savedNotes}
                     onClick={() => void immediate({ action: "note", note: notes })}
                   >
                     Salva note
@@ -646,7 +702,10 @@ export function PortalDetail({
           <FormDialog
             open
             onOpenChange={(open) => {
-              if (!open) setEdit(null)
+              if (!open) {
+                setEdit(null)
+                setLogoUploading(false)
+              }
             }}
             title="Modifica proposta"
             description="La versione pubblicata resta invariata fino all’approvazione."
@@ -655,26 +714,32 @@ export function PortalDetail({
             size="lg"
             dirty
             submitLabel="Salva bozza"
+            canSubmit={!logoUploading}
             onSubmit={async () => {
-              await run({
-                action: "save",
-                requestId: edit.requestId,
-                profile: cleanProfile(edit.profile),
-                explanation: edit.explanation,
-              })
+              await run(
+                {
+                  action: "save",
+                  requestId: edit.requestId,
+                  profile: cleanProfile(edit.profile),
+                  explanation: edit.explanation,
+                },
+                linkNumbers(edit.profile)
+              )
               setEdit(null)
+              setLogoUploading(false)
             }}
           >
             <ProfileFields
               catalogue={catalogue}
               associationId={a.id}
+              onUploadingChange={setLogoUploading}
               value={edit.profile}
-              onChange={(profile) => setEdit({ ...edit, profile })}
+              onChange={(profile) => setEdit((current) => current && { ...current, profile })}
             />
             <TextField
               label="Motivazione e riferimenti per la verifica"
               value={edit.explanation}
-              onChange={(explanation) => setEdit({ ...edit, explanation })}
+              onChange={(explanation) => setEdit((current) => current && { ...current, explanation })}
               multiline
             />
           </FormDialog>
@@ -690,9 +755,11 @@ export function PortalDetail({
           locale="it"
           dirty={!!destination || !!redirectReason}
           submitLabel="Trasferisci richiesta"
-          canSubmit={!!destination && !!redirectReason.trim()}
+          canSubmit={
+            !!destination && destinationOptions.some((d) => d.value === destination) && !!redirectReason.trim()
+          }
           onSubmit={async () => {
-            if (!redirecting || !destination) return
+            if (!redirecting || !destination || !destinationOptions.some((d) => d.value === destination)) return
             await run({
               action: "redirect",
               requestId: redirecting.id,
@@ -707,7 +774,7 @@ export function PortalDetail({
               id="destination-association"
               value={destination}
               onChange={setDestination}
-              options={destinations.filter((d) => d.id !== a.id).map((d) => ({ value: d.id, label: d.name }))}
+              options={destinationOptions}
             />
           </FormField>
           <TextField label="Motivazione" value={redirectReason} onChange={setRedirectReason} multiline />

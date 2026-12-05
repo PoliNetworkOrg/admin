@@ -1,5 +1,6 @@
 import { useSortable } from "@dnd-kit/react/sortable"
-import { ExternalLink, FolderInput, GripVertical, Trash2 } from "lucide-react"
+import { Link } from "@tanstack/react-router"
+import { ExternalLink, FolderInput, GripVertical, Link2, Trash2 } from "lucide-react"
 import { useReducedMotion } from "motion/react"
 import { useEffect, useRef, useState } from "react"
 
@@ -126,7 +127,19 @@ export function ProjectCard({
       />
       <div className="flex min-w-0 flex-col">
         <Hint overflowOnly label={project.title}>
-          <h3 className="truncate text-[16px] leading-6 font-semibold text-(--pn-fg)">{project.title}</h3>
+          <h3 className="truncate text-[16px] leading-6 font-semibold text-(--pn-fg)">
+            {draft ? (
+              project.title
+            ) : (
+              <Link
+                to="/dashboard/web/projects/$projectId"
+                params={{ projectId: String(project.id) }}
+                className="transition-[color] duration-120 hover:text-(--pn-accent) hover:underline"
+              >
+                {project.title}
+              </Link>
+            )}
+          </h3>
         </Hint>
         {project.link ? (
           <Hint label={project.link}>
@@ -254,6 +267,16 @@ export function ProjectCard({
     </Menu>
   )
 
+  const linksButton = (
+    <IconButton
+      label="Links and downloads"
+      ariaLabel={`Links and downloads of ${project.title}`}
+      icon={Link2}
+      nativeButton={false}
+      render={<Link to="/dashboard/web/projects/$projectId" params={{ projectId: String(project.id) }} />}
+    />
+  )
+
   const deleteButton = (
     <ConfirmDialog
       title="Delete project?"
@@ -304,7 +327,12 @@ export function ProjectCard({
         editAriaLabel={`Edit ${project.title}`}
         editDisabled={moving}
         handle={handle}
-        leadingActions={moveMenu}
+        leadingActions={
+          <>
+            {draft ? null : linksButton}
+            {moveMenu}
+          </>
+        }
         deleteAction={deleteButton}
         viewHeader={viewHeader}
         view={view}

@@ -1,52 +1,63 @@
 import { useServerFn } from "@tanstack/react-start"
 import { useId, useState } from "react"
 
-import { fieldControl, fieldHintId, FormDialog, FormField } from "@/components/primitives"
+import {
+  fieldControl,
+  fieldHintId,
+  FormDialog,
+  FormField,
+  InlineEditInput,
+  InlineEditTextarea,
+  TranslationGroup,
+  TranslationPanel,
+} from "@/components/primitives"
 import { Input } from "@/components/ui/input"
-import { Textarea } from "@/components/ui/textarea"
 
 import { FreshmanIconPicker } from "./freshman-icon"
 import { updateFreshmanCard } from "./freshman.functions"
 import { updateFreshmanCardInput } from "./freshman.validation"
-import type { FreshmanCard, FreshmanCardInput, FreshmanCardErrors } from "./types"
+import { englishOf, type FreshmanCard, type FreshmanCardErrors, type FreshmanCardInput } from "./types"
 
+const FIELDS = ["title", "description", "titleEn", "descriptionEn", "href", "icon"] as const
+
+/** Title and description of each language, in a `TranslationPanel`: Italian first. */
+const LANGUAGES = [
+  { lang: "it", name: "Italian", title: "title", description: "description" },
+  { lang: "en", name: "English", title: "titleEn", description: "descriptionEn" },
+] as const
+
+/** Edits a resource slot; Telegram slots use `FreshmanTelegramDialog`. */
 export function FreshmanCardDialog({
   card,
-  section,
   open,
   onClose,
   onSaved,
 }: {
   card: FreshmanCard
   open: boolean
-  section: "resources" | "telegram"
   onClose: () => void
   onSaved: () => Promise<void>
 }) {
   const updateFreshmanCardFn = useServerFn(updateFreshmanCard)
   const fieldPrefix = useId()
-  const initial: FreshmanCardInput = {
+  const initial: Required<FreshmanCardInput> = {
     title: card.title,
     description: card.description,
+    ...englishOf(card),
     href: card.href,
     icon: card.icon,
   }
   const [values, setValues] = useState(initial)
   const [errors, setErrors] = useState<FreshmanCardErrors>({})
-  const dirty =
-    values.title !== initial.title ||
-    values.description !== initial.description ||
-    values.href !== initial.href ||
-    values.icon !== initial.icon
+  const dirty = FIELDS.some((field) => values[field] !== initial[field])
 
   async function submit() {
     const parsed = updateFreshmanCardInput.safeParse({ id: card.id, ...values })
     const nextErrors: FreshmanCardErrors = {}
     if (!parsed.success)
       for (const issue of parsed.error.issues) {
-        const field = issue.path[0]
-        if (field === "title" || field === "description" || field === "href" || field === "icon")
-          nextErrors[field] = issue.message
+        const field = FIELDS.find((candidate) => candidate === issue.path[0])
+        if (field) nextErrors[field] ??= issue.message
       }
     setErrors(nextErrors)
     if (!parsed.success) {
@@ -72,34 +83,47 @@ export function FreshmanCardDialog({
       canSubmit={dirty}
       onSubmit={submit}
     >
-      <FormField label="Title" htmlFor={`${fieldPrefix}-title`} error={errors.title}>
-        <Input
-          id={`${fieldPrefix}-title`}
-          value={values.title}
-          maxLength={120}
-          aria-invalid={!!errors.title}
-          aria-describedby={fieldHintId(`${fieldPrefix}-title`)}
-          className={fieldControl}
-          onChange={(event) => setValues({ ...values, title: event.target.value })}
-        />
+      <FormField
+        label="Title and description"
+        htmlFor={`${fieldPrefix}-title`}
+        hint="The Italian title is required. Empty English texts show the Italian ones."
+      >
+        {/* One panel per language: its title, a hairline, its description. */}
+        <TranslationGroup>
+          {LANGUAGES.map(({ lang, name, title, description }) => (
+            <TranslationPanel key={lang} lang={lang} editing>
+              <InlineEditInput
+                bare
+                id={`${fieldPrefix}-${title}`}
+                label={`${name} title`}
+                lang={lang}
+                value={values[title]}
+                maxLength={120}
+                placeholder="Title…"
+                error={errors[title]}
+                className="font-medium"
+                onChange={(event) => setValues({ ...values, [title]: event.target.value })}
+              />
+              <div aria-hidden className="my-2 border-t border-(--pn-line)" />
+              <InlineEditTextarea
+                bare
+                id={`${fieldPrefix}-${description}`}
+                label={`${name} description`}
+                lang={lang}
+                value={values[description]}
+                maxLength={1000}
+                placeholder="Description (optional)…"
+                error={errors[description]}
+                onChange={(event) => setValues({ ...values, [description]: event.target.value })}
+              />
+            </TranslationPanel>
+          ))}
+        </TranslationGroup>
       </FormField>
-      {section === "resources" && (
-        <FormField label="Description" htmlFor={`${fieldPrefix}-description`} optional error={errors.description}>
-          <Textarea
-            id={`${fieldPrefix}-description`}
-            value={values.description}
-            maxLength={1000}
-            aria-invalid={!!errors.description}
-            aria-describedby={fieldHintId(`${fieldPrefix}-description`)}
-            className={fieldControl}
-            onChange={(event) => setValues({ ...values, description: event.target.value })}
-          />
-        </FormField>
-      )}
       <FormField
         label="Destination"
         htmlFor={`${fieldPrefix}-href`}
-        optional={section === "resources"}
+        optional
         error={errors.href}
         hint="A site path such as /materials, or a full https:// URL. An empty resource has no link."
       >

@@ -12,13 +12,23 @@ import {
 import { type CalendarEvent, createEventService, type EventStore } from "./portal.fake-events.server"
 import { createHomeService } from "./portal.fake-home.server"
 import { createPromotionService, type Promotion, type PromotionStore } from "./portal.fake-promotions.server"
-import { createAssociationService, type Mail, type Record, type Store, type Viewer } from "./portal.fake-service.server"
+import {
+  type ChangeEffects,
+  createAssociationService,
+  type Mail,
+  type Record,
+  roleDecision,
+  type Store,
+  type Viewer,
+} from "./portal.fake-service.server"
 
 /**
  * Agent mode's stand-in for the backend's `associationPortal.*` procedures. It runs the backend's own service (copied
  * in `portal.fake-service.server.ts`) over an in-memory store that lives for the dev server's lifetime, so changes show
  * up on reload. `AGENT_ASSOCIATION_ROLE` places the agent-mode user in the sample registry: operator, responsible or
- * collaborator of Associazione Alfa, or an account with no association. Emails are printed to the server log.
+ * collaborator of Associazione Alfa, or an account with no association. Emails are printed to the server log. Role
+ * changes reach a stand-in for PoliNetwork Auth at once: `holders` are the accounts holding "Referente associazione"
+ * (`associations:manage`), and an approval or a removal changes them as the backend's delivery would.
  */
 
 type Role = "operator" | "responsible" | "collaborator" | "none"
@@ -244,6 +254,7 @@ type State = {
   promotions: Map<string, Promotion>
   events: Map<string, CalendarEvent>
   keys: Map<string, string>
+  holders: Set<string>
   credits: { config: typeof RRI_CREDIT_RULES; entries: StoredCreditEntry[] }
 }
 
@@ -391,6 +402,7 @@ function stateFor(agent: Viewer, role: Role) {
         ],
       },
       keys: new Map(),
+      holders: new Set(records.flatMap((r) => r.members.filter((m) => m.active).map((m) => m.sub))),
     }
     states.set(key, state)
   }
@@ -405,10 +417,9 @@ function memoryStore(state: State): Store {
     byInvitation: async (hash) =>
       structuredClone(all().find((r) => r.invitations.some((i) => i.hash === hash)) ?? null),
     published: async () => structuredClone(all().filter((r) => r.registered && r.published)),
-    recentAccessRequests: async (sub, since) =>
-      all()
-        .flatMap((r) => r.requests)
-        .filter((q) => q.by === sub && q.kind === "access" && q.createdAt > since).length,
+    // Auth never refuses here and answers at once, so no role change waits for an operator.
+    roleIssues: async () => [],
+    resolveRoleIssue: async () => null,
     async create(r, commandId, actor) {
       const key = `${actor}:${commandId}`
       const existing = state.creation.get(key)
@@ -418,14 +429,32 @@ function memoryStore(state: State): Store {
       return r.id
     },
     // Like the PostgreSQL store, a failed operation leaves the stored record untouched.
-    async change(id, operation) {
+    async change(id, operation, options) {
       const current = state.rows.get(id)
       if (!current) throw new Error("Associazione non trovata")
       const r = structuredClone(current)
-      const mail: Mail[] = []
-      const result = operation(r, mail)
+      const since = new Date(Date.now() - 86_400_000).toISOString()
+      const recentRequests = options?.requester
+        ? all()
+            .flatMap((row) => row.requests)
+            .filter(
+              (q) => q.by === options.requester && ["access", "membership"].includes(q.kind) && q.createdAt > since
+            ).length
+        : 0
+      const effects: ChangeEffects = { mail: [], roles: [], recentRequests }
+      const result = operation(r, effects)
       state.rows.set(id, r)
-      for (const m of mail) console.info(`[agent mode] Email to ${m.to}: ${m.subject}\n${m.text}`)
+      for (const m of effects.mail)
+        console.info(`[agent mode] Email to ${m.to}: ${m.subject}\n${m.text}${m.action ? `\n${m.action.url}` : ""}`)
+      for (const change of effects.roles) {
+        const active = roleDecision(all(), change.sub, change.intent)
+        if (active === null) continue
+        if (active) state.holders.add(change.sub)
+        else state.holders.delete(change.sub)
+        console.info(
+          `[agent mode] Auth role "Referente associazione" ${active ? "given to" : "taken from"} ${change.sub}`
+        )
+      }
       return result
     },
     async transfer(from, to, operation) {
@@ -532,7 +561,7 @@ function memoryPromotions(state: State): PromotionStore {
       const p = operation(structuredClone(record), mail)
       state.promotions.set(p.id, p)
       state.keys.set(key, p.id)
-      for (const m of mail) console.info(`[agent mode] Email to ${m.to}: ${m.subject}`)
+      for (const m of mail) console.info(`[agent mode] Email to ${m.recipient?.sub ?? m.to}: ${m.subject}`)
       return p.id
     },
     async changePromotion(id, key, operation) {
@@ -547,7 +576,7 @@ function memoryPromotions(state: State): PromotionStore {
       flush()
       state.promotions.set(id, p)
       state.keys.set(key, id)
-      for (const m of mail) console.info(`[agent mode] Email to ${m.to}: ${m.subject}`)
+      for (const m of mail) console.info(`[agent mode] Email to ${m.recipient?.sub ?? m.to}: ${m.subject}`)
       return id
     },
   }
@@ -589,7 +618,7 @@ function memoryEvents(state: State): EventStore {
       operation(e, structuredClone(record), mail)
       state.events.set(id, e)
       state.keys.set(key, id)
-      for (const m of mail) console.info(`[agent mode] Email to ${m.to}: ${m.subject}`)
+      for (const m of mail) console.info(`[agent mode] Email to ${m.recipient?.sub ?? m.to}: ${m.subject}`)
       return id
     },
   }
@@ -597,8 +626,16 @@ function memoryEvents(state: State): EventStore {
 
 /** The fake API for this agent-mode user, with the same shape as `portalApi`'s backend client. */
 export function fakePortalApi(user: { sub: string; name: string; email: string }, role: Role) {
-  const viewer: Viewer = { sub: user.sub, name: user.name, email: user.email, operator: role === "operator" }
+  const viewer: Viewer = {
+    sub: user.sub,
+    name: user.name,
+    email: user.email,
+    operator: role === "operator",
+    manage: false,
+  }
   const state = stateFor(viewer, role)
+  // What Auth says now: the role arrives with the approval and leaves with the last representation.
+  viewer.manage = state.holders.has(viewer.sub)
   const store = memoryStore(state)
   const service = createAssociationService(store, "http://localhost:3000")
   const promotionStore = memoryPromotions(state)

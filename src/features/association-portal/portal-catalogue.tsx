@@ -18,8 +18,9 @@ import {
 import { appToast, PageBar, PageContent, Toolbar } from "@/components/shell"
 import { Button } from "@/components/ui/button"
 
+import { parseForm } from "./portal-form"
 import { savePortalCatalogue } from "./portal-review.functions"
-import { parseForm, TextField } from "./portal-ui"
+import { TextField } from "./portal-ui"
 import { catalogueEntrySchema, type CatalogueEntry } from "./portal.contract"
 
 const kindLabel = { programme: "Corso di studio", campus: "Sede" } satisfies Record<CatalogueEntry["kind"], string>

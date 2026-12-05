@@ -1,12 +1,21 @@
 import assert from "node:assert/strict"
+import { randomUUID } from "node:crypto"
+import { readFile } from "node:fs/promises"
+import { registerHooks } from "node:module"
 import test from "node:test"
+import { runInNewContext } from "node:vm"
+
+import ts from "@typescript/typescript6"
 
 import { portalErrorMessage } from "../src/features/association-portal/portal-errors.ts"
 import { eventLabel } from "../src/features/association-portal/portal-events.ts"
+import { cleanProfile, linkNumbers, parseForm } from "../src/features/association-portal/portal-form.ts"
 import { formatCredits, parseCredits } from "../src/features/association-portal/portal-format.ts"
 import {
   applicantActions,
   contactSchema,
+  createSchema,
+  dashboardSchema,
   directorySchema,
   eventApplicantActions,
   eventOperatorActions,
@@ -20,6 +29,7 @@ import {
   isOperatorAction,
   logoFormSchema,
   operatorActions,
+  roleIssueActionSchema,
 } from "../src/features/association-portal/portal.contract.ts"
 
 void test("operator and applicant actions never overlap", () => {
@@ -133,4 +143,146 @@ void test("history events are shown in Italian, unknown ones as recorded", () =>
   assert.equal(eventLabel("Association suspended"), "Associazione sospesa")
   assert.equal(eventLabel("Contacts updated"), "Contatti aggiornati")
   assert.equal(eventLabel("Something new"), "Something new")
+})
+
+void test("a link error names the row the form shows, not its place once empty rows are dropped", () => {
+  const profile = {
+    name: "Associazione",
+    acronym: "",
+    descriptionIt: "",
+    descriptionEn: "",
+    email: "",
+    logo: null,
+    links: [
+      { platform: "website", label: "", url: "" },
+      { platform: "telegram", label: "Canale", url: "not a url" },
+    ],
+  }
+  const value = { profile: cleanProfile(profile), explanation: "Rappresento l’associazione", submit: false }
+  const data = { ...value, commandId: "00000000-0000-4000-8000-000000000001" }
+  assert.deepEqual(linkNumbers(profile), [2])
+  assert.throws(() => parseForm(createSchema, data, linkNumbers(profile)), /^Error: Collegamento 2 · Indirizzo/)
+})
+
+void test("role issues carry the person's name, their state and attempts, and take retry or dismiss", () => {
+  const issue = {
+    id: "00000000-0000-4000-8000-000000000002",
+    sub: "sub",
+    name: "Maria Rossi",
+    intent: "give",
+    state: "stuck",
+    message: "503 Unavailable",
+    attempts: 4,
+    at: "2026-12-04T10:00:00.000Z",
+  }
+  const dashboard = { operator: true, roleIssues: [issue], associations: [], requests: [] }
+  assert.deepEqual(dashboardSchema.parse(dashboard).roleIssues, [issue])
+  assert.equal(dashboardSchema.safeParse({ ...dashboard, roleIssues: [{ ...issue, state: "lost" }] }).success, false)
+  assert.equal(roleIssueActionSchema.safeParse({ id: issue.id, action: "retry" }).success, true)
+  assert.equal(roleIssueActionSchema.safeParse({ id: issue.id, action: "approve" }).success, false)
+})
+
+async function navModule() {
+  const source = await readFile("src/components/shell/nav.ts", "utf8")
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.CommonJS },
+  }).outputText
+  const exports = {}
+  runInNewContext(compiled, {
+    exports,
+    require: (name) =>
+      name.endsWith("permissions")
+        ? { hasPermission: (available, permission) => available.includes(permission) }
+        : new Proxy({}, { get: (_, property) => String(property) }),
+  })
+  return exports
+}
+
+void test("a web editor without associations:review neither opens nor calls the approvers' portal", async () => {
+  const { canOpenPage, matchPath } = await navModule()
+  const roles = { capoScope: null, leads: [] }
+  for (const path of [
+    "/dashboard/associations/promotions",
+    "/dashboard/associations/events",
+    "/dashboard/associations/credits",
+    "/dashboard/associations/catalogue",
+  ]) {
+    const match = matchPath(path)
+    assert.equal(canOpenPage(match, ["admin:access", "web:content:write"], roles), false, path)
+    assert.equal(canOpenPage(match, ["associations:review"], roles), false, path)
+    assert.equal(canOpenPage(match, ["admin:access", "associations:review"], roles), true, path)
+  }
+  // Every approver function, credits included, runs behind admin:access + associations:review, never web:content:write.
+  const review = await readFile("src/features/association-portal/portal-review.functions.ts", "utf8")
+  const functions = review.split("export const ").slice(1)
+  assert.ok(functions.length >= 11)
+  for (const fn of functions) assert.match(fn, /\.middleware\(\[associationReviewMiddleware\]\)/, fn.split(" ")[0])
+  assert.doesNotMatch(review, /webContentWrite/)
+  const middleware = await readFile("src/server/auth.middleware.ts", "utf8")
+  const definition = middleware.slice(middleware.indexOf("export const associationReviewMiddleware"))
+  assert.match(definition.slice(0, 300), /\.middleware\(\[adminMiddleware\]\)[\s\S]*"associations:review"/)
+})
+
+// The agent-mode portal imports its siblings without an extension, as the bundler resolves them.
+registerHooks({
+  resolve(specifier, context, next) {
+    try {
+      return next(specifier, context)
+    } catch (error) {
+      if (specifier.startsWith(".")) return next(`${specifier}.ts`, context)
+      throw error
+    }
+  },
+})
+
+test("a representative whose associations:manage Auth took back can no longer act for the association", async () => {
+  const { fakePortalApi } = await import("../src/features/association-portal/portal.fake.server.ts")
+  const api = fakePortalApi(
+    { sub: `revoked-${randomUUID()}`, name: "Referente", email: "r@example.org" },
+    "responsible"
+  )
+  assert.equal(api.viewer.manage, true)
+  const [{ id }] = (await api.service.list(api.viewer)).associations
+  const promotion = {
+    associationId: id,
+    content: {
+      title: "Evento",
+      text: "Testo",
+      link: "",
+      poster: null,
+      channels: [{ channel: "poliassociazioni", programme: null, note: "" }],
+      audience: { everyone: true, programmes: [], campuses: [] },
+      desiredDate: null,
+      deadline: null,
+      eventId: null,
+    },
+  }
+  const event = {
+    associationId: id,
+    content: {
+      title: "Serata",
+      descriptionIt: "IT",
+      descriptionEn: "EN",
+      startsAt: new Date(Date.now() + 3 * 86_400_000).toISOString(),
+      endsAt: null,
+      online: true,
+      venue: "",
+      campus: null,
+      link: "",
+      poster: null,
+    },
+  }
+  assert.ok((await api.promotions.create(api.viewer, { ...promotion, commandId: randomUUID() })).id)
+  assert.equal((await api.service.get(api.viewer, id)).canEdit, true)
+
+  const revoked = { ...api.viewer, manage: false }
+  const forbidden = { code: "FORBIDDEN" }
+  await assert.rejects(api.promotions.create(revoked, { ...promotion, commandId: randomUUID() }), forbidden)
+  await assert.rejects(api.events.create(revoked, { ...event, commandId: randomUUID() }), forbidden)
+  const { revision } = await api.service.get(revoked, id)
+  await assert.rejects(
+    api.service.command(revoked, { id, revision, commandId: randomUUID(), action: "handoverStart" }),
+    forbidden
+  )
+  assert.equal((await api.service.get(revoked, id)).canEdit, false)
 })

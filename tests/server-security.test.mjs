@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { readdir, readFile } from "node:fs/promises"
 import test from "node:test"
 
-import ts from "typescript"
+import ts from "@typescript/typescript6"
 
 import { agentUserAgent } from "../src/features/esign/agent.ts"
 import { isValidLabelSegment } from "../src/features/group-labels/label-tree.ts"
@@ -207,6 +207,8 @@ test("dashboard server functions attach their scoped authorization middleware", 
     "src/features/esign/requests.functions.ts",
     "src/features/esign/drives.functions.ts",
     "src/features/guides/guides.functions.ts",
+    "src/features/documents/documents.functions.ts",
+    "src/features/acknowledgements/acknowledgements.functions.ts",
     "src/features/freshman/freshman.functions.ts",
     "src/features/projects/projects.functions.ts",
     "src/features/group-labels/group-labels.functions.ts",
@@ -244,7 +246,7 @@ test("dashboard server functions attach their scoped authorization middleware", 
       assert.ok(
         serverFunction.middleware.includes("adminMiddleware") ||
           serverFunction.middleware.some((name) =>
-            /(?:Read|Write|Manage|Create|Self|Appoint|Link|Invite|Sign|Assignee|Rectify)Middleware$/.test(name)
+            /(?:Read|Write|Manage|Create|Self|Appoint|Link|Invite|Sign|Assignee|Rectify|Review)Middleware$/.test(name)
           ),
         `${file}:${serverFunction.name} must authorize access`
       )
@@ -264,7 +266,7 @@ test("dashboard mutations enforce their exact write scope", async () => {
         "src/features/association-portal/event.functions.ts",
       ],
     ],
-    ["webContentWriteMiddleware", ["src/features/association-portal/portal-review.functions.ts"]],
+    ["associationReviewMiddleware", ["src/features/association-portal/portal-review.functions.ts"]],
     ["esignSignWriteMiddleware", ["src/features/esign/esign.functions.ts"]],
     ["esignRequestsManageMiddleware", ["src/features/esign/requests.functions.ts"]],
     ["esignDrivesManageMiddleware", ["src/features/esign/drives.functions.ts"]],
@@ -276,6 +278,8 @@ test("dashboard mutations enforce their exact write scope", async () => {
       "webContentWriteMiddleware",
       [
         "src/features/guides/guides.functions.ts",
+        "src/features/documents/documents.functions.ts",
+        "src/features/acknowledgements/acknowledgements.functions.ts",
         "src/features/projects/projects.functions.ts",
         "src/features/faqs/faqs.functions.ts",
         "src/features/freshman/freshman.functions.ts",
@@ -353,11 +357,14 @@ test("dashboard mutation controls use their server's write scope", async () => {
     "src/features/groups-by-label/add-group-to-label-dialog.tsx": "wa:groups:manage",
     "src/features/group-link-reports/reports-page.tsx": "web:reports:manage",
     "src/features/guides/guides-page.tsx": "web:content:write",
+    "src/features/documents/documents-page.tsx": "web:content:write",
+    "src/features/acknowledgements/acknowledgements-page.tsx": "web:content:write",
     "src/features/freshman/freshman-page.tsx": "web:content:write",
     "src/features/projects/projects-page.tsx": "web:content:write",
+    "src/features/projects/project-page.tsx": "web:content:write",
     "src/features/people/overview-page.tsx": ["people:write", "people:link"],
     "src/features/people/person-page.tsx": ["people:write", "people:read", "people:appoint", "people:link"],
-    "src/features/people/person-dialog.tsx": "people:appoint",
+    "src/features/people/person-dialog.tsx": ["people:appoint", "people:read"],
     "src/features/people/admins-page.tsx": ["people:write", "people:appoint"],
     "src/features/people/teams-page.tsx": ["people:read", "people:write", "people:appoint"],
     "src/features/people/linking-page.tsx": ["people:write", "people:link"],
@@ -365,7 +372,7 @@ test("dashboard mutation controls use their server's write scope", async () => {
     "src/features/soci/socio-page.tsx": "soci:write",
     "src/features/soci/fees-page.tsx": "soci:write",
     "src/features/regulations/documents-page.tsx": "regulations:manage",
-    "src/features/regulations/document-page.tsx": ["regulations:write", "regulations:rectify"],
+    "src/features/regulations/document-page.tsx": ["regulations:write", "regulations:rectify", "regulations:manage"],
     "src/features/regulations/drafts-page.tsx": "regulations:write",
     "src/features/regulations/deleghe-page.tsx": "regulations:rectify",
   }
@@ -405,7 +412,11 @@ test("event handlers integrate protected server-function redirects with the rout
   const consumers = {
     "src/components/telegram/create-grant-dialog.tsx": ["createTelegramGrant", "findTelegramUser"],
     "src/features/association-portal/portal-ui.tsx": ["uploadPortalLogo"],
-    "src/features/association-portal/portal-index.tsx": ["createPortalAssociation", "changePortalAssociation"],
+    "src/features/association-portal/portal-index.tsx": [
+      "createPortalAssociation",
+      "changePortalAssociation",
+      "resolvePortalRoleIssue",
+    ],
     "src/features/association-portal/portal-detail.tsx": ["changePortalAssociation", "reviewPortalAssociation"],
     "src/features/association-portal/portal-catalogue.tsx": ["savePortalCatalogue"],
     "src/features/association-portal/portal-credits.tsx": [
@@ -427,7 +438,14 @@ test("event handlers integrate protected server-function redirects with the rout
       "reviewPortalPromotion",
     ],
     "src/routes/associations/invite.tsx": ["acceptPortalInvitation"],
-    "src/features/soci/socio-dialogs.tsx": ["admitSocio", "registerSocio", "updateSocio", "setSocioNumber"],
+    "src/features/soci/socio-dialogs.tsx": [
+      "admitSocio",
+      "findSociAccount",
+      "admitExistingSocio",
+      "registerSocio",
+      "updateSocio",
+      "setSocioNumber",
+    ],
     "src/features/soci/fee-dialogs.tsx": ["confirmFee", "rejectFee", "markFeePaid"],
     "src/features/soci/my-socio-dialogs.tsx": ["uploadMyReceipt", "completeMyDetails"],
     "src/features/people/person-dialog.tsx": ["createPerson", "updatePerson"],
@@ -457,7 +475,14 @@ test("event handlers integrate protected server-function redirects with the rout
     ],
     "src/features/esign/sign-with-cie.tsx": ["startEsignSignature", "cancelEsignSignature"],
     "src/features/esign/drives-page.tsx": ["setEsignDriveAccess"],
-    "src/features/faqs/faqs-page.tsx": ["addFAQ", "editFAQ", "deleteFAQ", "deleteFAQCategory"],
+    "src/features/faqs/faqs-page.tsx": [
+      "addFAQ",
+      "editFAQ",
+      "deleteFAQ",
+      "reorderFAQs",
+      "deleteFAQCategory",
+      "reorderFAQCategories",
+    ],
     "src/features/faqs/faq-category-dialog.tsx": ["addFAQCategory", "editFAQCategory"],
     "src/features/group-labels/add-category-dialog.tsx": ["createGroupLabel"],
     "src/features/group-labels/add-tag-dialog.tsx": ["createGroupLabel", "createReleaseLabel"],
@@ -480,14 +505,45 @@ test("event handlers integrate protected server-function redirects with the rout
     "src/features/guides/guide-dialogs.tsx": ["createGuide"],
     "src/features/freshman/freshman-card-dialog.tsx": ["updateFreshmanCard"],
     "src/features/freshman/freshman-faq-dialog.tsx": ["selectFreshmanFaq"],
+    "src/features/freshman/freshman-telegram-dialog.tsx": ["updateFreshmanTelegramCard"],
     "src/features/freshman/freshman-page.tsx": ["moveFreshmanCard"],
     "src/features/guides/guides-page.tsx": ["deleteGuide"],
+    "src/features/documents/document-dialogs.tsx": [
+      "createDocumentCategory",
+      "updateDocumentCategory",
+      "createDocument",
+      "updateDocument",
+      "addDocumentVersion",
+    ],
+    "src/features/documents/documents-page.tsx": [
+      "deleteDocumentCategory",
+      "reorderDocumentCategories",
+      "deleteDocument",
+      "reorderDocuments",
+      "deleteDocumentVersion",
+    ],
+    "src/features/acknowledgements/acknowledgement-dialogs.tsx": [
+      "createAcknowledgementGroup",
+      "updateAcknowledgementGroup",
+      "createAcknowledgement",
+      "updateAcknowledgement",
+    ],
+    "src/features/acknowledgements/acknowledgements-page.tsx": [
+      "deleteAcknowledgementGroup",
+      "reorderAcknowledgementGroups",
+      "deleteAcknowledgement",
+      "reorderAcknowledgements",
+    ],
     "src/features/projects/projects-page.tsx": ["createProject", "deleteProject", "editProject", "reorderProjects"],
+    "src/features/projects/project-page.tsx": ["deleteProjectResource", "reorderProjectResources"],
+    "src/features/projects/project-resource-dialog.tsx": ["addProjectResource", "editProjectResource"],
     "src/features/telegram/leave-group-dialog.tsx": ["leaveTelegramGroup"],
     "src/features/telegram/user-detail/grant-dialogs.tsx": ["interruptTelegramGrant"],
     "src/features/whatsapp/delete-group-dialog.tsx": ["deleteWhatsappGroup"],
     "src/features/whatsapp/whatsapp-group-dialog.tsx": ["createWhatsappGroup", "editWhatsappGroup"],
-    "src/features/regulations/documents-page.tsx": ["syncRegulationDocuments"],
+    "src/features/regulations/documents-page.tsx": ["syncRegulationDocuments", "createRegulationDocument"],
+    "src/features/regulations/new-document-dialog.tsx": ["createRegulationDocument", "uploadRegulationDocument"],
+    "src/features/regulations/upload-version-dialog.tsx": ["uploadRegulationVersion"],
     "src/features/regulations/new-draft-dialog.tsx": ["createDraft", "createRectification"],
     "src/features/regulations/delega-dialog.tsx": ["createDelega"],
     "src/features/regulations/deleghe-page.tsx": ["revokeDelega"],
@@ -508,6 +564,7 @@ test("event handlers integrate protected server-function redirects with the rout
       "emanateDraft",
       "emanateRectification",
       "retryEmanation",
+      "revealDraft",
     ],
     "src/features/regulations/approve-dialog.tsx": ["approveDraft"],
     "src/features/regulations/diff-page.tsx": ["regenerateDiff"],
