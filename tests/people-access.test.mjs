@@ -13,6 +13,7 @@ registerHooks({
 })
 
 const { fakePeopleApi } = await import("../src/features/people/people.fake.server.ts")
+const { myAreaSchema } = await import("../src/features/people/people.contract.ts")
 
 const ALL = ["people:read", "people:write", "people:appoint", "people:link", "people:self"]
 const SELF = ["people:self"]
@@ -131,7 +132,6 @@ void test("an unlinked record's new roles wait as pending, and go to Auth when i
     lastName: "Persona",
     contactEmail: "",
     phone: "",
-    telegramUsername: "",
   })
   await hr.assignAdmin({ personId: id, since: "2026-01-01", capoId: null })
   assert.equal(current(await hr.getPerson(id), "admin").status, "pending")
@@ -139,9 +139,31 @@ void test("an unlinked record's new roles wait as pending, and go to Auth when i
   const linked = await hr.getPerson(id)
   assert.equal(linked.account.status, "linked")
   assert.equal(current(linked, "admin").status, "sent")
+  // sub-0105 has no Telegram linked in Auth.
+  assert.equal(linked.telegram, null)
   // Roles waiting for Auth block another change, and the account can't be linked twice.
   await assert.rejects(hr.unlinkAccount({ personId: id, reason: "Test" }), /waiting/)
   await assert.rejects(hr.linkAccount({ personId: "P-0040", accountId: "sub-0105", reason: "Test" }), /already linked/)
+})
+
+void test("Telegram is the linked account's: null until the record is linked, by ID when it has no username", async () => {
+  const people = await hr.listPeople()
+  for (const person of people) if (person.account.status !== "linked") assert.equal(person.telegram, null, person.id)
+  const linked = people.filter((person) => person.account.status === "linked")
+  assert.ok(linked.some((person) => person.telegram?.username))
+  assert.ok(linked.some((person) => person.telegram && person.telegram.username === null))
+  assert.ok(
+    linked.some((person) => person.telegram === null),
+    "a linked account without Telegram"
+  )
+  const { id } = await hr.createPerson({ firstName: "Con", lastName: "Telegram", contactEmail: "", phone: "" })
+  await hr.linkAccount({ personId: id, accountId: "sub-0101", reason: "Checked in person" })
+  assert.deepEqual((await hr.getPerson(id)).telegram, { id: "5100000101", username: "saracolombo" })
+  // My area's contacts and roster carry the same shape as the backend's, which the page parses.
+  const area = await fakePeopleApi({ permissions: SELF, personId: capo.id }).getMyArea()
+  assert.equal(area.state, "linked")
+  assert.deepEqual(myAreaSchema.parse(area), area)
+  assert.ok(area.contacts.some((contact) => contact.telegram !== null))
 })
 
 void test("a team without a bound Lead role can't get a Lead, and only bound roles are offered", async () => {

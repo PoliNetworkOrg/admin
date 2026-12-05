@@ -15,8 +15,8 @@ pages are unconnected mockups with their own sample data (`mockup-data.ts`).
 
 ## Model
 
-- **Person:** a record with a name, an optional contact email (only for invites, never to match accounts), phone and
-  Telegram username (informational only), HR notes and history, and a profile:
+- **Person:** a record with a name, an optional contact email (only for invites, never to match accounts), phone, the
+  Telegram account linked to its login account, HR notes and history, and a profile:
   - `course` (a `Course` from `courses.list`, or `null`) and `campus` (`leonardo`, `bovisa`, `lecco`, `cremona`,
     `mantova`, `piacenza`, or `external` for someone who isn't a Politecnico student), on every row;
   - `otherAssociations` (names), `representativeRoles` (`ccs`, `school`, `senate`, `board`, `other`) and
@@ -26,6 +26,13 @@ pages are unconnected mockups with their own sample data (`mockup-data.ts`).
   (`auic`, `icat`, `3i`, `design`), `regulation` (`96/23` for the current courses, `270` for the older ones Polimi keeps
   until their students finish: the same degree can appear under both, with different codes), `campuses`, `languages`,
   and `active` (`false` once a yearly update no longer lists it; kept, since records may point to it).
+- **Telegram:** `telegram: { id, username } | null` on records, rows, `capo.get`'s admins and `me.get`'s contacts and
+  roster (PoliNetworkOrg/backend#172). It is the account the person linked to their PoliNetwork Auth account through
+  Telegram's own sign-in: `id` from Auth, `username` (without `@`) from the bot's `tg_users`, which it keeps current,
+  falling back to the one Auth saw at linking, `null` when the user has none. `null` for a record not linked to an
+  account and for an account without Telegram. Nobody types it: the username HR used to type is gone (#195). The
+  dashboard opens `https://t.me/<username>`, or `tg://user?id=<id>` labelled with the ID when there is no username, and
+  shows a muted "Not linked" otherwise.
 - **Account:** `none`, `invite` (an open invite: address, sent on, expiry, sender) or `linked` (account ID, `method`
   `invite` / `manual` / `auth`, when and by whom). `auth` is a record People created for someone given a bound role by
   hand in PoliNetwork Auth.
@@ -49,32 +56,32 @@ pages are unconnected mockups with their own sample data (`mockup-data.ts`).
 
 ## Procedures
 
-| Procedure                             | Kind             | Input                                                                  | Needs                                                          |
-| ------------------------------------- | ---------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------- |
-| `persons.list` / `persons.get`        | query            | — / `{ id }`                                                           | `admin:access` + `people:read`                                 |
-| `persons.create`                      | mutation         | name, `contactEmail`, `phone`, `telegramUsername` (empty when unknown) | `people:write`                                                 |
-| `persons.update` / `setNote`          | mutation         | `{ id, … }` / `{ id, note }`                                           | `people:write`                                                 |
-| `courses.list`                        | query            | —                                                                      | as `persons.list`                                              |
-| `associations.suggest`                | query            | —                                                                      | `people:read`                                                  |
-| `admins.list`                         | query            | —                                                                      | `people:read`                                                  |
-| `admins.assign`                       | mutation         | `{ personId, since, capoId }`                                          | `people:write`                                                 |
-| `admins.end`                          | mutation         | `{ personId, reason }` (Capo Admin role ended first)                   | `people:write`                                                 |
-| `admins.setCapoOfReference`           | mutation         | `{ personId, capoId }`                                                 | `people:write`                                                 |
-| `capos.list`                          | query            | —                                                                      | `people:read`                                                  |
-| `capos.appoint`                       | mutation         | `{ personId, since, scope }` (a current admin)                         | `people:appoint`                                               |
-| `capos.setScope` / `capos.end`        | mutation         | `{ personId, scope }` / `{ personId, reason }`                         | `people:appoint`                                               |
-| `teams.list` / `teams.candidates`     | query            | — / `{ teamId }`                                                       | `people:read`, or a Lead for their own team                    |
-| `teams.addMember`                     | mutation         | `{ teamId, personId, role, since, fields }`                            | `people:write` or the team's Lead; `people:appoint` for a Lead |
-| `teams.updateFields`                  | mutation         | `{ teamId, personId, fields }`                                         | `people:write` or the team's Lead                              |
-| `teams.endMembership`                 | mutation         | `{ teamId, personId, reason }`                                         | as `addMember`, by the membership's role                       |
-| `linking.invites` / `recent`          | query            | —                                                                      | `people:read`                                                  |
-| `linking.sendInvite` / `revokeInvite` | mutation         | `{ personId }`                                                         | `people:write`, or Lead of one of the person's teams           |
-| `linking.searchAccounts`              | query            | `{ query }`                                                            | `people:link`                                                  |
-| `linking.link`                        | mutation         | `{ personId, accountId, reason }`                                      | `people:link`                                                  |
-| `linking.unlink`                      | mutation         | `{ personId, reason }`                                                 | `people:link`                                                  |
-| `capo.get`                            | query            | —                                                                      | `people:self`, as a current Capo Admin                         |
-| `me.roles` / `me.get`                 | query            | —                                                                      | `people:self`                                                  |
-| `me.invite` / `me.acceptInvite`       | query / mutation | `{ token }`                                                            | any signed-in account                                          |
+| Procedure                             | Kind             | Input                                                | Needs                                                          |
+| ------------------------------------- | ---------------- | ---------------------------------------------------- | -------------------------------------------------------------- |
+| `persons.list` / `persons.get`        | query            | — / `{ id }`                                         | `admin:access` + `people:read`                                 |
+| `persons.create`                      | mutation         | name, `contactEmail`, `phone` (empty when unknown)   | `people:write`                                                 |
+| `persons.update` / `setNote`          | mutation         | `{ id, … }` / `{ id, note }`                         | `people:write`                                                 |
+| `courses.list`                        | query            | —                                                    | as `persons.list`                                              |
+| `associations.suggest`                | query            | —                                                    | `people:read`                                                  |
+| `admins.list`                         | query            | —                                                    | `people:read`                                                  |
+| `admins.assign`                       | mutation         | `{ personId, since, capoId }`                        | `people:write`                                                 |
+| `admins.end`                          | mutation         | `{ personId, reason }` (Capo Admin role ended first) | `people:write`                                                 |
+| `admins.setCapoOfReference`           | mutation         | `{ personId, capoId }`                               | `people:write`                                                 |
+| `capos.list`                          | query            | —                                                    | `people:read`                                                  |
+| `capos.appoint`                       | mutation         | `{ personId, since, scope }` (a current admin)       | `people:appoint`                                               |
+| `capos.setScope` / `capos.end`        | mutation         | `{ personId, scope }` / `{ personId, reason }`       | `people:appoint`                                               |
+| `teams.list` / `teams.candidates`     | query            | — / `{ teamId }`                                     | `people:read`, or a Lead for their own team                    |
+| `teams.addMember`                     | mutation         | `{ teamId, personId, role, since, fields }`          | `people:write` or the team's Lead; `people:appoint` for a Lead |
+| `teams.updateFields`                  | mutation         | `{ teamId, personId, fields }`                       | `people:write` or the team's Lead                              |
+| `teams.endMembership`                 | mutation         | `{ teamId, personId, reason }`                       | as `addMember`, by the membership's role                       |
+| `linking.invites` / `recent`          | query            | —                                                    | `people:read`                                                  |
+| `linking.sendInvite` / `revokeInvite` | mutation         | `{ personId }`                                       | `people:write`, or Lead of one of the person's teams           |
+| `linking.searchAccounts`              | query            | `{ query }`                                          | `people:link`                                                  |
+| `linking.link`                        | mutation         | `{ personId, accountId, reason }`                    | `people:link`                                                  |
+| `linking.unlink`                      | mutation         | `{ personId, reason }`                               | `people:link`                                                  |
+| `capo.get`                            | query            | —                                                    | `people:self`, as a current Capo Admin                         |
+| `me.roles` / `me.get`                 | query            | —                                                    | `people:self`                                                  |
+| `me.invite` / `me.acceptInvite`       | query / mutation | `{ token }`                                          | any signed-in account                                          |
 
 Nobody gives themselves a role (giving one up is always allowed), and nobody hands out a role granting permissions they
 don't hold; the backend applies the same rules as Auth (`src/people/rules.ts`) to pending assignments, and Auth checks

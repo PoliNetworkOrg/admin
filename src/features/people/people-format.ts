@@ -14,6 +14,7 @@ import {
   SCHOOLS,
   TEAMS,
   type TeamId,
+  type Telegram,
 } from "./people.contract"
 
 export function personName(person: { firstName: string; lastName: string }) {
@@ -169,8 +170,22 @@ export function actorName(actor: string, people: readonly Pick<PersonRow, "first
   return person ? personName(person) : actor
 }
 
-export function telegramUrl(username: string) {
-  return `https://t.me/${username.replace(/^@/, "")}`
+/**
+ * Where a linked Telegram account opens: its `t.me` page, or, without a username, the chat by ID, which Telegram's
+ * apps understand.
+ */
+export function telegramUrl(telegram: NonNullable<Telegram>) {
+  return telegram.username ? `https://t.me/${telegram.username}` : `tg://user?id=${telegram.id}`
+}
+
+/** `@username`, or the ID when the account has no username. */
+export function telegramLabel(telegram: NonNullable<Telegram>) {
+  return telegram.username ? `@${telegram.username}` : `ID ${telegram.id}`
+}
+
+/** What a search matches a linked Telegram account on: its username and ID. */
+export function telegramSearchText(telegram: Telegram) {
+  return telegram ? `${telegram.username ?? ""} ${telegram.id}` : ""
 }
 
 export function whatsappUrl(phone: string) {

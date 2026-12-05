@@ -1,4 +1,4 @@
-import { Crown, Pencil, Send, ShieldPlus, ShieldUser, UserMinus, UserRoundCog } from "lucide-react"
+import { Crown, Pencil, ShieldPlus, ShieldUser, UserMinus, UserRoundCog } from "lucide-react"
 import { useDeferredValue, useState } from "react"
 
 import {
@@ -9,8 +9,6 @@ import {
   type DataTableColumn,
   EmptyState,
   FilterMenu,
-  IconButton,
-  PlatformGlyph,
   RowActions,
   SegmentedControl,
   type TableSort,
@@ -28,10 +26,11 @@ import {
   EndAdminDialog,
   EndCapoDialog,
 } from "./admin-dialogs"
-import { CAMPUS_LABEL, currentAdmin, formatDay, personName, telegramUrl, waitingForAuth } from "./people-format"
+import { CAMPUS_LABEL, currentAdmin, formatDay, personName, telegramSearchText, waitingForAuth } from "./people-format"
 import { useDialog, useDialogState } from "./people-hooks"
 import { ActionMenu, AssignmentBadge, PersonCell, RefusalText, TruncatedChip } from "./people-ui"
 import type { AdminSummary, CapoSummary, PersonRow } from "./people.contract"
+import { OpenInTelegramButton, TelegramAccount } from "./telegram-ui"
 
 type Tab = "admins" | "capos"
 type AdminDialog = { kind: "end" | "capoRef" | "appointCapo"; row: AdminSummary }
@@ -40,23 +39,9 @@ type CapoDialog = { kind: "scope" | "end"; row: CapoSummary }
 const NO_CAPO = "none"
 const DEFAULT_SORT: TableSort = { column: "name", direction: "asc" }
 
-function TelegramButton({ person }: { person: PersonRow }) {
-  if (!person.telegramUsername) return <span aria-hidden className="size-9 max-shell:hidden" />
-  return (
-    <IconButton
-      label="Open in Telegram"
-      ariaLabel={`Open ${personName(person)} in Telegram`}
-      icon={Send}
-      iconNode={<PlatformGlyph platform="tg" className="size-4" />}
-      nativeButton={false}
-      render={<a href={telegramUrl(person.telegramUsername)} target="_blank" rel="noreferrer" />}
-    />
-  )
-}
-
 function matches(person: PersonRow, query: string, extra: (string | null)[] = []) {
   if (!query) return true
-  return [personName(person), person.telegramUsername ?? "", ...extra].some((value) =>
+  return [personName(person), telegramSearchText(person.telegram), ...extra].some((value) =>
     (value ?? "").toLocaleLowerCase().includes(query.replace(/^@/, ""))
   )
 }
@@ -96,6 +81,14 @@ const adminColumns: DataTableColumn<AdminSummary>[] = [
       ) : (
         <Unset />
       ),
+  },
+  {
+    id: "telegram",
+    label: "Telegram",
+    width: 176,
+    priority: 2,
+    mobile: "hidden",
+    cell: ({ person }) => <TelegramAccount telegram={person.telegram} size="cell" />,
   },
   {
     id: "campus",
@@ -162,6 +155,14 @@ const capoColumns: DataTableColumn<CapoSummary>[] = [
       ) : (
         <Unset />
       ),
+  },
+  {
+    id: "telegram",
+    label: "Telegram",
+    width: 176,
+    priority: 2,
+    mobile: "hidden",
+    cell: ({ person }) => <TelegramAccount telegram={person.telegram} size="cell" />,
   },
   {
     id: "since",
@@ -368,7 +369,7 @@ export function AdminsPage({
               const waiting = waitingForAuth(row.person)
               return (
                 <RowActions>
-                  <TelegramButton person={row.person} />
+                  <OpenInTelegramButton name={personName(row.person)} telegram={row.person.telegram} />
                   <ActionMenu
                     keepSlot
                     label={`More actions for ${personName(row.person)}`}
@@ -429,7 +430,7 @@ export function AdminsPage({
             onSort={resetPage(setSort)}
             actions={(row) => (
               <RowActions>
-                <TelegramButton person={row.person} />
+                <OpenInTelegramButton name={personName(row.person)} telegram={row.person.telegram} />
                 <ActionMenu
                   keepSlot
                   label={`More actions for ${personName(row.person)}`}

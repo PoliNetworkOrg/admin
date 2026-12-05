@@ -21,7 +21,6 @@ import {
   InlineAlert,
   KeyValueList,
   type KeyValueItem,
-  PlatformGlyph,
   RecordHeader,
   SectionCard,
   SectionEmpty,
@@ -88,6 +87,7 @@ import {
 } from "./people.contract"
 import { PersonDialog } from "./person-dialog"
 import { AddToTeamDialog, EditTeamFieldsDialog, EndTeamMembershipDialog, type TeamMemberTarget } from "./team-dialogs"
+import { TelegramAccount } from "./telegram-ui"
 
 type RoleDialog =
   | { kind: "assignAdmin" | "endAdmin" | "capoRef" | "appointCapo" | "capoScope" | "endCapo" }
@@ -257,15 +257,6 @@ export function PersonPage({
       value: person.contactEmail ? <span className="[overflow-wrap:anywhere]">{person.contactEmail}</span> : null,
     },
     { key: "Phone", value: person.phone },
-    {
-      key: "Telegram",
-      value: person.telegramUsername ? (
-        <span className="inline-flex items-center gap-1.5">
-          <PlatformGlyph platform="tg" className="size-3.5" />
-          <span className="font-mono">@{person.telegramUsername}</span>
-        </span>
-      ) : null,
-    },
   ]
 
   const seats = representativeSeats(person)
@@ -571,6 +562,13 @@ export function PersonPage({
                         key: "Account",
                         value: <span className="[overflow-wrap:anywhere]">{account.sub}</span>,
                         mono: true,
+                      },
+                      {
+                        key: "Telegram",
+                        value: <TelegramAccount telegram={person.telegram} link />,
+                        hint: person.telegram
+                          ? undefined
+                          : `Only ${person.firstName} can link it, in PoliNetwork Auth.`,
                       },
                       { key: "How", value: LINK_METHOD[account.method] },
                       { key: "Linked on", value: account.linkedOn ? formatDay(account.linkedOn) : null },

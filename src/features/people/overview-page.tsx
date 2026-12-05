@@ -34,6 +34,7 @@ import {
   personName,
   roleLabels,
   teamName,
+  telegramSearchText,
 } from "./people-format"
 import { ActionMenu, PersonCell, StateBadge, TruncatedChip } from "./people-ui"
 import {
@@ -50,6 +51,7 @@ import {
   type TeamSummary,
 } from "./people.contract"
 import { PersonDialog } from "./person-dialog"
+import { OpenInTelegramButton, TelegramAccount } from "./telegram-ui"
 
 type RoleFilter = "admin" | "capo" | "team" | "none"
 type ChangeFilter = "pending" | "sent" | "refused"
@@ -96,7 +98,7 @@ function matchesFilters(person: PersonRow, filters: Filters) {
 
 function matchesQuery(person: PersonRow, query: string) {
   if (query === "") return true
-  const haystack = `${personName(person)} ${person.contactEmail ?? ""} ${person.telegramUsername ?? ""} ${person.id} ${person.course?.name ?? ""}`
+  const haystack = `${personName(person)} ${person.contactEmail ?? ""} ${telegramSearchText(person.telegram)} ${person.id} ${person.course?.name ?? ""}`
   return haystack.toLocaleLowerCase().includes(query.replace(/^@/, ""))
 }
 
@@ -170,6 +172,14 @@ const columns: DataTableColumn<PersonRow>[] = [
     width: 136,
     mobile: "hidden",
     cell: (person) => <StateBadge state={ACCOUNT_STATUS[person.account.status]} />,
+  },
+  {
+    id: "telegram",
+    label: "Telegram",
+    width: 176,
+    priority: 2,
+    mobile: "hidden",
+    cell: (person) => <TelegramAccount telegram={person.telegram} size="cell" />,
   },
 ]
 
@@ -332,41 +342,42 @@ export function PeopleOverviewPage({ people, teams }: { people: PersonRow[]; tea
             setSort(next)
             setPage(1)
           }}
-          actions={
-            canWrite || canLink
-              ? (person) => (
-                  <RowActions>
-                    {canWrite && person.account.status === "none" && person.contactEmail ? (
-                      <IconButton
-                        label="Send invite"
-                        ariaLabel={`Send invite to ${personName(person)}`}
-                        icon={Mail}
-                        onClick={() => openInvite(person)}
-                      />
-                    ) : (
-                      <span aria-hidden className="size-9 max-shell:hidden" />
-                    )}
-                    <ActionMenu
-                      keepSlot
-                      label={`More actions for ${personName(person)}`}
-                      actions={[
-                        canLink &&
-                          person.account.status !== "linked" && {
-                            label: "Link account",
-                            ariaLabel: `Link an account to ${personName(person)}`,
-                            icon: Link2,
-                            onClick: () => {
-                              setLinkTarget(person)
-                              setLinkOpen(true)
-                            },
-                          },
-                      ]}
+          actions={(person) => (
+            <RowActions>
+              <OpenInTelegramButton name={personName(person)} telegram={person.telegram} />
+              {canWrite || canLink ? (
+                <>
+                  {canWrite && person.account.status === "none" && person.contactEmail ? (
+                    <IconButton
+                      label="Send invite"
+                      ariaLabel={`Send invite to ${personName(person)}`}
+                      icon={Mail}
+                      onClick={() => openInvite(person)}
                     />
-                  </RowActions>
-                )
-              : undefined
-          }
-          actionsWidth={96}
+                  ) : (
+                    <span aria-hidden className="size-9 max-shell:hidden" />
+                  )}
+                  <ActionMenu
+                    keepSlot
+                    label={`More actions for ${personName(person)}`}
+                    actions={[
+                      canLink &&
+                        person.account.status !== "linked" && {
+                          label: "Link account",
+                          ariaLabel: `Link an account to ${personName(person)}`,
+                          icon: Link2,
+                          onClick: () => {
+                            setLinkTarget(person)
+                            setLinkOpen(true)
+                          },
+                        },
+                    ]}
+                  />
+                </>
+              ) : null}
+            </RowActions>
+          )}
+          actionsWidth={canWrite || canLink ? 136 : 56}
           pagination={{
             page,
             pageSize,

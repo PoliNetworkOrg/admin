@@ -55,7 +55,8 @@ Known prototype defects to not reproduce:
   `SettingsListSkeleton`).
 - Toolbar, table footer and dialog paddings are hand-set; take them from the primitives.
 - Some actions only toast ("Appoint as Capo Admin", "Start campaign", "Open in Telegram/WhatsApp"); in code they get real
-  dialogs or links (Telegram `https://t.me/{username}`, WhatsApp `https://wa.me/{digits}`).
+  dialogs or links (Telegram `https://t.me/{username}`, or `tg://user?id={id}` without a username; WhatsApp
+  `https://wa.me/{digits}`).
 - The "/" search shortcut is drawn but not wired; in code it is the shell's existing `/` behaviour.
 
 ## Navigation
@@ -80,6 +81,14 @@ Known prototype defects to not reproduce:
   uploaded brand, Due warning, Unpaid danger.
 - Census answers: Continues success, Leaving warning, No answer neutral. Source text: "Imported from Forms" /
   "Dashboard".
+- **Telegram comes only from the linked account** (#195, owner's decision; PoliNetworkOrg/backend#172). People shows
+  the Telegram account the person linked in PoliNetwork Auth, verified by Telegram's sign-in and kept current by the
+  bot; the typed username was only ever for reference and is gone, unmigrated, and no form or MCP operation asks for
+  it. Everywhere a Telegram value appears (person page's Account card, My area's record, contacts and roster, Overview
+  and Admins columns and their Open in Telegram row actions, Teams' roster, Telegram › Capo Admin) it is `@username`,
+  or "ID {id}" when the account has no username, and a muted "Not linked" when there is none, never an empty cell. On
+  one's own My area, "Not linked" points to Sign-in & security's Telegram card, until the setup checklist (#194)
+  replaces it.
 - People with no active role stay in Overview as muted rows; the Role filter has "No roles". Their record shows a
   neutral alert: the record stays for history and future census campaigns.
 
