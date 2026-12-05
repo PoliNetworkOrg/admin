@@ -43,7 +43,15 @@ import { useKnownBrowser, useSigningDevice } from "./signing-device"
 import { SpotNav, useSpotNav } from "./spot-nav"
 import { useReloadWhile } from "./use-reload-while"
 
-type EventData = { sub?: string; name?: string; path?: string; to?: string[]; error?: string; reason?: string | null }
+type EventData = {
+  sub?: string
+  name?: string
+  path?: string
+  drive?: string
+  to?: string[]
+  error?: string
+  reason?: string | null
+}
 
 /**
  * The boxes the viewer just signed, kept over their spots until the new version is drawn there (`painted`) and the
@@ -88,6 +96,8 @@ function eventText(event: Detail["events"][number], names: Map<string, string>) 
       return `${who} cancelled the request`
     case "declined":
       return `${who} declined`
+    case "file_deleted":
+      return `${who} deleted ${data.name ?? "the signed PDF"} from ${data.drive ?? "OneDrive"}`
     default:
       return event.type
   }
@@ -753,7 +763,7 @@ export function EsignRequestPage({ detail }: { detail: Detail }) {
           onOpenChange={setDeleteOpen}
           title="Delete request?"
           description={
-            request.delivery?.driveItem
+            request.delivery?.driveItem && !request.delivery.fileDeleted
               ? "Its signers, activity and every version of the document are deleted. The copy saved to OneDrive stays."
               : "Its signers, activity and every version of the document are deleted. Download the PDF first if you need it."
           }

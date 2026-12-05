@@ -33,3 +33,5 @@ export type EsignDriveListing = ApiOutput["esign"]["drive"]["list"]
 export type EsignDriveItem = EsignDriveListing["items"][number]
 export type EsignConfig = ApiOutput["esign"]["config"]
 export type EsignDrive = EsignConfig["drives"][number]
+/** Where a completed request's saved copy is now in its drive. */
+export type EsignFileLocation = ApiOutput["esign"]["requests"]["locateFile"]
