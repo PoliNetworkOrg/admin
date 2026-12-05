@@ -28,6 +28,7 @@ export const GUARDS = {
   peopleInviteMiddleware: () => true,
   sociReadMiddleware: adminWith("soci:read"),
   sociWriteMiddleware: adminWith("soci:write"),
+  sociDeleteMiddleware: adminWith("soci:delete"),
   grantsWriteMiddleware: adminWith("tg:grants:manage"),
   telegramGroupsWriteMiddleware: adminWith("tg:groups:manage"),
   whatsappGroupsWriteMiddleware: adminWith("wa:groups:manage"),
