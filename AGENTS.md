@@ -1,6 +1,7 @@
 # Agent instructions
 
-What the app is and how to run it: [`README.md`](README.md). UI rules: [`docs/design.md`](docs/design.md).
+Start with [CONTRIBUTING.md](CONTRIBUTING.md) to choose a local development mode. See [README.md](README.md) for runtime
+settings and [docs/design.md](docs/design.md) for UI rules.
 
 ## Architecture
 
@@ -9,6 +10,9 @@ What the app is and how to run it: [`README.md`](README.md). UI rules: [`docs/de
 - **Auth**: `/auth/login`, `/auth/callback` and POST `/auth/logout` implement OIDC with PKCE/state/nonce through
   `openid-client`. ID tokens are signature-checked. Tokens remain in the dedicated Redis server session store.
   `src/start.ts` validates the configured Origin on all state-changing requests. There is no Better Auth proxy.
+  The page a sign-in returns to is kept for an hour in its own sealed cookie (`returnCookie`): a sign-in that fails in
+  a way a retry fixes (expired, interrupted, Auth's `login_required`) restarts once towards it, and `/login?error=`
+  explains the rest with Try again towards it (a fresh attempt, which may restart once again) (`afterFailedLogin` in `src/server/oidc-login.ts`).
 - **Server functions** attach `adminMiddleware` for reads, and their exact permission middleware for mutations:
   grants, Telegram groups, WhatsApp groups, labels, website content, reports, People (write, appoint, link, team), and
   Soci (`soci:write`: admit, register, edit, change number), and Regolamenti (`regulations:write`, `:manage`,
@@ -17,8 +21,9 @@ What the app is and how to run it: [`README.md`](README.md). UI rules: [`docs/de
 - **Features** (`src/features/<area>/`): pages, dialogs, validation and `*.functions.ts` server functions.
 - **Microsoft 365**: read the member directory with `azure:members:read`, and list groups and their members with
   `azure:groups:read`, both read-only. Group membership is never edited from the dashboard: admitting a socio (People ›
-  Soci) adds only the new user to Soci, from which the IdP derives the Socio role, so adding or removing anyone in a group
-  would grant or revoke IdP roles. Nothing else about users or groups can be edited from Microsoft 365's pages.
+  Soci) adds only that socio's account to Soci, new or existing, from which the IdP derives the Socio role, so adding or
+  removing anyone in a group would grant or revoke IdP roles. Nothing else about users or groups can be edited from
+  Microsoft 365's pages.
 - **People** (`src/features/people/`): every page reads and writes through `peopleApi(context)`, which parses the
   backend's `people.*` responses with `people.contract.ts` (a copy of the backend's) and, in agent mode, uses the
   in-memory fake (`AGENT_PERMISSIONS`, `AGENT_PERSON` pick the viewer). A person's roles are assignments (Admin, Capo
@@ -36,9 +41,9 @@ What the app is and how to run it: [`README.md`](README.md). UI rules: [`docs/de
   notes, decisions and the plan: `docs/people/`.
 - **Soci** (`src/features/soci/`, People's Soci group): the Libro Soci, through `sociApi(context)`, which parses the
   backend's `soci.*` responses with `soci.contract.ts` (a copy of the backend's) and serves `soci.fake.server.ts` in agent
-  mode. `soci:read` opens Register and the socio pages, `soci:write` admits (a new Microsoft 365 account in Soci, then the
-  record), registers an account already in Soci, edits and changes member numbers, which moved here from Microsoft 365 ›
-  Members. Soci › Fees reviews uploaded transfer receipts (Confirm, Reject) and marks fees as paid, also from the socio
+  mode. `soci:read` opens Register and the socio pages, `soci:write` admits (a new Microsoft 365 account in Soci, or an
+  existing PoliNetwork account found by address and added to Soci, then the record), registers an account already in
+  Soci, edits and changes member numbers, which moved here from Microsoft 365 › Members. Soci › Fees reviews uploaded transfer receipts (Confirm, Reject) and marks fees as paid, also from the socio
   page. My area's Socio card (`soci.me.*`, `people:self`, `soci-self.functions.ts`) shows the signed-in socio's fee, bank
   details, Upload transfer receipt and Complete your details; a socio without a People record sees only that card.
   `AGENT_SOCIO` picks the socio My area shows in agent mode. Design: `docs/people/soci.md`.
@@ -84,17 +89,11 @@ What the app is and how to run it: [`README.md`](README.md). UI rules: [`docs/de
 
 ## Previewing
 
-Run with a high port (≥ 10000) that won't collide with other previews, and agent mode:
-
-```sh
-PORT=1xxxx AGENT_MODE=true pnpm dev
-```
-
-`AGENT_MODE` (development only) signs in a fake administrator with every permission and disables the auth redirects between
-`/login` and `/dashboard`, so open `/dashboard/...` or `/login` directly. It has no access token, so the backend
-(`BACKEND_URL`, default `http://localhost:3000`) refuses its calls: pages that read the backend show their error state,
-and People, Soci and Regolamenti serve their sample data. To see real backend data, sign in through the IdP with `AGENT_MODE=false`. When
-changing auth or those redirects, also verify the normal flow with `AGENT_MODE=false`.
+Set `PORT` to a free port of 10000 or more and run `pnpm dev` with `AGENT_MODE=true`. In this mode the dashboard
+skips the Auth redirect. With `AGENT_BACKEND_TOKEN`, the session uses backend identity and permissions and
+Regolamenti can use the backend. People and Soci still use fixtures. Use [the signed-in flow](CONTRIBUTING.md#signed-in-through-auth)
+to verify changes to Auth, redirects, sessions, or People and Soci persistence. The
+[preview smoke checks](CONTRIBUTING.md#set-up-the-dashboard) cover all three modes.
 
 > [!IMPORTANT]
 > Never run a destructive action on more than one row unless the prompt explicitly asks for it; otherwise ask the user

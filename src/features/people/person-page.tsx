@@ -21,7 +21,6 @@ import {
   InlineAlert,
   KeyValueList,
   type KeyValueItem,
-  PlatformGlyph,
   RecordHeader,
   SectionCard,
   SectionEmpty,
@@ -88,6 +87,7 @@ import {
 } from "./people.contract"
 import { PersonDialog } from "./person-dialog"
 import { AddToTeamDialog, EditTeamFieldsDialog, EndTeamMembershipDialog, type TeamMemberTarget } from "./team-dialogs"
+import { TelegramAccount } from "./telegram-ui"
 
 type RoleDialog =
   | { kind: "assignAdmin" | "endAdmin" | "capoRef" | "appointCapo" | "capoScope" | "endCapo" }
@@ -257,16 +257,23 @@ export function PersonPage({
       value: person.contactEmail ? <span className="[overflow-wrap:anywhere]">{person.contactEmail}</span> : null,
     },
     { key: "Phone", value: person.phone },
-    {
-      key: "Telegram",
-      value: person.telegramUsername ? (
-        <span className="inline-flex items-center gap-1.5">
-          <PlatformGlyph platform="tg" className="size-3.5" />
-          <span className="font-mono">@{person.telegramUsername}</span>
-        </span>
-      ) : null,
-    },
   ]
+
+  // Telegram comes with the account: linked, it is the one linked in PoliNetwork Auth, or "Not linked". The backend
+  // reads it from Auth only for accounts that hold a role or a permission there, so until Auth applies one of the
+  // record's roles an account's Telegram may be linked and still not shown.
+  const holdsRole = person.assignments.some((a) => a.endedOn === null && a.status === "applied")
+  const telegramItem: KeyValueItem = {
+    key: "Telegram",
+    value: <TelegramAccount telegram={person.telegram} link />,
+    hint: person.telegram
+      ? undefined
+      : !linked
+        ? `It shows once an account is linked and ${person.firstName} links Telegram to it.`
+        : holdsRole
+          ? `Only ${person.firstName} can link it, in PoliNetwork Auth.`
+          : `If ${person.firstName} already linked it in PoliNetwork Auth, it shows once Auth applies one of their roles.`,
+  }
 
   const seats = representativeSeats(person)
   const profileItems: KeyValueItem[] = [
@@ -539,12 +546,13 @@ export function PersonPage({
                 }
               >
                 {account.status === "none" ? (
-                  <p className="text-[13px] text-(--pn-fg-muted)">
+                  <p className="mb-3 text-[13px] text-(--pn-fg-muted)">
                     No account linked. {person.firstName}'s roles wait here until {person.firstName} accepts an invite,
                     signing in with any account, or someone links one by hand.
                     {person.contactEmail ? "" : " Add a contact email to send an invite."}
                   </p>
                 ) : null}
+                {account.status === "none" ? <KeyValueList items={[telegramItem]} /> : null}
                 {account.status === "invite" ? (
                   <KeyValueList
                     items={[
@@ -561,6 +569,7 @@ export function PersonPage({
                           formatDay(account.expiresOn)
                         ),
                       },
+                      telegramItem,
                     ]}
                   />
                 ) : null}
@@ -572,6 +581,7 @@ export function PersonPage({
                         value: <span className="[overflow-wrap:anywhere]">{account.sub}</span>,
                         mono: true,
                       },
+                      telegramItem,
                       { key: "How", value: LINK_METHOD[account.method] },
                       { key: "Linked on", value: account.linkedOn ? formatDay(account.linkedOn) : null },
                       { key: "Linked by", value: account.linkedBy ? actorName(account.linkedBy, people) : null },

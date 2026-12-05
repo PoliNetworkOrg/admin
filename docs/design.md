@@ -144,7 +144,7 @@ does not move when data arrives.
 | Grouped         | `wide`     | Microsoft 365 groups                                           |
 | Browser         | `wide`     | Categories root and nodes, tag page                            |
 | Tree            | `tree`     | Labels, Freshman guide                                         |
-| Record          | `record`   | Telegram user                                                  |
+| Record          | `record`   | Telegram user, website project                                 |
 | Workspace       | `record`   | New signature request (`PageContent fill`)                     |
 | Settings        | `settings` | Account                                                        |
 | Overview        | `overview` | Overview                                                       |
@@ -467,11 +467,21 @@ Rules that the templates above don't imply.
   reorder (pointer after 5px, so its buttons and links still click; touch after a 250ms press; keyboard with
   Space/Enter on the focused card). A grip marks the card's left edge from 760px and its border takes the hover line.
   A failed reorder reverts. Project links truncate at every width (the hint shows the full URL). Segments replace `Count`.
+  The slug sets the project's page, `polinetwork.org/progetti/<slug>` (its hint, and the globe action in view mode): a
+  new project's follows the title until edited (empty, the backend makes it from the title), an existing one's never
+  changes on its own. Typing a different slug for a saved project shows a bordered danger `InlineAlert` under the
+  fields, with Keep the current slug: the old address will answer 404, breaking every shared link and search result.
+- **Project page** (Website › Projects › a project, from its title or Links and downloads): a Record page, its meta the
+  project's website page and main link, whose one
+  `SectionCard` lists the links and downloads in their website order, each with its kind's icon, "Kind · label" (the
+  Italian label, else the English one) and its address. Writers drag them by the grip, as in Documents, and edit or
+  delete them from the row; without `web:content:write` the page is read-only. With no links the empty state says
+  whether the website falls back to the project's main link.
 - **Associations**: 17px semibold titles, IT/EN tags in a left column beside the description, and a divided footer
   with the public-link count left and Manage links right; edit/delete stay in the header. Links are edited in their
   own dialog, not inline.
 - **FAQs**: the categories are a list beside the questions (icon, Italian title, count; pills below 1100px, running to
-  the screen edges on phones) ending in a dashed "Add category"; on phones questions wrap up to three lines; the selected category's header holds its edit and delete actions and the question search.
+  the screen edges on phones) ending in a dashed "Add category"; on phones questions wrap up to three lines; the selected category's header holds its edit and delete actions and the question search. Writers drag categories and questions into their website order by the grip, as in Documents; questions don't drag while a search filters them or one is being edited.
 - **Freshman guide**: the latest edition is a card (version, "Latest", publication date, Download PDF) above the "All
   editions" table. Mobile editions remain compact single rows: version, date, PDF and delete.
 - **Categories**: each fixed root is a card that opens it, with its first five sub-categories as chips carrying their

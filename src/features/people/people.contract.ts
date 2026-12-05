@@ -85,6 +85,63 @@ export type Course = z.infer<typeof courseSchema>
 const personRefSchema = z.object({ id: z.string(), name: z.string() })
 export type PersonRef = z.infer<typeof personRefSchema>
 
+/**
+ * Why a People call failed, in `error.data.reason` (PoliNetworkOrg/backend#168) next to a message that says what happened and what to do. The
+ * dashboard and the MCP map the code to their own copy; the message is the backend's default wording.
+ */
+export const PEOPLE_REASONS = [
+  // Invites
+  "invite_invalid",
+  "invite_expired",
+  "invite_used",
+  "invite_replaced",
+  "invite_revoked",
+  "invite_not_open",
+  "no_contact_email",
+  // Linking
+  "record_linked",
+  "account_linked",
+  "record_not_linked",
+  "account_not_found",
+  "self_link",
+  // Access
+  "missing_permission",
+  "not_linked_to_record",
+  "not_team_lead",
+  "no_readable_teams",
+  "not_current_capo",
+  // Records
+  "person_not_found",
+  "id_space_exhausted",
+  "course_invalid",
+  "course_retired",
+  "seat_invalid",
+  "team_field_invalid",
+  "start_in_future",
+  // Assignments
+  "already_admin",
+  "not_admin",
+  "end_capo_first",
+  "admin_first",
+  "already_capo",
+  "not_capo",
+  "capo_invalid",
+  "already_in_team",
+  "not_in_team",
+  "lead_taken",
+  // PoliNetwork Auth
+  "auth_unavailable",
+  "auth_not_configured",
+  "auth_changed",
+  "auth_pending",
+  "auth_refused",
+  "role_ambiguous",
+  "role_unbound",
+  "role_change_forbidden",
+] as const
+export const peopleReasonSchema = z.enum(PEOPLE_REASONS)
+export type PeopleReason = z.infer<typeof peopleReasonSchema>
+
 export const ASSIGNMENT_KINDS = ["admin", "capo", "team"] as const
 export const TEAM_ROLES = ["member", "lead"] as const
 /**
@@ -151,6 +208,24 @@ export const accountSchema = z.discriminatedUnion("status", [
 ])
 export type Account = z.infer<typeof accountSchema>
 
+/**
+ * The Telegram account a person linked to their PoliNetwork Auth account, through Telegram's own sign-in. `null` for a
+ * record not linked to an account, and for an account without Telegram linked. It is the only Telegram People shows:
+ * the username HR used to type is gone (#195, PoliNetworkOrg/backend#172).
+ */
+export const telegramSchema = z
+  .object({
+    /** Telegram's user ID. Without a username, `tg://user?id=<id>` opens the chat in Telegram's apps. */
+    id: z.string(),
+    /**
+     * The current username, without `@`: the bot's own record of the user first, which it keeps current, then the one
+     * Auth saw when the account was linked. `null` when the user has none.
+     */
+    username: z.string().nullable(),
+  })
+  .nullable()
+export type Telegram = z.infer<typeof telegramSchema>
+
 /** One row of the People lists: everything but notes, activity and audit fields. */
 export const personRowSchema = z.object({
   id: z.string(),
@@ -160,8 +235,8 @@ export const personRowSchema = z.object({
   contactEmail: z.string().nullable(),
   /** `null` without contact rights. */
   phone: z.string().nullable(),
-  /** Informational only. */
-  telegramUsername: z.string().nullable(),
+  /** The Telegram account linked to the record's login account. */
+  telegram: telegramSchema,
   /** `none` without `people:read`, except on one's own record. */
   account: accountSchema,
   assignments: z.array(assignmentSchema),
@@ -244,7 +319,17 @@ export const recentLinkSchema = z.object({
 export type RecentLink = z.infer<typeof recentLinkSchema>
 
 /** What the invite landing page shows before the signed-in account confirms. */
-export const invitePreviewSchema = z.object({ personId: z.string(), name: z.string(), expiresOn: z.string() })
+export const invitePreviewSchema = z.object({
+  personId: z.string(),
+  name: z.string(),
+  /** Rome date (YYYY-MM-DD) */
+  expiresOn: z.string(),
+  /**
+   * The signed-in account: the record it is already linked to, if another one. A backend before
+   * PoliNetworkOrg/backend#168 doesn't say, read as not linked.
+   */
+  account: z.object({ linkedTo: personRefSchema.nullable() }).default({ linkedTo: null }),
+})
 export type InvitePreview = z.infer<typeof invitePreviewSchema>
 
 export const accountMatchSchema = z.object({
@@ -272,7 +357,7 @@ export type MyRoles = z.infer<typeof myRolesSchema>
 const contactSchema = z.object({
   role: z.enum(["capo", "lead", "hr"]),
   name: z.string(),
-  telegram: z.string().nullable(),
+  telegram: telegramSchema,
   team: teamIdSchema.nullable(),
 })
 
@@ -289,7 +374,7 @@ export const myAreaSchema = z.discriminatedUnion("state", [
             id: z.string(),
             name: z.string(),
             role: z.enum(TEAM_ROLES),
-            telegram: z.string().nullable(),
+            telegram: telegramSchema,
           })
         ),
       })
@@ -350,13 +435,6 @@ const reasonSchema = z.string().trim().min(1).max(500)
 /** Starts the reason an unlink sends Auth, which takes at most 500 characters; the record's history keeps the rest. */
 export const UNLINK_REASON = "Unlinked from People: "
 const capoScopeSchema = z.string().trim().min(1).max(120)
-/** Telegram's own rule: 5–32 letters, digits or underscores. Empty when unknown; a leading @ is dropped. */
-export const TELEGRAM_USERNAME_PATTERN = /^@?[A-Za-z0-9_]{5,32}$/
-const telegramUsernameSchema = z
-  .string()
-  .trim()
-  .refine((value) => value === "" || TELEGRAM_USERNAME_PATTERN.test(value), "Enter a valid Telegram username.")
-  .transform((value) => value.replace(/^@/, ""))
 
 export const personInputSchema = z.object({
   firstName: z.string().trim().min(1).max(80),
@@ -365,8 +443,6 @@ export const personInputSchema = z.object({
   contactEmail: z.union([z.literal(""), z.email().max(254)]),
   /** Empty when unknown. */
   phone: z.string().trim().max(40),
-  /** Empty when unknown. */
-  telegramUsername: telegramUsernameSchema,
   // Profile. On create an omitted field means `null` / `[]`; on update it means unchanged.
   courseCode: z.number().int().positive().nullable().optional(),
   campus: campusSchema.nullable().optional(),

@@ -125,6 +125,7 @@ Member numbers: a number is free only if no `soci_members` row has ever held it 
 | ----------------------------------------------------------------------------------- | ------------------------------ |
 | `members.list`, `members.get` (record, fees, activity), `members.unregistered`      | `admin:access` + `soci:read`   |
 | `members.admit` (Entra account + record + first fee), `members.register` (existing) | `admin:access` + `soci:write`  |
+| `members.findAccount` (one account by address), `members.admitExisting`             | `admin:access` + `soci:write`  |
 | `members.update`, `members.setNumber`, `members.end`, `members.restore`             | `admin:access` + `soci:write`  |
 | `fees.list` (by year and status), `fees.file`                                       | `admin:access` + `soci:read`   |
 | `fees.confirm`, `fees.reject`, `fees.markPaid`                                      | `admin:access` + `soci:write`  |
@@ -140,6 +141,17 @@ anything already recorded is changed by the Direttivo.
 welcome email to the address the Direttivo types (not stored). Only then does it write the record. If the record can't
 be written, the account is deleted, like any other failed setup step. `azure.members.create` and
 `azure.members.setAssocNumber` are removed once the dashboard has switched.
+
+`members.list` also returns `nextNumber`, the number Admit socio and Register suggest: one more than the highest any
+record has held (`soci_numbers`, so numbers given up by Change number count) or any PoliNetwork account has as
+`employeeId`. It is null when the accounts can't be read, because a suggestion could then already be taken. Admitting
+still checks that the number is free.
+
+`members.admitExisting` admits someone who already has a PoliNetwork account (backend#180): it adds that account to
+Soci, writes the number on it if it has none, and writes the record with the first fee paid. Nothing is created and no
+email is sent. If the record can't be written, the account is taken out of Soci again. `members.findAccount` looks up one
+account by address (`admissible`, `in_soci`, `has_record`, `not_found`); there is no listing of the tenant's accounts.
+An account with an ended record can't be admitted again this way, because a record's account is unique.
 
 New directory operations (Graph, plus the mock directory): remove a user from the Soci group, add an existing user back
 (Restore), delete a user, and read `createdDateTime` (the suggested admission date when registering an existing socio).
@@ -179,7 +191,10 @@ Pages:
 - **Socio page** (`/dashboard/people/soci/$number`): bookkeeping data, account, fee history with the uploaded files,
   activity. Actions: Edit, Change number, Mark as paid, End status (danger, reason and date), Restore.
 - **Admit socio** (lg dialog), in four parts:
-  - Account: today's Microsoft 365 create form (name, address format, member number, welcome email address).
+  - Account: **New account**, today's Microsoft 365 create form (name, address format, member number, welcome email
+    address; the number starts at the register's `nextNumber`), or **Existing account**, for someone who already has a PoliNetwork account: Find by address, then the
+    account's number (or one chosen, when it has none). Already in Soci points to Register; an account with a record
+    links to it.
   - Bookkeeping data: everything above, all required except the alias and the phone.
   - Admission date (default today), which records the first fee as paid.
   - A warning when the codice fiscale belongs to a former socio.
