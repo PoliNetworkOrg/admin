@@ -45,6 +45,7 @@ import {
   type QueueStep,
   queuePrimary,
   sortPdfs,
+  withoutDroppedSpots,
 } from "./composer"
 import { FieldError, quietField } from "./composer-fields"
 import { DeliveryRows, REVEAL_MS, type SaveView } from "./delivery-rows"
@@ -343,13 +344,16 @@ export function NewEsignRequestPage({
   const keepPlaces = useRef(false)
   /** The document is the next of several, set up like the one before. */
   const carried = useRef(false)
+  /** The labels of the empty spots removed by hand: the next of several documents leaves them out too. */
+  const droppedSpots = useRef(new Set<string>())
   /** The text the rows were last laid out on: each document's text lays them out once. */
   const laidOut = useRef<TextAnchor[] | null>(null)
   useEffect(() => {
     if (!staged || anchors === null || laidOut.current === anchors) return
     laidOut.current = anchors
     const spots = findSpots(anchors, staged.pdf.pages)
-    const next = placeRows(rows, spots, anchors, staged.pdf.pages, { keepPlaces: keepPlaces.current })
+    const laid = placeRows(rows, spots, anchors, staged.pdf.pages, { keepPlaces: keepPlaces.current })
+    const next = carried.current ? withoutDroppedSpots(laid, droppedSpots.current) : laid
     setRows(next)
     setPlacing(null)
     setSpotsFound(
@@ -378,6 +382,8 @@ export function NewEsignRequestPage({
     if (!staged || carry) focusAfterPick.current = true
     keepPlaces.current = again || carry
     carried.current = carry
+    // A document picked by hand starts from its own spots.
+    if (!carry) droppedSpots.current.clear()
     if (!again) setEdited(true)
     setOpening(false)
     setStaged(next)
@@ -623,6 +629,8 @@ export function NewEsignRequestPage({
   }
 
   function removeRow(id: string, trigger: HTMLElement | null) {
+    const removed = rows.find((r) => r.id === id)
+    if (removed?.spot && !removed.person) droppedSpots.current.add(removed.spot.key)
     if (rows.length === 1) pendingFocus.current = { row: null, part: "picker" }
     else if (trigger) signerList.capture(trigger, { restore: true })
     changeRows((current) => current.filter((r) => r.id !== id))

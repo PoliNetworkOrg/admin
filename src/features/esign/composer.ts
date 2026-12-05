@@ -2,6 +2,14 @@ import type { EsignDocumentMeta, EsignRequestDetail } from "@/lib/api/types"
 
 import type { SignerDraft } from "./places"
 
+/**
+ * Leaves out the empty spots whose labels were removed by hand on an earlier document of the same kind, so the next
+ * one doesn't ask for them again. A spot someone already fills stays.
+ */
+export function withoutDroppedSpots(rows: SignerDraft[], dropped: ReadonlySet<string>) {
+  return rows.filter((r) => r.person !== null || r.spot === null || !dropped.has(r.spot.key))
+}
+
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /** Whether the creator's turn comes first: first in an ordered request, anywhere in an unordered one. */

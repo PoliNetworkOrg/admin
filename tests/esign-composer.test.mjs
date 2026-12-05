@@ -11,6 +11,7 @@ import {
   savedToText,
   signsFirst,
   sortPdfs,
+  withoutDroppedSpots,
 } from "../src/features/esign/composer.ts"
 
 void test("the creator alone signs with CIE in the click that creates the request", () => {
@@ -171,4 +172,18 @@ void test("the last document signs the earlier requests that wait for the creato
   assert.deepEqual(queuePrimary("send", { more: 0, toSign: 0 }), { action: "send", label: "Send request", signs: 0 })
   assert.equal(queuePrimary("sign", { more: 0, toSign: 0 }).label, "Sign with CIE")
   assert.equal(queuePrimary("signAndSend", { more: 0, toSign: 0 }).label, "Sign and send")
+})
+
+void test("the next document leaves out the empty spots removed by hand, but not the filled ones", () => {
+  const spot = (key) => ({ id: key, key, role: key, places: [] })
+  const rows = [
+    { id: "spot:p", spot: spot("presidente"), person: { sub: "paolo", name: "Paolo" }, role: "Presidente", places: [] },
+    { id: "spot:s", spot: spot("segretario"), person: null, role: "Segretario", places: [] },
+    { id: "spot:t", spot: spot("tesoriere"), person: null, role: "Tesoriere", places: [] },
+    { id: "person:anna", spot: null, person: { sub: "anna", name: "Anna" }, role: "", places: [] },
+  ]
+  assert.deepEqual(
+    withoutDroppedSpots(rows, new Set(["segretario", "presidente"])).map((r) => r.id),
+    ["spot:p", "spot:t", "person:anna"]
+  )
 })
