@@ -167,6 +167,17 @@ browse OneDrive). Requests are visible to their signers and creator.
 - `esign.requests.get({id})` → `{request, events, versions, currentDocumentId, signingNow}`. `signingNow` is
   `{sub, name, until}` while a signer has a signature open, `until` being when it expires at the latest; else null.
 - `esign.requests.cancel({id})`, `esign.requests.decline({id, reason})`, `esign.requests.retryDelivery({id})`.
+- `status` in `esign.requests.list` (`["completed"]` for Signed files) narrows `mine` and `all` before the list limit;
+  every view has `outputDriveLabel` (the label of `output.driveId`, null without output).
+- `esign.requests.locateFile({id})` (managers allowed on the request's output drive) → `{status: "found", driveLabel,
+  file: {name, webUrl}, folder: {path, webUrl}}` read from the drive, which keeps an item's id when it is moved or
+  renamed inside the shared folder; `{status: "missing", driveLabel, folderPath}` when the item is gone or outside the
+  root; `{status: "deleted", driveLabel, deletedAt}` after `deleteFile`.
+- `esign.requests.deleteFile({id})` (same access) → `{alreadyGone}`: deletes the completed request's saved PDF from its
+  drive (Graph `DELETE /items/{id}`, which keeps it in the recycle bin), never a folder or the root. The request and
+  its versions stay; `delivery.fileDeleted` becomes `{at, by}` and a `file_deleted` event `{name, path, drive,
+  alreadyGone}` is recorded. Refused while a delivery runs; a later delivery retry keeps `fileDeleted` and never links
+  the deleted file in an email.
 - `esign.drive.access()` (`esign:drives:manage`) → `{drives: [{id, label, request: {roles, permissions}, sign: {roles,
   permissions}, updatedBySub, updatedAt}], catalog: {roles: [{key, name}], permissions: [{key, name}]}}`;
   `esign.drive.setAccess({driveId, request, sign})`. A rule names roles and permissions, any of which grants it; an

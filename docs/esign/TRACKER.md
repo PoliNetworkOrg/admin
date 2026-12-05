@@ -154,6 +154,16 @@ Legend: ☐ todo · ◐ in progress · ☑ done
   longer be opened (the composer says so), is the request's first version, before anyone signed, fetched and uploaded
   again as a new document. A declined request whose PDF has the same sha256 as that version says "Same PDF as before.",
   with "Check again" for a OneDrive file (admin only).
+- ☑ Signed files (Signatures › Signed files, `/dashboard/esign/files`): every completed request's PDF with where it was
+  saved (drive › folder/file), whether it was saved, who signed and when, filtered by period and drive, Mine/Everyone
+  for managers. Download for everyone who sees it; for managers allowed on the drive, Show in folder and Open in
+  OneDrive (the folder's and the file's `webUrl`, read from the drive at the click, so a moved or renamed file is
+  still found) and Delete, which says what it deletes: the OneDrive/SharePoint copy (recycle bin, 93 days), the
+  request (for good) or both. SharePoint has no documented address that opens a folder with one file selected
+  (`AllItems.aspx?id=<file>&parent=<folder>` opens the file's preview over the folder, undocumented), so Show in
+  folder opens the folder. A section of its own rather than Requests' Signed filter: it is about the files, their
+  place in OneDrive and what happens to them there (backend `feat/esign-signed-files`, admin
+  `feat/esign-signed-files`).
 - ☐ After a backend release, optional: reuse a version as a new request's document, so Send again of an uploaded PDF
   doesn't take the bytes through the browser and opening it leaves no staged document behind.
 - ☐ Create the IdP permission `esign:drives:manage` and grant it to whoever sets drive access (master admins get it).

@@ -5,6 +5,7 @@ import {
   ClipboardList,
   Cloud,
   Crown,
+  FileCheck2,
   FilePenLine,
   FileText,
   Files,
@@ -151,6 +152,7 @@ export type PageMatch =
   | { kind: "web-tag"; tag: string }
   | { kind: "esign-inbox" }
   | { kind: "esign-requests" }
+  | { kind: "esign-files" }
   | { kind: "esign-request"; id: string }
   | { kind: "esign-new" }
   | { kind: "esign-sign" }
@@ -425,6 +427,14 @@ const esign: Service = {
       searchPlaceholder: "Search by title or signer…",
     },
     {
+      id: "files",
+      title: "Signed files",
+      icon: FileCheck2,
+      path: "/dashboard/esign/files",
+      permission: "esign:sign",
+      searchPlaceholder: "Search by title, file or signer…",
+    },
+    {
       id: "drives",
       title: "Drives",
       icon: HardDrive,
@@ -637,6 +647,7 @@ export function matchPath(pathname: string): PageMatch {
     if (third === undefined) {
       if (second === "inbox") return { kind: "esign-inbox" }
       if (second === "requests") return { kind: "esign-requests" }
+      if (second === "files") return { kind: "esign-files" }
       if (second === "new") return { kind: "esign-new" }
       if (second === "sign") return { kind: "esign-sign" }
       if (second === "drives") return { kind: "esign-drives" }
@@ -707,6 +718,7 @@ export function serviceFor(match: PageMatch): Service {
       return web
     case "esign-inbox":
     case "esign-requests":
+    case "esign-files":
     case "esign-request":
     case "esign-new":
     case "esign-sign":
@@ -797,6 +809,8 @@ export function sectionFor(match: PageMatch): Section | null {
     case "esign-request":
     case "esign-new":
       return section(esign, "requests")
+    case "esign-files":
+      return section(esign, "files")
     case "esign-drives":
       return section(esign, "drives")
     case "esign-setup":
