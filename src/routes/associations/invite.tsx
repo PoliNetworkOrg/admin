@@ -79,9 +79,11 @@ function Invitation() {
             Accetta con questo account
           </Button>
         )}
-        <Link to="/dashboard/associations" className="block text-sm underline">
-          Vai alle tue associazioni
-        </Link>
+        {(!pending || acceptedId) && (
+          <Link to="/dashboard/associations" className="block text-sm underline">
+            Vai alle tue associazioni
+          </Link>
+        )}
       </section>
     </main>
   )

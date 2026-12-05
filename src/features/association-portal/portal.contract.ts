@@ -96,7 +96,7 @@ export const roleIssueSchema = z.object({
   id: z.uuid(),
   sub: z.string(),
   name: z.string(),
-  intent: z.enum(["give", "drop"]),
+  intent: z.enum(["give", "drop", "sync"]),
   state: z.enum(["refused", "stuck"]),
   message: z.string(),
   attempts: z.number().int(),
