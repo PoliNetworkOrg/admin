@@ -19,6 +19,8 @@ import {
 } from "@/features/esign/esign.functions"
 import {
   cancelEsignRequest,
+  createEsignDriveFolder,
+  createEsignDriveFolderInput,
   createEsignRequest,
   createEsignRequestInput,
   deleteEsignRequest,
@@ -102,7 +104,13 @@ export const esignOperations = [
     guard: "esignRequestsManageMiddleware",
     input: esignDriveFolderInput,
     description:
-      "List a OneDrive folder (the drive's root without folderId): its subfolders and PDFs. driveId from esign.composer.get's config.drives.",
+      "List a OneDrive folder (the drive's root without folderId): its subfolders and PDFs, and the folders above it (ancestors, from the root). driveId from esign.composer.get's config.drives.",
+  }),
+  write("esign.drives.createFolder", createEsignDriveFolder, {
+    guard: "esignRequestsManageMiddleware",
+    input: createEsignDriveFolderInput,
+    description:
+      "Create a folder named `name` in a OneDrive folder (parentId: a folder's id from esign.drives.browse), e.g. to save a signed PDF in; fails when the name is taken there. Returns the new folder's id.",
   }),
   write("esign.documents.upload", uploadEsignDocument, {
     guard: "esignRequestsManageMiddleware",

@@ -149,8 +149,11 @@ browse OneDrive). Requests are visible to their signers and creator.
 - `esign.profile.sync({name, email})` → upserts the caller's signer profile (BFF passes ID-token claims).
 - `esign.signers.list()` → registered IdP users with `esign:sign`, including those who have not opened Signatures; each includes eligible drives (manage).
 - `esign.config()` → `{drives: [{id, label}], canManage, maxPdfBytes}`; `drives` is empty without OneDrive.
-- `esign.drive.list({driveId, folderId?})` → `{folder, path, items: [{id, name, kind: folder|pdf, size, modifiedAt}]}`.
+- `esign.drive.list({driveId, folderId?})` → `{folder, path, ancestors: [{id, name}], items: [{id, name, kind: folder|pdf, size, modifiedAt}]}`.
+  `ancestors` runs from the drive's root down to the folder's parent (empty at the root), never above the root.
   Item IDs are only unique within their drive, so every drive call names one.
+- `esign.drive.createFolder({driveId, parentId, name})` → the new folder as an item. Same access as listing the drive;
+  names OneDrive refuses are `BAD_REQUEST`, a name already taken in the folder (whatever its case) is `CONFLICT`.
 - `esign.documents.upload(FormData{file})` / `esign.documents.fromDrive({driveId, itemId})` → `{documentId, fileName, pages: [{width,height}], signatures, sha256}`.
 - `esign.documents.content({documentId})` → `{base64}` (a staged or request document version).
 - `esign.requests.create({title, documentId, signers: [{sub, role, places: [{...placement, kind}]}], ordered, output: {driveId, folderId, fileName}, email?: {to[], message?}})`.
