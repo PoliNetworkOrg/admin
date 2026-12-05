@@ -1,6 +1,7 @@
 # Agent instructions
 
-What the app is and how to run it: [`README.md`](README.md). UI rules: [`docs/design.md`](docs/design.md).
+Start with [CONTRIBUTING.md](CONTRIBUTING.md) to choose a local development mode. See [README.md](README.md) for runtime
+settings and [docs/design.md](docs/design.md) for UI rules.
 
 ## Architecture
 
@@ -85,17 +86,11 @@ What the app is and how to run it: [`README.md`](README.md). UI rules: [`docs/de
 
 ## Previewing
 
-Run with a high port (≥ 10000) that won't collide with other previews, and agent mode:
-
-```sh
-PORT=1xxxx AGENT_MODE=true pnpm dev
-```
-
-`AGENT_MODE` (development only) signs in a fake administrator with every permission and disables the auth redirects between
-`/login` and `/dashboard`, so open `/dashboard/...` or `/login` directly. It has no access token, so the backend
-(`BACKEND_URL`, default `http://localhost:3000`) refuses its calls: pages that read the backend show their error state,
-and People, Soci and Regolamenti serve their sample data. To see real backend data, sign in through the IdP with `AGENT_MODE=false`. When
-changing auth or those redirects, also verify the normal flow with `AGENT_MODE=false`.
+Set `PORT` to a free port of 10000 or more and run `pnpm dev` with `AGENT_MODE=true`. In this mode the dashboard
+skips the Auth redirect. With `AGENT_BACKEND_TOKEN`, the session uses backend identity and permissions and
+Regolamenti can use the backend. People and Soci still use fixtures. Use [the signed-in flow](CONTRIBUTING.md#signed-in-through-auth)
+to verify changes to Auth, redirects, sessions, or People and Soci persistence. The
+[preview smoke checks](CONTRIBUTING.md#set-up-the-dashboard) cover all three modes.
 
 > [!IMPORTANT]
 > Never run a destructive action on more than one row unless the prompt explicitly asks for it; otherwise ask the user

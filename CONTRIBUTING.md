@@ -5,20 +5,21 @@ dashboard does and lists every setting; [`docs/design.md`](docs/design.md) holds
 
 There are three ways to run it, with no sign-in in the first two:
 
-- **[Agent mode](#agent-mode)**: a fake administrator with every permission, and no Redis or other services. Enough
-  for UI work. It has no access token, so the backend refuses its calls (`Missing bearer token`) and pages that read it
-  show their error state; People, Soci and Regolamenti serve sample data.
-- **[Agent mode with backend data](#agent-mode-with-backend-data)**: agent mode plus a token from the backend's
-  stand-in for Auth. You also run the [backend](https://github.com/PoliNetworkOrg/backend) locally, but not Auth. The
-  pages show your local backend's data, with the permissions of the stand-in's account instead of every permission.
-- **[Signed in through PoliNetwork Auth](#signed-in-through-auth)**: real users, real permissions and real backend
-  data. You also run [Auth](https://github.com/PoliNetworkOrg/auth) and the backend locally.
+- **[Agent mode](#agent-mode)**: a fake administrator for UI work. People, Soci and Regolamenti serve fixtures.
+  The dashboard can start with just `pnpm dev`. Pages that need the backend show an error without a token.
+- **[Agent mode with backend data](#agent-mode-with-backend-data)**: a token from the backend's stand-in for Auth
+  supplies identity and permissions. Backend-backed pages, including Regolamenti when the account can open it,
+  can use the local backend. People and Soci still serve fixtures.
+- **[Signed in through PoliNetwork Auth](#signed-in-through-auth)**: the full local sign-in and session flow,
+  with backend data for People and Soci. Run [Auth](https://github.com/PoliNetworkOrg/auth), the
+  [backend](https://github.com/PoliNetworkOrg/backend) and Admin's dedicated Redis.
 
 ## Prerequisites
 
 - **Git**.
 - **Node** 22 and **pnpm** 10.8.1, the version pinned in `package.json`. With Corepack, `corepack enable` provides it.
 - **Docker** with Compose, for the dashboard's Redis (signed-in mode only).
+- **OpenSSL**, to generate the session secret for signed-in mode.
 
 ## Set up the dashboard
 
@@ -37,13 +38,15 @@ Set `AGENT_MODE="true"` in `.env`, then:
 pnpm dev
 ```
 
-Open http://localhost:3001/dashboard. Agent mode only works with `pnpm dev`; production ignores it.
+Open http://localhost:3001/dashboard/people. Expect the People overview to load sample records without an Auth redirect.
+Agent mode only works with `pnpm dev`. Production ignores it.
 `AGENT_PERMISSIONS` (comma-separated) limits the fake user's permissions, and `AGENT_PERSON` picks its People record:
 see the [README](README.md#development).
+The [Regolamenti preview](docs/regulations/README.md#agent-mode) runs local collaboration and needs `xelatex` for PDFs.
 
 ### Agent mode with backend data
 
-To get the backend's data without running Auth:
+To exercise a backend-backed page with a local account:
 
 1. Run the backend locally with its stand-in for Auth, following
    [Or use the stand-in for Auth](https://github.com/PoliNetworkOrg/backend/blob/main/CONTRIBUTING.md#or-use-the-stand-in-for-auth)
@@ -55,25 +58,27 @@ To get the backend's data without running Auth:
    AGENT_BACKEND_TOKEN="<the token>"
    ```
 
-The dashboard then sends the token to the backend and shows that account, with the permissions the backend reports
-for it, instead of the fake administrator. Only the pages those permissions allow are visible, and `dev-admin` holds
-only `admin:access`, `people:read` and `tg:users:read`. The token lasts 2 hours; after that, get a new one.
+The dashboard gets permissions from the backend's `me.access`. With `dev-admin`, open
+http://localhost:3001/dashboard/telegram/users. The Telegram user list should load, and it will contain sample users
+if you seeded the backend. `dev-admin` has `admin:access`, `people:read` and `tg:users:read`. For Regolamenti, use
+an account with the appropriate [regulations permissions](https://github.com/PoliNetworkOrg/backend/blob/main/docs/regulations-dev.md#accounts-and-tokens).
+Use the [signed-in flow](#signed-in-through-auth) to test whether changes to People or Soci persist in the backend.
+The token lasts two hours. Replace it in `.env` and restart the dashboard when it expires.
 
 ### Signed in through Auth
 
-1. Run Auth and the backend, and connect them, following
-   [Connect the local stack](https://github.com/PoliNetworkOrg/auth/blob/main/CONTRIBUTING.md#connect-the-local-stack)
-   in Auth's guide. Its step 4 registers this dashboard and gives you a client ID and a client secret.
-2. Start the dashboard's Redis, which keeps sessions. `compose.yaml` runs it on `localhost:56380`, apart from the
-   backend's: the dashboard must never share the backend's Redis.
-
-   ```sh
-   docker compose up -d --wait
-   ```
-
-3. Fill in [`.env`](#connect-it-to-auth) and run `pnpm dev`.
+Follow [Connect the local stack](https://github.com/PoliNetworkOrg/auth/blob/main/CONTRIBUTING.md#connect-the-local-stack)
+to run Auth and Backend and register this dashboard. Bring its client ID and secret to the next section.
 
 ## Connect it to Auth
+
+After registration, start the dedicated session Redis on `localhost:56380`. Keep it separate from Backend's Redis.
+
+```sh
+docker compose up -d --wait
+```
+
+Fill in `.env` using the client credentials and a generated session secret:
 
 ```sh
 AGENT_MODE="false"
@@ -88,9 +93,13 @@ SESSION_SECRET=""
 REDIS_URL="redis://localhost:56380"
 ```
 
-Open http://localhost:3001 and sign in. With the dev personas in Auth, **Ada Admin** holds every permission. The
-dashboard asks for the backend audience `https://backend.internal.polinetwork.org` by default (`BACKEND_RESOURCE`):
-it must match `OAUTH_BACKEND_RESOURCE_URI` in Auth and in the backend, as it does in their guides.
+Run `pnpm dev` and open http://localhost:3001/dashboard/telegram/groups. Sign in as **Ada Admin** and verify that the
+Telegram groups list loads. It shows sample groups if the backend was seeded. Follow the
+[stack smoke check](https://github.com/PoliNetworkOrg/auth/blob/main/CONTRIBUTING.md#5-check-it-works) to verify that
+logout also closes the Auth session.
+
+The dashboard's `BACKEND_RESOURCE` defaults to `https://backend.internal.polinetwork.org`. Keep it identical to
+`OAUTH_BACKEND_RESOURCE_URI` in Auth and the backend.
 
 ## Everyday commands
 
@@ -103,14 +112,30 @@ it must match `OAUTH_BACKEND_RESOURCE_URI` in Auth and in the backend, as it doe
 | `pnpm build`          | Production build                                                |
 | `docker compose down` | Stops the dashboard's Redis                                     |
 
-To preview with an agent, use a port of 10000 or more: `PORT=1xxxx AGENT_MODE=true pnpm dev`.
+To preview with an agent, set `PORT` to a free port of 10000 or more before running `pnpm dev` with `AGENT_MODE=true`.
 
 The backend's types come from the published `@polinetwork/backend` package. A procedure added to the backend reaches
 the dashboard's types only after a backend release and an update of that dependency here.
 
+## Parallel checkouts
+
+For signed-in mode, use a unique Compose project name per checkout. On Naydra, let Docker allocate the Redis port:
+
+```sh
+export COMPOSE_PROJECT_NAME=admin-my-worktree ADMIN_REDIS_HOST_PORT=0
+docker compose up -d --wait
+docker compose port redis 6379
+```
+
+Use the mapped port in `REDIS_URL` in `.env` and keep the exports for `docker compose down -v`. For a different
+dashboard port, set `PORT` in the shell and update `APP_URL` and both registered redirect URLs. See
+[Run multiple local stacks](https://github.com/PoliNetworkOrg/auth/blob/main/CONTRIBUTING.md#run-multiple-local-stacks)
+for the other origins to update.
+
 ## Pull requests
 
 - Run `pnpm check`, `pnpm typecheck`, `pnpm test` and `pnpm build` before pushing.
+- For session changes, run the disposable Redis tests with `TEST_REDIS_URL` as described in [Validation](README.md#validation).
 - `pnpm test` enforces some conventions, and its failure messages name what to add. Each new POST server function and
   each file calling `useCan` must be listed in `tests/server-security.test.mjs`, and every `catch` logs
   `console.error(error)`. [`CLAUDE.md`](CLAUDE.md) describes the architecture and the rest of the conventions.
