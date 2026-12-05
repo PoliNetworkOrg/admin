@@ -13,7 +13,6 @@ import {
 } from "@/components/primitives"
 import { appToast, PageBar, PageContent } from "@/components/shell"
 import { Button } from "@/components/ui/button"
-import { formatDate, formatDateTime } from "@/lib/format"
 
 import { EventsTab } from "./portal-calendar"
 import { ContactsPanel } from "./portal-contacts"
@@ -46,6 +45,13 @@ import {
 } from "./portal.contract"
 import { changePortalAssociation, getPortalDirectory } from "./portal.functions"
 
+const dateFormat = new Intl.DateTimeFormat("it-IT", { dateStyle: "medium", timeZone: "Europe/Rome" })
+const dateTimeFormat = new Intl.DateTimeFormat("it-IT", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "Europe/Rome",
+})
+
 type Action = Command extends infer T ? (T extends Command ? Omit<T, "id" | "revision" | "commandId"> : never) : never
 export function PortalDetail({
   association: a,
@@ -65,7 +71,8 @@ export function PortalDetail({
   const change = useServerFn(changePortalAssociation)
   const directory = useServerFn(getPortalDirectory)
   const [destinations, setDestinations] = useState<{ id: string; name: string }[]>([])
-  const [redirecting, setRedirecting] = useState<Request | null>(null)
+  const [redirecting, setRedirecting] = useState<{ id: string; revision: number } | null>(null)
+  const redirectAttempt = useRef<{ key: string; id: string } | null>(null)
   const [destination, setDestination] = useState<string | null>(null)
   const [redirectReason, setRedirectReason] = useState("")
   const review = useServerFn(reviewPortalAssociation)
@@ -81,11 +88,12 @@ export function PortalDetail({
     danger?: boolean
     initial?: string
     required?: boolean
+    revision?: number
     action: (reason: string) => Action
   } | null>(null)
   const [inviting, setInviting] = useState(false)
   const inviteAttempt = useRef<{ key: string; id: string } | null>(null)
-  const [savingProfile, setSavingProfile] = useState(false)
+  const [submittingDialog, setSubmittingDialog] = useState(false)
   const [email, setEmail] = useState("")
   const [role, setRole] = useState<"responsible" | "collaborator">("collaborator")
   const [explanation, setExplanation] = useState("")
@@ -103,13 +111,20 @@ export function PortalDetail({
   const [lookingUp, setLookingUp] = useState(false)
   const [busy, setBusy] = useState(false)
   /** `links`: the profile's link numbers in the form (`linkNumbers`), for a save that dropped empty rows. */
-  async function run(action: Action, links?: number[], commandId: string = crypto.randomUUID()) {
+  async function run(
+    action: Action,
+    {
+      links,
+      commandId = crypto.randomUUID(),
+      revision = a.revision,
+    }: { links?: number[]; commandId?: string; revision?: number } = {}
+  ) {
     const command = parseForm(
       commandSchema,
       {
         ...action,
         id: a.id,
-        revision: a.revision,
+        revision,
         commandId,
       },
       links
@@ -118,6 +133,8 @@ export function PortalDetail({
     else await change({ data: command })
     try {
       await router.invalidate({ sync: true })
+      if (router.state.matches.some((match) => match.status === "error" || match.status === "notFound"))
+        throw new Error("Impossibile ricaricare l’associazione.")
     } catch (error) {
       console.error(error)
       appToast.warning(
@@ -146,6 +163,7 @@ export function PortalDetail({
   )
   function askReview(q: Request, decision: "approve" | "changes" | "reject") {
     setReasonAction({
+      revision: a.revision,
       title:
         decision === "approve"
           ? `Approva ${statusLabel[q.kind].toLowerCase()}`
@@ -293,7 +311,7 @@ export function PortalDetail({
                     <span className="text-sm">{statusLabel[q.status]}</span>
                   </div>
                   <p className="text-sm text-(--pn-fg-muted)">
-                    {q.byName} · {formatDate(new Date(q.createdAt))}
+                    {q.byName} · {dateFormat.format(new Date(q.createdAt))}
                   </p>
                   <p className="whitespace-pre-wrap text-sm">{q.explanation}</p>
                   {(q.kind === "membership" || q.kind === "access") && (
@@ -359,7 +377,8 @@ export function PortalDetail({
                             // Each transfer starts empty: never the destination or reason of one discarded before.
                             setDestination(null)
                             setRedirectReason("")
-                            setRedirecting(q)
+                            redirectAttempt.current = null
+                            setRedirecting({ id: q.id, revision: a.revision })
                           } catch (error) {
                             console.error(error)
                             appToast.error("Impossibile caricare il registro")
@@ -374,7 +393,11 @@ export function PortalDetail({
                     {a.operator && q.status === "submitted" && (
                       <>
                         <Button
-                          disabled={(q.kind === "membership" || q.kind === "access") && !q.accepted}
+                          disabled={
+                            a.status === "archived" ||
+                            a.status === "suspended" ||
+                            ((q.kind === "membership" || q.kind === "access") && !q.accepted)
+                          }
                           onClick={() => askReview(q, "approve")}
                         >
                           Approva
@@ -397,7 +420,7 @@ export function PortalDetail({
                         Invia registrazione
                       </Button>
                     )}
-                    {q.status === "changes" && q.by === user.sub && (
+                    {q.status === "changes" && q.by === user.sub && (q.kind !== "content" || a.canEdit) && (
                       <Button
                         onClick={() =>
                           q.profile
@@ -418,7 +441,7 @@ export function PortalDetail({
                       </Button>
                     )}
                     {["draft", "submitted", "changes"].includes(q.status) &&
-                      (q.by === user.sub || a.operator || (q.kind === "content" && a.canSubmit)) && (
+                      (q.kind === "content" ? a.canSubmit : q.by === user.sub || a.operator) && (
                         <Button
                           variant="ghost"
                           onClick={() =>
@@ -574,7 +597,7 @@ export function PortalDetail({
                   <div key={e.id} className="border-t border-(--pn-line) pt-3 text-sm">
                     <p>{eventLabel(e.action)}</p>
                     <p className="text-(--pn-fg-muted)">
-                      {e.actor} · {formatDateTime(new Date(e.at))}
+                      {e.actor} · {dateTimeFormat.format(new Date(e.at))}
                     </p>
                     {e.detail && <p>{e.detail}</p>}
                   </div>
@@ -583,7 +606,9 @@ export function PortalDetail({
               {a.operator && (
                 <section className={panelClass}>
                   <h2 className="font-medium">Note riservate al Direttivo</h2>
-                  <TextField label="Note interne" value={notes} onChange={setNotes} multiline />
+                  <fieldset disabled={busy}>
+                    <TextField label="Note interne" value={notes} onChange={setNotes} multiline />
+                  </fieldset>
                   {notesConflict && (
                     <InlineAlert tone="warning">
                       <p>
@@ -719,7 +744,7 @@ export function PortalDetail({
             submitLabel="Salva bozza"
             canSubmit={!logoUploading}
             onSubmit={async () => {
-              setSavingProfile(true)
+              setSubmittingDialog(true)
               try {
                 await run(
                   {
@@ -728,16 +753,16 @@ export function PortalDetail({
                     profile: cleanProfile(edit.profile),
                     explanation: edit.explanation,
                   },
-                  linkNumbers(edit.profile)
+                  { links: linkNumbers(edit.profile) }
                 )
                 setEdit(null)
                 setLogoUploading(false)
               } finally {
-                setSavingProfile(false)
+                setSubmittingDialog(false)
               }
             }}
           >
-            <fieldset disabled={savingProfile} className="flex flex-col gap-4">
+            <fieldset disabled={submittingDialog} className="flex flex-col gap-4">
               <ProfileFields
                 catalogue={catalogue}
                 associationId={a.id}
@@ -770,30 +795,40 @@ export function PortalDetail({
           }
           onSubmit={async () => {
             if (!redirecting || !destination || !destinationOptions.some((d) => d.value === destination)) return
-            await run({
-              action: "redirect",
+            const action = {
+              action: "redirect" as const,
               requestId: redirecting.id,
               destinationId: destination,
               reason: redirectReason,
-            })
-            setRedirecting(null)
+            }
+            const key = JSON.stringify([a.id, redirecting.id, destination, redirectReason.trim()])
+            if (redirectAttempt.current?.key !== key) redirectAttempt.current = { key, id: crypto.randomUUID() }
+            setSubmittingDialog(true)
+            try {
+              await run(action, { commandId: redirectAttempt.current.id, revision: redirecting.revision })
+              setRedirecting(null)
+            } finally {
+              setSubmittingDialog(false)
+            }
           }}
         >
-          <FormField label="Associazione esistente" htmlFor="destination-association">
-            <SelectField
-              id="destination-association"
-              value={destination}
-              onChange={setDestination}
-              options={destinationOptions}
-            />
-          </FormField>
-          <TextField label="Motivazione" value={redirectReason} onChange={setRedirectReason} multiline />
+          <fieldset disabled={submittingDialog} className="flex flex-col gap-4">
+            <FormField label="Associazione esistente" htmlFor="destination-association">
+              <SelectField
+                id="destination-association"
+                value={destination}
+                onChange={setDestination}
+                options={destinationOptions}
+              />
+            </FormField>
+            <TextField label="Motivazione" value={redirectReason} onChange={setRedirectReason} multiline />
+          </fieldset>
         </FormDialog>
         {reasonAction && (
           <ReasonDialog
             {...reasonAction}
             onClose={() => setReasonAction(null)}
-            onSubmit={(reason) => run(reasonAction.action(reason))}
+            onSubmit={(reason) => run(reasonAction.action(reason), { revision: reasonAction.revision })}
           />
         )}
         <FormDialog
@@ -809,21 +844,28 @@ export function PortalDetail({
             const action = { action: "invite" as const, email, role, explanation }
             const key = JSON.stringify([a.id, email.trim(), role, explanation.trim()])
             if (inviteAttempt.current?.key !== key) inviteAttempt.current = { key, id: crypto.randomUUID() }
-            await run(action, undefined, inviteAttempt.current.id)
-            setInviting(false)
+            setSubmittingDialog(true)
+            try {
+              await run(action, { commandId: inviteAttempt.current.id })
+              setInviting(false)
+            } finally {
+              setSubmittingDialog(false)
+            }
           }}
         >
-          <TextField
-            label="Email del referente"
-            value={email}
-            onChange={setEmail}
-            type="email"
-            hint="Serve solo a recapitare l’invito, non sarà pubblicata."
-          />
-          <FormField label="Ruolo proposto" htmlFor="invite-role">
-            <SelectField id="invite-role" value={role} options={roleOptions} onChange={setRole} />
-          </FormField>
-          <TextField label="Motivazione" value={explanation} onChange={setExplanation} multiline />
+          <fieldset disabled={submittingDialog} className="flex flex-col gap-4">
+            <TextField
+              label="Email del referente"
+              value={email}
+              onChange={setEmail}
+              type="email"
+              hint="Serve solo a recapitare l’invito, non sarà pubblicata."
+            />
+            <FormField label="Ruolo proposto" htmlFor="invite-role">
+              <SelectField id="invite-role" value={role} options={roleOptions} onChange={setRole} />
+            </FormField>
+            <TextField label="Motivazione" value={explanation} onChange={setExplanation} multiline />
+          </fieldset>
         </FormDialog>
       </PageContent>
     </>
