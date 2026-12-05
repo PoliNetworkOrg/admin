@@ -259,6 +259,17 @@ export function PersonPage({
     { key: "Phone", value: person.phone },
   ]
 
+  // Telegram comes with the account: linked, it is the one linked in PoliNetwork Auth, or "Not linked".
+  const telegramItem: KeyValueItem = {
+    key: "Telegram",
+    value: <TelegramAccount telegram={person.telegram} link />,
+    hint: person.telegram
+      ? undefined
+      : linked
+        ? `Only ${person.firstName} can link it, in PoliNetwork Auth.`
+        : `It shows once an account is linked and ${person.firstName} links Telegram to it.`,
+  }
+
   const seats = representativeSeats(person)
   const profileItems: KeyValueItem[] = [
     {
@@ -530,12 +541,13 @@ export function PersonPage({
                 }
               >
                 {account.status === "none" ? (
-                  <p className="text-[13px] text-(--pn-fg-muted)">
+                  <p className="mb-3 text-[13px] text-(--pn-fg-muted)">
                     No account linked. {person.firstName}'s roles wait here until {person.firstName} accepts an invite,
                     signing in with any account, or someone links one by hand.
                     {person.contactEmail ? "" : " Add a contact email to send an invite."}
                   </p>
                 ) : null}
+                {account.status === "none" ? <KeyValueList items={[telegramItem]} /> : null}
                 {account.status === "invite" ? (
                   <KeyValueList
                     items={[
@@ -552,6 +564,7 @@ export function PersonPage({
                           formatDay(account.expiresOn)
                         ),
                       },
+                      telegramItem,
                     ]}
                   />
                 ) : null}
@@ -563,13 +576,7 @@ export function PersonPage({
                         value: <span className="[overflow-wrap:anywhere]">{account.sub}</span>,
                         mono: true,
                       },
-                      {
-                        key: "Telegram",
-                        value: <TelegramAccount telegram={person.telegram} link />,
-                        hint: person.telegram
-                          ? undefined
-                          : `Only ${person.firstName} can link it, in PoliNetwork Auth.`,
-                      },
+                      telegramItem,
                       { key: "How", value: LINK_METHOD[account.method] },
                       { key: "Linked on", value: account.linkedOn ? formatDay(account.linkedOn) : null },
                       { key: "Linked by", value: account.linkedBy ? actorName(account.linkedBy, people) : null },

@@ -542,7 +542,8 @@ export function TeamPage({ team, asSection = false }: { team: TeamSummary; asSec
                   width: 176,
                   priority: 3,
                   mobile: "meta",
-                  cell: (row) => <TelegramAccount telegram={row.person.telegram} size="cell" />,
+                  // Without `people:read` rows don't open the record, so the value itself opens Telegram.
+                  cell: (row) => <TelegramAccount telegram={row.person.telegram} size="cell" link={!canRead} />,
                 } satisfies DataTableColumn<TeamRow>,
                 {
                   id: "phone",
