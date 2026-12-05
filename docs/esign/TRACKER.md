@@ -165,6 +165,9 @@ Legend: ☐ todo · ◐ in progress · ☑ done
   quote "Ready to sign".
 - ☑ Setup page: its inline links (the ArchWiki guide, OpenCIE) are underlined at rest with `inlineLink`, like the
   request and batch pages.
+- ◐ Save folder browser: "New folder" while choosing where to save, a clickable breadcrumb from the drive's root and
+  better loading and error states (backend `feat/esign-drive-folders`: `esign.drive.createFolder`, listing
+  `ancestors`; admin `feat/esign-drive-folders`, merged after the backend release it needs).
 
 ## Manual steps for the maintainer (cannot be automated here)
 

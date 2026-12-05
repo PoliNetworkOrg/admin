@@ -444,6 +444,7 @@ test("event handlers integrate protected server-function redirects with the rout
     ],
     "src/features/esign/sign-with-cie.tsx": ["startEsignSignature", "cancelEsignSignature"],
     "src/features/esign/drives-page.tsx": ["setEsignDriveAccess"],
+    "src/features/esign/drive-browser.tsx": ["createEsignDriveFolder"],
     "src/features/faqs/faqs-page.tsx": [
       "addFAQ",
       "editFAQ",

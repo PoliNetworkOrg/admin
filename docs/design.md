@@ -604,7 +604,11 @@ Rules that the templates above don't imply.
   ("Will be saved to OneDrive: Verbali/… - firmato.pdf", always in full, and "No email" or the recipients): each opens
   its fields under it, and opens by itself when its check fails. After an upload the save row starts open on the
   folder browser at the drive root ("Choose where to save the signed PDF", with "Save here" demoted to outline and
-  "Don't save to OneDrive"). A blocked submit shows each problem at its control, never in a banner, and focuses the
+  "Don't save to OneDrive"). The browser's bar has Up and a breadcrumb from the drive's root (the drive's name, or a
+  house beside the drive picker; deeper than three levels, the folders between the root and the open one sit in a "…"
+  menu) and, when choosing a folder, "New folder": a name field at the top of the list (Enter creates, Escape closes,
+  OneDrive's name rules and names already in the folder checked on Enter), which opens the new folder with the focus on
+  "Save here". A folder that won't list shows its error with "Try again". A blocked submit shows each problem at its control, never in a banner, and focuses the
   first one (the folder browser's first row for a missing folder). The primary reads "Sign with CIE" when the viewer is
   the only signer and "Sign and send" when the viewer signs first, creating the request and opening PoliNetwork eSign
   in one click; otherwise, and on phones and tablets, "Send request". It carries a `Kbd` hint: ⌘/Ctrl+Enter runs it
