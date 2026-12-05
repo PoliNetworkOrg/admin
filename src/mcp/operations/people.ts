@@ -66,6 +66,9 @@ const TEAM_FIELD_KEYS = TEAM_IDS.map(
 
 const ROLES_NOTE = "Pending until the record is linked to an account; then PoliNetwork Auth applies it, or refuses."
 
+const TELEGRAM_NOTE =
+  "Telegram can't be set here: telegram ({ id, username }, or null) is the account the person linked in PoliNetwork Auth, shown once the record is linked."
+
 const PROFILE_NOTE =
   "Profile: courseCode (an active course from people.courses.list), campus, otherAssociations (names, spelled as in people.associations.suggest), representativeRoles (ccs and school need a course; other needs representativeOther, the seat's name)."
 
@@ -73,24 +76,23 @@ export const peopleOperations = [
   // Records.
   read("people.persons.list", getPeople, {
     guard: "peopleReadMiddleware",
-    description:
-      "List every People record (IDs like P-0001) with its account status, role assignments, course and campus.",
+    description: `List every People record (IDs like P-0001) with its account status, linked Telegram, role assignments, course and campus. ${TELEGRAM_NOTE}`,
   }),
   read("people.persons.get", getPerson, {
     guard: "peopleReadMiddleware",
     input: getPersonInput,
     description:
-      "One People record by ID (from people.persons.list): contacts, profile (course, campus, other associations, representative seats), note, account, assignments, activity.",
+      "One People record by ID (from people.persons.list): contacts, profile (course, campus, other associations, representative seats), note, account and its linked Telegram, assignments, activity.",
   }),
   write("people.persons.create", createPerson, {
     guard: "peopleWriteMiddleware",
     input: newPersonInputSchema,
-    description: `Add a People record, starting from today the roles given (Admin, Capo Admin with its scope, teams). The result lists roles refused, in the backend's words. ${ROLES_NOTE} ${PROFILE_NOTE} Omitted profile fields are empty.`,
+    description: `Add a People record, starting from today the roles given (Admin, Capo Admin with its scope, teams). The result lists roles refused, in the backend's words. ${ROLES_NOTE} ${PROFILE_NOTE} Omitted profile fields are empty. ${TELEGRAM_NOTE}`,
   }),
   write("people.persons.update", updatePerson, {
     guard: "peopleWriteMiddleware",
     input: updatePersonInputSchema,
-    description: `Edit a People record's name, contacts and profile. Read the record first. Always send id, firstName, lastName, contactEmail, phone and telegramUsername, even if unchanged (use an empty string for unknown contacts). ${PROFILE_NOTE} Only unchanged optional profile fields may be omitted.`,
+    description: `Edit a People record's name, contacts and profile. Read the record first. Always send id, firstName, lastName, contactEmail and phone, even if unchanged (use an empty string for unknown contacts). ${PROFILE_NOTE} Only unchanged optional profile fields may be omitted. ${TELEGRAM_NOTE}`,
   }),
   read("people.courses.list", getCourses, {
     guard: "peopleReadMiddleware",
@@ -111,7 +113,8 @@ export const peopleOperations = [
   // Admins and Capo Admins.
   read("people.admins.list", getAdminsAndCapos, {
     guard: "peopleReadMiddleware",
-    description: "Current admins with their Capo Admin of reference, and the Capo Admins with their scope and admins.",
+    description:
+      "Current admins with their Capo Admin of reference, and the Capo Admins with their scope and admins. Each person's telegram is the account they linked in PoliNetwork Auth, or null: find who still has to link it.",
   }),
   write("people.admins.assign", assignAdmin, {
     guard: "peopleWriteMiddleware",
@@ -215,7 +218,7 @@ export const peopleOperations = [
   read("people.me.area", getMyArea, {
     guard: "peopleSelfMiddleware",
     description:
-      "The caller's own People record, contacts (Capo Admin, Leads, HR) and team roster, or state none if no record is linked.",
+      "The caller's own People record, contacts (Capo Admin, Leads, HR) and team roster, or state none if no record is linked. Telegram values are the accounts linked in PoliNetwork Auth ({ id, username }, or null).",
   }),
   read("people.me.roles", getMyPeopleRoles, {
     guard: "peopleSelfMiddleware",

@@ -8,6 +8,7 @@ import {
   SCHOOL_IDS,
   TEAM_IDS,
   type TeamId,
+  type Telegram,
 } from "./people.contract"
 
 /**
@@ -34,7 +35,6 @@ export type StoredPerson = {
   lastName: string
   contactEmail: string | null
   phone: string | null
-  telegramUsername: string | null
   notes: string | null
   accountSub: string | null
   linkMethod: "invite" | "manual" | "auth" | null
@@ -54,8 +54,11 @@ export type StoredPerson = {
   updatedAt: string
 }
 
-/** A sign-in account in the IdP directory, for linking by hand. */
-export type DirectoryAccount = { sub: string; name: string; email: string }
+/**
+ * A sign-in account in the IdP directory, for linking by hand, with the Telegram account linked to it: a record shows
+ * its account's Telegram once linked.
+ */
+export type DirectoryAccount = { sub: string; name: string; email: string; telegram: Telegram }
 
 export type PeopleStore = {
   people: StoredPerson[]
@@ -71,6 +74,12 @@ export const BOUND_TEAM_ROLES = {
   design: { member: true, lead: true },
   events: { member: true, lead: false },
 } satisfies Record<TeamId, { member: boolean; lead: boolean }>
+
+/**
+ * The Telegram linked to the agent user's own account (`sub-agent`, which accepting an invite links), as the backend
+ * reads it from the caller's access snapshot.
+ */
+export const AGENT_ACCOUNT_TELEGRAM: Telegram = { id: "5099999999", username: "agent_admin" }
 
 /** Accounts fake Auth refuses every change for, as if their assigner had lost clearance. */
 export const REFUSING_ACCOUNTS = new Set(["sub-0012"])
@@ -415,7 +424,6 @@ export function buildPeopleStore(): PeopleStore {
       // P-0040 has no contact email, so it can't be invited.
       contactEmail: n === 40 ? null : `${slug(firstName)}.${slug(lastName)}@example.org`,
       phone: n % 3 === 0 ? `+39 3${pad(n * 37).slice(0, 2)} ${pad(n * 91)}${pad(n * 13).slice(0, 3)}` : null,
-      telegramUsername: n % 4 === 0 ? null : `${slug(firstName)}${slug(lastName)}`,
       notes: n === 6 ? "Prefers to be contacted on Telegram." : null,
       accountSub: linked ? `sub-${pad(n)}` : null,
       linkMethod: linked ? (n === 27 ? "auth" : n % 2 ? "invite" : "manual") : null,
@@ -577,27 +585,41 @@ export function buildPeopleStore(): PeopleStore {
               sub: person.accountSub,
               name: `${person.firstName} ${person.lastName}`,
               email: accountEmail(person),
+              telegram: telegramOf(Number(person.id.slice(2)), person),
             },
           ]
         : []
     ),
     // Accounts nobody linked yet: some belong to people on the register, under another address.
-    { sub: "sub-0101", name: "Sara Colombo", email: "sara.c.2003@gmail.com" },
+    {
+      sub: "sub-0101",
+      name: "Sara Colombo",
+      email: "sara.c.2003@gmail.com",
+      telegram: { id: "5100000101", username: "saracolombo" },
+    },
     {
       sub: "sub-0102",
       name: "Davide Gallo",
       email: "davide.gallo@mail.polimi.it",
+      telegram: null,
     },
     {
       sub: "sub-0103",
       name: "Marta Fabbri",
       email: "marta.fabbri@polinetwork.org",
+      telegram: { id: "5100000103", username: null },
     },
-    { sub: "sub-0104", name: "Luca Ferrari", email: "lferrari99@gmail.com" },
+    {
+      sub: "sub-0104",
+      name: "Luca Ferrari",
+      email: "lferrari99@gmail.com",
+      telegram: { id: "5100000104", username: "lferrari" },
+    },
     {
       sub: "sub-0105",
       name: "Ospite Esterno",
       email: "guest.account@gmail.com",
+      telegram: null,
     },
   ]
 
@@ -607,6 +629,16 @@ export function buildPeopleStore(): PeopleStore {
     directory,
     nextAssignment,
   }
+}
+
+/**
+ * The Telegram account linked to record `n`'s account: none for every fourth (P-0004, P-0012… show "Not linked"), an ID
+ * without a username for every fifth not already without one (P-0005, P-0010…), a username otherwise (P-0007).
+ */
+function telegramOf(n: number, person: Pick<StoredPerson, "firstName" | "lastName">): Telegram {
+  if (n % 4 === 0) return null
+  const id = String(5000000000 + n * 7919)
+  return n % 5 === 0 ? { id, username: null } : { id, username: `${slug(person.firstName)}${slug(person.lastName)}` }
 }
 
 /** The sign-in a linked record uses: a PoliNetwork account for some, a personal Google account for others. */

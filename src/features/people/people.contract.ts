@@ -208,6 +208,24 @@ export const accountSchema = z.discriminatedUnion("status", [
 ])
 export type Account = z.infer<typeof accountSchema>
 
+/**
+ * The Telegram account a person linked to their PoliNetwork Auth account, through Telegram's own sign-in. `null` for a
+ * record not linked to an account, and for an account without Telegram linked. It is the only Telegram People shows:
+ * the username HR used to type is gone (#195, PoliNetworkOrg/backend#172).
+ */
+export const telegramSchema = z
+  .object({
+    /** Telegram's user ID. Without a username, `tg://user?id=<id>` opens the chat in Telegram's apps. */
+    id: z.string(),
+    /**
+     * The current username, without `@`: the bot's own record of the user first, which it keeps current, then the one
+     * Auth saw when the account was linked. `null` when the user has none.
+     */
+    username: z.string().nullable(),
+  })
+  .nullable()
+export type Telegram = z.infer<typeof telegramSchema>
+
 /** One row of the People lists: everything but notes, activity and audit fields. */
 export const personRowSchema = z.object({
   id: z.string(),
@@ -217,8 +235,8 @@ export const personRowSchema = z.object({
   contactEmail: z.string().nullable(),
   /** `null` without contact rights. */
   phone: z.string().nullable(),
-  /** Informational only. */
-  telegramUsername: z.string().nullable(),
+  /** The Telegram account linked to the record's login account. */
+  telegram: telegramSchema,
   /** `none` without `people:read`, except on one's own record. */
   account: accountSchema,
   assignments: z.array(assignmentSchema),
@@ -339,7 +357,7 @@ export type MyRoles = z.infer<typeof myRolesSchema>
 const contactSchema = z.object({
   role: z.enum(["capo", "lead", "hr"]),
   name: z.string(),
-  telegram: z.string().nullable(),
+  telegram: telegramSchema,
   team: teamIdSchema.nullable(),
 })
 
@@ -356,7 +374,7 @@ export const myAreaSchema = z.discriminatedUnion("state", [
             id: z.string(),
             name: z.string(),
             role: z.enum(TEAM_ROLES),
-            telegram: z.string().nullable(),
+            telegram: telegramSchema,
           })
         ),
       })
@@ -417,13 +435,6 @@ const reasonSchema = z.string().trim().min(1).max(500)
 /** Starts the reason an unlink sends Auth, which takes at most 500 characters; the record's history keeps the rest. */
 export const UNLINK_REASON = "Unlinked from People: "
 const capoScopeSchema = z.string().trim().min(1).max(120)
-/** Telegram's own rule: 5–32 letters, digits or underscores. Empty when unknown; a leading @ is dropped. */
-export const TELEGRAM_USERNAME_PATTERN = /^@?[A-Za-z0-9_]{5,32}$/
-const telegramUsernameSchema = z
-  .string()
-  .trim()
-  .refine((value) => value === "" || TELEGRAM_USERNAME_PATTERN.test(value), "Enter a valid Telegram username.")
-  .transform((value) => value.replace(/^@/, ""))
 
 export const personInputSchema = z.object({
   firstName: z.string().trim().min(1).max(80),
@@ -432,8 +443,6 @@ export const personInputSchema = z.object({
   contactEmail: z.union([z.literal(""), z.email().max(254)]),
   /** Empty when unknown. */
   phone: z.string().trim().max(40),
-  /** Empty when unknown. */
-  telegramUsername: telegramUsernameSchema,
   // Profile. On create an omitted field means `null` / `[]`; on update it means unchanged.
   courseCode: z.number().int().positive().nullable().optional(),
   campus: campusSchema.nullable().optional(),

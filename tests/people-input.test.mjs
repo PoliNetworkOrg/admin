@@ -10,9 +10,11 @@ import {
   newPersonInputSchema,
   personInputSchema,
   personRecordSchema,
+  personRowSchema,
   TEAMS,
   unlinkAccountInputSchema,
   UNLINK_REASON,
+  updatePersonInputSchema,
 } from "../src/features/people/people.contract.ts"
 
 void test("People IDs, reasons and emails have bounded inputs", () => {
@@ -32,22 +34,17 @@ void test("People IDs, reasons and emails have bounded inputs", () => {
 })
 
 void test("a person needs only a name; contacts may be empty", () => {
-  const empty = { contactEmail: "", phone: "", telegramUsername: "" }
+  const empty = { contactEmail: "", phone: "" }
   assert.deepEqual(personInputSchema.parse({ firstName: " Giulia ", lastName: "Rossi", ...empty }), {
     firstName: "Giulia",
     lastName: "Rossi",
     ...empty,
   })
   assert.equal(personInputSchema.safeParse({ firstName: "", lastName: "Rossi", ...empty }).success, false)
-  assert.equal(
-    personInputSchema.parse({ firstName: "Giulia", lastName: "Rossi", ...empty, telegramUsername: "@giulia_r" })
-      .telegramUsername,
-    "giulia_r"
-  )
 })
 
 void test("Add person's roles: a Capo Admin is an admin too, and each team appears once", () => {
-  const person = { firstName: "Giulia", lastName: "Rossi", contactEmail: "", phone: "", telegramUsername: "" }
+  const person = { firstName: "Giulia", lastName: "Rossi", contactEmail: "", phone: "" }
   const valid = { ...person, admin: true, capoScope: "Informatica", teams: [{ team: "it", role: "member" }] }
   assert.equal(newPersonInputSchema.safeParse(valid).success, true)
   assert.equal(newPersonInputSchema.safeParse({ ...valid, admin: false }).success, false)
@@ -88,7 +85,7 @@ const row = {
   lastName: "Bianchi",
   contactEmail: null,
   phone: null,
-  telegramUsername: "lucab",
+  telegram: { id: "5000095028", username: "lucab" },
   account: { status: "linked", sub: "sub-0012", method: "invite", linkedOn: "2026-10-01", linkedBy: "sub-0012" },
   assignments: [assignment],
   course: {
@@ -108,6 +105,23 @@ const profile = {
   representativeRoles: [],
   representativeOther: null,
 }
+
+void test("Telegram can't be typed: it comes only from the account linked in PoliNetwork Auth", () => {
+  const input = { firstName: "Giulia", lastName: "Rossi", contactEmail: "", phone: "", telegramUsername: "@giulia_r" }
+  assert.equal("telegramUsername" in personInputSchema.parse(input), false)
+  assert.equal("telegramUsername" in updatePersonInputSchema.parse({ ...input, id: "P-0001" }), false)
+  // Rows carry the linked account, by username or, without one, by ID; the old typed username is ignored.
+  const parsed = personRowSchema.parse({ ...row, telegramUsername: "typed_by_hr" })
+  assert.deepEqual(parsed.telegram, row.telegram)
+  assert.equal("telegramUsername" in parsed, false)
+  assert.deepEqual(personRowSchema.parse({ ...row, telegram: { id: "777", username: null } }).telegram, {
+    id: "777",
+    username: null,
+  })
+  assert.equal(personRowSchema.parse({ ...row, telegram: null }).telegram, null)
+  assert.equal(personRowSchema.safeParse({ ...row, telegram: "lucab" }).success, false)
+  assert.equal(personRowSchema.safeParse({ ...row, telegram: undefined }).success, false)
+})
 
 void test("records from the Phase 1 backend parse, with each assignment's status and Auth's refusal", () => {
   const record = personRecordSchema.parse({
@@ -145,10 +159,27 @@ void test("My area parses a linked record or no record", () => {
       updatedBy: "auth",
       updatedAt: "2026-01-10T09:00:00.000Z",
     },
-    contacts: [{ role: "hr", name: "Sara Colombo", telegram: null, team: "hr" }],
-    roster: null,
+    contacts: [
+      { role: "hr", name: "Sara Colombo", telegram: null, team: "hr" },
+      { role: "capo", name: "Giulia Rossi", telegram: { id: "42", username: null }, team: null },
+    ],
+    roster: {
+      team: "it",
+      members: [
+        { id: "P-0012", name: "Luca Bianchi", role: "member", telegram: { id: "5000095028", username: "lucab" } },
+      ],
+    },
   })
   assert.equal(linked.state, "linked")
+  assert.deepEqual(linked.contacts[1].telegram, { id: "42", username: null })
+  // The username string an older backend sent no longer parses: the dashboard ships with the backend's `telegram`.
+  assert.equal(
+    myAreaSchema.safeParse({
+      ...linked,
+      contacts: [{ role: "hr", name: "Sara Colombo", telegram: "saracolombo", team: "hr" }],
+    }).success,
+    false
+  )
 })
 
 void test("the Design team is called Design & Marketing", () => {

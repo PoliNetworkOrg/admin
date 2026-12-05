@@ -17,6 +17,7 @@ import {
   TEAMS,
   type TeamId,
   type TeamRole,
+  type Telegram,
 } from "./people.contract"
 import {
   addDays,
@@ -24,6 +25,7 @@ import {
   buildPeopleStore,
   type PeopleStore,
   REFUSAL,
+  AGENT_ACCOUNT_TELEGRAM,
   REFUSING_ACCOUNTS,
   SAMPLE_COURSES,
   type StoredAssignment,
@@ -202,7 +204,7 @@ function seatsText(profile: Pick<Profile, "representativeRoles" | "representativ
  * course. Associations keep their first spelling, in input order.
  */
 function mergeProfile(
-  input: Omit<CreatePersonInput, "firstName" | "lastName" | "contactEmail" | "phone" | "telegramUsername">,
+  input: Omit<CreatePersonInput, "firstName" | "lastName" | "contactEmail" | "phone">,
   stored: Profile | null
 ): Profile {
   const courseCode = input.courseCode === undefined ? (stored?.courseCode ?? null) : input.courseCode
@@ -270,6 +272,13 @@ function profileChanges(before: Profile | null, after: Profile) {
   return changes
 }
 
+/** The Telegram account linked to the record's account, as the backend serves it: `null` until the record is linked. */
+function telegramOf(person: StoredPerson): Telegram {
+  if (!person.accountSub) return null
+  if (person.accountSub === "sub-agent") return AGENT_ACCOUNT_TELEGRAM
+  return data().directory.find((entry) => entry.sub === person.accountSub)?.telegram ?? null
+}
+
 export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
   const canRead = viewer.permissions.includes("people:read")
   /** The record the signed-in person acts as: the one an invite linked, or `AGENT_PERSON`. */
@@ -291,7 +300,7 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
       lastName: person.lastName,
       contactEmail: contacts ? person.contactEmail : null,
       phone: contacts ? person.phone : null,
-      telegramUsername: person.telegramUsername,
+      telegram: telegramOf(person),
       account: own || canRead ? account(person) : { status: "none" },
       assignments: person.assignments.map(assignmentView),
       course: courseOf(person.courseCode),
@@ -457,7 +466,6 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
         lastName: input.lastName,
         contactEmail: input.contactEmail || null,
         phone: input.phone || null,
-        telegramUsername: input.telegramUsername || null,
         notes: null,
         accountSub: null,
         linkMethod: null,
@@ -491,14 +499,12 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
         lastName: input.lastName,
         contactEmail: input.contactEmail || null,
         phone: input.phone || null,
-        telegramUsername: input.telegramUsername || null,
       }
       const contactsChanged =
         contacts.firstName !== person.firstName ||
         contacts.lastName !== person.lastName ||
         contacts.contactEmail !== person.contactEmail ||
-        contacts.phone !== person.phone ||
-        contacts.telegramUsername !== person.telegramUsername
+        contacts.phone !== person.phone
       const changes = profileChanges(before, profile)
       Object.assign(person, contacts, profile)
       touch(person, sub())
@@ -777,12 +783,12 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
       const capoId = confirmedOf(person, "admin")?.capoOfReference?.id
       const capo = capoId ? data().byId.get(capoId) : undefined
       if (capo && confirmedOf(capo, "capo"))
-        contacts.push({ role: "capo", name: fullName(capo), telegram: capo.telegramUsername, team: null })
+        contacts.push({ role: "capo", name: fullName(capo), telegram: telegramOf(capo), team: null })
       for (const other of data().people) {
         for (const team of leadsOf(other).filter((led) => teams.includes(led)))
-          contacts.push({ role: "lead", name: fullName(other), telegram: other.telegramUsername, team })
+          contacts.push({ role: "lead", name: fullName(other), telegram: telegramOf(other), team })
         if (confirmedOf(other, "team", "hr"))
-          contacts.push({ role: "hr", name: fullName(other), telegram: other.telegramUsername, team: "hr" })
+          contacts.push({ role: "hr", name: fullName(other), telegram: telegramOf(other), team: "hr" })
       }
       const [team] = teams
       return {
@@ -795,7 +801,7 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
               members: data().people.flatMap((other) => {
                 const assignment = confirmedOf(other, "team", team)
                 return assignment?.teamRole
-                  ? [{ ...ref(other), role: assignment.teamRole, telegram: other.telegramUsername }]
+                  ? [{ ...ref(other), role: assignment.teamRole, telegram: telegramOf(other) }]
                   : []
               }),
             }

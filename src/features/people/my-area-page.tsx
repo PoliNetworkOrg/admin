@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router"
-import { ChevronRight, Crown, Send, ShieldUser, UserRound, Users, UsersRound } from "lucide-react"
+import { ChevronRight, Crown, ShieldUser, UserRound, Users, UsersRound } from "lucide-react"
 
 import {
   Chip,
@@ -10,10 +10,8 @@ import {
   InlineAlert,
   type KeyValueItem,
   KeyValueList,
-  PlatformGlyph,
   SectionCard,
   SectionHeading,
-  Unset,
 } from "@/components/primitives"
 import { PageBar, PageContent } from "@/components/shell"
 import { MySocioCards } from "@/features/soci/my-socio-card"
@@ -28,10 +26,10 @@ import {
   openAssignments,
   personName,
   teamName,
-  telegramUrl,
 } from "./people-format"
 import { AssignmentBadge, PersonAvatar, PersonCell, RefusalText, Row, RowIcon, Rows } from "./people-ui"
 import type { MyArea } from "./people.contract"
+import { OpenInTelegramButton, TelegramAccount, TelegramNotLinked } from "./telegram-ui"
 
 type Linked = Extract<MyArea, { state: "linked" }>
 
@@ -105,11 +103,21 @@ function LinkedView({ area, socio }: { area: Linked; socio: MySocio }) {
     { key: "Phone", value: person.phone },
     {
       key: "Telegram",
-      value: person.telegramUsername ? (
-        <span className="inline-flex items-center gap-1.5 font-mono">
-          <PlatformGlyph platform="tg" className="size-3.5" />@{person.telegramUsername}
-        </span>
-      ) : null,
+      value: (
+        <TelegramAccount
+          telegram={person.telegram}
+          link
+          notLinked={
+            <TelegramNotLinked>
+              Not linked.{" "}
+              <Link to="/dashboard/account" className="text-(--pn-accent) hover:underline">
+                Link it in Sign-in &amp; security
+              </Link>{" "}
+              so your roles work with the bot.
+            </TelegramNotLinked>
+          }
+        />
+      ),
     },
     ...(person.account.status === "linked"
       ? [
@@ -146,20 +154,7 @@ function LinkedView({ area, socio }: { area: Linked; socio: MySocio }) {
       label: "Telegram",
       width: 200,
       mobile: "meta",
-      cell: (row) =>
-        row.telegram ? (
-          <a
-            href={telegramUrl(row.telegram)}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex min-w-0 items-center gap-1.5 font-mono text-[13px] hover:text-(--pn-accent)"
-          >
-            <PlatformGlyph platform="tg" className="size-3.5 shrink-0" />
-            <span className="truncate">@{row.telegram.replace(/^@/, "")}</span>
-          </a>
-        ) : (
-          <Unset />
-        ),
+      cell: (row) => <TelegramAccount telegram={row.telegram} link size="cell" />,
     },
   ]
 
@@ -247,15 +242,12 @@ function LinkedView({ area, socio }: { area: Linked; socio: MySocio }) {
                         }
                         end={
                           contact.telegram ? (
-                            <IconButton
-                              label="Open in Telegram"
-                              ariaLabel={`Open ${contact.name} in Telegram`}
-                              icon={Send}
-                              iconNode={<PlatformGlyph platform="tg" className="size-4" />}
-                              nativeButton={false}
-                              render={<a href={telegramUrl(contact.telegram)} target="_blank" rel="noreferrer" />}
-                            />
-                          ) : undefined
+                            <OpenInTelegramButton name={contact.name} telegram={contact.telegram} />
+                          ) : (
+                            <span className="text-[13px] whitespace-nowrap">
+                              <TelegramNotLinked>Telegram not linked</TelegramNotLinked>
+                            </span>
+                          )
                         }
                       />
                     ))}

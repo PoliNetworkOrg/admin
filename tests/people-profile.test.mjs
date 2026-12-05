@@ -23,7 +23,6 @@ const base = {
   lastName: "Test",
   contactEmail: "",
   phone: "",
-  telegramUsername: "",
 }
 
 void test("courses.list returns every course, sorted by school, level and name, with an inactive one", async () => {
