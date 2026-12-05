@@ -130,6 +130,7 @@ const severalDocuments = {
     { id: "request-b", title: "Verbale 2", signs: false },
   ],
   toSign: [{ id: "request-a", title: "Verbale 1", signs: true }],
+  step: { action: "sign", label: "Sign 2 with CIE", signs: 2 },
 }
 
 void test("among several documents, confirming creates the request and opens the next with what it signs", async () => {
@@ -211,10 +212,10 @@ void test("a stopped signature among several documents opens To sign, where they
   await setImmediate()
   env.reload.resolve()
   await pending
-  await signingStopped(null)
+  await signingStopped(null, 0)
   assert.deepEqual(env.events.slice(2), [
     ["navigate", "/dashboard/esign/inbox"],
-    ["success", "Requests created. Sign them together from here when you're ready."],
+    ["success", "Requests created. Sign the others from here when you're ready."],
   ])
 })
 
@@ -431,7 +432,7 @@ async function handOver(update) {
     console: { error: (error) => events.push(["logged", error.message]) },
   }
   const run = await handler(SIGN, "handOver", dependencies)
-  const pending = run([{ jobId: "a", requestId: "r1", title: "Verbale" }], update)
+  const pending = run(["r1"], update)
   await setImmediate()
   return { events, clock, pending, run, dependencies, finalFocus }
 }
@@ -634,15 +635,16 @@ void test("the signer's own cancel closes the dialog once, without a reload", as
     finishing: { current: false },
     show: env.setter("session"),
     popupRef: { current: popup },
-    onStopped: (error) => env.events.push(["stopped", error]),
+    signedRef: { current: [] },
+    onStopped: (error, signed) => env.events.push(["stopped", error, signed]),
   })
   dismiss()
   dismiss()
   assert.equal(env.state.session, null)
-  assert.deepEqual(env.events, ["popup closed", ["stopped", null]])
+  assert.deepEqual(env.events, ["popup closed", ["stopped", null, 0]])
 })
 
-async function closing(mode, statuses) {
+async function closing(mode, statuses, overrides = {}) {
   const env = environment()
   const jobs = statuses.map(([jobId]) => ({ jobId, requestId: jobId, title: jobId }))
   const finalFocus = () => "card body"
@@ -660,7 +662,9 @@ async function closing(mode, statuses) {
     setClosing: env.setter("closing"),
     popupRef: { current: { close: () => env.events.push("popup closed") } },
     cancelFn: async ({ data }) => env.events.push(["cancel", data.jobIds]),
+    signedRef: { current: [] },
     onStopped: (error) => env.events.push(["stopped", error]),
+    ...overrides,
   }
   dependencies.reload = await handler(SIGN, "reload", dependencies)
   const close = await handler(SIGN, "close", dependencies)
@@ -722,7 +726,11 @@ async function signingMachine(mode, overrides = {}) {
     sessionRef: { current: { jobs: [{ jobId: "a", requestId: "r1", title: "Verbale" }], url: "sign-url" } },
     modeRef: { current: mode },
     finishing: { current: false },
-    SETTLED: new Set(["ended", "signed", "partial"]),
+    SETTLED: new Set(["ended", "signed", "partial", "next"]),
+    MAX_BATCH: 10,
+    signedRef: { current: [] },
+    pendingRef: { current: [] },
+    moveOn: () => events.push("move on"),
     statesRef: { current: new Map() },
     setStates: () => {},
     outcomeOf,
@@ -731,8 +739,8 @@ async function signingMachine(mode, overrides = {}) {
     preparingRef: { current: false },
     readySeen: { current: false },
     handOff: undefined,
-    handOver: () => events.push("hand-off"),
-    finish: () => events.push("finish"),
+    handOver: (ids) => events.push(["hand-off", [...ids]]),
+    finish: (count) => events.push(["finish", count]),
     dismiss: () => events.push("dismiss"),
     close: () => events.push("close"),
     popupRef: { current: { close: () => events.push("popup closed") } },
@@ -883,15 +891,163 @@ void test("the agent stopping after it answered is the one outcome the dialog le
 void test("every document signed hands off, or reloads when nothing hands off", async () => {
   const plain = await signingMachine({ kind: "signing" })
   plain.track(plain.status("completed"), false, Date.now())
-  assert.deepEqual(plain.events, ["signed", "finish"])
+  assert.deepEqual(plain.events, ["signed", ["finish", 1]])
   const handing = await signingMachine({ kind: "signing" }, { handOff: async () => {} })
   handing.track(handing.status("completed"), false, Date.now())
-  assert.deepEqual(handing.events, ["signed", "hand-off"])
+  assert.deepEqual(handing.events, ["signed", ["hand-off", ["r1"]]])
   // The count stays with the state, so the title doesn't change as the dialog closes without its jobs.
   assert.deepEqual({ ...handing.dependencies.modeRef.current }, { kind: "signed", total: 1 })
   // Settled: later polls change nothing.
   handing.track(handing.status("completed"), false, Date.now())
-  assert.deepEqual(handing.events, ["signed", "hand-off"])
+  assert.deepEqual(handing.events, ["signed", ["hand-off", ["r1"]]])
+})
+
+const item = (n) => ({ requestId: `r${n}`, title: `Verbale ${n}` })
+
+void test("a signed group moves on to the next one, and the last hands off every request of the attempt", async () => {
+  const pending = Array.from({ length: 13 }, (_, i) => item(i + 2))
+  const group = await signingMachine({ kind: "signing" }, { handOff: async () => {}, pendingRef: { current: pending } })
+  group.track(group.status("completed"), false, Date.now())
+  // Settled until the next group's jobs exist: no hand-off yet, and the next group holds ten at most.
+  assert.deepEqual(group.events, ["next", "move on"])
+  assert.deepEqual({ ...group.dependencies.modeRef.current }, { kind: "next", next: 10, paused: false })
+  assert.deepEqual([...group.dependencies.signedRef.current], ["r1"])
+  group.track(group.status("completed"), false, Date.now())
+  assert.deepEqual(group.events, ["next", "move on"])
+
+  const last = await signingMachine({ kind: "signing" }, { handOff: async () => {}, signedRef: { current: ["r0"] } })
+  last.track(last.status("completed"), false, Date.now())
+  assert.deepEqual(last.events, ["signed", ["hand-off", ["r0", "r1"]]])
+  assert.deepEqual({ ...last.dependencies.modeRef.current }, { kind: "signed", total: 2 })
+})
+
+async function groups({ pending, signed = [], popup = { closed: false } }) {
+  const events = []
+  const state = {}
+  const dependencies = {
+    MAX_BATCH: 10,
+    Map,
+    window: { location: { origin: "https://admin.test" } },
+    agentSignUrl: (tickets) => `sign?${tickets.join(",")}`,
+    attempt: { current: 1 },
+    groupRef: { current: [] },
+    pendingRef: { current: pending },
+    signedRef: { current: signed },
+    unopened: { current: false },
+    popupRef: { current: popup },
+    sessionRef: { current: null },
+    modeRef: { current: { kind: "next", next: 10, paused: false } },
+    startFn: async ({ data }) => {
+      events.push(["start", data.items.map((i) => i.requestId)])
+      return data.items.map((i) => ({
+        jobId: `job-${i.requestId}`,
+        requestId: i.requestId,
+        ticket: `t-${i.requestId}`,
+      }))
+    },
+    cancelFn: async ({ data }) => events.push(["cancel", data.jobIds]),
+    show: (session) => {
+      state.session = session
+      dependencies.sessionRef.current = session
+    },
+    go: (mode) => {
+      dependencies.modeRef.current = mode
+      events.push(["mode", mode.kind, mode.paused])
+    },
+    load: (window, url) => events.push(["load", url]),
+    notRunning: () => events.push("not running"),
+    freshWindow: () => events.push("fresh window"),
+    sleep: async () => {},
+    SIGNED_MIN_MS: 1000,
+    console: { error: (error) => events.push(["logged", error.message]) },
+    groupFailed: async (_popup, cause) => events.push(["failed", cause.message]),
+    openPopup: () => ({ closed: false, focus: () => {} }),
+  }
+  dependencies.startGroup = await handler(SIGN, "startGroup", dependencies)
+  dependencies.nextGroup = await handler(SIGN, "nextGroup", dependencies)
+  const moveOn = await handler(SIGN, "moveOn", dependencies)
+  const openNext = await handler(SIGN, "openNext", dependencies)
+  return { events, state, dependencies, moveOn, openNext }
+}
+
+void test("the agent window moves on to the next ten, counting the documents of every group", async () => {
+  const pending = Array.from({ length: 13 }, (_, i) => item(i + 11))
+  const { events, state, dependencies, moveOn } = await groups({ pending, signed: ["r1", "r2"] })
+  await moveOn()
+  const next = pending.slice(0, 10).map((i) => i.requestId)
+  assert.deepEqual(events, [
+    "fresh window",
+    ["mode", "opening", undefined],
+    ["start", next],
+    ["load", `sign?${next.map((id) => `t-${id}`).join(",")}`],
+  ])
+  assert.equal(state.session.before, 2)
+  assert.equal(state.session.total, 15)
+  assert.equal(state.session.jobs.length, 10)
+  assert.deepEqual(
+    dependencies.pendingRef.current.map((i) => i.requestId),
+    ["r21", "r22", "r23"]
+  )
+})
+
+void test("a closed agent window waits for Sign the next, which reuses jobs already started", async () => {
+  const pending = [item(11), item(12)]
+  // Closed before the next group started: the click starts it in a window opened again.
+  const before = await groups({ pending, popup: { closed: true } })
+  await before.moveOn()
+  assert.deepEqual(before.events, [["mode", "next", true]])
+  before.openNext()
+  await setImmediate()
+  assert.deepEqual(before.events.slice(1), [
+    "fresh window",
+    ["mode", "opening", undefined],
+    ["start", ["r11", "r12"]],
+    ["load", "sign?t-r11,t-r12"],
+  ])
+
+  // Closed itself while the next group's jobs were created: they wait, and the click opens their page.
+  const popup = { closed: false }
+  const during = await groups({ pending, popup })
+  const startFn = during.dependencies.startFn
+  during.dependencies.startFn = async (input) => {
+    popup.closed = true
+    return startFn(input)
+  }
+  during.dependencies.startGroup = await handler(SIGN, "startGroup", during.dependencies)
+  during.dependencies.nextGroup = await handler(SIGN, "nextGroup", during.dependencies)
+  await during.dependencies.nextGroup(popup, true)
+  assert.deepEqual(during.events.slice(-1), [["mode", "next", true]])
+  assert.equal(during.dependencies.unopened.current, true)
+  const openNext = await handler(SIGN, "openNext", during.dependencies)
+  openNext()
+  assert.deepEqual(during.events.slice(-1), [["load", "sign?t-r11,t-r12"]])
+  assert.equal(during.events.filter((e) => e[0] === "start").length, 1)
+})
+
+void test("stopping after a group keeps its signatures: the page reloads and hears how many", async () => {
+  const { env, close } = await closing({ kind: "next", next: 3, paused: true }, [["a", "completed"]], {
+    signedRef: { current: ["r1", "a"] },
+    onStopped: (error, signed) => env.events.push(["stopped", error, signed]),
+  })
+  const pending = close()
+  await setImmediate()
+  assert.deepEqual(env.events, ["popup closed", "reload"])
+  env.reload.resolve()
+  await pending
+  assert.deepEqual(env.events.at(-1), ["stopped", null, 2])
+})
+
+void test("a batch stopped after some groups says how many were signed", async () => {
+  const env = environment()
+  const { createAndSign, signingStopped } = await composer(env, severalDocuments)
+  const pending = createAndSign()
+  await setImmediate()
+  env.reload.resolve()
+  await pending
+  await signingStopped(null, 1)
+  assert.deepEqual(env.events.slice(-1), [
+    ["success", "Requests created, 1 of 2 signed. Sign the others from here when you're ready."],
+  ])
 })
 
 for (const outcome of ["delivered", "failed", "throws"]) {

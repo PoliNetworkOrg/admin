@@ -153,8 +153,11 @@ Legend: ☐ todo · ◐ in progress · ☑ done
   confirmed with its own click ("Send and next" / "Confirm and next"); the next document keeps the signers (filling the
   spots its labels name), their manual boxes, the order, the folder and the email, and takes its own title and signed
   file name. The next PDF uploads while the current one is set up. Requests the creator signs first wait, and the last
-  document's primary ("Sign N with CIE") signs them all in one agent window with one PIN; Requests opens after it, or
-  To sign if the signature stops. A queued document can be left out, the current one skipped (admin only).
+  document's primary ("Sign N with CIE") signs them all in one agent window, ten at a time (the backend's limit per
+  signature): after each group the same window moves on to the next, where a PIN remembered by the agent (30 minutes)
+  needs only Sign; a window closed between groups opens again from "Sign the next N". Up to 100 documents at a time.
+  Requests opens after it, or To sign if the signature stops, saying how many were signed. A queued document can be
+  left out, the current one skipped (admin only).
 - ☐ After a backend release, optional: reuse a version as a new request's document, so Send again of an uploaded PDF
   doesn't take the bytes through the browser and opening it leaves no staged document behind.
 - ☐ Create the IdP permission `esign:drives:manage` and grant it to whoever sets drive access (master admins get it).

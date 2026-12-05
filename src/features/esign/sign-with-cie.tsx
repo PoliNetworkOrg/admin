@@ -31,7 +31,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogDescription, DialogOverlay, DialogPortal, DialogTitle } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
 
-import { AGENT_LAUNCH_URL, agentSignUrl, isAgentOrigin } from "./agent"
+import { AGENT_LAUNCH_URL, agentSignUrl, isAgentOrigin, MAX_BATCH } from "./agent"
 import { cancelEsignSignature, getEsignJobStatus, startEsignSignature } from "./esign.functions"
 import type { BoxPlacement } from "./signature-box"
 import { detectOs, readAgentFlag, writeAgentFlag } from "./signing-device"
@@ -55,7 +55,11 @@ import {
 /** A document to sign; `places` are the signer's boxes as they dragged them, one per place, in order. */
 export type SignItem = { requestId: string; title: string; places?: BoxPlacement[] }
 
-type Session = { jobs: Job[]; url: string }
+/**
+ * The agent window's current group of documents. More than `MAX_BATCH` are signed a group at a time, in the same
+ * window: `before` were signed in the groups before this one, of `total` in all.
+ */
+type Session = { jobs: Job[]; url: string; before: number; total: number }
 
 type Mode =
   /** Waiting for PoliNetwork eSign to answer; `deadline` is null while the jobs are still being created. */
@@ -70,9 +74,14 @@ type Mode =
   /** `total`: the documents signed, kept while the dialog closes without its jobs. */
   | { kind: "signed"; total: number }
   | { kind: "partial" }
+  /**
+   * A group is signed and `next` documents follow: the agent window moves on to them by itself, or, `paused` because
+   * it was closed, the signer opens it again.
+   */
+  | { kind: "next"; next: number; paused: boolean }
 
 /** States after which nothing is followed anymore: the dialog waits for Close, or closes by itself. */
-const SETTLED = new Set<Mode["kind"]>(["ended", "signed", "partial"])
+const SETTLED = new Set<Mode["kind"]>(["ended", "signed", "partial", "next"])
 
 const POLL_MS = 1200
 /** The agent window must read closed on this many polls in a row before the dialog acts on it… */
@@ -161,15 +170,19 @@ export type SignOptions = (
     }
 ) & {
   /**
-   * Called once every document is signed, with the agent's "Signed" on screen: the page updates behind the dialog
+   * Called once every document is signed (more than `MAX_BATCH` are signed in groups, in one window), with the agent's
+   * "Signed" on screen: the page updates behind the dialog
    * meanwhile (at least 1 s, at most 4 s), then the agent window and the dialog close. Without it the dialog reloads
    * the page's data and toasts the outcome.
    */
   handOff?: (requestIds: string[]) => Promise<void>
   /** After the signatures are saved: when the dialog starts closing after a hand-off, else once the data reloaded. */
   onSigned?: () => void
-  /** After the dialog closes before every document is signed, or the signature couldn't start (with why). */
-  onStopped?: (error: string | null) => void
+  /**
+   * After the dialog closes before every document is signed, or the signature couldn't start (with why). `signed`
+   * counts the requests the groups before it signed.
+   */
+  onStopped?: (error: string | null, signed: number) => void
   /** Where focus goes after a hand-off or an ended attempt, whose trigger is usually gone; otherwise the trigger. */
   finalFocus?: () => HTMLElement | null
 }
@@ -229,6 +242,13 @@ export function useSigning(read: () => SignOptions) {
   const preparingRef = useRef(false)
   /** PoliNetwork eSign said `ready`: from then on the dashboard never closes its window by itself. */
   const readySeen = useRef(false)
+  /** This attempt's documents in the agent window now, and the ones waiting for the groups after them. */
+  const groupRef = useRef<SignItem[]>([])
+  const pendingRef = useRef<SignItem[]>([])
+  /** The requests this attempt's earlier groups signed. */
+  const signedRef = useRef<string[]>([])
+  /** The next group's jobs started after the agent window had closed itself: they wait for it to open again. */
+  const unopened = useRef(false)
 
   function show(next: Session | null) {
     sessionRef.current = next
@@ -263,10 +283,10 @@ export function useSigning(read: () => SignOptions) {
    * Every document is signed: the page behind updates while the agent says "Signed", then its window and the dialog
    * close together, at least 1 s and at most 4 s after the signatures were saved.
    */
-  async function handOver(jobs: Job[], update: (requestIds: string[]) => Promise<void>) {
+  async function handOver(requestIds: string[], update: (requestIds: string[]) => Promise<void>) {
     if (finishing.current) return
     finishing.current = true
-    const updated = update(jobs.map((j) => j.requestId)).catch((cause) => console.error(cause))
+    const updated = update(requestIds).catch((cause) => console.error(cause))
     await Promise.race([Promise.all([updated, sleep(SIGNED_MIN_MS)]), sleep(SIGNED_MAX_MS)])
     popupRef.current?.close()
     popupRef.current = null
@@ -282,7 +302,9 @@ export function useSigning(read: () => SignOptions) {
     show(null)
     popupRef.current?.close()
     popupRef.current = null
-    read().onStopped?.(null)
+    // The groups before this one stay signed.
+    if (signedRef.current.length > 0) void reload()
+    read().onStopped?.(null, signedRef.current.length)
   }
 
   /**
@@ -347,9 +369,15 @@ export function useSigning(read: () => SignOptions) {
     const outcome = outcomeOf(statuses, current.jobs, preparingRef.current)
     switch (outcome.kind) {
       case "signed": {
-        go({ kind: "signed", total: current.jobs.length })
+        const signed = [...signedRef.current, ...current.jobs.map((j) => j.requestId)]
+        if (pendingRef.current.length > 0) {
+          signedRef.current = signed
+          go({ kind: "next", next: Math.min(pendingRef.current.length, MAX_BATCH), paused: false })
+          return void moveOn()
+        }
+        go({ kind: "signed", total: signed.length })
         const { handOff } = read()
-        return void (handOff ? handOver(current.jobs, handOff) : finish(current.jobs.length))
+        return void (handOff ? handOver(signed, handOff) : finish(signed.length))
       }
       case "partial":
         return go({ kind: "partial" })
@@ -406,22 +434,120 @@ export function useSigning(read: () => SignOptions) {
     }
   }
 
-  async function start() {
-    if (creating || (finishing.current && sessionRef.current)) return
-    const { items, prepare } = read()
-    const prepared = prepare ? prepare() : Promise.resolve(items ?? [])
-    if (!prepared) return
-    const mine = ++attempt.current
-    preparingRef.current = prepare !== undefined
-    setPreparing(preparingRef.current)
-    finishing.current = false
+  /** Forgets the agent window's last page, for a new group of jobs. */
+  function freshWindow() {
     fatal.current = null
     fatalShown.current = false
     readySeen.current = false
     startFailed.current = false
-    focusAfter.current = null
     statesRef.current = new Map()
     setStates(statesRef.current)
+  }
+
+  /**
+   * Starts the jobs of the next `MAX_BATCH` documents and sends `popup` to their signing page. `movingOn`: the window
+   * signed the group before, and may have closed itself since (the agent does, 4 s after success).
+   */
+  async function startGroup(popup: Window | null, mine: number, movingOn = false) {
+    const group = pendingRef.current.slice(0, MAX_BATCH)
+    groupRef.current = group
+    const started = await startFn({
+      data: { items: group.map((item) => ({ requestId: item.requestId, places: item.places })) },
+    })
+    // Cancelled while the jobs were created (Sign again keeps the dialog open meanwhile).
+    if (mine !== attempt.current) {
+      popup?.close()
+      await cancelFn({ data: { jobIds: started.map((s) => s.jobId) } })
+      return
+    }
+    pendingRef.current = pendingRef.current.slice(group.length)
+    const url = agentSignUrl(
+      started.map((s) => s.ticket),
+      window.location.origin
+    )
+    const titles = new Map(group.map((item) => [item.requestId, item.title]))
+    const before = signedRef.current.length
+    show({
+      jobs: started.map((s) => ({ jobId: s.jobId, requestId: s.requestId, title: titles.get(s.requestId) ?? "" })),
+      url,
+      before,
+      total: before + group.length + pendingRef.current.length,
+    })
+    if (!popup) go({ kind: "blocked" })
+    else if (popup.closed && movingOn) {
+      unopened.current = true
+      go({ kind: "next", next: group.length, paused: true })
+    } else if (popup.closed) notRunning()
+    else load(popup, url, "opening")
+  }
+
+  /** A group couldn't start: the dialog closes, keeping what the groups before it signed. */
+  async function groupFailed(popup: Window | null, cause: unknown) {
+    popup?.close()
+    if (signedRef.current.length > 0) await reload()
+    show(null)
+    const message = cause instanceof Error ? cause.message : "Couldn't start the signature."
+    setError(message)
+    read().onStopped?.(message, signedRef.current.length)
+  }
+
+  /** A group is signed: the agent's "Signed" stays up a moment, then the same window moves on to the next group. */
+  async function moveOn() {
+    const mine = attempt.current
+    await sleep(SIGNED_MIN_MS)
+    if (mine !== attempt.current || modeRef.current?.kind !== "next") return
+    const popup = popupRef.current
+    // A closed window opens again only from a click.
+    if (!popup || popup.closed) return go({ ...modeRef.current, paused: true })
+    await nextGroup(popup, true)
+  }
+
+  /** Signs the next group, in `popup` (the agent window moving on) or in a window opened again by the click. */
+  async function nextGroup(popup: Window | null, movingOn = false) {
+    const mine = ++attempt.current
+    freshWindow()
+    popupRef.current = popup
+    go({ kind: "opening", deadline: null })
+    try {
+      await startGroup(popup, mine, movingOn)
+    } catch (cause) {
+      console.error(cause)
+      await groupFailed(popup, cause)
+    }
+  }
+
+  /** "Sign the next N": a window opened again, for the next group's jobs if they started already. */
+  function openNext() {
+    const popup = openPopup("Opening PoliNetwork eSign…")
+    const current = sessionRef.current
+    if (!unopened.current || !current) return void nextGroup(popup)
+    unopened.current = false
+    popupRef.current = popup
+    if (!popup) return go({ kind: "blocked" })
+    load(popup, current.url, "opening")
+  }
+
+  async function start() {
+    if (creating || (finishing.current && sessionRef.current)) return
+    // Sign again, from the dialog, signs what this attempt hasn't signed yet.
+    const again = sessionRef.current !== null && groupRef.current.length > 0
+    const { items, prepare } = read()
+    const prepared = again
+      ? Promise.resolve([...groupRef.current, ...pendingRef.current])
+      : prepare
+        ? prepare()
+        : Promise.resolve(items ?? [])
+    if (!prepared) return
+    const mine = ++attempt.current
+    if (!again) {
+      preparingRef.current = prepare !== undefined
+      setPreparing(preparingRef.current)
+      signedRef.current = []
+    }
+    finishing.current = false
+    unopened.current = false
+    freshWindow()
+    focusAfter.current = null
     setError(null)
     setClosing(false)
     popupRef.current?.close()
@@ -441,34 +567,11 @@ export function useSigning(read: () => SignOptions) {
         show(null)
         return
       }
-      const started = await startFn({
-        data: { items: toSign.map((item) => ({ requestId: item.requestId, places: item.places })) },
-      })
-      // Cancelled while the jobs were created (Sign again keeps the dialog open meanwhile).
-      if (mine !== attempt.current) {
-        popup?.close()
-        await cancelFn({ data: { jobIds: started.map((s) => s.jobId) } })
-        return
-      }
-      const url = agentSignUrl(
-        started.map((s) => s.ticket),
-        window.location.origin
-      )
-      const titles = new Map(toSign.map((item) => [item.requestId, item.title]))
-      show({
-        jobs: started.map((s) => ({ jobId: s.jobId, requestId: s.requestId, title: titles.get(s.requestId) ?? "" })),
-        url,
-      })
-      if (!popup) go({ kind: "blocked" })
-      else if (popup.closed) notRunning()
-      else load(popup, url, "opening")
+      pendingRef.current = toSign
+      await startGroup(popup, mine)
     } catch (cause) {
       console.error(cause)
-      popup?.close()
-      show(null)
-      const message = cause instanceof Error ? cause.message : "Couldn't start the signature."
-      setError(message)
-      read().onStopped?.(message)
+      await groupFailed(popup, cause)
     } finally {
       setCreating(false)
     }
@@ -489,7 +592,7 @@ export function useSigning(read: () => SignOptions) {
     popupRef.current = null
     const status = (job: Job) => statesRef.current.get(job.jobId)?.status ?? "pending"
     const open = current?.jobs.filter((j) => OPEN_STATUSES.has(status(j))) ?? []
-    const signed = current?.jobs.some((j) => status(j) === "completed") ?? false
+    const signed = signedRef.current.length > 0 || (current?.jobs.some((j) => status(j) === "completed") ?? false)
     if (ended) {
       // Reloaded while the dialog is still open, as a hand-off does: the request may have changed meanwhile.
       setClosing(true)
@@ -504,7 +607,7 @@ export function useSigning(read: () => SignOptions) {
     }
     if (ended || signed) await reload()
     show(null)
-    read().onStopped?.(null)
+    read().onStopped?.(null, signedRef.current.length)
   }
 
   /** Brings the agent window to the front without reloading it (the PIN may be half typed), or opens it again. */
@@ -601,11 +704,14 @@ export function useSigning(read: () => SignOptions) {
       open={session !== null}
       mode={mode}
       jobs={session?.jobs ?? []}
+      before={session?.before ?? 0}
+      total={session?.total ?? 0}
       states={states}
       preparing={preparing}
       closing={closing}
       onClose={() => void close()}
       onSignAgain={() => void start()}
+      onNext={openNext}
       onShowWindow={() => session && showWindow(session.url)}
       onRetry={retry}
       onStartAgent={() => void startAgent()}
@@ -698,11 +804,16 @@ type DialogProps = {
   open: boolean
   mode: Mode | null
   jobs: Job[]
+  /** Signed by the groups before this one, of `total` documents in all. */
+  before: number
+  total: number
   states: Map<string, JobState>
   preparing: boolean
   closing: boolean
   onClose: () => void
   onSignAgain: () => void
+  /** Opens the agent window again for the next group. */
+  onNext: () => void
   onShowWindow: () => void
   onRetry: () => void
   onStartAgent: () => void
@@ -819,7 +930,7 @@ function footerActions(
   secondaryRef: RefObject<HTMLElement | null>
 ) {
   const { closing, onClose } = props
-  const signed = props.jobs.some((j) => props.states.get(j.jobId)?.status === "completed")
+  const signed = props.before > 0 || props.jobs.some((j) => props.states.get(j.jobId)?.status === "completed")
   // Callback refs: a link primary is an anchor, not the button the type expects.
   const setPrimary = (element: HTMLElement | null) => {
     primaryRef.current = element
@@ -911,9 +1022,11 @@ function SteadyLabel({ labels, index }: { labels: ReactNode[]; index: number }) 
 }
 
 function viewOf(mode: Mode, props: DialogProps, actions: Actions): View {
-  const { jobs, states, preparing } = props
-  const total = jobs.length
-  const signed = jobs.filter((j) => states.get(j.jobId)?.status === "completed").length
+  const { jobs, states, preparing, before } = props
+  // The documents of every group, and the ones signed so far in all of them.
+  const total = Math.max(props.total, before + jobs.length)
+  const signed = before + jobs.filter((j) => states.get(j.jobId)?.status === "completed").length
+  const grouped = total > jobs.length
   const spin = <LoaderCircle className="size-5 animate-spin" />
   const warning = <TriangleAlert className="size-5" />
   const start = actions.start(
@@ -938,10 +1051,14 @@ function viewOf(mode: Mode, props: DialogProps, actions: Actions): View {
       return {
         icon: <KeyRound className="size-5" />,
         tone: "brand",
-        title: "Type your PIN in PoliNetwork eSign",
+        title: before > 0 ? "Press Sign in PoliNetwork eSign" : "Type your PIN in PoliNetwork eSign",
         body: total > 1 && (
           <>
-            <p>One PIN signs all {total}.</p>
+            {grouped ? (
+              <GroupNote before={before} size={jobs.length} total={total} />
+            ) : (
+              <p>One PIN signs all {total}.</p>
+            )}
             <p className="mt-3 text-[13px] font-medium text-(--pn-fg) tabular-nums">
               {signed} of {total} signed
             </p>
@@ -1042,6 +1159,23 @@ function viewOf(mode: Mode, props: DialogProps, actions: Actions): View {
         tone: "success",
         title: mode.total > 1 ? `${mode.total} documents signed` : "Document signed",
       }
+    case "next":
+      return mode.paused
+        ? {
+            icon: <CircleCheck className="size-5" />,
+            tone: "brand",
+            title: `${signed} of ${total} signed`,
+            body: "The signing window was closed before the next documents.",
+            secondary: actions.cancel,
+            primary: actions.primary(`Sign the next ${mode.next}`, props.onNext),
+          }
+        : {
+            icon: spin,
+            tone: "brand",
+            title: `${signed} of ${total} signed`,
+            body: `Opening the next ${mode.next}…`,
+            secondary: actions.cancel,
+          }
     case "partial":
       return {
         icon: warning,
@@ -1108,6 +1242,17 @@ function endedView(ending: Ending, preparing: boolean, actions: Actions, onSignA
     secondary: again ? actions.close(false) : undefined,
     primary: again ? actions.primary("Sign again", onSignAgain) : actions.close(true),
   }
+}
+
+/** Which group the agent window signs, and how the next ones go: with the PIN remembered, only Sign. */
+function GroupNote({ before, size, total }: { before: number; size: number; total: number }) {
+  return (
+    <p>
+      {size === 1 ? `Document ${before + 1}` : `Documents ${before + 1}–${before + size}`} of {total}, {MAX_BATCH} at a
+      time in this window.
+      {before === 0 && " Ask PoliNetwork eSign to remember the PIN, and the next ones need only Sign."}
+    </p>
+  )
 }
 
 /** A batch's documents: signed, still waiting, or why one wasn't signed. `stopped`: nothing is waiting anymore. */

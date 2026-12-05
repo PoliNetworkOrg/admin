@@ -42,6 +42,7 @@ import {
   declinedLine,
   fitBatch,
   invalidRecipient,
+  MAX_DOCUMENTS,
   parseRecipients,
   prefillDraft,
   type QueueStep,
@@ -443,8 +444,8 @@ export function NewEsignRequestPage({
     const { pdfs, skipped } = sortPdfs(files, config.maxPdfBytes)
     const [first, ...rest] = pdfs
     if (!first) return setDocError({ from: "upload", message: skipped ?? "Choose a PDF file." })
-    // One signature covers a batch: the first replaces the document on screen, the rest join the queue while they fit.
-    const { kept, left } = fitBatch(rest, MAX_BATCH - 1 - done.length - queue.length, MAX_BATCH)
+    // The first replaces the document on screen, the rest join the queue while they fit.
+    const { kept, left } = fitBatch(rest, MAX_DOCUMENTS - 1 - done.length - queue.length, MAX_DOCUMENTS)
     // The document goes on, so the skipped files are named where they can be read.
     const why = [skipped, left].filter(Boolean).join(" ")
     if (why) appToast.error(why)
@@ -938,14 +939,15 @@ export function NewEsignRequestPage({
     )
   }
 
-  async function signingStopped(error: string | null) {
+  async function signingStopped(error: string | null, signed: number) {
     const request = created.current
     if (!request) return
     if (several) {
       // To sign holds every request still waiting for the creator, to sign together.
       await goTo("/dashboard/esign/inbox")
-      if (error) appToast.error(`Requests created, but the signature couldn't start. ${error}`)
-      else appToast.success("Requests created. Sign them together from here when you're ready.")
+      const so = signed > 0 ? `Requests created, ${signed} of ${step.signs} signed` : "Requests created"
+      if (error) appToast.error(`${so}, but the signature couldn't go on. ${error}`)
+      else appToast.success(`${so}. Sign the others from here when you're ready.`)
       return
     }
     await openRequest(request.id)
@@ -1513,16 +1515,22 @@ function QueueNote({
   earlier: number
 }) {
   const requests = earlier === 1 ? "1 earlier request" : `${earlier} earlier requests`
+  // Over ten, a group at a time in the same window: with the PIN remembered, the groups after the first need only Sign.
+  const grouped = earlier + (signsThis ? 1 : 0) > MAX_BATCH
   const text =
     action === "next"
       ? signsThis
-        ? "You sign it at the end, with the others: one PIN for all."
+        ? "You sign it at the end, with the others."
         : null
       : earlier === 0
         ? null
-        : signsThis
-          ? `One PIN signs this and ${requests}.`
-          : `This one is sent; one PIN signs ${requests}.`
+        : grouped
+          ? signsThis
+            ? `Signs this and ${requests}, ${MAX_BATCH} at a time in one window.`
+            : `This one is sent; the ${requests} are signed ${MAX_BATCH} at a time in one window.`
+          : signsThis
+            ? `One PIN signs this and ${requests}.`
+            : `This one is sent; one PIN signs ${requests}.`
   if (!text) return null
   return <p className="self-end text-right text-[13px]/5 text-pretty text-(--pn-fg-muted)">{text}</p>
 }

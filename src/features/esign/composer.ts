@@ -122,10 +122,10 @@ export function sortPdfs<F extends { name: string; size: number }>(files: F[], m
   return { pdfs, skipped: lines.length ? lines.join(" ") : null }
 }
 
-/**
- * The files that fit in a batch with `room` places left, and which were left out: one CIE signature covers at most
- * `max` requests, so a batch holds at most `max` documents.
- */
+/** The documents New request takes in one go. Those the creator signs are signed ten at a time, in one window. */
+export const MAX_DOCUMENTS = 100
+
+/** The files that fit in a batch with `room` places left, and which were left out, of `max` documents at most. */
 export function fitBatch<F extends { name: string }>(files: F[], room: number, max: number) {
   const kept = files.slice(0, Math.max(room, 0))
   const out = files.slice(kept.length)
@@ -139,7 +139,7 @@ export type QueueStep = { action: "next" | "send" | "sign"; label: string; signs
 /**
  * The primary of a composer working through several documents. Before the last one it creates the request and opens
  * the next document with the same settings: a request the creator signs first waits, and the last document's click
- * signs all of them with one PIN. `toSign` counts the earlier requests waiting for that.
+ * signs all of them, ten at a time in one window. `toSign` counts the earlier requests waiting for that.
  */
 export function queuePrimary(
   primary: ReturnType<typeof composerPrimary>,
