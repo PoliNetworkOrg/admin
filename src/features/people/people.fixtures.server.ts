@@ -75,6 +75,12 @@ export const BOUND_TEAM_ROLES = {
   events: { member: true, lead: false },
 } satisfies Record<TeamId, { member: boolean; lead: boolean }>
 
+/**
+ * The Telegram linked to the agent user's own account (`sub-agent`, which accepting an invite links), as the backend
+ * reads it from the caller's access snapshot.
+ */
+export const AGENT_ACCOUNT_TELEGRAM: Telegram = { id: "5099999999", username: "agent_admin" }
+
 /** Accounts fake Auth refuses every change for, as if their assigner had lost clearance. */
 export const REFUSING_ACCOUNTS = new Set(["sub-0012"])
 export const REFUSAL = "The actor can't give a role with permissions they don't hold: tg:messages:delete"
@@ -625,7 +631,6 @@ export function buildPeopleStore(): PeopleStore {
   }
 }
 
-/** The sign-in a linked record uses: a PoliNetwork account for some, a personal Google account for others. */
 /**
  * The Telegram account linked to record `n`'s account: none for every fourth (P-0004, P-0012… show "Not linked"), an ID
  * without a username for every fifth not already without one (P-0005, P-0010…), a username otherwise (P-0007).
@@ -636,6 +641,7 @@ function telegramOf(n: number, person: Pick<StoredPerson, "firstName" | "lastNam
   return n % 5 === 0 ? { id, username: null } : { id, username: `${slug(person.firstName)}${slug(person.lastName)}` }
 }
 
+/** The sign-in a linked record uses: a PoliNetwork account for some, a personal Google account for others. */
 function accountEmail(person: StoredPerson) {
   const local = `${slug(person.firstName)}.${slug(person.lastName)}`
   return Number(person.id.slice(2)) % 2 ? `${local}@polinetwork.org` : `${local}@gmail.com`

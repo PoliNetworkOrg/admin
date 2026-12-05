@@ -25,6 +25,7 @@ import {
   buildPeopleStore,
   type PeopleStore,
   REFUSAL,
+  AGENT_ACCOUNT_TELEGRAM,
   REFUSING_ACCOUNTS,
   SAMPLE_COURSES,
   type StoredAssignment,
@@ -274,6 +275,7 @@ function profileChanges(before: Profile | null, after: Profile) {
 /** The Telegram account linked to the record's account, as the backend serves it: `null` until the record is linked. */
 function telegramOf(person: StoredPerson): Telegram {
   if (!person.accountSub) return null
+  if (person.accountSub === "sub-agent") return AGENT_ACCOUNT_TELEGRAM
   return data().directory.find((entry) => entry.sub === person.accountSub)?.telegram ?? null
 }
 

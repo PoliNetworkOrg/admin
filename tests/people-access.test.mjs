@@ -5,6 +5,9 @@ import test from "node:test"
 // Run the agent-mode People API under Node, resolving the same extensionless source imports as Vite.
 registerHooks({
   resolve(specifier, context, nextResolve) {
+    if (specifier.startsWith("@/")) {
+      return nextResolve(new URL(`../src/${specifier.slice(2)}.ts`, import.meta.url).href, context)
+    }
     if (specifier.startsWith(".") && !/\.[cm]?[jt]s$/.test(specifier)) {
       return nextResolve(new URL(`${specifier}.ts`, context.parentURL).href, context)
     }
@@ -14,6 +17,7 @@ registerHooks({
 
 const { fakePeopleApi } = await import("../src/features/people/people.fake.server.ts")
 const { myAreaSchema } = await import("../src/features/people/people.contract.ts")
+const { telegramLabel, telegramSearchText, telegramUrl } = await import("../src/features/people/people-format.ts")
 
 const ALL = ["people:read", "people:write", "people:appoint", "people:link", "people:self"]
 const SELF = ["people:self"]
@@ -146,6 +150,17 @@ void test("an unlinked record's new roles wait as pending, and go to Auth when i
   await assert.rejects(hr.linkAccount({ personId: "P-0040", accountId: "sub-0105", reason: "Test" }), /already linked/)
 })
 
+void test("a linked Telegram opens t.me by username, or the chat by ID in Telegram's apps without one", () => {
+  const named = { id: "7", username: "giulia_r" }
+  const anonymous = { id: "7", username: null }
+  assert.equal(telegramUrl(named), "https://t.me/giulia_r")
+  assert.equal(telegramLabel(named), "@giulia_r")
+  assert.equal(telegramUrl(anonymous), "tg://user?id=7")
+  assert.equal(telegramLabel(anonymous), "ID 7")
+  assert.equal(telegramSearchText(named), "giulia_r 7")
+  assert.equal(telegramSearchText(null), "")
+})
+
 void test("Telegram is the linked account's: null until the record is linked, by ID when it has no username", async () => {
   const people = await hr.listPeople()
   for (const person of people) if (person.account.status !== "linked") assert.equal(person.telegram, null, person.id)
@@ -215,6 +230,8 @@ void test("an account with no permissions can preview and accept an invite, whic
   const linked = await hr.getPerson(invited.id)
   assert.equal(linked.account.status, "linked")
   assert.equal(linked.account.method, "invite")
+  // The agent's own account has Telegram linked, as the backend reads it from the caller's access snapshot
+  assert.equal(linked.telegram?.username, "agent_admin")
   assert.ok(linked.assignments.filter((a) => a.endedOn === null).every((a) => a.status === "sent"))
   // The spent link says it was used, with the reason code the real backend sends
   await assert.rejects(nobody.previewInvite({ token }), (error) => error.data.reason === "invite_used")

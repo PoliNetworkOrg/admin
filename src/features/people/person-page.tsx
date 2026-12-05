@@ -259,15 +259,20 @@ export function PersonPage({
     { key: "Phone", value: person.phone },
   ]
 
-  // Telegram comes with the account: linked, it is the one linked in PoliNetwork Auth, or "Not linked".
+  // Telegram comes with the account: linked, it is the one linked in PoliNetwork Auth, or "Not linked". The backend
+  // reads it from Auth only for accounts that hold a role or a permission there, so until Auth applies one of the
+  // record's roles an account's Telegram may be linked and still not shown.
+  const holdsRole = person.assignments.some((a) => a.endedOn === null && a.status === "applied")
   const telegramItem: KeyValueItem = {
     key: "Telegram",
     value: <TelegramAccount telegram={person.telegram} link />,
     hint: person.telegram
       ? undefined
-      : linked
-        ? `Only ${person.firstName} can link it, in PoliNetwork Auth.`
-        : `It shows once an account is linked and ${person.firstName} links Telegram to it.`,
+      : !linked
+        ? `It shows once an account is linked and ${person.firstName} links Telegram to it.`
+        : holdsRole
+          ? `Only ${person.firstName} can link it, in PoliNetwork Auth.`
+          : `If ${person.firstName} already linked it in PoliNetwork Auth, it shows once Auth applies one of their roles.`,
   }
 
   const seats = representativeSeats(person)

@@ -86,7 +86,8 @@ Known prototype defects to not reproduce:
   bot; the typed username was only ever for reference and is gone, unmigrated, and no form or MCP operation asks for
   it. Everywhere a Telegram value appears (person page's Account card, My area's record, contacts and roster, Overview
   and Admins columns and their Open in Telegram row actions, Teams' roster, Telegram › Capo Admin) it is `@username`,
-  or "ID {id}" when the account has no username, and a muted "Not linked" when there is none, never an empty cell. On
+  or "ID {id}" when the account has no username, and a muted "Not linked" when there is none, never an empty cell (in My area's People to contact, which has no
+  column header, "Telegram not linked"). On
   one's own My area, "Not linked" points to Sign-in & security's Telegram card, until the setup checklist (#194)
   replaces it.
 - People with no active role stay in Overview as muted rows; the Role filter has "No roles". Their record shows a

@@ -32,7 +32,10 @@ pages are unconnected mockups with their own sample data (`mockup-data.ts`).
   falling back to the one Auth saw at linking, `null` when the user has none. `null` for a record not linked to an
   account and for an account without Telegram. Nobody types it: the username HR used to type is gone (#195). The
   dashboard opens `https://t.me/<username>`, or `tg://user?id=<id>` labelled with the ID when there is no username, and
-  shows a muted "Not linked" otherwise.
+  shows a muted "Not linked" otherwise. `persons.list` and `admins.list` take an optional
+  `{ telegram: "linked" | "not_linked" }` filter (records not linked to an account count as `not_linked`), which the
+  dashboard doesn't use yet (#193). Auth's Telegram reaches the backend only for accounts holding a bound role or a permission, so an
+  account whose roles Auth hasn't applied yet may show `null` though Telegram is linked.
 - **Account:** `none`, `invite` (an open invite: address, sent on, expiry, sender) or `linked` (account ID, `method`
   `invite` / `manual` / `auth`, when and by whom). `auth` is a record People created for someone given a bound role by
   hand in PoliNetwork Auth.
@@ -58,12 +61,12 @@ pages are unconnected mockups with their own sample data (`mockup-data.ts`).
 
 | Procedure                             | Kind             | Input                                                | Needs                                                          |
 | ------------------------------------- | ---------------- | ---------------------------------------------------- | -------------------------------------------------------------- |
-| `persons.list` / `persons.get`        | query            | — / `{ id }`                                         | `admin:access` + `people:read`                                 |
+| `persons.list` / `persons.get`        | query            | `{ telegram? }` / `{ id }`                           | `admin:access` + `people:read`                                 |
 | `persons.create`                      | mutation         | name, `contactEmail`, `phone` (empty when unknown)   | `people:write`                                                 |
 | `persons.update` / `setNote`          | mutation         | `{ id, … }` / `{ id, note }`                         | `people:write`                                                 |
 | `courses.list`                        | query            | —                                                    | as `persons.list`                                              |
 | `associations.suggest`                | query            | —                                                    | `people:read`                                                  |
-| `admins.list`                         | query            | —                                                    | `people:read`                                                  |
+| `admins.list`                         | query            | `{ telegram? }`                                      | `people:read`                                                  |
 | `admins.assign`                       | mutation         | `{ personId, since, capoId }`                        | `people:write`                                                 |
 | `admins.end`                          | mutation         | `{ personId, reason }` (Capo Admin role ended first) | `people:write`                                                 |
 | `admins.setCapoOfReference`           | mutation         | `{ personId, capoId }`                               | `people:write`                                                 |
