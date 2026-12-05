@@ -31,6 +31,9 @@ const fieldLabel = new Map([
   ["reason", "Motivazione"],
   ["note", "Note"],
   ["token", "Invito"],
+  ["phone", "Telefono"],
+  ["programmes", "Corsi di studio"],
+  ["campuses", "Sedi"],
 ])
 
 /**

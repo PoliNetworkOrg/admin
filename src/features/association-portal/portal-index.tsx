@@ -4,15 +4,33 @@ import { UsersRound } from "lucide-react"
 import { useState } from "react"
 import type { z } from "zod"
 
-import { ConfirmDialog, EmptyState, FormDialog, SegmentedControl } from "@/components/primitives"
+import { Chip, ConfirmDialog, EmptyState, FormDialog, SegmentedControl } from "@/components/primitives"
 import { appToast, PageBar, PageContent, Toolbar } from "@/components/shell"
 import { Button } from "@/components/ui/button"
 import { formatDateTime } from "@/lib/format"
 
 import { cleanProfile, linkNumbers, parseForm } from "./portal-form"
+import { PortalHome } from "./portal-home"
 import { resolvePortalRoleIssue } from "./portal-review.functions"
-import { EMPTY_PROFILE, panelClass, ProfileFields, ReasonDialog, statusLabel, TextField } from "./portal-ui"
-import { createSchema, type dashboardSchema, type directorySchema, type RoleIssue } from "./portal.contract"
+import {
+  catalogueName,
+  contactFunctionLabel,
+  EMPTY_PROFILE,
+  panelClass,
+  ProfileFields,
+  ReasonDialog,
+  statusLabel,
+  TextField,
+  visibilityLabel,
+} from "./portal-ui"
+import {
+  type CatalogueEntry,
+  createSchema,
+  type dashboardSchema,
+  type directorySchema,
+  type homeSchema,
+  type RoleIssue,
+} from "./portal.contract"
 import { createPortalAssociation, changePortalAssociation } from "./portal.functions"
 
 /** What the Direttivo reads about a role change Auth refused or hasn't answered, and how to fix it by hand. */
@@ -33,16 +51,22 @@ function roleIssueText(issue: RoleIssue) {
 export function PortalIndex({
   portal,
   directory,
+  catalogue,
+  home,
+  initialView = "registry",
 }: {
   portal: z.infer<typeof dashboardSchema>
   directory: z.infer<typeof directorySchema>
+  catalogue: CatalogueEntry[]
+  home: z.infer<typeof homeSchema>
+  initialView?: "registry" | "requests" | "directory"
 }) {
   const router = useRouter()
   const create = useServerFn(createPortalAssociation)
   const change = useServerFn(changePortalAssociation)
   const resolveIssue = useServerFn(resolvePortalRoleIssue)
   const [resolving, setResolving] = useState<{ issue: RoleIssue; action: "retry" | "dismiss" } | null>(null)
-  const [view, setView] = useState<"registry" | "requests" | "directory">("registry")
+  const [view, setView] = useState(initialView)
   const [query, setQuery] = useState("")
   const [creating, setCreating] = useState(false)
   const [profile, setProfile] = useState(EMPTY_PROFILE)
@@ -84,9 +108,10 @@ export function PortalIndex({
   const approved = (id: string) =>
     portal.requests.some((r) => r.associationId === id && r.status === "approved" && r.kind !== "content" && !r.remove)
   const matches = (name: string) => name.toLocaleLowerCase().includes(query.toLocaleLowerCase())
+  const representative = portal.associations.some((a) => a.role && a.status === "active")
   const associations = portal.associations.filter((a) => matches(a.name))
   const requests = portal.requests.filter((r) => matches(r.associationName))
-  const found = directory.filter((a) => matches(a.name))
+  const found = directory.filter((a) => matches(`${a.name} ${a.acronym}`))
   const noMatch = <p className="text-sm text-(--pn-fg-muted)">Nessun risultato per «{query}».</p>
   return (
     <>
@@ -113,6 +138,7 @@ export function PortalIndex({
       />
       <PageContent width="wide">
         <div className="space-y-6">
+          <PortalHome home={home} />
           {portal.operator && portal.roleIssues.length > 0 && (
             <section className={`${panelClass} space-y-2`} aria-labelledby="role-issues">
               <h2 id="role-issues" className="font-medium">
@@ -165,7 +191,7 @@ export function PortalIndex({
                   label: "Richieste",
                   count: portal.requests.filter((r) => r.status === "submitted").length,
                 },
-                { value: "directory", label: "Richiedi accesso" },
+                { value: "directory", label: "Elenco associazioni" },
               ]}
             />
           </div>
@@ -195,6 +221,7 @@ export function PortalIndex({
                         qualche minuto non lo vedi, esci e rientra.
                       </p>
                     )}
+                    {a.handover && <p className="text-sm">Passaggio di consegne in corso</p>}
                   </Link>
                 ))}
               </div>
@@ -239,21 +266,91 @@ export function PortalIndex({
           {view === "directory" && (
             <div className="space-y-3">
               <p className="text-sm text-(--pn-fg-muted)">
-                Richiedi il collegamento al record esistente. PoliNetwork verificherà il tuo ruolo prima di concedere
-                accesso.
+                {representative || portal.operator
+                  ? "Le associazioni attive nel registro, con i contatti che condividono con te. Per collegarti a un’associazione, richiedi accesso: PoliNetwork verificherà il tuo ruolo."
+                  : "Le associazioni attive nel registro. Per collegarti a una, richiedi accesso: PoliNetwork verificherà il tuo ruolo."}
               </p>
-              {found.map((a) => (
-                <div key={a.id} className={`${panelClass} flex flex-wrap items-center justify-between gap-3`}>
-                  <span className="font-medium">{a.name}</span>
-                  <Button
-                    variant="outline"
-                    disabled={portal.associations.some((own) => own.id === a.id && own.role)}
-                    onClick={() => setClaim(a)}
-                  >
-                    Richiedi accesso
-                  </Button>
-                </div>
-              ))}
+              {found.map((a) => {
+                const own = portal.associations.some((mine) => mine.id === a.id && mine.role)
+                const tags = [
+                  ...(a.crossProgramme ? ["Trasversale a tutti i corsi"] : []),
+                  ...a.programmes.map((slug) => catalogueName(catalogue, "programme", slug)),
+                  ...a.campuses.map((slug) => catalogueName(catalogue, "campus", slug)),
+                ]
+                return (
+                  <section key={a.id} className={panelClass} aria-labelledby={`directory-${a.id}`}>
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <h2 id={`directory-${a.id}`} className="font-medium">
+                          {own ? (
+                            <Link to="/dashboard/associations/$id" params={{ id: a.id }} className="underline">
+                              {a.name}
+                            </Link>
+                          ) : (
+                            a.name
+                          )}
+                          {a.acronym ? ` (${a.acronym})` : ""}
+                        </h2>
+                        {a.collaboration.open && (
+                          <p className="mt-2 text-sm">
+                            <Chip>Aperta a collaborazioni</Chip>
+                            {(() => {
+                              const dedicated = a.contacts.find((c) => c.id === a.collaboration.contactId)
+                              return dedicated ? (
+                                <span className="ml-2">
+                                  Scrivi a{" "}
+                                  <a href={`mailto:${dedicated.email}`} className="underline">
+                                    {dedicated.email}
+                                  </a>
+                                </span>
+                              ) : null
+                            })()}
+                          </p>
+                        )}
+                        {tags.length > 0 && (
+                          <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Corsi e sedi">
+                            {tags.map((tag) => (
+                              <li key={tag}>
+                                <Chip>{tag}</Chip>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                      {!own && (
+                        <Button variant="outline" onClick={() => setClaim(a)}>
+                          Richiedi accesso
+                        </Button>
+                      )}
+                    </div>
+                    {a.contacts.length > 0 && (
+                      <ul className="divide-y divide-(--pn-line) border-t border-(--pn-line) text-sm">
+                        {a.contacts.map((c) => (
+                          <li key={c.id} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2">
+                            <span>
+                              <span className="font-medium">{c.label}</span>
+                              {c.label !== contactFunctionLabel[c.function] && (
+                                <span className="text-(--pn-fg-muted)"> · {contactFunctionLabel[c.function]}</span>
+                              )}
+                            </span>
+                            <span className="flex flex-wrap items-center gap-2">
+                              <a href={`mailto:${c.email}`} className="break-all underline">
+                                {c.email}
+                              </a>
+                              {(c.name || c.phone) && (
+                                <span className="text-(--pn-fg-muted)">
+                                  {[c.name, c.phone].filter(Boolean).join(" · ")}
+                                </span>
+                              )}
+                              {c.visibility !== "public" && <Chip>{visibilityLabel[c.visibility]}</Chip>}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                )
+              })}
               {!directory.length && <p>Il registro non contiene ancora associazioni attive.</p>}
               {!!directory.length && !found.length && noMatch}
             </div>
@@ -291,7 +388,7 @@ export function PortalIndex({
             </Button>
           }
         >
-          <ProfileFields value={profile} onChange={setProfile} />
+          <ProfileFields value={profile} onChange={setProfile} catalogue={catalogue} />
           <TextField
             label="Il tuo ruolo nell’associazione"
             value={explanation}
