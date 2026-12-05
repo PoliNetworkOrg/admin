@@ -123,6 +123,12 @@ Legend: ☐ todo · ◐ in progress · ☑ done
 - ☑ Several OneDrive/SharePoint drives (`ESIGN_DRIVES`, backend#74, admin#104).
 - ☑ Several places per signer: each place a full signature (one PDF signature each) or a mark (the first signature's
   mark, covered by it); the person appears once in the dashboard (backend#75, admin PR, sign-agent#6).
+- ☑ Placement UX (admin only): "Add spot" under each signer adds a box at once on the page in view, in clear space
+  on screen, a mark by default (one PDF signature, one PIN for every spot; full signatures still share the agent's one
+  card session); boxes drag across pages (re-measured for the page they land on, red with "Drop it on a page" between
+  pages, snapping back when dropped there); the backend's placement rules (`placement.ts`) mirrored, so a box it would
+  refuse blocks Send / Sign with the reason; "‹ Spot 2 of 5 ›" (`[` / `]`) steps through the boxes in New request,
+  on the request page and in Sign together.
 - ☑ Sign several documents with one PIN: "Sign N together" in To sign opens a document strip to check each, then one
   agent window signs them all (agent protocol 2; older agents are asked to update).
 - ☑ Drive access by role or permission (Signatures › Drives): who may request with each drive and who may be asked to
