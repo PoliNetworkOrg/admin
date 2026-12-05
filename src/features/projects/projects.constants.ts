@@ -20,6 +20,8 @@ export const PROJECT_LOGO_RULES: LogoRules = {
 }
 
 export const PROJECT_TITLE_MAX_LENGTH = 160
+/** The backend's limit for a project's slug, its address on the website. */
+export const PROJECT_SLUG_MAX_LENGTH = 100
 export const PROJECT_DESCRIPTION_MAX_LENGTH = 5000
 export const PROJECT_LINK_MAX_LENGTH = 2048
 

@@ -1,16 +1,58 @@
 import { z } from "zod"
 
 import { errorHasCode } from "../../lib/errors.ts"
+import { SLUG_PATTERN, slugify } from "../../lib/slug.ts"
 import {
   PROJECT_LINK_MAX_LENGTH,
   PROJECT_LOGO_MAX_SIZE,
   PROJECT_LOGO_TYPES,
   PROJECT_RESOURCE_KINDS,
   PROJECT_RESOURCE_LABEL_MAX_LENGTH,
+  PROJECT_SLUG_MAX_LENGTH,
 } from "./projects.constants.ts"
+import type { Project, ProjectCategory, ProjectForm } from "./types.ts"
 
 const projectCategorySchema = z.enum(["news", "general", "deprecated"])
 const IMAGE_TYPES = new Set<string>(PROJECT_LOGO_TYPES)
+
+/**
+ * A project's address on the website, `/progetti/<slug>`: lowercase kebab-case with at least one letter, since an
+ * all-digit path is an old numeric project id. Unique across projects (the backend answers `DUPLICATE_SLUG`).
+ */
+export const projectSlug = z
+  .string()
+  .trim()
+  .min(1, "Enter a slug.")
+  .max(PROJECT_SLUG_MAX_LENGTH, `Keep the slug within ${PROJECT_SLUG_MAX_LENGTH} characters.`)
+  .regex(SLUG_PATTERN, "Use lowercase letters, numbers and single hyphens, such as polimi-webex-enhancer.")
+  .regex(/[a-z]/, "Include at least one letter: an address of only digits is an old project number.")
+
+/** The first problem with a typed slug, or `null` if the backend will take it. */
+export function projectSlugError(slug: string) {
+  const result = projectSlug.safeParse(slug)
+  return result.success ? null : (result.error.issues[0]?.message ?? "Enter a valid slug.")
+}
+
+/**
+ * The slug the backend generates from a title when none is given: "PoliMi Webex Enhancer" → "polimi-webex-enhancer".
+ * One with no letter gets a "project-" prefix ("2048" → "project-2048"), so it never reads as an old numeric id.
+ */
+export function projectSlugFromTitle(title: string) {
+  const slug = slugify(title, PROJECT_SLUG_MAX_LENGTH)
+  if (/[a-z]/.test(slug)) return slug
+  if (!slug) return "project"
+  return `project-${slug}`.slice(0, PROJECT_SLUG_MAX_LENGTH).replace(/-+$/, "")
+}
+
+/** What a new project's slug field suggests while it follows the title: nothing until there is a title. */
+export function suggestedSlug(title: string) {
+  return title.trim() ? projectSlugFromTitle(title) : ""
+}
+
+/** The project's page on the public website. */
+export function projectWebsiteUrl(slug: string) {
+  return `https://polinetwork.org/progetti/${slug}`
+}
 
 function requiredText(data: FormData, key: string, maxLength: number) {
   const result = z.string().trim().min(1).max(maxLength).safeParse(data.get(key))
@@ -39,6 +81,35 @@ function optionalLink(data: FormData) {
   return link
 }
 
+/** Empty or missing: a new project gets one generated from its title, an existing one keeps its own. */
+function optionalSlug(data: FormData) {
+  const value = z.string().safeParse(data.get("slug"))
+  if (!value.success || value.data.trim() === "") return null
+  const result = projectSlug.safeParse(value.data)
+  if (!result.success) throw new Error("INVALID_SLUG")
+  return result.data
+}
+
+/**
+ * The multipart body `createProject`/`editProject` validate; the logo is sent only when a new file was chosen. Editing
+ * `saved`, the slug is sent only when it was changed: an edit made on an older copy of the project then can't put back
+ * a slug someone else has since changed, breaking its new address without the warning.
+ */
+export function projectFormData(values: ProjectForm, category: ProjectCategory, saved?: Pick<Project, "id" | "slug">) {
+  const data = new FormData()
+  if (saved) data.set("id", String(saved.id))
+  data.set("title", values.title.trim())
+  const slug = values.slug.trim()
+  // Empty on a new project: the backend generates it from the title.
+  if (slug !== saved?.slug) data.set("slug", slug)
+  data.set("descriptionIt", values.descriptionIt.trim())
+  data.set("descriptionEn", values.descriptionEn.trim())
+  data.set("link", values.link.trim())
+  data.set("category", category)
+  if (values.logoFile) data.set("logoFile", values.logoFile)
+  return data
+}
+
 export function parseProjectForm(data: FormData) {
   const category = projectCategorySchema.safeParse(data.get("category"))
   if (!category.success) throw new Error("INVALID_CATEGORY")
@@ -51,6 +122,7 @@ export function parseProjectForm(data: FormData) {
 
   return {
     title: requiredText(data, "title", 160),
+    slug: optionalSlug(data),
     descriptionIt: requiredText(data, "descriptionIt", 5000),
     descriptionEn: requiredText(data, "descriptionEn", 5000),
     link: optionalLink(data),
@@ -69,6 +141,7 @@ export function parseEditProjectForm(data: FormData) {
 /** The project form's text fields, as the MCP takes them; the logo is the `logoFile` file. The parsers decide. */
 export const projectFormFields = z.object({
   title: z.string().trim().min(1).max(160),
+  slug: projectSlug.optional(),
   descriptionIt: z.string().trim().min(1).max(5000),
   descriptionEn: z.string().trim().min(1).max(5000),
   link: z
@@ -138,6 +211,10 @@ export function projectResourceErrorMessage(cause: unknown, fallback: string) {
 export function projectSaveErrorMessage(cause: unknown) {
   if (errorHasCode(cause, "INVALID_LINK")) return "Enter a valid HTTP or HTTPS project URL."
   if (errorHasCode(cause, "INVALID_TITLE")) return "Enter a project title no longer than 160 characters."
+  if (errorHasCode(cause, "DUPLICATE_SLUG")) return "Another project already uses this slug. Choose a different one."
+  if (errorHasCode(cause, "INVALID_SLUG")) {
+    return "Use lowercase letters, numbers and single hyphens for the slug, with at least one letter."
+  }
   if (errorHasCode(cause, "INVALID_DESCRIPTIONIT")) {
     return "Enter an Italian description no longer than 5,000 characters."
   }
@@ -147,6 +224,7 @@ export function projectSaveErrorMessage(cause: unknown) {
   if (errorHasCode(cause, "INVALID_CATEGORY")) return "Choose a valid project category."
   if (errorHasCode(cause, "LOGO_TOO_LARGE")) return "The logo must be no larger than 1 MB."
   if (errorHasCode(cause, "INVALID_LOGO_TYPE")) return "Choose an SVG, PNG, or JPEG logo."
+  if (errorHasCode(cause, "NOT_FOUND")) return "This project no longer exists. Reload the page."
 
   return "The project could not be saved. Check your permissions and try again."
 }

@@ -36,6 +36,11 @@ import { createPortalAssociation, changePortalAssociation } from "./portal.funct
 /** What the Direttivo reads about a role change Auth refused or hasn't answered, and how to fix it by hand. */
 function roleIssueText(issue: RoleIssue) {
   const role = "il ruolo «Referente associazione»"
+  if (issue.intent === "sync") {
+    return issue.state === "stuck"
+      ? `La sincronizzazione con PoliNetwork Auth è ancora in coda dopo ${issue.attempts} tentativi. I cambi successivi per questa persona aspettano.`
+      : "PoliNetwork Auth non ha sincronizzato il ruolo dopo l’unione degli account. Risolvi il motivo e riprova."
+  }
   if (issue.state === "stuck")
     return `PoliNetwork Auth non risponde dopo ${issue.attempts} tentativi: ${issue.intent === "give" ? `assegnare ${role}` : `togliere ${role}`} è ancora in coda e i cambi successivi per questa persona aspettano. Il backend continua a riprovare.`
   return issue.intent === "give"
@@ -148,8 +153,12 @@ export function PortalIndex({
                   <li key={issue.id} className="space-y-1 border-t border-(--pn-line) pt-3">
                     <p>
                       <span className="font-medium">{issue.name}</span> ·{" "}
-                      {issue.intent === "give" ? "da assegnare" : "da togliere"} ·{" "}
-                      {issue.state === "stuck" ? "in coda dal" : "rifiutato il"} {formatDateTime(new Date(issue.at))}
+                      {issue.intent === "give"
+                        ? "da assegnare"
+                        : issue.intent === "drop"
+                          ? "da togliere"
+                          : "da sincronizzare"}{" "}
+                      · {issue.state === "stuck" ? "in coda dal" : "rifiutato il"} {formatDateTime(new Date(issue.at))}
                     </p>
                     <p className="text-(--pn-fg-muted)">{roleIssueText(issue)}</p>
                     {issue.message && (

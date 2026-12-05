@@ -1,6 +1,6 @@
 import { Link, useRouteContext, useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import type { z } from "zod"
 
 import {
@@ -84,6 +84,8 @@ export function PortalDetail({
     action: (reason: string) => Action
   } | null>(null)
   const [inviting, setInviting] = useState(false)
+  const inviteAttempt = useRef<{ key: string; id: string } | null>(null)
+  const [savingProfile, setSavingProfile] = useState(false)
   const [email, setEmail] = useState("")
   const [role, setRole] = useState<"responsible" | "collaborator">("collaborator")
   const [explanation, setExplanation] = useState("")
@@ -101,14 +103,14 @@ export function PortalDetail({
   const [lookingUp, setLookingUp] = useState(false)
   const [busy, setBusy] = useState(false)
   /** `links`: the profile's link numbers in the form (`linkNumbers`), for a save that dropped empty rows. */
-  async function run(action: Action, links?: number[]) {
+  async function run(action: Action, links?: number[], commandId: string = crypto.randomUUID()) {
     const command = parseForm(
       commandSchema,
       {
         ...action,
         id: a.id,
         revision: a.revision,
-        commandId: crypto.randomUUID(),
+        commandId,
       },
       links
     )
@@ -460,6 +462,7 @@ export function PortalDetail({
                   <Button
                     onClick={() => {
                       // A new invitation starts empty; a failed send keeps its fields, since the dialog stays open.
+                      inviteAttempt.current = null
                       setEmail("")
                       setRole("collaborator")
                       setExplanation("")
@@ -716,32 +719,39 @@ export function PortalDetail({
             submitLabel="Salva bozza"
             canSubmit={!logoUploading}
             onSubmit={async () => {
-              await run(
-                {
-                  action: "save",
-                  requestId: edit.requestId,
-                  profile: cleanProfile(edit.profile),
-                  explanation: edit.explanation,
-                },
-                linkNumbers(edit.profile)
-              )
-              setEdit(null)
-              setLogoUploading(false)
+              setSavingProfile(true)
+              try {
+                await run(
+                  {
+                    action: "save",
+                    requestId: edit.requestId,
+                    profile: cleanProfile(edit.profile),
+                    explanation: edit.explanation,
+                  },
+                  linkNumbers(edit.profile)
+                )
+                setEdit(null)
+                setLogoUploading(false)
+              } finally {
+                setSavingProfile(false)
+              }
             }}
           >
-            <ProfileFields
-              catalogue={catalogue}
-              associationId={a.id}
-              onUploadingChange={setLogoUploading}
-              value={edit.profile}
-              onChange={(profile) => setEdit((current) => current && { ...current, profile })}
-            />
-            <TextField
-              label="Motivazione e riferimenti per la verifica"
-              value={edit.explanation}
-              onChange={(explanation) => setEdit((current) => current && { ...current, explanation })}
-              multiline
-            />
+            <fieldset disabled={savingProfile} className="flex flex-col gap-4">
+              <ProfileFields
+                catalogue={catalogue}
+                associationId={a.id}
+                onUploadingChange={setLogoUploading}
+                value={edit.profile}
+                onChange={(profile) => setEdit((current) => current && { ...current, profile })}
+              />
+              <TextField
+                label="Motivazione e riferimenti per la verifica"
+                value={edit.explanation}
+                onChange={(explanation) => setEdit((current) => current && { ...current, explanation })}
+                multiline
+              />
+            </fieldset>
           </FormDialog>
         )}
         <FormDialog
@@ -796,7 +806,10 @@ export function PortalDetail({
           submitLabel="Invia invito"
           canSubmit={!!email.trim() && !!explanation.trim()}
           onSubmit={async () => {
-            await run({ action: "invite", email, role, explanation })
+            const action = { action: "invite" as const, email, role, explanation }
+            const key = JSON.stringify([a.id, email.trim(), role, explanation.trim()])
+            if (inviteAttempt.current?.key !== key) inviteAttempt.current = { key, id: crypto.randomUUID() }
+            await run(action, undefined, inviteAttempt.current.id)
             setInviting(false)
           }}
         >
