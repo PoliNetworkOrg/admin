@@ -1,7 +1,7 @@
 import { useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
 import { Circle, CircleCheck, ExternalLink } from "lucide-react"
-import { type ReactNode, useEffect, useRef, useState } from "react"
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 
 import { buttonMotion, SectionCard } from "@/components/primitives"
 import { appToast } from "@/components/shell"
@@ -15,6 +15,10 @@ import { checklistState } from "./setup-checklist-state"
 
 /** My area: where PoliNetwork Auth sends the person back after linking. */
 export const MY_AREA_PATH = "/dashboard/account/me"
+
+/** The background "Account set up" marker: how many times it is tried per visit, and how much later each retry is. */
+const MARKER_ATTEMPTS = 3
+const MARKER_RETRY_MS = 5_000
 
 type SetupChecklistProps = {
   /** The account is linked to a People record: "Account linked" is the first item, done. */
@@ -49,35 +53,61 @@ export function SetupChecklist({ linkedRecord, identity, checklist, telegramId, 
     Date.now()
   )
 
+  // Every write goes through one queue, so a choice and the background marker never cross: each reads what the one
+  // before it saved.
+  const queue = useRef<Promise<unknown>>(Promise.resolve())
+  const [inFlight, setInFlight] = useState(0)
+  const send = useCallback(
+    (input: UpdateMyChecklistInput) => {
+      setInFlight((n) => n + 1)
+      const run = queue.current.then(() => update({ data: input }))
+      // The caller handles a failure; the queue only waits for it.
+      queue.current = run.then(
+        () => undefined,
+        () => undefined
+      )
+      return run.finally(() => setInFlight((n) => n - 1))
+    },
+    [update]
+  )
+
   // The first time everything is done starts the few days "Account set up" stays; undone (Telegram unlinked), it
-  // starts again next time. This is a background marker, not something the person did, so it runs from an effect
-  // when the state changes outside the page (a link in Auth); a choice made here sends it with the choice instead
-  // (`choose`). Once per state: a failure isn't retried until the page reloads.
-  const marked = useRef<boolean | null>(null)
+  // starts again next time. A background marker, not something the person did: once nothing is in flight, it brings
+  // the saved state in line with what the page shows, whether that changed outside the page (a link in Auth) or with
+  // a choice made here. A failure is retried a few times, a little later each time, then left for the next visit.
+  const failures = useRef(0)
+  const retryAfter = useRef(0)
+  const [retry, setRetry] = useState(0)
   useEffect(() => {
-    if (allDone === (saved.doneSince !== null) || marked.current === allDone) return
-    marked.current = allDone
-    update({ data: { done: allDone } }).then(
-      // Only the marker: a choice made meanwhile keeps its own value.
-      ({ doneSince }) => setSaved((current) => ({ ...current, doneSince })),
-      (error) => console.error(error)
+    if (inFlight > 0 || allDone === (saved.doneSince !== null)) return
+    if (failures.current >= MARKER_ATTEMPTS || Date.now() < retryAfter.current) return
+    send({ done: allDone }).then(
+      ({ doneSince }) => {
+        failures.current = 0
+        // Only the marker: a choice made meanwhile keeps its own value.
+        setSaved((current) => ({ ...current, doneSince }))
+      },
+      (error) => {
+        console.error(error)
+        failures.current += 1
+        const delay = MARKER_RETRY_MS * failures.current
+        retryAfter.current = Date.now() + delay
+        window.setTimeout(() => setRetry((n) => n + 1), delay)
+      }
     )
-  }, [allDone, saved.doneSince, update])
+  }, [allDone, saved.doneSince, inFlight, retry, send])
 
   async function choose(field: "notSocio" | "passkeyDismissed") {
-    const before = saved
-    const next = { ...saved, [field]: true }
-    const nextDone = checklistState(identity, next, telegramId, Date.now()).allDone
-    // The choice that completes the checklist records `done` in the same call, so the two never race.
-    const done = nextDone === (saved.doneSince !== null) ? undefined : nextDone
-    marked.current = nextDone
-    setSaved(next)
+    const previous = saved[field]
+    setSaved((current) => ({ ...current, [field]: true }))
     setPending(field)
     try {
-      setSaved(await update({ data: { [field]: true, done } }))
+      setSaved(await send({ [field]: true }))
+      failures.current = 0
     } catch (error) {
       console.error(error)
-      setSaved(before)
+      // Only this choice: what the marker saved meanwhile stays.
+      setSaved((current) => ({ ...current, [field]: previous }))
       appToast.error("Couldn't save your choice. Try again.")
       return
     } finally {
