@@ -12,7 +12,11 @@ export const Route = createFileRoute("/dashboard/people/linking")({
       getPeople(),
       getPendingInvites(),
       getRecentLinks(),
-      getRoleApprovals(),
+      // Optional: a failing approvals list (or a backend without it) must not take the rest of Linking down
+      getRoleApprovals().catch((error) => {
+        console.error(error)
+        return null
+      }),
     ])
     return { people, invites, recent, approvals }
   },

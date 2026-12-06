@@ -13,20 +13,22 @@ import { submitSignOut } from "@/lib/sign-out"
 
 import { inviteAccessMessage, inviteRoleLabel, shouldPollInvite } from "./invite-role-status"
 import { assignmentLabel } from "./people-format"
+import { errorMessage } from "./people-hooks"
 import {
   acceptPeopleInvite,
   INVITE_CLOSED,
   type InviteCheck,
   type InviteOutcome,
 } from "./people-invite-landing.functions"
-import { closedInviteCopy, linkedElsewhereText } from "./people-reasons"
+import { closedInviteCopy, isClosedInviteReason, linkedElsewhereText } from "./people-reasons"
 import { RefusalText } from "./people-ui"
 import type { PeopleReason } from "./people.contract"
 
 export type InviteLandingState =
   | { step: "malformed" }
   | { step: "check"; token: string; check: InviteCheck }
-  | { step: "linked"; outcome: InviteOutcome }
+  /** `outcome` is null when the status couldn't be checked: the page says so and keeps checking. */
+  | { step: "linked"; outcome: InviteOutcome | null }
 
 /**
  * The page a People invite email links to: confirm, link, and see the roles arrive. It stands outside the dashboard
@@ -46,7 +48,7 @@ export function InviteLandingPage({ state }: { state: InviteLandingState }) {
           state.check.status === "valid" ? (
             <Confirm token={state.token} check={state.check} />
           ) : (
-            <Invalid reason={state.check.reason} account={state.check.account} />
+            <Invalid reason={state.check.reason} message={state.check.message} account={state.check.account} />
           )
         ) : (
           <Outcome outcome={state.outcome} />
@@ -106,12 +108,19 @@ function SignOutButton({ label = "Usa un altro account" }: { label?: string }) {
   )
 }
 
-/** A link that can't be used: what happened (the backend's message, with its dates), then what to do. */
-function Invalid({ reason, account }: { reason: PeopleReason | null; account?: string }) {
+/**
+ * A link that can't be used: what happened, then what to do. A reason this page knows has its own copy; for any other
+ * (a backend before #168, or a reason added since) the backend's message says what happened, with its dates.
+ */
+function Invalid({ reason, message, account }: { reason: PeopleReason | null; message?: string; account?: string }) {
   const copy = closedInviteCopy(reason)
   return (
     <>
-      <Heading icon={copy.setUp ? CircleCheck : TriangleAlert} title={copy.title} />
+      <Heading
+        icon={copy.setUp ? CircleCheck : TriangleAlert}
+        title={copy.title}
+        text={isClosedInviteReason(reason) ? undefined : message}
+      />
       <CardContent className="space-y-4">
         <p className="text-sm leading-6 text-muted-foreground">{copy.next}</p>
         {account ? <SignedInAs account={account} /> : null}
@@ -149,7 +158,13 @@ function Confirm({ token, check }: { token: string; check: Extract<InviteCheck, 
         // The link closed since the page loaded, or the account is linked elsewhere: check again, and explain
         await router.invalidate({ sync: true })
       } else {
-        setError("Non è stato possibile collegare l’account. Riprova.")
+        // The backend's words: a retry doesn't fix every failure (a rule, a rate limit), and they say which
+        const detail = errorMessage(caught, "")
+        setError(
+          detail
+            ? `Non è stato possibile collegare l’account: ${detail}`
+            : "Non è stato possibile collegare l’account. Riprova."
+        )
       }
       setPending(false)
       return
@@ -197,16 +212,21 @@ function Confirm({ token, check }: { token: string; check: Extract<InviteCheck, 
   )
 }
 
-function Outcome({ outcome }: { outcome: InviteOutcome }) {
+function Outcome({ outcome }: { outcome: InviteOutcome | null }) {
   const router = useRouter()
   const [refreshing, setRefreshing] = useState(false)
   const [pollFinished, setPollFinished] = useState(false)
-  const { person, assignments, canOpenDashboard, account } = outcome
-  const waitingForAccess = shouldPollInvite(assignments, canOpenDashboard)
+  const person = outcome?.person ?? null
+  const assignments = outcome?.assignments ?? []
+  const canOpenDashboard = outcome?.canOpenDashboard ?? false
+  // A check that failed is most likely a blip: keep checking as if the roles were still on their way
+  const waitingForAccess = outcome ? shouldPollInvite(assignments, canOpenDashboard) : true
   const polling = !pollFinished && waitingForAccess
-  const accessMessage = person
-    ? inviteAccessMessage(assignments, canOpenDashboard)
-    : "Questo account non è collegato a una scheda People."
+  const accessMessage = !outcome
+    ? "Non siamo riusciti a verificare lo stato del collegamento. Riprova tra poco."
+    : person
+      ? inviteAccessMessage(assignments, canOpenDashboard)
+      : "Questo account non è collegato a una scheda People."
   const outcomeMessage =
     pollFinished && waitingForAccess
       ? `${accessMessage} La verifica automatica è terminata. Seleziona «Verifica di nuovo» per aggiornare lo stato.`
@@ -264,7 +284,7 @@ function Outcome({ outcome }: { outcome: InviteOutcome }) {
         text={outcomeMessage}
       />
       <CardContent className="space-y-4">
-        <SignedInAs account={account} />
+        {outcome ? <SignedInAs account={outcome.account} /> : null}
         {assignments.length ? (
           <ul className="divide-y rounded-lg border">
             {assignments.map((assignment, index) => (
@@ -276,15 +296,17 @@ function Outcome({ outcome }: { outcome: InviteOutcome }) {
                   {assignmentLabel(assignment)}
                   <span>{inviteRoleLabel[assignment.status]}</span>
                 </span>
-                {assignment.status === "refused" ? <RefusalText refusal={assignment.refusal ?? null} /> : null}
+                {assignment.status === "refused" || assignment.status === "needs_approval" ? (
+                  <RefusalText refusal={assignment.refusal ?? null} />
+                ) : null}
               </li>
             ))}
           </ul>
         ) : null}
         {polling ? <p className="text-sm text-muted-foreground">Verifica dei permessi in corso…</p> : null}
         <div className="flex flex-wrap gap-2">
-          {canOpenDashboard ? (
-            <a href="/dashboard/account/me" className={buttonVariants()}>
+          {outcome?.canOpenDashboard ? (
+            <a href={outcome.dashboardHome} className={buttonVariants()}>
               Apri la dashboard
             </a>
           ) : !polling ? (

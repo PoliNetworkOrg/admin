@@ -69,7 +69,8 @@ export function LinkingPage({
   people: PersonRow[]
   invites: Invite[]
   recent: RecentLink[]
-  approvals: AssignmentIssue[]
+  /** Null when the list couldn't be loaded: the rest of the page still works. */
+  approvals: AssignmentIssue[] | null
 }) {
   const canWrite = useCan("people:write")
   const canLink = useCan("people:link")
@@ -109,11 +110,11 @@ export function LinkingPage({
   const recentRows = recent.filter((link) =>
     matches(deferredQuery, [link.person.name, link.email, link.sub, link.person.id])
   )
-  const approvalRows = approvals.filter(({ person, assignment }) =>
+  const approvalRows = (approvals ?? []).filter(({ person, assignment }) =>
     matches(deferredQuery, [person.name, person.id, assignmentLabel(assignment)])
   )
   const totals = {
-    approvals: approvals.length,
+    approvals: approvals?.length,
     unlinked: people.filter((person) => person.account.status === "none").length,
     invites: invites.length,
     recent: recent.length,
@@ -305,7 +306,7 @@ export function LinkingPage({
             }
             count={
               deferredQuery ? (
-                <Count value={shown[tab]} total={totals[tab]} noun={nouns[tab][0]} plural={nouns[tab][1]} />
+                <Count value={shown[tab]} total={totals[tab] ?? 0} noun={nouns[tab][0]} plural={nouns[tab][1]} />
               ) : undefined
             }
           />
@@ -313,7 +314,13 @@ export function LinkingPage({
       />
       <PageContent>
         {tab === "approvals" ? (
-          approvalRows.length ? (
+          approvals === null ? (
+            <EmptyState
+              icon={UserRoundCheck}
+              title="Couldn't load the roles waiting for approval"
+              text="Reload the page to try again. The other tabs still work."
+            />
+          ) : approvalRows.length ? (
             <RoleReviewRows issues={approvalRows} people={people} />
           ) : deferredQuery ? (
             emptyMatch

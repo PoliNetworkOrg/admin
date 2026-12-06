@@ -851,17 +851,20 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
             ? { status: "skipped", reason: "not_awaiting_approval", message: "It isn't waiting for approval." }
             : null,
         (person, assignment) => {
-          log(person, sub(), `Approved ${assignment.kind}, assigned by ${assignment.assignedBy}`)
-          assignment.assignedBy = sub()
-          touch(person, sub())
           if (person.accountSub && REFUSING_ACCOUNTS.has(person.accountSub)) {
+            // Still waiting, and still assigned by whoever gave it: only the reason changes
             assignment.refusal = REFUSAL
+            log(person, sub(), `PoliNetwork Auth refused approving ${assignment.kind}: ${REFUSAL}`)
+            touch(person, sub())
             return {
               status: "failed",
               reason: "auth_refused",
               message: `PoliNetwork Auth refused the change: ${REFUSAL}`,
             }
           }
+          log(person, sub(), `Approved ${assignment.kind}, assigned by ${assignment.assignedBy}`)
+          assignment.assignedBy = sub()
+          touch(person, sub())
           Object.assign(assignment, { status: "sent", refusal: null, settlesAt: Date.now() + AUTH_DELAY })
           return { message: "Sent to PoliNetwork Auth, which hasn't answered yet: it is sent again." }
         }

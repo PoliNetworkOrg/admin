@@ -52,6 +52,7 @@ import {
   currentAdmin,
   currentCapo,
   currentTeams,
+  endedBeforeApproval,
   formatDay,
   hasNoRoles,
   isExpired,
@@ -475,7 +476,13 @@ export function PersonPage({
                             <RefusalText refusal={assignment.refusal} />
                           ) : undefined
                         }
-                        end={assignment.status === "refused" ? <AssignmentBadge assignment={assignment} /> : undefined}
+                        end={
+                          endedBeforeApproval(assignment) ? (
+                            <StateBadge state={{ label: "Ended before approval", tone: "neutral" }} />
+                          ) : assignment.status === "refused" ? (
+                            <AssignmentBadge assignment={assignment} />
+                          ) : undefined
+                        }
                       />
                     ))}
                   </Rows>

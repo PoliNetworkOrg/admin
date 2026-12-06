@@ -265,6 +265,7 @@ export const peopleOperations = [
   }),
   read("people.myInvite.outcome", getPeopleInviteOutcome, {
     guard: "peopleInviteMiddleware",
-    description: "After accepting an invite: the caller's linked record, role statuses and dashboard access.",
+    description:
+      "After accepting an invite: the caller's linked record, role statuses and dashboard access. Call refresh_permissions first: canOpenDashboard reflects the permissions this session last loaded.",
   }),
 ]

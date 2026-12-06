@@ -221,14 +221,28 @@ void test("Auth refusal on linking leaves roles open for approval and ending a C
     preview.map(({ status }) => status),
     ["done", "done"]
   )
+  const assignedBy = new Map(roles.map(({ assignment }) => [assignment.id, assignment.assignedBy]))
   const result = await hr.approveAssignments({ assignmentIds })
   assert.deepEqual(
     result.map(({ reason }) => reason),
     ["auth_refused", "auth_refused"]
   )
+  // A refused approval approved nothing: still waiting, still assigned by whoever gave it, and logged as refused
+  const refused = await hr.getPerson(personId)
+  for (const assignment of refused.assignments.filter(({ id }) => assignedBy.has(id))) {
+    assert.equal(assignment.status, "needs_approval")
+    assert.equal(assignment.assignedBy, assignedBy.get(assignment.id))
+  }
+  assert.ok(!refused.activity.some(({ text }) => text.startsWith("Approved")))
 
   await hr.endCapo({ personId, reason: "Test" })
   assert.equal(current(await hr.getPerson("P-0014"), "admin").capoOfReference, null)
+  // Auth never held it: an ended change, which `endedBeforeApproval` tells apart from a start Auth refused
+  const ended = (await hr.getPerson(personId)).assignments.find(
+    (a) => a.kind === "capo" && a.endedOn !== null && a.endReason === "Test"
+  )
+  assert.equal(ended.status, "refused")
+  assert.equal(ended.change, "end")
 })
 
 void test("manual linking sends only the roles the linker can grant", async () => {

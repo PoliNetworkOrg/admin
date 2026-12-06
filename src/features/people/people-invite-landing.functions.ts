@@ -3,7 +3,7 @@ import { TRPCClientError } from "@trpc/client"
 
 import { errorMessage } from "@/lib/errors"
 import { peopleInviteMiddleware } from "@/server/auth.middleware"
-import { canEnterDashboard } from "@/server/permissions"
+import { canEnterDashboard, hasPermission } from "@/server/permissions"
 
 import { isClosedInviteReason, peopleReasonOf } from "./people-reasons"
 import { peopleApi } from "./people.api.server"
@@ -20,7 +20,15 @@ export type InviteCheck =
  */
 export const INVITE_CLOSED = "INVITE_CLOSED"
 
-export type InviteOutcome = MyStatus & { canOpenDashboard: boolean; account: string }
+/**
+ * The linked record and its roles, whether the account can open the dashboard yet, and where it lands there: My area
+ * with `people:self`, the overview otherwise.
+ */
+export type InviteOutcome = MyStatus & {
+  canOpenDashboard: boolean
+  dashboardHome: "/dashboard/account/me" | "/dashboard"
+  account: string
+}
 
 function accountLabel(user: { name: string; email: string }) {
   return user.email || user.name
@@ -76,5 +84,6 @@ export const getPeopleInviteOutcome = createServerFn({ method: "GET" })
   .handler(async ({ context }): Promise<InviteOutcome> => ({
     ...(await (await peopleApi(context)).getMyStatus()),
     canOpenDashboard: canEnterDashboard(context.permissions),
+    dashboardHome: hasPermission(context.permissions, "people:self") ? "/dashboard/account/me" : "/dashboard",
     account: accountLabel(context.user),
   }))

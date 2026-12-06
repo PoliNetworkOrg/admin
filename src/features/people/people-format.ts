@@ -123,6 +123,14 @@ export function assignmentState(assignment: Pick<Assignment, "status" | "change"
   }
 }
 
+/**
+ * A role ended while it waited for HR's approval: Auth never held it, so its end is People's alone. The backend keeps
+ * it `refused` (with why it waited), but Auth refused nothing, so it gets no "Refused by Auth" badge.
+ */
+export function endedBeforeApproval(assignment: Pick<Assignment, "status" | "change" | "endedOn">) {
+  return assignment.status === "refused" && assignment.change === "end" && assignment.endedOn !== null
+}
+
 /** Whether a role change on this record waits for Auth: the backend refuses another one until Auth answers. */
 export function waitingForAuth(person: Pick<PersonLike, "assignments" | "account">) {
   return person.account.status === "linked" && person.assignments.some((assignment) => assignment.status === "sent")

@@ -29,8 +29,8 @@ export function isClosedInviteReason(reason: PeopleReason | null): reason is Clo
 }
 
 /**
- * What the invite page says about a link that can't be used: a title, then what to do next. The backend's message,
- * shown between them, says what happened with its dates. `setUp`: the person already has their account linked, so the
+ * What the invite page says about a link that can't be used: a title, then what to do next. For a reason without its
+ * own copy, the backend's message, shown between them, says what happened with its dates. `setUp`: the person already has their account linked, so the
  * dashboard is the way forward.
  */
 export type ClosedInviteCopy = { title: string; next: string; setUp: boolean; signOut: boolean }
