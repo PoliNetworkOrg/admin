@@ -185,6 +185,15 @@ void test("columns are guessed from headers, else in the usual order with addres
     ]),
     { header: true, mapping: ["firstName", "contactEmail"] }
   )
+  // A first person without an address, or with a mistyped one, is still a person.
+  for (const first of ["", "giulia@"])
+    assert.equal(
+      bulk.guessColumns([
+        ["Anna Bianchi", first],
+        ["Giulia Rossi", "giulia@example.org"],
+      ]).header,
+      false
+    )
   assert.equal(bulk.mappingProblem(["firstName", null]), "Choose the columns with the first and last names.")
   assert.equal(bulk.mappingProblem(["firstName", "firstName", "lastName"]), "Two columns are First name: choose one.")
   assert.equal(bulk.mappingProblem(["firstName", "lastName"]), null)
@@ -345,4 +354,38 @@ void test("agent mode's bulk adds flag likely duplicates, and role changes skip 
   const [hidden] = await writer.createPeople({ people: [person(existing.firstName, existing.lastName)], dryRun: true })
   assert.equal(hidden.personId, null)
   assert.doesNotMatch(hidden.message, /P-\d{4}/)
+})
+
+void test("agent mode's overlapping role batches keep their own changes", async () => {
+  const hr = fakePeopleApi({ permissions: ALL, personId: "P-0002" })
+  const linked = (await hr.listPeople())
+    .filter(
+      (person) =>
+        person.id !== "P-0002" &&
+        person.account.status === "linked" &&
+        !person.assignments.some((a) => a.endedOn === null && (a.kind === "admin" || a.status === "sent"))
+    )
+    .map((person) => person.id)
+  assert.ok(linked.length >= 2, "the fixtures have linked records to make admins")
+  const since = new Date().toISOString().slice(0, 10)
+  // The second call skips the record the first makes admin: that change isn't its own.
+  const [first, second] = await Promise.all([
+    hr.assignAdmins({ personIds: [linked[0]], since }),
+    hr.assignAdmins({ personIds: [linked[0], linked[1]], since }),
+  ])
+  assert.deepEqual(
+    second.rows.map((row) => row.status),
+    ["skipped", "done"]
+  )
+  for (const [result, personId] of [
+    [first, linked[0]],
+    [second, linked[1]],
+  ]) {
+    assert.ok(result.batchId)
+    const batch = await hr.getBatch(result.batchId)
+    assert.deepEqual(
+      batch.rows.map((row) => row.personId),
+      [personId]
+    )
+  }
 })

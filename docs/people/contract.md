@@ -89,7 +89,7 @@ pages are unconnected mockups with their own sample data (`mockup-data.ts`).
 | `admins.assignMany`                     | mutation         | `{ personIds, since, capoId?, dryRun? }`             | `people:write`                                                 |
 | `teams.addMembers`                      | mutation         | `{ teamId, since, members, dryRun? }`                | as `addMember`, row by row                                     |
 | `linking.sendInvites` / `revokeInvites` | mutation         | `{ personIds, dryRun? }`                             | as `sendInvite`, row by row                                    |
-| `batches.get`                           | query            | `{ batchId }`                                        | whoever made the bulk call, or `people:read`                   |
+| `batches.get`                           | query            | `{ batchId }`                                        | whoever made the bulk call, or `admin:access` + `people:read`  |
 
 Nobody gives themselves a role (giving one up is always allowed), and nobody hands out a role granting permissions they
 don't hold; the backend applies the same rules as Auth (`src/people/rules.ts`) to pending assignments, and Auth checks

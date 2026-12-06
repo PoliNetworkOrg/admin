@@ -1315,20 +1315,23 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
    * Auth fails its row and leaves the others alone.
    */
   async function roleBatch(ids: string[], dryRun: boolean, run: (person: StoredPerson) => Promise<RowOutcome>) {
-    const before = dryRun ? 0 : data().nextAssignment
-    const rows = await transaction(dryRun, () => personRows(ids, run))
-    if (dryRun) return { batchId: null, rows }
-    const changes = data().people.flatMap((person) =>
-      person.accountSub && ids.includes(person.id)
-        ? person.assignments
-            .filter((assignment) => Number(assignment.id.slice(-12)) >= before && assignment.status !== "pending")
-            .map((assignment) => ({ personId: person.id, assignmentId: assignment.id, actor: sub(), answer: null }))
-        : []
-    )
-    if (!changes.length) return { batchId: null, rows }
-    const batchId = crypto.randomUUID()
-    batches.set(batchId, changes)
-    return { batchId, rows }
+    // All in one call's turn, so another call's assignments can't land in this batch.
+    return transaction(dryRun, async () => {
+      const before = data().nextAssignment
+      const rows = await personRows(ids, run)
+      if (dryRun) return { batchId: null, rows }
+      const changes = data().people.flatMap((person) =>
+        person.accountSub && ids.includes(person.id)
+          ? person.assignments
+              .filter((assignment) => Number(assignment.id.slice(-12)) >= before && assignment.status !== "pending")
+              .map((assignment) => ({ personId: person.id, assignmentId: assignment.id, actor: sub(), answer: null }))
+          : []
+      )
+      if (!changes.length) return { batchId: null, rows }
+      const batchId = crypto.randomUUID()
+      batches.set(batchId, changes)
+      return { batchId, rows }
+    })
   }
 
   return api

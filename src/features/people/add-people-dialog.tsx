@@ -200,13 +200,11 @@ export function AddPeopleDialog({ open, onOpenChange }: { open: boolean; onOpenC
           ...preview,
           checked: preview.checked.map((entry) => {
             const answer = changed.get(entry.row.line)
-            return answer && !allowed.has(entry.row.line)
-              ? { ...entry, answer: { ...answer, index: entry.answer.index } }
-              : entry
+            return answer ? { ...entry, answer: { ...answer, index: entry.answer.index } } : entry
           }),
         })
         throw new Error(
-          `${pluralize(changed.size, "row")} now look${changed.size === 1 ? "s" : ""} like a row you chose to add anyway: check the list again.`
+          `${pluralize(changed.size, "row")} changed when checked again, as each one now says: check the list again.`
         )
       }
     }

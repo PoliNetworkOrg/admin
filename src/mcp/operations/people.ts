@@ -98,7 +98,7 @@ const PROFILE_NOTE =
  * How every bulk operation is run: a dry run first, shown to the user, then the real call for what they confirmed.
  * CLAUDE.md's rule holds: never a destructive action on more than one row without an explicit instruction covering them.
  */
-const BULK_NOTE = `Up to ${BULK_MAX} rows; each passes or fails on its own with the single-row checks, and the result has one row per input ({ index, personId, status: done | skipped | failed, reason?, message }). A dry run changes nothing and emails nobody, so it needs no confirmation. Always call it with dryRun: true first, show the user its rows (what will be done, and what is skipped or refused and why), and call it again without dryRun only for what they confirmed.`
+const BULK_NOTE = `Up to ${BULK_MAX} rows; each passes or fails on its own with the single-row checks, and the result has one row per input ({ index, personId, status: done | skipped | failed, reason?, message }). A dry run changes nothing and emails nobody, so it needs no confirmation and may cover every row the user asked about. Always call it with dryRun: true first, show the user its rows (what will be done, and what is skipped or refused and why), and call it again without dryRun only for what they confirmed; a real call that sends or revokes invites needs that confirmation, covering every row.`
 
 const ROLE_BATCH_NOTE =
   "Changes to linked records go to PoliNetwork Auth: rows Auth hasn't answered yet say so, and people.batches.get with the returned batchId (null when nothing went to Auth) shows Auth's answers."
@@ -215,7 +215,7 @@ export const peopleOperations = [
     guard: "peopleBatchReadMiddleware",
     input: batchInputSchema,
     description:
-      "How PoliNetwork Auth answered the role changes of a people.admins.assignMany or people.teams.addMembers call, by its batchId: one row per change, waiting, done or failed with Auth's reason. Only the caller who made it, or people:read.",
+      "How PoliNetwork Auth answered the role changes of a people.admins.assignMany or people.teams.addMembers call, by its batchId: one row per change, waiting, done or failed with Auth's reason. Only the caller who made it, or people:read with admin:access.",
   }),
   write("people.teams.updateFields", updateTeamFields, {
     guard: "peopleTeamWriteMiddleware",

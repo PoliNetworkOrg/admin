@@ -167,13 +167,14 @@ export function guessColumns(rows: readonly string[][]) {
   const named = fromHeader.filter((field) => field !== null)
   if (named.length >= 2 && new Set(named).size === named.length) return { header: true, mapping: fromHeader }
   // A column of addresses is the contact email wherever it is; the others follow the usual order around it. A first
-  // row without an address there names the columns.
+  // row with a label there ("Indirizzo") names the columns; an empty or mistyped address is still someone's row.
   const isEmail = (value: string | undefined) => /^[^\s@]+@[^\s@]+$/.test(value ?? "")
   const sample = rows.length > 1 ? rows.slice(1, 6) : rows
   const emailColumn = Array.from({ length: width }, (_, index) => index).find((index) =>
     sample.every((row) => isEmail(row[index]))
   )
-  const header = rows.length > 1 && emailColumn !== undefined && !isEmail(rows[0]?.[emailColumn])
+  const label = emailColumn === undefined ? "" : (rows[0]?.[emailColumn] ?? "")
+  const header = rows.length > 1 && label !== "" && !label.includes("@")
   const others = IMPORT_FIELDS.filter((field) => emailColumn === undefined || field !== "contactEmail")
   let next = 0
   const ordered: ColumnMapping = Array.from({ length: width }, (_, index) =>
