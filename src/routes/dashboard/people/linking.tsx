@@ -1,12 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router"
+import { z } from "zod"
 
 import { TableSkeleton } from "@/components/primitives"
 import { PageBar, PageContent } from "@/components/shell"
-import { LinkingPage } from "@/features/people/linking-page"
+import { LINKING_TABS, LinkingPage } from "@/features/people/linking-page"
 import { getRoleApprovals } from "@/features/people/people-approvals.functions"
 import { getPendingInvites, getPeople, getRecentLinks } from "@/features/people/people.functions"
 
+/** `?tab=`: the tab to open, e.g. `invites` from a bulk send's results. */
+const search = z.object({ tab: z.enum(LINKING_TABS).optional() })
+
 export const Route = createFileRoute("/dashboard/people/linking")({
+  validateSearch: search,
   loader: async () => {
     const [people, invites, recent, approvals] = await Promise.all([
       getPeople(),
@@ -33,5 +38,6 @@ export const Route = createFileRoute("/dashboard/people/linking")({
 
 function LinkingRoute() {
   const { people, invites, recent, approvals } = Route.useLoaderData()
-  return <LinkingPage people={people} invites={invites} recent={recent} approvals={approvals} />
+  const { tab } = Route.useSearch()
+  return <LinkingPage people={people} invites={invites} recent={recent} approvals={approvals} initialTab={tab} />
 }

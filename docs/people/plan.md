@@ -251,6 +251,12 @@ Newest last. One line per commit or session: date, what was done, what is next.
   Edit person, the person page's Profile card, Overview's Campus and School filters and course search, and Admins'
   course line and Campus column show them; MCP gains both reads. A Representative filter needs record data rows don't
   carry, so it waits for Phase 3's census (#145), which keeps these fields up to date.
+- 2026-12-06: bulk actions (#190), on PoliNetworkOrg/backend#167 and #169. Overview and Admins select rows (or all
+  matching the filters) for Send, Resend and Revoke invites, Make admin and Add to team, each confirmed by the
+  backend's dry run and answered row by row; Add people takes pasted rows or a CSV, with duplicates highlighted and
+  optional admin roles and invites. Linking › Invites and the person page show each invite email's status and expired
+  invites. The MCP gains `people.persons.createMany`, `people.admins.assignMany`, `people.teams.addMembers`,
+  `people.invites.sendMany`, `people.invites.revokeMany` and `people.batches.get`. Next: the pilot invites of #189.
 
 ### Next: local Libro Soci import preview
 

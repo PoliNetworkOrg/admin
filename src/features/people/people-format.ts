@@ -7,6 +7,7 @@ import {
   type CampusId,
   type Course,
   type CourseLevel,
+  type Invite,
   type PersonLike,
   type PersonRecord,
   type PersonRow,
@@ -164,6 +165,17 @@ export const ACCOUNT_STATUS = {
   invite: { label: "Invite sent", tone: "brand" },
   linked: { label: "Linked", tone: "success" },
 } satisfies Record<AccountStatus, Tone>
+
+/**
+ * The account badge of a list row: as `ACCOUNT_STATUS`, but an invite whose email failed, and an expired one (the
+ * record then counts as Not linked), say so, since both are sent again.
+ */
+export function accountState(account: PersonRow["account"], invite: Pick<Invite, "status"> | undefined): Tone {
+  if (account.status === "invite" && account.mail.status === "failed")
+    return { label: "Invite email failed", tone: "danger" }
+  if (account.status === "none" && invite?.status === "expired") return { label: "Invite expired", tone: "warning" }
+  return ACCOUNT_STATUS[account.status]
+}
 
 export const LINK_METHOD = {
   invite: "Email invite",

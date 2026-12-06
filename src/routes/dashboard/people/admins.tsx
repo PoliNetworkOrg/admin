@@ -3,13 +3,17 @@ import { createFileRoute } from "@tanstack/react-router"
 import { TableSkeleton } from "@/components/primitives"
 import { PageBar, PageContent } from "@/components/shell"
 import { AdminsPage } from "@/features/people/admins-page"
-import { getAdminsAndCapos, getPeople } from "@/features/people/people.functions"
+import { getAdminsAndCapos, getPendingInvites, getPeople } from "@/features/people/people.functions"
 
 export const Route = createFileRoute("/dashboard/people/admins")({
-  // Every record too: Make admin picks from them.
+  // Every record too: Make admin picks from them. Invites tell Send from Resend for the selection.
   loader: async () => {
-    const [{ admins, capos }, people] = await Promise.all([getAdminsAndCapos(), getPeople()])
-    return { admins, capos, people }
+    const [{ admins, capos }, people, invites] = await Promise.all([
+      getAdminsAndCapos(),
+      getPeople(),
+      getPendingInvites(),
+    ])
+    return { admins, capos, people, invites }
   },
   pendingComponent: () => (
     <>
@@ -23,6 +27,6 @@ export const Route = createFileRoute("/dashboard/people/admins")({
 })
 
 function AdminsRoute() {
-  const { admins, capos, people } = Route.useLoaderData()
-  return <AdminsPage admins={admins} capos={capos} people={people} />
+  const { admins, capos, people, invites } = Route.useLoaderData()
+  return <AdminsPage admins={admins} capos={capos} people={people} invites={invites} />
 }

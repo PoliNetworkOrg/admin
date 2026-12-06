@@ -6,13 +6,17 @@ import {
   type AccountMatch,
   accountMatchSchema,
   type AddTeamMemberInput,
+  type AddTeamMembersInput,
   type AdminSummary,
   adminSummarySchema,
   type AppointCapoInput,
   type AssignAdminInput,
+  type AssignAdminsInput,
   type AssignmentIssue,
   type AssignmentsInput,
   assignmentIssueSchema,
+  type BatchStatus,
+  batchStatusSchema,
   type BulkRow,
   bulkRowSchema,
   type CapoArea,
@@ -23,6 +27,7 @@ import {
   capoSummarySchema,
   type Course,
   courseSchema,
+  type CreatePeopleInput,
   type CreatePersonInput,
   createdSchema,
   type EndAssignmentInput,
@@ -38,13 +43,20 @@ import {
   myRolesSchema,
   type MyStatus,
   myStatusSchema,
+  type PersonBulkRow,
+  personBulkRowSchema,
+  type PersonIdsInput,
   type PersonRecord,
   personRecordSchema,
   type PersonRow,
   personRowSchema,
   type RecentLink,
   recentLinkSchema,
+  type RoleBatch,
+  roleBatchSchema,
   type SearchAccountsInput,
+  type SentInvites,
+  sentInvitesSchema,
   type SetNoteInput,
   type TeamCandidate,
   teamCandidateSchema,
@@ -106,6 +118,18 @@ export type PeopleApi = {
   adoptAssignments: (input: AssignmentsInput) => Promise<BulkRow[]>
   /** The signed-in account's record, if any, and where its roles stand. Open to any signed-in account. */
   getMyStatus: () => Promise<MyStatus>
+  /**
+   * The bulk procedures (PoliNetworkOrg/backend#167): each row passes or fails on its own, with the checks of its
+   * single-row procedure; `dryRun` runs them all and changes nothing.
+   */
+  createPeople: (input: CreatePeopleInput) => Promise<PersonBulkRow[]>
+  assignAdmins: (input: AssignAdminsInput) => Promise<RoleBatch>
+  addTeamMembers: (input: AddTeamMembersInput) => Promise<RoleBatch>
+  /** Skips records already linked or whose invite still works; replaces expired invites and failed emails. */
+  sendInvites: (input: PersonIdsInput) => Promise<SentInvites>
+  revokeInvites: (input: PersonIdsInput) => Promise<PersonBulkRow[]>
+  /** How PoliNetwork Auth answered the role changes of a bulk call. */
+  getBatch: (batchId: string) => Promise<BatchStatus>
   previewInvite: (input: Token) => Promise<InvitePreview>
   acceptInvite: (input: Token) => Promise<void>
 }
@@ -160,6 +184,12 @@ function backendPeopleApi(accessToken: string | null): PeopleApi {
     checkPending: () => query("assignments.checkPending", undefined, assignmentIssueSchema.array()),
     adoptAssignments: (input) => mutateParsed("assignments.adopt", input, bulkRowSchema.array()),
     getMyStatus: () => query("me.status", undefined, myStatusSchema),
+    createPeople: (input) => mutateParsed("persons.createMany", input, personBulkRowSchema.array()),
+    assignAdmins: (input) => mutateParsed("admins.assignMany", input, roleBatchSchema),
+    addTeamMembers: (input) => mutateParsed("teams.addMembers", input, roleBatchSchema),
+    sendInvites: (input) => mutateParsed("linking.sendInvites", input, sentInvitesSchema),
+    revokeInvites: (input) => mutateParsed("linking.revokeInvites", input, personBulkRowSchema.array()),
+    getBatch: (batchId) => query("batches.get", { batchId }, batchStatusSchema),
     previewInvite: (input) => query("me.invite", input, invitePreviewSchema),
     acceptInvite: (input) => mutate("me.acceptInvite", input),
   }

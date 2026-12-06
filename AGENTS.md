@@ -32,7 +32,9 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   A record's profile is its course (from the backend's Politecnico course list, `people.courses.list`), campus, other
   associations and student representative seats; associations and seats need `people:read`.
   `people:write` edits records, admins and invites, `people:appoint` Capo Admins and Leads, `people:link` links and
-  unlinks by hand. Invite links open `/people/invite`, outside the dashboard shell and its gate, so an account with no
+  unlinks by hand. Overview and Admins select rows for bulk invites and roles, and Overview's Add people takes pasted
+  rows or a CSV: each confirmed by the backend's `dryRun` and answered row by row (`people-bulk.ts`,
+  `BulkActionDialog`, `AddPeopleDialog`; the MCP has the same bulk operations). Invite links open `/people/invite`, outside the dashboard shell and its gate, so an account with no
   permissions yet can accept one (`peopleInviteMiddleware`: signed in, the token is the proof); the old
   `/dashboard/account/me?peopleInvite=` links redirect there. `/dashboard` admits `people:self` without
   `admin:access`; Capo Admin and Team Lead come from the person's own record (`peopleRoles` in the route context) and
