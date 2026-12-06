@@ -476,7 +476,11 @@ export function NewEsignRequestPage({
       adopt(uploaded.staged, uploaded.base64)
     } catch (error) {
       console.error(error)
-      setDocError({ from: "upload", message: error instanceof Error ? error.message : "Couldn't upload the PDF." })
+      const message = error instanceof Error ? error.message : "Couldn't upload the PDF."
+      if (kept.length === 0) return setDocError({ from: "upload", message })
+      // Among several, the first goes back to the head of the line, so Try again opens it and the others follow.
+      setQueue((current) => [{ key: ++queueKey.current, file: first }, ...current])
+      setDocError({ from: "upload", message: `Couldn't upload ${first.name}. ${message}`, retry: true })
     } finally {
       setUploading(false)
       setOpeningName(null)
@@ -870,7 +874,9 @@ export function NewEsignRequestPage({
   const toSign = done.filter((d) => d.signs)
   const step = queuePrimary(primary, { more: queue.length, toSign: toSign.length })
   const several = queue.length > 0 || done.length > 0
-  const total = done.length + 1 + queue.length
+  /** A document on screen or opening: none after one that couldn't be opened, until Try again. */
+  const current = staged !== null || opening || uploading ? 1 : 0
+  const total = done.length + current + queue.length
   const numbered = ordered && signers.length > 1
   /** The rows keep room for the numbers once a second row is there, so a second person doesn't move the first. */
   const numberColumn = ordered && rows.length > 1
@@ -1559,7 +1565,7 @@ export function NewEsignRequestPage({
         title="Discard changes?"
         description={
           several
-            ? discardSeveral(queue.length + (createdRequest === null ? 1 : 0), done.length)
+            ? discardSeveral(queue.length + (createdRequest === null ? current : 0), done.length)
             : "The document, signers and boxes you set up here will be lost."
         }
         confirmLabel="Discard"
