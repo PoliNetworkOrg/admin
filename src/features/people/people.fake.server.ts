@@ -227,11 +227,14 @@ async function transaction<T>(dryRun: boolean, run: () => Promise<T>): Promise<T
   if (!dryRun) return run()
   const saved = structuredClone(data())
   const savedOutbox = outboxFreeAt
+  const savedInvites = new Map(usedInvites)
   try {
     return await run()
   } finally {
     store = saved
     outboxFreeAt = savedOutbox
+    usedInvites.clear()
+    for (const [token, on] of savedInvites) usedInvites.set(token, on)
   }
 }
 
@@ -1103,11 +1106,17 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
                 .find((match) => match !== null)
           if (like) {
             const earlier = rowOf.get(like.other.id)
+            // As the backend: the existing record's ID only for someone who may read it.
+            const existing = earlier === undefined && canRead ? like.other.id : null
             const which =
-              earlier === undefined ? `already in People as ${like.other.id}` : `the same person as row ${earlier + 1}`
+              earlier !== undefined
+                ? `the same person as row ${earlier + 1}`
+                : existing
+                  ? `already in People as ${existing}`
+                  : "already in People"
             rows.push({
               index,
-              personId: earlier === undefined ? like.other.id : null,
+              personId: existing,
               status: "skipped",
               reason: "possible_duplicate",
               message: `Possibly ${which}, with the same ${like.same}. If it's someone else, create it anyway.`,

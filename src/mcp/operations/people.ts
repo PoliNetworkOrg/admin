@@ -98,7 +98,7 @@ const PROFILE_NOTE =
  * How every bulk operation is run: a dry run first, shown to the user, then the real call for what they confirmed.
  * CLAUDE.md's rule holds: never a destructive action on more than one row without an explicit instruction covering them.
  */
-const BULK_NOTE = `Up to ${BULK_MAX} rows; each passes or fails on its own with the single-row checks, and the result has one row per input ({ index, personId, status: done | skipped | failed, reason?, message }). Always call it with dryRun: true first, show the user its rows (what will be done, and what is skipped or refused and why), and call it again without dryRun only for what they confirmed.`
+const BULK_NOTE = `Up to ${BULK_MAX} rows; each passes or fails on its own with the single-row checks, and the result has one row per input ({ index, personId, status: done | skipped | failed, reason?, message }). A dry run changes nothing and emails nobody, so it needs no confirmation. Always call it with dryRun: true first, show the user its rows (what will be done, and what is skipped or refused and why), and call it again without dryRun only for what they confirmed.`
 
 const ROLE_BATCH_NOTE =
   "Changes to linked records go to PoliNetwork Auth: rows Auth hasn't answered yet say so, and people.batches.get with the returned batchId (null when nothing went to Auth) shows Auth's answers."

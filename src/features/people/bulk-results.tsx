@@ -123,6 +123,7 @@ const POLL_FOR_MS = 120_000
 /**
  * PoliNetwork Auth's answers to the role changes of bulk calls (`batches.get`), asked every few seconds while the
  * results are open, until Auth has answered them all or two minutes have passed; then the page reloads to show them.
+ * A failed check is tried again at the next round.
  */
 export function useBatchAnswers(batchIds: readonly string[]) {
   const load = useServerFn(getRoleBatch)
@@ -134,23 +135,24 @@ export function useBatchAnswers(batchIds: readonly string[]) {
     const ids = key ? key.split(",") : []
     if (!ids.length) return
     let stopped = false
+    let warned = false
     const started = Date.now()
+    const reload = () => router.invalidate().catch((error) => console.error(error))
     async function poll() {
       try {
         const batches = await Promise.all(ids.map((batchId) => load({ data: { batchId } })))
         if (stopped) return
         const rows = batches.flatMap((batch) => batch.rows)
         setAnswers(new Map(rows.map((row) => [row.personId, row])))
-        if (rows.every((row) => row.status !== "waiting")) {
-          router.invalidate().catch((error) => console.error(error))
-          return
-        }
+        if (rows.every((row) => row.status !== "waiting")) return void reload()
       } catch (error) {
         console.error(error)
-        if (!stopped) appToast.warning("Couldn't check PoliNetwork Auth's answers. The records show them once it does.")
-        return
+        if (stopped) return
+        if (!warned) appToast.warning("Couldn't check PoliNetwork Auth's answers yet. Trying again.")
+        warned = true
       }
       if (Date.now() - started < POLL_FOR_MS) timer = setTimeout(poll, POLL_MS)
+      else void reload()
     }
     let timer = setTimeout(poll, POLL_MS)
     return () => {

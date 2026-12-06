@@ -119,7 +119,7 @@ again replaces an expired one or one whose email failed with a new link.
 its single-row procedure, answered as one `{ index, personId, status: done | skipped | failed, reason?, message }` per
 input row. `dryRun: true` runs every check and writes nothing. `createMany` skips a row that looks like an existing
 record or an earlier row (same contact email, or same first and last name) as `possible_duplicate`, with the existing
-record's ID, unless `allowDuplicates` lists its index. `sendInvites` skips linked records and invites that still work,
+record's ID for callers with `people:read`, unless `allowDuplicates` lists its index. `sendInvites` skips linked records and invites that still work,
 and says how many emails it queued and about how long the outbox (20 a minute) takes (`estimatedSeconds`).
 `assignMany` and `addMembers` return a `batchId` when they sent changes to Auth; `batches.get` shows Auth's answer to
 each, `waiting`, `done` or `failed`.

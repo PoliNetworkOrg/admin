@@ -6,7 +6,6 @@ import {
   type Course,
   createPersonInputSchema,
   type Invite,
-  type PersonBulkRow,
   type PersonRow,
 } from "./people.contract"
 
@@ -51,7 +50,7 @@ export function bulkTargets(people: readonly PersonRow[], invites: InvitesById) 
   return targets
 }
 
-export function countRows(rows: readonly Pick<PersonBulkRow, "status">[]) {
+export function countRows(rows: readonly { status: string }[]) {
   return {
     done: rows.filter((row) => row.status === "done").length,
     skipped: rows.filter((row) => row.status === "skipped").length,
@@ -134,8 +133,11 @@ export function parseTable(text: string): string[][] {
         i++
       } else if (char === '"') quoted = false
       else cell += char
-    } else if (char === '"' && cell === "") quoted = true
-    else if (char === delimiter) {
+    } else if (char === '"' && cell.trim() === "") {
+      // A quoted field, also after the space some exports put behind the delimiter.
+      cell = ""
+      quoted = true
+    } else if (char === delimiter) {
       row.push(cell)
       cell = ""
     } else if (char === "\n" || char === "\r") {
@@ -160,16 +162,20 @@ export function guessColumns(rows: readonly string[][]) {
   const fromHeader = Array.from({ length: width }, (_, index) => headerField(rows[0]?.[index] ?? ""))
   const named = fromHeader.filter((field) => field !== null)
   if (named.length >= 2 && new Set(named).size === named.length) return { header: true, mapping: fromHeader }
-  // A column of addresses is the contact email wherever it is; the others follow the usual order around it.
+  // A column of addresses is the contact email wherever it is; the others follow the usual order around it. A first
+  // row without an address there names the columns.
+  const isEmail = (value: string | undefined) => /^[^\s@]+@[^\s@]+$/.test(value ?? "")
+  const sample = rows.length > 1 ? rows.slice(1, 6) : rows
   const emailColumn = Array.from({ length: width }, (_, index) => index).find((index) =>
-    rows.slice(0, 5).every((row) => /^[^\s@]+@[^\s@]+$/.test(row[index] ?? ""))
+    sample.every((row) => isEmail(row[index]))
   )
+  const header = rows.length > 1 && emailColumn !== undefined && !isEmail(rows[0]?.[emailColumn])
   const others = IMPORT_FIELDS.filter((field) => emailColumn === undefined || field !== "contactEmail")
   let next = 0
   const ordered: ColumnMapping = Array.from({ length: width }, (_, index) =>
     index === emailColumn ? "contactEmail" : (others[next++] ?? null)
   )
-  return { header: false, mapping: ordered }
+  return { header, mapping: ordered }
 }
 
 /** What is wrong with a mapping: names needed, and each field once. */

@@ -150,6 +150,7 @@ void test("pasted rows and CSV files become rows of cells", () => {
     ["first", "last", "email"],
     ["Rossi, jr", "Bianchi", 'a"b@example.org'],
   ])
+  assert.deepEqual(bulk.parseTable('a, "Rossi, M", b'), [["a", "Rossi, M", "b"]])
   assert.deepEqual(bulk.parseTable("Nome;Cognome\nLuca;Verdi"), [
     ["Nome", "Cognome"],
     ["Luca", "Verdi"],
@@ -170,6 +171,14 @@ void test("columns are guessed from headers, else in the usual order with addres
     "firstName",
     "lastName",
   ])
+  // An unknown header over a column of addresses still names the columns.
+  assert.deepEqual(
+    bulk.guessColumns([
+      ["Nome completo", "Indirizzo"],
+      ["Giulia Rossi", "giulia@example.org"],
+    ]),
+    { header: true, mapping: ["firstName", "contactEmail"] }
+  )
   assert.equal(bulk.mappingProblem(["firstName", null]), "Choose the columns with the first and last names.")
   assert.equal(bulk.mappingProblem(["firstName", "firstName", "lastName"]), "Two columns are First name: choose one.")
   assert.equal(bulk.mappingProblem(["firstName", "lastName"]), null)

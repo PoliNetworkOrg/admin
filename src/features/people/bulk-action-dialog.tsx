@@ -100,11 +100,13 @@ const COPY = {
   },
 } satisfies Record<BulkAction, ActionCopy>
 
-/** The rows' summary: "112 done. 1 skipped." */
-function summary(rows: readonly PersonBulkRow[], mode: "preview" | "result") {
-  const { done, skipped, failed } = countRows(rows)
+/** The rows' summary: "112 done. 1 skipped.", with the changes PoliNetwork Auth hasn't answered yet. */
+function summary(rows: readonly Pick<ResultRow, "status">[], mode: "preview" | "result") {
+  const waiting = rows.filter((row) => row.status === "waiting").length
+  const { done, skipped, failed } = countRows(rows.filter((row) => row.status !== "waiting"))
   return [
     mode === "result" && done ? `${done} done.` : null,
+    waiting ? `${waiting} waiting for PoliNetwork Auth.` : null,
     skipped ? `${skipped} skipped.` : null,
     failed ? `${failed} ${mode === "preview" ? "refused" : "failed"}.` : null,
   ]
@@ -276,13 +278,15 @@ export function BulkActionDialog({
       const rows = current.preview.map((row) =>
         row.status === "done" && row.personId ? { ...(answered.get(row.personId) ?? row), index: row.index } : row
       )
+      // With PoliNetwork Auth's answers so far, which the summary counts too.
+      const shown = resultRows(rows)
       return (
         <>
-          <p className="text-[14px]">{summary(rows, "result")}</p>
+          <p className="text-[14px]">{summary(shown, "result")}</p>
           {action === "invite" || action === "resend" ? (
             <InviteSendingNote queued={current.outcome.queued} estimatedSeconds={current.outcome.estimatedSeconds} />
           ) : null}
-          <ResultRows rows={resultRows(rows)} mode="result" />
+          <ResultRows rows={shown} mode="result" />
         </>
       )
     }

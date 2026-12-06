@@ -33,7 +33,6 @@ import {
   importRows,
   mappingProblem,
   parseTable,
-  sendingTimeText,
 } from "./people-bulk"
 import { todayIso } from "./people-format"
 import { errorMessage } from "./people-hooks"
@@ -43,6 +42,34 @@ import type { PersonBulkRow, SentInvites } from "./people.contract"
 import { getCourses } from "./people.functions"
 
 const SKIP = "skip"
+
+/**
+ * A CSV's text: UTF-8, or Windows-1252 for the plain "CSV" Excel saves on Windows, which would otherwise turn
+ * "Niccolò" into "Niccol�".
+ */
+async function readText(file: File) {
+  const bytes = await file.arrayBuffer()
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes)
+  } catch (error) {
+    console.error(error)
+    return new TextDecoder("windows-1252").decode(bytes)
+  }
+}
+
+/**
+ * The backend names an earlier duplicate by its place among the rows sent ("the same person as row 2"): say the line
+ * it was pasted on instead, which is what HR sees.
+ */
+function withLines(answers: PersonBulkRow[], sent: readonly { line: number }[]) {
+  return answers.map((answer) => ({
+    ...answer,
+    message: answer.message.replace(/\bas row (\d+)\b/, (text, row: string) => {
+      const line = sent[Number(row) - 1]?.line
+      return line === undefined ? text : `as line ${line}`
+    }),
+  }))
+}
 type ColumnChoice = ImportField | typeof SKIP
 
 /** A pasted row the backend's dry run checked: its place among the rows sent, and the answer. */
@@ -107,10 +134,13 @@ export function AddPeopleDialog({ open, onOpenChange }: { open: boolean; onOpenC
     setColumnsSubmitted(true)
     if (problem) return
     const courses = mapping.includes("course") ? await loadCourses() : []
+    if (dataRows.length > IMPORT_MAX) throw new Error(`Add at most ${IMPORT_MAX} people at a time: split the rows.`)
     const rows = importRows(table, header, mapping, courses)
     const valid = rows.filter((row) => row.ok)
     const invalid = rows.filter((row) => !row.ok)
-    const answers = valid.length ? await create({ data: { people: valid.map((row) => row.person), dryRun: true } }) : []
+    const answers = valid.length
+      ? withLines(await create({ data: { people: valid.map((row) => row.person), dryRun: true } }), valid)
+      : []
     setAllowed(new Set())
     setStep({
       step: "preview",
@@ -131,14 +161,49 @@ export function AddPeopleDialog({ open, onOpenChange }: { open: boolean; onOpenC
 
   async function add(preview: Extract<Step, { step: "preview" }>) {
     const sending = toCreate(preview.checked)
+    const input = {
+      people: sending.map(({ row }) => row.person),
+      allowDuplicates: sending.flatMap(({ answer }, index) => (answer.status === "skipped" ? [index] : [])),
+    }
+    // Add anyway can make a later row look like the one now added: check again before adding, and show what changed.
+    if (input.allowDuplicates.length) {
+      let recheck: PersonBulkRow[]
+      try {
+        recheck = withLines(
+          await create({ data: { ...input, dryRun: true } }),
+          sending.map(({ row }) => row)
+        )
+      } catch (caught) {
+        console.error(caught)
+        throw new Error(errorMessage(caught, "Couldn't check the rows again. Try again."), { cause: caught })
+      }
+      const changed = new Map(
+        recheck.flatMap((answer) => {
+          const entry = sending[answer.index]
+          return entry && answer.status !== "done" ? [[entry.row.line, answer]] : []
+        })
+      )
+      if (changed.size) {
+        setStep({
+          ...preview,
+          checked: preview.checked.map((entry) => {
+            const answer = changed.get(entry.row.line)
+            return answer && !allowed.has(entry.row.line)
+              ? { ...entry, answer: { ...answer, index: entry.answer.index } }
+              : entry
+          }),
+        })
+        throw new Error(
+          `${pluralize(changed.size, "row")} now look${changed.size === 1 ? "s" : ""} like a row you chose to add anyway: check the list again.`
+        )
+      }
+    }
     let answers: PersonBulkRow[]
     try {
-      answers = await create({
-        data: {
-          people: sending.map(({ row }) => row.person),
-          allowDuplicates: sending.flatMap(({ answer }, index) => (answer.status === "skipped" ? [index] : [])),
-        },
-      })
+      answers = withLines(
+        await create({ data: input }),
+        sending.map(({ row }) => row)
+      )
     } catch (caught) {
       console.error(caught)
       router.invalidate().catch((error) => console.error(error))
@@ -251,8 +316,9 @@ export function AddPeopleDialog({ open, onOpenChange }: { open: boolean; onOpenC
           status: anyway ? "done" : "skipped",
           highlight: true,
           end: (
-            <label className="flex items-center gap-2 text-[13px] font-medium">
+            <label className="flex min-h-9 cursor-pointer items-center gap-2 text-[13px] font-medium">
               <Checkbox
+                aria-label={`Add ${row.name} anyway`}
                 checked={anyway}
                 onCheckedChange={(checked) =>
                   setAllowed((current) => {
@@ -301,7 +367,7 @@ export function AddPeopleDialog({ open, onOpenChange }: { open: boolean; onOpenC
                 accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain"
                 onFiles={([file]) => {
                   if (!file) return
-                  file.text().then(
+                  readText(file).then(
                     (content) => {
                       setText(content)
                       readRows(content)
@@ -416,7 +482,7 @@ export function AddPeopleDialog({ open, onOpenChange }: { open: boolean; onOpenC
                     <span className="font-medium">Send their invites</span>
                     <span className="text-xs text-(--pn-fg-muted)">
                       {withEmail
-                        ? `An email to each of the ${pluralize(withEmail, "person")} with a contact email, ${sendingTimeText((withEmail / 20) * 60)} for all of them, with a link to link their account.`
+                        ? `An email to each of the ${pluralize(withEmail, "person")} with a contact email, with a link to link their account. The outbox sends about 20 a minute; the results say how long it takes.`
                         : "Nobody here has a contact email."}
                     </span>
                   </span>
