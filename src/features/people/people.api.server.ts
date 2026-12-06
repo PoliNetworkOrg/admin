@@ -39,6 +39,8 @@ import {
   type LinkAccountInput,
   type MyArea,
   myAreaSchema,
+  type MyChecklist,
+  myChecklistSchema,
   type MyRoles,
   myRolesSchema,
   type MyStatus,
@@ -65,6 +67,7 @@ import {
   type TeamSummary,
   teamSummarySchema,
   type UnlinkAccountInput,
+  type UpdateMyChecklistInput,
   type UpdatePersonInput,
 } from "./people.contract"
 
@@ -112,6 +115,8 @@ export type PeopleApi = {
   getCapoArea: () => Promise<CapoArea>
   getMyRoles: () => Promise<MyRoles>
   getMyArea: () => Promise<MyArea>
+  /** The signed-in account's setup checklist choices (`me.updateChecklist`), as saved. */
+  updateMyChecklist: (input: UpdateMyChecklistInput) => Promise<MyChecklist>
   /** Roles waiting for someone who may give them: their assigner couldn't when the record was linked. */
   listApprovals: () => Promise<AssignmentIssue[]>
   /** Gives them acting as the viewer, row by row; `dryRun` only checks. */
@@ -183,6 +188,7 @@ function backendPeopleApi(accessToken: string | null): PeopleApi {
     getCapoArea: () => query("capo.get", undefined, capoAreaSchema),
     getMyRoles: () => query("me.roles", undefined, myRolesSchema),
     getMyArea: () => query("me.get", undefined, myAreaSchema),
+    updateMyChecklist: (input) => mutateParsed("me.updateChecklist", input, myChecklistSchema),
     listApprovals: () => query("linking.approvals", undefined, assignmentIssueSchema.array()),
     approveAssignments: (input) => mutateParsed("assignments.approve", input, bulkRowSchema.array()),
     checkPending: () => query("assignments.checkPending", undefined, assignmentIssueSchema.array()),

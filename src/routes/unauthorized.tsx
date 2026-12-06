@@ -6,7 +6,7 @@ import { AppMark } from "@/components/app-mark"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { getDashboardAccess, getIdpAccountUrl } from "@/features/auth/auth.functions"
+import { getDashboardAccess, getIdpLinks } from "@/features/auth/auth.functions"
 import { inviteAccessMessage } from "@/features/people/invite-role-status"
 import { getPeopleInviteOutcome } from "@/features/people/people-invite-landing.functions"
 import { signInRedirect } from "@/lib/sign-in"
@@ -22,8 +22,8 @@ export const Route = createFileRoute("/unauthorized")({
     return { user: access.user, stale: access.stale }
   },
   loader: async () => {
-    const [accountUrl, outcome] = await Promise.all([
-      getIdpAccountUrl(),
+    const [{ accountUrl }, outcome] = await Promise.all([
+      getIdpLinks(),
       getPeopleInviteOutcome().then(
         (outcome) => ({ status: "loaded", outcome }) as const,
         (error) => {

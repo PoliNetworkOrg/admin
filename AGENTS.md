@@ -53,6 +53,11 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   page. My area's Socio card (`soci.me.*`, `people:self`, `soci-self.functions.ts`) shows the signed-in socio's fee, bank
   details, Upload transfer receipt and Complete your details; a socio without a People record sees only that card.
   `AGENT_SOCIO` picks the socio My area shows in agent mode. Design: `docs/people/soci.md`.
+- **Setup checklist** (`setup-checklist.tsx`, top of My area): Telegram (from `me.access`), PoliNetwork APS for soci
+  and a passkey, each through PoliNetwork Auth's `/link` and back (`linkMethodUrl`, `src/lib/idp-links.ts`); the page
+  it returns to runs `useLinkReturn`, which drops the session's cached access (`refreshMyAccess`) and reloads. The
+  account's choices ("Not a socio", passkey dismissed, `doneSince`) are the backend's `me.updateChecklist`.
+  `AGENT_TELEGRAM_ID=none` previews an account without Telegram.
 - **Regolamenti** (`src/features/regulations/`): every PoliNetwork document, through `regulationsApi(context)`, which
   parses the backend's `regulations.*` responses with `regulations.contract.ts` (a copy of the backend's) and, in agent
   mode, serves `regulations.fake.server.ts` with a local Hocuspocus and `xelatex` (`AGENT_BACKEND_TOKEN` calls a local

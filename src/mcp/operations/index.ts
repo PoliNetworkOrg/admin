@@ -36,7 +36,12 @@ export const MCP_EXCLUDED = {
   "src/features/auth/auth.functions.ts#getSessionState": "Browser session plumbing; whoami describes the MCP caller.",
   "src/features/auth/auth.functions.ts#getDashboardAccess":
     "Browser session plumbing; whoami describes the MCP caller.",
-  "src/features/auth/auth.functions.ts#getIdpAccountUrl": "A link for the browser's account menu.",
+  "src/features/auth/auth.functions.ts#getIdpLinks":
+    "Links for the browser to PoliNetwork Auth's account and /link pages.",
+  "src/features/auth/auth.functions.ts#refreshMyAccess":
+    "Browser session plumbing: drops the session's cached access after a login method was linked.",
+  "src/features/people/people-self.functions.ts#updateMyChecklist":
+    "My area's display choices for the browser's setup checklist; people.me.area shows the account's setup.",
   "src/features/regulations/regulations-editor.functions.ts#issueCollabTicket":
     "A single-use websocket ticket for the browser's editor; regulations.drafts.readSource, editSource and comments.createOnText ask for one and use it.",
 } satisfies Record<string, string>

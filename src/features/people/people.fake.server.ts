@@ -14,6 +14,7 @@ import {
   type CreatePersonInput,
   type Identity,
   type MyArea,
+  type MyChecklist,
   type MyIdentity,
   type PeopleReason,
   type PersonBulkRow,
@@ -66,6 +67,9 @@ let store: PeopleStore | null = null
 let invitedId: string | null = null
 /** Accepted invite tokens and when, so reopening one says it was used, as the backend does; per process, like the rest. */
 const usedInvites = new Map<string, string>()
+/** My area's setup checklist choices, by account `sub`; per process, like the rest. */
+const checklists = new Map<string, MyChecklist>()
+const NO_CHECKLIST: MyChecklist = { notSocio: false, passkeyDismissed: false, doneSince: null }
 /** How long fake Auth takes to confirm a change. */
 const AUTH_DELAY = 4000
 /** The fake outbox's pace, as the backend's default: 20 emails a minute. */
@@ -1132,7 +1136,8 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
         microsoft365Linked: (socioAccount ?? own?.entraObjectId ?? null) !== null,
         socio: socioAccount ? fakeAccountSocio(socioAccount) !== null : false,
       }
-      if (!person) return { state: "none", identity }
+      const checklist = checklists.get(sub()) ?? NO_CHECKLIST
+      if (!person) return { state: "none", identity, checklist }
       const teams = person.assignments.flatMap((a) => (a.kind === "team" && confirmed(a) && a.team ? [a.team] : []))
       const contacts: Extract<MyArea, { state: "linked" }>["contacts"] = []
       const capoId = confirmedOf(person, "admin")?.capoOfReference?.id
@@ -1149,6 +1154,7 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
       return {
         state: "linked",
         identity,
+        checklist,
         person: record(person),
         contacts,
         roster: team
@@ -1177,6 +1183,23 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
         account: { linkedTo: linked ? ref(linked) : null },
       }
     },
+    updateMyChecklist: async (input) => {
+      require(viewer, "people:self")
+      const before = checklists.get(sub()) ?? NO_CHECKLIST
+      const after: MyChecklist = {
+        notSocio: input.notSocio ?? before.notSocio,
+        passkeyDismissed: input.passkeyDismissed ?? before.passkeyDismissed,
+        doneSince:
+          input.done === undefined
+            ? before.doneSince
+            : input.done
+              ? (before.doneSince ?? new Date().toISOString())
+              : null,
+      }
+      checklists.set(sub(), after)
+      return after
+    },
+
     acceptInvite: async (input) => {
       const person = inviteFor(input.token)
       // Agent mode accepts as a fresh account; from then on it acts as the invited record.

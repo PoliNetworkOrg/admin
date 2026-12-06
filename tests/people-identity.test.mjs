@@ -135,3 +135,21 @@ void test("the Telegram filter keeps rows with or without a linked Telegram", ()
   assert.equal(TELEGRAM_TEST.not_linked({ telegram: { id: "1", username: null } }), false)
   assert.equal(TELEGRAM_TEST.not_linked({ telegram: null }), true)
 })
+
+void test("My area keeps the account's checklist choices, and the first time everything was done", async () => {
+  // Its own record, so the choices start unset whatever earlier tests chose for the agent account.
+  const mine = fakePeopleApi({ permissions: ["people:self"], personId: "P-0115" })
+  const before = myAreaSchema.parse(await mine.getMyArea())
+  assert.deepEqual(before.checklist, { notSocio: false, passkeyDismissed: false, doneSince: null })
+  assert.deepEqual(await mine.updateMyChecklist({ notSocio: true }), {
+    notSocio: true,
+    passkeyDismissed: false,
+    doneSince: null,
+  })
+  const done = await mine.updateMyChecklist({ passkeyDismissed: true, done: true })
+  assert.ok(done.doneSince)
+  assert.equal((await mine.updateMyChecklist({ done: true })).doneSince, done.doneSince, "the first time stays")
+  assert.deepEqual((await mine.getMyArea()).checklist, done)
+  assert.equal((await mine.updateMyChecklist({ done: false })).doneSince, null)
+  await assert.rejects(fakePeopleApi({ permissions: [], personId: "P-0115" }).updateMyChecklist({ notSocio: true }))
+})

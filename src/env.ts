@@ -19,6 +19,8 @@ export const env = createEnv({
      * fee isn't open yet.
      */
     AGENT_SOCIO: z.string().default("7"),
+    /** Development only: the agent-mode user's linked Telegram ID (default `1`), or `none` for an account without one. */
+    AGENT_TELEGRAM_ID: z.string().default("1"),
     /**
      * Development only: a bearer token agent mode sends to the backend instead of none, so pages read a real local
      * backend (e.g. one minted by the backend's dev IdP shim). Permissions then come from the backend's `me.access`.
