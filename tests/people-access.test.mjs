@@ -41,7 +41,7 @@ const teammate = records.find(
 
 const unauthorized = { message: "UNAUTHORIZED" }
 
-void test("agent mode covers linked and unlinked records and every assignment status", () => {
+void test("agent mode covers linked and unlinked records and every assignment status", async () => {
   const accounts = new Set(records.map((person) => person.account.status))
   assert.deepEqual([...accounts].sort(), ["invite", "linked", "none"])
   const statuses = new Set(records.flatMap((person) => person.assignments.map((a) => a.status)))
@@ -54,15 +54,18 @@ void test("agent mode covers linked and unlinked records and every assignment st
       if (assignment.status === "refused" || assignment.status === "needs_approval")
         assert.ok(assignment.refusal, `${person.id} ${assignment.id}`)
     }
-  const today = new Date().toISOString().slice(0, 10)
-  const invites = records.flatMap((person) => (person.account.status === "invite" ? [person.account] : []))
+  // An expired invite isn't open: its record counts as not linked, and `linking.invites` lists it as expired.
+  const invites = await hr.listInvites()
+  const expired = invites.find((invite) => invite.status === "expired")
+  assert.ok(expired, "an expired invite")
+  assert.equal(records.find((person) => person.id === expired.personId)?.account.status, "none")
   assert.ok(
-    invites.some((invite) => invite.expiresOn < today),
-    "an expired invite"
+    invites.some((invite) => invite.status === "open"),
+    "an open invite"
   )
   assert.ok(
-    invites.some((invite) => invite.expiresOn >= today),
-    "an open invite"
+    invites.some((invite) => invite.mail.status === "failed" && invite.mail.error),
+    "an invite whose email failed"
   )
 })
 

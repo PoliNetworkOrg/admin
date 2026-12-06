@@ -3,6 +3,7 @@ import { ChevronDown, ChevronsUpDown, ChevronUp } from "lucide-react"
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { cn } from "@/lib/utils"
 
@@ -52,6 +53,15 @@ export type DataTableError = { message: ReactNode; onRetry: () => void; retrying
 
 export type DataTableRowProps = { className?: string; "data-state"?: string }
 
+/**
+ * A checkbox column before the first, for bulk actions on the rows: `selected` holds the ids (`getRowId`) of the rows
+ * picked, on this page or others. The header checkbox picks or clears the rows on this page.
+ */
+export type DataTableSelection = {
+  selected: ReadonlySet<string | number>
+  onChange: (selected: Set<string | number>) => void
+}
+
 type DataTableProps<T> = {
   /** Accessible name of the table. */
   label: string
@@ -81,6 +91,7 @@ type DataTableProps<T> = {
   empty: ReactNode
   error?: DataTableError
   selectedRowId?: string | number
+  selection?: DataTableSelection
   className?: string
   /** Keep short edition rows in one line on mobile. */
   compactMobile?: boolean
@@ -89,9 +100,24 @@ type DataTableProps<T> = {
 }
 
 const COPY = {
-  en: { actions: "Actions", open: (name: string) => `Open ${name}`, loading: "Loading…" },
-  it: { actions: "Azioni", open: (name: string) => `Apri ${name}`, loading: "Caricamento…" },
+  en: {
+    actions: "Actions",
+    open: (name: string) => `Open ${name}`,
+    loading: "Loading…",
+    select: (name: string) => `Select ${name}`,
+    selectPage: "Select the rows on this page",
+  },
+  it: {
+    actions: "Azioni",
+    open: (name: string) => `Apri ${name}`,
+    loading: "Caricamento…",
+    select: (name: string) => `Seleziona ${name}`,
+    selectPage: "Seleziona le righe di questa pagina",
+  },
 } as const
+
+/** The checkbox column: a 36px hit area around the 16px box. */
+const SELECT_WIDTH = 52
 
 const DEFAULT_MIN_WIDTH = 140
 // `max-width: 0` drops the column's min-content width, so the auto table layout gives it the leftover space.
@@ -134,6 +160,33 @@ const mobileCellRole = {
   meta: "max-shell:min-w-0 max-shell:text-left max-shell:text-xs max-shell:text-(--pn-fg-muted) max-shell:[&:has(>[data-unset])]:hidden",
   full: "max-shell:basis-full max-shell:min-w-0",
   hidden: "max-shell:hidden",
+}
+/** On a card with a checkbox, the first column shares its line with the box instead of taking the full width. */
+const mobileMainBesideCheckbox = "max-shell:min-w-0 max-shell:basis-[calc(100%-3rem)] max-shell:whitespace-normal"
+
+/** The checkbox in a selection cell, inside a 36px label so the whole area toggles it. */
+function SelectionCheckbox({
+  label,
+  checked,
+  indeterminate = false,
+  onCheckedChange,
+}: {
+  label: string
+  checked: boolean
+  indeterminate?: boolean
+  onCheckedChange: (checked: boolean) => void
+}) {
+  return (
+    <label className="-m-2.5 flex size-9 cursor-pointer items-center justify-center">
+      <Checkbox
+        aria-label={label}
+        checked={checked}
+        indeterminate={indeterminate}
+        onCheckedChange={(next) => onCheckedChange(next === true)}
+        className="border-(--pn-line-strong) shadow-none"
+      />
+    </label>
+  )
 }
 
 function SortIcon({ direction }: { direction: "asc" | "desc" | null }) {
@@ -228,6 +281,7 @@ export function DataTable<T>({
   empty,
   error,
   selectedRowId,
+  selection,
   className,
   compactMobile = false,
   locale = "en",
@@ -236,8 +290,8 @@ export function DataTable<T>({
   const { tableRef, fits } = useTableFits()
   const router = useRouter()
   const hasActions = actions !== undefined
-  const cellCount = columns.length + (hasActions ? 1 : 0)
-  const hideClasses = columnHideClasses(columns, hasActions ? actionsWidth : 0)
+  const cellCount = columns.length + (hasActions ? 1 : 0) + (selection ? 1 : 0)
+  const hideClasses = columnHideClasses(columns, (hasActions ? actionsWidth : 0) + (selection ? SELECT_WIDTH : 0))
   // In fixed layout the fill column simply gets no width; `w-full` would claim the whole table.
   const fixedLayout = columns.some((column) => column.width !== undefined)
   const fill = fixedLayout ? undefined : fillClass
@@ -245,6 +299,27 @@ export function DataTable<T>({
   // Hidden only when no page size would split the rows: keyed on the current size, a larger size picked to fit every
   // row on one page would hide the footer with the very control that changes it back.
   const showPagination = showRows && pagination !== undefined && pagination.total > Math.min(...PAGE_SIZES)
+
+  const pageIds = rows.map(getRowId)
+  const pageSelected = selection ? pageIds.filter((id) => selection.selected.has(id)).length : 0
+
+  function selectPage(checked: boolean) {
+    if (!selection) return
+    const next = new Set(selection.selected)
+    for (const id of pageIds) {
+      if (checked) next.add(id)
+      else next.delete(id)
+    }
+    selection.onChange(next)
+  }
+
+  function selectRow(id: string | number, checked: boolean) {
+    if (!selection) return
+    const next = new Set(selection.selected)
+    if (checked) next.add(id)
+    else next.delete(id)
+    selection.onChange(next)
+  }
 
   function toggleSort(column: string) {
     if (!onSort) return
@@ -323,6 +398,7 @@ export function DataTable<T>({
       const extra = rowProps?.(row)
       const href = rowHref?.(row)
       const interactive = rowHref === undefined ? onRowClick !== undefined : href != null
+      const checked = selection?.selected.has(id) ?? false
       return (
         <TableRow
           key={id}
@@ -343,10 +419,23 @@ export function DataTable<T>({
             mobileRow,
             interactive || hasActions ? "hover:bg-(--pn-hover)" : "hover:bg-transparent",
             interactive && "cursor-pointer",
-            selectedRowId === id && "bg-(--pn-accent-soft) hover:bg-(--pn-accent-soft-hover)",
+            (selectedRowId === id || checked) && "bg-(--pn-accent-soft) hover:bg-(--pn-accent-soft-hover)",
             extra?.className
           )}
         >
+          {selection ? (
+            <TableCell
+              className={cn("h-13 w-px py-0 pr-0 pl-4", mobileCell, "max-shell:shrink-0")}
+              onClick={(event) => event.stopPropagation()}
+              onKeyDown={(event) => event.stopPropagation()}
+            >
+              <SelectionCheckbox
+                label={copy.select(rowLabel?.(row) ?? String(id))}
+                checked={checked}
+                onCheckedChange={(next) => selectRow(id, next)}
+              />
+            </TableCell>
+          ) : null}
           {columns.map((column, index) => (
             <TableCell
               key={column.id}
@@ -354,7 +443,9 @@ export function DataTable<T>({
                 "h-13 py-0 text-[14px] leading-5 text-(--pn-fg)",
                 cellPadding,
                 mobileCell,
-                mobileCellRole[column.mobile ?? (index === 0 ? "main" : "meta")],
+                selection && (column.mobile ?? (index === 0 ? "main" : "meta")) === "main"
+                  ? mobileMainBesideCheckbox
+                  : mobileCellRole[column.mobile ?? (index === 0 ? "main" : "meta")],
                 index === 0 && "font-medium",
                 column.mono && "font-mono tabular-nums",
                 column.align === "end" && "text-right tabular-nums",
@@ -412,6 +503,16 @@ export function DataTable<T>({
         {/* Collapsed borders stay behind when the header sticks, so its rule is a shadow on the cells. */}
         <TableHeader className="sticky top-0 z-[1] bg-(--pn-surface) max-shell:hidden [&_th]:shadow-[inset_0_-1px_0_var(--pn-line)] [&_tr]:border-b-0">
           <TableRow className="border-(--pn-line) hover:bg-transparent">
+            {selection ? (
+              <TableHead className="h-10.5 w-px pr-0 pl-4" style={fixedLayout ? { width: SELECT_WIDTH } : undefined}>
+                <SelectionCheckbox
+                  label={copy.selectPage}
+                  checked={pageIds.length > 0 && pageSelected === pageIds.length}
+                  indeterminate={pageSelected > 0 && pageSelected < pageIds.length}
+                  onCheckedChange={selectPage}
+                />
+              </TableHead>
+            ) : null}
             {columns.map((column) => {
               const direction = sort?.column === column.id ? sort.direction : null
               const sortable = column.sortable && onSort !== undefined

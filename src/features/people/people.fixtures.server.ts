@@ -4,6 +4,7 @@ import {
   type CampusId,
   COURSE_LEVELS,
   type Course,
+  type InviteMail,
   type RepresentativeRole,
   SCHOOL_IDS,
   TEAM_IDS,
@@ -13,7 +14,7 @@ import {
 
 /**
  * Agent mode's sample register. Deterministic, so the same records come back after a dev server restart. It covers
- * every case the pages show: linked and unlinked records, open and expired invites, and assignments in every status
+ * every case the pages show: linked and unlinked records, open and expired invites (one whose email failed), and assignments in every status
  * (pending until linked, waiting for Auth, applied, refused by Auth with its reason), current and ended.
  */
 
@@ -27,6 +28,9 @@ export type StoredInvite = {
   sentOn: string
   expiresOn: string
   sentBy: string
+  mail: InviteMail
+  /** Fake outbox: when a `pending` email counts as sent (ms since the epoch), or null when it isn't waiting. */
+  sendsAt: number | null
 }
 
 export type StoredPerson = {
@@ -381,6 +385,8 @@ export function slug(text: string) {
 const LINKED = new Set([1, 2, 3, 4, 5, 6, 7, 9, 10, 12, 13, 15, 16, 18, 19, 21, 22, 24, 25, 27, 30, 31, 33, 36])
 const INVITED = new Set([8, 11, 14, 26, 34])
 const EXPIRED_INVITE = 14
+/** An invite whose email Graph refused, to resend in bulk. */
+const FAILED_MAIL = 26
 const ADMINS = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
 /** Capo Admins and the admins who answer to each. */
 const CAPOS = [
@@ -439,6 +445,19 @@ export function buildPeopleStore(): PeopleStore {
             sentOn: addDays(now, n === EXPIRED_INVITE ? -20 : -n % 10),
             expiresOn: addDays(now, n === EXPIRED_INVITE ? -6 : 14 - (n % 10)),
             sentBy: HR_SUB,
+            mail:
+              n === FAILED_MAIL
+                ? {
+                    status: "failed",
+                    error: "Microsoft Graph refused the recipient: the mailbox doesn't exist.",
+                    attemptedAt: `${addDays(now, -n % 10)}T09:01:00.000Z`,
+                  }
+                : {
+                    status: "sent",
+                    error: null,
+                    attemptedAt: `${addDays(now, n === EXPIRED_INVITE ? -20 : -n % 10)}T09:01:00.000Z`,
+                  },
+            sendsAt: null,
           }
         : null,
       ...profileOf(n),

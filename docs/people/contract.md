@@ -59,32 +59,37 @@ pages are unconnected mockups with their own sample data (`mockup-data.ts`).
 
 ## Procedures
 
-| Procedure                             | Kind             | Input                                                | Needs                                                          |
-| ------------------------------------- | ---------------- | ---------------------------------------------------- | -------------------------------------------------------------- |
-| `persons.list` / `persons.get`        | query            | `{ telegram? }` / `{ id }`                           | `admin:access` + `people:read`                                 |
-| `persons.create`                      | mutation         | name, `contactEmail`, `phone` (empty when unknown)   | `people:write`                                                 |
-| `persons.update` / `setNote`          | mutation         | `{ id, … }` / `{ id, note }`                         | `people:write`                                                 |
-| `courses.list`                        | query            | —                                                    | as `persons.list`                                              |
-| `associations.suggest`                | query            | —                                                    | `people:read`                                                  |
-| `admins.list`                         | query            | `{ telegram? }`                                      | `people:read`                                                  |
-| `admins.assign`                       | mutation         | `{ personId, since, capoId }`                        | `people:write`                                                 |
-| `admins.end`                          | mutation         | `{ personId, reason }` (Capo Admin role ended first) | `people:write`                                                 |
-| `admins.setCapoOfReference`           | mutation         | `{ personId, capoId }`                               | `people:write`                                                 |
-| `capos.list`                          | query            | —                                                    | `people:read`                                                  |
-| `capos.appoint`                       | mutation         | `{ personId, since, scope }` (a current admin)       | `people:appoint`                                               |
-| `capos.setScope` / `capos.end`        | mutation         | `{ personId, scope }` / `{ personId, reason }`       | `people:appoint`                                               |
-| `teams.list` / `teams.candidates`     | query            | — / `{ teamId }`                                     | `people:read`, or a Lead for their own team                    |
-| `teams.addMember`                     | mutation         | `{ teamId, personId, role, since, fields }`          | `people:write` or the team's Lead; `people:appoint` for a Lead |
-| `teams.updateFields`                  | mutation         | `{ teamId, personId, fields }`                       | `people:write` or the team's Lead                              |
-| `teams.endMembership`                 | mutation         | `{ teamId, personId, reason }`                       | as `addMember`, by the membership's role                       |
-| `linking.invites` / `recent`          | query            | —                                                    | `people:read`                                                  |
-| `linking.sendInvite` / `revokeInvite` | mutation         | `{ personId }`                                       | `people:write`, or Lead of one of the person's teams           |
-| `linking.searchAccounts`              | query            | `{ query }`                                          | `people:link`                                                  |
-| `linking.link`                        | mutation         | `{ personId, accountId, reason }`                    | `people:link`                                                  |
-| `linking.unlink`                      | mutation         | `{ personId, reason }`                               | `people:link`                                                  |
-| `capo.get`                            | query            | —                                                    | `people:self`, as a current Capo Admin                         |
-| `me.roles` / `me.get`                 | query            | —                                                    | `people:self`                                                  |
-| `me.invite` / `me.acceptInvite`       | query / mutation | `{ token }`                                          | any signed-in account                                          |
+| Procedure                               | Kind             | Input                                                | Needs                                                          |
+| --------------------------------------- | ---------------- | ---------------------------------------------------- | -------------------------------------------------------------- |
+| `persons.list` / `persons.get`          | query            | `{ telegram? }` / `{ id }`                           | `admin:access` + `people:read`                                 |
+| `persons.create`                        | mutation         | name, `contactEmail`, `phone` (empty when unknown)   | `people:write`                                                 |
+| `persons.update` / `setNote`            | mutation         | `{ id, … }` / `{ id, note }`                         | `people:write`                                                 |
+| `courses.list`                          | query            | —                                                    | as `persons.list`                                              |
+| `associations.suggest`                  | query            | —                                                    | `people:read`                                                  |
+| `admins.list`                           | query            | `{ telegram? }`                                      | `people:read`                                                  |
+| `admins.assign`                         | mutation         | `{ personId, since, capoId }`                        | `people:write`                                                 |
+| `admins.end`                            | mutation         | `{ personId, reason }` (Capo Admin role ended first) | `people:write`                                                 |
+| `admins.setCapoOfReference`             | mutation         | `{ personId, capoId }`                               | `people:write`                                                 |
+| `capos.list`                            | query            | —                                                    | `people:read`                                                  |
+| `capos.appoint`                         | mutation         | `{ personId, since, scope }` (a current admin)       | `people:appoint`                                               |
+| `capos.setScope` / `capos.end`          | mutation         | `{ personId, scope }` / `{ personId, reason }`       | `people:appoint`                                               |
+| `teams.list` / `teams.candidates`       | query            | — / `{ teamId }`                                     | `people:read`, or a Lead for their own team                    |
+| `teams.addMember`                       | mutation         | `{ teamId, personId, role, since, fields }`          | `people:write` or the team's Lead; `people:appoint` for a Lead |
+| `teams.updateFields`                    | mutation         | `{ teamId, personId, fields }`                       | `people:write` or the team's Lead                              |
+| `teams.endMembership`                   | mutation         | `{ teamId, personId, reason }`                       | as `addMember`, by the membership's role                       |
+| `linking.invites` / `recent`            | query            | —                                                    | `people:read`                                                  |
+| `linking.sendInvite` / `revokeInvite`   | mutation         | `{ personId }`                                       | `people:write`, or Lead of one of the person's teams           |
+| `linking.searchAccounts`                | query            | `{ query }`                                          | `people:link`                                                  |
+| `linking.link`                          | mutation         | `{ personId, accountId, reason }`                    | `people:link`                                                  |
+| `linking.unlink`                        | mutation         | `{ personId, reason }`                               | `people:link`                                                  |
+| `capo.get`                              | query            | —                                                    | `people:self`, as a current Capo Admin                         |
+| `me.roles` / `me.get`                   | query            | —                                                    | `people:self`                                                  |
+| `me.invite` / `me.acceptInvite`         | query / mutation | `{ token }`                                          | any signed-in account                                          |
+| `persons.createMany`                    | mutation         | `{ people, allowDuplicates?, dryRun? }`              | `people:write`                                                 |
+| `admins.assignMany`                     | mutation         | `{ personIds, since, capoId?, dryRun? }`             | `people:write`                                                 |
+| `teams.addMembers`                      | mutation         | `{ teamId, since, members, dryRun? }`                | as `addMember`, row by row                                     |
+| `linking.sendInvites` / `revokeInvites` | mutation         | `{ personIds, dryRun? }`                             | as `sendInvite`, row by row                                    |
+| `batches.get`                           | query            | `{ batchId }`                                        | whoever made the bulk call, or `admin:access` + `people:read`  |
 
 Nobody gives themselves a role (giving one up is always allowed), and nobody hands out a role granting permissions they
 don't hold; the backend applies the same rules as Auth (`src/people/rules.ts`) to pending assignments, and Auth checks
@@ -105,6 +110,20 @@ records, most used first, then alphabetical.
 shell: it calls `me.invite` to ask "Link this account to <name>?", then `me.acceptInvite`. Older emails link to
 `/dashboard/account/me?peopleInvite=<token>`, which redirects there before the dashboard's gate.
 
+**Invite emails** (PoliNetworkOrg/backend#169): `linking.invites` lists each unlinked record's last invite, `open` or
+`expired`, with its email's `mail` status (`pending`, also while a transient failure waits to be retried, `sending`,
+`sent`, `failed` with the error). An expired invite isn't open: the record's `account` is `none`. Sending the invite
+again replaces an expired one or one whose email failed with a new link.
+
+**Bulk procedures** (PoliNetworkOrg/backend#167): at most 500 rows, each passing or failing on its own with the checks of
+its single-row procedure, answered as one `{ index, personId, status: done | skipped | failed, reason?, message }` per
+input row. `dryRun: true` runs every check and writes nothing. `createMany` skips a row that looks like an existing
+record or an earlier row (same contact email, or same first and last name) as `possible_duplicate`, with the existing
+record's ID for callers with `people:read`, unless `allowDuplicates` lists its index. `sendInvites` skips linked records and open invites whose email hasn't failed (an expired invite, or an open one whose email failed, gets a new link),
+and says how many emails it queued and about how long the outbox (20 a minute) takes (`estimatedSeconds`).
+`assignMany` and `addMembers` return a `batchId` when they sent changes to Auth; `batches.get` shows Auth's answer to
+each, `waiting`, `done` or `failed`.
+
 **Linking** sends every pending assignment to Auth: by hand, acting as whoever links; by invite, acting as each
 assignment's `assignedBy`. **Unlinking** asks Auth to take the record's roles back first; once it confirms, the account
 is detached and the assignments wait as `pending` again.
@@ -114,3 +133,18 @@ is detached and the assignments wait as `pending` again.
 Add person creates the record, then calls `admins.assign`, `capos.appoint` and `teams.addMember` for the roles it starts
 with (`createPerson` in `people-write.functions.ts`). A refused role doesn't undo the record: the page reports which
 roles weren't given, in the backend's words.
+
+**Bulk actions** (#190). Overview and Admins have a selection column (`DataTable`'s `selection`) and "Select all n
+matching" the search and filters; a new search, filter or tab clears the selection. The selection bar offers what
+applies to some of the rows, with counts (`bulkTargets` in `people-bulk.ts`): Send invites (no account and no
+invite), Resend invites (expired, or the email failed), Revoke invites (open or expired), Make admin, Add to team. Each opens `BulkActionDialog`: options where it has some, then the dry run's
+rows ("112 invites will be sent. 1 skipped: …"), then the real call for the rows the dry run passed, and the results
+row by row. Invites say how long the outbox takes and link to Linking › Invites, which shows each email's status; Make
+admin and Add to team follow `batches.get` while the results are open.
+
+**Add people** (Overview) takes pasted spreadsheet rows or a CSV (tab, comma or semicolon), guesses the columns from
+the header (English or Italian) or their order, and lets HR map them (first and last name, contact email, phone,
+course by code or exact name, campus). Rows the dashboard's own checks refuse are listed with their line; the rest go to
+`createMany`'s dry run, whose likely duplicates are highlighted with Add anyway. HR can then make the new records
+admins (`assignMany`, from today) and send their invites (`sendInvites`) in the same step; a failure there doesn't undo
+the records and isn't offered again.

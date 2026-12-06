@@ -11,18 +11,27 @@ import {
   checkPeopleInvite,
   getPeopleInviteOutcome,
 } from "@/features/people/people-invite-landing.functions"
-import { revokePersonInvite, sendPersonInvite } from "@/features/people/people-invites.functions"
+import {
+  revokePersonInvite,
+  revokePersonInvites,
+  sendPersonInvite,
+  sendPersonInvites,
+} from "@/features/people/people-invites.functions"
 import { linkPersonAccount, searchPeopleAccounts, unlinkPersonAccount } from "@/features/people/people-link.functions"
 import { getMyArea } from "@/features/people/people-self.functions"
 import {
   addTeamMember,
+  addTeamMembers,
   endTeamMembership,
+  getRoleBatch,
   getTeamCandidates,
   getTeams,
   updateTeamFields,
 } from "@/features/people/people-teams.functions"
 import {
   assignAdmin,
+  assignAdmins,
+  createPeople,
   createPerson,
   endAdminRole,
   setCapoOfReference,
@@ -31,16 +40,22 @@ import {
 } from "@/features/people/people-write.functions"
 import {
   addTeamMemberInputSchema,
+  addTeamMembersInputSchema,
   appointCapoInputSchema,
   assignAdminInputSchema,
+  assignAdminsInputSchema,
   assignmentsInputSchema,
+  BULK_MAX,
+  batchInputSchema,
   capoRefInputSchema,
+  createPeopleInputSchema,
   capoScopeInputSchema,
   endAssignmentInputSchema,
   endTeamInputSchema,
   inviteTokenInputSchema,
   linkAccountInputSchema,
   newPersonInputSchema,
+  personIdsInputSchema,
   personRefInputSchema,
   searchAccountsInputSchema,
   setNoteInputSchema,
@@ -79,6 +94,15 @@ const TELEGRAM_NOTE =
 const PROFILE_NOTE =
   "Profile: courseCode (an active course from people.courses.list), campus, otherAssociations (names, spelled as in people.associations.suggest), representativeRoles (ccs and school need a course; other needs representativeOther, the seat's name)."
 
+/**
+ * How every bulk operation is run: a dry run first, shown to the user, then the real call for what they confirmed.
+ * CLAUDE.md's rule holds: never a destructive action on more than one row without an explicit instruction covering them.
+ */
+const BULK_NOTE = `Up to ${BULK_MAX} rows; each passes or fails on its own with the single-row checks, and the result has one row per input ({ index, personId, status: done | skipped | failed, reason?, message }). A dry run changes nothing and emails nobody, so it needs no confirmation and may cover every row the user asked about. Always call it with dryRun: true first, show the user its rows (what will be done, and what is skipped or refused and why), and call it again without dryRun only for what they confirmed; a real call that sends or revokes invites needs that confirmation, covering every row.`
+
+const ROLE_BATCH_NOTE =
+  "Changes to linked records go to PoliNetwork Auth: rows Auth hasn't answered yet say so, and people.batches.get with the returned batchId (null when nothing went to Auth) shows Auth's answers."
+
 export const peopleOperations = [
   // Records.
   read("people.persons.list", getPeople, {
@@ -95,6 +119,11 @@ export const peopleOperations = [
     guard: "peopleWriteMiddleware",
     input: newPersonInputSchema,
     description: `Add a People record, starting from today the roles given (Admin, Capo Admin with its scope, teams). The result lists roles refused, in the backend's words. ${ROLES_NOTE} ${PROFILE_NOTE} Omitted profile fields are empty. ${TELEGRAM_NOTE}`,
+  }),
+  write("people.persons.createMany", createPeople, {
+    guard: "peopleWriteMiddleware",
+    input: createPeopleInputSchema,
+    description: `Add several People records at once, without roles (then people.admins.assignMany, people.teams.addMembers, people.invites.sendMany with the created IDs). A row with the same contact email, or the same first and last name, as an existing record or an earlier row is skipped as possible_duplicate (its personId is the existing record's): list its index in allowDuplicates only when the user confirms it's someone else. In a dry run, created rows have personId null. ${BULK_NOTE} ${PROFILE_NOTE}`,
   }),
   write("people.persons.update", updatePerson, {
     guard: "peopleWriteMiddleware",
@@ -127,6 +156,11 @@ export const peopleOperations = [
     guard: "peopleWriteMiddleware",
     input: assignAdminInputSchema,
     description: `Make a person an admin from a date, optionally with a Capo Admin of reference (person ID). ${ROLES_NOTE}`,
+  }),
+  write("people.admins.assignMany", assignAdmins, {
+    guard: "peopleWriteMiddleware",
+    input: assignAdminsInputSchema,
+    description: `Make several people admins from a date, all with the same Capo Admin of reference (person ID) or none. Current admins are skipped. ${ROLES_NOTE} ${ROLE_BATCH_NOTE} ${BULK_NOTE}`,
   }),
   destructive("people.admins.end", endAdminRole, {
     guard: "peopleWriteMiddleware",
@@ -172,6 +206,17 @@ export const peopleOperations = [
     input: addTeamMemberInputSchema,
     description: `Add a person to a team as member or lead (lead needs people:appoint) from a date. ${ROLES_NOTE} Field keys: ${TEAM_FIELD_KEYS}.`,
   }),
+  write("people.teams.addMembers", addTeamMembers, {
+    guard: "peopleTeamWriteMiddleware",
+    input: addTeamMembersInputSchema,
+    description: `Add several people to one team from a date, each as member or lead (lead needs people:appoint) with their own fields. Current members are skipped. ${ROLES_NOTE} ${ROLE_BATCH_NOTE} ${BULK_NOTE} Field keys: ${TEAM_FIELD_KEYS}.`,
+  }),
+  read("people.batches.get", getRoleBatch, {
+    guard: "peopleBatchReadMiddleware",
+    input: batchInputSchema,
+    description:
+      "How PoliNetwork Auth answered the role changes of a people.admins.assignMany or people.teams.addMembers call, by its batchId: one row per change, waiting, done or failed with Auth's reason. Only the caller who made it, or people:read with admin:access.",
+  }),
   write("people.teams.updateFields", updateTeamFields, {
     guard: "peopleTeamWriteMiddleware",
     input: teamFieldsInputSchema,
@@ -187,7 +232,8 @@ export const peopleOperations = [
   // Accounts and invites.
   read("people.invites.listPending", getPendingInvites, {
     guard: "peopleReadMiddleware",
-    description: "Open invites: who, to which email, sent and expiry dates, sent by whom.",
+    description:
+      "Invites of records not linked yet: who, to which email, sent and expiry dates, sent by whom, status (open or expired) and the email's status (mail: pending, sending, sent or failed, with the error).",
   }),
   destructive("people.invites.send", sendPersonInvite, {
     guard: "peopleTeamWriteMiddleware",
@@ -199,6 +245,16 @@ export const peopleOperations = [
     guard: "peopleTeamWriteMiddleware",
     input: personRefInputSchema,
     description: "Revoke the record's open invite: its link stops working.",
+  }),
+  destructive("people.invites.sendMany", sendPersonInvites, {
+    guard: "peopleTeamWriteMiddleware",
+    input: personIdsInputSchema,
+    description: `Email invites to several records' contact emails. It emails real people: run it for real only after the user confirmed the dry run's list. Records already linked, or with an open invite whose email hasn't failed, are skipped (people.invites.send replaces one); an expired invite, or an open one whose email failed, is replaced with a new link. queuedEmails and estimatedSeconds say how long the outbox (about 20 emails a minute) takes; people.invites.listPending then shows each email's status. ${BULK_NOTE}`,
+  }),
+  destructive("people.invites.revokeMany", revokePersonInvites, {
+    guard: "peopleTeamWriteMiddleware",
+    input: personIdsInputSchema,
+    description: `Withdraw several records' invites, open or expired: their links stop working. Records with no invite are skipped. ${BULK_NOTE}`,
   }),
   read("people.links.recent", getRecentLinks, {
     guard: "peopleReadMiddleware",
