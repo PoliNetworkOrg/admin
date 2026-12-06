@@ -507,6 +507,8 @@ export function useSigning(read: () => SignOptions) {
     const mine = ++attempt.current
     freshWindow()
     popupRef.current = popup
+    // A late poll of the group just signed must not move on a second time.
+    sessionRef.current = null
     go({ kind: "opening", deadline: null })
     try {
       await startGroup(popup, mine, movingOn)
@@ -592,7 +594,12 @@ export function useSigning(read: () => SignOptions) {
     popupRef.current = null
     const status = (job: Job) => statesRef.current.get(job.jobId)?.status ?? "pending"
     const open = current?.jobs.filter((j) => OPEN_STATUSES.has(status(j))) ?? []
-    const signed = signedRef.current.length > 0 || (current?.jobs.some((j) => status(j) === "completed") ?? false)
+    // Between groups the one on screen is already among `signedRef`.
+    const completed = new Set([
+      ...signedRef.current,
+      ...(current?.jobs.filter((j) => status(j) === "completed").map((j) => j.requestId) ?? []),
+    ])
+    const signed = completed.size > 0
     if (ended) {
       // Reloaded while the dialog is still open, as a hand-off does: the request may have changed meanwhile.
       setClosing(true)
@@ -607,7 +614,7 @@ export function useSigning(read: () => SignOptions) {
     }
     if (ended || signed) await reload()
     show(null)
-    read().onStopped?.(null, signedRef.current.length)
+    read().onStopped?.(null, completed.size)
   }
 
   /** Brings the agent window to the front without reloading it (the PIN may be half typed), or opens it again. */

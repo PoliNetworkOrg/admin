@@ -1037,6 +1037,57 @@ void test("stopping after a group keeps its signatures: the page reloads and hea
   assert.deepEqual(env.events.at(-1), ["stopped", null, 2])
 })
 
+void test("stopping during a group counts what it signed with the groups before, once each", async () => {
+  const { env, close } = await closing(
+    { kind: "signing" },
+    [
+      ["b", "completed"],
+      ["c", "pending"],
+    ],
+    {
+      signedRef: { current: ["r1", "b"] },
+      onStopped: (error, signed) => env.events.push(["stopped", error, signed]),
+    }
+  )
+  const pending = close()
+  await setImmediate()
+  env.reload?.resolve()
+  await pending
+  assert.deepEqual(env.events.at(-1), ["stopped", null, 2])
+  const { env: next, close: stop } = await closing(
+    { kind: "signing" },
+    [
+      ["b", "completed"],
+      ["c", "pending"],
+    ],
+    {
+      signedRef: { current: ["r1"] },
+      onStopped: (error, signed) => next.events.push(["stopped", error, signed]),
+    }
+  )
+  const stopping = stop()
+  await setImmediate()
+  next.reload?.resolve()
+  await stopping
+  assert.deepEqual(next.events.at(-1), ["stopped", null, 2])
+})
+
+void test("moving on forgets the group just signed, so a late poll of it can't move on again", async () => {
+  const { events, dependencies } = await groups({ pending: [item(11)] })
+  dependencies.sessionRef.current = { jobs: [{ jobId: "job-r1", requestId: "r1" }], url: "old", before: 0, total: 11 }
+  const go = dependencies.go
+  const seen = []
+  dependencies.go = (mode) => {
+    seen.push([mode.kind, dependencies.sessionRef.current?.url ?? null])
+    go(mode)
+  }
+  dependencies.nextGroup = await handler(SIGN, "nextGroup", dependencies)
+  const again = await handler(SIGN, "moveOn", dependencies)
+  await again()
+  assert.deepEqual(seen[0], ["opening", null])
+  assert.equal(events.filter((e) => e[0] === "start").length, 1)
+})
+
 void test("a batch stopped after some groups says how many were signed", async () => {
   const env = environment()
   const { createAndSign, signingStopped } = await composer(env, severalDocuments)

@@ -467,7 +467,11 @@ export function NewEsignRequestPage({
     // The document goes on, so the skipped files are named where they can be read.
     const why = [skipped, left].filter(Boolean).join(" ")
     if (why) appToast.error(why)
-    if (kept.length > 0) setQueue((current) => [...current, ...kept.map((file) => ({ key: ++queueKey.current, file }))])
+    if (kept.length > 0) {
+      setQueue((current) => [...current, ...kept.map((file) => ({ key: ++queueKey.current, file }))])
+      // Documents waiting are work to lose, even before the first opens.
+      setEdited(true)
+    }
     setUploading(true)
     setOpeningName(first.name)
     try {
@@ -1648,8 +1652,15 @@ function DocumentStrip({
     <span className="grid size-4 shrink-0 place-items-center text-[11px] text-(--pn-fg-muted) tabular-nums">{n}</span>
   )
   const currentName = current ? baseName(current) : opening ? "Opening…" : "Choose a PDF"
+  // A document left out takes its button away: the focus moves to the next one's, or the strip.
+  const focus = useFocusAfterRemoval<HTMLElement>("li")
   return (
-    <nav aria-label="Documents" className="-mx-1 flex min-w-0 gap-1 overflow-x-auto px-1 pb-1">
+    <nav
+      ref={focus.surfaceRef}
+      tabIndex={-1}
+      aria-label="Documents"
+      className="-mx-1 flex min-w-0 gap-1 overflow-x-auto px-1 pb-1 outline-none"
+    >
       <ol className="flex gap-1">
         {done.map((d) => (
           <li key={d.id} className={cn(chip, "border-(--pn-line) bg-(--pn-surface) pl-1")}>
@@ -1680,7 +1691,6 @@ function DocumentStrip({
             <IconButton
               label={current ? `Skip ${baseName(current)}` : "Skip this document"}
               icon={X}
-              className="size-8"
               disabled={busy}
               onClick={onSkip}
             />
@@ -1695,9 +1705,11 @@ function DocumentStrip({
             <IconButton
               label={`Leave ${baseName(item.file.name)} out`}
               icon={X}
-              className="size-8"
               disabled={busy}
-              onClick={() => onRemove(item.key)}
+              onClick={(event) => {
+                focus.capture(event.currentTarget, { restore: true })
+                onRemove(item.key)
+              }}
             />
           </li>
         ))}
