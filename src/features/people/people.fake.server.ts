@@ -1,15 +1,18 @@
 import { createHash } from "node:crypto"
 
+import { peopleReasonOf } from "./people-reasons"
 import type { PeopleApi, PeopleViewer } from "./people.api.server"
 import {
   type Account,
   type Assignment,
   type AssignmentIssue,
   type BulkRow,
+  type BatchRow,
   CAMPUSES,
   type CreatePersonInput,
   type MyArea,
   type PeopleReason,
+  type PersonBulkRow,
   type PersonRecord,
   type PersonRow,
   REPRESENTATIVE_LABELS,
@@ -33,6 +36,7 @@ import {
   REFUSING_ACCOUNTS,
   SAMPLE_COURSES,
   type StoredAssignment,
+  type StoredInvite,
   type StoredPerson,
 } from "./people.fixtures.server"
 
@@ -57,6 +61,12 @@ let invitedId: string | null = null
 const usedInvites = new Map<string, string>()
 /** How long fake Auth takes to confirm a change. */
 const AUTH_DELAY = 4000
+/** The fake outbox's pace, as the backend's default: 20 emails a minute. */
+const MAIL_INTERVAL = 3000
+/** When the fake outbox sends the last email it has queued. */
+let outboxFreeAt = 0
+/** The role changes of each bulk call: `batches.get` reports their assignments' statuses. */
+const batches = new Map<string, { personId: string; assignmentId: string; actor: string; answer: BatchRow | null }[]>()
 
 function data() {
   store ??= buildPeopleStore()
@@ -70,6 +80,13 @@ function data() {
  */
 function settle(current: PeopleStore) {
   const now = Date.now()
+  for (const person of current.people) {
+    const invite = person.invite
+    if (invite?.mail.status === "pending" && invite.sendsAt !== null && invite.sendsAt <= now) {
+      invite.mail = { status: "sent", error: null, attemptedAt: new Date(invite.sendsAt).toISOString() }
+      invite.sendsAt = null
+    }
+  }
   for (const person of current.people)
     for (const assignment of person.assignments)
       if (assignment.status === "sent" && assignment.settlesAt !== null && assignment.settlesAt <= now) {
@@ -167,8 +184,76 @@ function account(person: StoredPerson): Account {
       linkedOn: person.linkedOn,
       linkedBy: person.linkedBy,
     }
-  if (person.invite) return { status: "invite", ...person.invite }
+  // As the backend's `openInvite`: an expired invite isn't open.
+  if (person.invite && !isExpiredInvite(person.invite)) return { status: "invite", ...inviteView(person.invite) }
   return { status: "none" }
+}
+
+function isExpiredInvite(invite: StoredInvite) {
+  return invite.expiresOn < today()
+}
+
+function inviteView(invite: StoredInvite) {
+  const { email, sentOn, expiresOn, sentBy, mail } = invite
+  return { email, sentOn, expiresOn, sentBy, mail }
+}
+
+/** Queues an invite's email in the fake outbox, 20 a minute. */
+function queueMail(): Pick<StoredInvite, "mail" | "sendsAt"> {
+  outboxFreeAt = Math.max(outboxFreeAt, Date.now()) + MAIL_INTERVAL
+  return { mail: { status: "pending", error: null, attemptedAt: null }, sendsAt: outboxFreeAt }
+}
+
+/** About how long until the fake outbox has sent everything it has queued, as the backend's `estimatedSeconds`. */
+function sendingTime() {
+  return Math.max(0, Math.ceil((outboxFreeAt - Date.now()) / 1000))
+}
+
+/** Accent-, case- and space-insensitive, as the backend compares names for likely duplicates. */
+function foldName(text: string) {
+  return text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim()
+}
+
+/** The bulk call running now: calls run one at a time, as the backend's transactions don't see each other's writes. */
+let running: Promise<unknown> = Promise.resolve()
+
+/**
+ * Runs a bulk call's rows; a dry run runs them on a copy of the register and throws it away, as the backend rolls its
+ * transaction back. Calls wait for each other: a dry run started while another runs (React runs a dialog's check twice
+ * in development) would otherwise keep the other's changes.
+ */
+function transaction<T>(dryRun: boolean, run: () => Promise<T>): Promise<T> {
+  const next = running.then(() => isolated(dryRun, run))
+  running = next.catch((error) => console.error(error))
+  return next
+}
+
+async function isolated<T>(dryRun: boolean, run: () => Promise<T>): Promise<T> {
+  if (!dryRun) return run()
+  const saved = structuredClone(data())
+  const savedOutbox = outboxFreeAt
+  const savedInvites = new Map(usedInvites)
+  try {
+    return await run()
+  } finally {
+    store = saved
+    outboxFreeAt = savedOutbox
+    usedInvites.clear()
+    for (const [token, on] of savedInvites) usedInvites.set(token, on)
+  }
+}
+
+/** A refused row: the error's reason code when it has one, and its message (or a generic one for UNAUTHORIZED). */
+function failedRow<Cause>(error: Cause, fallback: PeopleReason): Pick<PersonBulkRow, "status" | "reason" | "message"> {
+  const message = error instanceof Error ? error.message : String(error)
+  if (message === "UNAUTHORIZED")
+    return { status: "failed", reason: "missing_permission", message: "You can't make this change for this person." }
+  return { status: "failed", reason: peopleReasonOf(error) ?? fallback, message }
 }
 
 /** A role Auth binds to People: `admin`, `capo`, or `team:<team>:<role>`. */
@@ -220,9 +305,9 @@ function mergeProfile(
   const courseCode = input.courseCode === undefined ? (stored?.courseCode ?? null) : input.courseCode
   if (courseCode !== null && courseCode !== stored?.courseCode) {
     const course = courseOf(courseCode)
-    if (!course) throw new Error(`No course has code ${courseCode}.`)
+    if (!course) throw reasoned("course_invalid", `No course has code ${courseCode}.`)
     if (!course.active)
-      throw new Error(`${course.name} (${course.code}) is no longer offered: choose an active course.`)
+      throw reasoned("course_retired", `${course.name} (${course.code}) is no longer offered: choose an active course.`)
   }
   const seen = new Set<string>()
   const otherAssociations = (input.otherAssociations ?? stored?.otherAssociations ?? []).filter((name) => {
@@ -237,11 +322,14 @@ function mergeProfile(
     input.representativeOther === undefined ? (stored?.representativeOther ?? null) : input.representativeOther
   let representativeOther: string | null = null
   if (roles.has("other")) {
-    if (!other) throw new Error("Say which other seat they hold.")
+    if (!other) throw reasoned("seat_invalid", "Say which other seat they hold.")
     representativeOther = other
-  } else if (input.representativeOther) throw new Error("Another seat's name needs the Other seat.")
+  } else if (input.representativeOther) throw reasoned("seat_invalid", "Another seat's name needs the Other seat.")
   if (courseCode === null && representativeRoles.some((role) => SEATS_NEEDING_COURSE.includes(role)))
-    throw new Error("A CCS or school seat is on the council of the person's own course: set their course first.")
+    throw reasoned(
+      "seat_invalid",
+      "A CCS or school seat is on the council of the person's own course: set their course first."
+    )
   return {
     courseCode,
     campus: input.campus === undefined ? (stored?.campus ?? null) : input.campus,
@@ -528,7 +616,7 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
     return { person: ref(person), assignment: assignmentView(assignment), problem }
   }
 
-  return {
+  const api: PeopleApi = {
     listPeople: async () => {
       require(viewer, "people:read")
       return data().people.map((person) => row(person))
@@ -765,7 +853,16 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
     listInvites: async () => {
       require(viewer, "people:read")
       return data().people.flatMap((person) =>
-        person.invite && !person.accountSub ? [{ personId: person.id, name: fullName(person), ...person.invite }] : []
+        person.invite && !person.accountSub
+          ? [
+              {
+                personId: person.id,
+                name: fullName(person),
+                ...inviteView(person.invite),
+                status: isExpiredInvite(person.invite) ? ("expired" as const) : ("open" as const),
+              },
+            ]
+          : []
       )
     },
     listRecentLinks: async () => {
@@ -789,7 +886,13 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
       inviteAccess(person)
       if (person.accountSub || !person.contactEmail) throw new Error("Account already linked or contact email missing")
       const sentOn = today()
-      person.invite = { email: person.contactEmail, sentOn, expiresOn: addDays(sentOn, 14), sentBy: sub() }
+      person.invite = {
+        email: person.contactEmail,
+        sentOn,
+        expiresOn: addDays(sentOn, 14),
+        sentBy: sub(),
+        ...queueMail(),
+      }
       // The token comes from the record and the day: a new invite on the day an earlier one was accepted reuses it
       usedInvites.delete(inviteToken(person.id, sentOn))
       log(person, sub(), "Queued an account invite")
@@ -991,5 +1094,245 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
       usedInvites.set(input.token, today())
       invitedId = person.id
     },
+
+    createPeople: async (input) => {
+      require(viewer, "people:write")
+      const dryRun = input.dryRun ?? false
+      const allowed = new Set(input.allowDuplicates ?? [])
+      return transaction(dryRun, async () => {
+        /** The row each record created in this call came from. */
+        const rowOf = new Map<string, number>()
+        const rows: PersonBulkRow[] = []
+        for (const [index, person] of input.people.entries()) {
+          // The row's own checks first, as the backend: a row flagged as a duplicate can be created anyway.
+          try {
+            mergeProfile(person, null)
+          } catch (error) {
+            console.error(error)
+            rows.push({ index, personId: null, ...failedRow(error, "course_invalid") })
+            continue
+          }
+          const email = person.contactEmail?.toLowerCase() || null
+          const name = foldName(`${person.firstName} ${person.lastName}`)
+          const like = allowed.has(index)
+            ? null
+            : data()
+                .people.map((other) =>
+                  email && other.contactEmail?.toLowerCase() === email
+                    ? { other, same: "contact email" }
+                    : foldName(fullName(other)) === name
+                      ? { other, same: "name" }
+                      : null
+                )
+                .find((match) => match !== null)
+          if (like) {
+            const earlier = rowOf.get(like.other.id)
+            // As the backend: which record, only for someone who may read the register.
+            const which = !canRead
+              ? null
+              : earlier === undefined
+                ? `already in People as ${like.other.id}`
+                : `the same person as row ${earlier + 1}`
+            rows.push({
+              index,
+              personId: which && earlier === undefined ? like.other.id : null,
+              status: "skipped",
+              reason: "possible_duplicate",
+              message: `Possibly ${which ?? "already in People"}, with the same ${like.same}. If it's someone else, create it anyway.`,
+            })
+            continue
+          }
+          try {
+            const { id } = await api.createPerson(person)
+            rowOf.set(id, index)
+            rows.push(
+              dryRun
+                ? { index, personId: null, status: "done", message: "Will be created." }
+                : { index, personId: id, status: "done", message: `Created as ${id}.` }
+            )
+          } catch (error) {
+            console.error(error)
+            rows.push({ index, personId: null, ...failedRow(error, "course_invalid") })
+          }
+        }
+        return rows
+      })
+    },
+    assignAdmins: async (input) =>
+      roleBatch(input.personIds, input.dryRun ?? false, async (person) => {
+        if (current(person, "admin"))
+          return { status: "skipped", reason: "already_admin", message: `${fullName(person)} is already an admin.` }
+        await api.assignAdmin({ personId: person.id, since: input.since, capoId: input.capoId ?? null })
+        return {
+          status: "done",
+          message: input.dryRun
+            ? "Will be made admin."
+            : person.accountSub
+              ? "Sent to PoliNetwork Auth, which hasn't answered yet: the batch shows when it does."
+              : "Made admin: given in PoliNetwork Auth once the record is linked.",
+        }
+      }),
+    addTeamMembers: async (input) => {
+      const roles = new Map(input.members.map((member) => [member.personId, member]))
+      return roleBatch(
+        input.members.map((member) => member.personId),
+        input.dryRun ?? false,
+        async (person) => {
+          const member = roles.get(person.id)
+          if (!member) throw new Error("Not in this call")
+          if (current(person, "team", input.teamId))
+            return {
+              status: "skipped",
+              reason: "already_in_team",
+              message: `${fullName(person)} is already in ${TEAMS[input.teamId].name}.`,
+            }
+          await api.addTeamMember({
+            teamId: input.teamId,
+            personId: person.id,
+            role: member.role,
+            since: input.since,
+            fields: member.fields ?? {},
+          })
+          return {
+            status: "done",
+            message: input.dryRun
+              ? `Will join ${TEAMS[input.teamId].name}.`
+              : person.accountSub
+                ? "Sent to PoliNetwork Auth, which hasn't answered yet: the batch shows when it does."
+                : `Joined ${TEAMS[input.teamId].name}: given in PoliNetwork Auth once the record is linked.`,
+          }
+        }
+      )
+    },
+    sendInvites: async (input) => {
+      const dryRun = input.dryRun ?? false
+      return transaction(dryRun, async () => {
+        const rows = await personRows(input.personIds, async (person) => {
+          inviteAccess(person)
+          if (person.accountSub)
+            return {
+              status: "skipped",
+              reason: "record_linked",
+              message: `${fullName(person)} is already linked to an account.`,
+            }
+          const open = person.invite && !isExpiredInvite(person.invite) ? person.invite : null
+          const failed = open?.mail.status === "failed"
+          if (open && !failed)
+            return {
+              status: "skipped",
+              reason: "invite_open",
+              message: `${fullName(person)} already has an invite, sent on ${open.sentOn}: send it again from their record to replace it.`,
+            }
+          if (!person.contactEmail)
+            return {
+              status: "failed",
+              reason: "no_contact_email",
+              message: `${fullName(person)} has no contact email: add one to their record first.`,
+            }
+          await api.sendInvite({ personId: person.id })
+          const again = failed ? " again: the last email failed" : ""
+          return { status: "done", message: dryRun ? `Will be invited${again}.` : `Invite queued${again}.` }
+        })
+        const queuedEmails = rows.filter((row) => row.status === "done").length
+        return { rows, queuedEmails, estimatedSeconds: queuedEmails ? sendingTime() : 0 }
+      })
+    },
+    revokeInvites: async (input) => {
+      const dryRun = input.dryRun ?? false
+      return transaction(dryRun, () =>
+        personRows(input.personIds, async (person) => {
+          inviteAccess(person)
+          if (!person.invite || person.accountSub)
+            return {
+              status: "skipped",
+              reason: "invite_not_open",
+              message: `${fullName(person)} has no invite to withdraw.`,
+            }
+          await api.revokeInvite({ personId: person.id })
+          return { status: "done", message: dryRun ? "Will be withdrawn." : "Invite withdrawn." }
+        })
+      )
+    },
+    getBatch: async (batchId) => {
+      const changes = batches.get(batchId)
+      if (!changes || !(canRead || changes.every((change) => change.actor === sub())))
+        throw reasoned("batch_not_found", "No such batch: check its ID, which the bulk call returned.")
+      return {
+        batchId,
+        // Each change keeps Auth's answer, as the backend's commands do, whatever happens to the role afterwards.
+        rows: changes.map((change): BatchRow => {
+          if (change.answer) return change.answer
+          const { personId, assignmentId } = change
+          const assignment = data()
+            .byId.get(personId)
+            ?.assignments.find((candidate) => candidate.id === assignmentId)
+          if (assignment?.status === "sent")
+            return { personId, status: "waiting", message: "Waiting to be sent to PoliNetwork Auth." }
+          change.answer =
+            assignment?.status === "refused"
+              ? {
+                  personId,
+                  status: "failed",
+                  reason: "auth_refused",
+                  message: `PoliNetwork Auth refused the change: ${assignment.refusal ?? REFUSAL}`,
+                }
+              : { personId, status: "done", message: "Given in PoliNetwork Auth." }
+          return change.answer
+        }),
+      }
+    },
   }
+
+  type RowOutcome = Pick<PersonBulkRow, "status" | "reason" | "message">
+
+  /** One row per person, in input order, each passing or failing on its own. */
+  async function personRows(ids: string[], run: (person: StoredPerson) => Promise<RowOutcome>) {
+    const rows: PersonBulkRow[] = []
+    for (const [index, personId] of ids.entries()) {
+      const person = data().byId.get(personId)
+      if (!person) {
+        rows.push({
+          index,
+          personId,
+          status: "failed",
+          reason: "person_not_found",
+          message: `${personId} doesn't exist.`,
+        })
+        continue
+      }
+      try {
+        rows.push({ index, personId, ...(await run(person)) })
+      } catch (error) {
+        console.error(error)
+        rows.push({ index, personId, ...failedRow(error, "role_change_forbidden") })
+      }
+    }
+    return rows
+  }
+
+  /**
+   * A bulk role change: the rows, and a batch of the changes sent to fake Auth for linked records. A refusal by fake
+   * Auth fails its row and leaves the others alone.
+   */
+  async function roleBatch(ids: string[], dryRun: boolean, run: (person: StoredPerson) => Promise<RowOutcome>) {
+    // All in one call's turn, so another call's assignments can't land in this batch.
+    return transaction(dryRun, async () => {
+      const before = data().nextAssignment
+      const rows = await personRows(ids, run)
+      if (dryRun) return { batchId: null, rows }
+      const changes = data().people.flatMap((person) =>
+        person.accountSub && ids.includes(person.id)
+          ? person.assignments
+              .filter((assignment) => Number(assignment.id.slice(-12)) >= before && assignment.status !== "pending")
+              .map((assignment) => ({ personId: person.id, assignmentId: assignment.id, actor: sub(), answer: null }))
+          : []
+      )
+      if (!changes.length) return { batchId: null, rows }
+      const batchId = crypto.randomUUID()
+      batches.set(batchId, changes)
+      return { batchId, rows }
+    })
+  }
+
+  return api
 }

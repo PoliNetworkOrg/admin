@@ -70,6 +70,7 @@ import { useDialog, useDialogState } from "./people-hooks"
 import {
   ActionMenu,
   AssignmentBadge,
+  InviteMailStatus,
   type MenuAction,
   PersonAvatar,
   RefusalText,
@@ -572,6 +573,7 @@ export function PersonPage({
                         value: <span className="[overflow-wrap:anywhere]">{account.email}</span>,
                       },
                       { key: "Sent on", value: `${formatDay(account.sentOn)} by ${actorName(account.sentBy, people)}` },
+                      { key: "Email", value: <InviteMailStatus mail={account.mail} /> },
                       {
                         key: "Expires on",
                         value: isExpired(account.expiresOn) ? (

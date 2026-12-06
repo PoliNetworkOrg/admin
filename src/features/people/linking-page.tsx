@@ -29,11 +29,12 @@ import {
   personName,
   waitingForAuth,
 } from "./people-format"
-import { PersonCell, TruncatedChip } from "./people-ui"
+import { InviteMailStatus, PersonCell, TruncatedChip } from "./people-ui"
 import type { AssignmentIssue, Invite, PersonRow, RecentLink } from "./people.contract"
 import { RoleReviewDialog, RoleReviewRows } from "./role-review"
 
-type Tab = "unlinked" | "invites" | "recent" | "approvals"
+export const LINKING_TABS = ["unlinked", "invites", "recent", "approvals"] as const
+type Tab = (typeof LINKING_TABS)[number]
 type Target = { id: string; name: string; firstName: string; roles: number }
 
 /** The roles a record would get once linked. */
@@ -65,16 +66,19 @@ export function LinkingPage({
   invites,
   recent,
   approvals,
+  initialTab = "unlinked",
 }: {
   people: PersonRow[]
   invites: Invite[]
   recent: RecentLink[]
   /** Null when the list couldn't be loaded: the rest of the page still works. */
   approvals: AssignmentIssue[] | null
+  /** `?tab=`, e.g. Invites from a bulk send's results. */
+  initialTab?: Tab
 }) {
   const canWrite = useCan("people:write")
   const canLink = useCan("people:link")
-  const [tab, setTab] = useState<Tab>("unlinked")
+  const [tab, setTab] = useState<Tab>(initialTab)
   const [review, setReview] = useState<{ approvals: AssignmentIssue[] | null } | null>(null)
   const [reviewOpen, setReviewOpen] = useState(false)
   const reviewKey = useOpenGeneration(reviewOpen)
@@ -202,12 +206,20 @@ export function LinkingPage({
       ),
     },
     {
+      id: "mail",
+      label: "Email",
+      width: 184,
+      priority: 2,
+      mobile: "meta",
+      cell: (invite) => <InviteMailStatus mail={invite.mail} />,
+    },
+    {
       id: "expires",
       label: "Expires",
       width: 168,
       mobile: "meta",
       cell: (invite) =>
-        isExpired(invite.expiresOn) ? (
+        invite.status === "expired" || isExpired(invite.expiresOn) ? (
           <StatusBadge tone="danger">Expired {formatDay(invite.expiresOn)}</StatusBadge>
         ) : (
           <span className="whitespace-nowrap">{formatDay(invite.expiresOn)}</span>
@@ -412,8 +424,8 @@ export function LinkingPage({
               ) : (
                 <EmptyState
                   icon={Mail}
-                  title="No open invites"
-                  text="Invites appear here until they're accepted, revoked or replaced."
+                  title="No invites"
+                  text="Invites appear here until they're accepted, revoked or replaced, expired ones too."
                 />
               )
             }
