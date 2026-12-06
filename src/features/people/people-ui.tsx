@@ -20,15 +20,18 @@ import {
   MenuItem,
   MenuSeparator,
   MenuTrigger,
+  type DataTableColumn,
   StatusBadge,
   type StatusTone,
+  Unset,
 } from "@/components/primitives"
 import { Hint } from "@/components/primitives/hint"
 import { Input } from "@/components/ui/input"
+import { formatMemberNumber } from "@/features/soci/soci-format"
 import { cn } from "@/lib/utils"
 
 import { assignmentState, courseDetail } from "./people-format"
-import { type Assignment, type Course, type InviteMail, SCHOOLS } from "./people.contract"
+import { type Assignment, type Course, type InviteMail, type PersonRow, SCHOOLS } from "./people.contract"
 
 /** 32px initials avatar, name and an optional 12px secondary line; muted when the person has no roles left. */
 export function PersonCell({
@@ -536,4 +539,23 @@ export function InviteMailStatus({ mail }: { mail: InviteMail }) {
       ) : null}
     </span>
   )
+}
+
+/**
+ * The member number of the socio found through the record's linked account, for viewers with `soci:read` when the
+ * backend could read the register (`hasSocioNumbers`). Empty when there is none.
+ */
+export function socioColumn<T>(person: (row: T) => PersonRow, priority: number): DataTableColumn<T> {
+  return {
+    id: "socio",
+    label: "Socio",
+    width: 96,
+    priority,
+    mobile: "hidden",
+    mono: true,
+    cell: (row) => {
+      const number = person(row).socioNumber
+      return number ? formatMemberNumber(number) : <Unset />
+    },
+  }
 }

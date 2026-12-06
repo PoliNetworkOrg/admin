@@ -107,13 +107,13 @@ export const peopleOperations = [
   // Records.
   read("people.persons.list", getPeople, {
     guard: "peopleReadMiddleware",
-    description: `List every People record (IDs like P-0001) with its account status, linked Telegram, role assignments, course and campus. ${TELEGRAM_NOTE}`,
+    description: `List every People record (IDs like P-0001) with its account status, linked Telegram, role assignments, course and campus, and with soci:read the member number of the socio found through its account (socioNumber). ${TELEGRAM_NOTE}`,
   }),
   read("people.persons.get", getPerson, {
     guard: "peopleReadMiddleware",
     input: getPersonInput,
     description:
-      "One People record by ID (from people.persons.list): contacts, profile (course, campus, other associations, representative seats), note, account and its linked Telegram, assignments, activity.",
+      "One People record by ID (from people.persons.list): contacts, profile (course, campus, other associations, representative seats), note, account and its linked Telegram, assignments, activity. identity is the linked PoliNetwork Auth account (name, email, nameVerified false for a self-declared name, telegram, microsoft365Linked), null when not linked. With soci:read, socio is the Libro Soci entry found through that account's PoliNetwork APS (number, status, admission, this year's fee), null when none: a socio whose account has no PoliNetwork APS linked can't be found.",
   }),
   write("people.persons.create", createPerson, {
     guard: "peopleWriteMiddleware",

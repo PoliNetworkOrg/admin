@@ -8,7 +8,7 @@ import { telegramLabel, telegramUrl } from "./people-format"
 import type { Telegram } from "./people.contract"
 
 /** Opens Telegram: a new tab for `t.me`, the app itself for a `tg://` link. */
-function linkProps(telegram: NonNullable<Telegram>) {
+export function telegramLinkProps(telegram: NonNullable<Telegram>) {
   return telegram.username ? { target: "_blank", rel: "noreferrer" } : {}
 }
 
@@ -47,7 +47,7 @@ export function TelegramAccount({
     </>
   )
   return link ? (
-    <a href={telegramUrl(telegram)} {...linkProps(telegram)} className={className}>
+    <a href={telegramUrl(telegram)} {...telegramLinkProps(telegram)} className={className}>
       {content}
     </a>
   ) : (
@@ -65,7 +65,7 @@ export function OpenInTelegramButton({ name, telegram }: { name: string; telegra
       icon={Send}
       iconNode={<PlatformGlyph platform="tg" className="size-4" />}
       nativeButton={false}
-      render={<a href={telegramUrl(telegram)} {...linkProps(telegram)} />}
+      render={<a href={telegramUrl(telegram)} {...telegramLinkProps(telegram)} />}
     />
   )
 }

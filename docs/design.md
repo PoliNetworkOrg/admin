@@ -625,15 +625,18 @@ Rules that the templates above don't imply.
 - **Account**: permissions are grouped by area (Dashboard, Telegram, WhatsApp, group labels, Microsoft 365, Web) with
   the service icon.
 - **People**: one record per person whether or not they have an account; Overview, Admins, Teams, Census and
-  Linking all open the same record (`/dashboard/people/$personId`). Account status always shows a badge,
+  Linking all open the same record (`/dashboard/people/$personId`). The record reads as one person: header, then
+  Account and, for `soci:read`, Socio side by side from 900px, then Roles and Past roles beside Contacts, Profile and
+  HR notes, then Activity. Overview and Admins filter by Telegram linked and, for `soci:read`, show a Socio column (the
+  member number). Account status always shows a badge,
   Not linked included. Mobile list cards replace unlabelled column values with one line of role chips or status
   badges in the name cell. Dialogs that need fields and are destructive (End admin role, End membership, I'm leaving)
   use `FormDialog` with `tone="danger"`; plain confirmations stay `ConfirmDialog`.
 - **Soci › Register** (`docs/people/soci.md`): the Libro Soci, one record per admission. Status segments (Active /
   Ended / All) scope the table; Number leads on desktop, the name on mobile. Alerts above the table list the Soci
   group's accounts without a record (with Register) and each kind of mismatch, and a Fee filter menu narrows by this
-  year's fee. Rows open the socio page (`/dashboard/people/soci/$number`), a deep page with Edit, Change number and a
-  Fees card (one row per fee year, View receipt or Review, Mark as paid; the card's Mark as paid also opens a year
+  year's fee. Rows open the socio page (`/dashboard/people/soci/$number`), a deep page with Edit, Change number, a
+  Volunteer roles row in the account card linking to the person page (for `people:read`) and a Fees card (one row per fee year, View receipt or Review, Mark as paid; the card's Mark as paid also opens a year
   that has no fee yet).
 - **Soci › Fees** (`docs/people/soci.md`): a queue for one fee year (the Year menu, `?year=`), receipts to review first:
   segments To review / Due / Paid / Exempt with totals, and the To review count in the panel. The row's first action is

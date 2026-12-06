@@ -1,7 +1,9 @@
+import { Link } from "@tanstack/react-router"
 import { BadgeCheck, FileSearch, FileText, Hash, Pencil, Receipt } from "lucide-react"
 
 import {
   buttonMotion,
+  Chip,
   IconButton,
   InlineAlert,
   KeyValueList,
@@ -13,7 +15,7 @@ import {
 } from "@/components/primitives"
 import { PageBar, PageContent, useCan } from "@/components/shell"
 import { Button } from "@/components/ui/button"
-import { actorName, formatDay, todayIso } from "@/features/people/people-format"
+import { actorName, formatDay, sortedRoleLabels, todayIso } from "@/features/people/people-format"
 import { useDialog, useDialogState } from "@/features/people/people-hooks"
 import { PersonAvatar, Row, RowIcon, Rows, StateBadge } from "@/features/people/people-ui"
 import type { PersonRow } from "@/features/people/people.contract"
@@ -30,7 +32,8 @@ import {
   socioName,
   socioStatus,
 } from "./soci-format"
-import type { Fee, SocioRecord, SocioRow } from "./soci.contract"
+import type { Fee, SocioRow } from "./soci.contract"
+import type { SocioDetail } from "./socio-detail"
 import { ChangeNumberDialog, EditSocioDialog } from "./socio-dialogs"
 
 const BACK = { label: "the register", link: { to: "/dashboard/people/soci" } } as const
@@ -38,13 +41,65 @@ const BACK = { label: "the register", link: { to: "/dashboard/people/soci" } } a
 const value = (text: string | null, mono = false) =>
   text ? <span className={mono ? "font-mono" : undefined}>{text}</span> : <Unset />
 
-/** One socio: the bookkeeping data, the Microsoft 365 account, the fees with their receipts and the record's history. */
+/**
+ * The People record linked to the socio's account, for viewers with `people:read` (the backend sends `person` only to
+ * them): its name opens the person page, followed by its current roles.
+ */
+function volunteerItem(socio: SocioDetail): KeyValueItem[] {
+  if (socio.person === undefined) return []
+  const { person } = socio
+  if (!person)
+    return [
+      {
+        key: "Volunteer roles",
+        value: <Unset />,
+        hint: "No People record found for this PoliNetwork APS account. A volunteer whose account holds no role in PoliNetwork Auth yet, or who signed in with another account, isn't found.",
+      },
+    ]
+  const roles = sortedRoleLabels(person.roles)
+  return [
+    {
+      key: "Volunteer roles",
+      value: (
+        <span className="flex flex-col items-start gap-1.5">
+          <Link
+            to="/dashboard/people/$personId"
+            params={{ personId: person.id }}
+            className="text-(--pn-accent) hover:underline"
+          >
+            {person.name}
+          </Link>
+          {roles.length ? (
+            <span className="flex flex-wrap gap-1.5">
+              {roles.map((role) => (
+                <Chip key={role} className="max-w-full">
+                  <span className="truncate">{role}</span>
+                </Chip>
+              ))}
+            </span>
+          ) : (
+            <span className="text-(--pn-fg-muted)">No current roles</span>
+          )}
+        </span>
+      ),
+      // The backend sends no statuses here: whether Auth has confirmed each role is on the person page.
+      hint: roles.length
+        ? "Including roles PoliNetwork Auth hasn't confirmed yet: their status is on the person page."
+        : undefined,
+    },
+  ]
+}
+
+/**
+ * One socio: the bookkeeping data, the Microsoft 365 account and the People record linked to it, the fees with their
+ * receipts and the record's history.
+ */
 export function SocioPage({
   socio,
   register,
   people,
 }: {
-  socio: SocioRecord
+  socio: SocioDetail
   register: SocioRow[]
   /** People records, to name who did what; empty without `people:read`. */
   people: PersonRow[]
@@ -95,6 +150,7 @@ export function SocioPage({
           },
           { key: "Number in Microsoft 365", value: value(socio.accountNumber, true) },
         ]),
+    ...volunteerItem(socio),
     { key: "Object ID", value: <span className="font-mono text-xs break-all">{socio.entraObjectId}</span> },
   ]
 

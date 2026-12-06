@@ -34,14 +34,18 @@ import {
   currentCapo,
   currentTeams,
   hasNoRoles,
+  hasSocioNumbers,
   openRefusals,
   personName,
   roleLabels,
   teamName,
+  TELEGRAM_FILTER_LABEL,
+  TELEGRAM_TEST,
+  type TelegramFilter,
   telegramSearchText,
 } from "./people-format"
 import { useDialog, useDialogState } from "./people-hooks"
-import { ActionMenu, PersonCell, StateBadge, TruncatedChip } from "./people-ui"
+import { ActionMenu, PersonCell, socioColumn, StateBadge, TruncatedChip } from "./people-ui"
 import {
   ACCOUNT_STATUSES,
   type AccountStatus,
@@ -69,9 +73,18 @@ type Filters = {
   change: ChangeFilter | null
   campus: CampusId | null
   school: SchoolId | null
+  telegram: TelegramFilter | null
 }
 
-const NO_FILTERS: Filters = { role: null, team: null, account: null, change: null, campus: null, school: null }
+const NO_FILTERS: Filters = {
+  role: null,
+  team: null,
+  account: null,
+  change: null,
+  campus: null,
+  school: null,
+  telegram: null,
+}
 
 const ROLE_TEST = {
   admin: (person) => currentAdmin(person) !== null,
@@ -100,6 +113,7 @@ function matchesFilters(person: PersonRow, filters: Filters) {
   if (filters.change && !CHANGE_TEST[filters.change](person)) return false
   if (filters.campus && person.campus !== filters.campus) return false
   if (filters.school && person.course?.school !== filters.school) return false
+  if (filters.telegram && !TELEGRAM_TEST[filters.telegram](person)) return false
   return true
 }
 
@@ -119,7 +133,7 @@ function ChangesBadge({ person }: { person: PersonRow }) {
   return null
 }
 
-const columns = (invites: InvitesById): DataTableColumn<PersonRow>[] => [
+const columns = (invites: InvitesById, canReadSoci: boolean): DataTableColumn<PersonRow>[] => [
   {
     id: "name",
     label: "Name",
@@ -188,6 +202,7 @@ const columns = (invites: InvitesById): DataTableColumn<PersonRow>[] => [
     mobile: "hidden",
     cell: (person) => <TelegramAccount telegram={person.telegram} size="cell" />,
   },
+  ...(canReadSoci ? [socioColumn((person: PersonRow) => person, 4)] : []),
 ]
 
 const DEFAULT_SORT: TableSort = { column: "name", direction: "asc" }
@@ -209,6 +224,7 @@ export function PeopleOverviewPage({
   const canWrite = useCan("people:write")
   const canAppoint = useCan("people:appoint")
   const canLink = useCan("people:link")
+  const canReadSoci = useCan("soci:read")
   const [query, setQuery] = useState("")
   const deferredQuery = useDeferredValue(query.trim().toLocaleLowerCase())
   const [filters, setFilters] = useState(NO_FILTERS)
@@ -344,6 +360,17 @@ export function PeopleOverviewPage({
                     count: count((person) => person.course?.school === school),
                   }))}
                 />
+                <FilterMenu<TelegramFilter>
+                  label="Telegram"
+                  allLabel="Any Telegram"
+                  value={filters.telegram}
+                  onChange={(value) => setFilter("telegram", value)}
+                  options={(["linked", "not_linked"] as const).map((telegram) => ({
+                    value: telegram,
+                    label: TELEGRAM_FILTER_LABEL[telegram],
+                    count: count(TELEGRAM_TEST[telegram]),
+                  }))}
+                />
                 <FilterMenu<ChangeFilter>
                   label="With Auth"
                   allLabel="Any state"
@@ -384,7 +411,7 @@ export function PeopleOverviewPage({
         ) : null}
         <DataTable
           label="People"
-          columns={columns(invitesById)}
+          columns={columns(invitesById, canReadSoci && hasSocioNumbers(people))}
           rows={rows}
           selection={canWrite ? { selected, onChange: setSelected } : undefined}
           getRowId={(person) => person.id}
