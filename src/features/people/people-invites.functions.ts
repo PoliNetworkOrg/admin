@@ -20,9 +20,9 @@ export const revokePersonInvite = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => (await peopleApi(context)).revokeInvite(data))
 
 /**
- * Invites each person on their own (`people.linking.sendInvites`): records already linked, or whose invite still
- * works, are skipped; an expired invite or one whose email failed is replaced. `dryRun` only checks. Says about how
- * long the outbox takes to send them.
+ * Invites each person on their own (`people.linking.sendInvites`): records already linked, or with an open invite
+ * whose email hasn't failed, are skipped; an expired invite, or an open one whose email failed, is replaced. `dryRun`
+ * only checks. Says about how long the outbox takes to send them.
  */
 export const sendPersonInvites = createServerFn({ method: "POST" })
   .middleware([peopleTeamWriteMiddleware])

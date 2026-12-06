@@ -109,11 +109,15 @@ function headerField(cell: string): ImportField | null {
   return IMPORT_FIELDS.find((field) => HEADERS[field].includes(name)) ?? null
 }
 
-/** The delimiter of pasted or CSV text: a tab (pasted from a spreadsheet), otherwise `;` or `,`, whichever is more common. */
+/**
+ * The delimiter of pasted or CSV text, from its first line that isn't blank: a tab (pasted from a spreadsheet),
+ * otherwise `;` or `,`, whichever is more common outside quoted fields.
+ */
 function delimiterOf(text: string) {
-  const firstLine = text.split(/\r?\n/, 1)[0] ?? ""
+  const firstLine = text.split(/\r?\n/).find((line) => line.trim() !== "") ?? ""
   if (firstLine.includes("\t")) return "\t"
-  const count = (char: string) => firstLine.split(char).length - 1
+  const unquoted = firstLine.replace(/"(?:[^"]|"")*"/g, "")
+  const count = (char: string) => unquoted.split(char).length - 1
   return count(";") > count(",") ? ";" : ","
 }
 

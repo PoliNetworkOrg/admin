@@ -44,9 +44,12 @@ const NONE = "none"
 /** What a bulk call answered: its rows, and for invites how long the outbox takes, for role changes Auth's batch. */
 type Outcome = { rows: PersonBulkRow[]; queued: number; estimatedSeconds: number; batchId: string | null }
 
+/** The options a dry run checked, which the real call then uses: editing them means checking again. */
+type Options = { since: string; capoId: string | null; team: TeamId | null; role: TeamRole }
+
 type Step =
   | { step: "options" }
-  | { step: "preview"; outcome: Outcome }
+  | { step: "preview"; outcome: Outcome; options: Options }
   | { step: "results"; outcome: Outcome; preview: PersonBulkRow[] }
 
 type ActionCopy = {
@@ -166,11 +169,16 @@ export function BulkActionDialog({
   )
   const teamList = teams ?? loadedTeams
   const teamEntry = teamList?.find((entry) => entry.id === team)
-  const leadOpen = canAppoint && people.length === 1 && !!teamEntry?.assignable.lead && !teamEntry.lead
-  const roleChoice: TeamRole = leadOpen ? role : "member"
+  /** A Team Lead can be appointed: one person, by someone who appoints, to a team whose Lead role is bound and free. */
+  const leadPossible = (entry: TeamSummary | undefined) =>
+    canAppoint && people.length === 1 && !!entry?.assignable.lead && !entry.lead
+  const leadOpen = leadPossible(teamEntry)
+  // A team without a bound member role takes only its Lead.
+  const roleChoice: TeamRole = leadOpen ? (teamEntry?.assignable.member ? role : "lead") : "member"
+  const options: Options = { since, capoId: capo === NONE ? null : capo, team, role: roleChoice }
 
-  /** Runs the action on `personIds`; a dry run only checks. */
-  async function run(personIds: string[], dryRun: boolean): Promise<Outcome> {
+  /** Runs the action on `personIds` with `options`; a dry run only checks. */
+  async function run(personIds: string[], dryRun: boolean, { since, capoId, team, role }: Options): Promise<Outcome> {
     const none = { queued: 0, estimatedSeconds: 0, batchId: null }
     switch (action) {
       case "invite":
@@ -186,12 +194,12 @@ export function BulkActionDialog({
       case "revoke":
         return { rows: await revoke({ data: { personIds, dryRun } }), ...none }
       case "admin": {
-        const result = await assign({ data: { personIds, since, capoId: capo === NONE ? null : capo, dryRun } })
+        const result = await assign({ data: { personIds, since, capoId, dryRun } })
         return { ...none, ...result }
       }
       case "team": {
         if (!team) throw new Error("Choose a team.")
-        const members = personIds.map((personId) => ({ personId, role: roleChoice, fields: {} }))
+        const members = personIds.map((personId) => ({ personId, role, fields: {} }))
         const result = await addMembers({ data: { teamId: team, since, members, dryRun } })
         return { ...none, ...result }
       }
@@ -201,13 +209,14 @@ export function BulkActionDialog({
   // Actions without options check as soon as the dialog opens.
   const autoCheck = useLoaded(
     useMemo(
-      () => (open && !hasOptions && !tooMany && ids.length ? () => run(ids, true) : null),
+      () => (open && !hasOptions && !tooMany && ids.length ? () => run(ids, true, options) : null),
       // `run` reads only state the options step sets; without options it is stable for the dialog's life.
       // oxlint-disable-next-line react-hooks/exhaustive-deps
       [open, hasOptions, tooMany, ids.join(",")]
     )
   )
-  const current: Step = step.step === "options" && autoCheck.data ? { step: "preview", outcome: autoCheck.data } : step
+  const current: Step =
+    step.step === "options" && autoCheck.data ? { step: "preview", outcome: autoCheck.data, options } : step
   const preview = current.step === "preview" ? current.outcome.rows : null
   const ready = preview?.filter((row) => row.status === "done") ?? []
 
@@ -216,7 +225,9 @@ export function BulkActionDialog({
       setSubmitted(true)
       if (!since || (action === "team" && !team)) return
       try {
-        setStep({ step: "preview", outcome: await run(ids, true) })
+        // The options as checked: edits made while the check runs need another check.
+        const checked = options
+        setStep({ step: "preview", outcome: await run(ids, true, checked), options: checked })
       } catch (caught) {
         console.error(caught)
         throw new Error(errorMessage(caught, "Couldn't check the selection. Try again."), { cause: caught })
@@ -228,7 +239,8 @@ export function BulkActionDialog({
     try {
       outcome = await run(
         ready.flatMap((row) => (row.personId ? [row.personId] : [])),
-        false
+        false,
+        current.options
       )
     } catch (caught) {
       console.error(caught)
@@ -245,8 +257,9 @@ export function BulkActionDialog({
     onDone()
   }
 
+  // Only while the results are open: a closed dialog stays mounted until the next action.
   const answers = useBatchAnswers(
-    current.step === "results" && current.outcome.batchId ? [current.outcome.batchId] : []
+    open && current.step === "results" && current.outcome.batchId ? [current.outcome.batchId] : []
   )
 
   const resultRows = (rows: readonly PersonBulkRow[]): ResultRow[] =>
@@ -326,7 +339,7 @@ export function BulkActionDialog({
                 value={team}
                 options={TEAM_IDS.filter((id) => {
                   const entry = teamList?.find((candidate) => candidate.id === id)
-                  return entry ? entry.assignable.member : true
+                  return entry ? entry.assignable.member || leadPossible(entry) : true
                 }).map((value) => ({ value, label: teamName(value) }))}
                 onChange={setTeam}
                 placeholder="Choose a team"
@@ -335,7 +348,12 @@ export function BulkActionDialog({
             )}
           </FormField>
         ) : null}
-        {action === "team" && leadOpen ? (
+        {action === "team" && leadOpen && !teamEntry?.assignable.member ? (
+          <p className="text-[14px] text-(--pn-fg-muted)">
+            As Team Lead: PoliNetwork Auth has no member role for this team.
+          </p>
+        ) : null}
+        {action === "team" && leadOpen && teamEntry?.assignable.member ? (
           <RadioCardGroup
             label="Role"
             value={roleChoice}

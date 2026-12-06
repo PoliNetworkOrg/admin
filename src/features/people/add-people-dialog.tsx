@@ -1,6 +1,6 @@
 import { useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
-import { useState } from "react"
+import { useRef, useState } from "react"
 
 import {
   checkboxControl,
@@ -112,6 +112,13 @@ export function AddPeopleDialog({ open, onOpenChange }: { open: boolean; onOpenC
   const [makeAdmins, setMakeAdmins] = useState(false)
   const [sendInvites, setSendInvites] = useState(false)
 
+  /** Bumped by every edit of the columns, so a check that was running meanwhile is thrown away. */
+  const revision = useRef(0)
+  function editColumns(change: () => void) {
+    revision.current++
+    change()
+  }
+
   const problem = mappingProblem(mapping)
   const dataRows = table.slice(header ? 1 : 0)
 
@@ -120,7 +127,10 @@ export function AddPeopleDialog({ open, onOpenChange }: { open: boolean; onOpenC
     const guess = guessColumns(parsed)
     const count = parsed.length - (guess.header ? 1 : 0)
     if (count < 1) return setRowsError("Paste at least one person, one per line.")
-    if (count > IMPORT_MAX) return setRowsError(`Add at most ${IMPORT_MAX} people at a time: split the rows.`)
+    // The first row may still turn out to name the columns: the limit is checked again once that is settled.
+    if (parsed.length - 1 > IMPORT_MAX)
+      return setRowsError(`Add at most ${IMPORT_MAX} people at a time: split the rows.`)
+    revision.current++
     setRowsError(null)
     setTable(parsed)
     setHeader(guess.header)
@@ -133,14 +143,16 @@ export function AddPeopleDialog({ open, onOpenChange }: { open: boolean; onOpenC
   async function check() {
     setColumnsSubmitted(true)
     if (problem) return
-    const courses = mapping.includes("course") ? await loadCourses() : []
     if (dataRows.length > IMPORT_MAX) throw new Error(`Add at most ${IMPORT_MAX} people at a time: split the rows.`)
+    const started = revision.current
+    const courses = mapping.includes("course") ? await loadCourses() : []
     const rows = importRows(table, header, mapping, courses)
     const valid = rows.filter((row) => row.ok)
     const invalid = rows.filter((row) => !row.ok)
     const answers = valid.length
       ? withLines(await create({ data: { people: valid.map((row) => row.person), dryRun: true } }), valid)
       : []
+    if (revision.current !== started) throw new Error("The columns changed while checking: check the rows again.")
     setAllowed(new Set())
     setStep({
       step: "preview",
@@ -207,7 +219,23 @@ export function AddPeopleDialog({ open, onOpenChange }: { open: boolean; onOpenC
     } catch (caught) {
       console.error(caught)
       router.invalidate().catch((error) => console.error(error))
-      throw new Error(errorMessage(caught, "Couldn't add the people."), { cause: caught })
+      // The call may have added some rows before failing: check the list again, so a second try can't add them twice
+      // (they now show as already in People, and Add anyway starts over).
+      let rechecked = true
+      try {
+        await check()
+      } catch (error) {
+        console.error(error)
+        rechecked = false
+        setStep({ step: "columns" })
+      }
+      const message = errorMessage(caught, "Couldn't add the people.")
+      throw new Error(
+        rechecked
+          ? `${message} Some may have been added: the list was checked again.`
+          : `${message} Some may have been added: check the rows again before trying again.`,
+        { cause: caught }
+      )
     }
     const createdIds = answers.flatMap((answer) =>
       answer.status === "done" && answer.personId ? [answer.personId] : []
@@ -391,7 +419,7 @@ export function AddPeopleDialog({ open, onOpenChange }: { open: boolean; onOpenC
             <label className="flex items-start gap-2.5 text-[14px]">
               <Checkbox
                 checked={header}
-                onCheckedChange={(checked) => setHeader(checked === true)}
+                onCheckedChange={(checked) => editColumns(() => setHeader(checked === true))}
                 className={checkboxControl}
               />
               <span className="font-medium">The first row names the columns</span>
@@ -422,8 +450,12 @@ export function AddPeopleDialog({ open, onOpenChange }: { open: boolean; onOpenC
                         ...IMPORT_FIELDS.map((value) => ({ value, label: IMPORT_FIELD_LABEL[value] })),
                       ]}
                       onChange={(choice) =>
-                        setMapping((current) =>
-                          current.map((other, index) => (index === column ? (choice === SKIP ? null : choice) : other))
+                        editColumns(() =>
+                          setMapping((current) =>
+                            current.map((other, index) =>
+                              index === column ? (choice === SKIP ? null : choice) : other
+                            )
+                          )
                         )
                       }
                     />

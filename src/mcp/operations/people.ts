@@ -212,7 +212,7 @@ export const peopleOperations = [
     description: `Add several people to one team from a date, each as member or lead (lead needs people:appoint) with their own fields. Current members are skipped. ${ROLES_NOTE} ${ROLE_BATCH_NOTE} ${BULK_NOTE} Field keys: ${TEAM_FIELD_KEYS}.`,
   }),
   read("people.batches.get", getRoleBatch, {
-    guard: "peopleTeamReadMiddleware",
+    guard: "peopleBatchReadMiddleware",
     input: batchInputSchema,
     description:
       "How PoliNetwork Auth answered the role changes of a people.admins.assignMany or people.teams.addMembers call, by its batchId: one row per change, waiting, done or failed with Auth's reason. Only the caller who made it, or people:read.",
@@ -249,7 +249,7 @@ export const peopleOperations = [
   destructive("people.invites.sendMany", sendPersonInvites, {
     guard: "peopleTeamWriteMiddleware",
     input: personIdsInputSchema,
-    description: `Email invites to several records' contact emails. It emails real people: run it for real only after the user confirmed the dry run's list. Records already linked, or whose invite still works, are skipped (people.invites.send replaces one); an expired invite, or one whose email failed, is replaced with a new link. queuedEmails and estimatedSeconds say how long the outbox (about 20 emails a minute) takes; people.invites.listPending then shows each email's status. ${BULK_NOTE}`,
+    description: `Email invites to several records' contact emails. It emails real people: run it for real only after the user confirmed the dry run's list. Records already linked, or with an open invite whose email hasn't failed, are skipped (people.invites.send replaces one); an expired invite, or an open one whose email failed, is replaced with a new link. queuedEmails and estimatedSeconds say how long the outbox (about 20 emails a minute) takes; people.invites.listPending then shows each email's status. ${BULK_NOTE}`,
   }),
   destructive("people.invites.revokeMany", revokePersonInvites, {
     guard: "peopleTeamWriteMiddleware",

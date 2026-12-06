@@ -141,6 +141,20 @@ export const peopleTeamReadMiddleware = createMiddleware({ type: "function" })
     })
   })
 
+/**
+ * People's role batches (`batches.get`): whoever can make a bulk role call (People writers, Team Leads) or People
+ * readers. The backend answers only the batch's caller or People readers.
+ */
+export const peopleBatchReadMiddleware = createMiddleware({ type: "function" })
+  .middleware([dashboardUserMiddleware])
+  .server(({ next, context }) => {
+    const general =
+      hasPermission(context.permissions, "admin:access") &&
+      (hasPermission(context.permissions, "people:read") || hasPermission(context.permissions, "people:write"))
+    if (!general) requirePermission(context.permissions, "people:self")
+    return next()
+  })
+
 /** People: appoint Capo Admins and Team Leads. */
 export const peopleAppointMiddleware = createMiddleware({ type: "function" })
   .middleware([adminMiddleware])

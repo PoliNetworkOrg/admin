@@ -258,10 +258,9 @@ export function AdminsPage({
   const sortedCapos = sortBy(filteredCapos, sort, (row) => row.capo.since)
   const total = tab === "admins" ? sortedAdmins.length : sortedCapos.length
   const narrowed = deferredQuery !== "" || (tab === "admins" && capoFilter !== null)
-  const targets = bulkTargets(
-    admins.filter((row) => selected.has(row.person.id)).map((row) => row.person),
-    invitesById
-  )
+  // Only the selected rows the search and filters show: an action never reaches rows out of sight.
+  const selectedPeople = filteredAdmins.filter((row) => selected.has(row.person.id)).map((row) => row.person)
+  const targets = bulkTargets(selectedPeople, invitesById)
 
   const linked = (person: PersonRow) => person.account.status === "linked"
   const option = (person: PersonRow) => ({ id: person.id, name: personName(person), linked: linked(person) })
@@ -390,7 +389,7 @@ export function AdminsPage({
       <PageContent>
         {tab === "admins" && canWrite ? (
           <SelectionBar
-            selected={selected.size}
+            selected={selectedPeople.length}
             matching={sortedAdmins.length}
             counts={{
               invite: targets.invite.length,

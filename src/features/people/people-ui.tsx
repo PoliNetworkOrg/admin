@@ -526,7 +526,11 @@ export function InviteMailStatus({ mail }: { mail: InviteMail }) {
     <span className="flex min-w-0 flex-col items-start gap-0.5">
       <StatusBadge tone={state.tone}>{state.label}</StatusBadge>
       {mail.error ? (
-        <span className="line-clamp-2 text-xs text-(--pn-fg-muted) [overflow-wrap:anywhere]" title={mail.error}>
+        // Table cells don't wrap: the error does, within the cell, two lines at most.
+        <span
+          className="line-clamp-2 w-full text-xs whitespace-normal text-(--pn-fg-muted) [overflow-wrap:anywhere]"
+          title={mail.error}
+        >
           {mail.error}
         </span>
       ) : null}

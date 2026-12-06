@@ -232,7 +232,8 @@ export function PeopleOverviewPage({
   const sorted = filtered.toSorted((a, b) => personName(a).localeCompare(personName(b)) * sign)
   const rows = sorted.slice((page - 1) * pageSize, page * pageSize)
   const narrowed = deferredQuery !== "" || Object.values(filters).some((value) => value !== null)
-  const selectedPeople = people.filter((person) => selected.has(person.id))
+  // Only the selected rows the search and filters show: an action never reaches rows out of sight.
+  const selectedPeople = filtered.filter((person) => selected.has(person.id))
   const targets = bulkTargets(selectedPeople, invitesById)
 
   // A new search or filter starts a new selection, so an action never reaches rows out of sight.
@@ -367,7 +368,7 @@ export function PeopleOverviewPage({
       <PageContent>
         {canWrite ? (
           <SelectionBar
-            selected={selected.size}
+            selected={selectedPeople.length}
             matching={filtered.length}
             counts={{
               invite: targets.invite.length,

@@ -23,6 +23,10 @@ export const GUARDS = {
     adminWith("people:read")(permissions) || hasPermission(permissions, "people:self"),
   peopleTeamWriteMiddleware: (permissions: readonly string[]) =>
     adminWith("people:write")(permissions) || hasPermission(permissions, "people:self"),
+  peopleBatchReadMiddleware: (permissions: readonly string[]) =>
+    adminWith("people:read")(permissions) ||
+    adminWith("people:write")(permissions) ||
+    hasPermission(permissions, "people:self"),
   peopleAppointMiddleware: adminWith("people:appoint"),
   peopleLinkMiddleware: adminWith("people:link"),
   peopleInviteMiddleware: () => true,

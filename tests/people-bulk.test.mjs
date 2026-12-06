@@ -151,6 +151,12 @@ void test("pasted rows and CSV files become rows of cells", () => {
     ["Rossi, jr", "Bianchi", 'a"b@example.org'],
   ])
   assert.deepEqual(bulk.parseTable('a, "Rossi, M", b'), [["a", "Rossi, M", "b"]])
+  // The delimiter comes from the first line that isn't blank, and ignores what quoted fields hold.
+  assert.deepEqual(bulk.parseTable("\n\nGiulia\tRossi"), [["Giulia", "Rossi"]])
+  assert.deepEqual(bulk.parseTable('"Anna, Maria";Rossi\nLuca;Verdi'), [
+    ["Anna, Maria", "Rossi"],
+    ["Luca", "Verdi"],
+  ])
   assert.deepEqual(bulk.parseTable("Nome;Cognome\nLuca;Verdi"), [
     ["Nome", "Cognome"],
     ["Luca", "Verdi"],
@@ -277,6 +283,21 @@ void test("agent mode's bulk invites: a dry run changes nothing, rows pass or fa
   )
 })
 
+void test("agent mode's overlapping dry runs leave nothing behind", async () => {
+  const hr = fakePeopleApi({ permissions: ALL, personId: "P-0002" })
+  const before = await hr.listInvites()
+  const unlinked = (await hr.listPeople())
+    .filter((person) => person.account.status === "none" && person.contactEmail)
+    .map((person) => person.id)
+  // React runs a dialog's check twice in development, at the same time.
+  const [first, second] = await Promise.all([
+    hr.sendInvites({ personIds: unlinked, dryRun: true }),
+    hr.sendInvites({ personIds: unlinked, dryRun: true }),
+  ])
+  assert.deepEqual(first, second)
+  assert.deepEqual(await hr.listInvites(), before)
+})
+
 void test("agent mode's bulk adds flag likely duplicates, and role changes skip what's already there", async () => {
   const hr = fakePeopleApi({ permissions: ALL, personId: "P-0002" })
   const [existing] = await hr.listPeople()
@@ -312,4 +333,16 @@ void test("agent mode's bulk adds flag likely duplicates, and role changes skip 
     ["done", "done", "skipped"]
   )
   assert.equal(admins.batchId, null, "unlinked records send nothing to Auth")
+
+  // A row's own checks come before the duplicate check, with their reason codes, as in the backend.
+  const [invalid] = await hr.createPeople({
+    people: [{ ...person(existing.firstName, existing.lastName), courseCode: 999999 }],
+    dryRun: true,
+  })
+  assert.deepEqual([invalid.status, invalid.reason], ["failed", "course_invalid"])
+  // Without people:read, a duplicate doesn't say which record it looks like.
+  const writer = fakePeopleApi({ permissions: ["people:write"], personId: "P-0002" })
+  const [hidden] = await writer.createPeople({ people: [person(existing.firstName, existing.lastName)], dryRun: true })
+  assert.equal(hidden.personId, null)
+  assert.doesNotMatch(hidden.message, /P-\d{4}/)
 })

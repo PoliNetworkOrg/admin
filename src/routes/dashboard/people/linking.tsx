@@ -39,5 +39,15 @@ export const Route = createFileRoute("/dashboard/people/linking")({
 function LinkingRoute() {
   const { people, invites, recent, approvals } = Route.useLoaderData()
   const { tab } = Route.useSearch()
-  return <LinkingPage people={people} invites={invites} recent={recent} approvals={approvals} initialTab={tab} />
+  // A new `?tab=` (a link to another tab while Linking is open) starts the page on that tab.
+  return (
+    <LinkingPage
+      key={tab ?? "unlinked"}
+      people={people}
+      invites={invites}
+      recent={recent}
+      approvals={approvals}
+      initialTab={tab}
+    />
+  )
 }

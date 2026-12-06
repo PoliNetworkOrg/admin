@@ -66,7 +66,7 @@ const MAIL_INTERVAL = 3000
 /** When the fake outbox sends the last email it has queued. */
 let outboxFreeAt = 0
 /** The role changes of each bulk call: `batches.get` reports their assignments' statuses. */
-const batches = new Map<string, { personId: string; assignmentId: string; actor: string }[]>()
+const batches = new Map<string, { personId: string; assignmentId: string; actor: string; answer: BatchRow | null }[]>()
 
 function data() {
   store ??= buildPeopleStore()
@@ -219,11 +219,21 @@ function foldName(text: string) {
     .trim()
 }
 
+/** The bulk call running now: calls run one at a time, as the backend's transactions don't see each other's writes. */
+let running: Promise<unknown> = Promise.resolve()
+
 /**
  * Runs a bulk call's rows; a dry run runs them on a copy of the register and throws it away, as the backend rolls its
- * transaction back.
+ * transaction back. Calls wait for each other: a dry run started while another runs (React runs a dialog's check twice
+ * in development) would otherwise keep the other's changes.
  */
-async function transaction<T>(dryRun: boolean, run: () => Promise<T>): Promise<T> {
+function transaction<T>(dryRun: boolean, run: () => Promise<T>): Promise<T> {
+  const next = running.then(() => isolated(dryRun, run))
+  running = next.catch((error) => console.error(error))
+  return next
+}
+
+async function isolated<T>(dryRun: boolean, run: () => Promise<T>): Promise<T> {
   if (!dryRun) return run()
   const saved = structuredClone(data())
   const savedOutbox = outboxFreeAt
@@ -295,9 +305,9 @@ function mergeProfile(
   const courseCode = input.courseCode === undefined ? (stored?.courseCode ?? null) : input.courseCode
   if (courseCode !== null && courseCode !== stored?.courseCode) {
     const course = courseOf(courseCode)
-    if (!course) throw new Error(`No course has code ${courseCode}.`)
+    if (!course) throw reasoned("course_invalid", `No course has code ${courseCode}.`)
     if (!course.active)
-      throw new Error(`${course.name} (${course.code}) is no longer offered: choose an active course.`)
+      throw reasoned("course_retired", `${course.name} (${course.code}) is no longer offered: choose an active course.`)
   }
   const seen = new Set<string>()
   const otherAssociations = (input.otherAssociations ?? stored?.otherAssociations ?? []).filter((name) => {
@@ -312,11 +322,14 @@ function mergeProfile(
     input.representativeOther === undefined ? (stored?.representativeOther ?? null) : input.representativeOther
   let representativeOther: string | null = null
   if (roles.has("other")) {
-    if (!other) throw new Error("Say which other seat they hold.")
+    if (!other) throw reasoned("seat_invalid", "Say which other seat they hold.")
     representativeOther = other
-  } else if (input.representativeOther) throw new Error("Another seat's name needs the Other seat.")
+  } else if (input.representativeOther) throw reasoned("seat_invalid", "Another seat's name needs the Other seat.")
   if (courseCode === null && representativeRoles.some((role) => SEATS_NEEDING_COURSE.includes(role)))
-    throw new Error("A CCS or school seat is on the council of the person's own course: set their course first.")
+    throw reasoned(
+      "seat_invalid",
+      "A CCS or school seat is on the council of the person's own course: set their course first."
+    )
   return {
     courseCode,
     campus: input.campus === undefined ? (stored?.campus ?? null) : input.campus,
@@ -1091,6 +1104,14 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
         const rowOf = new Map<string, number>()
         const rows: PersonBulkRow[] = []
         for (const [index, person] of input.people.entries()) {
+          // The row's own checks first, as the backend: a row flagged as a duplicate can be created anyway.
+          try {
+            mergeProfile(person, null)
+          } catch (error) {
+            console.error(error)
+            rows.push({ index, personId: null, ...failedRow(error, "course_invalid") })
+            continue
+          }
           const email = person.contactEmail?.toLowerCase() || null
           const name = foldName(`${person.firstName} ${person.lastName}`)
           const like = allowed.has(index)
@@ -1106,20 +1127,18 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
                 .find((match) => match !== null)
           if (like) {
             const earlier = rowOf.get(like.other.id)
-            // As the backend: the existing record's ID only for someone who may read it.
-            const existing = earlier === undefined && canRead ? like.other.id : null
-            const which =
-              earlier !== undefined
-                ? `the same person as row ${earlier + 1}`
-                : existing
-                  ? `already in People as ${existing}`
-                  : "already in People"
+            // As the backend: which record, only for someone who may read the register.
+            const which = !canRead
+              ? null
+              : earlier === undefined
+                ? `already in People as ${like.other.id}`
+                : `the same person as row ${earlier + 1}`
             rows.push({
               index,
-              personId: existing,
+              personId: which && earlier === undefined ? like.other.id : null,
               status: "skipped",
               reason: "possible_duplicate",
-              message: `Possibly ${which}, with the same ${like.same}. If it's someone else, create it anyway.`,
+              message: `Possibly ${which ?? "already in People"}, with the same ${like.same}. If it's someone else, create it anyway.`,
             })
             continue
           }
@@ -1240,20 +1259,25 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
         throw reasoned("batch_not_found", "No such batch: check its ID, which the bulk call returned.")
       return {
         batchId,
-        rows: changes.map(({ personId, assignmentId }): BatchRow => {
+        // Each change keeps Auth's answer, as the backend's commands do, whatever happens to the role afterwards.
+        rows: changes.map((change): BatchRow => {
+          if (change.answer) return change.answer
+          const { personId, assignmentId } = change
           const assignment = data()
             .byId.get(personId)
             ?.assignments.find((candidate) => candidate.id === assignmentId)
-          if (assignment?.status === "refused")
-            return {
-              personId,
-              status: "failed",
-              reason: "auth_refused",
-              message: `PoliNetwork Auth refused the change: ${assignment.refusal ?? REFUSAL}`,
-            }
           if (assignment?.status === "sent")
             return { personId, status: "waiting", message: "Waiting to be sent to PoliNetwork Auth." }
-          return { personId, status: "done", message: "Given in PoliNetwork Auth." }
+          change.answer =
+            assignment?.status === "refused"
+              ? {
+                  personId,
+                  status: "failed",
+                  reason: "auth_refused",
+                  message: `PoliNetwork Auth refused the change: ${assignment.refusal ?? REFUSAL}`,
+                }
+              : { personId, status: "done", message: "Given in PoliNetwork Auth." }
+          return change.answer
         }),
       }
     },
@@ -1298,7 +1322,7 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
       person.accountSub && ids.includes(person.id)
         ? person.assignments
             .filter((assignment) => Number(assignment.id.slice(-12)) >= before && assignment.status !== "pending")
-            .map((assignment) => ({ personId: person.id, assignmentId: assignment.id, actor: sub() }))
+            .map((assignment) => ({ personId: person.id, assignmentId: assignment.id, actor: sub(), answer: null }))
         : []
     )
     if (!changes.length) return { batchId: null, rows }

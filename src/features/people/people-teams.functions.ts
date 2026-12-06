@@ -1,6 +1,10 @@
 import { createServerFn } from "@tanstack/react-start"
 
-import { peopleTeamReadMiddleware, peopleTeamWriteMiddleware } from "@/server/auth.middleware"
+import {
+  peopleBatchReadMiddleware,
+  peopleTeamReadMiddleware,
+  peopleTeamWriteMiddleware,
+} from "@/server/auth.middleware"
 
 import { peopleApi } from "./people.api.server"
 import {
@@ -43,7 +47,7 @@ export const addTeamMembers = createServerFn({ method: "POST" })
  * People readers.
  */
 export const getRoleBatch = createServerFn({ method: "GET" })
-  .middleware([peopleTeamReadMiddleware])
+  .middleware([peopleBatchReadMiddleware])
   .validator(batchInputSchema)
   .handler(async ({ data, context }) => (await peopleApi(context)).getBatch(data.batchId))
 
