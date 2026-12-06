@@ -278,3 +278,11 @@ export const TELEGRAM_FILTER_LABEL = {
   linked: "Linked",
   not_linked: "Not linked",
 } satisfies Record<TelegramFilter, string>
+
+/**
+ * Whether the backend sent member numbers: it leaves `socioNumber` out of every row when it couldn't read the register,
+ * and the Socio column is then left out rather than showing everyone as no socio.
+ */
+export function hasSocioNumbers(rows: readonly PersonRow[]) {
+  return rows.some((row) => row.socioNumber !== undefined)
+}

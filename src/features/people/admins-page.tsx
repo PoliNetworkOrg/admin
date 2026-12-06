@@ -33,6 +33,7 @@ import {
   CAMPUS_LABEL,
   currentAdmin,
   formatDay,
+  hasSocioNumbers,
   personName,
   TELEGRAM_FILTER_LABEL,
   TELEGRAM_TEST,
@@ -435,7 +436,7 @@ export function AdminsPage({
         {tab === "admins" ? (
           <DataTable
             label="Admins"
-            columns={adminColumns(invitesById, canReadSoci)}
+            columns={adminColumns(invitesById, canReadSoci && hasSocioNumbers(admins.map((row) => row.person)))}
             rows={pageOf(sortedAdmins)}
             selection={canWrite ? { selected, onChange: setSelected } : undefined}
             getRowId={(row) => row.person.id}

@@ -34,6 +34,7 @@ import {
   currentCapo,
   currentTeams,
   hasNoRoles,
+  hasSocioNumbers,
   openRefusals,
   personName,
   roleLabels,
@@ -410,7 +411,7 @@ export function PeopleOverviewPage({
         ) : null}
         <DataTable
           label="People"
-          columns={columns(invitesById, canReadSoci)}
+          columns={columns(invitesById, canReadSoci && hasSocioNumbers(people))}
           rows={rows}
           selection={canWrite ? { selected, onChange: setSelected } : undefined}
           getRowId={(person) => person.id}

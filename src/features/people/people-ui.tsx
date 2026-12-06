@@ -542,8 +542,8 @@ export function InviteMailStatus({ mail }: { mail: InviteMail }) {
 }
 
 /**
- * The member number of the socio found through the record's linked account, for viewers with `soci:read`. Empty when
- * there is none, and when the backend couldn't read the register (`socioNumber` absent).
+ * The member number of the socio found through the record's linked account, for viewers with `soci:read` when the
+ * backend could read the register (`hasSocioNumbers`). Empty when there is none.
  */
 export function socioColumn<T>(person: (row: T) => PersonRow, priority: number): DataTableColumn<T> {
   return {

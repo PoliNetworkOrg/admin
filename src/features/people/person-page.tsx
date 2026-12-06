@@ -142,7 +142,7 @@ function TeamFieldValues({ assignment }: { assignment: TeamAssignment }) {
  * with `soci:read`. The join only finds soci whose linked account has PoliNetwork APS linked, so "no socio" says why
  * and how it could still be found.
  */
-function SocioCard({ person }: { person: PersonDetail }) {
+function SocioCard({ person, holdsRole }: { person: PersonDetail; holdsRole: boolean }) {
   const { socio, identity } = person
   const first = person.firstName
   if (socio === undefined)
@@ -161,7 +161,10 @@ function SocioCard({ person }: { person: PersonDetail }) {
             ? `It shows once an account is linked, if that account has PoliNetwork APS linked and is a socio's.`
             : identity.microsoft365Linked
               ? `No Libro Soci entry for the PoliNetwork APS account linked to ${first}'s account.`
-              : `No socio record found. ${first} might still be a socio: their account has no PoliNetwork APS linked, and linking their association account to it in PoliNetwork Auth would show it.`}
+              : holdsRole
+                ? `No socio record found. ${first} might still be a socio: their account has no PoliNetwork APS linked, and linking their association account to it in PoliNetwork Auth would show it.`
+                : // As PoliNetwork APS's row: the backend sees it only once the account holds a role in Auth.
+                  `No socio record found yet. ${first} might still be a socio: it shows once their account has PoliNetwork APS linked in PoliNetwork Auth and Auth applies one of their roles.`}
         </p>
       </SectionCard>
     )
@@ -604,7 +607,7 @@ export function PersonPage({
                 />
               ) : null}
             </SectionCard>
-            {canReadSoci ? <SocioCard person={person} /> : null}
+            {canReadSoci ? <SocioCard person={person} holdsRole={holdsRole} /> : null}
           </div>
 
           <div className="grid items-start gap-4 min-[1100px]:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">

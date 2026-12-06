@@ -16,7 +16,7 @@ registerHooks({
 })
 
 const { personDetailSchema, personRowSchema, myAreaSchema } = await import("../src/features/people/people.contract.ts")
-const { TELEGRAM_TEST } = await import("../src/features/people/people-format.ts")
+const { hasSocioNumbers, TELEGRAM_TEST } = await import("../src/features/people/people-format.ts")
 const { fakePeopleApi } = await import("../src/features/people/people.fake.server.ts")
 const { fakeSociApi } = await import("../src/features/soci/soci.fake.server.ts")
 const { socioDetailSchema } = await import("../src/features/soci/socio-detail.ts")
@@ -57,6 +57,25 @@ void test("the person page joins the socio through the linked account, only for 
   const withoutSoci = await hr.getPerson("P-0001")
   assert.equal(withoutSoci.identity?.microsoft365Linked, true, "the account is people:read's")
   assert.equal("socio" in withoutSoci, false, "without soci:read the field is absent, so it says nothing")
+})
+
+void test("the contract takes the backend's answers the fakes never give", async () => {
+  const direttivo = fakePeopleApi({ permissions: DIRETTIVO, personId: "P-0002" })
+  const { socio, ...unreadable } = await direttivo.getPerson("P-0001")
+  assert.ok(socio, "P-0001 is a socio")
+  // soci:read, but the register couldn't be read: `socio` is absent, which the Socio card tells from `null`.
+  assert.equal("socio" in personDetailSchema.parse(unreadable), false)
+  // An older Auth that doesn't tell self-declared names apart: `nameVerified` is absent, and stays unknown.
+  const { nameVerified, ...identity } = unreadable.identity
+  assert.equal(nameVerified, true)
+  assert.equal("nameVerified" in personDetailSchema.parse({ ...unreadable, identity }).identity, false)
+
+  const row = (await direttivo.listPeople()).find((candidate) => candidate.id === "P-0001")
+  const { socioNumber, ...withoutNumber } = row
+  assert.equal(socioNumber, 1)
+  assert.equal("socioNumber" in personRowSchema.parse(withoutNumber), false)
+  assert.equal(hasSocioNumbers([withoutNumber]), false, "no column of dashes when the register can't be read")
+  assert.equal(hasSocioNumbers([withoutNumber, row]), true)
 })
 
 void test("the lists add the member number only for soci:read", async () => {
