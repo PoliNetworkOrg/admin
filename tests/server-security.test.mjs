@@ -292,8 +292,11 @@ test("dashboard mutations enforce their exact write scope", async () => {
     ["peopleLinkMiddleware", ["src/features/people/people-link.functions.ts"]],
     ["peopleInviteMiddleware", ["src/features/people/people-invite-landing.functions.ts"]],
     ["sociWriteMiddleware", ["src/features/soci/soci-write.functions.ts"]],
-    // A socio's own fee and details: `people:self`, no `admin:access`.
-    ["peopleSelfMiddleware", ["src/features/soci/soci-self.functions.ts"]],
+    // A socio's own fee and details, and My area's checklist: `people:self`, no `admin:access`.
+    [
+      "peopleSelfMiddleware",
+      ["src/features/soci/soci-self.functions.ts", "src/features/people/people-self.functions.ts"],
+    ],
     // Per-draft access (assignments, deleghe) is backend data: the backend authorizes each of these.
     [
       "regulationsAssigneeMiddleware",
@@ -440,6 +443,8 @@ test("event handlers integrate protected server-function redirects with the rout
     "src/features/people/add-people-dialog.tsx": ["createPeople", "assignAdmins", "sendPersonInvites"],
     "src/features/people/link-account-dialog.tsx": ["linkPersonAccount", "unlinkPersonAccount"],
     "src/features/people/invite-landing-page.tsx": ["acceptPeopleInvite"],
+    "src/features/people/setup-checklist.tsx": ["updateMyChecklist"],
+    "src/features/account/link-return.ts": ["refreshMyAccess"],
     "src/features/people/role-review.tsx": ["approveRoles", "adoptRoles"],
     "src/features/people/team-dialogs.tsx": ["addTeamMember", "updateTeamFields", "endTeamMembership"],
     "src/features/people/admin-dialogs.tsx": [

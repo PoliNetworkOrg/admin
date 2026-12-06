@@ -147,11 +147,14 @@ void test("records from the Phase 1 backend parse, with each assignment's status
 
 void test("My area parses a linked record or no record", () => {
   const identity = { telegramLinked: false, microsoft365Linked: true, socio: null }
-  assert.deepEqual(myAreaSchema.parse({ state: "none", identity }), { state: "none", identity })
+  const checklist = { notSocio: false, passkeyDismissed: true, doneSince: null }
+  assert.deepEqual(myAreaSchema.parse({ state: "none", identity, checklist }), { state: "none", identity, checklist })
   assert.equal(myAreaSchema.safeParse({ state: "none" }).success, false, "the backend always says what is set up")
+  assert.equal(myAreaSchema.safeParse({ state: "none", identity }).success, false, "and what the account chose")
   const linked = myAreaSchema.parse({
     state: "linked",
     identity,
+    checklist,
     person: {
       ...row,
       ...profile,
