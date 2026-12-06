@@ -96,12 +96,16 @@ export function assignmentLabel(
   return assignment.teamRole === "lead" ? `${teamName(assignment.team)} · Lead` : teamName(assignment.team)
 }
 
+const ROLE_ORDER = { admin: 0, capo: 1, team: 2 }
+
+/** Roles as labels, admin first, then Capo Admin, then teams. */
+export function sortedRoleLabels(roles: readonly Parameters<typeof assignmentLabel>[0][]) {
+  return roles.toSorted((a, b) => ROLE_ORDER[a.kind] - ROLE_ORDER[b.kind]).map(assignmentLabel)
+}
+
 /** The current roles as labels, admin first. */
 export function roleLabels(person: Pick<PersonLike, "assignments">) {
-  const order = { admin: 0, capo: 1, team: 2 }
-  return currentAssignments(person)
-    .toSorted((a, b) => order[a.kind] - order[b.kind])
-    .map(assignmentLabel)
+  return sortedRoleLabels(currentAssignments(person))
 }
 
 type Tone = { label: string; tone: StatusTone }

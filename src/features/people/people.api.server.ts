@@ -68,8 +68,11 @@ import {
   type UpdatePersonInput,
 } from "./people.contract"
 
-/** Who is asking: their permissions, and their own record in agent mode (`AGENT_PERSON`). */
-export type PeopleViewer = { permissions: readonly string[]; personId: string | null }
+/**
+ * Who is asking: their permissions and, in agent mode, their own record (`AGENT_PERSON`) and the member number of the
+ * socio they are (`AGENT_SOCIO`, or `none`), so My area's `identity` agrees with Soci's fake.
+ */
+export type PeopleViewer = { permissions: readonly string[]; personId: string | null; socio?: string }
 
 type PersonRef = { personId: string }
 type Token = { token: string }
@@ -206,7 +209,7 @@ type PeopleContext = {
 export async function peopleApi(context: PeopleContext): Promise<PeopleApi> {
   if (context.agentMode) {
     const [{ fakePeopleApi }, { env }] = await Promise.all([import("./people.fake.server"), import("@/env")])
-    return fakePeopleApi({ permissions: context.permissions, personId: env.AGENT_PERSON })
+    return fakePeopleApi({ permissions: context.permissions, personId: env.AGENT_PERSON, socio: env.AGENT_SOCIO })
   }
   return backendPeopleApi(context.session.accessToken)
 }

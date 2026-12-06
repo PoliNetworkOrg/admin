@@ -97,6 +97,10 @@ void test("My area says what the signed-in account has set up", async () => {
   const none = myAreaSchema.parse(await fakePeopleApi({ permissions: ["people:self"], personId: "none" }).getMyArea())
   assert.equal(none.state, "none")
   assert.deepEqual(none.identity, { telegramLinked: true, microsoft365Linked: false, socio: false })
+
+  // AGENT_SOCIO: a socio without a People record, as Soci's fake shows them in My area.
+  const socio = fakePeopleApi({ permissions: ["people:self"], personId: "none", socio: "7" })
+  assert.deepEqual((await socio.getMyArea()).identity, { telegramLinked: true, microsoft365Linked: true, socio: true })
 })
 
 void test("the Telegram filter keeps rows with or without a linked Telegram", () => {

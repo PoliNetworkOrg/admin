@@ -417,6 +417,11 @@ export function fakeAccountSocio(entraObjectId: string): AccountSocio | null {
   }
 }
 
+/** The Microsoft 365 account of the socio who holds or held `number` (`AGENT_SOCIO`), or `null`. */
+export function fakeSocioAccount(number: string): string | null {
+  return number === "none" ? null : (data().held.get(Number(number)) ?? null)
+}
+
 /**
  * `socio`: the member number My area shows (`AGENT_SOCIO`), or `none`. `permissions`: the viewer's, for the People
  * record a socio's page shows only with `people:read`.

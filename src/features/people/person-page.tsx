@@ -95,7 +95,7 @@ import {
 } from "./people.contract"
 import { PersonDialog } from "./person-dialog"
 import { AddToTeamDialog, EditTeamFieldsDialog, EndTeamMembershipDialog, type TeamMemberTarget } from "./team-dialogs"
-import { TelegramAccount } from "./telegram-ui"
+import { TelegramAccount, telegramLinkProps } from "./telegram-ui"
 
 type RoleDialog =
   | { kind: "assignAdmin" | "endAdmin" | "capoRef" | "appointCapo" | "capoScope" | "endCapo" }
@@ -160,7 +160,7 @@ function SocioCard({ person }: { person: PersonDetail }) {
           {!identity
             ? `It shows once an account is linked, if that account has PoliNetwork APS linked and is a socio's.`
             : identity.microsoft365Linked
-              ? `Not a socio: the PoliNetwork APS account linked to ${first}'s account has no entry in the Libro Soci.`
+              ? `No Libro Soci entry for the PoliNetwork APS account linked to ${first}'s account.`
               : `No socio record found. ${first} might still be a socio: their account has no PoliNetwork APS linked, and linking their association account to it in PoliNetwork Auth would show it.`}
         </p>
       </SectionCard>
@@ -178,10 +178,15 @@ function SocioCard({ person }: { person: PersonDetail }) {
           },
         ]
       : []),
-    {
-      key: socio.currentFee ? `Fee ${socio.currentFee.label}` : "This year's fee",
-      value: <FeeBadge status={socio.currentFee?.status ?? null} />,
-    },
+    // An ended socio pays no fee: "Not open" would suggest one is coming.
+    ...(socio.endedOn && !socio.currentFee
+      ? []
+      : [
+          {
+            key: socio.currentFee ? `Fee ${socio.currentFee.label}` : "This year's fee",
+            value: <FeeBadge status={socio.currentFee?.status ?? null} />,
+          },
+        ]),
   ]
   return (
     <SectionCard
@@ -349,7 +354,8 @@ export function PersonPage({
   const holdsRole = person.assignments.some((a) => a.endedOn === null && a.status === "applied")
   const telegramItem: KeyValueItem = {
     key: "Telegram",
-    value: <TelegramAccount telegram={person.telegram} link />,
+    // Open in Telegram is the card's action: the value itself isn't a second link.
+    value: <TelegramAccount telegram={person.telegram} />,
     hint: person.telegram
       ? undefined
       : !linked
@@ -375,7 +381,7 @@ export function PersonPage({
             ? identity.nameVerified === false
               ? "Typed by them, not from PoliNetwork APS."
               : undefined
-            : "PoliNetwork Auth didn't say. Reload to try again.",
+            : "PoliNetwork Auth doesn't list this account, or couldn't be reached.",
         },
         {
           key: "Email",
@@ -488,12 +494,7 @@ export function PersonPage({
                     variant="ghost"
                     className={buttonMotion}
                     nativeButton={false}
-                    render={
-                      <a
-                        href={telegramUrl(person.telegram)}
-                        {...(person.telegram.username ? { target: "_blank", rel: "noreferrer" } : {})}
-                      />
-                    }
+                    render={<a href={telegramUrl(person.telegram)} {...telegramLinkProps(person.telegram)} />}
                   >
                     <Send data-icon="inline-start" />
                     Open in Telegram

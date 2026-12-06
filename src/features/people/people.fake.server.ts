@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 
-import { fakeAccountSocio } from "@/features/soci/soci.fake.server"
+import { fakeAccountSocio, fakeSocioAccount } from "@/features/soci/soci.fake.server"
 
 import { peopleReasonOf } from "./people-reasons"
 import type { PeopleApi, PeopleViewer } from "./people.api.server"
@@ -1122,12 +1122,14 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
     getMyArea: async (): Promise<MyArea> => {
       require(viewer, "people:self")
       const person = mine()
-      // The signed-in account's own setup: the agent user's when no sample record stands for it.
+      // The signed-in account's own setup: the agent user's when no sample record stands for it. Its PoliNetwork APS is
+      // the one of the socio Soci's fake shows in My area (`AGENT_SOCIO`), as `soci.me.get` finds it, when there is one.
       const own = directoryAccount(person?.accountSub ?? "sub-agent")
+      const objectId = (viewer.socio ? fakeSocioAccount(viewer.socio) : null) ?? own?.entraObjectId ?? null
       const identity: MyIdentity = {
         telegramLinked: !!own?.telegram,
-        microsoft365Linked: !!own?.entraObjectId,
-        socio: own?.entraObjectId ? fakeAccountSocio(own.entraObjectId) !== null : false,
+        microsoft365Linked: objectId !== null,
+        socio: objectId ? fakeAccountSocio(objectId) !== null : false,
       }
       if (!person) return { state: "none", identity }
       const teams = person.assignments.flatMap((a) => (a.kind === "team" && confirmed(a) && a.team ? [a.team] : []))

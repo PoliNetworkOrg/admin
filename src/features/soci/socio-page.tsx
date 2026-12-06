@@ -15,7 +15,7 @@ import {
 } from "@/components/primitives"
 import { PageBar, PageContent, useCan } from "@/components/shell"
 import { Button } from "@/components/ui/button"
-import { actorName, assignmentLabel, formatDay, todayIso } from "@/features/people/people-format"
+import { actorName, formatDay, sortedRoleLabels, todayIso } from "@/features/people/people-format"
 import { useDialog, useDialogState } from "@/features/people/people-hooks"
 import { PersonAvatar, Row, RowIcon, Rows, StateBadge } from "@/features/people/people-ui"
 import type { PersonRow } from "@/features/people/people.contract"
@@ -41,8 +41,6 @@ const BACK = { label: "the register", link: { to: "/dashboard/people/soci" } } a
 const value = (text: string | null, mono = false) =>
   text ? <span className={mono ? "font-mono" : undefined}>{text}</span> : <Unset />
 
-const ROLE_ORDER = { admin: 0, capo: 1, team: 2 }
-
 /**
  * The People record linked to the socio's account, for viewers with `people:read` (the backend sends `person` only to
  * them): its name opens the person page, followed by its current roles.
@@ -54,11 +52,11 @@ function volunteerItem(socio: SocioDetail): KeyValueItem[] {
     return [
       {
         key: "Volunteer roles",
-        value: <span className="text-(--pn-fg-muted)">None</span>,
-        hint: "No People record is linked to an account with this PoliNetwork APS account.",
+        value: <Unset />,
+        hint: "No People record found for this PoliNetwork APS account. A volunteer whose account holds no role in PoliNetwork Auth yet, or who signed in with another account, isn't found.",
       },
     ]
-  const roles = person.roles.toSorted((a, b) => ROLE_ORDER[a.kind] - ROLE_ORDER[b.kind]).map(assignmentLabel)
+  const roles = sortedRoleLabels(person.roles)
   return [
     {
       key: "Volunteer roles",

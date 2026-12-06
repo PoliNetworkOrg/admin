@@ -10,8 +10,9 @@ Every procedure checks permissions server-side, and every role change is checked
 ISO `YYYY-MM-DD` strings; timestamps ISO 8601. Actors (`assignedBy`, `sentBy`, `linkedBy`, activity `actor`) are
 account IDs, or `auth` / `system`; the dashboard shows the name of the record linked to the account when it has it.
 
-Soci, fees and receipts, the census, record matching and Telegram group tracking are not part of People (#138). Their
-pages are unconnected mockups with their own sample data (`mockup-data.ts`).
+The census, record matching and Telegram group tracking are not part of People (#138); the census page is an
+unconnected mockup with its own sample data (`mockup-data.ts`). Soci has its own `soci.*` procedures
+([`soci.md`](soci.md)); People reads a record's socio from it at read time (Identity and socio, below).
 
 ## Model
 
