@@ -51,6 +51,7 @@ import {
   currentAdmin,
   currentCapo,
   currentTeams,
+  endedBeforeApproval,
   formatDay,
   hasNoRoles,
   isExpired,
@@ -414,7 +415,9 @@ export function PersonPage({
                         isTeamAssignment(assignment) || assignment.refusal ? (
                           <span className="flex flex-col gap-1">
                             {isTeamAssignment(assignment) ? <TeamFieldValues assignment={assignment} /> : null}
-                            {assignment.status === "refused" ? <RefusalText refusal={assignment.refusal} /> : null}
+                            {assignment.status === "refused" || assignment.status === "needs_approval" ? (
+                              <RefusalText refusal={assignment.refusal} />
+                            ) : null}
                           </span>
                         ) : undefined
                       }
@@ -476,9 +479,17 @@ export function PersonPage({
                         title={<span className="text-(--pn-fg-muted)">{assignmentLabel(assignment)}</span>}
                         meta={assignmentMeta(assignment)}
                         detail={
-                          assignment.status === "refused" ? <RefusalText refusal={assignment.refusal} /> : undefined
+                          assignment.status === "refused" || assignment.status === "needs_approval" ? (
+                            <RefusalText refusal={assignment.refusal} />
+                          ) : undefined
                         }
-                        end={assignment.status === "refused" ? <AssignmentBadge assignment={assignment} /> : undefined}
+                        end={
+                          endedBeforeApproval(assignment) ? (
+                            <StateBadge state={{ label: "Ended before approval", tone: "neutral" }} />
+                          ) : assignment.status === "refused" ? (
+                            <AssignmentBadge assignment={assignment} />
+                          ) : undefined
+                        }
                       />
                     ))}
                   </Rows>

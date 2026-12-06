@@ -10,6 +10,11 @@ import {
   adminSummarySchema,
   type AppointCapoInput,
   type AssignAdminInput,
+  type AssignmentIssue,
+  type AssignmentsInput,
+  assignmentIssueSchema,
+  type BulkRow,
+  bulkRowSchema,
   type CapoArea,
   capoAreaSchema,
   type CapoRefInput,
@@ -31,6 +36,8 @@ import {
   myAreaSchema,
   type MyRoles,
   myRolesSchema,
+  type MyStatus,
+  myStatusSchema,
   type PersonRecord,
   personRecordSchema,
   type PersonRow,
@@ -89,6 +96,16 @@ export type PeopleApi = {
   getCapoArea: () => Promise<CapoArea>
   getMyRoles: () => Promise<MyRoles>
   getMyArea: () => Promise<MyArea>
+  /** Roles waiting for someone who may give them: their assigner couldn't when the record was linked. */
+  listApprovals: () => Promise<AssignmentIssue[]>
+  /** Gives them acting as the viewer, row by row; `dryRun` only checks. */
+  approveAssignments: (input: AssignmentsInput) => Promise<BulkRow[]>
+  /** Pending roles on records not linked yet that their assigner couldn't give now. */
+  checkPending: () => Promise<AssignmentIssue[]>
+  /** Takes pending roles over, so they are given acting as the viewer; `dryRun` only checks. */
+  adoptAssignments: (input: AssignmentsInput) => Promise<BulkRow[]>
+  /** The signed-in account's record, if any, and where its roles stand. Open to any signed-in account. */
+  getMyStatus: () => Promise<MyStatus>
   previewInvite: (input: Token) => Promise<InvitePreview>
   acceptInvite: (input: Token) => Promise<void>
 }
@@ -138,6 +155,11 @@ function backendPeopleApi(accessToken: string | null): PeopleApi {
     getCapoArea: () => query("capo.get", undefined, capoAreaSchema),
     getMyRoles: () => query("me.roles", undefined, myRolesSchema),
     getMyArea: () => query("me.get", undefined, myAreaSchema),
+    listApprovals: () => query("linking.approvals", undefined, assignmentIssueSchema.array()),
+    approveAssignments: (input) => mutateParsed("assignments.approve", input, bulkRowSchema.array()),
+    checkPending: () => query("assignments.checkPending", undefined, assignmentIssueSchema.array()),
+    adoptAssignments: (input) => mutateParsed("assignments.adopt", input, bulkRowSchema.array()),
+    getMyStatus: () => query("me.status", undefined, myStatusSchema),
     previewInvite: (input) => query("me.invite", input, invitePreviewSchema),
     acceptInvite: (input) => mutate("me.acceptInvite", input),
   }

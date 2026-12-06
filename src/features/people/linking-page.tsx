@@ -30,9 +30,10 @@ import {
   waitingForAuth,
 } from "./people-format"
 import { PersonCell, TruncatedChip } from "./people-ui"
-import type { Invite, PersonRow, RecentLink } from "./people.contract"
+import type { AssignmentIssue, Invite, PersonRow, RecentLink } from "./people.contract"
+import { RoleReviewDialog, RoleReviewRows } from "./role-review"
 
-type Tab = "unlinked" | "invites" | "recent"
+type Tab = "unlinked" | "invites" | "recent" | "approvals"
 type Target = { id: string; name: string; firstName: string; roles: number }
 
 /** The roles a record would get once linked. */
@@ -63,14 +64,24 @@ export function LinkingPage({
   people,
   invites,
   recent,
+  approvals,
 }: {
   people: PersonRow[]
   invites: Invite[]
   recent: RecentLink[]
+  /** Null when the list couldn't be loaded: the rest of the page still works. */
+  approvals: AssignmentIssue[] | null
 }) {
   const canWrite = useCan("people:write")
   const canLink = useCan("people:link")
   const [tab, setTab] = useState<Tab>("unlinked")
+  const [review, setReview] = useState<{ approvals: AssignmentIssue[] | null } | null>(null)
+  const [reviewOpen, setReviewOpen] = useState(false)
+  const reviewKey = useOpenGeneration(reviewOpen)
+  function showReview(approvals: AssignmentIssue[] | null) {
+    setReview({ approvals })
+    setReviewOpen(true)
+  }
   const [query, setQuery] = useState("")
   const deferredQuery = useDeferredValue(query.trim().toLocaleLowerCase())
   const [accountAction, setAccountAction] = useState<AccountAction | null>(null)
@@ -99,13 +110,23 @@ export function LinkingPage({
   const recentRows = recent.filter((link) =>
     matches(deferredQuery, [link.person.name, link.email, link.sub, link.person.id])
   )
+  const approvalRows = (approvals ?? []).filter(({ person, assignment }) =>
+    matches(deferredQuery, [person.name, person.id, assignmentLabel(assignment)])
+  )
   const totals = {
+    approvals: approvals?.length,
     unlinked: people.filter((person) => person.account.status === "none").length,
     invites: invites.length,
     recent: recent.length,
   }
-  const shown = { unlinked: unlinked.length, invites: inviteRows.length, recent: recentRows.length }
+  const shown = {
+    approvals: approvalRows.length,
+    unlinked: unlinked.length,
+    invites: inviteRows.length,
+    recent: recentRows.length,
+  }
   const nouns = {
+    approvals: ["role", "roles"],
     unlinked: ["record", "records"],
     invites: ["invite", "invites"],
     recent: ["link", "links"],
@@ -255,6 +276,18 @@ export function LinkingPage({
     <>
       <PageBar
         description="Link records to sign-in accounts: by an email invite, accepted with any account, or by hand."
+        right={
+          canWrite ? (
+            <>
+              <Button variant="outline" onClick={() => showReview(null)}>
+                Check pending roles
+              </Button>
+              {tab === "approvals" && approvalRows.length > 0 ? (
+                <Button onClick={() => showReview(approvalRows)}>Approve as me</Button>
+              ) : null}
+            </>
+          ) : undefined
+        }
         left={
           <Toolbar
             search={{ value: query, onChange: setQuery, placeholder: "Search by name, email or ID…" }}
@@ -265,6 +298,7 @@ export function LinkingPage({
                   { value: "unlinked", label: "Not linked", count: totals.unlinked },
                   { value: "invites", label: "Invites", count: totals.invites },
                   { value: "recent", label: "Recently linked", count: totals.recent },
+                  { value: "approvals", label: "Needs approval", count: totals.approvals },
                 ]}
                 value={tab}
                 onValueChange={setTab}
@@ -272,14 +306,32 @@ export function LinkingPage({
             }
             count={
               deferredQuery ? (
-                <Count value={shown[tab]} total={totals[tab]} noun={nouns[tab][0]} plural={nouns[tab][1]} />
+                <Count value={shown[tab]} total={totals[tab] ?? 0} noun={nouns[tab][0]} plural={nouns[tab][1]} />
               ) : undefined
             }
           />
         }
       />
       <PageContent>
-        {tab === "unlinked" ? (
+        {tab === "approvals" ? (
+          approvals === null ? (
+            <EmptyState
+              icon={UserRoundCheck}
+              title="Couldn't load the roles waiting for approval"
+              text="Reload the page to try again. The other tabs still work."
+            />
+          ) : approvalRows.length ? (
+            <RoleReviewRows issues={approvalRows} people={people} />
+          ) : deferredQuery ? (
+            emptyMatch
+          ) : (
+            <EmptyState
+              icon={UserRoundCheck}
+              title="No roles waiting for approval"
+              text="Roles that need HR’s approval appear here."
+            />
+          )
+        ) : tab === "unlinked" ? (
           <DataTable
             label="Records without an account"
             columns={unlinkedColumns}
@@ -414,6 +466,15 @@ export function LinkingPage({
           />
         )}
       </PageContent>
+      {canWrite && review ? (
+        <RoleReviewDialog
+          key={reviewKey}
+          open={reviewOpen}
+          onOpenChange={setReviewOpen}
+          approvals={review.approvals}
+          people={people}
+        />
+      ) : null}
       {canWrite ? (
         <AccountActionDialog action={accountAction} open={accountOpen} onOpenChange={setAccountOpen} />
       ) : null}

@@ -86,7 +86,9 @@ export function teamName(team: TeamId) {
 }
 
 /** "Admin", "Capo Admin · Informatica", "IT · Lead", "HR". */
-export function assignmentLabel(assignment: Assignment) {
+export function assignmentLabel(
+  assignment: Pick<Assignment, "kind" | "team" | "teamRole"> & Partial<Pick<Assignment, "capoScope">>
+) {
   if (assignment.kind === "admin") return "Admin"
   if (assignment.kind === "capo") return assignment.capoScope ? `Capo Admin · ${assignment.capoScope}` : "Capo Admin"
   if (!assignment.team) return "Team"
@@ -113,11 +115,21 @@ export function assignmentState(assignment: Pick<Assignment, "status" | "change"
       return { label: "Pending until linked", tone: "neutral" }
     case "sent":
       return { label: assignment.change === "end" ? "Ending · waiting for Auth" : "Waiting for Auth", tone: "brand" }
+    case "needs_approval":
+      return { label: "Waiting for HR’s approval", tone: "warning" }
     case "refused":
       return { label: "Refused by Auth", tone: "danger" }
     case "applied":
       return { label: "Applied", tone: "success" }
   }
+}
+
+/**
+ * A role ended while it waited for HR's approval: Auth never held it, so its end is People's alone. The backend keeps
+ * it `refused` (with why it waited), but Auth refused nothing, so it gets no "Refused by Auth" badge.
+ */
+export function endedBeforeApproval(assignment: Pick<Assignment, "status" | "change" | "endedOn">) {
+  return assignment.status === "refused" && assignment.change === "end" && assignment.endedOn !== null
 }
 
 /** Whether a role change on this record waits for Auth: the backend refuses another one until Auth answers. */

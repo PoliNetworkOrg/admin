@@ -1,4 +1,10 @@
 import { appointCapo, endCapo, setCapoScope } from "@/features/people/people-appoint.functions"
+import {
+  adoptRoles,
+  approveRoles,
+  checkPendingRoles,
+  getRoleApprovals,
+} from "@/features/people/people-approvals.functions"
 import { getCapoArea } from "@/features/people/people-capo.functions"
 import {
   acceptPeopleInvite,
@@ -27,6 +33,7 @@ import {
   addTeamMemberInputSchema,
   appointCapoInputSchema,
   assignAdminInputSchema,
+  assignmentsInputSchema,
   capoRefInputSchema,
   capoScopeInputSchema,
   endAssignmentInputSchema,
@@ -214,6 +221,25 @@ export const peopleOperations = [
     description: "Unlink a record's account with a reason: Auth takes its roles back, which then wait as pending.",
   }),
 
+  read("people.linking.approvals", getRoleApprovals, {
+    guard: "peopleReadMiddleware",
+    description: "List linked People roles waiting for HR’s approval.",
+  }),
+  read("people.assignments.checkPending", checkPendingRoles, {
+    guard: "peopleReadMiddleware",
+    description: "Find pending roles their original assigner could no longer give.",
+  }),
+  write("people.assignments.approve", approveRoles, {
+    guard: "peopleWriteMiddleware",
+    input: assignmentsInputSchema,
+    description: "Approve roles as the caller, with per-role results. Use dryRun to preview.",
+  }),
+  write("people.assignments.adopt", adoptRoles, {
+    guard: "peopleWriteMiddleware",
+    input: assignmentsInputSchema,
+    description: "Take over pending roles as the caller, with per-role results. Use dryRun to preview.",
+  }),
+
   // The caller's own record, Capo Admin area and invite.
   read("people.me.area", getMyArea, {
     guard: "peopleSelfMiddleware",
@@ -243,6 +269,6 @@ export const peopleOperations = [
   read("people.myInvite.outcome", getPeopleInviteOutcome, {
     guard: "peopleInviteMiddleware",
     description:
-      "After accepting an invite: the record's roles and their status with Auth, or waiting until Auth applies them. Call refresh_permissions first.",
+      "After accepting an invite: the caller's linked record, role statuses and dashboard access. Call refresh_permissions first: canOpenDashboard reflects the permissions this session last loaded.",
   }),
 ]

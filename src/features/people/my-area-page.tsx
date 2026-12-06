@@ -190,7 +190,9 @@ function LinkedView({ area, socio }: { area: Linked; socio: MySocio }) {
                         }
                         meta={`Since ${formatDay(assignment.since)}`}
                         detail={
-                          assignment.status === "refused" ? <RefusalText refusal={assignment.refusal} /> : undefined
+                          assignment.status === "refused" || assignment.status === "needs_approval" ? (
+                            <RefusalText refusal={assignment.refusal} />
+                          ) : undefined
                         }
                         end={
                           <>
