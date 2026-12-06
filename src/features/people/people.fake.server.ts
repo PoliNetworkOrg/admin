@@ -1123,13 +1123,14 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
       require(viewer, "people:self")
       const person = mine()
       // The signed-in account's own setup: the agent user's when no sample record stands for it. Its PoliNetwork APS is
-      // the one of the socio Soci's fake shows in My area (`AGENT_SOCIO`), as `soci.me.get` finds it, when there is one.
+      // the one of the socio Soci's fake shows in My area (`AGENT_SOCIO`), as `soci.me.get` finds it: `none` is no socio,
+      // as there. Only a viewer that doesn't pick one (the tests) is a socio through the record's own account.
       const own = directoryAccount(person?.accountSub ?? "sub-agent")
-      const objectId = (viewer.socio ? fakeSocioAccount(viewer.socio) : null) ?? own?.entraObjectId ?? null
+      const socioAccount = viewer.socio === undefined ? (own?.entraObjectId ?? null) : fakeSocioAccount(viewer.socio)
       const identity: MyIdentity = {
         telegramLinked: !!own?.telegram,
-        microsoft365Linked: objectId !== null,
-        socio: objectId ? fakeAccountSocio(objectId) !== null : false,
+        microsoft365Linked: (socioAccount ?? own?.entraObjectId ?? null) !== null,
+        socio: socioAccount ? fakeAccountSocio(socioAccount) !== null : false,
       }
       if (!person) return { state: "none", identity }
       const teams = person.assignments.flatMap((a) => (a.kind === "team" && confirmed(a) && a.team ? [a.team] : []))

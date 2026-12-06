@@ -82,6 +82,10 @@ function volunteerItem(socio: SocioDetail): KeyValueItem[] {
           )}
         </span>
       ),
+      // The backend sends no statuses here: whether Auth has confirmed each role is on the person page.
+      hint: roles.length
+        ? "Including roles PoliNetwork Auth hasn't confirmed yet: their status is on the person page."
+        : undefined,
     },
   ]
 }
