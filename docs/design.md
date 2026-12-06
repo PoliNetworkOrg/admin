@@ -658,7 +658,7 @@ Rules that the templates above don't imply.
   needs a contact email (an empty slot otherwise); Unlink is left out while a change for the record waits for Auth.
   The invite landing page (`/people/invite`) is a centred card outside the shell, like Unauthorized.
 - **Setup checklist** (My area, `docs/people/decisions.md`): a flush `SectionCard` "Set up your account", "{n} of {m}
-  done", one row per item with a success `CircleCheck` or a muted `Circle`, the step's text, and its actions (ghost
+  steps done", one row per item with a success `CircleCheck` or a muted `Circle`, the step's text, and its actions (ghost
   "Not a socio" / "Dismiss" before the outline step in Auth). Done, it shrinks to one "Account set up" line.
 - **Capo Admin** (Telegram) and **My area** (Account): self-service pages that open with `people:self` and a role on
   the person's own record; no personal emails of others, only phone, Telegram and PoliNetwork addresses.

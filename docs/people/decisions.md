@@ -109,7 +109,8 @@ Known prototype defects to not reproduce:
   status (the dashboard can't see passkeys) and ends when dismissed. Link buttons go to PoliNetwork Auth's
   `/link?method=…&client_id=…&return_to=…` (PoliNetworkOrg/auth#99) in the same tab; Add a passkey opens Auth's
   account page in a new one. Coming back with `linked=<method>` drops the session's cached access, reloads the page
-  and toasts "{Method} linked."; `link_error=<code>` toasts Auth's matching message (nothing for `cancelled`). Once
+  and toasts "{Method} linked."; `link_error=<code>` toasts Auth's matching message, naming the method from the `link=<method>` the dashboard put in
+  `return_to` (nothing for `cancelled`). Once
   everything that applies is done, the card is a single "Account set up" line, gone three days after the backend's
   `checklist.doneSince`. The choices are `me.updateChecklist` (`people:self`), kept per account, so they follow the
   person across devices and survive an account merge. Sign-in & security's Link Telegram uses the same `/link`, coming

@@ -14,20 +14,23 @@ export const getDashboardAccess = createServerFn()
 
 /**
  * The IdP's account page (passkeys and sessions live there, RFC v3 §11.4) and its `/link`, which links a login method
- * and comes back. Agent mode has no client configured: Auth then names no application and keeps the person there.
+ * and comes back. Agent mode uses `IDP_URL` when set; without a registered client there, Auth names no application
+ * and keeps the person on its page.
  */
 export const getIdpLinks = createServerFn().handler(async (): Promise<IdpLinks> => {
   const [{ authConfig, isAgentMode }, { resolveAppOrigin }] = await Promise.all([
     import("@/server/auth.server"),
     import("@/server/auth-config"),
   ])
-  if (isAgentMode())
+  if (isAgentMode()) {
+    const idp = process.env.IDP_URL ?? "https://auth.polinetwork.org"
     return {
-      accountUrl: "https://auth.polinetwork.org/",
-      linkUrl: "https://auth.polinetwork.org/link",
+      accountUrl: new URL("/", idp).href,
+      linkUrl: new URL("/link", idp).href,
       clientId: process.env.OIDC_CLIENT_ID ?? "admin-dashboard",
       appOrigin: resolveAppOrigin(process.env, process.env.NODE_ENV),
     }
+  }
   const { accountUrl, linkUrl, clientId, appOrigin } = authConfig()
   return { accountUrl, linkUrl, clientId, appOrigin }
 })

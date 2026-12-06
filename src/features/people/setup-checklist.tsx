@@ -11,11 +11,10 @@ import { type IdpLinks, linkMethodUrl } from "@/lib/idp-links"
 import { updateMyChecklist } from "./people-self.functions"
 import { Row, Rows } from "./people-ui"
 import type { MyChecklist, MyIdentity, UpdateMyChecklistInput } from "./people.contract"
+import { checklistState } from "./setup-checklist-state"
 
 /** My area: where PoliNetwork Auth sends the person back after linking. */
 export const MY_AREA_PATH = "/dashboard/account/me"
-/** How long "Account set up" stays once every item is done. */
-const DONE_VISIBLE_MS = 3 * 24 * 60 * 60 * 1000
 
 type SetupChecklistProps = {
   /** The account is linked to a People record: "Account linked" is the first item, done. */
@@ -43,26 +42,39 @@ export function SetupChecklist({ linkedRecord, identity, checklist, telegramId, 
   const [passkeyOpened, setPasskeyOpened] = useState(false)
   const [pending, setPending] = useState<keyof UpdateMyChecklistInput | null>(null)
 
-  const telegramDone = telegramId !== null
-  const apsDone = identity.microsoft365Linked
-  const apsHidden = saved.notSocio && !apsDone
-  const allDone = telegramDone && (apsDone || apsHidden) && saved.passkeyDismissed
+  const { telegramDone, apsDone, apsShown, passkeyShown, allDone, hidden } = checklistState(
+    identity,
+    saved,
+    telegramId,
+    Date.now()
+  )
 
   // The first time everything is done starts the few days "Account set up" stays; undone (Telegram unlinked), it
-  // starts again next time. Once per state: a failure isn't retried until the page reloads.
+  // starts again next time. This is a background marker, not something the person did, so it runs from an effect
+  // when the state changes outside the page (a link in Auth); a choice made here sends it with the choice instead
+  // (`choose`). Once per state: a failure isn't retried until the page reloads.
   const marked = useRef<boolean | null>(null)
   useEffect(() => {
     if (allDone === (saved.doneSince !== null) || marked.current === allDone) return
     marked.current = allDone
-    update({ data: { done: allDone } }).then(setSaved, (error) => console.error(error))
+    update({ data: { done: allDone } }).then(
+      // Only the marker: a choice made meanwhile keeps its own value.
+      ({ doneSince }) => setSaved((current) => ({ ...current, doneSince })),
+      (error) => console.error(error)
+    )
   }, [allDone, saved.doneSince, update])
 
   async function choose(field: "notSocio" | "passkeyDismissed") {
     const before = saved
-    setSaved({ ...saved, [field]: true })
+    const next = { ...saved, [field]: true }
+    const nextDone = checklistState(identity, next, telegramId, Date.now()).allDone
+    // The choice that completes the checklist records `done` in the same call, so the two never race.
+    const done = nextDone === (saved.doneSince !== null) ? undefined : nextDone
+    marked.current = nextDone
+    setSaved(next)
     setPending(field)
     try {
-      await update({ data: { [field]: true } })
+      setSaved(await update({ data: { [field]: true, done } }))
     } catch (error) {
       console.error(error)
       setSaved(before)
@@ -78,8 +90,8 @@ export function SetupChecklist({ linkedRecord, identity, checklist, telegramId, 
     }
   }
 
+  if (hidden) return null
   if (allDone) {
-    if (saved.doneSince && Date.now() - Date.parse(saved.doneSince) > DONE_VISIBLE_MS) return null
     return (
       <SectionCard>
         <p className="flex items-center gap-2 text-sm font-medium">
@@ -109,7 +121,7 @@ export function SetupChecklist({ linkedRecord, identity, checklist, telegramId, 
       <LinkButton href={linkMethodUrl(links, "telegram", MY_AREA_PATH)}>Link Telegram</LinkButton>
     ),
   })
-  if (!apsHidden)
+  if (apsShown)
     items.push({
       key: "aps",
       done: apsDone,
@@ -132,7 +144,7 @@ export function SetupChecklist({ linkedRecord, identity, checklist, telegramId, 
         </>
       ),
     })
-  if (!saved.passkeyDismissed)
+  if (passkeyShown)
     items.push({
       key: "passkey",
       done: false,
@@ -166,7 +178,7 @@ export function SetupChecklist({ linkedRecord, identity, checklist, telegramId, 
 
   const done = items.filter((item) => item.done).length
   return (
-    <SectionCard title="Set up your account" description={`${done} of ${items.length} done`} padding="flush">
+    <SectionCard title="Set up your account" description={`${done} of ${items.length} steps done`} padding="flush">
       <Rows>
         {items.map((item) => (
           <Row
