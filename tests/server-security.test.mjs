@@ -335,6 +335,7 @@ test("dashboard mutation controls use their server's write scope", async () => {
     "src/features/azure/members-page.tsx": "soci:read",
     "src/features/esign/requests-page.tsx": "esign:requests:manage",
     "src/features/esign/request-page.tsx": "esign:requests:manage",
+    "src/features/esign/files-page.tsx": "esign:requests:manage",
     "src/features/esign/drives-page.tsx": "esign:drives:manage",
     "src/features/telegram/grants-page.tsx": "tg:grants:manage",
     "src/features/telegram/user-detail/profile.tsx": "tg:grants:manage",
@@ -442,8 +443,10 @@ test("event handlers integrate protected server-function redirects with the rout
       "deleteEsignRequest",
       "retryEsignDelivery",
     ],
+    "src/features/esign/files-page.tsx": ["deleteEsignFile", "deleteEsignRequest"],
     "src/features/esign/sign-with-cie.tsx": ["startEsignSignature", "cancelEsignSignature"],
     "src/features/esign/drives-page.tsx": ["setEsignDriveAccess"],
+    "src/features/esign/drive-browser.tsx": ["createEsignDriveFolder"],
     "src/features/faqs/faqs-page.tsx": [
       "addFAQ",
       "editFAQ",

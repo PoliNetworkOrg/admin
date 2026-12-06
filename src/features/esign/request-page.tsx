@@ -31,6 +31,7 @@ import { computerOnly, EsignActionCard } from "./action-card"
 import { declineEsignRequest, getEsignDocumentContent } from "./esign.functions"
 import { landingFor } from "./landing"
 import { type PdfFocus, PdfViewer, usePdfBytes } from "./pdf-viewer"
+import { boxProblem, placesProblem, readingOrder } from "./placement"
 import { kindsLabel, type Place, placeAt, placesLeft } from "./places"
 import { MoveBoxButton, PlacingCancel, placingStatus } from "./placing"
 import { isDelivering, openPoint, type RequestCard, requestCardState } from "./request-card"
@@ -39,9 +40,18 @@ import { cancelEsignRequest, deleteEsignRequest, retryEsignDelivery } from "./re
 import { SignTrigger, useSignWithCie } from "./sign-with-cie"
 import { SignatureBox } from "./signature-box"
 import { useKnownBrowser, useSigningDevice } from "./signing-device"
+import { SpotNav, useSpotNav } from "./spot-nav"
 import { useReloadWhile } from "./use-reload-while"
 
-type EventData = { sub?: string; name?: string; path?: string; to?: string[]; error?: string; reason?: string | null }
+type EventData = {
+  sub?: string
+  name?: string
+  path?: string
+  drive?: string
+  to?: string[]
+  error?: string
+  reason?: string | null
+}
 
 /**
  * The boxes the viewer just signed, kept over their spots until the new version is drawn there (`painted`) and the
@@ -86,6 +96,8 @@ function eventText(event: Detail["events"][number], names: Map<string, string>) 
       return `${who} cancelled the request`
     case "declined":
       return `${who} declined`
+    case "file_deleted":
+      return `${who} deleted ${data.name ?? "the signed PDF"} from ${data.drive ?? "OneDrive"}`
     default:
       return event.type
   }
@@ -198,6 +210,15 @@ export function EsignRequestPage({ detail }: { detail: Detail }) {
       moveRef.current?.focus({ preventScroll: true })
     }
   }, [placingAt])
+
+  // Boxes the backend would refuse keep Sign with CIE off until they are back on a page.
+  const myProblem = editable && pdf ? placesProblem(myPlaces, pdf.pages.length) : null
+  const placeLock = myProblem ? `Move your box back onto a page. ${myProblem}` : null
+  // The viewer's own boxes still to sign, in reading order, for "Spot 2 of 5".
+  const spotNav = useSpotNav(
+    myTurn ? readingOrder(myLeft).map((p) => ({ ...p, id: `${mySigner?.id}-${p.at}` })) : [],
+    setFocus
+  )
 
   const card = requestCardState(detail, {
     me,
@@ -423,7 +444,7 @@ export function EsignRequestPage({ detail }: { detail: Detail }) {
                 bodyRef={bodyRef}
                 note={card.note}
                 muted={card.muted && <ReadyLine muted={card.muted} />}
-                lock={card.lock}
+                lock={card.lock ?? placeLock}
                 lockId={lockId}
                 primary={
                   card.primary && (
@@ -431,7 +452,8 @@ export function EsignRequestPage({ detail }: { detail: Detail }) {
                       card={card}
                       requestId={request.id}
                       signing={signing}
-                      describedBy={card.lock ? lockId : undefined}
+                      locked={card.lock !== null || placeLock !== null}
+                      describedBy={card.lock || placeLock ? lockId : undefined}
                     />
                   )
                 }
@@ -487,12 +509,14 @@ export function EsignRequestPage({ detail }: { detail: Detail }) {
                   status={placingAt !== null ? placingStatus(myPlaces, placingAt) : null}
                   statusAction={placingAt !== null && <PlacingCancel onCancel={() => setPlacing(null)} />}
                   toolbarStart={
-                    editable &&
-                    myPlaces.length > 0 && (
-                      <div className={device === "unknown" ? computerOnly : undefined}>
-                        <MoveBoxButton ref={moveRef} places={myPlaces} onPlacing={setPlacing} />
-                      </div>
-                    )
+                    <>
+                      <SpotNav nav={spotNav} />
+                      {editable && myPlaces.length > 0 && (
+                        <div className={device === "unknown" ? computerOnly : undefined}>
+                          <MoveBoxButton ref={moveRef} places={myPlaces} onPlacing={setPlacing} />
+                        </div>
+                      )}
+                    </>
                   }
                   overlay={(page) => (
                     <>
@@ -510,6 +534,9 @@ export function EsignRequestPage({ detail }: { detail: Detail }) {
                           .map((place) => (
                             <SignatureBox
                               key={`${signer.id}-${place.at}`}
+                              boxId={`${signer.id}-${place.at}`}
+                              problem={mine && editable ? boxProblem(place, pages.length) : null}
+                              highlighted={spotNav.flashing === `${signer.id}-${place.at}`}
                               placement={place}
                               label={signer.name}
                               role={signer.role}
@@ -736,7 +763,7 @@ export function EsignRequestPage({ detail }: { detail: Detail }) {
           onOpenChange={setDeleteOpen}
           title="Delete request?"
           description={
-            request.delivery?.driveItem
+            request.delivery?.driveItem && !request.delivery.fileDeleted
               ? "Its signers, activity and every version of the document are deleted. The copy saved to OneDrive stays."
               : "Its signers, activity and every version of the document are deleted. Download the PDF first if you need it."
           }
@@ -790,17 +817,19 @@ function CardPrimary({
   card,
   requestId,
   signing,
+  locked,
   describedBy,
 }: {
   card: RequestCard
   requestId: string
   signing: ReturnType<typeof useSignWithCie>
+  locked: boolean
   describedBy: string | undefined
 }) {
   const primary = card.primary
   if (!primary) return null
   if (primary.kind === "sign")
-    return <SignTrigger signing={signing} disabled={card.lock !== null} describedBy={describedBy} className="w-full" />
+    return <SignTrigger signing={signing} disabled={locked} describedBy={describedBy} className="w-full" />
   if (primary.kind === "next")
     return (
       <Hint label={`Next to sign: ${primary.title}`} overflowOnly>

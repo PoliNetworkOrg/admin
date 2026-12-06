@@ -100,6 +100,8 @@ export const SIGN_ROLES = [
   "Direttore",
   "Coordinatore",
   "Legale rappresentante",
+  "Verbalizzante",
+  "Membro",
 ]
 
 /** Feminine forms, keyed as the masculine one: "La Segretaria" is the same spot as "Il Segretario". */
@@ -113,22 +115,53 @@ const FEMININE = new Map([
   ["coordinatrice", "coordinatore"],
 ])
 const QUALIFIERS = ["vice", "co", "sotto", "ex", "pro"]
-/** Words that may follow a role in a label without changing whose signature it is. */
-const TAILS = [
+/**
+ * Words that may follow a role in a label without changing whose signature it is, in any order: "verbalizzante",
+ * "pro tempore", "uscente", "in carica", and the body the role is of ("del Direttivo", "dell'Assemblea dei Soci").
+ */
+const TAIL_WORDS = [
   "verbalizzante",
-  "della seduta",
-  "dell'assemblea",
-  "del consiglio direttivo",
-  "dell'associazione",
-  "pro tempore",
+  "pro",
+  "tempore",
+  "del",
+  "della",
+  "dello",
+  "dell'",
+  "dei",
+  "degli",
+  "consiglio",
+  "direttivo",
+  "assemblea",
+  "associazione",
+  "seduta",
+  "riunione",
+  "soci",
+  "collegio",
+  "probiviri",
+  "revisori",
+  "comitato",
+  "uscente",
+  "entrante",
+  "neo-eletto",
+  "neo-eletta",
+  "neoeletto",
+  "neoeletta",
+  "in",
+  "carica",
 ]
+const TAIL = `(?:\\s+(?:${TAIL_WORDS.join("|")})(?:\\s*(?:${TAIL_WORDS.join("|")}))*)?`
+/** A word of a name printed after a label on its line, such as "Mario", "D'Amico" or "Rossi-Bianchi". */
+const NAME_WORD = /^\p{Lu}(?:\p{Ll}+|['’]\p{Lu}\p{Ll}+)(?:-\p{Lu}\p{Ll}+)*$/u
 const APOSTROPHES = /[’‘`´]/g
 const DASHES = /[‐‑‒–—]/g
 /** "F.to", "Firma del", and the article. */
 const PREFIX = String.raw`(?:f\.?\s?to\s+)?(?:firma\s+(?:del|della|dello|dell'|dei)\s*)?(?:(?:il\/la|il|la|lo)\s+|l'\s*)?`
 const ROLE_WORDS = [...SIGN_ROLES.map((role) => role.toLowerCase()), ...FEMININE.keys()]
+/** Words that start or make a label, never part of a name printed after one. */
+const NOT_NAMES = new Set(["il", "la", "lo", "firma", ...QUALIFIERS, ...ROLE_WORDS])
+const isName = (word: string) => NAME_WORD.test(word) && !NOT_NAMES.has(fold(word))
 const LABEL = new RegExp(
-  `^(?<prefix>${PREFIX})(?:(?<qualifier>${QUALIFIERS.join("|")})\\s*-?\\s*)?(?<role>${ROLE_WORDS.join("|")})(?:\\/a)?(?:\\s+(?:${TAILS.join("|")}))?$`
+  `^(?<prefix>${PREFIX})(?:(?<qualifier>${QUALIFIERS.join("|")})\\s*-?\\s*)?(?<role>${ROLE_WORDS.join("|")})(?:\\/a)?(?<tail>${TAIL})$`
 )
 /**
  * The first line of a label wrapped in a narrow cell, tested with a space after it: "Il Vice" or "Il Vice-" over
@@ -156,19 +189,60 @@ function fold(text: string) {
 /** A text without what may trail a label: "Il Presidente: ____" reads "Il Presidente". */
 const trimTrail = (text: string) => text.replace(/[\s:._…]+$/, "")
 
-function matchLabel(text: string) {
-  const match = LABEL.exec(trimTrail(fold(text)))
-  if (!match?.groups) return null
-  const { prefix, qualifier = "", role } = match.groups
-  return {
-    key: qualifier + (FEMININE.get(role) ?? role),
-    // As the PDF writes it, without "Firma del" and the article.
-    role: trimTrail(text.replace(/\s+/g, " ").trim()).replace(ORIGINAL_PREFIX, ""),
-    /** Neither article, "Firma del" nor a colon: as likely a word in a table as a label. */
-    bare: prefix === "" && !/:\s*[_.…]*\s*$/.test(text),
+/**
+ * The label `text` is, if any. With `names`, a label may be followed by the signer's name on its line ("Il Presidente
+ * Mario Rossi"): up to four capitalised words, after a label without a colon ("Presidente: Mario Rossi" is a field
+ * filled in).
+ */
+function matchLabel(text: string, { names = false } = {}) {
+  const words = text.replace(/\s+/g, " ").trim().split(" ")
+  const shortest = names ? Math.max(words.length - 4, 1) : words.length
+  for (let end = words.length; end >= shortest; end--) {
+    if (end < words.length && !isName(words[end])) break
+    const label = words.slice(0, end).join(" ")
+    if (end < words.length && /:\s*$/.test(label)) break
+    const match = LABEL.exec(trimTrail(fold(label)))
+    if (!match?.groups) continue
+    const { prefix, qualifier = "", role, tail = "" } = match.groups
+    // Capitalised words after "della", "dell'"... name a body ("della Commissione Elettorale"), not the signer.
+    const ofBody = /\s(?:del|della|dello|dei|degli)(?:\s|$)|\sdell'/.test(fold(label))
+    const key = qualifier + (FEMININE.get(role) ?? role)
+    return {
+      key,
+      /** Whose signature it is: the role and what follows it, "presidente della commissione elettorale". */
+      variant: `${key}${tail}${ofBody ? fold(` ${words.slice(end).join(" ")}`) : ""}`.trim(),
+      // As the PDF writes it, without "Firma del", the article and the signer's name.
+      role: trimTrail(ofBody ? words.join(" ") : label).replace(ORIGINAL_PREFIX, ""),
+      /** Neither article, "Firma del" nor a colon: as likely a word in a table as a label. */
+      bare: prefix === "" && !/:\s*[_.…]*\s*$/.test(label),
+    }
   }
+  return null
 }
 type Label = NonNullable<ReturnType<typeof matchLabel>>
+
+/**
+ * Where a run of text holds two labels or more and nothing else, each perhaps with a name, the ranges of their
+ * characters: "Il Presidente  Il Segretario" printed as one run, with gaps too narrow to tell them apart. Null
+ * otherwise.
+ */
+function labelRanges(text: string): [number, number][] | null {
+  const words = [...text.matchAll(/\S+/g)].map((m) => [m.index, m.index + m[0].length] as const)
+  if (words.length < 2 || words.length > 16) return null
+  /** From each word on, the ranges of labels to the end, each label as long as possible. */
+  const from = new Map<number, [number, number][] | null>([[words.length, []]])
+  for (let i = words.length - 1; i >= 0; i--) {
+    from.set(i, null)
+    for (let j = words.length; j > i; j--) {
+      const rest = from.get(j)
+      if (!rest || !matchLabel(text.slice(words[i][0], words[j - 1][1]), { names: true })) continue
+      from.set(i, [[words[i][0], words[j - 1][1]], ...rest])
+      break
+    }
+  }
+  const ranges = from.get(0)
+  return ranges && ranges.length >= 2 ? ranges : null
+}
 
 /**
  * The spot a label or a typed role names: "Il Vice Presidente" → `vicepresidente`, role "Vice Presidente". Null when
@@ -285,7 +359,13 @@ function readPage(anchors: TextAnchor[], size: PageSize): PageText {
     for (const piece of line) {
       const last = runs.at(-1)
       const gap = last ? piece.x - right(last) : Number.POSITIVE_INFINITY
-      if (last && gap <= 1.5 * height) {
+      // Two labels close together stay two ("Il Presidente" "Il Segretario"), unless they read as one label.
+      const apart =
+        last !== undefined &&
+        matchLabel(last.text) !== null &&
+        matchLabel(piece.text) !== null &&
+        !matchLabel(`${last.text} ${piece.text}`)
+      if (last && gap <= 1.5 * height && !apart) {
         const top = Math.min(last.y, piece.y)
         last.text += (gap > 0.1 * height ? " " : "") + piece.text
         last.height = Math.max(bottom(last), bottom(piece)) - top
@@ -294,6 +374,23 @@ function readPage(anchors: TextAnchor[], size: PageSize): PageText {
         last.foot = Math.max(last.foot, textBottom(piece))
         last.size = Math.max(last.size, piece.height)
       } else runs.push({ ...piece, foot: textBottom(piece), size: piece.height })
+    }
+    // Labels side by side in one run, too close to tell apart by the gaps, are a run each, placed in proportion.
+    for (let i = runs.length - 1; i >= 0; i--) {
+      const run = runs[i]
+      const ranges = matchLabel(run.text, { names: true }) ? null : labelRanges(run.text)
+      if (!ranges) continue
+      const perChar = run.width / run.text.length
+      runs.splice(
+        i,
+        1,
+        ...ranges.map(([a, b]) => ({
+          ...run,
+          text: run.text.slice(a, b),
+          x: run.x + a * perChar,
+          width: (b - a) * perChar,
+        }))
+      )
     }
     runs.forEach((run, i) => {
       const before = runs[i - 1]
@@ -307,14 +404,15 @@ function readPage(anchors: TextAnchor[], size: PageSize): PageText {
     })
   })
   joinWrappedLabels(segments)
-  for (const segment of segments) if (!segment.part) segment.label = matchLabel(segment.text)
+  for (const segment of segments) if (!segment.part) segment.label = matchLabel(segment.text, { names: true })
   return { size, segments, underlines, signatures, sideways }
 }
 
 /**
  * A label wrapped in a narrow cell reads as one: "Il Vice" over "Presidente" is the Vicepresidente, never a second
- * Presidente. The lower segment takes the whole label, the upper line's place in reading order and the column the two
- * share; the upper one becomes its `part`.
+ * Presidente; "Il Segretario" over "verbalizzante" is one Segretario, never a Verbalizzante too. The lower segment
+ * takes the whole label, the upper line's place in reading order and the column the two share; the upper one becomes
+ * its `part`.
  */
 function joinWrappedLabels(segments: Segment[]) {
   for (const lower of segments) {
@@ -322,7 +420,7 @@ function joinWrappedLabels(segments: Segment[]) {
     const upper = segments
       .filter((s) => s.line < lower.line && !s.part && acrossFrom(s, lower) && lower.y - s.foot < 0.8 * lower.size)
       .sort((a, b) => b.foot - a.foot)[0]
-    if (!upper || !LABEL_START.test(`${fold(upper.text)} `)) continue
+    if (!upper || !(LABEL_START.test(`${fold(upper.text)} `) || matchLabel(upper.text))) continue
     const text = `${upper.text.trimEnd()}${/[-‐‑‒–—'’]$/.test(upper.text.trimEnd()) ? "" : " "}${lower.text}`
     if (!matchLabel(text)) continue
     upper.part = true
@@ -615,24 +713,33 @@ function labelsOf(page: PageText) {
 
 /**
  * The signature spots of a document, in reading order. A label repeated on several pages is one spot with a box on
- * each; repeated on one page, it is a spot per occurrence. Each box goes in clear space under its label, and the
+ * each; repeated on one page, it is a spot per occurrence. Labels of one role that read differently ("Presidente della
+ * Commissione Elettorale", "Presidente del Consiglio Direttivo") are different spots. Each box goes in clear space under its label, and the
  * boxes already placed count as text for the next.
  */
 export function findSpots(anchors: TextAnchor[], pages: PageSize[]): Spot[] {
+  /** By the label as it reads and its occurrence on its page. */
   const spots = new Map<string, Spot>()
+  /** Spots per key, numbering their ids. */
+  const perKey = new Map<string, number>()
   readPages(anchors, pages).forEach((page, index) => {
     const taken: Rect[] = []
     const seen = new Map<string, number>()
     for (const segment of labelsOf(page)) {
-      const { key, role } = segment.label
-      const occurrence = seen.get(key) ?? 0
-      seen.set(key, occurrence + 1)
+      const { key, variant, role } = segment.label
+      const occurrence = seen.get(variant) ?? 0
+      seen.set(variant, occurrence + 1)
       const { rect } = clearPlacement(segment, page, taken)
       taken.push(rect)
-      const id = `${key}-${occurrence}`
-      const spot = spots.get(id) ?? { id, key, role, places: [] }
+      const same = `${variant}#${occurrence}`
+      let spot = spots.get(same)
+      if (!spot) {
+        const n = perKey.get(key) ?? 0
+        perKey.set(key, n + 1)
+        spot = { id: `${key}-${n}`, key, role, places: [] }
+        spots.set(same, spot)
+      }
       spot.places.push({ kind: "signature", ...toPlacement(rect, index, page.size) })
-      spots.set(id, spot)
     }
   })
   return [...spots.values()]
@@ -728,10 +835,10 @@ export function defaultPlaces(
 
 /**
  * `auto`: placed by the composer, and moved by it until the user moves it: in the default place, laid out again with
- * the other signers there as people are added ("default"), or under the label the typed role names ("label"). Either
- * follows the typed role.
+ * the other signers there as people are added ("default"), under the label the typed role names ("label"), or in clear
+ * space on the page the user was looking at ("view"). Each follows the typed role.
  */
-export type DraftPlace = Place & { auto?: "default" | "label" }
+export type DraftPlace = Place & { auto?: "default" | "label" | "view" }
 
 /**
  * A row of the composer's signers, in signing order: a person, a spot found in the PDF waiting for one, or a person in
@@ -811,4 +918,52 @@ export function placeRows(
     ...placed.map((r) => ("places" in r ? r : freeRow(r.person, r.role, boxes[next++], "default"))),
     ...open.map((spot) => spotRow(spot, null)),
   ]
+}
+
+/**
+ * A box of the usual size in clear space on `page`, for a place added while looking at it: covering no text, no
+ * signature and none of the boxes in `taken`, inside the band of the page on screen (`view`, fractions of its height)
+ * when there is room there, and as close to the band's middle as it can. Text gives way first, then the band; with no
+ * room at all the box sits in the middle of the band.
+ */
+export function freePlaceOn(
+  anchors: TextAnchor[],
+  pages: PageSize[],
+  index: number,
+  taken: BoxPlacement[],
+  view: { top: number; bottom: number } = { top: 0, bottom: 1 }
+): BoxPlacement {
+  const size = pages[index] ?? { width: 595, height: 842 }
+  const page = readPage(
+    anchors.filter((a) => a.page === index),
+    size
+  )
+  const boxes = taken.filter((p) => p.page === index).map((p) => grow(toRect(p, size), 6))
+  const text = [...page.segments.map(room), ...page.sideways, ...page.signatures].map((o) => grow(o, 4))
+  const width = Math.min(BOX_PT.width, size.width * 0.9)
+  const height = Math.min(BOX_PT.height, size.height * 0.5)
+  const margin = Math.min(size.width, size.height) * 0.05
+  const top = Math.max(view.top * size.height, 0)
+  const end = Math.min(view.bottom * size.height, size.height)
+  const centre = { x: size.width / 2, y: (top + end) / 2 }
+  let best: { rect: Rect; score: number } | null = null
+  for (let y = margin; y <= size.height - margin - height; y += 6) {
+    for (let x = margin; x <= size.width - margin - width; x += 6) {
+      const rect = { x, y, width, height }
+      if (boxes.some((b) => overlap(rect, b) > 0)) continue
+      const onText = text.some((t) => overlap(rect, t) > 0)
+      const shown = y >= top && y + height <= end
+      const distance = Math.hypot((x + width / 2 - centre.x) / size.width, (y + height / 2 - centre.y) / size.height)
+      // Clear of text beats being on screen, which beats being close to the middle of what is on screen.
+      const score = (onText ? 4 : 0) + (shown ? 0 : 2) + distance
+      if (!best || score < best.score) best = { rect, score }
+    }
+  }
+  const fallback = {
+    x: (size.width - width) / 2,
+    y: Math.min(Math.max(centre.y - height / 2, 0), size.height - height),
+    width,
+    height,
+  }
+  return toPlacement(best?.rect ?? fallback, index, size)
 }

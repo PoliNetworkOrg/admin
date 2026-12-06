@@ -123,6 +123,12 @@ Legend: ☐ todo · ◐ in progress · ☑ done
 - ☑ Several OneDrive/SharePoint drives (`ESIGN_DRIVES`, backend#74, admin#104).
 - ☑ Several places per signer: each place a full signature (one PDF signature each) or a mark (the first signature's
   mark, covered by it); the person appears once in the dashboard (backend#75, admin PR, sign-agent#6).
+- ☑ Placement UX (admin only): "Add spot" under each signer adds a box at once on the page in view, in clear space
+  on screen, a mark by default (one PDF signature, one PIN for every spot; full signatures still share the agent's one
+  card session); boxes drag across pages (re-measured for the page they land on, red with "Drop it on a page" between
+  pages, snapping back when dropped there); the backend's placement rules (`placement.ts`) mirrored, so a box it would
+  refuse blocks Send / Sign with the reason; "‹ Spot 2 of 5 ›" (`[` / `]`) steps through the boxes in New request,
+  on the request page and in Sign together.
 - ☑ Sign several documents with one PIN: "Sign N together" in To sign opens a document strip to check each, then one
   agent window signs them all (agent protocol 2; older agents are asked to update).
 - ☑ Drive access by role or permission (Signatures › Drives): who may request with each drive and who may be asked to
@@ -158,6 +164,16 @@ Legend: ☐ todo · ◐ in progress · ☑ done
   needs only Sign; a window closed between groups opens again from "Sign the next N". Up to 100 documents at a time.
   Requests opens after it, or To sign if the signature stops, saying how many were signed. A queued document can be
   left out, the current one skipped (admin only).
+- ☑ Signed files (Signatures › Signed files, `/dashboard/esign/files`): every completed request's PDF with where it was
+  saved (drive › folder/file), whether it was saved, who signed and when, filtered by period and drive, Mine/Everyone
+  for managers. Download for everyone who sees it; for managers allowed on the drive, Show in folder and Open in
+  OneDrive (the folder's and the file's `webUrl`, read from the drive at the click, so a moved or renamed file is
+  still found) and Delete, which says what it deletes: the OneDrive/SharePoint copy (recycle bin, 93 days), the
+  request (for good) or both. SharePoint has no documented address that opens a folder with one file selected
+  (`AllItems.aspx?id=<file>&parent=<folder>` opens the file's preview over the folder, undocumented), so Show in
+  folder opens the folder. A section of its own rather than Requests' Signed filter: it is about the files, their
+  place in OneDrive and what happens to them there (backend `feat/esign-signed-files`, admin
+  `feat/esign-signed-files`).
 - ☐ After a backend release, optional: reuse a version as a new request's document, so Send again of an uploaded PDF
   doesn't take the bytes through the browser and opening it leaves no staged document behind.
 - ☐ Create the IdP permission `esign:drives:manage` and grant it to whoever sets drive access (master admins get it).
@@ -169,6 +185,9 @@ Legend: ☐ todo · ◐ in progress · ☑ done
   quote "Ready to sign".
 - ☑ Setup page: its inline links (the ArchWiki guide, OpenCIE) are underlined at rest with `inlineLink`, like the
   request and batch pages.
+- ◐ Save folder browser: "New folder" while choosing where to save, a clickable breadcrumb from the drive's root and
+  better loading and error states (backend `feat/esign-drive-folders`: `esign.drive.createFolder`, listing
+  `ancestors`; admin `feat/esign-drive-folders`, merged after the backend release it needs).
 
 ## Manual steps for the maintainer (cannot be automated here)
 

@@ -524,7 +524,15 @@ Rules that the templates above don't imply.
   The signer's box is blue and draggable, other pending signers' boxes are dashed. Until their first signature, "Move
   box" in the viewer's toolbar (a menu of "Signature · p. 2" with several places; only the icon below a 420px toolbar)
   works like the composer's: the next click on any page puts the box there, the toolbar says so in place of the page
-  counter, and Esc or Cancel stops it and returns focus to Move box. The viewer opens on the spot that matters (the
+  counter, and Esc or Cancel stops it and returns focus to Move box. A box also drags to any page: over another page
+  it is drawn there and moves to it when dropped, re-measured for that page (same size in points) and kept inside it;
+  near the viewer's top or bottom edge the drag scrolls the pages; between pages or off them it turns red with "Drop it
+  on a page", and a drop there leaves it where it last was on a page. A box the backend would refuse (off the
+  document, under 3% a side, sticking out of its page: `placement.ts`, the backend's rules) is red with the reason, and
+  Sign with CIE (Send request in New request) stays off with that reason under it. With two boxes or more, "‹ Spot 2
+  of 5 ›" in the viewer's toolbar (and `[` / `]` outside a field) steps through them in reading order, bringing each to
+  the middle of the viewer and ringing it for a moment: the viewer's own boxes still to sign here, every box in New
+  request. The viewer opens on the spot that matters (the
   viewer's box, the spot they just signed, else the box of whoever's turn it is), jumps without scrolling smoothly, and
   zooming keeps the middle of the view in place.
   Signature boxes use the light palette in both themes, because they sit on white paper. "Sign with CIE" opens the
@@ -586,13 +594,21 @@ Rules that the templates above don't imply.
   under the spots, and the free picker when there are none, add someone without a spot; a free row's role that names
   an empty spot moves the person into it, and one that names a label elsewhere moves their box under it, only where it
   covers nothing. Boxes of people without a spot share the foot of the last page in signing order, laid out again as
-  people are added. The picker highlights its first person, so Enter picks the viewer before anything is typed. "Me"
+  people are added; someone added while the user has scrolled to an earlier page gets a box on that page instead, in
+  clear space on screen. "Add spot" under a signer adds another box at once on the page in view (the page in the
+  middle of the viewer), in clear space on screen when there is room: a mark by default (their one signature shown
+  again, drawn by it), a full signature from the chip's menu. However many spots, the signer signs them in one go with
+  one PIN, as the row says ("One PIN signs all 3 spots."). The picker highlights its first person, so Enter picks the viewer before anything is typed. "Me"
   at the end of the first empty spot ("Add me as Segretario"), else of the free picker, adds the viewer in one click.
   An empty spot blocks sending until it is filled or removed. Delivery is two summary rows in the request page's words
   ("Will be saved to OneDrive: Verbali/… - firmato.pdf", always in full, and "No email" or the recipients): each opens
   its fields under it, and opens by itself when its check fails. After an upload the save row starts open on the
   folder browser at the drive root ("Choose where to save the signed PDF", with "Save here" demoted to outline and
-  "Don't save to OneDrive"). A blocked submit shows each problem at its control, never in a banner, and focuses the
+  "Don't save to OneDrive"). The browser's bar has Up and a breadcrumb from the drive's root (the drive's name, or a
+  house beside the drive picker; deeper than three levels, the folders between the root and the open one sit in a "…"
+  menu) and, when choosing a folder, "New folder": a name field at the top of the list (Enter creates, Escape closes,
+  OneDrive's name rules and names already in the folder checked on Enter), which opens the new folder with the focus on
+  "Save here". A folder that won't list shows its error with "Try again". A blocked submit shows each problem at its control, never in a banner, and focuses the
   first one (the folder browser's first row for a missing folder). The primary reads "Sign with CIE" when the viewer is
   the only signer and "Sign and send" when the viewer signs first, creating the request and opening PoliNetwork eSign
   in one click; otherwise, and on phones and tablets, "Send request". It carries a `Kbd` hint: ⌘/Ctrl+Enter runs it
