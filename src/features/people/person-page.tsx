@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router"
 import {
+  BadgeCheck,
   Crown,
   History,
   Link2,
@@ -7,6 +8,7 @@ import {
   NotebookPen,
   Pencil,
   RefreshCw,
+  Send,
   ShieldUser,
   Unlink,
   UserMinus,
@@ -29,6 +31,8 @@ import {
 } from "@/components/primitives"
 import { PageBar, PageContent, useCan } from "@/components/shell"
 import { Button } from "@/components/ui/button"
+import { FeeBadge } from "@/features/soci/fee-ui"
+import { END_REASON, formatMemberNumber, socioStatus } from "@/features/soci/soci-format"
 import { formatDateTime } from "@/lib/format"
 
 import { type AccountAction, AccountActionDialog } from "./account-action-dialog"
@@ -64,6 +68,7 @@ import {
   roleLabels,
   teamName,
   type TeamAssignment,
+  telegramUrl,
   waitingForAuth,
 } from "./people-format"
 import { useDialog, useDialogState } from "./people-hooks"
@@ -81,6 +86,7 @@ import {
 } from "./people-ui"
 import {
   type Assignment,
+  type PersonDetail,
   type PersonRecord,
   type PersonRow,
   TEAM_IDS,
@@ -131,18 +137,90 @@ function TeamFieldValues({ assignment }: { assignment: TeamAssignment }) {
   )
 }
 
-/** People › {name}: the record, each role and where it stands with Auth, the account, and the history. */
+/**
+ * The socio record found through the linked account's PoliNetwork APS account (PoliNetworkOrg/backend#173), for viewers
+ * with `soci:read`. The join only finds soci whose linked account has PoliNetwork APS linked, so "no socio" says why
+ * and how it could still be found.
+ */
+function SocioCard({ person }: { person: PersonDetail }) {
+  const { socio, identity } = person
+  const first = person.firstName
+  if (socio === undefined)
+    return (
+      <SectionCard title="Socio">
+        <p className="text-[13px] text-(--pn-fg-muted)">
+          The Libro Soci can't be read right now, so whether {first} is a socio isn't known. Reload to try again.
+        </p>
+      </SectionCard>
+    )
+  if (!socio)
+    return (
+      <SectionCard title="Socio">
+        <p className="text-[13px] text-(--pn-fg-muted)">
+          {!identity
+            ? `It shows once an account is linked, if that account has PoliNetwork APS linked and is a socio's.`
+            : identity.microsoft365Linked
+              ? `Not a socio: the PoliNetwork APS account linked to ${first}'s account has no entry in the Libro Soci.`
+              : `No socio record found. ${first} might still be a socio: their account has no PoliNetwork APS linked, and linking their association account to it in PoliNetwork Auth would show it.`}
+        </p>
+      </SectionCard>
+    )
+  const items: KeyValueItem[] = [
+    { key: "Member number", value: formatMemberNumber(socio.number), mono: true },
+    { key: "Status", value: <StateBadge state={socioStatus(socio)} /> },
+    { key: "Admitted on", value: formatDay(socio.admittedOn) },
+    ...(socio.endedOn
+      ? [
+          {
+            key: "Ended on",
+            value: formatDay(socio.endedOn),
+            hint: socio.endReason ? END_REASON[socio.endReason] : undefined,
+          },
+        ]
+      : []),
+    {
+      key: socio.currentFee ? `Fee ${socio.currentFee.label}` : "This year's fee",
+      value: <FeeBadge status={socio.currentFee?.status ?? null} />,
+    },
+  ]
+  return (
+    <SectionCard
+      title="Socio"
+      action={
+        <Button
+          size="sm"
+          variant="ghost"
+          className={buttonMotion}
+          nativeButton={false}
+          render={<Link to="/dashboard/people/soci/$number" params={{ number: String(socio.number) }} />}
+        >
+          <BadgeCheck data-icon="inline-start" />
+          Open socio record
+        </Button>
+      }
+    >
+      <KeyValueList items={items} />
+    </SectionCard>
+  )
+}
+
+/**
+ * People › {name}: one person, read as their permissions allow. The account linked in PoliNetwork Auth (name, email,
+ * Telegram, PoliNetwork APS), the socio record found through it for `soci:read`, then the People record: each role and
+ * where it stands with Auth, contacts, profile, notes and history.
+ */
 export function PersonPage({
   person,
   people,
   teams: teamSummaries,
 }: {
-  person: PersonRecord
+  person: PersonDetail
   people: readonly PersonRow[]
   teams: readonly TeamSummary[]
 }) {
   const canWrite = useCan("people:write")
   const canRead = useCan("people:read")
+  const canReadSoci = useCan("soci:read")
   const canAppoint = useCan("people:appoint")
   const canLink = useCan("people:link")
   const name = personName(person)
@@ -234,6 +312,10 @@ export function PersonPage({
     ]
   }
 
+  // The footer only when it has a button: a linked record offers nothing but Unlink, which needs people:link.
+  const hasAccountActions =
+    canLink || (canWrite && (account.status === "invite" || (account.status === "none" && !!person.contactEmail)))
+
   function openAccount(kind: AccountAction["kind"], email: string) {
     accountDialog.show({ kind, personId: person.id, name, email })
   }
@@ -275,6 +357,41 @@ export function PersonPage({
         : holdsRole
           ? `Only ${person.firstName} can link it, in PoliNetwork Auth.`
           : `If ${person.firstName} already linked it in PoliNetwork Auth, it shows once Auth applies one of their roles.`,
+  }
+
+  // Name and email are PoliNetwork Auth's, not the record's: `null` when Auth doesn't list the account or can't answer.
+  const { identity } = person
+  const identityItems: KeyValueItem[] = identity
+    ? [
+        {
+          key: "Name",
+          value: identity.name ? (
+            <span className="[overflow-wrap:anywhere]">
+              {identity.name}
+              {identity.nameVerified === false ? <span className="text-(--pn-fg-muted)"> · self-declared</span> : null}
+            </span>
+          ) : null,
+          hint: identity.name
+            ? identity.nameVerified === false
+              ? "Typed by them, not from PoliNetwork APS."
+              : undefined
+            : "PoliNetwork Auth didn't say. Reload to try again.",
+        },
+        {
+          key: "Email",
+          value: identity.email ? <span className="[overflow-wrap:anywhere]">{identity.email}</span> : null,
+        },
+      ]
+    : []
+  const apsItem: KeyValueItem = {
+    key: "PoliNetwork APS",
+    value: identity?.microsoft365Linked ? "Linked" : <span className="text-(--pn-fg-muted)">Not linked</span>,
+    // The backend reads it from the same access snapshot as Telegram, so the same caveat holds.
+    hint: identity?.microsoft365Linked
+      ? undefined
+      : holdsRole
+        ? `The association's Microsoft 365 account. Only ${person.firstName} can link it, in PoliNetwork Auth.`
+        : `If ${person.firstName} already linked it in PoliNetwork Auth, it shows once Auth applies one of their roles.`,
   }
 
   const seats = representativeSeats(person)
@@ -361,6 +478,134 @@ export function PersonPage({
             </div>
           ) : null}
 
+          <div className={canReadSoci ? "grid items-start gap-4 min-[900px]:grid-cols-2" : "flex flex-col gap-4"}>
+            <SectionCard
+              title="Account"
+              action={
+                person.telegram ? (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className={buttonMotion}
+                    nativeButton={false}
+                    render={
+                      <a
+                        href={telegramUrl(person.telegram)}
+                        {...(person.telegram.username ? { target: "_blank", rel: "noreferrer" } : {})}
+                      />
+                    }
+                  >
+                    <Send data-icon="inline-start" />
+                    Open in Telegram
+                  </Button>
+                ) : undefined
+              }
+              footer={
+                hasAccountActions ? (
+                  <div className="flex flex-wrap gap-2">
+                    {canWrite && account.status === "none" && person.contactEmail ? (
+                      <Button
+                        size="sm"
+                        className={buttonMotion}
+                        onClick={() => openAccount("invite", person.contactEmail ?? "")}
+                      >
+                        <Mail data-icon="inline-start" />
+                        Send invite
+                      </Button>
+                    ) : null}
+                    {canWrite && account.status === "invite" ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className={buttonMotion}
+                        onClick={() => openAccount("resend", account.email)}
+                      >
+                        <RefreshCw data-icon="inline-start" />
+                        Resend invite
+                      </Button>
+                    ) : null}
+                    {canLink && account.status !== "linked" ? (
+                      <Button size="sm" variant="outline" className={buttonMotion} onClick={link.show}>
+                        <Link2 data-icon="inline-start" />
+                        Link account
+                      </Button>
+                    ) : null}
+                    {canWrite && account.status === "invite" ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className={buttonMotion}
+                        onClick={() => openAccount("revoke", account.email)}
+                      >
+                        Revoke invite
+                      </Button>
+                    ) : null}
+                    {canLink && account.status === "linked" ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className={`${buttonMotion} text-(--pn-danger-fg)`}
+                        disabled={waiting}
+                        onClick={unlink.show}
+                      >
+                        <Unlink data-icon="inline-start" />
+                        Unlink
+                      </Button>
+                    ) : null}
+                  </div>
+                ) : undefined
+              }
+            >
+              {account.status === "none" ? (
+                <p className="mb-3 text-[13px] text-(--pn-fg-muted)">
+                  No account linked. {person.firstName}'s roles wait here until {person.firstName} accepts an invite,
+                  signing in with any account, or someone links one by hand.
+                  {person.contactEmail ? "" : " Add a contact email to send an invite."}
+                </p>
+              ) : null}
+              {account.status === "none" ? <KeyValueList items={[telegramItem]} /> : null}
+              {account.status === "invite" ? (
+                <KeyValueList
+                  items={[
+                    {
+                      key: "Invite sent to",
+                      value: <span className="[overflow-wrap:anywhere]">{account.email}</span>,
+                    },
+                    { key: "Sent on", value: `${formatDay(account.sentOn)} by ${actorName(account.sentBy, people)}` },
+                    { key: "Email", value: <InviteMailStatus mail={account.mail} /> },
+                    {
+                      key: "Expires on",
+                      value: isExpired(account.expiresOn) ? (
+                        <StatusBadge tone="danger">Expired {formatDay(account.expiresOn)}</StatusBadge>
+                      ) : (
+                        formatDay(account.expiresOn)
+                      ),
+                    },
+                    telegramItem,
+                  ]}
+                />
+              ) : null}
+              {account.status === "linked" ? (
+                <KeyValueList
+                  items={[
+                    ...identityItems,
+                    telegramItem,
+                    apsItem,
+                    { key: "How", value: LINK_METHOD[account.method] },
+                    { key: "Linked on", value: account.linkedOn ? formatDay(account.linkedOn) : null },
+                    { key: "Linked by", value: account.linkedBy ? actorName(account.linkedBy, people) : null },
+                    {
+                      key: "Account ID",
+                      value: <span className="text-xs [overflow-wrap:anywhere]">{account.sub}</span>,
+                      mono: true,
+                    },
+                  ]}
+                />
+              ) : null}
+            </SectionCard>
+            {canReadSoci ? <SocioCard person={person} /> : null}
+          </div>
+
           <div className="grid items-start gap-4 min-[1100px]:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
             <div className="flex min-w-0 flex-col gap-4">
               <SectionCard
@@ -436,6 +681,35 @@ export function PersonPage({
                 </Rows>
               </SectionCard>
 
+              {history.length ? (
+                <SectionCard title="Past roles" count={history.length} padding="flush">
+                  <Rows>
+                    {history.map((assignment) => (
+                      <Row
+                        key={assignment.id}
+                        lead={<RowIcon icon={History} />}
+                        title={<span className="text-(--pn-fg-muted)">{assignmentLabel(assignment)}</span>}
+                        meta={assignmentMeta(assignment)}
+                        detail={
+                          assignment.status === "refused" || assignment.status === "needs_approval" ? (
+                            <RefusalText refusal={assignment.refusal} />
+                          ) : undefined
+                        }
+                        end={
+                          endedBeforeApproval(assignment) ? (
+                            <StateBadge state={{ label: "Ended before approval", tone: "neutral" }} />
+                          ) : assignment.status === "refused" ? (
+                            <AssignmentBadge assignment={assignment} />
+                          ) : undefined
+                        }
+                      />
+                    ))}
+                  </Rows>
+                </SectionCard>
+              ) : null}
+            </div>
+
+            <div className="flex min-w-0 flex-col gap-4">
               <SectionCard
                 title="Contacts"
                 action={
@@ -468,139 +742,6 @@ export function PersonPage({
                 }
               >
                 <KeyValueList items={profileItems} />
-              </SectionCard>
-
-              {history.length ? (
-                <SectionCard title="Past roles" count={history.length} padding="flush">
-                  <Rows>
-                    {history.map((assignment) => (
-                      <Row
-                        key={assignment.id}
-                        lead={<RowIcon icon={History} />}
-                        title={<span className="text-(--pn-fg-muted)">{assignmentLabel(assignment)}</span>}
-                        meta={assignmentMeta(assignment)}
-                        detail={
-                          assignment.status === "refused" || assignment.status === "needs_approval" ? (
-                            <RefusalText refusal={assignment.refusal} />
-                          ) : undefined
-                        }
-                        end={
-                          endedBeforeApproval(assignment) ? (
-                            <StateBadge state={{ label: "Ended before approval", tone: "neutral" }} />
-                          ) : assignment.status === "refused" ? (
-                            <AssignmentBadge assignment={assignment} />
-                          ) : undefined
-                        }
-                      />
-                    ))}
-                  </Rows>
-                </SectionCard>
-              ) : null}
-            </div>
-
-            <div className="flex min-w-0 flex-col gap-4">
-              <SectionCard
-                title="Account"
-                footer={
-                  canWrite || canLink ? (
-                    <div className="flex flex-wrap gap-2">
-                      {canWrite && account.status === "none" && person.contactEmail ? (
-                        <Button
-                          size="sm"
-                          className={buttonMotion}
-                          onClick={() => openAccount("invite", person.contactEmail ?? "")}
-                        >
-                          <Mail data-icon="inline-start" />
-                          Send invite
-                        </Button>
-                      ) : null}
-                      {canWrite && account.status === "invite" ? (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className={buttonMotion}
-                          onClick={() => openAccount("resend", account.email)}
-                        >
-                          <RefreshCw data-icon="inline-start" />
-                          Resend invite
-                        </Button>
-                      ) : null}
-                      {canLink && account.status !== "linked" ? (
-                        <Button size="sm" variant="outline" className={buttonMotion} onClick={link.show}>
-                          <Link2 data-icon="inline-start" />
-                          Link account
-                        </Button>
-                      ) : null}
-                      {canWrite && account.status === "invite" ? (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className={buttonMotion}
-                          onClick={() => openAccount("revoke", account.email)}
-                        >
-                          Revoke invite
-                        </Button>
-                      ) : null}
-                      {canLink && account.status === "linked" ? (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className={`${buttonMotion} text-(--pn-danger-fg)`}
-                          disabled={waiting}
-                          onClick={unlink.show}
-                        >
-                          <Unlink data-icon="inline-start" />
-                          Unlink
-                        </Button>
-                      ) : null}
-                    </div>
-                  ) : undefined
-                }
-              >
-                {account.status === "none" ? (
-                  <p className="mb-3 text-[13px] text-(--pn-fg-muted)">
-                    No account linked. {person.firstName}'s roles wait here until {person.firstName} accepts an invite,
-                    signing in with any account, or someone links one by hand.
-                    {person.contactEmail ? "" : " Add a contact email to send an invite."}
-                  </p>
-                ) : null}
-                {account.status === "none" ? <KeyValueList items={[telegramItem]} /> : null}
-                {account.status === "invite" ? (
-                  <KeyValueList
-                    items={[
-                      {
-                        key: "Invite sent to",
-                        value: <span className="[overflow-wrap:anywhere]">{account.email}</span>,
-                      },
-                      { key: "Sent on", value: `${formatDay(account.sentOn)} by ${actorName(account.sentBy, people)}` },
-                      { key: "Email", value: <InviteMailStatus mail={account.mail} /> },
-                      {
-                        key: "Expires on",
-                        value: isExpired(account.expiresOn) ? (
-                          <StatusBadge tone="danger">Expired {formatDay(account.expiresOn)}</StatusBadge>
-                        ) : (
-                          formatDay(account.expiresOn)
-                        ),
-                      },
-                      telegramItem,
-                    ]}
-                  />
-                ) : null}
-                {account.status === "linked" ? (
-                  <KeyValueList
-                    items={[
-                      {
-                        key: "Account",
-                        value: <span className="[overflow-wrap:anywhere]">{account.sub}</span>,
-                        mono: true,
-                      },
-                      telegramItem,
-                      { key: "How", value: LINK_METHOD[account.method] },
-                      { key: "Linked on", value: account.linkedOn ? formatDay(account.linkedOn) : null },
-                      { key: "Linked by", value: account.linkedBy ? actorName(account.linkedBy, people) : null },
-                    ]}
-                  />
-                ) : null}
               </SectionCard>
 
               {canRead ? (

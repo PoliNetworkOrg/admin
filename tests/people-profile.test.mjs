@@ -5,6 +5,9 @@ import test from "node:test"
 // Run the agent-mode People API under Node, resolving the same extensionless source imports as Vite.
 registerHooks({
   resolve(specifier, context, nextResolve) {
+    if (specifier.startsWith("@/")) {
+      return nextResolve(new URL(`../src/${specifier.slice(2)}.ts`, import.meta.url).href, context)
+    }
     if (specifier.startsWith(".") && !/\.[cm]?[jt]s$/.test(specifier)) {
       return nextResolve(new URL(`${specifier}.ts`, context.parentURL).href, context)
     }

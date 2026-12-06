@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto"
 
+import { fakeAccountSocio } from "@/features/soci/soci.fake.server"
+
 import { peopleReasonOf } from "./people-reasons"
 import type { PeopleApi, PeopleViewer } from "./people.api.server"
 import {
@@ -10,9 +12,12 @@ import {
   type BatchRow,
   CAMPUSES,
   type CreatePersonInput,
+  type Identity,
   type MyArea,
+  type MyIdentity,
   type PeopleReason,
   type PersonBulkRow,
+  type PersonDetail,
   type PersonRecord,
   type PersonRow,
   REPRESENTATIVE_LABELS,
@@ -23,12 +28,14 @@ import {
   type TeamId,
   type TeamRole,
   type Telegram,
+  type Volunteer,
 } from "./people.contract"
 import {
   addDays,
   assignmentId,
   BOUND_TEAM_ROLES,
   buildPeopleStore,
+  type DirectoryAccount,
   LOST_PERMISSION,
   type PeopleStore,
   REFUSAL,
@@ -373,11 +380,52 @@ function profileChanges(before: Profile | null, after: Profile) {
 /** The Telegram account linked to the record's account, as the backend serves it: `null` until the record is linked. */
 function telegramOf(person: StoredPerson): Telegram {
   if (!person.accountSub) return null
-  if (person.accountSub === "sub-agent") return AGENT_ACCOUNT_TELEGRAM
-  return data().directory.find((entry) => entry.sub === person.accountSub)?.telegram ?? null
+  return directoryAccount(person.accountSub)?.telegram ?? null
+}
+
+/**
+ * The account in the fake directory: the agent user's own (`sub-agent`, a fresh Google account that accepted an invite)
+ * or a sample one.
+ */
+function directoryAccount(sub: string): DirectoryAccount | null {
+  if (sub === "sub-agent")
+    return {
+      sub,
+      name: "Preview Agent",
+      email: "preview.agent@gmail.com",
+      telegram: AGENT_ACCOUNT_TELEGRAM,
+      entraObjectId: null,
+      nameVerified: false,
+    }
+  return data().directory.find((entry) => entry.sub === sub) ?? null
+}
+
+/** The socio of a record's linked account, through its PoliNetwork APS account, as the backend joins them. */
+function socioOf(person: StoredPerson) {
+  const objectId = person.accountSub ? directoryAccount(person.accountSub)?.entraObjectId : null
+  return objectId ? fakeAccountSocio(objectId) : null
+}
+
+/**
+ * The record linked to the account whose PoliNetwork APS account is `entraObjectId`, with its current roles, for a
+ * socio's page in Soci (the backend's `volunteerOf`); `null` when no record is linked to it. The caller checks
+ * `people:read`.
+ */
+export function fakeVolunteerOf(entraObjectId: string): Volunteer | null {
+  const person = data().people.find(
+    (candidate) => candidate.accountSub && directoryAccount(candidate.accountSub)?.entraObjectId === entraObjectId
+  )
+  if (!person) return null
+  return {
+    ...ref(person),
+    roles: person.assignments
+      .filter((assignment) => assignment.endedOn === null)
+      .map(({ kind, team, teamRole, capoScope }) => ({ kind, team, teamRole, capoScope })),
+  }
 }
 
 export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
+  const canReadSoci = viewer.permissions.includes("soci:read")
   const canRead = viewer.permissions.includes("people:read")
   /** The record the signed-in person acts as: the one an invite linked, or `AGENT_PERSON`. */
   const mine = () => {
@@ -419,6 +467,31 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
       updatedBy: person.updatedBy,
       updatedAt: person.updatedAt,
     }
+  }
+
+  /** `persons.get`: the record, its linked account and, for `soci:read`, the socio found through it. */
+  function detail(person: StoredPerson): PersonDetail {
+    const found = person.accountSub ? directoryAccount(person.accountSub) : null
+    let identity: Identity | null = null
+    if (person.accountSub) {
+      identity = {
+        name: found?.name ?? null,
+        email: found?.email ?? null,
+        telegram: telegramOf(person),
+        microsoft365Linked: !!found?.entraObjectId,
+      }
+      // Absent when Auth doesn't say, as for an account it doesn't list.
+      if (found) identity.nameVerified = found.nameVerified
+    }
+    const view: PersonDetail = { ...record(person), identity }
+    // Without soci:read the field is absent, so that its absence says nothing.
+    if (canReadSoci) view.socio = socioOf(person)
+    return view
+  }
+
+  /** The member number the lists add for viewers with `soci:read`. */
+  function withSocioNumber(view: PersonRow, person: StoredPerson): PersonRow {
+    return canReadSoci ? { ...view, socioNumber: socioOf(person)?.number ?? null } : view
   }
 
   function rolePermissionProblem(binding: Binding): string | null {
@@ -619,11 +692,11 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
   const api: PeopleApi = {
     listPeople: async () => {
       require(viewer, "people:read")
-      return data().people.map((person) => row(person))
+      return data().people.map((person) => withSocioNumber(row(person), person))
     },
     getPerson: async (id) => {
       require(viewer, "people:read")
-      return record(find(id))
+      return detail(find(id))
     },
     createPerson: async (input) => {
       require(viewer, "people:write")
@@ -707,7 +780,13 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
         const admin = current(person, "admin")
         if (!admin) return []
         const capo = current(person, "capo")
-        return [{ person: row(person), admin: assignmentView(admin), capo: capo ? assignmentView(capo) : null }]
+        return [
+          {
+            person: withSocioNumber(row(person), person),
+            admin: assignmentView(admin),
+            capo: capo ? assignmentView(capo) : null,
+          },
+        ]
       })
     },
     assignAdmin: async (input) => {
@@ -1043,7 +1122,14 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
     getMyArea: async (): Promise<MyArea> => {
       require(viewer, "people:self")
       const person = mine()
-      if (!person) return { state: "none" }
+      // The signed-in account's own setup: the agent user's when no sample record stands for it.
+      const own = directoryAccount(person?.accountSub ?? "sub-agent")
+      const identity: MyIdentity = {
+        telegramLinked: !!own?.telegram,
+        microsoft365Linked: !!own?.entraObjectId,
+        socio: own?.entraObjectId ? fakeAccountSocio(own.entraObjectId) !== null : false,
+      }
+      if (!person) return { state: "none", identity }
       const teams = person.assignments.flatMap((a) => (a.kind === "team" && confirmed(a) && a.team ? [a.team] : []))
       const contacts: Extract<MyArea, { state: "linked" }>["contacts"] = []
       const capoId = confirmedOf(person, "admin")?.capoOfReference?.id
@@ -1059,6 +1145,7 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
       const [team] = teams
       return {
         state: "linked",
+        identity,
         person: record(person),
         contacts,
         roster: team

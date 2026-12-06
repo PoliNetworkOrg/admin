@@ -30,7 +30,11 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   Admin, team member or Lead, nothing else): `pending` until the record is linked to an account, then held by
   PoliNetwork Auth, which may refuse a change; pages show each assignment's status and Auth's refusal word for word.
   A record's profile is its course (from the backend's Politecnico course list, `people.courses.list`), campus, other
-  associations and student representative seats; associations and seats need `people:read`.
+  associations and student representative seats; associations and seats need `people:read`. The person page reads as
+  one person: the linked account's `identity` from Auth (name, self-declared or not, email, Telegram, PoliNetwork APS),
+  then for `soci:read` the `socio` the backend joins through that account's PoliNetwork APS (never stored, never by
+  name), then People's sections; the socio page links back with `person` for `people:read`, and Overview and Admins add
+  `socioNumber` for `soci:read` (agent mode joins the two fakes the same way, `SOCI_ACCOUNTS` in the People fixtures).
   `people:write` edits records, admins and invites, `people:appoint` Capo Admins and Leads, `people:link` links and
   unlinks by hand. Overview and Admins select rows for bulk invites and roles, and Overview's Add people takes pasted
   rows or a CSV: each confirmed by the backend's `dryRun` and answered row by row (`people-bulk.ts`,

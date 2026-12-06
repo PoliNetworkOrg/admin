@@ -208,7 +208,9 @@ void test("My area shows the record, or nothing yet for a sign-in without one", 
   assert.equal(mine.person.id, capo.id)
   assert.deepEqual(mine.person.activity, [], "the activity needs people:read")
   assert.equal(mine.person.notes, null)
-  assert.deepEqual(await fakePeopleApi({ permissions: SELF, personId: "none" }).getMyArea(), { state: "none" })
+  const none = await fakePeopleApi({ permissions: SELF, personId: "none" }).getMyArea()
+  assert.equal(none.state, "none")
+  assert.equal("person" in none, false)
   await assert.rejects(fakePeopleApi({ permissions: [], personId: capo.id }).getMyArea(), unauthorized)
 })
 

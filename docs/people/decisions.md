@@ -90,6 +90,19 @@ Known prototype defects to not reproduce:
   column header, "Telegram not linked"). On
   one's own My area, "Not linked" points to Sign-in & security's Telegram card, until the setup checklist (#194)
   replaces it.
+- **One person, one account** (#193, owner's decision 18 in #146; PoliNetworkOrg/backend#173). The dashboard models the
+  association's people as one person with one PoliNetwork Auth account, which holds their volunteer roles (People),
+  their socio record if any (Soci) and their verified Telegram. People and Soci share no key and the dashboard stores
+  none: the backend joins them at read time, record → linked account → its PoliNetwork APS (Microsoft 365) account →
+  Libro Soci entry, never by name. The person page reads as that one person: the header (name, roles), the Account
+  card (Auth's name, "self-declared" next to it unless it comes from PoliNetwork APS, email, Telegram with Open in
+  Telegram, PoliNetwork APS linked or not, and how, when and by whom the record was linked), the Socio card for
+  `soci:read` (member number, status, admission, this year's fee, Open socio record), then People's own sections
+  (roles, contacts, profile, notes, history). A socio's page has a Volunteer roles row linking back for `people:read`,
+  and Overview and Admins add a Socio column (member number) for `soci:read`. A record whose account has no
+  PoliNetwork APS linked says the person might still be a socio, and that linking their association account would show
+  it: "no socio" from the join is never proof. Each piece needs its permission; the backend leaves out what the viewer
+  may not read, so its absence says nothing.
 - People with no active role stay in Overview as muted rows; the Role filter has "No roles". Their record shows a
   neutral alert: the record stays for history and future census campaigns.
 

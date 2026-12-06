@@ -62,7 +62,19 @@ export type StoredPerson = {
  * A sign-in account in the IdP directory, for linking by hand, with the Telegram account linked to it: a record shows
  * its account's Telegram once linked.
  */
-export type DirectoryAccount = { sub: string; name: string; email: string; telegram: Telegram }
+export type DirectoryAccount = {
+  sub: string
+  name: string
+  email: string
+  telegram: Telegram
+  /**
+   * The Microsoft 365 object ID of the PoliNetwork APS account linked to it, as Auth's access snapshot lists it: how
+   * People finds the socio record (Soci's sample register uses the same `acc-*` IDs). `null` for a Google-only account.
+   */
+  entraObjectId: string | null
+  /** True for a name from PoliNetwork APS, false for a self-declared one (Google's). */
+  nameVerified: boolean
+}
 
 export type PeopleStore = {
   people: StoredPerson[]
@@ -179,6 +191,23 @@ const LAST = [
 ]
 
 const HR_SUB = "sub-0002"
+
+/**
+ * Records whose account has PoliNetwork APS linked, with the Microsoft 365 account of a socio in Soci's sample register
+ * (`soci.fake.server.ts`), so the person page and the socio page find each other: P-0001 has paid this year's fee,
+ * P-0003 has one due after a rejected receipt (and a Google account of her own, `sub-0101`), P-0004 ended, P-0009 is
+ * active but out of the Soci group. P-0005's account is in the Soci group with no register entry yet. Their names are
+ * the socio's, as PoliNetwork APS enforces them.
+ */
+const SOCI_ACCOUNTS = new Map([
+  [1, { lastName: "Rossi", entraObjectId: "acc-giulia" }],
+  [3, { lastName: "Colombo", entraObjectId: "acc-sara" }],
+  [4, { lastName: "Ferrari", entraObjectId: "acc-luca" }],
+  [5, { lastName: "Esposito", entraObjectId: "acc-chiara" }],
+  [9, { lastName: "Ricci", entraObjectId: "acc-elena" }],
+])
+/** Socio 4, Marco Bianchi, linked his record with a Google account: People can't tell he is a socio. */
+const GOOGLE_SOCIO = { n: 2, lastName: "Bianchi" }
 
 const course = (
   code: number,
@@ -423,7 +452,9 @@ export function buildPeopleStore(): PeopleStore {
 
   for (let n = 1; n <= 40; n++) {
     const firstName = FIRST[n - 1] ?? "Persona"
-    const lastName = LAST[(n * 7) % LAST.length] ?? "Rossi"
+    const lastName =
+      SOCI_ACCOUNTS.get(n)?.lastName ??
+      (n === GOOGLE_SOCIO.n ? GOOGLE_SOCIO.lastName : (LAST[(n * 7) % LAST.length] ?? "Rossi"))
     const linked = LINKED.has(n)
     const createdAt = `${addDays(now, -200 + n)}T09:00:00.000Z`
     const linkedOn = linked ? addDays(now, n <= 6 ? -60 - n : n % 3 === 0 ? -(n % 25) : -40 - n) : null
@@ -630,6 +661,8 @@ export function buildPeopleStore(): PeopleStore {
               name: `${person.firstName} ${person.lastName}`,
               email: accountEmail(person),
               telegram: telegramOf(Number(person.id.slice(2)), person),
+              entraObjectId: entraObjectIdOf(person),
+              nameVerified: entraObjectIdOf(person) !== null,
             },
           ]
         : []
@@ -640,30 +673,40 @@ export function buildPeopleStore(): PeopleStore {
       name: "Sara Colombo",
       email: "sara.c.2003@gmail.com",
       telegram: { id: "5100000101", username: "saracolombo" },
+      entraObjectId: null,
+      nameVerified: false,
     },
     {
       sub: "sub-0102",
       name: "Davide Gallo",
       email: "davide.gallo@mail.polimi.it",
       telegram: null,
+      entraObjectId: null,
+      nameVerified: false,
     },
     {
       sub: "sub-0103",
       name: "Marta Fabbri",
       email: "marta.fabbri@polinetwork.org",
       telegram: { id: "5100000103", username: null },
+      entraObjectId: "entra-sub-0103",
+      nameVerified: true,
     },
     {
       sub: "sub-0104",
       name: "Luca Ferrari",
       email: "lferrari99@gmail.com",
       telegram: { id: "5100000104", username: "lferrari" },
+      entraObjectId: null,
+      nameVerified: false,
     },
     {
       sub: "sub-0105",
       name: "Ospite Esterno",
       email: "guest.account@gmail.com",
       telegram: null,
+      entraObjectId: null,
+      nameVerified: false,
     },
   ]
 
@@ -685,8 +728,18 @@ function telegramOf(n: number, person: Pick<StoredPerson, "firstName" | "lastNam
   return n % 5 === 0 ? { id, username: null } : { id, username: `${slug(person.firstName)}${slug(person.lastName)}` }
 }
 
-/** The sign-in a linked record uses: a PoliNetwork account for some, a personal Google account for others. */
+/**
+ * The sign-in a linked record uses: a PoliNetwork account for some (odd records, and the soci of `SOCI_ACCOUNTS`), a
+ * personal Google account for others.
+ */
 function accountEmail(person: StoredPerson) {
   const local = `${slug(person.firstName)}.${slug(person.lastName)}`
-  return Number(person.id.slice(2)) % 2 ? `${local}@polinetwork.org` : `${local}@gmail.com`
+  return entraObjectIdOf(person) ? `${local}@polinetwork.org` : `${local}@gmail.com`
+}
+
+/** The PoliNetwork APS account linked to a record's account: a socio's, another association account, or none. */
+function entraObjectIdOf(person: StoredPerson) {
+  const n = Number(person.id.slice(2))
+  if (!person.accountSub) return null
+  return SOCI_ACCOUNTS.get(n)?.entraObjectId ?? (n % 2 ? `entra-${person.accountSub}` : null)
 }

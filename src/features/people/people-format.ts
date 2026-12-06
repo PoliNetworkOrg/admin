@@ -257,3 +257,20 @@ export function representativeSeats(
     return REPRESENTATIVE_LABELS[role]
   })
 }
+
+/** The lists' Telegram filter, as the backend's `listFilterSchema`. */
+export type TelegramFilter = "linked" | "not_linked"
+
+/**
+ * Whether the record shows a Telegram account linked in PoliNetwork Auth. Not linked includes records without an account,
+ * and accounts whose roles Auth hasn't applied yet, whose Telegram People can't read (as the backend's filter).
+ */
+export const TELEGRAM_TEST = {
+  linked: (person) => person.telegram !== null,
+  not_linked: (person) => person.telegram === null,
+} satisfies Record<TelegramFilter, (person: Pick<PersonRow, "telegram">) => boolean>
+
+export const TELEGRAM_FILTER_LABEL = {
+  linked: "Linked",
+  not_linked: "Not linked",
+} satisfies Record<TelegramFilter, string>

@@ -257,6 +257,13 @@ Newest last. One line per commit or session: date, what was done, what is next.
   optional admin roles and invites. Linking › Invites and the person page show each invite email's status and expired
   invites. The MCP gains `people.persons.createMany`, `people.admins.assignMany`, `people.teams.addMembers`,
   `people.invites.sendMany`, `people.invites.revokeMany` and `people.batches.get`. Next: the pilot invites of #189.
+- 2026-12-06: one person page (#193), on PoliNetworkOrg/backend#173 and #172. The person page reads as one person:
+  the Account card shows Auth's name ("self-declared" unless it comes from PoliNetwork APS), email, Telegram with Open
+  in Telegram and whether PoliNetwork APS is linked; the Socio card (`soci:read`) the socio found through that account,
+  or why none was found. The socio page links back (Volunteer roles, `people:read`); Overview and Admins gain a
+  Telegram filter and a Socio column (`soci:read`). Agent mode joins the People and Soci fakes through
+  `SOCI_ACCOUNTS`. Previewed with all permissions, People without `soci:read`, and Soci without `people:read`. Next:
+  My area's setup checklist (#194), on `me.get`'s `identity`.
 
 ### Next: local Libro Soci import preview
 

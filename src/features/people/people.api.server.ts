@@ -46,8 +46,8 @@ import {
   type PersonBulkRow,
   personBulkRowSchema,
   type PersonIdsInput,
-  type PersonRecord,
-  personRecordSchema,
+  type PersonDetail,
+  personDetailSchema,
   type PersonRow,
   personRowSchema,
   type RecentLink,
@@ -77,7 +77,8 @@ type Token = { token: string }
 /** The `people.*` procedures (docs/people/contract.md), one method each. */
 export type PeopleApi = {
   listPeople: () => Promise<PersonRow[]>
-  getPerson: (id: string) => Promise<PersonRecord>
+  /** The record, its linked account and, for viewers with `soci:read`, its socio record. */
+  getPerson: (id: string) => Promise<PersonDetail>
   createPerson: (input: CreatePersonInput) => Promise<{ id: string }>
   updatePerson: (input: UpdatePersonInput) => Promise<void>
   setNote: (input: SetNoteInput) => Promise<void>
@@ -150,7 +151,7 @@ function backendPeopleApi(accessToken: string | null): PeopleApi {
 
   return {
     listPeople: () => query("persons.list", undefined, personRowSchema.array()),
-    getPerson: (id) => query("persons.get", { id }, personRecordSchema),
+    getPerson: (id) => query("persons.get", { id }, personDetailSchema),
     createPerson: (input) => mutateParsed("persons.create", input, createdSchema),
     updatePerson: (input) => mutate("persons.update", input),
     setNote: (input) => mutate("persons.setNote", input),

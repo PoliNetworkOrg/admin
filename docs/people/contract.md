@@ -33,12 +33,32 @@ pages are unconnected mockups with their own sample data (`mockup-data.ts`).
   account and for an account without Telegram. Nobody types it: the username HR used to type is gone (#195). The
   dashboard opens `https://t.me/<username>`, or `tg://user?id=<id>` labelled with the ID when there is no username, and
   shows a muted "Not linked" otherwise. `persons.list` and `admins.list` take an optional
-  `{ telegram: "linked" | "not_linked" }` filter (records not linked to an account count as `not_linked`), which the
-  dashboard doesn't use yet (#193). Auth's Telegram reaches the backend only for accounts holding a bound role or a permission, so an
+  `{ telegram: "linked" | "not_linked" }` filter (records not linked to an account count as `not_linked`); the
+  dashboard loads the whole list and filters it the same way itself (Overview's and Admins' Telegram filter). Auth's Telegram reaches the backend only for accounts holding a bound role or a permission, so an
   account whose roles Auth hasn't applied yet may show `null` though Telegram is linked.
 - **Account:** `none`, `invite` (an open invite: address, sent on, expiry, sender) or `linked` (account ID, `method`
   `invite` / `manual` / `auth`, when and by whom). `auth` is a record People created for someone given a bound role by
   hand in PoliNetwork Auth.
+- **Identity and socio** (PoliNetworkOrg/backend#173), joined at read time and never stored:
+  - `persons.get` adds `identity`, the linked PoliNetwork Auth account (`null` while not linked): `name` and `email`
+    from Auth (`null` when Auth doesn't list the account or can't be reached), `nameVerified` (true for a PoliNetwork
+    APS name, false for a self-declared one, absent when Auth doesn't say), `telegram` (as the record's) and
+    `microsoft365Linked` (PoliNetwork APS is linked to the account).
+  - For `soci:read` only, `persons.get` adds `socio`: the Libro Soci entry of that PoliNetwork APS account (`number`,
+    `status` `active` / `ended`, `endReason`, `admittedOn`, `endedOn`, `currentFee` `{ year, label, status }` or
+    `null`), or `null` when there is none. Without `soci:read` the key is absent, and also while the register can't be
+    read. `persons.list` and `admins.list` rows add `socioNumber` the same way.
+  - `soci.members.get` adds `person` for `people:read` only: `{ id, name, roles }` of the record linked to the socio's
+    account (current roles, Auth's answer or not), or `null`.
+  - `me.get` adds `identity: { telegramLinked, microsoft365Linked, socio }` in both states (`socio` `null` while the
+    register can't be read), for My area's setup checklist (#194).
+
+  The join goes record → linked account → its Microsoft 365 object ID in Auth's access snapshot → `soci_members`, so it
+  finds a socio only when the linked account is the one with PoliNetwork APS linked: a socio who accepted the invite
+  with Google shows `microsoft365Linked: false` and no socio until they link PoliNetwork APS to that account. The
+  snapshot lists only accounts that hold a backend permission, so an account whose roles Auth hasn't applied yet shows
+  as not linked too.
+
 - **Assignment:** `admin`, `capo` (with its `capoScope`) or `team` (with `team`, `teamRole` `member` / `lead` and the
   team's fields). An admin assignment has a `capoOfReference`. Each has `since`, `endedOn` / `endReason` once ended,
   `assignedBy`, and where it stands with Auth:
