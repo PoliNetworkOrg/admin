@@ -49,6 +49,7 @@ import { Route as DashboardEsignFilesRouteImport } from './routes/dashboard/esig
 import { Route as DashboardEsignDrivesRouteImport } from './routes/dashboard/esign/drives'
 import { Route as DashboardAzureMembersRouteImport } from './routes/dashboard/azure/members'
 import { Route as DashboardAzureGroupsRouteImport } from './routes/dashboard/azure/groups'
+import { Route as DashboardAccountSignatureRouteImport } from './routes/dashboard/account/signature'
 import { Route as DashboardAccountMeRouteImport } from './routes/dashboard/account/me'
 import { Route as ApiMcpConfigRouteImport } from './routes/api/mcp/config'
 import { Route as DashboardWebProjectsIndexRouteImport } from './routes/dashboard/web/projects/index'
@@ -280,6 +281,12 @@ const DashboardAzureGroupsRoute = DashboardAzureGroupsRouteImport.update({
   path: '/azure/groups',
   getParentRoute: () => DashboardRoute,
 } as any)
+const DashboardAccountSignatureRoute =
+  DashboardAccountSignatureRouteImport.update({
+    id: '/account/signature',
+    path: '/account/signature',
+    getParentRoute: () => DashboardRoute,
+  } as any)
 const DashboardAccountMeRoute = DashboardAccountMeRouteImport.update({
   id: '/account/me',
   path: '/account/me',
@@ -434,6 +441,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/': typeof DashboardIndexRoute
   '/api/mcp/config': typeof ApiMcpConfigRoute
   '/dashboard/account/me': typeof DashboardAccountMeRoute
+  '/dashboard/account/signature': typeof DashboardAccountSignatureRoute
   '/dashboard/azure/groups': typeof DashboardAzureGroupsRoute
   '/dashboard/azure/members': typeof DashboardAzureMembersRoute
   '/dashboard/esign/drives': typeof DashboardEsignDrivesRoute
@@ -499,6 +507,7 @@ export interface FileRoutesByTo {
   '/dashboard': typeof DashboardIndexRoute
   '/api/mcp/config': typeof ApiMcpConfigRoute
   '/dashboard/account/me': typeof DashboardAccountMeRoute
+  '/dashboard/account/signature': typeof DashboardAccountSignatureRoute
   '/dashboard/azure/groups': typeof DashboardAzureGroupsRoute
   '/dashboard/azure/members': typeof DashboardAzureMembersRoute
   '/dashboard/esign/drives': typeof DashboardEsignDrivesRoute
@@ -566,6 +575,7 @@ export interface FileRoutesById {
   '/dashboard/': typeof DashboardIndexRoute
   '/api/mcp/config': typeof ApiMcpConfigRoute
   '/dashboard/account/me': typeof DashboardAccountMeRoute
+  '/dashboard/account/signature': typeof DashboardAccountSignatureRoute
   '/dashboard/azure/groups': typeof DashboardAzureGroupsRoute
   '/dashboard/azure/members': typeof DashboardAzureMembersRoute
   '/dashboard/esign/drives': typeof DashboardEsignDrivesRoute
@@ -634,6 +644,7 @@ export interface FileRouteTypes {
     | '/dashboard/'
     | '/api/mcp/config'
     | '/dashboard/account/me'
+    | '/dashboard/account/signature'
     | '/dashboard/azure/groups'
     | '/dashboard/azure/members'
     | '/dashboard/esign/drives'
@@ -699,6 +710,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/api/mcp/config'
     | '/dashboard/account/me'
+    | '/dashboard/account/signature'
     | '/dashboard/azure/groups'
     | '/dashboard/azure/members'
     | '/dashboard/esign/drives'
@@ -765,6 +777,7 @@ export interface FileRouteTypes {
     | '/dashboard/'
     | '/api/mcp/config'
     | '/dashboard/account/me'
+    | '/dashboard/account/signature'
     | '/dashboard/azure/groups'
     | '/dashboard/azure/members'
     | '/dashboard/esign/drives'
@@ -1115,6 +1128,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardAzureGroupsRouteImport
       parentRoute: typeof DashboardRoute
     }
+    '/dashboard/account/signature': {
+      id: '/dashboard/account/signature'
+      path: '/account/signature'
+      fullPath: '/dashboard/account/signature'
+      preLoaderRoute: typeof DashboardAccountSignatureRouteImport
+      parentRoute: typeof DashboardRoute
+    }
     '/dashboard/account/me': {
       id: '/dashboard/account/me'
       path: '/account/me'
@@ -1324,6 +1344,7 @@ interface DashboardRouteChildren {
   DashboardWebRoute: typeof DashboardWebRouteWithChildren
   DashboardIndexRoute: typeof DashboardIndexRoute
   DashboardAccountMeRoute: typeof DashboardAccountMeRoute
+  DashboardAccountSignatureRoute: typeof DashboardAccountSignatureRoute
   DashboardAzureGroupsRoute: typeof DashboardAzureGroupsRoute
   DashboardAzureMembersRoute: typeof DashboardAzureMembersRoute
   DashboardEsignDrivesRoute: typeof DashboardEsignDrivesRoute
@@ -1368,6 +1389,7 @@ const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardWebRoute: DashboardWebRouteWithChildren,
   DashboardIndexRoute: DashboardIndexRoute,
   DashboardAccountMeRoute: DashboardAccountMeRoute,
+  DashboardAccountSignatureRoute: DashboardAccountSignatureRoute,
   DashboardAzureGroupsRoute: DashboardAzureGroupsRoute,
   DashboardAzureMembersRoute: DashboardAzureMembersRoute,
   DashboardEsignDrivesRoute: DashboardEsignDrivesRoute,
