@@ -519,7 +519,7 @@ const associations: Service = {
       title: "Crediti",
       icon: Coins,
       path: "/dashboard/associations/credits",
-      permission: "associations:review",
+      permission: "associations:credits:manage",
     },
     {
       id: "catalogue",

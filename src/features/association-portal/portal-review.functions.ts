@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start"
 
-import { associationReviewMiddleware } from "@/server/auth.middleware"
+import { associationCreditsManageMiddleware, associationReviewMiddleware } from "@/server/auth.middleware"
 
 import { portalApi } from "./portal.api.server"
 import {
@@ -53,22 +53,19 @@ export const reviewPortalEvent = createServerFn({ method: "POST" })
   .validator(calendarEventCommandSchema)
   .handler(async ({ context, data }) => (await portalApi(context)).events.command(data))
 
-/**
- * Credit rules (RRI art. 4.7), grants and adjustments: approvers only, like the other queues. A dedicated credits
- * permission is an open question.
- */
+/** Credit rules, grants and adjustments (RRI art. 4.7). */
 export const getCreditConfig = createServerFn()
-  .middleware([associationReviewMiddleware])
+  .middleware([associationCreditsManageMiddleware])
   .handler(async ({ context }) => (await portalApi(context)).credits.config())
 export const saveCreditConfig = createServerFn({ method: "POST" })
-  .middleware([associationReviewMiddleware])
+  .middleware([associationCreditsManageMiddleware])
   .validator(creditConfigSchema)
   .handler(async ({ context, data }) => (await portalApi(context)).credits.saveConfig(data))
 export const operateCredits = createServerFn({ method: "POST" })
-  .middleware([associationReviewMiddleware])
+  .middleware([associationCreditsManageMiddleware])
   .validator(creditOperationSchema)
   .handler(async ({ context, data }) => (await portalApi(context)).credits.operate(data))
 export const grantSemesterCredits = createServerFn({ method: "POST" })
-  .middleware([associationReviewMiddleware])
+  .middleware([associationCreditsManageMiddleware])
   .validator(creditSemesterSchema)
   .handler(async ({ context, data }) => (await portalApi(context)).credits.semester(data))

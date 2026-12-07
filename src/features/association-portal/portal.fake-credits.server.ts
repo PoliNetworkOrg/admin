@@ -110,13 +110,14 @@ export function createCreditService(
   return {
     async account(v: Viewer, associationId: string) {
       const r = await registry.get(associationId)
-      if (!r || !(v.operator || activeMember(r, v))) fail("NOT_FOUND", "Association not found")
+      if (!r || !(v.operator || v.creditsManage || activeMember(r, v))) fail("NOT_FOUND", "Association not found")
       const config = await store.config()
       // Representatives see nothing until PoliNetwork turns credits on.
-      const entries = config.enabled || v.operator ? await store.entries(associationId) : []
+      const entries = config.enabled || v.operator || v.creditsManage ? await store.entries(associationId) : []
       const waiting = config.enabled ? await promotions.promotions({ associationId, status: "submitted" }) : []
       return {
         enabled: config.enabled,
+        canManage: v.creditsManage === true,
         balance: balanceOf(entries),
         expected: waiting.reduce((sum, p) => sum + estimateCost(p.content.channels, programmesOf(r), config).total, 0),
         entries: entries.map(present),
@@ -125,16 +126,16 @@ export function createCreditService(
       }
     },
     async config(v: Viewer) {
-      if (!v.operator) fail("FORBIDDEN", "PoliNetwork approval is required")
+      if (!v.creditsManage) fail("FORBIDDEN", "La gestione dei crediti richiede un permesso dedicato")
       return store.config()
     },
     async saveConfig(v: Viewer, config: CreditConfig) {
-      if (!v.operator) fail("FORBIDDEN", "PoliNetwork approval is required")
+      if (!v.creditsManage) fail("FORBIDDEN", "La gestione dei crediti richiede un permesso dedicato")
       await store.saveConfig(config, v.sub)
     },
     /** A grant or an adjustment by an operator, with its reason. */
     async operate(v: Viewer, input: z.infer<typeof creditOperationSchema>) {
-      if (!v.operator) fail("FORBIDDEN", "PoliNetwork approval is required")
+      if (!v.creditsManage) fail("FORBIDDEN", "La gestione dei crediti richiede un permesso dedicato")
       if (input.kind === "credit" && input.amount < 0) fail("BAD_REQUEST", "A grant must be positive")
       await store.post(input.associationId, `${v.sub}:${input.commandId}`, (ledger, r) => {
         if (!r.registered) fail("BAD_REQUEST", "Register the association first")
@@ -155,7 +156,7 @@ export function createCreditService(
     },
     /** The semester's grant to every active registered association, once per period. */
     async semester(v: Viewer, input: z.infer<typeof creditSemesterSchema>) {
-      if (!v.operator) fail("FORBIDDEN", "PoliNetwork approval is required")
+      if (!v.creditsManage) fail("FORBIDDEN", "La gestione dei crediti richiede un permesso dedicato")
       const active = (await registry.list()).filter((r) => r.registered && r.status === "active").map((r) => r.id)
       return { granted: await store.semester(input, { sub: v.sub, name: v.name }, active) }
     },

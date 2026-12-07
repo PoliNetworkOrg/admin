@@ -631,6 +631,7 @@ export function fakePortalApi(user: { sub: string; name: string; email: string }
     name: user.name,
     email: user.email,
     operator: role === "operator",
+    creditsManage: role === "operator",
     manage: false,
   }
   const state = stateFor(viewer, role)

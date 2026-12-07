@@ -247,7 +247,7 @@ export function PortalDetail({
                   ? [
                       { value: "promotions" as const, label: "Promozioni" },
                       { value: "events" as const, label: "Eventi" },
-                      ...(credits && (credits.enabled || a.operator)
+                      ...(credits && (credits.enabled || a.operator || credits.canManage)
                         ? [{ value: "credits" as const, label: "Crediti" }]
                         : []),
                     ]
@@ -300,7 +300,9 @@ export function PortalDetail({
               canCreate={!!a.role && a.status === "active"}
             />
           )}
-          {tab === "credits" && credits && <CreditsTab associationId={a.id} credits={credits} operator={a.operator} />}
+          {tab === "credits" && credits && (
+            <CreditsTab associationId={a.id} credits={credits} operator={credits.canManage} />
+          )}
           {tab === "requests" && (
             <div className="space-y-4">
               {!a.requests.length && <p className="text-sm text-(--pn-fg-muted)">Non ci sono richieste.</p>}

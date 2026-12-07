@@ -81,7 +81,7 @@ I crediti seguono l’art. 4.7 dell’RRI e sono **spenti** finché PoliNetwork 
 
 Il registro dei crediti è in sola aggiunta: accrediti, addebiti, storni e rettifiche, ciascuno con motivazione, autore e, se c’è, la richiesta collegata. Il saldo è la somma dei movimenti. Con i crediti attivi i referenti vedono saldo, movimenti e uso previsto nella scheda Crediti, e il costo stimato di una richiesta prima di inviarla. L’addebito avviene all’approvazione e viene stornato se la richiesta è respinta o ritirata dopo l’approvazione; un addebito non può mai essere registrato due volte. Gli operatori assegnano crediti e rettifiche con motivazione, e assegnano i crediti del semestre a tutte le associazioni attive (una volta per periodo, facendo scadere quelli non usati).
 
-Restano da decidere: un permesso dedicato per i crediti (oggi bastano `admin:access` e `web:content:write`) e come applicare il credito aggiuntivo per i corsi poco numerosi (oggi è una rettifica manuale, senza vincolo di spesa su quei corsi).
+Regole, rettifiche e assegnazioni richiedono `admin:access` e `associations:credits:manage`, assegnato al Direttivo. Le approvazioni delle promozioni conservano `associations:review`. Il bonus resta manuale finché non è disponibile una fonte verificabile per il numero di iscritti. L’automazione prevista è di un credito per associazione per semestre, spendibile soltanto nei corsi idonei. Per i corsi con un solo livello si mantiene la rettifica manuale.
 
 ## Stati e gestione dei referenti
 
