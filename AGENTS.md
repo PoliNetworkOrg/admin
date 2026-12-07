@@ -75,6 +75,9 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   from the backend. A secret draft (`secret`) is seen only by its creator and the members they add, permissions
   notwithstanding, and its procedure stays closed until the creator makes it visible (`drafts.reveal`, for good). Every PDF opens in `PdfDialog`. The editor connects to the collab service with a single-use ticket
   from a server function, never a token. UI copy is Italian. Details: `docs/regulations/README.md`.
+- **Audit log** (`src/features/audit-log/`, `audit:read`): the backend's `audit.list`, every change made through it.
+  `audit-labels.ts` names each recorded action and target type; a new backend mutation without a name reads from its
+  path, so add its label there.
 - **MCP** (`src/mcp/`, `docs/mcp.md`): `POST /api/mcp` serves the dashboard's server functions to AI agents as the
   caller (bearer access token plus the MCP client's ID token), each operation in `src/mcp/operations/<area>.ts` behind
   its own middleware. `src/mcp/client/` is the downloadable stdio bridge (`pnpm mcp:build`): Node only, nothing from

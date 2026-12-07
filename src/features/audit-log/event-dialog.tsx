@@ -15,6 +15,7 @@ import {
   Unset,
 } from "@/components/primitives"
 import { dialogDescriptionText, dialogTitleText } from "@/components/primitives/confirm-dialog"
+import { useCan } from "@/components/shell"
 import { Dialog, DialogDescription, DialogOverlay, DialogPortal, DialogTitle } from "@/components/ui/dialog"
 import {
   actionLabel,
@@ -25,6 +26,8 @@ import {
   targetName,
   targetTypeLabel,
 } from "@/features/audit-log/audit-labels"
+import { personIdSchema } from "@/features/people/people.contract"
+import { memberNumberSchema } from "@/features/soci/soci.contract"
 import type { AuditEvent, AuditJson } from "@/lib/api/types"
 import { formatDateTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -130,6 +133,40 @@ function ChangeSide({ label, value }: { label: string; value: AuditJson }) {
   )
 }
 
+const targetLink = "text-(--pn-accent) underline-offset-2 hover:underline"
+
+/** The target's page, when it has one the viewer may open: a Telegram user, a People record or a socio. */
+function TargetLink({ event, name }: { event: AuditEvent; name: string }) {
+  const canReadPeople = useCan("people:read")
+  const canReadSoci = useCan("soci:read")
+  const id = event.targetId
+  if (id !== null && event.targetType === "tg.user")
+    return (
+      <Link to="/dashboard/telegram/users/$userId" params={{ userId: id }} className={targetLink}>
+        {name}
+      </Link>
+    )
+  // A bulk call's own event names several records, comma-separated.
+  if (id !== null && event.targetType === "people.person" && canReadPeople && personIdSchema.safeParse(id).success)
+    return (
+      <Link to="/dashboard/people/$personId" params={{ personId: id }} className={targetLink}>
+        {name}
+      </Link>
+    )
+  if (
+    id !== null &&
+    event.targetType === "soci.member" &&
+    canReadSoci &&
+    memberNumberSchema.safeParse(Number(id)).success
+  )
+    return (
+      <Link to="/dashboard/people/soci/$number" params={{ number: id }} className={targetLink}>
+        {name}
+      </Link>
+    )
+  return name
+}
+
 function Target({ event }: { event: AuditEvent }) {
   const name = targetName(event)
   if (name === null || event.targetType === null) return null
@@ -139,17 +176,7 @@ function Target({ event }: { event: AuditEvent }) {
     : null
   return (
     <span className="flex flex-col">
-      {event.targetType === "tg.user" && event.targetId ? (
-        <Link
-          to="/dashboard/telegram/users/$userId"
-          params={{ userId: event.targetId }}
-          className="text-(--pn-accent) underline-offset-2 hover:underline"
-        >
-          {name}
-        </Link>
-      ) : (
-        name
-      )}
+      <TargetLink event={event} name={name} />
       {hint && <span className="text-xs text-(--pn-fg-muted)">{hint}</span>}
     </span>
   )
