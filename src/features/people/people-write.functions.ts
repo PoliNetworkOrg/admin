@@ -11,6 +11,7 @@ import {
   capoRefInputSchema,
   createPeopleInputSchema,
   endAssignmentInputSchema,
+  mergePersonsInputSchema,
   type NewPersonResult,
   newPersonInputSchema,
   setNoteInputSchema,
@@ -62,6 +63,16 @@ export const createPeople = createServerFn({ method: "POST" })
   .middleware([peopleWriteMiddleware])
   .validator(createPeopleInputSchema)
   .handler(async ({ data, context }) => (await peopleApi(context)).createPeople(data))
+
+/**
+ * Merges two records of the same person (`people.persons.merge`): `removeId`'s assignments, note, history and link move
+ * to `keepId`, its fields fill `keepId`'s gaps, and `removeId` is gone. Moving a link also needs `people:link`, which
+ * the backend checks. `dryRun` returns the same preview and changes nothing.
+ */
+export const mergePersons = createServerFn({ method: "POST" })
+  .middleware([peopleWriteMiddleware])
+  .validator(mergePersonsInputSchema)
+  .handler(async ({ data, context }) => (await peopleApi(context)).mergePersons(data))
 
 export const updatePerson = createServerFn({ method: "POST" })
   .middleware([peopleWriteMiddleware])

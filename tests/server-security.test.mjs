@@ -226,6 +226,7 @@ test("dashboard server functions attach their scoped authorization middleware", 
     "src/features/people/people-self.functions.ts",
     "src/features/people/people-invites.functions.ts",
     "src/features/people/people-link.functions.ts",
+    "src/features/people/people-delete.functions.ts",
     "src/features/people/people-approvals.functions.ts",
     "src/features/people/people-invite-landing.functions.ts",
     "src/features/soci/soci.functions.ts",
@@ -248,7 +249,7 @@ test("dashboard server functions attach their scoped authorization middleware", 
       assert.ok(
         serverFunction.middleware.includes("adminMiddleware") ||
           serverFunction.middleware.some((name) =>
-            /(?:Read|Write|Manage|Create|Self|Appoint|Link|Invite|Sign|Assignee|Rectify)Middleware$/.test(name)
+            /(?:Read|Write|Manage|Create|Self|Appoint|Link|Delete|Invite|Sign|Assignee|Rectify)Middleware$/.test(name)
           ),
         `${file}:${serverFunction.name} must authorize access`
       )
@@ -290,6 +291,7 @@ test("dashboard mutations enforce their exact write scope", async () => {
       ["src/features/people/people-teams.functions.ts", "src/features/people/people-invites.functions.ts"],
     ],
     ["peopleLinkMiddleware", ["src/features/people/people-link.functions.ts"]],
+    ["peopleDeleteMiddleware", ["src/features/people/people-delete.functions.ts"]],
     ["peopleInviteMiddleware", ["src/features/people/people-invite-landing.functions.ts"]],
     ["sociWriteMiddleware", ["src/features/soci/soci-write.functions.ts"]],
     // A socio's own fee and details, and My area's checklist: `people:self`, no `admin:access`.
@@ -364,12 +366,19 @@ test("dashboard mutation controls use their server's write scope", async () => {
     "src/features/freshman/freshman-page.tsx": "web:content:write",
     "src/features/projects/projects-page.tsx": "web:content:write",
     "src/features/projects/project-page.tsx": "web:content:write",
-    "src/features/people/overview-page.tsx": ["people:write", "people:link", "people:appoint", "soci:read"],
+    "src/features/people/overview-page.tsx": [
+      "people:write",
+      "people:link",
+      "people:appoint",
+      "people:delete",
+      "soci:read",
+    ],
     "src/features/people/person-page.tsx": [
       "people:write",
       "people:read",
       "people:appoint",
       "people:link",
+      "people:delete",
       "soci:read",
     ],
     "src/features/people/person-dialog.tsx": ["people:appoint", "people:read"],
@@ -442,6 +451,8 @@ test("event handlers integrate protected server-function redirects with the rout
     ],
     "src/features/people/add-people-dialog.tsx": ["createPeople", "assignAdmins", "sendPersonInvites"],
     "src/features/people/link-account-dialog.tsx": ["linkPersonAccount", "unlinkPersonAccount"],
+    "src/features/people/delete-person-dialog.tsx": ["deletePerson"],
+    "src/features/people/merge-records-dialog.tsx": ["mergePersons"],
     "src/features/people/invite-landing-page.tsx": ["acceptPeopleInvite"],
     "src/features/people/setup-checklist.tsx": ["updateMyChecklist"],
     "src/features/account/link-return.ts": ["refreshMyAccess"],

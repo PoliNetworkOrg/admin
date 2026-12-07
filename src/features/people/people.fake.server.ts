@@ -12,9 +12,12 @@ import {
   type BatchRow,
   CAMPUSES,
   type CreatePersonInput,
+  type DeletedPerson,
+  type Deletion,
   type Identity,
   type MyArea,
   type MyChecklist,
+  type MergeResult,
   type MyIdentity,
   type PeopleReason,
   type PersonBulkRow,
@@ -428,6 +431,57 @@ export function fakeVolunteerOf(entraObjectId: string): Volunteer | null {
   }
 }
 
+/** History that shows a record was linked to an account at some point, as the backend reads it. */
+const LINK_HISTORY = /^(Linked account|Unlinked account|Account merged in PoliNetwork Auth|Absorbed P-)|moved here$/
+const INSTEAD = "End their roles instead, or merge the record into the right one."
+const WAITING_FOR_AUTH = "A role change for this person is still waiting for PoliNetwork Auth: try again in a minute."
+
+/**
+ * Why `persons.delete` refuses a record, or null, as the backend's `deletionProblem`: only a record never linked to an
+ * account (not now, not in its history, not created for a role held in Auth) and none of whose roles was ever sent to
+ * PoliNetwork Auth may go; while an email to it is being sent, it waits.
+ */
+function deletionProblem(person: StoredPerson): { reason: PeopleReason; message: string } | null {
+  const name = fullName(person)
+  if (
+    person.accountSub ||
+    person.linkMethod ||
+    person.createdBy === "auth" ||
+    person.activity.some((entry) => LINK_HISTORY.test(entry.text))
+  )
+    return {
+      reason: "record_was_linked",
+      message: `${name} is or was linked to an account, so the record can't be deleted. ${INSTEAD}`,
+    }
+  if (person.assignments.some((a) => a.status !== "pending" || a.assignedBy === "auth"))
+    return {
+      reason: "role_was_sent",
+      message: `A role of ${name} was sent to PoliNetwork Auth, so the record can't be deleted. ${INSTEAD}`,
+    }
+  if (person.invite?.mail.status === "sending")
+    return { reason: "mail_sending", message: `An email to ${name} is being sent right now: try again in a minute.` }
+  return null
+}
+
+function deletionOf(person: StoredPerson): Deletion {
+  const problem = deletionProblem(person)
+  return { allowed: !problem, reason: problem?.reason ?? null, message: problem?.message ?? null }
+}
+
+/** Where a record's roles are tracked by the backend's role concept: `admin`, `capo` or `team:<team>`. */
+function conceptOf(assignment: Assignment) {
+  return assignment.kind === "team" ? `team:${assignment.team}` : assignment.kind
+}
+
+const MERGE_FIELD_LABELS = {
+  contactEmail: "contact email",
+  phone: "phone",
+  courseCode: "course",
+  campus: "campus",
+  otherAssociations: "other associations",
+  representativeRoles: "representative seats",
+} satisfies Record<MergeResult["filled"][number], string>
+
 export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
   const canReadSoci = viewer.permissions.includes("soci:read")
   const canRead = viewer.permissions.includes("people:read")
@@ -487,7 +541,7 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
       // Absent when Auth doesn't say, as for an account it doesn't list.
       if (found) identity.nameVerified = found.nameVerified
     }
-    const view: PersonDetail = { ...record(person), identity }
+    const view: PersonDetail = { ...record(person), identity, deletion: deletionOf(person) }
     // Without soci:read the field is absent, so that its absence says nothing.
     if (canReadSoci) view.socio = socioOf(person)
     return view
@@ -766,6 +820,174 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
       touch(person, sub())
       log(person, sub(), "Updated the HR note")
     },
+    deletePerson: async (input) =>
+      transaction(input.dryRun, async (): Promise<DeletedPerson> => {
+        require(viewer, "people:delete")
+        const current = data()
+        const person = find(input.personId)
+        const problem = deletionProblem(person)
+        if (problem) throw reasoned(problem.reason, problem.message)
+        const invitesRevoked = person.invite && !isExpiredInvite(person.invite) ? 1 : 0
+        for (const other of current.people) {
+          if (other === person) continue
+          for (const assignment of other.assignments) {
+            if (assignment.capoOfReference?.id !== person.id) continue
+            assignment.capoOfReference = null
+            if (assignment.endedOn === null)
+              log(other, sub(), `Their Capo Admin of reference, ${person.id}, was deleted`)
+          }
+        }
+        current.people.splice(current.people.indexOf(person), 1)
+        current.byId.delete(person.id)
+        return {
+          person: ref(person),
+          assignments: person.assignments.length,
+          note: !!person.notes,
+          activity: person.activity.length,
+          invitesRevoked,
+        }
+      }),
+    mergePersons: async (input) =>
+      transaction(input.dryRun, async (): Promise<MergeResult> => {
+        require(viewer, "people:write")
+        if (input.keepId === input.removeId) throw new Error("Choose two different records.")
+        const current = data()
+        const keep = find(input.keepId)
+        const remove = find(input.removeId)
+        if (keep.accountSub && remove.accountSub)
+          throw reasoned(
+            "records_both_linked",
+            `${fullName(keep)} (${keep.id}) and ${fullName(remove)} (${remove.id}) are linked to different accounts. Merge the two accounts in PoliNetwork Auth first, then merge the records.`
+          )
+        if (remove.accountSub && !viewer.permissions.includes("people:link"))
+          throw new Error("Missing people:link or admin:access")
+        const accountSub = keep.accountSub ?? remove.accountSub
+        if (accountSub && accountSub === sub())
+          throw reasoned(
+            "self_link",
+            "One of these records is linked to your own account, so you can't merge them: ask someone else in HR to do it."
+          )
+        const waiting = (person: StoredPerson) => person.assignments.some((a) => a.status === "sent")
+        if (waiting(keep) || waiting(remove)) throw reasoned("auth_pending", WAITING_FOR_AUTH)
+
+        const moves = !!remove.accountSub
+        const outcome = new Map<string, "kept" | "moved">(keep.assignments.map((a) => [a.id, "kept"]))
+        const dropped: MergeResult["assignments"] = []
+        /** Auth holds a current assignment of a linked record, unless it waits for the account or for approval. */
+        const held = (person: StoredPerson, a: Assignment) =>
+          !!person.accountSub && a.status !== "pending" && a.status !== "needs_approval"
+        // A copy: the loop moves assignments out of `remove`.
+        for (const a of remove.assignments.slice()) {
+          const mine =
+            a.endedOn === null
+              ? keep.assignments.find((k) => k.endedOn === null && conceptOf(k) === conceptOf(a))
+              : null
+          let movesOver = true
+          if (mine) {
+            const [stays, goes] = held(remove, a) ? [a, mine] : [mine, a]
+            const goesFrom = goes === a ? remove : keep
+            if (goes.since < stays.since) stays.since = goes.since
+            stays.fields = { ...goes.fields, ...stays.fields }
+            stays.capoScope ??= goes.capoScope
+            stays.capoOfReference ??= goes.capoOfReference
+            dropped.push({ ...assignmentView(goes), from: goesFrom.id, outcome: "dropped" })
+            outcome.delete(goes.id)
+            goesFrom.assignments.splice(goesFrom.assignments.indexOf(goes), 1)
+            movesOver = goes !== a
+          }
+          if (movesOver) {
+            remove.assignments.splice(remove.assignments.indexOf(a), 1)
+            keep.assignments.push(a)
+            outcome.set(a.id, "moved")
+          }
+        }
+        for (const person of current.people)
+          for (const a of person.assignments) {
+            if (a.capoOfReference?.id === remove.id) a.capoOfReference = ref(keep)
+            if (person === keep && a.capoOfReference?.id === keep.id) a.capoOfReference = null
+          }
+
+        let invitesClosed = 0
+        if (remove.invite && !isExpiredInvite(remove.invite)) invitesClosed++
+        if (moves && keep.invite) {
+          if (!isExpiredInvite(keep.invite)) invitesClosed++
+          keep.invite = null
+        }
+
+        const filled: MergeResult["filled"] = []
+        for (const key of ["contactEmail", "phone", "courseCode", "campus"] as const)
+          if (keep[key] === null && remove[key] !== null) {
+            Object.assign(keep, { [key]: remove[key] })
+            filled.push(key)
+          }
+        const associations = [...keep.otherAssociations, ...remove.otherAssociations].filter(
+          (name, i, all) => all.findIndex((other) => other.toLowerCase() === name.toLowerCase()) === i
+        )
+        if (associations.length > keep.otherAssociations.length) {
+          keep.otherAssociations = associations
+          filled.push("otherAssociations")
+        }
+        if (!keep.representativeRoles.length && remove.representativeRoles.length) {
+          keep.representativeRoles = remove.representativeRoles
+          keep.representativeOther = remove.representativeOther
+          filled.push("representativeRoles")
+        }
+        const noteAppended = !!remove.notes
+        if (remove.notes)
+          keep.notes = [keep.notes, `--- From ${remove.id} (${fullName(remove)}) ---\n${remove.notes}`]
+            .filter(Boolean)
+            .join("\n\n")
+        if (moves)
+          Object.assign(keep, {
+            accountSub: remove.accountSub,
+            linkMethod: remove.linkMethod,
+            linkedOn: remove.linkedOn,
+            linkedBy: remove.linkedBy,
+          })
+        keep.activity.push(...remove.activity)
+        current.people.splice(current.people.indexOf(remove), 1)
+        current.byId.delete(remove.id)
+        touch(keep, sub())
+
+        const moved = [...outcome.values()].filter((o) => o === "moved").length
+        const parts = [
+          `${moved} assignment${moved === 1 ? "" : "s"} moved`,
+          ...(dropped.length
+            ? [
+                `${dropped.length} held by both kept once, from the earlier start date (${dropped.map(conceptOf).join(", ")})`,
+              ]
+            : []),
+          ...(filled.length ? [`filled ${filled.map((key) => MERGE_FIELD_LABELS[key]).join(", ")}`] : []),
+          ...(noteAppended ? ["HR note appended"] : []),
+          ...(moves ? [`account ${keep.accountSub} moved here`] : []),
+          ...(invitesClosed ? [`${invitesClosed} open invite${invitesClosed === 1 ? "" : "s"} closed`] : []),
+        ]
+        log(keep, sub(), `Merged ${remove.id} (${fullName(remove)}) into this record: ${parts.join("; ")}`)
+        // Once linked, its pending roles go to fake Auth acting as whoever merged, as after a link by hand.
+        if (keep.accountSub)
+          for (const a of keep.assignments) {
+            if (a.endedOn !== null || a.status !== "pending") continue
+            const problem =
+              rolePermissionProblem(bindingOf(a)) ?? (REFUSING_ACCOUNTS.has(keep.accountSub) ? REFUSAL : null)
+            if (problem) Object.assign(a, { status: "needs_approval", refusal: problem })
+            else Object.assign(a, { status: "sent", settlesAt: Date.now() + AUTH_DELAY })
+          }
+        return {
+          keep: ref(keep),
+          remove: ref(remove),
+          assignments: [
+            ...keep.assignments.map((a) => {
+              const result = outcome.get(a.id) ?? "kept"
+              return { ...assignmentView(a), from: result === "moved" ? remove.id : keep.id, outcome: result }
+            }),
+            ...dropped,
+          ],
+          filled,
+          noteAppended,
+          link: moves ? "moved" : keep.accountSub ? "kept" : "none",
+          invitesClosed,
+        }
+      }),
     listCourses: async () => {
       require(viewer, "people:read")
       return SAMPLE_COURSES.map((course) => ({ ...course }))

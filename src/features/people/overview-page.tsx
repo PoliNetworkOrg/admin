@@ -1,4 +1,4 @@
-import { Link2, ListPlus, Mail, Plus, UsersRound } from "lucide-react"
+import { Link2, ListPlus, Mail, Plus, Trash2, UsersRound } from "lucide-react"
 import { useDeferredValue, useState } from "react"
 
 import {
@@ -23,6 +23,7 @@ import { pluralize } from "@/lib/format"
 import { type AccountAction, AccountActionDialog } from "./account-action-dialog"
 import { AddPeopleDialog } from "./add-people-dialog"
 import { BulkActionDialog } from "./bulk-action-dialog"
+import { DeletePersonDialog } from "./delete-person-dialog"
 import { LinkAccountDialog } from "./link-account-dialog"
 import { type BulkAction, bulkTargets, type InvitesById } from "./people-bulk"
 import {
@@ -35,6 +36,7 @@ import {
   currentTeams,
   hasNoRoles,
   hasSocioNumbers,
+  mayBeDeleted,
   openRefusals,
   personName,
   roleLabels,
@@ -225,6 +227,8 @@ export function PeopleOverviewPage({
   const canAppoint = useCan("people:appoint")
   const canLink = useCan("people:link")
   const canReadSoci = useCan("soci:read")
+  const canDelete = useCan("people:delete")
+  const hasMenu = canWrite || canLink || canDelete
   const [query, setQuery] = useState("")
   const deferredQuery = useDeferredValue(query.trim().toLocaleLowerCase())
   const [filters, setFilters] = useState(NO_FILTERS)
@@ -241,6 +245,7 @@ export function PeopleOverviewPage({
   const [selected, setSelected] = useState<ReadonlySet<string | number>>(new Set())
   const bulk = useDialog<{ action: BulkAction; people: PersonRow[] }>()
   const addPeople = useDialogState()
+  const deletion = useDialog<{ id: string; name: string }>()
   const invitesById: InvitesById = new Map(invites.map((invite) => [invite.personId, invite]))
 
   const filtered = people.filter((person) => matchesFilters(person, filters) && matchesQuery(person, deferredQuery))
@@ -426,7 +431,7 @@ export function PeopleOverviewPage({
           actions={(person) => (
             <RowActions>
               <OpenInTelegramButton name={personName(person)} telegram={person.telegram} />
-              {canWrite || canLink ? (
+              {hasMenu ? (
                 <>
                   {canWrite && person.account.status === "none" && person.contactEmail ? (
                     <IconButton
@@ -452,13 +457,22 @@ export function PeopleOverviewPage({
                             setLinkOpen(true)
                           },
                         },
+                      // The dialog's dry run has the last word: rows don't carry the record's history.
+                      canDelete &&
+                        mayBeDeleted(person) && {
+                          label: "Delete record",
+                          ariaLabel: `Delete ${personName(person)}'s record`,
+                          icon: Trash2,
+                          destructive: true,
+                          onClick: () => deletion.show({ id: person.id, name: personName(person) }),
+                        },
                     ]}
                   />
                 </>
               ) : null}
             </RowActions>
           )}
-          actionsWidth={canWrite || canLink ? 136 : 56}
+          actionsWidth={hasMenu ? 136 : 56}
           pagination={{
             page,
             pageSize,
@@ -521,6 +535,14 @@ export function PeopleOverviewPage({
             />
           ) : null}
         </>
+      ) : null}
+      {canDelete && deletion.target ? (
+        <DeletePersonDialog
+          key={`delete-${deletion.key}`}
+          open={deletion.open}
+          onOpenChange={deletion.onOpenChange}
+          person={deletion.target}
+        />
       ) : null}
       {canLink && linkTarget ? (
         <LinkAccountDialog

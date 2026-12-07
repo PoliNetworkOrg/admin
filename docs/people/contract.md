@@ -111,6 +111,8 @@ unconnected mockup with its own sample data (`mockup-data.ts`). Soci has its own
 | `teams.addMembers`                      | mutation         | `{ teamId, since, members, dryRun? }`                | as `addMember`, row by row                                     |
 | `linking.sendInvites` / `revokeInvites` | mutation         | `{ personIds, dryRun? }`                             | as `sendInvite`, row by row                                    |
 | `batches.get`                           | query            | `{ batchId }`                                        | whoever made the bulk call, or `admin:access` + `people:read`  |
+| `persons.delete`                        | mutation         | `{ personId, dryRun? }`                              | `people:delete`                                                |
+| `persons.merge`                         | mutation         | `{ keepId, removeId, dryRun? }`                      | `people:write`; `people:link` too when a link moves            |
 
 Nobody gives themselves a role (giving one up is always allowed), and nobody hands out a role granting permissions they
 don't hold; the backend applies the same rules as Auth (`src/people/rules.ts`) to pending assignments, and Auth checks
@@ -145,6 +147,19 @@ and says how many emails it queued and about how long the outbox (20 a minute) t
 `assignMany` and `addMembers` return a `batchId` when they sent changes to Auth; `batches.get` shows Auth's answer to
 each, `waiting`, `done` or `failed`.
 
+**Deleting and merging records** (PoliNetworkOrg/backend#171). `persons.delete` deletes only a record that never became
+real: never linked to an account (not now, not in its history, not created for a role held in Auth) and none of whose
+roles was ever sent to Auth. Its open invites are withdrawn, then it goes with its assignments, note and history; the
+audit log keeps a summary. Anything else is refused with `record_was_linked` or `role_was_sent` and the way out (end the
+roles, or merge), or `mail_sending` while an email to it is being sent. `persons.get` returns `deletion: { allowed,
+reason, message }` so the page can offer or explain the action without a call. `persons.merge` folds `removeId` into
+`keepId`: assignments move (where both hold the same role one stays, the one Auth holds or else `keepId`'s, from the
+earlier start date, and the other is dropped), the note is appended under `--- From P-xxxx (Name) ---`, contact and
+profile fields fill only gaps, history, invites and the link move. It is refused for two records linked to different
+accounts (`records_both_linked`: merge the accounts in Auth first), for the caller's own record (`self_link`) and while a
+role change waits for Auth (`auth_pending`). Both take `dryRun`, which answers the same (the merge's preview, or what the
+delete removes) and changes nothing.
+
 **Linking** sends every pending assignment to Auth: by hand, acting as whoever links; by invite, acting as each
 assignment's `assignedBy`. **Unlinking** asks Auth to take the record's roles back first; once it confirms, the account
 is detached and the assignments wait as `pending` again.
@@ -162,6 +177,14 @@ invite), Resend invites (expired, or the email failed), Revoke invites (open or 
 rows ("112 invites will be sent. 1 skipped: …"), then the real call for the rows the dry run passed, and the results
 row by row. Invites say how long the outbox takes and link to Linking › Invites, which shows each email's status; Make
 admin and Add to team follow `batches.get` while the results are open.
+
+**Delete record and Merge records** (#196). The person page ends with a Manage record card. With `people:write`, Merge
+with another record… opens `MergeRecordsDialog`: pick the other record (likely duplicates suggested: the same name or
+contact email, and records Auth created), choose which one stays (by default the one HR made over the one Auth created),
+then the dry run's preview side by side, then Merge records. A pair linked to different accounts, or a link that would
+move without `people:link`, is explained before the preview. With `people:delete`, Delete record shows when `deletion`
+allows it, otherwise the backend's reason and what to do instead; Overview's row menu offers it on rows that look
+deletable (`mayBeDeleted`). `DeletePersonDialog` runs the dry run when it opens and lists what goes.
 
 **Add people** (Overview) takes pasted spreadsheet rows or a CSV (tab, comma or semicolon), guesses the columns from
 the header (English or Italian) or their order, and lets HR map them (first and last name, contact email, phone,
