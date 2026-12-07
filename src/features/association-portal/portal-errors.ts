@@ -60,6 +60,10 @@ const messages = new Map([
   ["Review registration first", "Esamina prima la registrazione."],
   ["The applicant already has access", "La persona ha già accesso."],
   [
+    "Your account was merged. Sign in again before continuing.",
+    "Il tuo account è stato unito a un altro. Accedi di nuovo per continuare.",
+  ],
+  [
     "The association changed. Reload before continuing.",
     "L’associazione è cambiata. Ricarica la pagina prima di continuare.",
   ],
