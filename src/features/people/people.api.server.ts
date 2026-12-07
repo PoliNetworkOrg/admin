@@ -30,6 +30,9 @@ import {
   type CreatePeopleInput,
   type CreatePersonInput,
   createdSchema,
+  type DeletedPerson,
+  deletedPersonSchema,
+  type DeletePersonInput,
   type EndAssignmentInput,
   type EndTeamInput,
   type Invite,
@@ -37,6 +40,9 @@ import {
   invitePreviewSchema,
   inviteSchema,
   type LinkAccountInput,
+  type MergePersonsInput,
+  type MergeResult,
+  mergeResultSchema,
   type MyArea,
   myAreaSchema,
   type MyChecklist,
@@ -88,6 +94,17 @@ export type PeopleApi = {
   createPerson: (input: CreatePersonInput) => Promise<{ id: string }>
   updatePerson: (input: UpdatePersonInput) => Promise<void>
   setNote: (input: SetNoteInput) => Promise<void>
+  /**
+   * Deletes a record that never became real (never linked, no role ever sent to PoliNetwork Auth), with its
+   * assignments, note, history and open invites; refused otherwise with a reason. `dryRun` answers the same, deleting
+   * nothing.
+   */
+  deletePerson: (input: DeletePersonInput) => Promise<DeletedPerson>
+  /**
+   * Folds `removeId` into `keepId`: assignments, note, empty fields, history and the link; refused for two records
+   * linked to different accounts. `dryRun` answers the same preview, changing nothing.
+   */
+  mergePersons: (input: MergePersonsInput) => Promise<MergeResult>
   /** Every Politecnico course, active and inactive, sorted by school, level and name. */
   listCourses: () => Promise<Course[]>
   /** The association names stored on records, most used first. */
@@ -163,6 +180,8 @@ function backendPeopleApi(accessToken: string | null): PeopleApi {
     createPerson: (input) => mutateParsed("persons.create", input, createdSchema),
     updatePerson: (input) => mutate("persons.update", input),
     setNote: (input) => mutate("persons.setNote", input),
+    deletePerson: (input) => mutateParsed("persons.delete", input, deletedPersonSchema),
+    mergePersons: (input) => mutateParsed("persons.merge", input, mergeResultSchema),
     listCourses: () => query("courses.list", undefined, courseSchema.array()),
     suggestAssociations: () => query("associations.suggest", undefined, z.string().array()),
     listAdmins: () => query("admins.list", undefined, adminSummarySchema.array()),

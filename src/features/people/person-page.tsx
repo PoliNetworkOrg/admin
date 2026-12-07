@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router"
 import {
   BadgeCheck,
+  Combine,
   Crown,
   History,
   Link2,
@@ -10,6 +11,7 @@ import {
   RefreshCw,
   Send,
   ShieldUser,
+  Trash2,
   Unlink,
   UserMinus,
   UserPlus,
@@ -44,7 +46,9 @@ import {
   EndAdminDialog,
   EndCapoDialog,
 } from "./admin-dialogs"
+import { DeletePersonDialog } from "./delete-person-dialog"
 import { LinkAccountDialog, UnlinkAccountDialog } from "./link-account-dialog"
+import { MergeRecordsDialog } from "./merge-records-dialog"
 import { NotesDialog } from "./notes-dialog"
 import {
   ACCOUNT_STATUS,
@@ -231,6 +235,7 @@ export function PersonPage({
   const canReadSoci = useCan("soci:read")
   const canAppoint = useCan("people:appoint")
   const canLink = useCan("people:link")
+  const canDelete = useCan("people:delete")
   const name = personName(person)
   const linked = person.account.status === "linked"
   const archived = hasNoRoles(person)
@@ -253,6 +258,8 @@ export function PersonPage({
   const link = useDialogState()
   const unlink = useDialogState()
   const addTeam = useDialogState()
+  const merge = useDialogState()
+  const remove = useDialogState()
   const accountDialog = useDialog<AccountAction>()
   const roleDialog = useDialog<RoleDialog>()
 
@@ -793,6 +800,54 @@ export function PersonPage({
               </Rows>
             )}
           </SectionCard>
+
+          {canWrite || canDelete ? (
+            <SectionCard title="Manage record" className="mt-4">
+              <div className="flex flex-col divide-y divide-(--pn-line)">
+                {canWrite ? (
+                  <div className="flex flex-wrap items-start justify-between gap-3 py-4 first:pt-0 last:pb-0">
+                    <p className="max-w-prose min-w-48 flex-1 text-[13px] text-(--pn-fg-muted)">
+                      Two records for {person.firstName}, for example one HR made and one People created for a role
+                      given in PoliNetwork Auth? Merge them into one: roles, notes, history and the link move.
+                    </p>
+                    <Button size="sm" variant="outline" className={buttonMotion} onClick={merge.show}>
+                      <Combine data-icon="inline-start" />
+                      Merge with another record…
+                    </Button>
+                  </div>
+                ) : null}
+                {canDelete ? (
+                  <div className="flex flex-wrap items-start justify-between gap-3 py-4 first:pt-0 last:pb-0">
+                    {person.deletion.allowed ? (
+                      <>
+                        <p className="max-w-prose min-w-48 flex-1 text-[13px] text-(--pn-fg-muted)">
+                          Never linked to an account, and PoliNetwork Auth never held its roles: a test or mistaken
+                          record can go, with its roles, notes, history and open invites.
+                        </p>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className={`${buttonMotion} text-(--pn-danger-fg)`}
+                          onClick={remove.show}
+                        >
+                          <Trash2 data-icon="inline-start" />
+                          Delete record
+                        </Button>
+                      </>
+                    ) : (
+                      <div className="flex max-w-prose flex-col gap-1 text-[13px]">
+                        <span className="font-medium">This record can't be deleted</span>
+                        <span className="text-(--pn-fg-muted)">
+                          {person.deletion.message ??
+                            "Only a record never linked to an account, none of whose roles PoliNetwork Auth ever held, can be deleted. End their roles instead, or merge the record into the right one."}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                ) : null}
+              </div>
+            </SectionCard>
+          ) : null}
         </div>
       </PageContent>
 
@@ -821,6 +876,25 @@ export function PersonPage({
             canAppoint={canAppoint}
           />
         </>
+      ) : null}
+      {canWrite ? (
+        <MergeRecordsDialog
+          key={`merge-${merge.key}`}
+          open={merge.open}
+          onOpenChange={merge.onOpenChange}
+          person={person}
+          people={people}
+          canLink={canLink}
+        />
+      ) : null}
+      {canDelete && person.deletion.allowed ? (
+        <DeletePersonDialog
+          key={`delete-${remove.key}`}
+          open={remove.open}
+          onOpenChange={remove.onOpenChange}
+          person={{ id: person.id, name, capo: !!capo }}
+          leave
+        />
       ) : null}
       {canLink ? (
         <>

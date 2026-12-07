@@ -286,3 +286,45 @@ export const TELEGRAM_FILTER_LABEL = {
 export function hasSocioNumbers(rows: readonly PersonRow[]) {
   return rows.some((row) => row.socioNumber !== undefined)
 }
+
+/**
+ * Whether a list row looks like one `persons.delete` accepts: not linked, every role still pending, none given in
+ * PoliNetwork Auth. Rows don't carry the record's history, so the delete dialog's dry run has the last word.
+ */
+export function mayBeDeleted(person: Pick<PersonRow, "account" | "assignments">) {
+  return (
+    person.account.status !== "linked" &&
+    person.assignments.every((assignment) => assignment.status === "pending" && assignment.assignedBy !== "auth")
+  )
+}
+
+/** Accent-, case- and space-insensitive, as the backend compares names for likely duplicates. */
+export function foldName(text: string) {
+  return text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim()
+}
+
+export type DuplicateHint = "name" | "email" | "auth"
+
+export const DUPLICATE_HINT = {
+  name: "Same name",
+  email: "Same contact email",
+  auth: "Created by PoliNetwork Auth",
+} satisfies Record<DuplicateHint, string>
+
+/**
+ * Why `other` may be a duplicate of `person`: the same name or contact email, or, for a record not linked yet, a record
+ * People created on its own for a role given by hand in PoliNetwork Auth (linked `auth`), which HR may have made a
+ * record for too. A linked record can't be merged with another linked one, so it isn't offered every automatic record.
+ */
+export function duplicateHints(
+  person: Pick<PersonRow, "firstName" | "lastName" | "contactEmail" | "account">,
+  other: Pick<PersonRow, "firstName" | "lastName" | "contactEmail" | "account">
+): DuplicateHint[] {
+  const hints: DuplicateHint[] = []
+  if (foldName(personName(person)) === foldName(personName(other))) hints.push("name")
+  if (person.contactEmail && other.contactEmail?.toLowerCase() === person.contactEmail.toLowerCase())
+    hints.push("email")
+  if (person.account.status !== "linked" && other.account.status === "linked" && other.account.method === "auth")
+    hints.push("auth")
+  return hints
+}

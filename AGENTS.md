@@ -14,7 +14,7 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   a way a retry fixes (expired, interrupted, Auth's `login_required`) restarts once towards it, and `/login?error=`
   explains the rest with Try again towards it (a fresh attempt, which may restart once again) (`afterFailedLogin` in `src/server/oidc-login.ts`).
 - **Server functions** attach `adminMiddleware` for reads, and their exact permission middleware for mutations:
-  grants, Telegram groups, WhatsApp groups, labels, website content, reports, People (write, appoint, link, team), and
+  grants, Telegram groups, WhatsApp groups, labels, website content, reports, People (write, appoint, link, delete, team), and
   Soci (`soci:write`: admit, register, edit, change number), and Regolamenti (`regulations:write`, `:manage`,
   `:rectify`). Soci reads use `sociReadMiddleware` (`soci:read`).
   The backend independently checks every procedure. `context.backend` forwards a bearer token, never cookies.
@@ -35,8 +35,10 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   then for `soci:read` the `socio` the backend joins through that account's PoliNetwork APS (never stored, never by
   name), then People's sections; the socio page links back with `person` for `people:read`, and Overview and Admins add
   `socioNumber` for `soci:read` (agent mode joins the two fakes the same way, `SOCI_ACCOUNTS` in the People fixtures).
-  `people:write` edits records, admins and invites, `people:appoint` Capo Admins and Leads, `people:link` links and
-  unlinks by hand. Overview and Admins select rows for bulk invites and roles, and Overview's Add people takes pasted
+  `people:write` edits records, admins and invites, and merges duplicates (`MergeRecordsDialog`; `people:link` too when
+  a link moves), `people:appoint` Capo Admins and Leads, `people:link` links and unlinks by hand, `people:delete`
+  deletes a record that never became real (`DeletePersonDialog`, offered from `persons.get`'s `deletion`); both run the
+  backend's `dryRun` first and the person page's Manage record card holds them. Overview and Admins select rows for bulk invites and roles, and Overview's Add people takes pasted
   rows or a CSV: each confirmed by the backend's `dryRun` and answered row by row (`people-bulk.ts`,
   `BulkActionDialog`, `AddPeopleDialog`; the MCP has the same bulk operations). Invite links open `/people/invite`, outside the dashboard shell and its gate, so an account with no
   permissions yet can accept one (`peopleInviteMiddleware`: signed in, the token is the proof); the old

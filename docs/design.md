@@ -631,7 +631,9 @@ Rules that the templates above don't imply.
   member number). Account status always shows a badge,
   Not linked included. Mobile list cards replace unlabelled column values with one line of role chips or status
   badges in the name cell. Dialogs that need fields and are destructive (End admin role, End membership, I'm leaving)
-  use `FormDialog` with `tone="danger"`; plain confirmations stay `ConfirmDialog`.
+  use `FormDialog` with `tone="danger"`; plain confirmations stay `ConfirmDialog`. Delete record and Merge records are
+  also `FormDialog`s with `tone="danger"`, since each first shows the backend's dry run; they sit in a Manage record card
+  after Activity, Delete replaced by the reason when the record can't be deleted.
 - **Soci › Register** (`docs/people/soci.md`): the Libro Soci, one record per admission. Status segments (Active /
   Ended / All) scope the table; Number leads on desktop, the name on mobile. Alerts above the table list the Soci
   group's accounts without a record (with Register) and each kind of mismatch, and a Fee filter menu narrows by this

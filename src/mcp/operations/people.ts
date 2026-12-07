@@ -6,6 +6,7 @@ import {
   getRoleApprovals,
 } from "@/features/people/people-approvals.functions"
 import { getCapoArea } from "@/features/people/people-capo.functions"
+import { deletePerson } from "@/features/people/people-delete.functions"
 import {
   acceptPeopleInvite,
   checkPeopleInvite,
@@ -34,6 +35,7 @@ import {
   createPeople,
   createPerson,
   endAdminRole,
+  mergePersons,
   setCapoOfReference,
   setPersonNote,
   updatePerson,
@@ -50,10 +52,12 @@ import {
   capoRefInputSchema,
   createPeopleInputSchema,
   capoScopeInputSchema,
+  deletePersonInputSchema,
   endAssignmentInputSchema,
   endTeamInputSchema,
   inviteTokenInputSchema,
   linkAccountInputSchema,
+  mergePersonsInputSchema,
   newPersonInputSchema,
   personIdsInputSchema,
   personRefInputSchema,
@@ -144,6 +148,18 @@ export const peopleOperations = [
     guard: "peopleWriteMiddleware",
     input: setNoteInputSchema,
     description: "Replace a People record's internal note (empty clears it).",
+  }),
+  destructive("people.persons.delete", deletePerson, {
+    guard: "peopleDeleteMiddleware",
+    input: deletePersonInputSchema,
+    description:
+      "Delete one People record for good, with its assignments, HR note, history and open invites (their links stop working); the audit log keeps a summary. Only for a record that never became real: never linked to an account (not now, not before, not created by PoliNetwork Auth) and none of whose roles was ever sent to Auth. people.persons.get's deletion says whether it may go. Anything else is refused (record_was_linked, role_was_sent: end the roles instead, or merge it with people.persons.merge; mail_sending: try again in a minute). Call it with dryRun: true first and show the user what goes; delete for real only when the user named this record, one record per instruction. Admins who had it as Capo Admin of reference are left without one.",
+  }),
+  destructive("people.persons.merge", mergePersons, {
+    guard: "peopleWriteMiddleware",
+    input: mergePersonsInputSchema,
+    description:
+      "Merge two records of the same person: removeId is folded into keepId and is gone. Its assignments move (where both hold the same role, one stays: the one Auth holds, else keepId's, from the earlier start date; the other is dropped), its HR note is appended under a line naming it, its contact and profile fields fill only keepId's empty ones, except other associations, which are combined; its history and link move. removeId's open invites are withdrawn (their links stop working), and so are keepId's when removeId's link moves to it. If only removeId is linked, the link moves (needs people:link too) and keepId's pending roles go to PoliNetwork Auth as the caller. Refused when both are linked to different accounts (records_both_linked: merge the accounts in PoliNetwork Auth first), when either is the caller's own (self_link), or while a role change waits for Auth (auth_pending). Prefer keeping the record HR made over the one created by Auth (createdBy auth). Always call it with dryRun: true first, show the user the preview (assignments with kept, moved or dropped, filled, noteAppended, link, invitesClosed), and merge for real only after they confirmed that pair and direction.",
   }),
 
   // Admins and Capo Admins.

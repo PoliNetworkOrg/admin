@@ -178,6 +178,17 @@ export const peopleLinkMiddleware = createMiddleware({ type: "function" })
     return next()
   })
 
+/**
+ * People: delete a record that never became real (never linked, no role ever sent to PoliNetwork Auth). Destructive and
+ * rare, so separate from `people:write`.
+ */
+export const peopleDeleteMiddleware = createMiddleware({ type: "function" })
+  .middleware([adminMiddleware])
+  .server(({ next, context }) => {
+    requirePermission(context.permissions, "people:delete")
+    return next()
+  })
+
 /** People › Soci: the Libro Soci, its bookkeeping data and the Soci group's accounts without a record. */
 export const sociReadMiddleware = createMiddleware({ type: "function" })
   .middleware([adminMiddleware])

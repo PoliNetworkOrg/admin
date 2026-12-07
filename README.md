@@ -10,7 +10,8 @@ My area for volunteers themselves, and the Libro Soci (Soci › Register and Fee
 `soci.*` contracts (`src/features/people/people.contract.ts`, documented in `docs/people/contract.md`, and
 `src/features/soci/soci.contract.ts`); agent mode serves sample data from `people.fake.server.ts` and
 `soci.fake.server.ts`. Census is an unconnected UI mockup with static sample data, to be rebuilt in Phase 3 (#145).
-Permissions: `people:read` (which also opens the mockup), `people:write`, `people:appoint`, `people:self`, which alone
+Permissions: `people:read` (which also opens the mockup), `people:write`, `people:appoint`, `people:link`,
+`people:delete` (deletes records that never became real), `people:self`, which alone
 admits non-admins (soci included) to My area and, by the role on their record, Capo Admin or their team, and
 `soci:read` and `soci:write` for the register and fees. See `docs/people/README.md` and `docs/people/soci.md`.
 

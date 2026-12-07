@@ -81,6 +81,8 @@ export type PeopleStore = {
   byId: Map<string, StoredPerson>
   directory: DirectoryAccount[]
   nextAssignment: number
+  /** The next record's number: never reused, so a deleted or merged record's ID stays unique. */
+  nextPerson: number
 }
 
 /** Roles PoliNetwork Auth binds to People. Events has no Lead role bound, so nobody can be appointed its Lead. */
@@ -520,6 +522,54 @@ export function buildPeopleStore(): PeopleStore {
     people.push(person)
   }
 
+  // Records to clean up (#196): a test record that never became real, which Delete record removes, and the record HR
+  // made for P-0027 before Auth created that one for the role given by hand, which Merge records folds together.
+  const blank = (n: number, firstName: string, lastName: string, createdAt: string) => ({
+    id: `P-${pad(n)}`,
+    firstName,
+    lastName,
+    phone: null,
+    accountSub: null,
+    linkMethod: null,
+    linkedOn: null,
+    linkedBy: null,
+    ...profileOf(n),
+    assignments: [],
+    createdBy: HR_SUB,
+    createdAt,
+    updatedBy: HR_SUB,
+    updatedAt: createdAt,
+  })
+  const testCreated = `${addDays(now, -9)}T15:30:00.000Z`
+  people.push({
+    ...blank(41, "Persona", "DiTest", testCreated),
+    contactEmail: "persona.ditest@example.org",
+    notes: "Test record, to try the invite flow.",
+    invite: {
+      email: "persona.ditest@example.org",
+      sentOn: addDays(now, -9),
+      expiresOn: addDays(now, 5),
+      sentBy: HR_SUB,
+      mail: { status: "sent", error: null, attemptedAt: `${addDays(now, -9)}T15:31:00.000Z` },
+      sendsAt: null,
+    },
+    activity: [
+      { actor: HR_SUB, text: "Queued an account invite", at: `${addDays(now, -9)}T15:31:00.000Z` },
+      { actor: HR_SUB, text: "Created the record", at: testCreated },
+    ],
+  })
+  const duplicateCreated = `${addDays(now, -150)}T11:00:00.000Z`
+  const auto = people[26]
+  people.push({
+    ...blank(42, auto?.firstName ?? "Laura", auto?.lastName ?? "Serra", duplicateCreated),
+    contactEmail: auto?.contactEmail ?? null,
+    phone: "+39 345 112 2334",
+    notes: "Met at the September open day; wants to help with onboarding.",
+    invite: null,
+    campus: "bovisa",
+    activity: [{ actor: HR_SUB, text: "Created the record", at: duplicateCreated }],
+  })
+
   const byNumber = (n: number) => {
     const person = people[n - 1]
     if (!person) throw new Error(`No sample record ${n}`)
@@ -642,6 +692,11 @@ export function buildPeopleStore(): PeopleStore {
     fields: FIELDS.events(36),
   })
   assign(34, { kind: "admin", since: addDays(now, -15), assignedBy: "sub-0031" })
+  // The records to clean up: the test record's HR membership, and the roles HR gave P-0027's duplicate before Auth
+  // created P-0027.
+  assign(41, { kind: "team", team: "hr", teamRole: "member", since: addDays(now, -9), fields: FIELDS.hr(41) })
+  assign(42, { kind: "admin", since: addDays(now, -150) })
+  assign(42, { kind: "team", team: "hr", teamRole: "member", since: addDays(now, -150), fields: FIELDS.hr(42) })
 
   // Auth refused to end this membership: the role is still held, and the record says why.
   const refusedEnd = byNumber(22).assignments.find((assignment) => assignment.team === "it")
@@ -715,6 +770,7 @@ export function buildPeopleStore(): PeopleStore {
     byId: new Map(people.map((person) => [person.id, person])),
     directory,
     nextAssignment,
+    nextPerson: people.length + 1,
   }
 }
 

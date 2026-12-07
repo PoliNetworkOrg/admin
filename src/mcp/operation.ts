@@ -29,6 +29,7 @@ export const GUARDS = {
     hasPermission(permissions, "people:self"),
   peopleAppointMiddleware: adminWith("people:appoint"),
   peopleLinkMiddleware: adminWith("people:link"),
+  peopleDeleteMiddleware: adminWith("people:delete"),
   peopleInviteMiddleware: () => true,
   sociReadMiddleware: adminWith("soci:read"),
   sociWriteMiddleware: adminWith("soci:write"),
