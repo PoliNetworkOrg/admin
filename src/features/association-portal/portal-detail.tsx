@@ -79,7 +79,12 @@ export function PortalDetail({
   const [tab, setTab] = useState<
     "profile" | "contacts" | "promotions" | "events" | "credits" | "requests" | "members" | "activity"
   >("profile")
-  const [edit, setEdit] = useState<{ requestId: string | null; profile: Profile; explanation: string } | null>(null)
+  const [edit, setEdit] = useState<{
+    requestId: string | null
+    profile: Profile
+    explanation: string
+    revision: number
+  } | null>(null)
   // A logo upload in the open edit dialog: saving meanwhile would send the previous logo.
   const [logoUploading, setLogoUploading] = useState(false)
   const [reasonAction, setReasonAction] = useState<{
@@ -198,6 +203,7 @@ export function PortalDetail({
                   <Button
                     onClick={() =>
                       setEdit({
+                        revision: a.revision,
                         requestId: working?.id ?? null,
                         profile: working?.profile ?? a.profile,
                         explanation: working?.explanation ?? "",
@@ -211,6 +217,7 @@ export function PortalDetail({
                   <Button
                     onClick={() =>
                       setEdit({
+                        revision: a.revision,
                         requestId: registration.id,
                         profile: registration.profile ?? a.profile,
                         explanation: registration.explanation,
@@ -422,21 +429,30 @@ export function PortalDetail({
                         Invia registrazione
                       </Button>
                     )}
-                    {q.status === "changes" && q.by === user.sub && (q.kind !== "content" || a.canEdit) && (
-                      <Button
-                        onClick={() =>
-                          q.profile
-                            ? setEdit({ requestId: q.id, profile: q.profile, explanation: q.explanation })
-                            : setReasonAction({
-                                title: "Rispondi a PoliNetwork",
-                                initial: q.explanation,
-                                action: (reason) => ({ action: "reply", requestId: q.id, explanation: reason }),
-                              })
-                        }
-                      >
-                        Integra richiesta
-                      </Button>
-                    )}
+                    {q.status === "changes" &&
+                      (q.by === user.sub ||
+                        (q.kind === "membership" && !!q.email && q.accepted && q.targetSub === user.sub)) &&
+                      (q.kind !== "membership" || a.status === "active" || a.operator) &&
+                      (q.kind !== "content" || a.canEdit) && (
+                        <Button
+                          onClick={() =>
+                            q.profile
+                              ? setEdit({
+                                  requestId: q.id,
+                                  profile: q.profile,
+                                  explanation: q.explanation,
+                                  revision: a.revision,
+                                })
+                              : setReasonAction({
+                                  title: "Rispondi a PoliNetwork",
+                                  initial: q.explanation,
+                                  action: (reason) => ({ action: "reply", requestId: q.id, explanation: reason }),
+                                })
+                          }
+                        >
+                          Integra richiesta
+                        </Button>
+                      )}
                     {q.kind === "content" && a.canSubmit && q.status === "changes" && (
                       <Button disabled={busy} onClick={() => void immediate({ action: "submit", requestId: q.id })}>
                         Invia integrazioni
@@ -755,7 +771,7 @@ export function PortalDetail({
                     profile: cleanProfile(edit.profile),
                     explanation: edit.explanation,
                   },
-                  { links: linkNumbers(edit.profile) }
+                  { links: linkNumbers(edit.profile), revision: edit.revision }
                 )
                 setEdit(null)
                 setLogoUploading(false)

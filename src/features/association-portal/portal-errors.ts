@@ -15,6 +15,7 @@ const messages = new Map([
     "Approve a replacement responsible first; use explicit revocation for urgent removal",
     "Approva prima un nuovo responsabile; per una rimozione urgente usa la revoca.",
   ],
+  ["The association is not active", "L’associazione non è attiva."],
   ["Association not found", "Associazione non trovata."],
   ["Choose a different association", "Scegli un’altra associazione."],
   ["Choose a valid PNG or JPEG logo", "Scegli un logo PNG o JPEG valido."],

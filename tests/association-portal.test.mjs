@@ -13,6 +13,7 @@ import { cleanProfile, linkNumbers, parseForm } from "../src/features/associatio
 import { formatCredits, parseCredits } from "../src/features/association-portal/portal-format.ts"
 import {
   applicantActions,
+  assertLogoBytes,
   contactSchema,
   createSchema,
   dashboardSchema,
@@ -135,6 +136,18 @@ void test("credits are shown and typed in hundredths", () => {
   assert.equal(parseCredits("0.25"), 25)
   assert.equal(parseCredits(""), null)
   assert.equal(parseCredits("tre"), null)
+})
+
+void test("the upload checks that bytes match the logo type before forwarding", async () => {
+  const form = (data, type) => {
+    const form = new FormData()
+    form.set("file", new File([data], "logo", { type }))
+    return form
+  }
+  await assertLogoBytes(form(Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]), "image/png"))
+  await assertLogoBytes(form(Uint8Array.from([255, 216, 255]), "image/jpeg"))
+  await assert.rejects(assertLogoBytes(form("<svg/>", "image/png")), /PNG o un JPEG/)
+  await assert.rejects(assertLogoBytes(form(Uint8Array.from([255, 216, 255]), "image/png")), /PNG o un JPEG/)
 })
 
 void test("history events are shown in Italian, unknown ones as recorded", () => {
