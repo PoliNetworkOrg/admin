@@ -246,7 +246,9 @@ test("dashboard server functions attach their scoped authorization middleware", 
       assert.ok(
         serverFunction.middleware.includes("adminMiddleware") ||
           serverFunction.middleware.some((name) =>
-            /(?:Read|Write|Manage|Create|Self|Appoint|Link|Delete|Invite|Sign|Assignee|Rectify|Review)Middleware$/.test(name)
+            /(?:Read|Write|Manage|Create|Self|Appoint|Link|Delete|Invite|Sign|Assignee|Rectify|Review)Middleware$/.test(
+              name
+            )
           ),
         `${file}:${serverFunction.name} must authorize access`
       )

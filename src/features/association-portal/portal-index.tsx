@@ -113,6 +113,38 @@ export function PortalIndex({
       />
       <PageContent width="wide">
         <div className="space-y-6">
+          {portal.operator &&
+            portal.roleDrift &&
+            (portal.roleDrift.status !== "checked" || portal.roleDrift.items.length > 0) && (
+              <section className={panelClass} aria-labelledby="role-drift">
+                <h2 id="role-drift" className="font-medium">
+                  Verifica dei ruoli in PoliNetwork Auth
+                </h2>
+                {portal.roleDrift.status === "unavailable" ? (
+                  <p className="text-sm">
+                    Non è stato possibile verificare i ruoli in Auth. Ricarica la pagina per riprovare.
+                  </p>
+                ) : portal.roleDrift.status === "unconfigured" ? (
+                  <p className="text-sm">In Auth manca il ruolo collegato alla rappresentanza delle associazioni.</p>
+                ) : (
+                  <>
+                    <p className="text-sm text-(--pn-fg-muted)">
+                      Controlla la rappresentanza prima di modificare il ruolo in Auth.
+                    </p>
+                    <ul className="space-y-2 text-sm">
+                      {portal.roleDrift.items.map((item) => (
+                        <li key={item.sub}>
+                          <span className="font-medium">{item.name}</span> ·{" "}
+                          {item.kind === "missing"
+                            ? "rappresentanza attiva, ruolo mancante"
+                            : "ruolo presente, nessuna rappresentanza attiva"}
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </section>
+            )}
           {portal.operator && portal.roleIssues.length > 0 && (
             <section className={`${panelClass} space-y-2`} aria-labelledby="role-issues">
               <h2 id="role-issues" className="font-medium">

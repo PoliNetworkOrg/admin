@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { randomUUID } from "node:crypto"
 import test from "node:test"
 
 import { eventLabel } from "../src/features/association-portal/portal-events.ts"
@@ -83,4 +84,47 @@ void test("role issues carry the person's name, their state and attempts, and ta
   assert.equal(dashboardSchema.safeParse({ ...dashboard, roleIssues: [{ ...issue, state: "lost" }] }).success, false)
   assert.equal(roleIssueActionSchema.safeParse({ id: issue.id, action: "retry" }).success, true)
   assert.equal(roleIssueActionSchema.safeParse({ id: issue.id, action: "approve" }).success, false)
+})
+
+void test("the portal fixture lets a new applicant apply, be approved and lose access on revocation", async () => {
+  const { createPortalFixture } = await import("../src/features/association-portal/portal.fake.server.ts")
+  const applicant = { sub: "local-applicant", name: "Applicant", email: "applicant@example.org" }
+  const operator = { sub: "local-operator", name: "Operator", email: "operator@example.org" }
+  const fixture = createPortalFixture(applicant, "operator")
+  const { service } = fixture
+  const approver = fixture.viewer(operator, ["admin:access", "associations:review"])
+  const directory = await service.directory()
+  const id = directory[0].id
+  assert.deepEqual((await service.list(fixture.viewer(applicant, []))).associations, [])
+  await service.command(fixture.viewer(applicant, []), {
+    action: "access",
+    id,
+    revision: directory[0].revision,
+    commandId: randomUUID(),
+    explanation: "I represent Alfa",
+  })
+  const pending = await service.get(approver, id)
+  const request = pending.requests.find((item) => item.targetSub === applicant.sub)
+  assert.ok(request)
+  assert.equal((await service.get(fixture.viewer(applicant, []), id)).canEdit, false)
+  await service.command(approver, {
+    action: "review",
+    id,
+    requestId: request.id,
+    revision: pending.revision,
+    commandId: randomUUID(),
+    decision: "approve",
+    reason: "Verified",
+  })
+  const approved = await service.get(fixture.viewer(applicant, []), id)
+  assert.equal(approved.canEdit, true)
+  await service.command(approver, {
+    action: "revoke",
+    id,
+    revision: approved.revision,
+    commandId: randomUUID(),
+    sub: applicant.sub,
+    reason: "Left",
+  })
+  assert.equal((await service.get(fixture.viewer(applicant, []), id)).canEdit, false)
 })

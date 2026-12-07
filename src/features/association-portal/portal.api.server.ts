@@ -1,11 +1,19 @@
 import { z } from "zod"
 
+import { env } from "@/env"
 import { createUntypedBackendClient } from "@/server/backend.server"
+import { agentPermissions } from "@/server/permissions"
 
 import * as C from "./portal.contract"
+import { fakePortalApi } from "./portal.fake.server"
 
-type Context = { session: { accessToken: string | null } }
+type Context = {
+  session: { accessToken: string | null; user: { sub: string; name: string; email: string } }
+  agentMode: boolean
+}
 export function portalApi(context: Context) {
+  if (context.agentMode && !env.AGENT_BACKEND_TOKEN)
+    return fakePortalApi(context.session.user, agentPermissions(env.AGENT_PERMISSIONS), env.AGENT_ASSOCIATION_ROLE)
   const client = createUntypedBackendClient(context.session.accessToken)
   return {
     uploadLogo: async (input: FormData) =>
