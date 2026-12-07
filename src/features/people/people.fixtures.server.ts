@@ -81,6 +81,8 @@ export type PeopleStore = {
   byId: Map<string, StoredPerson>
   directory: DirectoryAccount[]
   nextAssignment: number
+  /** The next record's number: never reused, so a deleted or merged record's ID stays unique. */
+  nextPerson: number
 }
 
 /** Roles PoliNetwork Auth binds to People. Events has no Lead role bound, so nobody can be appointed its Lead. */
@@ -768,6 +770,7 @@ export function buildPeopleStore(): PeopleStore {
     byId: new Map(people.map((person) => [person.id, person])),
     directory,
     nextAssignment,
+    nextPerson: people.length + 1,
   }
 }
 

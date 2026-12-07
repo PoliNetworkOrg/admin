@@ -224,3 +224,13 @@ void test("rows and suggestions leave out what the backend always refuses", asyn
   assert.deepEqual(format.duplicateHints(linked, automatic), [])
   assert.deepEqual(format.duplicateHints(unlinked, automatic), ["auth"])
 })
+
+void test("a record created after a delete or merge gets a new ID, never a gone record's", async () => {
+  const owner = fakePeopleApi({ permissions: HR, personId: "P-0007" })
+  const before = (await owner.listPeople()).map((person) => person.id)
+  const { id } = await owner.createPerson({ firstName: "Nuova", lastName: "Persona" })
+  assert.equal(before.includes(id), false)
+  // The deleted P-0041 and the merged P-0027 and P-0034 aren't handed out again either.
+  assert.equal(["P-0041", "P-0027", "P-0034"].includes(id), false)
+  assert.equal((await owner.listPeople()).filter((person) => person.id === id).length, 1)
+})

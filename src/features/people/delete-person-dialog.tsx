@@ -46,7 +46,8 @@ export function DeletePersonDialog({
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  person: { id: string; name: string }
+  /** `capo`: the record holds a Capo Admin role, so admins may have it as Capo Admin of reference. */
+  person: { id: string; name: string; capo?: boolean }
   leave?: boolean
 }) {
   const remove = useServerFn(deletePerson)
@@ -130,6 +131,7 @@ export function DeletePersonDialog({
             : "It has no roles, note, history or invites: only the record goes."}
           {result.deleted.invitesRevoked ? " The invite link stops working." : ""}
         </p>
+        {person.capo ? <p>Admins who have {person.name} as Capo Admin of reference are left without one.</p> : null}
         <p className="text-[13px] text-(--pn-fg-muted)">
           It was never linked to an account and PoliNetwork Auth never held its roles, so nobody loses access. Only the
           audit log keeps a summary of it.

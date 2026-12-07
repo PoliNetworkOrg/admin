@@ -150,12 +150,13 @@ each, `waiting`, `done` or `failed`.
 **Deleting and merging records** (PoliNetworkOrg/backend#171). `persons.delete` deletes only a record that never became
 real: never linked to an account (not now, not in its history, not created for a role held in Auth) and none of whose
 roles was ever sent to Auth. Its open invites are withdrawn, then it goes with its assignments, note and history; the
-audit log keeps a summary. Anything else is refused with `record_was_linked` or `role_was_sent` and the way out (end the
+audit log keeps a summary, and admins who had it as Capo Admin of reference have none. Anything else is refused with `record_was_linked` or `role_was_sent` and the way out (end the
 roles, or merge), or `mail_sending` while an email to it is being sent. `persons.get` returns `deletion: { allowed,
 reason, message }` so the page can offer or explain the action without a call. `persons.merge` folds `removeId` into
 `keepId`: assignments move (where both hold the same role one stays, the one Auth holds or else `keepId`'s, from the
 earlier start date, and the other is dropped), the note is appended under `--- From P-xxxx (Name) ---`, contact and
-profile fields fill only gaps, history, invites and the link move. It is refused for two records linked to different
+profile fields fill only gaps (other associations are combined), history and the link move; `removeId`'s open invites
+are withdrawn, and `keepId`'s too when the link moves to it. It is refused for two records linked to different
 accounts (`records_both_linked`: merge the accounts in Auth first), for the caller's own record (`self_link`) and while a
 role change waits for Auth (`auth_pending`). Both take `dryRun`, which answers the same (the merge's preview, or what the
 delete removes) and changes nothing.

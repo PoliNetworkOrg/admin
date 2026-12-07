@@ -245,13 +245,15 @@ export function PeopleOverviewPage({
   const [selected, setSelected] = useState<ReadonlySet<string | number>>(new Set())
   const bulk = useDialog<{ action: BulkAction; people: PersonRow[] }>()
   const addPeople = useDialogState()
-  const deletion = useDialog<{ id: string; name: string }>()
+  const deletion = useDialog<{ id: string; name: string; capo: boolean }>()
   const invitesById: InvitesById = new Map(invites.map((invite) => [invite.personId, invite]))
 
   const filtered = people.filter((person) => matchesFilters(person, filters) && matchesQuery(person, deferredQuery))
   const sign = sort.direction === "asc" ? 1 : -1
   const sorted = filtered.toSorted((a, b) => personName(a).localeCompare(personName(b)) * sign)
-  const rows = sorted.slice((page - 1) * pageSize, page * pageSize)
+  // The page keeps its position when rows change; it only clamps when rows disappear (a delete, a merge).
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(sorted.length / pageSize)))
+  const rows = sorted.slice((currentPage - 1) * pageSize, currentPage * pageSize)
   const narrowed = deferredQuery !== "" || Object.values(filters).some((value) => value !== null)
   // Only the selected rows the search and filters show: an action never reaches rows out of sight.
   const selectedPeople = filtered.filter((person) => selected.has(person.id))
@@ -464,7 +466,8 @@ export function PeopleOverviewPage({
                           ariaLabel: `Delete ${personName(person)}'s record`,
                           icon: Trash2,
                           destructive: true,
-                          onClick: () => deletion.show({ id: person.id, name: personName(person) }),
+                          onClick: () =>
+                            deletion.show({ id: person.id, name: personName(person), capo: !!currentCapo(person) }),
                         },
                     ]}
                   />
@@ -474,7 +477,7 @@ export function PeopleOverviewPage({
           )}
           actionsWidth={hasMenu ? 136 : 56}
           pagination={{
-            page,
+            page: currentPage,
             pageSize,
             total: sorted.length,
             onPage: setPage,

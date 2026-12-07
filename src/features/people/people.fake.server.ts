@@ -749,8 +749,9 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
     },
     createPerson: async (input) => {
       require(viewer, "people:write")
-      const { people, byId } = data()
-      const id = `P-${String(people.length + 1).padStart(4, "0")}`
+      const current = data()
+      const { people, byId } = current
+      const id = `P-${String(current.nextPerson++).padStart(4, "0")}`
       const now = new Date().toISOString()
       const profile = mergeProfile(input, null)
       const person: StoredPerson = {
@@ -1589,9 +1590,10 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
         rows: changes.map((change): BatchRow => {
           if (change.answer) return change.answer
           const { personId, assignmentId } = change
+          // By its ID wherever it is now: a merge may have moved it to the record that stayed.
           const assignment = data()
-            .byId.get(personId)
-            ?.assignments.find((candidate) => candidate.id === assignmentId)
+            .people.flatMap((person) => person.assignments)
+            .find((candidate) => candidate.id === assignmentId)
           if (assignment?.status === "sent")
             return { personId, status: "waiting", message: "Waiting to be sent to PoliNetwork Auth." }
           change.answer =

@@ -892,7 +892,7 @@ export function PersonPage({
           key={`delete-${remove.key}`}
           open={remove.open}
           onOpenChange={remove.onOpenChange}
-          person={{ id: person.id, name }}
+          person={{ id: person.id, name, capo: !!capo }}
           leave
         />
       ) : null}

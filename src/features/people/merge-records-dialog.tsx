@@ -21,7 +21,7 @@ import {
 } from "./people-format"
 import { errorMessage, useRefreshAfter, useReloadAfterFailure } from "./people-hooks"
 import { peopleReasonOf } from "./people-reasons"
-import { AssignmentBadge, PersonAvatar, Row, Rows, StateBadge } from "./people-ui"
+import { AssignmentBadge, PersonAvatar, RefusalText, Row, Rows, StateBadge } from "./people-ui"
 import { mergePersons } from "./people-write.functions"
 import type { MergedAssignment, MergeFilledField, MergeResult, PersonRow } from "./people.contract"
 
@@ -105,10 +105,17 @@ function RecordSide({
   )
 }
 
+/** A start Auth refused never took effect: its end date records the refusal, not a time the role was held. */
+function refusedStart(assignment: MergedAssignment) {
+  return assignment.status === "refused" && assignment.change === "start"
+}
+
 function assignmentMeta(assignment: MergedAssignment) {
-  const dates = assignment.endedOn
-    ? `${formatDay(assignment.since)} – ${formatDay(assignment.endedOn)}`
-    : `Since ${formatDay(assignment.since)}`
+  const dates = refusedStart(assignment)
+    ? `Assigned ${formatDay(assignment.since)}`
+    : assignment.endedOn
+      ? `${formatDay(assignment.since)} – ${formatDay(assignment.endedOn)}`
+      : `Since ${formatDay(assignment.since)}`
   return `${dates} · from ${assignment.from}`
 }
 
@@ -141,6 +148,8 @@ export function MergeRecordsDialog({
   const router = useRouter()
   const navigate = useNavigate()
   const [step, setStep] = useState<Step>({ step: "pick" })
+  /** The merge went out: Back would show another pair while this one completes or the page refreshes. */
+  const [merging, setMerging] = useState(false)
   const [query, setQuery] = useState("")
   const deferredQuery = useDeferredValue(query.trim())
   const [otherId, setOtherId] = useState<string | null>(null)
@@ -205,10 +214,12 @@ export function MergeRecordsDialog({
     const { result } = step
     const kept = step.keep.id
     const removed = step.remove.id
+    setMerging(true)
     try {
       await merge({ data: { keepId: kept, removeId: removed } })
     } catch (caught) {
       console.error(caught)
+      setMerging(false)
       reload()
       throw new Error(errorMessage(caught, "Couldn't merge the records."), { cause: caught })
     }
@@ -343,14 +354,23 @@ export function MergeRecordsDialog({
                     title={
                       <span className={assignment.endedOn ? "text-(--pn-fg-muted)" : undefined}>
                         {assignmentLabel(assignment)}
-                        {assignment.endedOn ? " (ended)" : ""}
+                        {assignment.endedOn ? (refusedStart(assignment) ? " (refused)" : " (ended)") : ""}
                       </span>
                     }
                     meta={assignmentMeta(assignment)}
                     detail={
-                      assignment.outcome === "dropped"
-                        ? "Both records hold it: one stays, from the earlier start date."
-                        : undefined
+                      assignment.outcome === "dropped" ||
+                      ((assignment.status === "refused" || assignment.status === "needs_approval") &&
+                        assignment.refusal) ? (
+                        <span className="flex flex-col gap-1">
+                          {assignment.outcome === "dropped" ? (
+                            <span>Both records hold it: one stays, from the earlier start date.</span>
+                          ) : null}
+                          {assignment.status === "refused" || assignment.status === "needs_approval" ? (
+                            <RefusalText refusal={assignment.refusal} />
+                          ) : null}
+                        </span>
+                      ) : undefined
                     }
                     end={
                       <>
@@ -435,7 +455,7 @@ export function MergeRecordsDialog({
       submitOnEnter={false}
       footerStart={
         previewing ? (
-          <Button type="button" variant="ghost" onClick={() => setStep({ step: "pick" })}>
+          <Button type="button" variant="ghost" disabled={merging} onClick={() => setStep({ step: "pick" })}>
             Back
           </Button>
         ) : undefined
