@@ -12,6 +12,7 @@ const eventData = z
     sub: z.string(),
     name: z.string(),
     path: z.string(),
+    drive: z.string(),
     to: z.array(z.string()),
     error: z.string(),
     reason: z.string().nullable(),
@@ -43,6 +44,19 @@ export const getEsignHome = createServerFn()
     ])
     return { config, requests }
   })
+
+export const esignSignedFilesInput = z.object({ scope: z.enum(["mine", "all"]) })
+
+/**
+ * Signed files: the completed requests the caller created or signs ("mine") or, for managers, every one they can see
+ * ("all"), with where each signed PDF was saved.
+ */
+export const getEsignSignedFiles = createServerFn()
+  .middleware([esignReadMiddleware])
+  .validator(esignSignedFilesInput)
+  .handler(async ({ data, context }) => ({
+    files: await context.backend.esign.requests.list.query({ scope: data.scope, status: ["completed"] }),
+  }))
 
 /** How many requests wait for the caller's signature, for the navigation badge. */
 export const getEsignPendingCount = createServerFn()
@@ -103,6 +117,16 @@ export const getEsignDocumentContent = createServerFn()
   .middleware([esignReadMiddleware])
   .validator(esignDocumentIdInput)
   .handler(({ data, context }) => context.backend.esign.documents.content.query(data))
+
+/** A request's current PDF (the signed one, once it is completed), base64-encoded, for downloads. */
+export const getEsignSignedPdf = createServerFn()
+  .middleware([esignReadMiddleware])
+  .validator(esignRequestIdInput)
+  .handler(async ({ data, context }) => {
+    const { currentDocumentId } = await context.backend.esign.requests.get.query({ id: data.id })
+    if (!currentDocumentId) throw new Error("This request has no PDF.")
+    return context.backend.esign.documents.content.query({ documentId: currentDocumentId })
+  })
 
 export const esignJobIdsInput = z.object({ jobIds: z.array(z.uuid()).min(1).max(MAX_BATCH) })
 

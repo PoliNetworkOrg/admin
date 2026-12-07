@@ -251,6 +251,19 @@ Newest last. One line per commit or session: date, what was done, what is next.
   Edit person, the person page's Profile card, Overview's Campus and School filters and course search, and Admins'
   course line and Campus column show them; MCP gains both reads. A Representative filter needs record data rows don't
   carry, so it waits for Phase 3's census (#145), which keeps these fields up to date.
+- 2026-12-06: bulk actions (#190), on PoliNetworkOrg/backend#167 and #169. Overview and Admins select rows (or all
+  matching the filters) for Send, Resend and Revoke invites, Make admin and Add to team, each confirmed by the
+  backend's dry run and answered row by row; Add people takes pasted rows or a CSV, with duplicates highlighted and
+  optional admin roles and invites. Linking › Invites and the person page show each invite email's status and expired
+  invites. The MCP gains `people.persons.createMany`, `people.admins.assignMany`, `people.teams.addMembers`,
+  `people.invites.sendMany`, `people.invites.revokeMany` and `people.batches.get`. Next: the pilot invites of #189.
+- 2026-12-06: one person page (#193), on PoliNetworkOrg/backend#173 and #172. The person page reads as one person:
+  the Account card shows Auth's name ("self-declared" unless it comes from PoliNetwork APS), email, Telegram with Open
+  in Telegram and whether PoliNetwork APS is linked; the Socio card (`soci:read`) the socio found through that account,
+  or why none was found. The socio page links back (Volunteer roles, `people:read`); Overview and Admins gain a
+  Telegram filter and a Socio column (`soci:read`). Agent mode joins the People and Soci fakes through
+  `SOCI_ACCOUNTS`. Previewed with all permissions, People without `soci:read`, and Soci without `people:read`. Next:
+  My area's setup checklist (#194), on `me.get`'s `identity`.
 
 ### Next: local Libro Soci import preview
 

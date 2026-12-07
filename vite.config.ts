@@ -53,6 +53,8 @@ export default defineConfig({
       "anti-slop/require-safety-comment-for-type-assertion": "error",
       "vite-plus/prefer-vite-plus-imports": "error",
     },
+    // `node:test` runs every `test()` it is given; the promise it returns needs no handling.
+    overrides: [{ files: ["tests/**"], rules: { "typescript/no-floating-promises": "off" } }],
     options: { typeAware: true, typeCheck: true },
   },
   resolve: { tsconfigPaths: true },

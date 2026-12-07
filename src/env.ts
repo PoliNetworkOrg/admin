@@ -19,6 +19,8 @@ export const env = createEnv({
      * fee isn't open yet.
      */
     AGENT_SOCIO: z.string().default("7"),
+    /** Development only: the agent-mode user's linked Telegram ID (default `1`), or `none` for an account without one. */
+    AGENT_TELEGRAM_ID: z.string().default("1"),
     /**
      * Development only: who the agent-mode user is in the Associazioni sample registry: a PoliNetwork `operator`, the
      * `responsible` or a `collaborator` of the first sample association, or `none` (an account with no association).

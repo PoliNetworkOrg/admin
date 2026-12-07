@@ -23,7 +23,6 @@ import {
   SCHOOLS,
   SEATS_NEEDING_COURSE,
   TEAM_IDS,
-  TELEGRAM_USERNAME_PATTERN,
   type TeamId,
   type TeamRole,
   type TeamSummary,
@@ -44,10 +43,6 @@ const SEAT_HINT = {
   board: "Consiglio di Amministrazione.",
   other: "Another seat, such as the Comitato Sportivo.",
 } satisfies Record<RepresentativeRole, string>
-
-function validTelegram(value: string) {
-  return value.trim() === "" || TELEGRAM_USERNAME_PATTERN.test(value.trim())
-}
 
 function validEmail(value: string) {
   return value.trim() === "" || EMAIL_PATTERN.test(value.trim())
@@ -83,7 +78,6 @@ export function PersonDialog({
     lastName: person?.lastName ?? "",
     contactEmail: person?.contactEmail ?? "",
     phone: person?.phone ?? "",
-    telegramUsername: person?.telegramUsername ? `@${person.telegramUsername}` : "",
   }
   const [values, setValues] = useState(initial)
   const [admin, setAdmin] = useState(false)
@@ -116,9 +110,6 @@ export function PersonDialog({
         firstName: values.firstName.trim() ? undefined : "Enter a first name.",
         lastName: values.lastName.trim() ? undefined : "Enter a last name.",
         contactEmail: validEmail(values.contactEmail) ? undefined : "Enter a valid email address.",
-        telegramUsername: validTelegram(values.telegramUsername)
-          ? undefined
-          : "Enter 5–32 letters, digits or underscores.",
         capoScope: capo && !capoScope.trim() ? "Enter what they coordinate." : undefined,
       }
     : {}
@@ -173,7 +164,6 @@ export function PersonDialog({
       !values.firstName.trim() ||
       !values.lastName.trim() ||
       !validEmail(values.contactEmail) ||
-      !validTelegram(values.telegramUsername) ||
       (capo && !capoScope.trim()) ||
       (hasOther && !profile.representativeOther.trim())
     ) {
@@ -184,7 +174,6 @@ export function PersonDialog({
       lastName: values.lastName.trim(),
       contactEmail: values.contactEmail.trim(),
       phone: values.phone.trim(),
-      telegramUsername: values.telegramUsername.trim(),
       courseCode: profile.course?.code ?? null,
       campus: profile.campus,
       // Without `people:read` the record comes without them: leaving them out (undefined) keeps them unchanged.
@@ -273,20 +262,6 @@ export function PersonDialog({
         </FormField>
         <FormField label="Phone" htmlFor="person-phone" optional>
           <Input {...text("phone", "person-phone")} type="tel" autoComplete="off" className={fieldControl} />
-        </FormField>
-        <FormField
-          label="Telegram username"
-          htmlFor="person-telegram"
-          optional
-          hint="For contacting them. It isn't used to link an account."
-          error={errors.telegramUsername}
-        >
-          <Input
-            {...text("telegramUsername", "person-telegram")}
-            placeholder="@username"
-            autoComplete="off"
-            className={cn(fieldControl, "font-mono")}
-          />
         </FormField>
       </div>
       <fieldset className="mt-6 flex flex-col gap-4">

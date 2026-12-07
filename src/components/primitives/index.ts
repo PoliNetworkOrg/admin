@@ -14,7 +14,14 @@ export {
 export { ConfirmDialog, dialogFooter, dialogFooterButton, dialogPanel } from "./confirm-dialog"
 export { CountBadge } from "./count-badge"
 export { DateField } from "./date-field"
-export { DataTable, RowActions, type DataTableColumn, type DataTableError, type TableSort } from "./data-table"
+export {
+  DataTable,
+  RowActions,
+  type DataTableColumn,
+  type DataTableError,
+  type DataTableSelection,
+  type TableSort,
+} from "./data-table"
 export { useEditSlot } from "./edit-slot"
 export { EmptyState } from "./empty-state"
 export { FieldCounter, isCounterVisible } from "./field-counter"

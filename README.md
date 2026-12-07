@@ -10,7 +10,8 @@ My area for volunteers themselves, and the Libro Soci (Soci › Register and Fee
 `soci.*` contracts (`src/features/people/people.contract.ts`, documented in `docs/people/contract.md`, and
 `src/features/soci/soci.contract.ts`); agent mode serves sample data from `people.fake.server.ts` and
 `soci.fake.server.ts`. Census is an unconnected UI mockup with static sample data, to be rebuilt in Phase 3 (#145).
-Permissions: `people:read` (which also opens the mockup), `people:write`, `people:appoint`, `people:self`, which alone
+Permissions: `people:read` (which also opens the mockup), `people:write`, `people:appoint`, `people:link`,
+`people:delete` (deletes records that never became real), `people:self`, which alone
 admits non-admins (soci included) to My area and, by the role on their record, Capo Admin or their team, and
 `soci:read` and `soci:write` for the register and fees. See `docs/people/README.md` and `docs/people/soci.md`.
 
@@ -32,13 +33,8 @@ come from `me.access`. Identity, Telegram linking, passkeys and session manageme
 
 ## Development
 
-```bash
-pnpm install
-pnpm dev
-```
-
-Copy `.env.example` to `.env`. With `AGENT_MODE=true`, `pnpm dev` signs in a fake administrator without OIDC or Redis.
-Signing in as a real user needs a development client registered in the IdP.
+Follow [CONTRIBUTING.md](CONTRIBUTING.md) to install dependencies, configure `.env`, and choose between fixture previews,
+token-backed previews, and signed-in testing through local PoliNetwork Auth.
 
 Set the following runtime variables (the build does not need secrets):
 
@@ -57,14 +53,17 @@ Set the following runtime variables (the build does not need secrets):
 | `ADMIN_MCP_CLIENT_ID`         | The admin MCP's public native client in PoliNetwork Auth ([`docs/mcp.md`](docs/mcp.md)). Unset, the MCP endpoint and its config answer 503.                                                                                                                                                                                                                                  |
 | `AGENT_PERMISSIONS`           | Development only. Comma-separated permissions for the agent-mode user (default: all). `people:self` alone previews the restricted People view.                                                                                                                                                                                                                               |
 | `AGENT_PERSON`                | Development only. The agent-mode user's People record (default `P-0007`, Direttivo). `P-0098` is a Capo Admin, `P-0034` the IT Team Lead, `P-0115` an IT member; `none` previews a sign-in without a record. Sending an invite prints its link in the dev server's console.                                                                                                  |
-| `AGENT_SOCIO`                 | Development only. The member number of the socio My area shows (default `7`: Due after a rejected receipt); `4` has a receipt to review, `1` has paid, `23` is Due with details to complete, `34` is exempt, `41`'s fee isn't open yet; `none` is not a socio. With `AGENT_PERSON=none`, a socio without a People record.                                                    |
 | `AGENT_ASSOCIATION_ROLE`      | Development only. Who the agent-mode user is in the Associazioni sample registry (`portal.fake.server.ts`): `operator` (default; an approver of the Direttivo), `responsible` or `collaborator` of Associazione Alfa, or `none`. Pair the last three with `AGENT_PERMISSIONS=none`, since representatives hold no global permission. Emails print to the dev server console. |
-| `AGENT_BACKEND_TOKEN`         | Development only. A bearer token agent mode sends to the backend (e.g. from the backend's dev IdP shim): permissions come from that backend's `me.access` and Regolamenti uses it instead of the fake. Two dev servers with two tokens are two people.                                                                                                                       |
+| `AGENT_SOCIO`                 | Development only. The member number of the socio My area shows (default `7`: Due after a rejected receipt); `4` has a receipt to review, `1` has paid, `23` is Due with details to complete, `34` is exempt, `41`'s fee isn't open yet; `none` is not a socio. With `AGENT_PERSON=none`, a socio without a People record.                                                    |
+| `AGENT_TELEGRAM_ID`           | Development only. The agent-mode user's linked Telegram ID (default `1`); `none` previews an account without Telegram, as My area's setup checklist and Sign-in & security show it.                                                                                                                                                                                          |
+| `AGENT_BACKEND_TOKEN`         | Development only. A bearer token from the backend's dev IdP shim supplies identity and permissions via `me.access`. Regolamenti uses the backend with the token. People and Soci still use fixtures in agent mode. Two dev servers with two tokens are two people.                                                                                                           |
 | `REGULATIONS_DEV_LEGAL_DIR`   | Development only. A checkout of PoliNetworkOrg/legal: agent mode's Regolamenti fake serves the real RRI and compiles it with the real class.                                                                                                                                                                                                                                 |
 | `REGULATIONS_DEV_COLLAB_PORT` | Development only. Port of agent mode's local collab server (default `PORT + 1`).                                                                                                                                                                                                                                                                                             |
 | `AGENT_MODE`                  | Fake all-permission user in development only. It has no access token, so the backend refuses its calls; People serves sample data. Production ignores this mode.                                                                                                                                                                                                             |
 | `PORT`                        | Local listening port (3001 by default); use a port ≥10000 for agent previews.                                                                                                                                                                                                                                                                                                |
 | `TEST_REDIS_URL`              | Opt-in disposable Redis for integration tests. Tests create/delete only UUID session keys.                                                                                                                                                                                                                                                                                   |
+
+## Validation
 
 Before review run `pnpm check`, `pnpm typecheck`, `pnpm test` and `pnpm build`. Run real Redis tests with
 `TEST_REDIS_URL=redis://127.0.0.1:<test-port> pnpm test`. The OIDC integration test uses a local fake provider with
@@ -90,14 +89,8 @@ Telegram ID, so the website always shows the group's current invite link. The op
 group's title; left empty, the slot follows the group's renames. Slots still holding a link typed before this, or
 whose group was deleted, read "No group linked" until an editor picks one. Page titles, introductory text and slot counts remain fixed.
 
-### Pending backend package release
-
-The source integration targets the backend Freshman contract on `bia/freshmans` (migration
-`0026_freshman_content`). The currently pinned `@polinetwork/backend@1.4.0` does not yet export `web.freshman`.
-Once a version containing these procedures is published, update this dependency and `pnpm-lock.yaml`, then
-rerun `pnpm check`, `pnpm typecheck`, `pnpm test` and `pnpm build`. Until that update, the normal typecheck is
-expected to report the missing Freshman contract. No declaration patches or type-error suppression directives are used.
-The running backend must also include the Freshman router and its migration before using this page.
+The locked `@polinetwork/backend` package supplies the `web.freshman` types. Run a backend that includes the
+Freshman router and has applied migration `0026_freshman_content` to use this page.
 
 ## Website documents
 
@@ -110,11 +103,9 @@ hides the document from the website. Only empty categories can be deleted.
 Categories and documents can be dragged into their public order. An outdated list is rejected without overwriting
 other edits. Reads require `admin:access`; every mutation and its controls require `web:content:write`.
 
-This page depends on [backend #132](https://github.com/PoliNetworkOrg/backend/pull/132), its documents migration,
-and a published `@polinetwork/backend` package exposing `web.documents`. Until that release, `^4.0.0` does not provide
-the required types. Verification against the local package succeeds; update the dependency and lockfile after
-publication and rerun the normal checks before merging. The production catalog starts empty; upload real documents
-from this dashboard.
+The locked `@polinetwork/backend` package supplies the `web.documents` types. Run a backend with the Documents
+router and applied migrations. See [Everyday commands](CONTRIBUTING.md#everyday-commands) for how backend contract
+changes reach the dashboard.
 
 ## Production and cutover
 

@@ -687,7 +687,7 @@ function collab(): Promise<DevCollab> {
 function seedComments(draft: StoredDraft, document: Y.Doc) {
   for (const seed of draft.seedComments.splice(0)) {
     const text = document.getMap<Y.Text>("files").get(seed.file)
-    const index = text?.toString().indexOf(seed.quote) ?? -1
+    const index = text?.toJSON().indexOf(seed.quote) ?? -1
     if (!text || index < 0) continue
     const encode = (at: number, assoc: number) =>
       Buffer.from(Y.encodeRelativePosition(Y.createRelativePositionFromTypeIndex(text, at, assoc))).toString("base64")
@@ -1614,7 +1614,7 @@ function api(viewer: RegulationsViewer): RegulationsApi {
     },
     async listSnapshots({ draftId }) {
       return visible(draftId)
-        .draft.snapshots.map(({ files, ...snapshot }) => (void files, snapshot))
+        .draft.snapshots.map(({ files: _files, ...snapshot }) => snapshot)
         .reverse()
     },
     async getSnapshot({ snapshotId }) {

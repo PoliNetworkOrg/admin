@@ -2,6 +2,14 @@ import type { EsignDocumentMeta, EsignRequestDetail } from "@/lib/api/types"
 
 import type { SignerDraft } from "./places"
 
+/**
+ * Leaves out the empty spots whose labels were removed by hand on an earlier document of the same kind, so the next
+ * one doesn't ask for them again. A spot someone already fills stays.
+ */
+export function withoutDroppedSpots(rows: SignerDraft[], dropped: ReadonlySet<string>) {
+  return rows.filter((r) => r.person !== null || r.spot === null || !dropped.has(r.spot.key))
+}
+
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /** Whether the creator's turn comes first: first in an ordered request, anywhere in an unordered one. */
@@ -85,4 +93,66 @@ export function declinedLine(request: Pick<SourceRequest, "status" | "signers">)
   if (!signer) return null
   const reason = signer.declineReason?.trim()
   return reason ? `${signer.name} declined: “${reason}”` : `${signer.name} declined.`
+}
+
+/**
+ * The PDFs among files chosen or dropped together, sorted by name as a folder lists them ("Verbale 2" before
+ * "Verbale 10"), and why the others were skipped. One file keeps the plain messages; several name the skipped ones.
+ */
+export function sortPdfs<F extends { name: string; size: number }>(files: F[], maxBytes: number) {
+  const megabytes = Math.round(maxBytes / (1024 * 1024))
+  const notPdf = files.filter((f) => !f.name.toLowerCase().endsWith(".pdf"))
+  const tooLarge = files.filter((f) => !notPdf.includes(f) && f.size > maxBytes)
+  const pdfs = files
+    .filter((f) => !notPdf.includes(f) && !tooLarge.includes(f))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }))
+  if (files.length === 1) {
+    const skipped = notPdf.length
+      ? "Choose a PDF file."
+      : tooLarge.length
+        ? `The PDF is larger than ${megabytes} MB.`
+        : null
+    return { pdfs, skipped }
+  }
+  const names = (list: F[]) => list.map((f) => f.name).join(", ")
+  const lines = [
+    notPdf.length > 0 && `Skipped ${names(notPdf)}: ${notPdf.length === 1 ? "not a PDF" : "not PDFs"}.`,
+    tooLarge.length > 0 && `Skipped ${names(tooLarge)}: larger than ${megabytes} MB.`,
+  ].filter(Boolean)
+  return { pdfs, skipped: lines.length ? lines.join(" ") : null }
+}
+
+/** The documents New request takes in one go. Those the creator signs are signed ten at a time, in one window. */
+export const MAX_DOCUMENTS = 100
+
+/** The files that fit in a batch with `room` places left, and which were left out, of `max` documents at most. */
+export function fitBatch<F extends { name: string }>(files: F[], room: number, max: number) {
+  const kept = files.slice(0, Math.max(room, 0))
+  const out = files.slice(kept.length)
+  const left = out.length > 0 ? `Only ${max} documents at a time: left out ${out.map((f) => f.name).join(", ")}.` : null
+  return { kept, left }
+}
+
+/** What the composer's primary does among several documents, its label, and how many requests its click signs. */
+export type QueueStep = { action: "next" | "send" | "sign"; label: string; signs: number }
+
+/**
+ * The primary of a composer working through several documents. Before the last one it creates the request and opens
+ * the next document with the same settings: a request the creator signs first waits, and the last document's click
+ * signs all of them, ten at a time in one window. `toSign` counts the earlier requests waiting for that.
+ */
+export function queuePrimary(
+  primary: ReturnType<typeof composerPrimary>,
+  { more, toSign }: { more: number; toSign: number }
+): QueueStep {
+  const signsThis = primary === "send" ? 0 : 1
+  if (more > 0) return { action: "next", label: signsThis ? "Confirm and next" : "Send and next", signs: 0 }
+  const signs = toSign + signsThis
+  if (toSign === 0)
+    return {
+      action: primary === "send" ? "send" : "sign",
+      label: primary === "send" ? "Send request" : primary === "sign" ? "Sign with CIE" : "Sign and send",
+      signs,
+    }
+  return { action: "sign", label: signsThis ? `Sign ${signs} with CIE` : `Send and sign ${signs} with CIE`, signs }
 }
