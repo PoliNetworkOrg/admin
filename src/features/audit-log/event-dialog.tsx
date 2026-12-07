@@ -76,9 +76,26 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 const changeGrid = "grid grid-cols-[minmax(88px,140px)_1fr_1fr] gap-x-4 max-shell:grid-cols-1"
 
+/** Areas that keep each record's history themselves: the audit log only says who changed which record. */
+const OWN_HISTORY = new Set(["people", "soci"])
+
+function NoChanges({ event }: { event: AuditEvent }) {
+  if (event.outcome === "denied")
+    return <SectionEmpty title="Nothing changed" hint="The call was refused before it ran." />
+  if (event.outcome === "failure") return <SectionEmpty title="Nothing changed" hint="The call failed." />
+  const area = event.action.split(".")[0] ?? ""
+  if (OWN_HISTORY.has(area) && event.input === null)
+    return (
+      <SectionEmpty
+        title={`Details are in ${areaLabel(event.action)}`}
+        hint="This area keeps each record's history itself, behind its own permissions. The audit log only says who changed which record."
+      />
+    )
+  return <SectionEmpty title="No changes recorded" hint="The action did not report the state it changed." />
+}
+
 function Changes({ event }: { event: AuditEvent }) {
-  if (event.before === null && event.after === null)
-    return <SectionEmpty title="No changes recorded" hint="The action did not report the state it changed." />
+  if (event.before === null && event.after === null) return <NoChanges event={event} />
 
   const changes = fieldChanges(event.before, event.after)
   if (changes === null)
@@ -135,19 +152,30 @@ function ChangeSide({ label, value }: { label: string; value: AuditJson }) {
 
 const targetLink = "text-(--pn-accent) underline-offset-2 hover:underline"
 
-/** The target's page, when it has one the viewer may open: a Telegram user, a People record or a socio. */
+/**
+ * The target's page, when it has one the viewer may open: a Telegram user, a People record (not one this event
+ * deleted) or a socio.
+ */
 function TargetLink({ event, name }: { event: AuditEvent; name: string }) {
+  const canReadTelegram = useCan("tg:users:read")
   const canReadPeople = useCan("people:read")
   const canReadSoci = useCan("soci:read")
   const id = event.targetId
-  if (id !== null && event.targetType === "tg.user")
+  if (id !== null && event.targetType === "tg.user" && canReadTelegram)
     return (
       <Link to="/dashboard/telegram/users/$userId" params={{ userId: id }} className={targetLink}>
         {name}
       </Link>
     )
   // A bulk call's own event names several records, comma-separated.
-  if (id !== null && event.targetType === "people.person" && canReadPeople && personIdSchema.safeParse(id).success)
+  const deleted = event.action === "people.persons.delete" && event.outcome === "success"
+  if (
+    id !== null &&
+    event.targetType === "people.person" &&
+    canReadPeople &&
+    !deleted &&
+    personIdSchema.safeParse(id).success
+  )
     return (
       <Link to="/dashboard/people/$personId" params={{ personId: id }} className={targetLink}>
         {name}
@@ -212,7 +240,7 @@ export function AuditEventDialog({ event, onClose }: AuditEventDialogProps) {
               <KeyValueList
                 items={[
                   { key: "By", value: actorName(loaded), hint: actorVia(loaded) },
-                  { key: "Target", value: <Target event={loaded} /> },
+                  { key: "Target", value: targetName(loaded) === null ? null : <Target event={loaded} /> },
                   {
                     key: "Outcome",
                     value: (
@@ -227,11 +255,13 @@ export function AuditEventDialog({ event, onClose }: AuditEventDialogProps) {
               <Section title="Changes">
                 <Changes event={loaded} />
               </Section>
-              <Section title="Request">
-                <div className="rounded-(--pn-r-4) border border-(--pn-line) p-3 text-[13px]">
-                  <JsonValue value={loaded.input} />
-                </div>
-              </Section>
+              {loaded.input !== null && (
+                <Section title="Request">
+                  <div className="rounded-(--pn-r-4) border border-(--pn-line) p-3 text-[13px]">
+                    <JsonValue value={loaded.input} />
+                  </div>
+                </Section>
+              )}
             </div>
           ) : (
             <div className="flex justify-center p-10">

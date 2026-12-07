@@ -20,13 +20,17 @@ import { appToast, PageBar, PageContent, Toolbar } from "@/components/shell"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { actionLabel, actorName, AREA_LABEL, areaLabel, OUTCOME, targetName } from "@/features/audit-log/audit-labels"
-import { AUDIT_AREAS, getAuditEvent, getAuditEvents } from "@/features/audit-log/audit-log.functions"
+import { AUDIT_AREAS, getAuditEvent, getAuditEvents, SEARCH_MAX } from "@/features/audit-log/audit-log.functions"
 import { AuditEventDialog } from "@/features/audit-log/event-dialog"
-import type { AuditArea, AuditEvent, AuditEventPage, AuditOutcome } from "@/lib/api/types"
+import type { AuditEvent, AuditEventPage, AuditOutcome } from "@/lib/api/types"
 import { formatDateTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
-export type AuditFilters = { q: string; area: AuditArea | undefined; outcome: AuditOutcome | undefined }
+export type AuditFilters = {
+  q: string
+  area: (typeof AUDIT_AREAS)[number] | undefined
+  outcome: AuditOutcome | undefined
+}
 
 const ALL_AREAS = "all"
 const SEARCH_DELAY_MS = 300
@@ -122,17 +126,35 @@ export function AuditLogPage({ page, filters, eventId }: AuditLogPageProps) {
   const fetchEvents = useServerFn(getAuditEvents)
   const fetchEvent = useServerFn(getAuditEvent)
   const [query, setQuery] = useState(filters.q)
-  const [older, setOlder] = useState<AuditEvent[]>([])
-  const [cursor, setCursor] = useState(page.nextCursor)
+  // The older pages appended to `page`, and where the next one starts.
+  const [more, setMore] = useState<{ after: AuditEventPage; events: AuditEvent[]; cursor: number | null }>({
+    after: page,
+    events: [],
+    cursor: page.nextCursor,
+  })
   const [loadingOlder, setLoadingOlder] = useState(false)
-  const [linked, setLinked] = useState<AuditEvent | "loading" | null>(null)
+  /** The event last fetched for `?event=`, null when it does not exist or could not be loaded. */
+  const [linked, setLinked] = useState<{ id: number; event: AuditEvent | null } | null>(null)
+  // The event last opened from this page, which pushed it on the history: closing it goes back to the list.
+  const [openedHere, setOpenedHere] = useState<number | null>(null)
 
-  const events = [...page.events, ...older]
+  // A new search or filter starts over from the newest page; the search field keeps its focus and text.
+  if (more.after !== page) setMore({ after: page, events: [], cursor: page.nextCursor })
+  const { cursor } = more
+  // The search in the address changed while the field still showed the previous one (back, forward): the field
+  // follows it. Once the person has typed since, the field keeps what they typed.
+  const [shownQ, setShownQ] = useState(filters.q)
+  if (filters.q !== shownQ) {
+    setShownQ(filters.q)
+    if (query.trim() === shownQ) setQuery(filters.q)
+  }
+
+  const events = [...page.events, ...more.events]
   const filtered = filters.q !== "" || filters.area !== undefined || filters.outcome !== undefined
 
   // The search goes to the backend, so it waits for typing to pause.
   useEffect(() => {
-    const q = query.trim()
+    const q = query.trim().slice(0, SEARCH_MAX)
     if (q === filters.q) return
     const timer = setTimeout(
       () => void navigate({ search: (prev) => ({ ...prev, q: q || undefined }), replace: true }),
@@ -146,19 +168,34 @@ export function AuditLogPage({ page, filters, eventId }: AuditLogPageProps) {
   useEffect(() => {
     if (eventId === undefined || listed) return
     let current = true
-    setLinked("loading")
     fetchEvent({ data: { id: eventId } })
-      .then((event) => current && setLinked(event))
+      .then((event) => current && setLinked({ id: eventId, event }))
       .catch((error: Error) => {
         console.error(error)
-        if (current) setLinked(null)
+        if (current) setLinked({ id: eventId, event: null })
         appToast.error("Couldn't load the event.")
       })
     return () => {
       current = false
     }
   }, [eventId, listed, fetchEvent])
-  const selected = eventId === undefined ? null : (listed ?? linked)
+  // An event fetched for another `?event=` never shows in place of this one.
+  const fetched = linked !== null && linked.id === eventId ? linked.event : "loading"
+  const selected = eventId === undefined ? null : (listed ?? fetched)
+
+  function openEvent(event: AuditEvent) {
+    setOpenedHere(event.id)
+    void navigate({ search: (prev) => ({ ...prev, event: event.id }) })
+  }
+
+  function closeEvent() {
+    if (openedHere !== null && openedHere === eventId) {
+      setOpenedHere(null)
+      router.history.back()
+      return
+    }
+    void navigate({ search: ({ event: _event, ...rest }) => rest, replace: true })
+  }
 
   function setFilters(next: Partial<Omit<AuditFilters, "q">>) {
     void navigate({ search: (prev) => ({ ...prev, ...next }), replace: true })
@@ -171,13 +208,16 @@ export function AuditLogPage({ page, filters, eventId }: AuditLogPageProps) {
 
   async function loadOlder() {
     if (cursor === null) return
+    const after = page
     setLoadingOlder(true)
     try {
       const next = await fetchEvents({
         data: { cursor, area: filters.area, outcome: filters.outcome, search: filters.q || undefined },
       })
-      setOlder((loaded) => [...loaded, ...next.events])
-      setCursor(next.nextCursor)
+      // Older events of a search or filter left in the meantime don't belong to the new list.
+      setMore((loaded) =>
+        loaded.after === after ? { after, events: [...loaded.events, ...next.events], cursor: next.nextCursor } : loaded
+      )
     } catch (error) {
       console.error(error)
       appToast.error("Couldn't load older events.")
@@ -195,7 +235,12 @@ export function AuditLogPage({ page, filters, eventId }: AuditLogPageProps) {
         description="Who changed what across PoliNetwork, and when"
         left={
           <Toolbar
-            search={{ value: query, onChange: setQuery, placeholder: "Search action, target, reason or error…" }}
+            search={{
+              value: query,
+              onChange: setQuery,
+              // The backend matches the stored action path, not the names shown here.
+              placeholder: "Search target, reason, error or action path…",
+            }}
             filters={
               <>
                 <Select
@@ -246,7 +291,7 @@ export function AuditLogPage({ page, filters, eventId }: AuditLogPageProps) {
             columns={columns}
             rows={events}
             getRowId={(event) => event.id}
-            onRowClick={(event) => void navigate({ search: (prev) => ({ ...prev, event: event.id }) })}
+            onRowClick={openEvent}
             rowLabel={(event) => `${actionLabel(event.action)} ${targetName(event) ?? ""}`.trim()}
             rowHref={eventHref}
             selectedRowId={eventId}
@@ -280,10 +325,7 @@ export function AuditLogPage({ page, filters, eventId }: AuditLogPageProps) {
           )}
         </div>
       </PageContent>
-      <AuditEventDialog
-        event={selected}
-        onClose={() => void navigate({ search: ({ event: _event, ...rest }) => rest, replace: true })}
-      />
+      <AuditEventDialog event={selected} onClose={closeEvent} />
     </>
   )
 }

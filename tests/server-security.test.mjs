@@ -393,7 +393,7 @@ test("dashboard mutation controls use their server's write scope", async () => {
     "src/features/regulations/document-page.tsx": ["regulations:write", "regulations:rectify", "regulations:manage"],
     "src/features/regulations/drafts-page.tsx": "regulations:write",
     "src/features/regulations/deleghe-page.tsx": "regulations:rectify",
-    "src/features/audit-log/event-dialog.tsx": ["people:read", "soci:read"],
+    "src/features/audit-log/event-dialog.tsx": ["tg:users:read", "people:read", "soci:read"],
   }
   const directory = new URL("../src", import.meta.url).pathname
   const checked = new Set()

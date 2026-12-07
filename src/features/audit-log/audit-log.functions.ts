@@ -3,18 +3,13 @@ import { z } from "zod"
 
 import { auditReadMiddleware } from "@/server/auth.middleware"
 
-export const AUDIT_AREAS = [
-  "tg",
-  "wa",
-  "web",
-  "groups",
-  "azure",
-  "esign",
-  "people",
-  "soci",
-  "regulations",
-  "me",
-] as const
+/**
+ * The areas to filter by. The backend also takes `me`, whose router changes nothing: self-service changes are recorded
+ * under `people.me.*` and `soci.me.*`.
+ */
+export const AUDIT_AREAS = ["tg", "wa", "web", "groups", "azure", "esign", "people", "soci", "regulations"] as const
+/** The longest search the backend takes. */
+export const SEARCH_MAX = 100
 export const AUDIT_OUTCOMES = ["success", "failure", "denied"] as const
 
 /** One page of the audit log, newest first; `cursor` is the previous page's `nextCursor`. */
@@ -25,7 +20,7 @@ export const getAuditEvents = createServerFn({ method: "GET" })
       cursor: z.number().int().positive().optional(),
       area: z.enum(AUDIT_AREAS).optional(),
       outcome: z.enum(AUDIT_OUTCOMES).optional(),
-      search: z.string().trim().max(100).optional(),
+      search: z.string().trim().max(SEARCH_MAX).optional(),
     })
   )
   .handler(({ data, context }) => context.backend.audit.list.query({ ...data, limit: 50 }))
