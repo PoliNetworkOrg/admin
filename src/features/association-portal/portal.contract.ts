@@ -171,9 +171,15 @@ export type RoleIssue = z.infer<typeof roleIssueSchema>
  * in Auth; a stuck change is closed, so the person's later changes go ahead.
  */
 export const roleIssueActionSchema = z.object({ id: z.uuid(), action: z.enum(["retry", "dismiss"]) })
+const roleDriftSchema = z.object({
+  status: z.enum(["checked", "unavailable", "unconfigured"]),
+  items: z.array(z.object({ sub: z.string(), name: z.string(), kind: z.enum(["missing", "extra"]) })),
+})
+export type RoleDrift = z.infer<typeof roleDriftSchema>
 export const dashboardSchema = z.object({
   operator: z.boolean(),
   roleIssues: z.array(roleIssueSchema),
+  roleDrift: roleDriftSchema.nullable().default(null),
   associations: z.array(summarySchema),
   requests: z.array(requestSchema.extend({ associationId: z.uuid(), associationName: z.string() })),
 })

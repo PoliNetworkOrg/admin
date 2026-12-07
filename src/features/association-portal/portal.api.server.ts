@@ -2,6 +2,7 @@ import { z } from "zod"
 
 import { env } from "@/env"
 import { createUntypedBackendClient } from "@/server/backend.server"
+import { agentPermissions } from "@/server/permissions"
 
 import { inItalian } from "./portal-errors"
 import * as C from "./portal.contract"
@@ -84,7 +85,11 @@ function backendPortalApi(accessToken: string | null) {
 /** Agent mode without a backend token: the sample registry, parsed through the same contract as the backend's replies. */
 async function fakePortalApi(user: { sub: string; name: string; email: string }): Promise<PortalApi> {
   const { fakePortalApi: fake } = await import("./portal.fake.server")
-  const { viewer, service, promotions, home, events, credits } = fake(user, env.AGENT_ASSOCIATION_ROLE)
+  const { viewer, service, promotions, home, events, credits } = fake(
+    user,
+    env.AGENT_ASSOCIATION_ROLE,
+    agentPermissions(env.AGENT_PERMISSIONS)
+  )
   return {
     // No Blob storage in agent mode: an upload sets the dashboard's own icon as the logo.
     uploadLogo: async () => ({ url: `http://localhost:${process.env.PORT ?? "3000"}/favicon.ico` }),

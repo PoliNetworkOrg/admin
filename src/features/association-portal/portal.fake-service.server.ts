@@ -1,5 +1,4 @@
-// Agent mode only: a copy of the backend's `src/associations/service.ts`, so the fake portal applies the same rules
-// (membership, review, revisions, idempotency, visibility). Keep it in sync with the backend, like `portal.contract.ts`.
+// Agent mode only. Keep the domain rules in sync with backend/src/associations/service.ts.
 
 import { createHash, randomBytes, randomUUID } from "node:crypto"
 
@@ -16,7 +15,13 @@ import type {
   Member,
   Profile,
   Request,
+  RoleDrift,
 } from "./portal.contract"
+
+type RoleDirectory = {
+  roles: { key: string; binding: string | null }[]
+  users: { sub: string; roles: string[]; email: string | null }[]
+}
 
 /**
  * Who is calling. `operator` approves (`admin:access` + `associations:review`); `manage` is `associations:manage`, the
@@ -84,6 +89,8 @@ export type Mail = {
  * any association (`drop`), acting as `actor`. Whether to send anything is decided at delivery, against every record.
  */
 export type RoleSync = { id: string; sub: string; actor: string; intent: "give" | "drop"; reason: string }
+/** What a queued change asks: `give`, `drop`, or `sync` (whichever the records call for, after an account merge). */
+export type RoleIntent = RoleSync["intent"] | "sync"
 /** What a change may emit besides the record, and the requester's requests in the last day, counted under a lock. */
 export type ChangeEffects = { mail: Mail[]; roles: RoleSync[]; recentRequests: number }
 /**
@@ -94,7 +101,7 @@ export type ChangeEffects = { mail: Mail[]; roles: RoleSync[]; recentRequests: n
 export type RoleIssue = {
   id: string
   sub: string
-  intent: RoleSync["intent"]
+  intent: RoleIntent
   state: "refused" | "stuck"
   message: string
   attempts: number
@@ -115,7 +122,12 @@ export type Store = {
   /** Resolves an open issue as `operator`; null when `id` is not one (already resolved, or delivered since). */
   resolveRoleIssue(id: string, operator: string, action: RoleIssueAction): Promise<RoleIssue | null>
   create(record: Record, commandId: string, actor: string): Promise<string>
-  transfer<T>(from: string, to: string, operation: (source: Record, destination: Record) => T): Promise<T>
+  transfer<T>(
+    from: string,
+    to: string,
+    operation: (source: Record, destination: Record) => T,
+    actor?: string
+  ): Promise<T>
   /**
    * Changes one record under its row lock. With `requester`, first takes that account's lock and counts its access and
    * representative requests of the last day (`recentRequests`), so concurrent requests can't pass the limit together.
@@ -123,7 +135,7 @@ export type Store = {
   change<T>(
     id: string,
     operation: (record: Record, effects: ChangeEffects) => T,
-    options?: { requester?: string }
+    options?: { requester?: string; actor?: string }
   ): Promise<T>
   catalogue(): Promise<CatalogueEntry[]>
   saveCatalogue(entry: CatalogueEntry, actor: string): Promise<void>
@@ -143,7 +155,7 @@ const STATUS_IT = {
   approved: "approvata",
   rejected: "respinta",
   withdrawn: "ritirata",
-} satisfies { [S in Request["status"]]: string }
+} satisfies { [S in Request["status"]]: string } satisfies { [S in Request["status"]]: string }
 /** Access and representative requests an account may open per day, across associations. */
 export const MAX_DAILY_REQUESTS = 20
 /** Representatives per association, active ones and those awaiting approval together. */
@@ -241,20 +253,29 @@ function flagContactsOf(r: Record, v: Viewer, sub: string) {
 }
 /** The account's active representation, whether or not Auth gave it the role yet. */
 export const memberOf = (r: Record, sub: string | null) => r.members.find((m) => m.sub === sub && m.active)
-/** A representation the viewer can act on: approved here, and the role held in Auth. */
-export const activeMember = (r: Record, v: Viewer) => (v.manage ? memberOf(r, v.sub) : undefined)
 /**
- * Where a queued message goes when it is delivered: `to`, or the address of its `recipient` while they still represent
- * the association; null when they no longer do (or have no address), so nothing reaches a former representative.
+ * A representation the viewer can act on: approved here, on an association that isn't archived, and the role held in
+ * Auth. Archiving ends representation even though the member rows stay: a role kept for another association opens
+ * nothing here, as `represents` says.
+ */
+export const activeMember = (r: Record, v: Viewer) =>
+  v.manage && r.status !== "archived" ? memberOf(r, v.sub) : undefined
+/**
+ * Direct invitations use their supplied address. For representative notifications, verify both membership and the
+ * effective role in Auth. Let directory errors reach the outbox so it can retry.
  */
 export async function recipientAddress(
   mail: Mail,
-  lookup: { get(id: string): Promise<Record | null>; email(sub: string): Promise<string | undefined> }
+  lookup: { get(id: string): Promise<Record | null>; directory(): Promise<RoleDirectory> }
 ) {
-  if (!mail.recipient) return mail.to
-  const r = await lookup.get(mail.recipient.associationId)
-  if (!r || !memberOf(r, mail.recipient.sub)) return null
-  return (await lookup.email(mail.recipient.sub)) || null
+  const { recipient } = mail
+  if (!recipient) return mail.to
+  const r = await lookup.get(recipient.associationId)
+  if (!r || r.status === "archived" || !memberOf(r, recipient.sub)) return null
+  const { roles, users } = await lookup.directory()
+  const user = users.find(({ sub }) => sub === recipient.sub)
+  if (!user || !roles.some((role) => role.binding === "association" && user.roles.includes(role.key))) return null
+  return user.email || null
 }
 /** Whether `sub` represents an association that isn't archived: what the role in Auth should follow. */
 export const represents = (records: Record[], sub: string) =>
@@ -263,21 +284,32 @@ export const represents = (records: Record[], sub: string) =>
  * What a queued role change sends Auth: `true` to give the role, `false` to take it back, or `null` when there is
  * nothing to send (a `give` for someone revoked since, a `drop` for someone still representing another association).
  */
-export const roleDecision = (records: Record[], sub: string, intent: RoleSync["intent"]) => {
+export const roleDecision = (records: Record[], sub: string, intent: RoleIntent) => {
   const represented = represents(records, sub)
+  if (intent === "sync") return represented
   return represented === (intent === "give") ? represented : null
 }
+const awaitingDecision = (q: Request) => q.status === "submitted" || q.status === "changes"
+
+const hasOpenAccessRequest = (r: Record, sub: string) =>
+  r.requests.some((q) => q.kind === "access" && q.targetSub === sub && awaitingDecision(q))
+
+/** Accepted requests count without a token; unaccepted invitations count only while their link still works. */
+const liveMembershipRequest = (r: Record, q: Request, now: string) =>
+  q.kind === "membership" &&
+  awaitingDecision(q) &&
+  (q.accepted || r.invitations.some((invite) => invite.requestId === q.id && invite.expiresAt > now))
+
 /**
  * Active representatives plus those proposed or asking for access and awaiting a decision. A role change for someone
  * already active adds no one.
  */
-const representatives = (r: Record) =>
+const representatives = (r: Record, now = new Date().toISOString()) =>
   r.members.filter((m) => m.active).length +
   r.requests.filter(
     (q) =>
-      (q.kind === "membership" || q.kind === "access") &&
+      (liveMembershipRequest(r, q, now) || (q.kind === "access" && awaitingDecision(q))) &&
       !q.remove &&
-      ["submitted", "changes"].includes(q.status) &&
       !memberOf(r, q.targetSub)
   ).length
 function roleSync(roles: RoleSync[], v: Viewer, sub: string, intent: RoleSync["intent"], reason: string) {
@@ -306,20 +338,24 @@ function endRepresentation(
 ) {
   member.active = false
   roleSync(roles, v, member.sub, "drop", `${verb} ${r.profile.name}`)
-  // A pending approval must not silently bring a removed representative back.
+  withdrawPending(r, member.sub, "Referente rimosso")
+  event(r, v, action, detail)
+  leftBehind(r, v, member.sub)
+}
+/** Withdraws `sub`'s pending representative requests: a pending approval must not bring a removed one back. */
+function withdrawPending(r: Record, sub: string, response: string, except?: string) {
   for (const pending of r.requests)
     if (
-      pending.targetSub === member.sub &&
+      pending.id !== except &&
+      pending.targetSub === sub &&
       (pending.kind === "membership" || pending.kind === "access") &&
       ["submitted", "changes"].includes(pending.status)
     ) {
       pending.status = "withdrawn"
-      pending.response = "Referente rimosso"
+      pending.response = response
       pending.updatedAt = new Date().toISOString()
       r.invitations = r.invitations.filter((i) => i.requestId !== pending.id)
     }
-  event(r, v, action, detail)
-  leftBehind(r, v, member.sub)
 }
 const accessible = (r: Record, v: Viewer) =>
   v.operator ||
@@ -408,13 +444,22 @@ export function present(r: Record, v: Viewer) {
     operator: v.operator,
   }
 }
-export function createAssociationService(store: Store, dashboardUrl: string) {
+export function createAssociationService(
+  store: Store,
+  dashboardUrl: string,
+  inspectRoles: (records: Record[], issues: RoleIssue[]) => Promise<RoleDrift> = async () => ({
+    status: "unavailable",
+    items: [],
+  })
+) {
   return {
     async list(v: Viewer) {
       const records = (await store.list()).filter((r) => accessible(r, v))
+      const roleIssues = v.operator ? await store.roleIssues() : []
       return {
         operator: v.operator,
-        roleIssues: v.operator ? await store.roleIssues() : [],
+        roleIssues,
+        roleDrift: v.operator ? await inspectRoles(records, roleIssues) : null,
         associations: records.map((r) => summary(r, v)),
         requests: records.flatMap((r) =>
           present(r, v).requests.map((q) => ({ ...q, associationId: r.id, associationName: r.profile.name }))
@@ -511,39 +556,52 @@ export function createAssociationService(store: Store, dashboardUrl: string) {
     async command(v: Viewer, c: Command) {
       if (c.action === "redirect") {
         operator(v)
-        if (c.id === c.destinationId) fail("BAD_REQUEST", "Choose a different association")
-        return store.transfer(c.id, c.destinationId, (source, destination) => {
-          const key = `${v.sub}:${c.commandId}`
-          if (source.commands.includes(key)) return { id: destination.id, replayed: true }
-          if (source.revision !== c.revision) fail("CONFLICT", "Reload the request before continuing")
-          const q = source.requests.find(
-            (q) => q.id === c.requestId && q.kind === "registration" && q.status === "submitted"
-          )
-          if (!q || source.registered || !destination.registered || destination.status !== "active")
-            fail("CONFLICT", "Only an unapproved registration can be redirected to an active association")
-          const forwarded = {
-            ...q,
-            id: randomUUID(),
-            kind: "access" as const,
-            profile: null,
-            response: "",
-            decidedBy: null,
-          }
-          if (destination.members.some((m) => m.sub === q.targetSub && m.active))
-            fail("CONFLICT", "The applicant already has access")
-          destination.requests.push(forwarded)
-          q.status = "withdrawn"
-          q.response = c.reason
-          q.decidedBy = v.name
-          q.redirectId = destination.id
-          source.status = "archived"
-          source.commands.push(key)
-          source.revision++
-          destination.revision++
-          event(source, v, "Registration redirected", c.reason, q.id)
-          event(destination, v, "Access request received from an existing application", "", forwarded.id)
-          return { id: destination.id, replayed: false }
-        })
+        // Canonical IDs: the store returns them lowercase, and the same association must not pass as two.
+        const [from, to] = [c.id.toLowerCase(), c.destinationId.toLowerCase()]
+        if (from === to) fail("BAD_REQUEST", "Choose a different association")
+        return store.transfer(
+          from,
+          to,
+          (source, destination) => {
+            const key = `${v.sub}:${c.commandId}`
+            if (source.commands.includes(key)) return { id: destination.id, replayed: true }
+            if (source.revision !== c.revision) fail("CONFLICT", "Reload the request before continuing")
+            const q = source.requests.find(
+              (q) => q.id === c.requestId && q.kind === "registration" && q.status === "submitted"
+            )
+            if (!q || source.registered || !destination.registered || destination.status !== "active")
+              fail("CONFLICT", "Only an unapproved registration can be redirected to an active association")
+            const forwarded = {
+              ...q,
+              id: randomUUID(),
+              kind: "access" as const,
+              profile: null,
+              response: "",
+              decidedBy: null,
+            }
+            // Staff may register without an applicant: there is then no one to give access to.
+            if (!q.targetSub || !q.accepted) fail("CONFLICT", "This registration has no applicant to redirect")
+            if (destination.members.some((m) => m.sub === q.targetSub && m.active))
+              fail("CONFLICT", "The applicant already has access")
+            if (hasOpenAccessRequest(destination, q.targetSub))
+              fail("CONFLICT", "The applicant already has an open access request")
+            if (representatives(destination) >= MAX_REPRESENTATIVES)
+              fail("CONFLICT", `An association can have at most ${MAX_REPRESENTATIVES} representatives.`)
+            destination.requests.push(forwarded)
+            q.status = "withdrawn"
+            q.response = c.reason
+            q.decidedBy = v.name
+            q.redirectId = destination.id
+            source.status = "archived"
+            source.commands.push(key)
+            source.revision++
+            destination.revision++
+            event(source, v, "Registration redirected", c.reason, q.id)
+            event(destination, v, "Access request received from an existing application", "", forwarded.id)
+            return { id: destination.id, replayed: false }
+          },
+          v.sub
+        )
       }
       const requesting = ["access", "invite", "membership"].includes(c.action) && !v.operator
       const catalogue = c.action === "save" || c.action === "submit" ? await store.catalogue() : []
@@ -617,12 +675,7 @@ export function createAssociationService(store: Store, dashboardUrl: string) {
           } else if (c.action === "access") {
             if (!r.registered || r.status !== "active" || memberOf(r, v.sub))
               fail("FORBIDDEN", "This association is not available for an access request")
-            if (
-              r.requests.some(
-                (q) => q.by === v.sub && q.kind === "access" && ["submitted", "changes"].includes(q.status)
-              )
-            )
-              fail("CONFLICT", "You already have an open access request")
+            if (hasOpenAccessRequest(r, v.sub)) fail("CONFLICT", "You already have an open access request")
             const q = request(v, "access", c.explanation)
             q.status = "submitted"
             q.targetSub = v.sub
@@ -636,12 +689,10 @@ export function createAssociationService(store: Store, dashboardUrl: string) {
             q.status = "submitted"
             q.role = c.role
             if (c.action === "invite") {
+              const now = new Date().toISOString()
               if (
                 r.requests.some(
-                  (q) =>
-                    q.email.toLowerCase() === c.email.toLowerCase() &&
-                    q.kind === "membership" &&
-                    q.status === "submitted"
+                  (q) => q.email.toLowerCase() === c.email.toLowerCase() && liveMembershipRequest(r, q, now)
                 )
               )
                 fail("CONFLICT", "An invitation is already pending for this address")
@@ -712,13 +763,17 @@ export function createAssociationService(store: Store, dashboardUrl: string) {
                   r.members.filter((m) => m.active).length >= MAX_REPRESENTATIVES
                 )
                   fail("CONFLICT", `An association can have at most ${MAX_REPRESENTATIVES} representatives.`)
+                // Only starting a representation gives the role: editing an active one must not bring back a role
+                // Auth took away.
+                const starting = !q.remove && !target?.active
                 if (q.targetSub && target) {
                   target.role = q.role
                   target.active = !q.remove
                   if (q.remove) leftBehind(r, v, target.sub)
                 } else if (q.targetSub)
                   r.members.push({ sub: q.targetSub, name: q.targetName ?? q.targetSub, role: q.role, active: true })
-                if (q.targetSub)
+                if (q.targetSub && q.remove) withdrawPending(r, q.targetSub, "Referente rimosso", q.id)
+                if (q.targetSub && (q.remove || starting))
                   roleSync(
                     roles,
                     v,
@@ -878,7 +933,7 @@ export function createAssociationService(store: Store, dashboardUrl: string) {
           r.revision++
           return { id: r.id, replayed: false }
         },
-        requesting ? { requester: v.sub } : undefined
+        { actor: v.sub, requester: requesting ? v.sub : undefined }
       )
     },
     async invitation(token: string) {
@@ -892,35 +947,39 @@ export function createAssociationService(store: Store, dashboardUrl: string) {
     async accept(v: Viewer, token: string) {
       const r = await store.byInvitation(hash(token))
       if (!r) fail("NOT_FOUND", "Invitation expired or revoked")
-      return store.change(r.id, (r) => {
-        const i = r.invitations.find((i) => i.hash === hash(token))
-        const q = r.requests.find((q) => q.id === i?.requestId)
-        if (
-          !i ||
-          !q ||
-          i.expiresAt <= new Date().toISOString() ||
-          !["submitted", "changes"].includes(q.status) ||
-          r.status !== "active"
-        )
-          fail("NOT_FOUND", "Invitation expired or revoked")
-        if (memberOf(r, v.sub)) fail("CONFLICT", "You already represent this association")
-        q.targetSub = v.sub
-        q.targetName = v.name
-        q.accepted = true
-        q.status = "submitted"
-        q.updatedAt = new Date().toISOString()
-        r.invitations = r.invitations.filter((candidate) => candidate !== i)
-        r.revision++
-        q.targetEmail = v.email ?? ""
-        event(
-          r,
-          v,
-          "Invitation accepted; awaiting PoliNetwork",
-          `Indirizzo invitato: ${q.email}; account che ha accettato: ${v.email ?? "sconosciuto"}`,
-          q.id
-        )
-        return { id: r.id }
-      })
+      return store.change(
+        r.id,
+        (r) => {
+          const i = r.invitations.find((i) => i.hash === hash(token))
+          const q = r.requests.find((q) => q.id === i?.requestId)
+          if (
+            !i ||
+            !q ||
+            i.expiresAt <= new Date().toISOString() ||
+            !["submitted", "changes"].includes(q.status) ||
+            r.status !== "active"
+          )
+            fail("NOT_FOUND", "Invitation expired or revoked")
+          if (memberOf(r, v.sub)) fail("CONFLICT", "You already represent this association")
+          q.targetSub = v.sub
+          q.targetName = v.name
+          q.accepted = true
+          q.status = "submitted"
+          q.updatedAt = new Date().toISOString()
+          r.invitations = r.invitations.filter((candidate) => candidate !== i)
+          r.revision++
+          q.targetEmail = v.email ?? ""
+          event(
+            r,
+            v,
+            "Invitation accepted; awaiting PoliNetwork",
+            `Indirizzo invitato: ${q.email}; account che ha accettato: ${v.email ?? "sconosciuto"}`,
+            q.id
+          )
+          return { id: r.id }
+        },
+        { actor: v.sub }
+      )
     },
   }
 }

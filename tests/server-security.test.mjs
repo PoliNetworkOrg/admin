@@ -249,7 +249,9 @@ test("dashboard server functions attach their scoped authorization middleware", 
       assert.ok(
         serverFunction.middleware.includes("adminMiddleware") ||
           serverFunction.middleware.some((name) =>
-            /(?:Read|Write|Manage|Create|Self|Appoint|Link|Delete|Invite|Sign|Assignee|Rectify|Review)Middleware$/.test(name)
+            /(?:Read|Write|Manage|Create|Self|Appoint|Link|Delete|Invite|Sign|Assignee|Rectify|Review)Middleware$/.test(
+              name
+            )
           ),
         `${file}:${serverFunction.name} must authorize access`
       )
@@ -269,7 +271,22 @@ test("dashboard mutations enforce their exact write scope", async () => {
         "src/features/association-portal/event.functions.ts",
       ],
     ],
-    ["associationReviewMiddleware", ["src/features/association-portal/portal-review.functions.ts"]],
+    [
+      "associationReviewMiddleware",
+      [
+        "reviewPortalAssociation",
+        "resolvePortalRoleIssue",
+        "savePortalCatalogue",
+        "reviewPortalPromotion",
+        "reviewPortalEvent",
+      ].map((name) => `src/features/association-portal/portal-review.functions.ts#${name}`),
+    ],
+    [
+      "associationCreditsManageMiddleware",
+      ["saveCreditConfig", "operateCredits", "grantSemesterCredits"].map(
+        (name) => `src/features/association-portal/portal-review.functions.ts#${name}`
+      ),
+    ],
     ["esignSignWriteMiddleware", ["src/features/esign/esign.functions.ts"]],
     ["esignRequestsManageMiddleware", ["src/features/esign/requests.functions.ts"]],
     ["esignDrivesManageMiddleware", ["src/features/esign/drives.functions.ts"]],

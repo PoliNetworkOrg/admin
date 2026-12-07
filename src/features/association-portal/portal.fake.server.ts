@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto"
 
+import type { Permission } from "../../server/permissions"
 import type { CatalogueEntry, Contact, Member, Profile, PromotionContent, Request } from "./portal.contract"
 import { RRI_CREDIT_RULES } from "./portal.contract"
 import {
@@ -444,8 +445,7 @@ function memoryStore(state: State): Store {
       const effects: ChangeEffects = { mail: [], roles: [], recentRequests }
       const result = operation(r, effects)
       state.rows.set(id, r)
-      for (const m of effects.mail)
-        console.info(`[agent mode] Email to ${m.to}: ${m.subject}\n${m.text}${m.action ? `\n${m.action.url}` : ""}`)
+      for (const m of effects.mail) console.info(`[agent mode] Association email: ${m.subject}`)
       for (const change of effects.roles) {
         const active = roleDecision(all(), change.sub, change.intent)
         if (active === null) continue
@@ -625,20 +625,31 @@ function memoryEvents(state: State): EventStore {
 }
 
 /** The fake API for this agent-mode user, with the same shape as `portalApi`'s backend client. */
-export function fakePortalApi(user: { sub: string; name: string; email: string }, role: Role) {
+export function fakePortalApi(
+  user: { sub: string; name: string; email: string },
+  role: Role,
+  permissions?: Permission[]
+) {
   const viewer: Viewer = {
     sub: user.sub,
     name: user.name,
     email: user.email,
-    operator: role === "operator",
-    creditsManage: role === "operator",
+    operator:
+      role === "operator" &&
+      (!permissions || (permissions.includes("admin:access") && permissions.includes("associations:review"))),
+    creditsManage: !permissions
+      ? role === "operator"
+      : permissions.includes("admin:access") && permissions.includes("associations:credits:manage"),
     manage: false,
   }
   const state = stateFor(viewer, role)
   // What Auth says now: the role arrives with the approval and leaves with the last representation.
   viewer.manage = state.holders.has(viewer.sub)
   const store = memoryStore(state)
-  const service = createAssociationService(store, "http://localhost:3000")
+  const service = createAssociationService(store, "http://localhost:3000", async () => ({
+    status: "checked",
+    items: [],
+  }))
   const promotionStore = memoryPromotions(state)
   const eventStore = memoryEvents(state)
   const events = createEventService(eventStore, store, "http://localhost:3000")

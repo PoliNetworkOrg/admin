@@ -198,13 +198,12 @@ async function navModule() {
   return exports
 }
 
-void test("a web editor without associations:review neither opens nor calls the approvers' portal", async () => {
+void test("promotion review and credit management require separate permissions", async () => {
   const { canOpenPage, matchPath } = await navModule()
   const roles = { capoScope: null, leads: [] }
   for (const path of [
     "/dashboard/associations/promotions",
     "/dashboard/associations/events",
-    "/dashboard/associations/credits",
     "/dashboard/associations/catalogue",
   ]) {
     const match = matchPath(path)
@@ -212,15 +211,36 @@ void test("a web editor without associations:review neither opens nor calls the 
     assert.equal(canOpenPage(match, ["associations:review"], roles), false, path)
     assert.equal(canOpenPage(match, ["admin:access", "associations:review"], roles), true, path)
   }
-  // Every approver function, credits included, runs behind admin:access + associations:review, never web:content:write.
+  const creditsPage = matchPath("/dashboard/associations/credits")
+  assert.equal(canOpenPage(creditsPage, ["admin:access", "associations:review"], roles), false)
+  assert.equal(canOpenPage(creditsPage, ["associations:credits:manage"], roles), false)
+  assert.equal(canOpenPage(creditsPage, ["admin:access", "associations:credits:manage"], roles), true)
+  assert.equal(
+    canOpenPage(
+      matchPath("/dashboard/associations/promotions"),
+      ["admin:access", "associations:credits:manage"],
+      roles
+    ),
+    false
+  )
+  const creditActions = new Set(["getCreditConfig", "saveCreditConfig", "operateCredits", "grantSemesterCredits"])
   const review = await readFile("src/features/association-portal/portal-review.functions.ts", "utf8")
   const functions = review.split("export const ").slice(1)
   assert.ok(functions.length >= 11)
-  for (const fn of functions) assert.match(fn, /\.middleware\(\[associationReviewMiddleware\]\)/, fn.split(" ")[0])
+  for (const fn of functions) {
+    const name = fn.split(" ")[0]
+    const scope = creditActions.has(name) ? "associationCreditsManageMiddleware" : "associationReviewMiddleware"
+    assert.ok(fn.includes(`.middleware([${scope}])`), name)
+  }
   assert.doesNotMatch(review, /webContentWrite/)
   const middleware = await readFile("src/server/auth.middleware.ts", "utf8")
   const definition = middleware.slice(middleware.indexOf("export const associationReviewMiddleware"))
   assert.match(definition.slice(0, 300), /\.middleware\(\[adminMiddleware\]\)[\s\S]*"associations:review"/)
+  const creditDefinition = middleware.slice(middleware.indexOf("export const associationCreditsManageMiddleware"))
+  assert.match(
+    creditDefinition.slice(0, 350),
+    /\.middleware\(\[adminMiddleware\]\)[\s\S]*"associations:credits:manage"/
+  )
 })
 
 // The agent-mode portal imports its siblings without an extension, as the bundler resolves them.
@@ -285,4 +305,47 @@ test("a representative whose associations:manage Auth took back can no longer ac
     forbidden
   )
   assert.equal((await api.service.get(revoked, id)).canEdit, false)
+})
+
+test("the portal fixture lets a new applicant apply, be approved and lose access on revocation", async () => {
+  const { fakePortalApi } = await import("../src/features/association-portal/portal.fake.server.ts")
+  const applicant = { sub: "local-applicant", name: "Applicant", email: "applicant@example.org" }
+  const operator = { sub: "local-operator", name: "Operator", email: "operator@example.org" }
+  const { service } = fakePortalApi(applicant, "none")
+  const viewer = () => fakePortalApi(applicant, "none").viewer
+  const approver = { ...operator, operator: true, manage: false }
+  const directory = await service.directory(viewer())
+  const id = directory[0].id
+  assert.deepEqual((await service.list(viewer())).associations, [])
+  await service.command(viewer(), {
+    action: "access",
+    id,
+    revision: directory[0].revision,
+    commandId: randomUUID(),
+    explanation: "I represent Alfa",
+  })
+  const pending = await service.get(approver, id)
+  const request = pending.requests.find((item) => item.targetSub === applicant.sub)
+  assert.ok(request)
+  assert.equal((await service.get(viewer(), id)).canEdit, false)
+  await service.command(approver, {
+    action: "review",
+    id,
+    requestId: request.id,
+    revision: pending.revision,
+    commandId: randomUUID(),
+    decision: "approve",
+    reason: "Verified",
+  })
+  const approved = await service.get(viewer(), id)
+  assert.equal(approved.canEdit, true)
+  await service.command(approver, {
+    action: "revoke",
+    id,
+    revision: approved.revision,
+    commandId: randomUUID(),
+    sub: applicant.sub,
+    reason: "Left",
+  })
+  assert.equal((await service.get(viewer(), id)).canEdit, false)
 })
