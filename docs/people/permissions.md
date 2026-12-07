@@ -12,6 +12,7 @@ count only once PoliNetwork Auth holds them (the record is linked and the role a
 | Capo Admin: `people:self`, P-0003              | My area + Telegram › Capo Admin                         | Read-only list of the admins who have them as Capo Admin of reference                                                                  |
 | `people:read`                                  | People overview, person records, Admins, Teams, Linking | Read contacts and notes; no editing, linking or appointments                                                                           |
 | `people:link`                                  | Link account and Unlink on records and Overview         | Search the IdP's accounts, link one by hand, unlink (Auth revokes the roles first)                                                     |
+| `people:delete`                                | Person records (Manage record) and Overview's row menu  | Delete record, only for a record never linked and whose roles Auth never held; otherwise the reason and what to do instead             |
 | `soci:read`                                    | Soci › Register, Fees, socio pages                      | Read the Libro Soci, its activity, fees and uploaded receipts, and the Soci group's accounts without a record                          |
 | `soci:write`                                   | Same                                                    | Admit socio, Register existing socio, Edit, Change number, Confirm or Reject a receipt, Mark as paid                                   |
 | Socio: `people:self`, a Soci account           | My area's Socio card                                    | Upload transfer receipt, Complete your details (empty fields only)                                                                     |
@@ -20,7 +21,8 @@ count only once PoliNetwork Auth holds them (the record is linked and the role a
 
 `people:write` enables record, admin-role, team and invite mutations on readable pages;
 `people:appoint` enables Capo/Lead appointments and ending those roles; `people:link` enables linking by hand and
-unlinking. Nobody gives themselves a role, though anyone may give one up: P-0007 (agent mode's default `AGENT_PERSON`)
+unlinking. Merge records needs `people:write`, plus `people:link` when the removed record's link moves; `people:delete`
+(Direttivo and the HR Lead) deletes records that never became real. Nobody gives themselves a role, though anyone may give one up: P-0007 (agent mode's default `AGENT_PERSON`)
 can't add roles to their own record. Without their read prerequisites, write permissions alone do not open a page.
 Buttons and row links follow these same rules; one available action is direct.
 

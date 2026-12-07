@@ -1,6 +1,7 @@
 # Agent instructions
 
-What the app is and how to run it: [`README.md`](README.md). UI rules: [`docs/design.md`](docs/design.md).
+Start with [CONTRIBUTING.md](CONTRIBUTING.md) to choose a local development mode. See [README.md](README.md) for runtime
+settings and [docs/design.md](docs/design.md) for UI rules.
 
 ## Architecture
 
@@ -13,7 +14,7 @@ What the app is and how to run it: [`README.md`](README.md). UI rules: [`docs/de
   a way a retry fixes (expired, interrupted, Auth's `login_required`) restarts once towards it, and `/login?error=`
   explains the rest with Try again towards it (a fresh attempt, which may restart once again) (`afterFailedLogin` in `src/server/oidc-login.ts`).
 - **Server functions** attach `adminMiddleware` for reads, and their exact permission middleware for mutations:
-  grants, Telegram groups, WhatsApp groups, labels, website content, reports, People (write, appoint, link, team), and
+  grants, Telegram groups, WhatsApp groups, labels, website content, reports, People (write, appoint, link, delete, team), and
   Soci (`soci:write`: admit, register, edit, change number), and Regolamenti (`regulations:write`, `:manage`,
   `:rectify`). Soci reads use `sociReadMiddleware` (`soci:read`).
   The backend independently checks every procedure. `context.backend` forwards a bearer token, never cookies.
@@ -29,9 +30,17 @@ What the app is and how to run it: [`README.md`](README.md). UI rules: [`docs/de
   Admin, team member or Lead, nothing else): `pending` until the record is linked to an account, then held by
   PoliNetwork Auth, which may refuse a change; pages show each assignment's status and Auth's refusal word for word.
   A record's profile is its course (from the backend's Politecnico course list, `people.courses.list`), campus, other
-  associations and student representative seats; associations and seats need `people:read`.
-  `people:write` edits records, admins and invites, `people:appoint` Capo Admins and Leads, `people:link` links and
-  unlinks by hand. Invite links open `/people/invite`, outside the dashboard shell and its gate, so an account with no
+  associations and student representative seats; associations and seats need `people:read`. The person page reads as
+  one person: the linked account's `identity` from Auth (name, self-declared or not, email, Telegram, PoliNetwork APS),
+  then for `soci:read` the `socio` the backend joins through that account's PoliNetwork APS (never stored, never by
+  name), then People's sections; the socio page links back with `person` for `people:read`, and Overview and Admins add
+  `socioNumber` for `soci:read` (agent mode joins the two fakes the same way, `SOCI_ACCOUNTS` in the People fixtures).
+  `people:write` edits records, admins and invites, and merges duplicates (`MergeRecordsDialog`; `people:link` too when
+  a link moves), `people:appoint` Capo Admins and Leads, `people:link` links and unlinks by hand, `people:delete`
+  deletes a record that never became real (`DeletePersonDialog`, offered from `persons.get`'s `deletion`); both run the
+  backend's `dryRun` first and the person page's Manage record card holds them. Overview and Admins select rows for bulk invites and roles, and Overview's Add people takes pasted
+  rows or a CSV: each confirmed by the backend's `dryRun` and answered row by row (`people-bulk.ts`,
+  `BulkActionDialog`, `AddPeopleDialog`; the MCP has the same bulk operations). Invite links open `/people/invite`, outside the dashboard shell and its gate, so an account with no
   permissions yet can accept one (`peopleInviteMiddleware`: signed in, the token is the proof); the old
   `/dashboard/account/me?peopleInvite=` links redirect there. `/dashboard` admits `people:self` without
   `admin:access`; Capo Admin and Team Lead come from the person's own record (`peopleRoles` in the route context) and
@@ -46,6 +55,11 @@ What the app is and how to run it: [`README.md`](README.md). UI rules: [`docs/de
   page. My area's Socio card (`soci.me.*`, `people:self`, `soci-self.functions.ts`) shows the signed-in socio's fee, bank
   details, Upload transfer receipt and Complete your details; a socio without a People record sees only that card.
   `AGENT_SOCIO` picks the socio My area shows in agent mode. Design: `docs/people/soci.md`.
+- **Setup checklist** (`setup-checklist.tsx`, top of My area): Telegram (from `me.access`), PoliNetwork APS for soci
+  and a passkey, each through PoliNetwork Auth's `/link` and back (`linkMethodUrl`, `src/lib/idp-links.ts`); the page
+  it returns to runs `useLinkReturn`, which drops the session's cached access (`refreshMyAccess`) and reloads. The
+  account's choices ("Not a socio", passkey dismissed, `doneSince`) are the backend's `me.updateChecklist`.
+  `AGENT_TELEGRAM_ID=none` previews an account without Telegram.
 - **Regolamenti** (`src/features/regulations/`): every PoliNetwork document, through `regulationsApi(context)`, which
   parses the backend's `regulations.*` responses with `regulations.contract.ts` (a copy of the backend's) and, in agent
   mode, serves `regulations.fake.server.ts` with a local Hocuspocus and `xelatex` (`AGENT_BACKEND_TOKEN` calls a local
@@ -61,6 +75,9 @@ What the app is and how to run it: [`README.md`](README.md). UI rules: [`docs/de
   from the backend. A secret draft (`secret`) is seen only by its creator and the members they add, permissions
   notwithstanding, and its procedure stays closed until the creator makes it visible (`drafts.reveal`, for good). Every PDF opens in `PdfDialog`. The editor connects to the collab service with a single-use ticket
   from a server function, never a token. UI copy is Italian. Details: `docs/regulations/README.md`.
+- **Audit log** (`src/features/audit-log/`, `audit:read`): the backend's `audit.list`, every change made through it.
+  `audit-labels.ts` names each recorded action and target type; a new backend mutation without a name reads from its
+  path, so add its label there.
 - **MCP** (`src/mcp/`, `docs/mcp.md`): `POST /api/mcp` serves the dashboard's server functions to AI agents as the
   caller (bearer access token plus the MCP client's ID token), each operation in `src/mcp/operations/<area>.ts` behind
   its own middleware. `src/mcp/client/` is the downloadable stdio bridge (`pnpm mcp:build`): Node only, nothing from
@@ -90,17 +107,11 @@ What the app is and how to run it: [`README.md`](README.md). UI rules: [`docs/de
 
 ## Previewing
 
-Run with a high port (≥ 10000) that won't collide with other previews, and agent mode:
-
-```sh
-PORT=1xxxx AGENT_MODE=true pnpm dev
-```
-
-`AGENT_MODE` (development only) signs in a fake administrator with every permission and disables the auth redirects between
-`/login` and `/dashboard`, so open `/dashboard/...` or `/login` directly. It has no access token, so the backend
-(`BACKEND_URL`, default `http://localhost:3000`) refuses its calls: pages that read the backend show their error state,
-and People, Soci and Regolamenti serve their sample data. To see real backend data, sign in through the IdP with `AGENT_MODE=false`. When
-changing auth or those redirects, also verify the normal flow with `AGENT_MODE=false`.
+Set `PORT` to a free port of 10000 or more and run `pnpm dev` with `AGENT_MODE=true`. In this mode the dashboard
+skips the Auth redirect. With `AGENT_BACKEND_TOKEN`, the session uses backend identity and permissions and
+Regolamenti can use the backend. People and Soci still use fixtures. Use [the signed-in flow](CONTRIBUTING.md#signed-in-through-auth)
+to verify changes to Auth, redirects, sessions, or People and Soci persistence. The
+[preview smoke checks](CONTRIBUTING.md#set-up-the-dashboard) cover all three modes.
 
 > [!IMPORTANT]
 > Never run a destructive action on more than one row unless the prompt explicitly asks for it; otherwise ask the user

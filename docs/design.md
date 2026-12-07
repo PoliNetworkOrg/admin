@@ -524,7 +524,15 @@ Rules that the templates above don't imply.
   The signer's box is blue and draggable, other pending signers' boxes are dashed. Until their first signature, "Move
   box" in the viewer's toolbar (a menu of "Signature · p. 2" with several places; only the icon below a 420px toolbar)
   works like the composer's: the next click on any page puts the box there, the toolbar says so in place of the page
-  counter, and Esc or Cancel stops it and returns focus to Move box. The viewer opens on the spot that matters (the
+  counter, and Esc or Cancel stops it and returns focus to Move box. A box also drags to any page: over another page
+  it is drawn there and moves to it when dropped, re-measured for that page (same size in points) and kept inside it;
+  near the viewer's top or bottom edge the drag scrolls the pages; between pages or off them it turns red with "Drop it
+  on a page", and a drop there leaves it where it last was on a page. A box the backend would refuse (off the
+  document, under 3% a side, sticking out of its page: `placement.ts`, the backend's rules) is red with the reason, and
+  Sign with CIE (Send request in New request) stays off with that reason under it. With two boxes or more, "‹ Spot 2
+  of 5 ›" in the viewer's toolbar (and `[` / `]` outside a field) steps through them in reading order, bringing each to
+  the middle of the viewer and ringing it for a moment: the viewer's own boxes still to sign here, every box in New
+  request. The viewer opens on the spot that matters (the
   viewer's box, the spot they just signed, else the box of whoever's turn it is), jumps without scrolling smoothly, and
   zooming keeps the middle of the view in place.
   Signature boxes use the light palette in both themes, because they sit on white paper. "Sign with CIE" opens the
@@ -586,13 +594,21 @@ Rules that the templates above don't imply.
   under the spots, and the free picker when there are none, add someone without a spot; a free row's role that names
   an empty spot moves the person into it, and one that names a label elsewhere moves their box under it, only where it
   covers nothing. Boxes of people without a spot share the foot of the last page in signing order, laid out again as
-  people are added. The picker highlights its first person, so Enter picks the viewer before anything is typed. "Me"
+  people are added; someone added while the user has scrolled to an earlier page gets a box on that page instead, in
+  clear space on screen. "Add spot" under a signer adds another box at once on the page in view (the page in the
+  middle of the viewer), in clear space on screen when there is room: a mark by default (their one signature shown
+  again, drawn by it), a full signature from the chip's menu. However many spots, the signer signs them in one go with
+  one PIN, as the row says ("One PIN signs all 3 spots."). The picker highlights its first person, so Enter picks the viewer before anything is typed. "Me"
   at the end of the first empty spot ("Add me as Segretario"), else of the free picker, adds the viewer in one click.
   An empty spot blocks sending until it is filled or removed. Delivery is two summary rows in the request page's words
   ("Will be saved to OneDrive: Verbali/… - firmato.pdf", always in full, and "No email" or the recipients): each opens
   its fields under it, and opens by itself when its check fails. After an upload the save row starts open on the
   folder browser at the drive root ("Choose where to save the signed PDF", with "Save here" demoted to outline and
-  "Don't save to OneDrive"). A blocked submit shows each problem at its control, never in a banner, and focuses the
+  "Don't save to OneDrive"). The browser's bar has Up and a breadcrumb from the drive's root (the drive's name, or a
+  house beside the drive picker; deeper than three levels, the folders between the root and the open one sit in a "…"
+  menu) and, when choosing a folder, "New folder": a name field at the top of the list (Enter creates, Escape closes,
+  OneDrive's name rules and names already in the folder checked on Enter), which opens the new folder with the focus on
+  "Save here". A folder that won't list shows its error with "Try again". A blocked submit shows each problem at its control, never in a banner, and focuses the
   first one (the folder browser's first row for a missing folder). The primary reads "Sign with CIE" when the viewer is
   the only signer and "Sign and send" when the viewer signs first, creating the request and opening PoliNetwork eSign
   in one click; otherwise, and on phones and tablets, "Send request". It carries a `Kbd` hint: ⌘/Ctrl+Enter runs it
@@ -609,15 +625,20 @@ Rules that the templates above don't imply.
 - **Account**: permissions are grouped by area (Dashboard, Telegram, WhatsApp, group labels, Microsoft 365, Web) with
   the service icon.
 - **People**: one record per person whether or not they have an account; Overview, Admins, Teams, Census and
-  Linking all open the same record (`/dashboard/people/$personId`). Account status always shows a badge,
+  Linking all open the same record (`/dashboard/people/$personId`). The record reads as one person: header, then
+  Account and, for `soci:read`, Socio side by side from 900px, then Roles and Past roles beside Contacts, Profile and
+  HR notes, then Activity. Overview and Admins filter by Telegram linked and, for `soci:read`, show a Socio column (the
+  member number). Account status always shows a badge,
   Not linked included. Mobile list cards replace unlabelled column values with one line of role chips or status
   badges in the name cell. Dialogs that need fields and are destructive (End admin role, End membership, I'm leaving)
-  use `FormDialog` with `tone="danger"`; plain confirmations stay `ConfirmDialog`.
+  use `FormDialog` with `tone="danger"`; plain confirmations stay `ConfirmDialog`. Delete record and Merge records are
+  also `FormDialog`s with `tone="danger"`, since each first shows the backend's dry run; they sit in a Manage record card
+  after Activity, Delete replaced by the reason when the record can't be deleted.
 - **Soci › Register** (`docs/people/soci.md`): the Libro Soci, one record per admission. Status segments (Active /
   Ended / All) scope the table; Number leads on desktop, the name on mobile. Alerts above the table list the Soci
   group's accounts without a record (with Register) and each kind of mismatch, and a Fee filter menu narrows by this
-  year's fee. Rows open the socio page (`/dashboard/people/soci/$number`), a deep page with Edit, Change number and a
-  Fees card (one row per fee year, View receipt or Review, Mark as paid; the card's Mark as paid also opens a year
+  year's fee. Rows open the socio page (`/dashboard/people/soci/$number`), a deep page with Edit, Change number, a
+  Volunteer roles row in the account card linking to the person page (for `people:read`) and a Fees card (one row per fee year, View receipt or Review, Mark as paid; the card's Mark as paid also opens a year
   that has no fee yet).
 - **Soci › Fees** (`docs/people/soci.md`): a queue for one fee year (the Year menu, `?year=`), receipts to review first:
   segments To review / Due / Paid / Exempt with totals, and the To review count in the panel. The row's first action is
@@ -638,6 +659,9 @@ Rules that the templates above don't imply.
 - **Linking**: segments Not linked, Invites and Recently linked (last 30 days), each with its total. Send invite
   needs a contact email (an empty slot otherwise); Unlink is left out while a change for the record waits for Auth.
   The invite landing page (`/people/invite`) is a centred card outside the shell, like Unauthorized.
+- **Setup checklist** (My area, `docs/people/decisions.md`): a flush `SectionCard` "Set up your account", "{n} of {m}
+  steps done", one row per item with a success `CircleCheck` or a muted `Circle`, the step's text, and its actions (ghost
+  "Not a socio" / "Dismiss" before the outline step in Auth). Done, it shrinks to one "Account set up" line.
 - **Capo Admin** (Telegram) and **My area** (Account): self-service pages that open with `people:self` and a role on
   the person's own record; no personal emails of others, only phone, Telegram and PoliNetwork addresses.
 - **Regolamenti**: Documenti has a section per kind (Regolamenti, Documenti generali, Privati, Sola consultazione),

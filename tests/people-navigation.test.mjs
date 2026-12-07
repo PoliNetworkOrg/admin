@@ -92,13 +92,18 @@ void test("eSign keeps its routes, permission gates and counts", async () => {
     assert.equal(canOpenPage(match, ["admin:access", "esign:sign"], roles), true)
     assert.equal(canOpenPage(match, ["people:self"], roles), false)
   }
-  const counts = { reports: Promise.resolve(1), signatures: Promise.resolve(2), fees: Promise.resolve(3) }
+  const counts = {
+    reports: Promise.resolve(1),
+    signatures: Promise.resolve(2),
+    fees: Promise.resolve(3),
+    approvals: Promise.resolve(4),
+  }
   assert.equal(sectionPending("reports", "open", counts), counts.reports)
   assert.equal(sectionPending("esign", "inbox", counts), counts.signatures)
   // Receipts to review: a count on Soci › Fees, like Reports › Open.
   assert.equal(sectionPending("people", "fees", counts), counts.fees)
-  // The Linking review queue is gone, and with it the People counts.
-  assert.equal(await sectionPending("people", "linking", counts), null)
+  // Roles waiting for approval: a count on People › Linking.
+  assert.equal(sectionPending("people", "linking", counts), counts.approvals)
   assert.equal(isRailService(serviceById("account")), false)
 })
 

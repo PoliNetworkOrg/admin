@@ -20,15 +20,18 @@ import {
   MenuItem,
   MenuSeparator,
   MenuTrigger,
+  type DataTableColumn,
   StatusBadge,
   type StatusTone,
+  Unset,
 } from "@/components/primitives"
 import { Hint } from "@/components/primitives/hint"
 import { Input } from "@/components/ui/input"
+import { formatMemberNumber } from "@/features/soci/soci-format"
 import { cn } from "@/lib/utils"
 
 import { assignmentState, courseDetail } from "./people-format"
-import { type Assignment, type Course, SCHOOLS } from "./people.contract"
+import { type Assignment, type Course, type InviteMail, type PersonRow, SCHOOLS } from "./people.contract"
 
 /** 32px initials avatar, name and an optional 12px secondary line; muted when the person has no roles left. */
 export function PersonCell({
@@ -161,7 +164,15 @@ export function ActionMenu({
   const [only] = available
   if (!only) return keepSlot ? <span aria-hidden className="size-9 shrink-0 max-shell:hidden" /> : null
   if (available.length === 1) {
-    return <IconButton label={only.label} ariaLabel={only.ariaLabel} icon={only.icon} onClick={only.onClick} />
+    return (
+      <IconButton
+        label={only.label}
+        ariaLabel={only.ariaLabel}
+        icon={only.icon}
+        tone={only.destructive ? "danger" : undefined}
+        onClick={only.onClick}
+      />
+    )
   }
   const item = (action: MenuAction) => (
     <MenuItem key={action.label} variant={action.destructive ? "destructive" : undefined} onClick={action.onClick}>
@@ -505,4 +516,54 @@ export function RowIcon({ icon: Icon }: { icon: LucideIcon }) {
 
 export function SubHeading({ children }: { children: ReactNode }) {
   return <li className="px-4 pt-3 pb-1 text-xs font-medium text-(--pn-fg-muted)">{children}</li>
+}
+
+const MAIL_STATE = {
+  pending: { label: "Queued", tone: "neutral" },
+  sending: { label: "Sending", tone: "brand" },
+  sent: { label: "Sent", tone: "success" },
+  failed: { label: "Failed", tone: "danger" },
+} as const
+
+/**
+ * Where the invite's email stands (PoliNetworkOrg/backend#169): queued (or waiting to be tried again after a transient
+ * failure, which `error` says), sending, accepted by Microsoft Graph, or failed for good with Graph's error. A failed
+ * one is sent again with Resend, after correcting the contact email if needed.
+ */
+export function InviteMailStatus({ mail }: { mail: InviteMail }) {
+  const state =
+    mail.status === "pending" && mail.error ? { label: "Retrying", tone: "warning" as const } : MAIL_STATE[mail.status]
+  return (
+    <span className="flex min-w-0 flex-col items-start gap-0.5">
+      <StatusBadge tone={state.tone}>{state.label}</StatusBadge>
+      {mail.error ? (
+        // Table cells don't wrap: the error does, within the cell, two lines at most.
+        <span
+          className="line-clamp-2 w-full text-xs whitespace-normal text-(--pn-fg-muted) [overflow-wrap:anywhere]"
+          title={mail.error}
+        >
+          {mail.error}
+        </span>
+      ) : null}
+    </span>
+  )
+}
+
+/**
+ * The member number of the socio found through the record's linked account, for viewers with `soci:read` when the
+ * backend could read the register (`hasSocioNumbers`). Empty when there is none.
+ */
+export function socioColumn<T>(person: (row: T) => PersonRow, priority: number): DataTableColumn<T> {
+  return {
+    id: "socio",
+    label: "Socio",
+    width: 96,
+    priority,
+    mobile: "hidden",
+    mono: true,
+    cell: (row) => {
+      const number = person(row).socioNumber
+      return number ? formatMemberNumber(number) : <Unset />
+    },
+  }
 }

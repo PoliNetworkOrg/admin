@@ -6,6 +6,7 @@ import { getDashboardAccess } from "@/features/auth/auth.functions"
 import { getEsignPendingCount } from "@/features/esign/esign.functions"
 import { EsignSigningHost } from "@/features/esign/signing-host"
 import { getPendingGroupLinkReports } from "@/features/group-link-reports/reports.functions"
+import { getRoleApprovals } from "@/features/people/people-approvals.functions"
 import { getMyPeopleRoles } from "@/features/people/people.functions"
 import { getMyRegulations } from "@/features/regulations/regulations.functions"
 import { getFeesToReviewCount } from "@/features/soci/soci.functions"
@@ -88,6 +89,19 @@ export const Route = createFileRoute("/dashboard")({
         hasPermission(context.permissions, "admin:access") && hasPermission(context.permissions, "soci:read")
           ? getFeesToReviewCount().then(
               (count) => count,
+              (error) => {
+                console.error(error)
+                return null
+              }
+            )
+          : Promise.resolve(null),
+      // People roles waiting for approval, for those who can approve them: a count on People › Linking.
+      approvals:
+        hasPermission(context.permissions, "admin:access") &&
+        hasPermission(context.permissions, "people:read") &&
+        hasPermission(context.permissions, "people:write")
+          ? getRoleApprovals().then(
+              (approvals) => approvals.length,
               (error) => {
                 console.error(error)
                 return null

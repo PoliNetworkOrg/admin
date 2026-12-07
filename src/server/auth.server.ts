@@ -220,7 +220,7 @@ export async function loadAccess(session: RequestSession, backend: BackendClient
   if (isAgentMode() && !session.accessToken) {
     return {
       status: "authorized",
-      user: { ...session.user, telegramId: "1" },
+      user: { ...session.user, telegramId: env.AGENT_TELEGRAM_ID === "none" ? null : env.AGENT_TELEGRAM_ID },
       permissions: agentPermissions(env.AGENT_PERMISSIONS),
     }
   }
@@ -231,6 +231,14 @@ export async function loadAccess(session: RequestSession, backend: BackendClient
   const access = await accessOf(session, await backend.me.access.query())
   cacheAccess(session.key, access, now)
   return access
+}
+
+/**
+ * Drops the session's cached `me.access`, so the next request reads it again: after the person linked a login method in
+ * PoliNetwork Auth, their Telegram ID or socio record shows at once.
+ */
+export function forgetAccess(session: RequestSession) {
+  accessCache.delete(session.key)
 }
 
 /** Whether `me.access` admits the session's account to the dashboard, with the permissions it holds. */

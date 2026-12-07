@@ -22,6 +22,7 @@ import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
 import { Route as AssociationsInviteRouteImport } from './routes/associations/invite'
 import { Route as DashboardRegulationsIndexRouteImport } from './routes/dashboard/regulations/index'
 import { Route as DashboardPeopleIndexRouteImport } from './routes/dashboard/people/index'
+import { Route as DashboardAuditLogIndexRouteImport } from './routes/dashboard/audit-log/index'
 import { Route as DashboardAssociationsIndexRouteImport } from './routes/dashboard/associations/index'
 import { Route as DashboardAccountIndexRouteImport } from './routes/dashboard/account/index'
 import { Route as ApiMcpIndexRouteImport } from './routes/api/mcp/index'
@@ -47,6 +48,7 @@ import { Route as DashboardEsignSignRouteImport } from './routes/dashboard/esign
 import { Route as DashboardEsignSetupRouteImport } from './routes/dashboard/esign/setup'
 import { Route as DashboardEsignNewRouteImport } from './routes/dashboard/esign/new'
 import { Route as DashboardEsignInboxRouteImport } from './routes/dashboard/esign/inbox'
+import { Route as DashboardEsignFilesRouteImport } from './routes/dashboard/esign/files'
 import { Route as DashboardEsignDrivesRouteImport } from './routes/dashboard/esign/drives'
 import { Route as DashboardAzureMembersRouteImport } from './routes/dashboard/azure/members'
 import { Route as DashboardAzureGroupsRouteImport } from './routes/dashboard/azure/groups'
@@ -140,6 +142,11 @@ const DashboardRegulationsIndexRoute =
 const DashboardPeopleIndexRoute = DashboardPeopleIndexRouteImport.update({
   id: '/people/',
   path: '/people/',
+  getParentRoute: () => DashboardRoute,
+} as any)
+const DashboardAuditLogIndexRoute = DashboardAuditLogIndexRouteImport.update({
+  id: '/audit-log/',
+  path: '/audit-log/',
   getParentRoute: () => DashboardRoute,
 } as any)
 const DashboardAssociationsIndexRoute =
@@ -271,6 +278,11 @@ const DashboardEsignNewRoute = DashboardEsignNewRouteImport.update({
 const DashboardEsignInboxRoute = DashboardEsignInboxRouteImport.update({
   id: '/esign/inbox',
   path: '/esign/inbox',
+  getParentRoute: () => DashboardRoute,
+} as any)
+const DashboardEsignFilesRoute = DashboardEsignFilesRouteImport.update({
+  id: '/esign/files',
+  path: '/esign/files',
   getParentRoute: () => DashboardRoute,
 } as any)
 const DashboardEsignDrivesRoute = DashboardEsignDrivesRouteImport.update({
@@ -452,6 +464,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/azure/groups': typeof DashboardAzureGroupsRoute
   '/dashboard/azure/members': typeof DashboardAzureMembersRoute
   '/dashboard/esign/drives': typeof DashboardEsignDrivesRoute
+  '/dashboard/esign/files': typeof DashboardEsignFilesRoute
   '/dashboard/esign/inbox': typeof DashboardEsignInboxRoute
   '/dashboard/esign/new': typeof DashboardEsignNewRoute
   '/dashboard/esign/setup': typeof DashboardEsignSetupRoute
@@ -477,6 +490,7 @@ export interface FileRoutesByFullPath {
   '/api/mcp/': typeof ApiMcpIndexRoute
   '/dashboard/account/': typeof DashboardAccountIndexRoute
   '/dashboard/associations/': typeof DashboardAssociationsIndexRoute
+  '/dashboard/audit-log/': typeof DashboardAuditLogIndexRoute
   '/dashboard/people/': typeof DashboardPeopleIndexRoute
   '/dashboard/regulations/': typeof DashboardRegulationsIndexRoute
   '/api/esign/agent/$': typeof ApiEsignAgentSplatRoute
@@ -519,6 +533,7 @@ export interface FileRoutesByTo {
   '/dashboard/azure/groups': typeof DashboardAzureGroupsRoute
   '/dashboard/azure/members': typeof DashboardAzureMembersRoute
   '/dashboard/esign/drives': typeof DashboardEsignDrivesRoute
+  '/dashboard/esign/files': typeof DashboardEsignFilesRoute
   '/dashboard/esign/inbox': typeof DashboardEsignInboxRoute
   '/dashboard/esign/new': typeof DashboardEsignNewRoute
   '/dashboard/esign/setup': typeof DashboardEsignSetupRoute
@@ -544,6 +559,7 @@ export interface FileRoutesByTo {
   '/api/mcp': typeof ApiMcpIndexRoute
   '/dashboard/account': typeof DashboardAccountIndexRoute
   '/dashboard/associations': typeof DashboardAssociationsIndexRoute
+  '/dashboard/audit-log': typeof DashboardAuditLogIndexRoute
   '/dashboard/people': typeof DashboardPeopleIndexRoute
   '/dashboard/regulations': typeof DashboardRegulationsIndexRoute
   '/api/esign/agent/$': typeof ApiEsignAgentSplatRoute
@@ -588,6 +604,7 @@ export interface FileRoutesById {
   '/dashboard/azure/groups': typeof DashboardAzureGroupsRoute
   '/dashboard/azure/members': typeof DashboardAzureMembersRoute
   '/dashboard/esign/drives': typeof DashboardEsignDrivesRoute
+  '/dashboard/esign/files': typeof DashboardEsignFilesRoute
   '/dashboard/esign/inbox': typeof DashboardEsignInboxRoute
   '/dashboard/esign/new': typeof DashboardEsignNewRoute
   '/dashboard/esign/setup': typeof DashboardEsignSetupRoute
@@ -613,6 +630,7 @@ export interface FileRoutesById {
   '/api/mcp/': typeof ApiMcpIndexRoute
   '/dashboard/account/': typeof DashboardAccountIndexRoute
   '/dashboard/associations/': typeof DashboardAssociationsIndexRoute
+  '/dashboard/audit-log/': typeof DashboardAuditLogIndexRoute
   '/dashboard/people/': typeof DashboardPeopleIndexRoute
   '/dashboard/regulations/': typeof DashboardRegulationsIndexRoute
   '/api/esign/agent/$': typeof ApiEsignAgentSplatRoute
@@ -658,6 +676,7 @@ export interface FileRouteTypes {
     | '/dashboard/azure/groups'
     | '/dashboard/azure/members'
     | '/dashboard/esign/drives'
+    | '/dashboard/esign/files'
     | '/dashboard/esign/inbox'
     | '/dashboard/esign/new'
     | '/dashboard/esign/setup'
@@ -683,6 +702,7 @@ export interface FileRouteTypes {
     | '/api/mcp/'
     | '/dashboard/account/'
     | '/dashboard/associations/'
+    | '/dashboard/audit-log/'
     | '/dashboard/people/'
     | '/dashboard/regulations/'
     | '/api/esign/agent/$'
@@ -725,6 +745,7 @@ export interface FileRouteTypes {
     | '/dashboard/azure/groups'
     | '/dashboard/azure/members'
     | '/dashboard/esign/drives'
+    | '/dashboard/esign/files'
     | '/dashboard/esign/inbox'
     | '/dashboard/esign/new'
     | '/dashboard/esign/setup'
@@ -750,6 +771,7 @@ export interface FileRouteTypes {
     | '/api/mcp'
     | '/dashboard/account'
     | '/dashboard/associations'
+    | '/dashboard/audit-log'
     | '/dashboard/people'
     | '/dashboard/regulations'
     | '/api/esign/agent/$'
@@ -793,6 +815,7 @@ export interface FileRouteTypes {
     | '/dashboard/azure/groups'
     | '/dashboard/azure/members'
     | '/dashboard/esign/drives'
+    | '/dashboard/esign/files'
     | '/dashboard/esign/inbox'
     | '/dashboard/esign/new'
     | '/dashboard/esign/setup'
@@ -818,6 +841,7 @@ export interface FileRouteTypes {
     | '/api/mcp/'
     | '/dashboard/account/'
     | '/dashboard/associations/'
+    | '/dashboard/audit-log/'
     | '/dashboard/people/'
     | '/dashboard/regulations/'
     | '/api/esign/agent/$'
@@ -950,6 +974,13 @@ declare module '@tanstack/react-router' {
       path: '/people'
       fullPath: '/dashboard/people/'
       preLoaderRoute: typeof DashboardPeopleIndexRouteImport
+      parentRoute: typeof DashboardRoute
+    }
+    '/dashboard/audit-log/': {
+      id: '/dashboard/audit-log/'
+      path: '/audit-log'
+      fullPath: '/dashboard/audit-log/'
+      preLoaderRoute: typeof DashboardAuditLogIndexRouteImport
       parentRoute: typeof DashboardRoute
     }
     '/dashboard/associations/': {
@@ -1125,6 +1156,13 @@ declare module '@tanstack/react-router' {
       path: '/esign/inbox'
       fullPath: '/dashboard/esign/inbox'
       preLoaderRoute: typeof DashboardEsignInboxRouteImport
+      parentRoute: typeof DashboardRoute
+    }
+    '/dashboard/esign/files': {
+      id: '/dashboard/esign/files'
+      path: '/esign/files'
+      fullPath: '/dashboard/esign/files'
+      preLoaderRoute: typeof DashboardEsignFilesRouteImport
       parentRoute: typeof DashboardRoute
     }
     '/dashboard/esign/drives': {
@@ -1368,6 +1406,7 @@ interface DashboardRouteChildren {
   DashboardAzureGroupsRoute: typeof DashboardAzureGroupsRoute
   DashboardAzureMembersRoute: typeof DashboardAzureMembersRoute
   DashboardEsignDrivesRoute: typeof DashboardEsignDrivesRoute
+  DashboardEsignFilesRoute: typeof DashboardEsignFilesRoute
   DashboardEsignInboxRoute: typeof DashboardEsignInboxRoute
   DashboardEsignNewRoute: typeof DashboardEsignNewRoute
   DashboardEsignSetupRoute: typeof DashboardEsignSetupRoute
@@ -1385,6 +1424,7 @@ interface DashboardRouteChildren {
   DashboardWhatsappGroupsRoute: typeof DashboardWhatsappGroupsRoute
   DashboardAccountIndexRoute: typeof DashboardAccountIndexRoute
   DashboardAssociationsIndexRoute: typeof DashboardAssociationsIndexRoute
+  DashboardAuditLogIndexRoute: typeof DashboardAuditLogIndexRoute
   DashboardPeopleIndexRoute: typeof DashboardPeopleIndexRoute
   DashboardRegulationsIndexRoute: typeof DashboardRegulationsIndexRoute
   DashboardEsignRequestsRequestIdRoute: typeof DashboardEsignRequestsRequestIdRoute
@@ -1413,6 +1453,7 @@ const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardAzureGroupsRoute: DashboardAzureGroupsRoute,
   DashboardAzureMembersRoute: DashboardAzureMembersRoute,
   DashboardEsignDrivesRoute: DashboardEsignDrivesRoute,
+  DashboardEsignFilesRoute: DashboardEsignFilesRoute,
   DashboardEsignInboxRoute: DashboardEsignInboxRoute,
   DashboardEsignNewRoute: DashboardEsignNewRoute,
   DashboardEsignSetupRoute: DashboardEsignSetupRoute,
@@ -1430,6 +1471,7 @@ const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardWhatsappGroupsRoute: DashboardWhatsappGroupsRoute,
   DashboardAccountIndexRoute: DashboardAccountIndexRoute,
   DashboardAssociationsIndexRoute: DashboardAssociationsIndexRoute,
+  DashboardAuditLogIndexRoute: DashboardAuditLogIndexRoute,
   DashboardPeopleIndexRoute: DashboardPeopleIndexRoute,
   DashboardRegulationsIndexRoute: DashboardRegulationsIndexRoute,
   DashboardEsignRequestsRequestIdRoute: DashboardEsignRequestsRequestIdRoute,
