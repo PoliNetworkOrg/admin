@@ -1,14 +1,16 @@
 import { useNavigate, useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
-import { History, ScrollText } from "lucide-react"
+import { History, ScrollText, X } from "lucide-react"
 import { useEffect, useState } from "react"
 
 import {
   buttonMotion,
   DataTable,
+  DateField,
   type DataTableColumn,
   EmptyState,
   floatingMotion,
+  IconButton,
   LoadingButton,
   raisedSurface,
   SegmentedControl,
@@ -19,18 +21,21 @@ import { Hint } from "@/components/primitives/hint"
 import { appToast, PageBar, PageContent, Toolbar } from "@/components/shell"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { actionLabel, actorName, AREA_LABEL, areaLabel, OUTCOME, targetName } from "@/features/audit-log/audit-labels"
+import { type AuditFilters, auditQuery, isFiltered } from "@/features/audit-log/audit-filters"
+import {
+  actionLabel,
+  actorName,
+  AREA_LABEL,
+  areaLabel,
+  OUTCOME,
+  targetName,
+  targetTypeLabel,
+} from "@/features/audit-log/audit-labels"
 import { AUDIT_AREAS, getAuditEvent, getAuditEvents, SEARCH_MAX } from "@/features/audit-log/audit-log.functions"
 import { AuditEventDialog } from "@/features/audit-log/event-dialog"
-import type { AuditEvent, AuditEventPage, AuditOutcome } from "@/lib/api/types"
+import type { AuditEvent, AuditEventPage } from "@/lib/api/types"
 import { formatDateTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
-
-export type AuditFilters = {
-  q: string
-  area: (typeof AUDIT_AREAS)[number] | undefined
-  outcome: AuditOutcome | undefined
-}
 
 const ALL_AREAS = "all"
 const SEARCH_DELAY_MS = 300
@@ -150,7 +155,7 @@ export function AuditLogPage({ page, filters, eventId }: AuditLogPageProps) {
   }
 
   const events = [...page.events, ...more.events]
-  const filtered = filters.q !== "" || filters.area !== undefined || filters.outcome !== undefined
+  const filtered = isFiltered(filters)
 
   // The search goes to the backend, so it waits for typing to pause.
   useEffect(() => {
@@ -169,7 +174,14 @@ export function AuditLogPage({ page, filters, eventId }: AuditLogPageProps) {
     if (eventId === undefined || listed) return
     let current = true
     fetchEvent({ data: { id: eventId } })
-      .then((event) => current && setLinked({ id: eventId, event }))
+      .then((event) => {
+        if (!current) return
+        setLinked({ id: eventId, event })
+        if (event) return
+        // A link to an event that doesn't exist, or one the retention has deleted.
+        appToast.error("That event doesn't exist.")
+        void navigate({ search: ({ event: _event, ...rest }) => rest, replace: true })
+      })
       .catch((error: Error) => {
         console.error(error)
         if (current) setLinked({ id: eventId, event: null })
@@ -178,7 +190,7 @@ export function AuditLogPage({ page, filters, eventId }: AuditLogPageProps) {
     return () => {
       current = false
     }
-  }, [eventId, listed, fetchEvent])
+  }, [eventId, listed, fetchEvent, navigate])
   // An event fetched for another `?event=` never shows in place of this one.
   const fetched = linked !== null && linked.id === eventId ? linked.event : "loading"
   const selected = eventId === undefined ? null : (listed ?? fetched)
@@ -211,9 +223,7 @@ export function AuditLogPage({ page, filters, eventId }: AuditLogPageProps) {
     const after = page
     setLoadingOlder(true)
     try {
-      const next = await fetchEvents({
-        data: { cursor, area: filters.area, outcome: filters.outcome, search: filters.q || undefined },
-      })
+      const next = await fetchEvents({ data: auditQuery(filters, cursor) })
       // Older events of a search or filter left in the meantime don't belong to the new list.
       setMore((loaded) =>
         loaded.after === after ? { after, events: [...loaded.events, ...next.events], cursor: next.nextCursor } : loaded
@@ -268,6 +278,8 @@ export function AuditLogPage({ page, filters, eventId }: AuditLogPageProps) {
                     ))}
                   </SelectContent>
                 </Select>
+                <ActorTargetFilters events={events} filters={filters} onRemove={setFilters} />
+                <DateRange from={filters.from} to={filters.to} onChange={setFilters} />
                 <SegmentedControl
                   label="Outcome"
                   items={[
@@ -300,7 +312,7 @@ export function AuditLogPage({ page, filters, eventId }: AuditLogPageProps) {
                 <EmptyState
                   icon={ScrollText}
                   title="No events match"
-                  text="Try another search, area or outcome."
+                  text="Try another search, area, outcome or dates."
                   action={
                     <Button variant="ghost" size="sm" className={buttonMotion} onClick={clearFilters}>
                       Clear filters
@@ -326,6 +338,106 @@ export function AuditLogPage({ page, filters, eventId }: AuditLogPageProps) {
         </div>
       </PageContent>
       <AuditEventDialog event={selected} onClose={closeEvent} />
+    </>
+  )
+}
+
+const toolbarDate = "h-10 w-38 rounded-[9px] text-[14px] max-shell:w-full"
+
+/** The first and the last day of the changes shown, both included; either may stay open. */
+function DateRange({
+  from,
+  to,
+  onChange,
+}: {
+  from: string | undefined
+  to: string | undefined
+  onChange: (next: Pick<AuditFilters, "from" | "to">) => void
+}) {
+  return (
+    <div className="flex items-center gap-2 max-shell:w-full">
+      <label htmlFor="audit-from" className="sr-only">
+        From
+      </label>
+      <DateField
+        id="audit-from"
+        value={from ?? ""}
+        onChange={(value) => onChange({ from: value, to: to !== undefined && to < value ? value : to })}
+        placeholder="From"
+        futureYears={0}
+        className={toolbarDate}
+      />
+      <label htmlFor="audit-to" className="sr-only">
+        To
+      </label>
+      <DateField
+        id="audit-to"
+        value={to ?? ""}
+        onChange={(value) => onChange({ to: value, from: from !== undefined && from > value ? value : from })}
+        placeholder="To"
+        futureYears={0}
+        className={toolbarDate}
+      />
+      {(from !== undefined || to !== undefined) && (
+        <IconButton label="Clear dates" icon={X} onClick={() => onChange({ from: undefined, to: undefined })} />
+      )}
+    </div>
+  )
+}
+
+const activeFilter =
+  "h-10 max-w-60 gap-1.5 rounded-[9px] border-[color-mix(in_oklab,var(--pn-accent)_40%,transparent)] bg-(--pn-surface) px-3 text-[14px] font-medium"
+
+/**
+ * The actor and target filters, set from an event's dialog: each names who or what it shows, from the events loaded
+ * (all of which match it), and removes itself when pressed.
+ */
+function ActorTargetFilters({
+  events,
+  filters,
+  onRemove,
+}: {
+  events: AuditEvent[]
+  filters: AuditFilters
+  onRemove: (next: Partial<AuditFilters>) => void
+}) {
+  const [first] = events
+  const actor =
+    filters.by !== undefined || filters.byTelegram !== undefined
+      ? first
+        ? actorName(first)
+        : (filters.by ?? `Telegram user ${filters.byTelegram}`)
+      : null
+  const target =
+    filters.targetType !== undefined && filters.targetId !== undefined
+      ? ((first && targetName(first)) ?? `${targetTypeLabel(filters.targetType)} ${filters.targetId}`)
+      : null
+  return (
+    <>
+      {actor !== null && (
+        <Button
+          variant="outline"
+          aria-label={`Remove the filter By: ${actor}`}
+          className={cn(buttonMotion, activeFilter)}
+          onClick={() => onRemove({ by: undefined, byTelegram: undefined })}
+        >
+          <span className="text-(--pn-fg-muted)">By</span>
+          <span className="truncate text-(--pn-accent)">{actor}</span>
+          <X aria-hidden strokeWidth={1.75} className="size-4 text-(--pn-fg-muted)" />
+        </Button>
+      )}
+      {target !== null && (
+        <Button
+          variant="outline"
+          aria-label={`Remove the filter Target: ${target}`}
+          className={cn(buttonMotion, activeFilter)}
+          onClick={() => onRemove({ targetType: undefined, targetId: undefined })}
+        >
+          <span className="text-(--pn-fg-muted)">Target</span>
+          <span className="truncate text-(--pn-accent)">{target}</span>
+          <X aria-hidden strokeWidth={1.75} className="size-4 text-(--pn-fg-muted)" />
+        </Button>
+      )}
     </>
   )
 }

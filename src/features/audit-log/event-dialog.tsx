@@ -17,6 +17,7 @@ import {
 import { dialogDescriptionText, dialogTitleText } from "@/components/primitives/confirm-dialog"
 import { useCan } from "@/components/shell"
 import { Dialog, DialogDescription, DialogOverlay, DialogPortal, DialogTitle } from "@/components/ui/dialog"
+import { actorFilter, type AuditFilters, targetFilter } from "@/features/audit-log/audit-filters"
 import {
   actionLabel,
   actorName,
@@ -195,17 +196,44 @@ function TargetLink({ event, name }: { event: AuditEvent; name: string }) {
   return name
 }
 
+/** Narrows the log to `filters`, closing the event; the other filters stay. */
+function FilterLink({ filters, children }: { filters: Partial<AuditFilters>; children: ReactNode }) {
+  return (
+    <Link
+      to="/dashboard/audit-log"
+      search={(prev) => ({ ...prev, ...filters, event: undefined })}
+      className="text-xs text-(--pn-accent) underline-offset-2 hover:underline"
+    >
+      {children}
+    </Link>
+  )
+}
+
+function Actor({ event }: { event: AuditEvent }) {
+  const filter = actorFilter(event)
+  const via = actorVia(event)
+  return (
+    <span className="flex flex-col items-start">
+      {actorName(event)}
+      {via && <span className="text-xs text-(--pn-fg-muted)">{via}</span>}
+      {filter && <FilterLink filters={filter}>Show only their changes</FilterLink>}
+    </span>
+  )
+}
+
 function Target({ event }: { event: AuditEvent }) {
   const name = targetName(event)
+  const filter = targetFilter(event)
   if (name === null || event.targetType === null) return null
   // Without a label the name already is the type and ID.
   const hint = event.targetLabel
     ? `${targetTypeLabel(event.targetType)}${event.targetId ? ` · ${event.targetId}` : ""}`
     : null
   return (
-    <span className="flex flex-col">
+    <span className="flex flex-col items-start">
       <TargetLink event={event} name={name} />
       {hint && <span className="text-xs text-(--pn-fg-muted)">{hint}</span>}
+      {filter && <FilterLink filters={filter}>Show only changes to it</FilterLink>}
     </span>
   )
 }
@@ -239,7 +267,7 @@ export function AuditEventDialog({ event, onClose }: AuditEventDialogProps) {
             <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-5">
               <KeyValueList
                 items={[
-                  { key: "By", value: actorName(loaded), hint: actorVia(loaded) },
+                  { key: "By", value: <Actor event={loaded} /> },
                   { key: "Target", value: targetName(loaded) === null ? null : <Target event={loaded} /> },
                   {
                     key: "Outcome",
