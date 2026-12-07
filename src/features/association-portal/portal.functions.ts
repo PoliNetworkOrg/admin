@@ -1,9 +1,13 @@
 import { createServerFn } from "@tanstack/react-start"
+import { TRPCClientError } from "@trpc/client"
+import { TRPCError } from "@trpc/server"
 
 import { associationSelfMiddleware } from "@/server/auth.middleware"
 
+import { portalErrorMessage } from "./portal-errors"
 import { portalApi } from "./portal.api.server"
 import {
+  assertLogoBytes,
   commandSchema,
   createSchema,
   inviteSchema,
@@ -30,7 +34,27 @@ export const getPortalInvitation = createServerFn()
 export const createPortalAssociation = createServerFn({ method: "POST" })
   .middleware([associationSelfMiddleware])
   .validator(createSchema)
-  .handler(({ context, data }) => portalApi(context).create(data))
+  .handler(async ({ context, data }) => {
+    try {
+      const saved = await (await portalApi(context)).create(data)
+      return { status: "saved", id: saved.id } as const
+    } catch (error) {
+      console.error(error)
+      const original = error instanceof Error && error.cause instanceof TRPCClientError ? error.cause : error
+      const code: unknown =
+        original instanceof TRPCClientError ? original.data?.code : original instanceof TRPCError ? original.code : null
+      if (
+        error instanceof Error &&
+        (code === "BAD_REQUEST" ||
+          code === "FORBIDDEN" ||
+          code === "UNAUTHORIZED" ||
+          code === "TOO_MANY_REQUESTS" ||
+          code === "CONFLICT")
+      )
+        return { status: "rejected", message: portalErrorMessage(error.message) } as const
+      throw error
+    }
+  })
 export const changePortalAssociation = createServerFn({ method: "POST" })
   .middleware([associationSelfMiddleware])
   .validator(commandSchema)
@@ -47,4 +71,7 @@ export const acceptPortalInvitation = createServerFn({ method: "POST" })
 export const uploadPortalLogo = createServerFn({ method: "POST" })
   .middleware([associationSelfMiddleware])
   .validator(logoFormSchema)
-  .handler(({ context, data }) => portalApi(context).uploadLogo(data))
+  .handler(async ({ context, data }) => {
+    await assertLogoBytes(data)
+    return (await portalApi(context)).uploadLogo(data)
+  })

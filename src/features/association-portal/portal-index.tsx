@@ -17,6 +17,8 @@ import { createPortalAssociation, changePortalAssociation } from "./portal.funct
 
 /** What the Direttivo reads about a role change Auth refused or hasn't answered, and how to fix it by hand. */
 function roleIssueText(issue: RoleIssue) {
+  if (issue.state === "recovered")
+    return "Il backend ha completato il cambio dopo altri tentativi. Segna la voce come risolta."
   const role = "il ruolo «Referente associazione»"
   if (issue.intent === "sync") {
     return issue.state === "stuck"
@@ -47,7 +49,7 @@ export function PortalIndex({
   const [creating, setCreating] = useState(false)
   const [profile, setProfile] = useState(EMPTY_PROFILE)
   const [explanation, setExplanation] = useState("")
-  const [commandId, setCommandId] = useState(() => crypto.randomUUID())
+  const [attempt, setAttempt] = useState<z.output<typeof createSchema> | null>(null)
   const [claim, setClaim] = useState<(typeof directory)[number] | null>(null)
   // "Salva bozza" and "Invia richiesta" share one command ID: only one of them may run at a time.
   const [saving, setSaving] = useState(false)
@@ -61,18 +63,23 @@ export function PortalIndex({
   }
   // Held until the saved draft closes: during the reload the form must not send a second create with a new key.
   async function save(submit: boolean) {
-    if (saving) return
-    setSaving(true)
-    try {
-      const data = parseForm(
+    if (saving || (attempt && attempt.submit !== submit)) return
+    const data =
+      attempt ??
+      parseForm(
         createSchema,
-        { profile: cleanProfile(profile), explanation, submit, commandId },
+        { profile: cleanProfile(profile), explanation, submit, commandId: crypto.randomUUID() },
         linkNumbers(profile)
       )
-      // A failed write keeps the key, so trying again replays the same command.
+    setAttempt(data)
+    setSaving(true)
+    try {
       const result = await create({ data })
-      // The command is spent: a further save would be a new one, never a replay of this idempotency key.
-      setCommandId(crypto.randomUUID())
+      if (result.status === "rejected") {
+        setAttempt(null)
+        throw new Error(result.message)
+      }
+      setAttempt(null)
       await reload()
       setCreating(false)
       await router.navigate({ to: "/dashboard/associations/$id", params: { id: result.id } })
@@ -101,9 +108,10 @@ export function PortalIndex({
         right={
           <Button
             onClick={() => {
-              setProfile(EMPTY_PROFILE)
-              setExplanation("")
-              setCommandId(crypto.randomUUID())
+              if (!attempt) {
+                setProfile(EMPTY_PROFILE)
+                setExplanation("")
+              }
               setCreating(true)
             }}
           >
@@ -151,31 +159,35 @@ export function PortalIndex({
                 Ruoli da sistemare in PoliNetwork Auth
               </h2>
               <p className="text-sm text-(--pn-fg-muted)">
-                Le decisioni sono registrate, ma il ruolo in Auth non è cambiato. Ogni voce resta qui finché il
-                Direttivo non la riprova o la segna come risolta.
+                Qui trovi i cambi di ruolo che richiedono attenzione o conferma da parte del Direttivo.
               </p>
               <ul className="space-y-3 text-sm">
                 {portal.roleIssues.map((issue) => (
                   <li key={issue.id} className="space-y-1 border-t border-(--pn-line) pt-3">
                     <p>
                       <span className="font-medium">{issue.name}</span> ·{" "}
-                      {issue.intent === "give"
-                        ? "da assegnare"
-                        : issue.intent === "drop"
-                          ? "da togliere"
-                          : "da sincronizzare"}{" "}
-                      · {issue.state === "stuck" ? "in coda dal" : "rifiutato il"} {formatDateTime(new Date(issue.at))}
+                      {issue.state === "recovered"
+                        ? "completato"
+                        : issue.intent === "give"
+                          ? "da assegnare"
+                          : issue.intent === "drop"
+                            ? "da togliere"
+                            : "da sincronizzare"}{" "}
+                      · {issue.state === "stuck" ? "in coda dal" : issue.state === "recovered" ? "il" : "rifiutato il"}{" "}
+                      {formatDateTime(new Date(issue.at))}
                     </p>
                     <p className="text-(--pn-fg-muted)">{roleIssueText(issue)}</p>
-                    {issue.message && (
+                    {issue.message && issue.state !== "recovered" && (
                       <p>
                         {issue.state === "stuck" ? "Ultimo errore" : "Motivo"}: {issue.message}
                       </p>
                     )}
                     <div className="flex flex-wrap gap-2 pt-1">
-                      <Button variant="outline" size="sm" onClick={() => setResolving({ issue, action: "retry" })}>
-                        {issue.state === "stuck" ? "Riprova ora" : "Riprova"}
-                      </Button>
+                      {issue.state !== "recovered" && (
+                        <Button variant="outline" size="sm" onClick={() => setResolving({ issue, action: "retry" })}>
+                          {issue.state === "stuck" ? "Riprova ora" : "Riprova"}
+                        </Button>
+                      )}
                       <Button variant="ghost" size="sm" onClick={() => setResolving({ issue, action: "dismiss" })}>
                         Segna come risolto
                       </Button>
@@ -303,13 +315,13 @@ export function PortalIndex({
           locale="it"
           size="lg"
           dirty={JSON.stringify(profile) !== JSON.stringify(EMPTY_PROFILE) || explanation !== ""}
-          submitLabel="Invia richiesta"
-          canSubmit={!saving && !!profile.name.trim() && !!explanation.trim()}
+          submitLabel={attempt?.submit ? "Riprova l’invio" : "Invia richiesta"}
+          canSubmit={!saving && (attempt ? attempt.submit : !!profile.name.trim() && !!explanation.trim())}
           onSubmit={() => save(true)}
           footerStart={
             <Button
               variant="ghost"
-              disabled={saving || !profile.name.trim() || !explanation.trim()}
+              disabled={saving || (attempt ? attempt.submit : !profile.name.trim() || !explanation.trim())}
               onClick={async () => {
                 try {
                   await save(false)
@@ -319,19 +331,26 @@ export function PortalIndex({
                 }
               }}
             >
-              Salva bozza
+              {attempt && !attempt.submit ? "Riprova a salvare la bozza" : "Salva bozza"}
             </Button>
           }
         >
-          <ProfileFields value={profile} onChange={setProfile} />
-          <TextField
-            label="Il tuo ruolo nell’associazione"
-            value={explanation}
-            onChange={setExplanation}
-            multiline
-            hint="Spiega perché puoi rappresentarla e indica riferimenti utili alla verifica. Non sarà pubblicato."
-            maxLength={4000}
-          />
+          {attempt && !saving && (
+            <p role="status">
+              Il tentativo precedente è in attesa di conferma. Ripeti la stessa operazione per verificarne l’esito.
+            </p>
+          )}
+          <fieldset disabled={saving || !!attempt} className="space-y-4">
+            <ProfileFields value={profile} onChange={setProfile} />
+            <TextField
+              label="Il tuo ruolo nell’associazione"
+              value={explanation}
+              onChange={setExplanation}
+              multiline
+              hint="Spiega perché puoi rappresentarla e indica riferimenti utili alla verifica. Non sarà pubblicato."
+              maxLength={4000}
+            />
+          </fieldset>
         </FormDialog>
         {resolving && (
           <ConfirmDialog

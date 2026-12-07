@@ -5,6 +5,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { TRPCError } from "@trpc/server"
 import type { z } from "zod"
 
+import { portalErrorMessage } from "./portal-errors.ts"
 import type { Command, createSchema, Event, Member, Profile, Request, RoleDrift } from "./portal.contract"
 
 /**
@@ -90,7 +91,7 @@ function fail(
   code: "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "BAD_REQUEST" | "TOO_MANY_REQUESTS",
   message: string
 ): never {
-  throw new TRPCError({ code, message })
+  throw new TRPCError({ code, message: portalErrorMessage(message) })
 }
 const MAX_COMMAND_KEYS = 200
 /** A decided request, as the update email words it. */
@@ -418,8 +419,11 @@ export function createAssociationService(
             event(r, v, "Draft saved", "", q.id)
           } else if (c.action === "reply") {
             const q = r.requests.find((q) => q.id === c.requestId)
-            if (!q || q.by !== v.sub || q.status !== "changes" || q.profile !== null)
+            const acceptedInvitee = q?.kind === "membership" && !!q.email && q.accepted && q.targetSub === v.sub
+            if (!q || (q.by !== v.sub && !acceptedInvitee) || q.status !== "changes" || q.profile !== null)
               fail("FORBIDDEN", "Only the applicant can answer a request for information")
+            if (q.kind === "membership" && !v.operator && r.status !== "active")
+              fail("FORBIDDEN", "The association is not active")
             q.explanation = c.explanation
             q.status = "submitted"
             q.updatedAt = new Date().toISOString()
@@ -429,6 +433,8 @@ export function createAssociationService(
             if (!q) fail("NOT_FOUND", "Request not found")
             if (q.kind === "content" ? !responsible(r, v) : q.by !== v.sub && !v.operator)
               fail("FORBIDDEN", "You cannot submit this request")
+            if (q.kind === "membership" && !v.operator && r.status !== "active")
+              fail("FORBIDDEN", "The association is not active")
             if (c.action === "submit") {
               if (!["draft", "changes"].includes(q.status)) fail("CONFLICT", "This request cannot be submitted")
               if (!q.explanation.trim()) fail("BAD_REQUEST", "Explain the request before submitting")

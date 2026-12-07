@@ -97,7 +97,7 @@ export const roleIssueSchema = z.object({
   sub: z.string(),
   name: z.string(),
   intent: z.enum(["give", "drop", "sync"]),
-  state: z.enum(["refused", "stuck"]),
+  state: z.enum(["refused", "stuck", "recovered"]),
   message: z.string(),
   attempts: z.number().int(),
   at: z.string(),
@@ -141,6 +141,16 @@ export const logoFormSchema = z.instanceof(FormData).transform((form, ctx) => {
   }
   return form
 })
+/** The type declared by the browser must agree with the file signature. */
+export async function assertLogoBytes(form: FormData) {
+  const file = form.get("file")
+  if (!(file instanceof File)) throw new Error("Richiesta di caricamento non valida")
+  const signature = new Uint8Array(await file.slice(0, 8).arrayBuffer())
+  const png = [137, 80, 78, 71, 13, 10, 26, 10].every((byte, index) => signature[index] === byte)
+  const jpeg = signature[0] === 255 && signature[1] === 216 && signature[2] === 255
+  if (!(file.type === "image/png" ? png : file.type === "image/jpeg" && jpeg))
+    throw new Error("Il logo deve essere un PNG o un JPEG")
+}
 export const createSchema = z.object({
   profile: profileSchema,
   explanation: reason,
