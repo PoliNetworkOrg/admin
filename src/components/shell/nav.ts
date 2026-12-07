@@ -25,11 +25,11 @@ import {
   type LucideIcon,
   Landmark,
   Scale,
-  ScrollText,
   MessageCircle,
   MessagesSquare,
   MonitorDown,
   PenLine,
+  ScrollText,
   Send,
   ShieldCheck,
   Tags,
@@ -59,6 +59,7 @@ export type ServiceId =
   | "esign"
   | "regulations"
   | "reports"
+  | "audit"
   | "account"
 
 export type Section = {
@@ -168,6 +169,7 @@ export type PageMatch =
   | { kind: "regulations-deleghe" }
   | { kind: "reports-open" }
   | { kind: "reports-closed" }
+  | { kind: "audit-log" }
   | { kind: "not-found" }
 
 export type PageKind = PageMatch["kind"]
@@ -504,6 +506,23 @@ const reports: Service = {
   ],
 }
 
+const audit: Service = {
+  id: "audit",
+  title: "Audit log",
+  short: "Audit",
+  icon: ScrollText,
+  path: "/dashboard/audit-log",
+  sections: [
+    {
+      id: "audit-log",
+      title: "Audit log",
+      icon: ScrollText,
+      path: "/dashboard/audit-log",
+      permission: "audit:read",
+    },
+  ],
+}
+
 /** Rail order: Overview, services with sections, then Account. */
 export const services: Service[] = [
   overview,
@@ -515,6 +534,7 @@ export const services: Service[] = [
   esign,
   regulations,
   reports,
+  audit,
   account,
 ]
 
@@ -670,6 +690,8 @@ export function matchPath(pathname: string): PageMatch {
     if (second === "resolved") return { kind: "reports-closed" }
   }
 
+  if (head === "audit-log" && second === undefined) return { kind: "audit-log" }
+
   return { kind: "not-found" }
 }
 
@@ -737,6 +759,8 @@ export function serviceFor(match: PageMatch): Service {
     case "reports-open":
     case "reports-closed":
       return reports
+    case "audit-log":
+      return audit
   }
 }
 
@@ -830,6 +854,8 @@ export function sectionFor(match: PageMatch): Section | null {
       return section(reports, "open")
     case "reports-closed":
       return section(reports, "closed")
+    case "audit-log":
+      return section(audit, "audit-log")
   }
 }
 

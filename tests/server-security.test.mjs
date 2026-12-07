@@ -201,6 +201,7 @@ test("WhatsApp group links require a real HTTPS invite code", () => {
 test("dashboard server functions attach their scoped authorization middleware", async () => {
   const adminFunctionFiles = [
     "src/features/dashboard/overview.functions.ts",
+    "src/features/audit-log/audit-log.functions.ts",
     "src/features/associations/associations.functions.ts",
     "src/features/azure/azure.functions.ts",
     "src/features/azure/groups.functions.ts",
@@ -392,6 +393,7 @@ test("dashboard mutation controls use their server's write scope", async () => {
     "src/features/regulations/document-page.tsx": ["regulations:write", "regulations:rectify", "regulations:manage"],
     "src/features/regulations/drafts-page.tsx": "regulations:write",
     "src/features/regulations/deleghe-page.tsx": "regulations:rectify",
+    "src/features/audit-log/event-dialog.tsx": ["tg:users:read", "people:read", "soci:read"],
   }
   const directory = new URL("../src", import.meta.url).pathname
   const checked = new Set()

@@ -27,6 +27,7 @@ export const PERMISSIONS = [
   "esign:sign",
   "esign:requests:manage",
   "esign:drives:manage",
+  "audit:read",
   "regulations:read",
   "regulations:write",
   "regulations:manage",
