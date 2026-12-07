@@ -46,6 +46,7 @@ import { Route as DashboardEsignSignRouteImport } from './routes/dashboard/esign
 import { Route as DashboardEsignSetupRouteImport } from './routes/dashboard/esign/setup'
 import { Route as DashboardEsignNewRouteImport } from './routes/dashboard/esign/new'
 import { Route as DashboardEsignInboxRouteImport } from './routes/dashboard/esign/inbox'
+import { Route as DashboardEsignFilesRouteImport } from './routes/dashboard/esign/files'
 import { Route as DashboardEsignDrivesRouteImport } from './routes/dashboard/esign/drives'
 import { Route as DashboardAzureMembersRouteImport } from './routes/dashboard/azure/members'
 import { Route as DashboardAzureGroupsRouteImport } from './routes/dashboard/azure/groups'
@@ -265,6 +266,11 @@ const DashboardEsignInboxRoute = DashboardEsignInboxRouteImport.update({
   path: '/esign/inbox',
   getParentRoute: () => DashboardRoute,
 } as any)
+const DashboardEsignFilesRoute = DashboardEsignFilesRouteImport.update({
+  id: '/esign/files',
+  path: '/esign/files',
+  getParentRoute: () => DashboardRoute,
+} as any)
 const DashboardEsignDrivesRoute = DashboardEsignDrivesRouteImport.update({
   id: '/esign/drives',
   path: '/esign/drives',
@@ -437,6 +443,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/azure/groups': typeof DashboardAzureGroupsRoute
   '/dashboard/azure/members': typeof DashboardAzureMembersRoute
   '/dashboard/esign/drives': typeof DashboardEsignDrivesRoute
+  '/dashboard/esign/files': typeof DashboardEsignFilesRoute
   '/dashboard/esign/inbox': typeof DashboardEsignInboxRoute
   '/dashboard/esign/new': typeof DashboardEsignNewRoute
   '/dashboard/esign/setup': typeof DashboardEsignSetupRoute
@@ -502,6 +509,7 @@ export interface FileRoutesByTo {
   '/dashboard/azure/groups': typeof DashboardAzureGroupsRoute
   '/dashboard/azure/members': typeof DashboardAzureMembersRoute
   '/dashboard/esign/drives': typeof DashboardEsignDrivesRoute
+  '/dashboard/esign/files': typeof DashboardEsignFilesRoute
   '/dashboard/esign/inbox': typeof DashboardEsignInboxRoute
   '/dashboard/esign/new': typeof DashboardEsignNewRoute
   '/dashboard/esign/setup': typeof DashboardEsignSetupRoute
@@ -569,6 +577,7 @@ export interface FileRoutesById {
   '/dashboard/azure/groups': typeof DashboardAzureGroupsRoute
   '/dashboard/azure/members': typeof DashboardAzureMembersRoute
   '/dashboard/esign/drives': typeof DashboardEsignDrivesRoute
+  '/dashboard/esign/files': typeof DashboardEsignFilesRoute
   '/dashboard/esign/inbox': typeof DashboardEsignInboxRoute
   '/dashboard/esign/new': typeof DashboardEsignNewRoute
   '/dashboard/esign/setup': typeof DashboardEsignSetupRoute
@@ -637,6 +646,7 @@ export interface FileRouteTypes {
     | '/dashboard/azure/groups'
     | '/dashboard/azure/members'
     | '/dashboard/esign/drives'
+    | '/dashboard/esign/files'
     | '/dashboard/esign/inbox'
     | '/dashboard/esign/new'
     | '/dashboard/esign/setup'
@@ -702,6 +712,7 @@ export interface FileRouteTypes {
     | '/dashboard/azure/groups'
     | '/dashboard/azure/members'
     | '/dashboard/esign/drives'
+    | '/dashboard/esign/files'
     | '/dashboard/esign/inbox'
     | '/dashboard/esign/new'
     | '/dashboard/esign/setup'
@@ -768,6 +779,7 @@ export interface FileRouteTypes {
     | '/dashboard/azure/groups'
     | '/dashboard/azure/members'
     | '/dashboard/esign/drives'
+    | '/dashboard/esign/files'
     | '/dashboard/esign/inbox'
     | '/dashboard/esign/new'
     | '/dashboard/esign/setup'
@@ -1094,6 +1106,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardEsignInboxRouteImport
       parentRoute: typeof DashboardRoute
     }
+    '/dashboard/esign/files': {
+      id: '/dashboard/esign/files'
+      path: '/esign/files'
+      fullPath: '/dashboard/esign/files'
+      preLoaderRoute: typeof DashboardEsignFilesRouteImport
+      parentRoute: typeof DashboardRoute
+    }
     '/dashboard/esign/drives': {
       id: '/dashboard/esign/drives'
       path: '/esign/drives'
@@ -1327,6 +1346,7 @@ interface DashboardRouteChildren {
   DashboardAzureGroupsRoute: typeof DashboardAzureGroupsRoute
   DashboardAzureMembersRoute: typeof DashboardAzureMembersRoute
   DashboardEsignDrivesRoute: typeof DashboardEsignDrivesRoute
+  DashboardEsignFilesRoute: typeof DashboardEsignFilesRoute
   DashboardEsignInboxRoute: typeof DashboardEsignInboxRoute
   DashboardEsignNewRoute: typeof DashboardEsignNewRoute
   DashboardEsignSetupRoute: typeof DashboardEsignSetupRoute
@@ -1371,6 +1391,7 @@ const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardAzureGroupsRoute: DashboardAzureGroupsRoute,
   DashboardAzureMembersRoute: DashboardAzureMembersRoute,
   DashboardEsignDrivesRoute: DashboardEsignDrivesRoute,
+  DashboardEsignFilesRoute: DashboardEsignFilesRoute,
   DashboardEsignInboxRoute: DashboardEsignInboxRoute,
   DashboardEsignNewRoute: DashboardEsignNewRoute,
   DashboardEsignSetupRoute: DashboardEsignSetupRoute,

@@ -88,8 +88,33 @@ Known prototype defects to not reproduce:
   and Admins columns and their Open in Telegram row actions, Teams' roster, Telegram › Capo Admin) it is `@username`,
   or "ID {id}" when the account has no username, and a muted "Not linked" when there is none, never an empty cell (in My area's People to contact, which has no
   column header, "Telegram not linked"). On
-  one's own My area, "Not linked" points to Sign-in & security's Telegram card, until the setup checklist (#194)
-  replaces it.
+  one's own My area, "Not linked" is a Link Telegram link through PoliNetwork Auth's `/link`, as in the checklist below.
+- **One person, one account** (#193, owner's decision 18 in #146; PoliNetworkOrg/backend#173). The dashboard models the
+  association's people as one person with one PoliNetwork Auth account, which holds their volunteer roles (People),
+  their socio record if any (Soci) and their verified Telegram. People and Soci share no key and the dashboard stores
+  none: the backend joins them at read time, record → linked account → its PoliNetwork APS (Microsoft 365) account →
+  Libro Soci entry, never by name. The person page reads as that one person: the header (name, roles), the Account
+  card (Auth's name, "self-declared" next to it unless it comes from PoliNetwork APS, email, Telegram with Open in
+  Telegram, PoliNetwork APS linked or not, and how, when and by whom the record was linked), the Socio card for
+  `soci:read` (member number, status, admission, this year's fee, Open socio record), then People's own sections
+  (roles, contacts, profile, notes, history). A socio's page has a Volunteer roles row linking back for `people:read`,
+  and Overview and Admins add a Socio column (member number) for `soci:read`. A record whose account has no
+  PoliNetwork APS linked says the person might still be a socio, and that linking their association account would show
+  it: "no socio" from the join is never proof. Each piece needs its permission; the backend leaves out what the viewer
+  may not read, so its absence says nothing.
+- **My area's setup checklist** (#194, owner's decision: the choices live in the backend, per account). "Set up your
+  account" opens My area, above everything else, for a linked record ("Account linked", done), a socio without a
+  record and an account with neither. Telegram is done when `me.access` has a Telegram ID; PoliNetwork APS ("If you're
+  a socio…") when `me.get`'s `identity.microsoft365Linked`, or hidden for good by "Not a socio"; the passkey item has no
+  status (the dashboard can't see passkeys) and ends when dismissed. Link buttons go to PoliNetwork Auth's
+  `/link?method=…&client_id=…&return_to=…` (PoliNetworkOrg/auth#99) in the same tab; Add a passkey opens Auth's
+  account page in a new one. Coming back with `linked=<method>` drops the session's cached access, reloads the page
+  and toasts "{Method} linked."; `link_error=<code>` toasts Auth's matching message, naming the method from the `link=<method>` the dashboard put in
+  `return_to` (nothing for `cancelled`). Once
+  everything that applies is done, the card is a single "Account set up" line, gone three days after the backend's
+  `checklist.doneSince`. The choices are `me.updateChecklist` (`people:self`), kept per account, so they follow the
+  person across devices and survive an account merge. Sign-in & security's Link Telegram uses the same `/link`, coming
+  back there.
 - People with no active role stay in Overview as muted rows; the Role filter has "No roles". Their record shows a
   neutral alert: the record stays for history and future census campaigns.
 

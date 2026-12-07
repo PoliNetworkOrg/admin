@@ -14,7 +14,7 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   a way a retry fixes (expired, interrupted, Auth's `login_required`) restarts once towards it, and `/login?error=`
   explains the rest with Try again towards it (a fresh attempt, which may restart once again) (`afterFailedLogin` in `src/server/oidc-login.ts`).
 - **Server functions** attach `adminMiddleware` for reads, and their exact permission middleware for mutations:
-  grants, Telegram groups, WhatsApp groups, labels, website content, reports, People (write, appoint, link, team), and
+  grants, Telegram groups, WhatsApp groups, labels, website content, reports, People (write, appoint, link, delete, team), and
   Soci (`soci:write`: admit, register, edit, change number), and Regolamenti (`regulations:write`, `:manage`,
   `:rectify`). Soci reads use `sociReadMiddleware` (`soci:read`).
   The backend independently checks every procedure. `context.backend` forwards a bearer token, never cookies.
@@ -30,9 +30,17 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   Admin, team member or Lead, nothing else): `pending` until the record is linked to an account, then held by
   PoliNetwork Auth, which may refuse a change; pages show each assignment's status and Auth's refusal word for word.
   A record's profile is its course (from the backend's Politecnico course list, `people.courses.list`), campus, other
-  associations and student representative seats; associations and seats need `people:read`.
-  `people:write` edits records, admins and invites, `people:appoint` Capo Admins and Leads, `people:link` links and
-  unlinks by hand. Invite links open `/people/invite`, outside the dashboard shell and its gate, so an account with no
+  associations and student representative seats; associations and seats need `people:read`. The person page reads as
+  one person: the linked account's `identity` from Auth (name, self-declared or not, email, Telegram, PoliNetwork APS),
+  then for `soci:read` the `socio` the backend joins through that account's PoliNetwork APS (never stored, never by
+  name), then People's sections; the socio page links back with `person` for `people:read`, and Overview and Admins add
+  `socioNumber` for `soci:read` (agent mode joins the two fakes the same way, `SOCI_ACCOUNTS` in the People fixtures).
+  `people:write` edits records, admins and invites, and merges duplicates (`MergeRecordsDialog`; `people:link` too when
+  a link moves), `people:appoint` Capo Admins and Leads, `people:link` links and unlinks by hand, `people:delete`
+  deletes a record that never became real (`DeletePersonDialog`, offered from `persons.get`'s `deletion`); both run the
+  backend's `dryRun` first and the person page's Manage record card holds them. Overview and Admins select rows for bulk invites and roles, and Overview's Add people takes pasted
+  rows or a CSV: each confirmed by the backend's `dryRun` and answered row by row (`people-bulk.ts`,
+  `BulkActionDialog`, `AddPeopleDialog`; the MCP has the same bulk operations). Invite links open `/people/invite`, outside the dashboard shell and its gate, so an account with no
   permissions yet can accept one (`peopleInviteMiddleware`: signed in, the token is the proof); the old
   `/dashboard/account/me?peopleInvite=` links redirect there. `/dashboard` admits `people:self` without
   `admin:access`; Capo Admin and Team Lead come from the person's own record (`peopleRoles` in the route context) and
@@ -47,6 +55,11 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   page. My area's Socio card (`soci.me.*`, `people:self`, `soci-self.functions.ts`) shows the signed-in socio's fee, bank
   details, Upload transfer receipt and Complete your details; a socio without a People record sees only that card.
   `AGENT_SOCIO` picks the socio My area shows in agent mode. Design: `docs/people/soci.md`.
+- **Setup checklist** (`setup-checklist.tsx`, top of My area): Telegram (from `me.access`), PoliNetwork APS for soci
+  and a passkey, each through PoliNetwork Auth's `/link` and back (`linkMethodUrl`, `src/lib/idp-links.ts`); the page
+  it returns to runs `useLinkReturn`, which drops the session's cached access (`refreshMyAccess`) and reloads. The
+  account's choices ("Not a socio", passkey dismissed, `doneSince`) are the backend's `me.updateChecklist`.
+  `AGENT_TELEGRAM_ID=none` previews an account without Telegram.
 - **Regolamenti** (`src/features/regulations/`): every PoliNetwork document, through `regulationsApi(context)`, which
   parses the backend's `regulations.*` responses with `regulations.contract.ts` (a copy of the backend's) and, in agent
   mode, serves `regulations.fake.server.ts` with a local Hocuspocus and `xelatex` (`AGENT_BACKEND_TOKEN` calls a local

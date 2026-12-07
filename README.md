@@ -10,7 +10,8 @@ My area for volunteers themselves, and the Libro Soci (Soci › Register and Fee
 `soci.*` contracts (`src/features/people/people.contract.ts`, documented in `docs/people/contract.md`, and
 `src/features/soci/soci.contract.ts`); agent mode serves sample data from `people.fake.server.ts` and
 `soci.fake.server.ts`. Census is an unconnected UI mockup with static sample data, to be rebuilt in Phase 3 (#145).
-Permissions: `people:read` (which also opens the mockup), `people:write`, `people:appoint`, `people:self`, which alone
+Permissions: `people:read` (which also opens the mockup), `people:write`, `people:appoint`, `people:link`,
+`people:delete` (deletes records that never became real), `people:self`, which alone
 admits non-admins (soci included) to My area and, by the role on their record, Capo Admin or their team, and
 `soci:read` and `soci:write` for the register and fees. See `docs/people/README.md` and `docs/people/soci.md`.
 
@@ -53,6 +54,7 @@ Set the following runtime variables (the build does not need secrets):
 | `AGENT_PERMISSIONS`           | Development only. Comma-separated permissions for the agent-mode user (default: all). `people:self` alone previews the restricted People view.                                                                                                                                                                            |
 | `AGENT_PERSON`                | Development only. The agent-mode user's People record (default `P-0007`, Direttivo). `P-0098` is a Capo Admin, `P-0034` the IT Team Lead, `P-0115` an IT member; `none` previews a sign-in without a record. Sending an invite prints its link in the dev server's console.                                               |
 | `AGENT_SOCIO`                 | Development only. The member number of the socio My area shows (default `7`: Due after a rejected receipt); `4` has a receipt to review, `1` has paid, `23` is Due with details to complete, `34` is exempt, `41`'s fee isn't open yet; `none` is not a socio. With `AGENT_PERSON=none`, a socio without a People record. |
+| `AGENT_TELEGRAM_ID`           | Development only. The agent-mode user's linked Telegram ID (default `1`); `none` previews an account without Telegram, as My area's setup checklist and Sign-in & security show it.                                                                                                                                       |
 | `AGENT_BACKEND_TOKEN`         | Development only. A bearer token from the backend's dev IdP shim supplies identity and permissions via `me.access`. Regolamenti uses the backend with the token. People and Soci still use fixtures in agent mode. Two dev servers with two tokens are two people.                                                        |
 | `REGULATIONS_DEV_LEGAL_DIR`   | Development only. A checkout of PoliNetworkOrg/legal: agent mode's Regolamenti fake serves the real RRI and compiles it with the real class.                                                                                                                                                                              |
 | `REGULATIONS_DEV_COLLAB_PORT` | Development only. Port of agent mode's local collab server (default `PORT + 1`).                                                                                                                                                                                                                                          |

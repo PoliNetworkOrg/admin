@@ -26,10 +26,33 @@ import {
   EndAdminDialog,
   EndCapoDialog,
 } from "./admin-dialogs"
-import { CAMPUS_LABEL, currentAdmin, formatDay, personName, telegramSearchText, waitingForAuth } from "./people-format"
+import { BulkActionDialog } from "./bulk-action-dialog"
+import { type BulkAction, bulkTargets, type InvitesById } from "./people-bulk"
+import {
+  accountState,
+  CAMPUS_LABEL,
+  currentAdmin,
+  formatDay,
+  hasSocioNumbers,
+  personName,
+  TELEGRAM_FILTER_LABEL,
+  TELEGRAM_TEST,
+  type TelegramFilter,
+  telegramSearchText,
+  waitingForAuth,
+} from "./people-format"
 import { useDialog, useDialogState } from "./people-hooks"
-import { ActionMenu, AssignmentBadge, PersonCell, RefusalText, TruncatedChip } from "./people-ui"
-import type { AdminSummary, CapoSummary, PersonRow } from "./people.contract"
+import {
+  ActionMenu,
+  AssignmentBadge,
+  PersonCell,
+  RefusalText,
+  socioColumn,
+  StateBadge,
+  TruncatedChip,
+} from "./people-ui"
+import type { AdminSummary, CapoSummary, Invite, PersonRow } from "./people.contract"
+import { SelectionBar } from "./selection-bar"
 import { OpenInTelegramButton, TelegramAccount } from "./telegram-ui"
 
 type Tab = "admins" | "capos"
@@ -46,7 +69,7 @@ function matches(person: PersonRow, query: string, extra: (string | null)[] = []
   )
 }
 
-const adminColumns: DataTableColumn<AdminSummary>[] = [
+const adminColumns = (invites: InvitesById, canReadSoci: boolean): DataTableColumn<AdminSummary>[] => [
   {
     id: "name",
     label: "Name",
@@ -91,10 +114,19 @@ const adminColumns: DataTableColumn<AdminSummary>[] = [
     cell: ({ person }) => <TelegramAccount telegram={person.telegram} size="cell" />,
   },
   {
+    id: "account",
+    label: "Account",
+    width: 168,
+    priority: 3,
+    mobile: "hidden",
+    cell: ({ person }) => <StateBadge state={accountState(person.account, invites.get(person.id))} />,
+  },
+  ...(canReadSoci ? [socioColumn((row: AdminSummary) => row.person, 5)] : []),
+  {
     id: "campus",
     label: "Campus",
     width: 120,
-    priority: 4,
+    priority: 6,
     mobile: "hidden",
     cell: ({ person }) => (person.campus ? CAMPUS_LABEL[person.campus] : <Unset />),
   },
@@ -103,7 +135,7 @@ const adminColumns: DataTableColumn<AdminSummary>[] = [
     label: "Since",
     sortable: true,
     width: 128,
-    priority: 5,
+    priority: 7,
     mobile: "hidden",
     cell: ({ admin }) => <span className="whitespace-nowrap">{formatDay(admin.since)}</span>,
   },
@@ -111,7 +143,7 @@ const adminColumns: DataTableColumn<AdminSummary>[] = [
     id: "status",
     label: "With Auth",
     width: 184,
-    priority: 3,
+    priority: 4,
     mobile: "hidden",
     cell: ({ admin }) => <AssignmentBadge assignment={admin} showApplied />,
   },
@@ -201,15 +233,20 @@ export function AdminsPage({
   admins,
   capos,
   people,
+  invites,
 }: {
   admins: AdminSummary[]
   capos: CapoSummary[]
   people: PersonRow[]
+  /** Open and expired invites, which tell Send from Resend. */
+  invites: Invite[]
 }) {
   const canWrite = useCan("people:write")
   const canAppoint = useCan("people:appoint")
+  const canReadSoci = useCan("soci:read")
   const [tab, setTab] = useState<Tab>("admins")
   const [capoFilter, setCapoFilter] = useState<string | null>(null)
+  const [telegramFilter, setTelegramFilter] = useState<TelegramFilter | null>(null)
   const [query, setQuery] = useState("")
   const deferredQuery = useDeferredValue(query.trim().toLocaleLowerCase())
   const [sort, setSort] = useState(DEFAULT_SORT)
@@ -219,6 +256,9 @@ export function AdminsPage({
   const appoint = useDialogState()
   const adminDialog = useDialog<AdminDialog>()
   const capoDialog = useDialog<CapoDialog>()
+  const [selected, setSelected] = useState<ReadonlySet<string | number>>(new Set())
+  const bulk = useDialog<{ action: BulkAction; people: PersonRow[] }>()
+  const invitesById: InvitesById = new Map(invites.map((invite) => [invite.personId, invite]))
 
   const filteredAdmins = admins.filter(
     (row) =>
@@ -226,13 +266,17 @@ export function AdminsPage({
         (capoFilter === NO_CAPO
           ? !row.admin.capoOfReference && !row.capo
           : row.admin.capoOfReference?.id === capoFilter)) &&
+      (telegramFilter === null || TELEGRAM_TEST[telegramFilter](row.person)) &&
       matches(row.person, deferredQuery, [row.admin.capoOfReference?.name ?? null, row.person.course?.name ?? null])
   )
   const filteredCapos = capos.filter((row) => matches(row.person, deferredQuery, [row.capo.capoScope]))
   const sortedAdmins = sortBy(filteredAdmins, sort, (row) => row.admin.since)
   const sortedCapos = sortBy(filteredCapos, sort, (row) => row.capo.since)
   const total = tab === "admins" ? sortedAdmins.length : sortedCapos.length
-  const narrowed = deferredQuery !== "" || (tab === "admins" && capoFilter !== null)
+  const narrowed = deferredQuery !== "" || (tab === "admins" && (capoFilter !== null || telegramFilter !== null))
+  // Only the selected rows the search and filters show: an action never reaches rows out of sight.
+  const selectedPeople = filteredAdmins.filter((row) => selected.has(row.person.id)).map((row) => row.person)
+  const targets = bulkTargets(selectedPeople, invitesById)
 
   const linked = (person: PersonRow) => person.account.status === "linked"
   const option = (person: PersonRow) => ({ id: person.id, name: personName(person), linked: linked(person) })
@@ -241,17 +285,21 @@ export function AdminsPage({
     .filter((row) => !row.capo && !waitingForAuth(row.person))
     .map((row) => option(row.person))
 
+  /** A new search, filter or tab starts a new selection, so an action never reaches rows out of sight. */
   function resetPage<T>(set: (value: T) => void) {
     return (value: T) => {
       set(value)
       setPage(1)
+      setSelected(new Set())
     }
   }
 
   function clearFilters() {
     setQuery("")
     setCapoFilter(null)
+    setTelegramFilter(null)
     setPage(1)
+    setSelected(new Set())
   }
 
   const pagination = {
@@ -318,6 +366,7 @@ export function AdminsPage({
                     setTab(value)
                     setSort(DEFAULT_SORT)
                     setPage(1)
+                    setSelected(new Set())
                   }}
                 />
                 {tab === "admins" ? (
@@ -340,6 +389,19 @@ export function AdminsPage({
                     ]}
                   />
                 ) : null}
+                {tab === "admins" ? (
+                  <FilterMenu<TelegramFilter>
+                    label="Telegram"
+                    allLabel="Any Telegram"
+                    value={telegramFilter}
+                    onChange={resetPage(setTelegramFilter)}
+                    options={(["linked", "not_linked"] as const).map((telegram) => ({
+                      value: telegram,
+                      label: TELEGRAM_FILTER_LABEL[telegram],
+                      count: admins.filter((row) => TELEGRAM_TEST[telegram](row.person)).length,
+                    }))}
+                  />
+                ) : null}
               </>
             }
             count={
@@ -355,16 +417,36 @@ export function AdminsPage({
         }
       />
       <PageContent>
+        {tab === "admins" && canWrite ? (
+          <SelectionBar
+            selected={selectedPeople.length}
+            matching={sortedAdmins.length}
+            counts={{
+              invite: targets.invite.length,
+              resend: targets.resend.length,
+              revoke: targets.revoke.length,
+              admin: targets.admin.length,
+              team: targets.team.length,
+            }}
+            onSelectAll={() => setSelected(new Set(sortedAdmins.map((row) => row.person.id)))}
+            onClear={() => setSelected(new Set())}
+            onAction={(action) => bulk.show({ action, people: targets[action] })}
+          />
+        ) : null}
         {tab === "admins" ? (
           <DataTable
             label="Admins"
-            columns={adminColumns}
+            columns={adminColumns(invitesById, canReadSoci && hasSocioNumbers(admins.map((row) => row.person)))}
             rows={pageOf(sortedAdmins)}
+            selection={canWrite ? { selected, onChange: setSelected } : undefined}
             getRowId={(row) => row.person.id}
             rowLabel={(row) => personName(row.person)}
             rowHref={(row) => `/dashboard/people/${row.person.id}`}
             sort={sort}
-            onSort={resetPage(setSort)}
+            onSort={(next) => {
+              setSort(next)
+              setPage(1)
+            }}
             actions={(row) => {
               const waiting = waitingForAuth(row.person)
               return (
@@ -427,7 +509,10 @@ export function AdminsPage({
             rowLabel={(row) => personName(row.person)}
             rowHref={(row) => `/dashboard/people/${row.person.id}`}
             sort={sort}
-            onSort={resetPage(setSort)}
+            onSort={(next) => {
+              setSort(next)
+              setPage(1)
+            }}
             actions={(row) => (
               <RowActions>
                 <OpenInTelegramButton name={personName(row.person)} telegram={row.person.telegram} />
@@ -469,6 +554,18 @@ export function AdminsPage({
           />
         )}
       </PageContent>
+      {canWrite && bulk.target ? (
+        <BulkActionDialog
+          key={`bulk-${bulk.key}`}
+          open={bulk.open}
+          onOpenChange={bulk.onOpenChange}
+          action={bulk.target.action}
+          people={bulk.target.people}
+          capos={capos}
+          canAppoint={canAppoint}
+          onDone={() => setSelected(new Set())}
+        />
+      ) : null}
       {canWrite ? (
         <AssignAdminDialog
           key={`assign-${assign.key}`}

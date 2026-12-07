@@ -33,12 +33,11 @@ import {
   setNumberResultSchema,
   type SociList,
   sociListSchema,
-  type SocioRecord,
-  socioRecordSchema,
   type Unregistered,
   unregisteredSchema,
   type UpdateInput,
 } from "./soci.contract"
+import { type SocioDetail, socioDetailSchema } from "./socio-detail"
 
 /** The receipt as `soci.me.uploadReceipt` takes it: the file and the declared transfer. */
 export type ReceiptUpload = { file: File; transferDate: string; declaredCents: number }
@@ -46,7 +45,8 @@ export type ReceiptUpload = { file: File; transferDate: string; declaredCents: n
 /** The backend's `soci.*` procedures, one method each. */
 export type SociApi = {
   list: () => Promise<SociList>
-  get: (input: NumberInput) => Promise<SocioRecord>
+  /** The register entry and, for viewers with `people:read`, the socio's People record. */
+  get: (input: NumberInput) => Promise<SocioDetail>
   unregistered: () => Promise<Unregistered[]>
   admit: (input: AdmitInput) => Promise<AdmitResult>
   /** One PoliNetwork account by address, and whether `admitExisting` can take it. */
@@ -86,7 +86,7 @@ function backendSociApi(accessToken: string | null): SociApi {
 
   return {
     list: () => query("members.list", undefined, sociListSchema),
-    get: (input) => query("members.get", input, socioRecordSchema),
+    get: (input) => query("members.get", input, socioDetailSchema),
     unregistered: () => query("members.unregistered", undefined, unregisteredSchema.array()),
     admit: (input) => mutate("members.admit", input, admitResultSchema),
     findAccount: (input) => query("members.findAccount", input, accountCandidateSchema),
@@ -126,13 +126,17 @@ function backendSociApi(accessToken: string | null): SociApi {
   }
 }
 
-type SociContext = { agentMode: boolean; session: { accessToken: string | null } }
+type SociContext = {
+  agentMode: boolean
+  session: { accessToken: string | null }
+  permissions: readonly string[]
+}
 
 /** The Soci API for this request: the sample register in agent mode, the backend otherwise. */
 export async function sociApi(context: SociContext): Promise<SociApi> {
   if (context.agentMode) {
     const { fakeSociApi } = await import("./soci.fake.server")
-    return fakeSociApi({ socio: env.AGENT_SOCIO })
+    return fakeSociApi({ socio: env.AGENT_SOCIO, permissions: context.permissions })
   }
   return backendSociApi(context.session.accessToken)
 }

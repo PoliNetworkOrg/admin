@@ -21,6 +21,7 @@ export const PERMISSIONS = [
   "people:write",
   "people:appoint",
   "people:link",
+  "people:delete",
   "soci:read",
   "soci:write",
   "esign:sign",

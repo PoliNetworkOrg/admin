@@ -51,7 +51,8 @@ export const sociOperations = [
   read("soci.socios.get", getSocio, {
     guard: "sociReadMiddleware",
     input: numberInputSchema,
-    description: "One socio by member number: bookkeeping details, account, admission and end, fees.",
+    description:
+      "One socio by member number: bookkeeping details, account, admission and end, fees. With people:read, person is the People record linked to the socio's account (ID, name, current roles; null when none), joined through their PoliNetwork APS account.",
   }),
   destructive("soci.socios.admit", admitSocio, {
     guard: "sociWriteMiddleware",

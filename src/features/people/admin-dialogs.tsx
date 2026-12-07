@@ -33,7 +33,7 @@ const NONE = "none"
  * "Giulia Rossi · Ingegneria Informatica", for choosing a Capo Admin. Not one whose appointment Auth hasn't confirmed
  * yet: the backend only accepts a Capo Admin in effect.
  */
-function capoOptions(capos: readonly CapoSummary[], exclude?: string) {
+export function capoOptions(capos: readonly CapoSummary[], exclude?: string) {
   return capos
     .filter((capo) => capo.person.id !== exclude && !(capo.capo.change === "start" && capo.capo.status === "sent"))
     .map((capo) => ({
@@ -44,7 +44,7 @@ function capoOptions(capos: readonly CapoSummary[], exclude?: string) {
 }
 
 /** The Capo Admins, from the page when it has them, otherwise loaded while the dialog is open. */
-function useCapos(open: boolean, capos: readonly CapoSummary[] | undefined) {
+export function useCapos(open: boolean, capos: readonly CapoSummary[] | undefined) {
   const load = useServerFn(getAdminsAndCapos)
   const { data, failed } = useLoaded(
     useMemo(() => (open && !capos ? async () => (await load()).capos : null), [open, capos, load])

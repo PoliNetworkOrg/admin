@@ -4,6 +4,7 @@ import {
   type CampusId,
   COURSE_LEVELS,
   type Course,
+  type InviteMail,
   type RepresentativeRole,
   SCHOOL_IDS,
   TEAM_IDS,
@@ -13,7 +14,7 @@ import {
 
 /**
  * Agent mode's sample register. Deterministic, so the same records come back after a dev server restart. It covers
- * every case the pages show: linked and unlinked records, open and expired invites, and assignments in every status
+ * every case the pages show: linked and unlinked records, open and expired invites (one whose email failed), and assignments in every status
  * (pending until linked, waiting for Auth, applied, refused by Auth with its reason), current and ended.
  */
 
@@ -27,6 +28,9 @@ export type StoredInvite = {
   sentOn: string
   expiresOn: string
   sentBy: string
+  mail: InviteMail
+  /** Fake outbox: when a `pending` email counts as sent (ms since the epoch), or null when it isn't waiting. */
+  sendsAt: number | null
 }
 
 export type StoredPerson = {
@@ -58,13 +62,27 @@ export type StoredPerson = {
  * A sign-in account in the IdP directory, for linking by hand, with the Telegram account linked to it: a record shows
  * its account's Telegram once linked.
  */
-export type DirectoryAccount = { sub: string; name: string; email: string; telegram: Telegram }
+export type DirectoryAccount = {
+  sub: string
+  name: string
+  email: string
+  telegram: Telegram
+  /**
+   * The Microsoft 365 object ID of the PoliNetwork APS account linked to it, as Auth's access snapshot lists it: how
+   * People finds the socio record (Soci's sample register uses the same `acc-*` IDs). `null` for a Google-only account.
+   */
+  entraObjectId: string | null
+  /** True for a name from PoliNetwork APS, false for a self-declared one (Google's). */
+  nameVerified: boolean
+}
 
 export type PeopleStore = {
   people: StoredPerson[]
   byId: Map<string, StoredPerson>
   directory: DirectoryAccount[]
   nextAssignment: number
+  /** The next record's number: never reused, so a deleted or merged record's ID stays unique. */
+  nextPerson: number
 }
 
 /** Roles PoliNetwork Auth binds to People. Events has no Lead role bound, so nobody can be appointed its Lead. */
@@ -84,6 +102,10 @@ export const AGENT_ACCOUNT_TELEGRAM: Telegram = { id: "5099999999", username: "a
 /** Accounts fake Auth refuses every change for, as if their assigner had lost clearance. */
 export const REFUSING_ACCOUNTS = new Set(["sub-0012"])
 export const REFUSAL = "The actor can't give a role with permissions they don't hold: tg:messages:delete"
+/** Accounts that assigned roles and have lost the permission to give them since: why each can't give them now. */
+export const LOST_PERMISSION = new Map([["sub-0031", "Changing this role needs people:write and admin:access."]])
+/** An assignment's ID, shaped like the backend's UUIDs. */
+export const assignmentId = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`
 
 const FIRST = [
   "Giulia",
@@ -171,6 +193,23 @@ const LAST = [
 ]
 
 const HR_SUB = "sub-0002"
+
+/**
+ * Records whose account has PoliNetwork APS linked, with the Microsoft 365 account of a socio in Soci's sample register
+ * (`soci.fake.server.ts`), so the person page and the socio page find each other: P-0001 has paid this year's fee,
+ * P-0003 has one due after a rejected receipt (and a Google account of her own, `sub-0101`), P-0004 ended, P-0009 is
+ * active but out of the Soci group. P-0005's account is in the Soci group with no register entry yet. Their names are
+ * the socio's, as PoliNetwork APS enforces them.
+ */
+const SOCI_ACCOUNTS = new Map([
+  [1, { lastName: "Rossi", entraObjectId: "acc-giulia" }],
+  [3, { lastName: "Colombo", entraObjectId: "acc-sara" }],
+  [4, { lastName: "Ferrari", entraObjectId: "acc-luca" }],
+  [5, { lastName: "Esposito", entraObjectId: "acc-chiara" }],
+  [9, { lastName: "Ricci", entraObjectId: "acc-elena" }],
+])
+/** Socio 4, Marco Bianchi, linked his record with a Google account: People can't tell he is a socio. */
+const GOOGLE_SOCIO = { n: 2, lastName: "Bianchi" }
 
 const course = (
   code: number,
@@ -377,6 +416,8 @@ export function slug(text: string) {
 const LINKED = new Set([1, 2, 3, 4, 5, 6, 7, 9, 10, 12, 13, 15, 16, 18, 19, 21, 22, 24, 25, 27, 30, 31, 33, 36])
 const INVITED = new Set([8, 11, 14, 26, 34])
 const EXPIRED_INVITE = 14
+/** An invite whose email Graph refused, to resend in bulk. */
+const FAILED_MAIL = 26
 const ADMINS = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
 /** Capo Admins and the admins who answer to each. */
 const CAPOS = [
@@ -413,7 +454,9 @@ export function buildPeopleStore(): PeopleStore {
 
   for (let n = 1; n <= 40; n++) {
     const firstName = FIRST[n - 1] ?? "Persona"
-    const lastName = LAST[(n * 7) % LAST.length] ?? "Rossi"
+    const lastName =
+      SOCI_ACCOUNTS.get(n)?.lastName ??
+      (n === GOOGLE_SOCIO.n ? GOOGLE_SOCIO.lastName : (LAST[(n * 7) % LAST.length] ?? "Rossi"))
     const linked = LINKED.has(n)
     const createdAt = `${addDays(now, -200 + n)}T09:00:00.000Z`
     const linkedOn = linked ? addDays(now, n <= 6 ? -60 - n : n % 3 === 0 ? -(n % 25) : -40 - n) : null
@@ -435,6 +478,19 @@ export function buildPeopleStore(): PeopleStore {
             sentOn: addDays(now, n === EXPIRED_INVITE ? -20 : -n % 10),
             expiresOn: addDays(now, n === EXPIRED_INVITE ? -6 : 14 - (n % 10)),
             sentBy: HR_SUB,
+            mail:
+              n === FAILED_MAIL
+                ? {
+                    status: "failed",
+                    error: "Microsoft Graph refused the recipient: the mailbox doesn't exist.",
+                    attemptedAt: `${addDays(now, -n % 10)}T09:01:00.000Z`,
+                  }
+                : {
+                    status: "sent",
+                    error: null,
+                    attemptedAt: `${addDays(now, n === EXPIRED_INVITE ? -20 : -n % 10)}T09:01:00.000Z`,
+                  },
+            sendsAt: null,
           }
         : null,
       ...profileOf(n),
@@ -466,6 +522,54 @@ export function buildPeopleStore(): PeopleStore {
     people.push(person)
   }
 
+  // Records to clean up (#196): a test record that never became real, which Delete record removes, and the record HR
+  // made for P-0027 before Auth created that one for the role given by hand, which Merge records folds together.
+  const blank = (n: number, firstName: string, lastName: string, createdAt: string) => ({
+    id: `P-${pad(n)}`,
+    firstName,
+    lastName,
+    phone: null,
+    accountSub: null,
+    linkMethod: null,
+    linkedOn: null,
+    linkedBy: null,
+    ...profileOf(n),
+    assignments: [],
+    createdBy: HR_SUB,
+    createdAt,
+    updatedBy: HR_SUB,
+    updatedAt: createdAt,
+  })
+  const testCreated = `${addDays(now, -9)}T15:30:00.000Z`
+  people.push({
+    ...blank(41, "Persona", "DiTest", testCreated),
+    contactEmail: "persona.ditest@example.org",
+    notes: "Test record, to try the invite flow.",
+    invite: {
+      email: "persona.ditest@example.org",
+      sentOn: addDays(now, -9),
+      expiresOn: addDays(now, 5),
+      sentBy: HR_SUB,
+      mail: { status: "sent", error: null, attemptedAt: `${addDays(now, -9)}T15:31:00.000Z` },
+      sendsAt: null,
+    },
+    activity: [
+      { actor: HR_SUB, text: "Queued an account invite", at: `${addDays(now, -9)}T15:31:00.000Z` },
+      { actor: HR_SUB, text: "Created the record", at: testCreated },
+    ],
+  })
+  const duplicateCreated = `${addDays(now, -150)}T11:00:00.000Z`
+  const auto = people[26]
+  people.push({
+    ...blank(42, auto?.firstName ?? "Laura", auto?.lastName ?? "Serra", duplicateCreated),
+    contactEmail: auto?.contactEmail ?? null,
+    phone: "+39 345 112 2334",
+    notes: "Met at the September open day; wants to help with onboarding.",
+    invite: null,
+    campus: "bovisa",
+    activity: [{ actor: HR_SUB, text: "Created the record", at: duplicateCreated }],
+  })
+
   const byNumber = (n: number) => {
     const person = people[n - 1]
     if (!person) throw new Error(`No sample record ${n}`)
@@ -474,7 +578,7 @@ export function buildPeopleStore(): PeopleStore {
   const assign = (n: number, fields: Partial<StoredAssignment> & Pick<Assignment, "kind" | "since">) => {
     const person = byNumber(n)
     const assignment: StoredAssignment = {
-      id: `A-${pad(nextAssignment++)}`,
+      id: assignmentId(nextAssignment++),
       team: null,
       teamRole: null,
       capoScope: null,
@@ -568,6 +672,32 @@ export function buildPeopleStore(): PeopleStore {
         fields: FIELDS[team](n),
       })
   }
+  // Roles waiting for approval at linking: one whose assigner has lost the permission since, and one the person gave
+  // themselves. And a pending role on an invited record that would wait the same way when the invite is accepted.
+  assign(33, {
+    kind: "admin",
+    since: addDays(now, -12),
+    assignedBy: "sub-0031",
+    status: "needs_approval",
+    refusal: LOST_PERMISSION.get("sub-0031") ?? null,
+  })
+  assign(36, {
+    kind: "team",
+    team: "events",
+    teamRole: "member",
+    since: addDays(now, -5),
+    assignedBy: "sub-0036",
+    status: "needs_approval",
+    refusal: "Nobody can give themselves a role.",
+    fields: FIELDS.events(36),
+  })
+  assign(34, { kind: "admin", since: addDays(now, -15), assignedBy: "sub-0031" })
+  // The records to clean up: the test record's HR membership, and the roles HR gave P-0027's duplicate before Auth
+  // created P-0027.
+  assign(41, { kind: "team", team: "hr", teamRole: "member", since: addDays(now, -9), fields: FIELDS.hr(41) })
+  assign(42, { kind: "admin", since: addDays(now, -150) })
+  assign(42, { kind: "team", team: "hr", teamRole: "member", since: addDays(now, -150), fields: FIELDS.hr(42) })
+
   // Auth refused to end this membership: the role is still held, and the record says why.
   const refusedEnd = byNumber(22).assignments.find((assignment) => assignment.team === "it")
   if (refusedEnd)
@@ -586,6 +716,8 @@ export function buildPeopleStore(): PeopleStore {
               name: `${person.firstName} ${person.lastName}`,
               email: accountEmail(person),
               telegram: telegramOf(Number(person.id.slice(2)), person),
+              entraObjectId: entraObjectIdOf(person),
+              nameVerified: entraObjectIdOf(person) !== null,
             },
           ]
         : []
@@ -596,30 +728,40 @@ export function buildPeopleStore(): PeopleStore {
       name: "Sara Colombo",
       email: "sara.c.2003@gmail.com",
       telegram: { id: "5100000101", username: "saracolombo" },
+      entraObjectId: null,
+      nameVerified: false,
     },
     {
       sub: "sub-0102",
       name: "Davide Gallo",
       email: "davide.gallo@mail.polimi.it",
       telegram: null,
+      entraObjectId: null,
+      nameVerified: false,
     },
     {
       sub: "sub-0103",
       name: "Marta Fabbri",
       email: "marta.fabbri@polinetwork.org",
       telegram: { id: "5100000103", username: null },
+      entraObjectId: "entra-sub-0103",
+      nameVerified: true,
     },
     {
       sub: "sub-0104",
       name: "Luca Ferrari",
       email: "lferrari99@gmail.com",
       telegram: { id: "5100000104", username: "lferrari" },
+      entraObjectId: null,
+      nameVerified: false,
     },
     {
       sub: "sub-0105",
       name: "Ospite Esterno",
       email: "guest.account@gmail.com",
       telegram: null,
+      entraObjectId: null,
+      nameVerified: false,
     },
   ]
 
@@ -628,6 +770,7 @@ export function buildPeopleStore(): PeopleStore {
     byId: new Map(people.map((person) => [person.id, person])),
     directory,
     nextAssignment,
+    nextPerson: people.length + 1,
   }
 }
 
@@ -641,8 +784,18 @@ function telegramOf(n: number, person: Pick<StoredPerson, "firstName" | "lastNam
   return n % 5 === 0 ? { id, username: null } : { id, username: `${slug(person.firstName)}${slug(person.lastName)}` }
 }
 
-/** The sign-in a linked record uses: a PoliNetwork account for some, a personal Google account for others. */
+/**
+ * The sign-in a linked record uses: a PoliNetwork account for some (odd records, and the soci of `SOCI_ACCOUNTS`), a
+ * personal Google account for others.
+ */
 function accountEmail(person: StoredPerson) {
   const local = `${slug(person.firstName)}.${slug(person.lastName)}`
-  return Number(person.id.slice(2)) % 2 ? `${local}@polinetwork.org` : `${local}@gmail.com`
+  return entraObjectIdOf(person) ? `${local}@polinetwork.org` : `${local}@gmail.com`
+}
+
+/** The PoliNetwork APS account linked to a record's account: a socio's, another association account, or none. */
+function entraObjectIdOf(person: StoredPerson) {
+  const n = Number(person.id.slice(2))
+  if (!person.accountSub) return null
+  return SOCI_ACCOUNTS.get(n)?.entraObjectId ?? (n % 2 ? `entra-${person.accountSub}` : null)
 }

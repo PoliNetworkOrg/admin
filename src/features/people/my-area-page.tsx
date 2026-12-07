@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router"
 import { ChevronRight, Crown, ShieldUser, UserRound, Users, UsersRound } from "lucide-react"
+import type { ReactNode } from "react"
 
 import {
   Chip,
@@ -17,6 +18,7 @@ import { PageBar, PageContent } from "@/components/shell"
 import { MySocioCards } from "@/features/soci/my-socio-card"
 import { formatMemberNumber } from "@/features/soci/soci-format"
 import type { Me } from "@/features/soci/soci.contract"
+import { type IdpLinks, linkMethodUrl } from "@/lib/idp-links"
 
 import {
   assignmentLabel,
@@ -29,6 +31,7 @@ import {
 } from "./people-format"
 import { AssignmentBadge, PersonAvatar, PersonCell, RefusalText, Row, RowIcon, Rows } from "./people-ui"
 import type { MyArea } from "./people.contract"
+import { MY_AREA_PATH, SetupChecklist } from "./setup-checklist"
 import { OpenInTelegramButton, TelegramAccount, TelegramNotLinked } from "./telegram-ui"
 
 type Linked = Extract<MyArea, { state: "linked" }>
@@ -36,13 +39,35 @@ type Linked = Extract<MyArea, { state: "linked" }>
 /** The signed-in account's socio record; `null` when it isn't a socio's, `"error"` when it couldn't be read. */
 export type MySocio = Me | null | "error"
 
+type MyAreaPageProps = {
+  area: MyArea
+  socio: MySocio
+  /** From `me.access`, for the checklist's Telegram item. */
+  telegramId: string | null
+  links: IdpLinks
+}
+
 /**
- * Account › My area: what the signed-in person's People record says, and their Socio card when their Microsoft 365
- * account is a socio's. A socio without a People record sees only the Socio card.
+ * Account › My area: the setup checklist, what the signed-in person's People record says, and their Socio card when
+ * their Microsoft 365 account is a socio's. A socio without a People record sees only the checklist and the Socio card.
  */
-export function MyAreaPage({ area, socio }: { area: MyArea; socio: MySocio }) {
-  if (area.state === "none") return socio === null ? <NoRecordView /> : <SocioOnlyView socio={socio} />
-  return <LinkedView area={area} socio={socio} />
+export function MyAreaPage({ area, socio, telegramId, links }: MyAreaPageProps) {
+  const checklist = (
+    <SetupChecklist
+      linkedRecord={area.state === "linked"}
+      identity={area.identity}
+      checklist={area.checklist}
+      telegramId={telegramId}
+      links={links}
+    />
+  )
+  if (area.state === "none")
+    return socio === null ? (
+      <NoRecordView checklist={checklist} />
+    ) : (
+      <SocioOnlyView socio={socio} checklist={checklist} />
+    )
+  return <LinkedView area={area} socio={socio} checklist={checklist} links={links} />
 }
 
 function SocioSection({ socio }: { socio: Exclude<MySocio, null> }) {
@@ -55,7 +80,7 @@ function SocioSection({ socio }: { socio: Exclude<MySocio, null> }) {
   return <MySocioCards me={socio} />
 }
 
-function SocioOnlyView({ socio }: { socio: Exclude<MySocio, null> }) {
+function SocioOnlyView({ socio, checklist }: { socio: Exclude<MySocio, null>; checklist: ReactNode }) {
   return (
     <>
       <PageBar
@@ -69,28 +94,44 @@ function SocioOnlyView({ socio }: { socio: Exclude<MySocio, null> }) {
         }
       />
       <PageContent>
-        <SocioSection socio={socio} />
+        <div className="flex flex-col gap-6">
+          {checklist}
+          <SocioSection socio={socio} />
+        </div>
       </PageContent>
     </>
   )
 }
 
-function NoRecordView() {
+function NoRecordView({ checklist }: { checklist: ReactNode }) {
   return (
     <>
       <PageBar width="settings" />
       <PageContent width="settings">
-        <EmptyState
-          icon={UserRound}
-          title="You're not on the volunteer lists"
-          text="If you administer groups or belong to a team, ask HR to add you. They link your account to your record with an email invite, which you can accept with any account, or by hand."
-        />
+        <div className="flex flex-col gap-6">
+          {checklist}
+          <EmptyState
+            icon={UserRound}
+            title="You're not on the volunteer lists"
+            text="If you administer groups or belong to a team, ask HR to add you. They link your account to your record with an email invite, which you can accept with any account, or by hand."
+          />
+        </div>
       </PageContent>
     </>
   )
 }
 
-function LinkedView({ area, socio }: { area: Linked; socio: MySocio }) {
+function LinkedView({
+  area,
+  socio,
+  checklist,
+  links,
+}: {
+  area: Linked
+  socio: MySocio
+  checklist: ReactNode
+  links: IdpLinks
+}) {
   const { person, contacts, roster } = area
   const roles = openAssignments(person)
   const name = personName(person)
@@ -110,9 +151,9 @@ function LinkedView({ area, socio }: { area: Linked; socio: MySocio }) {
           notLinked={
             <TelegramNotLinked>
               Not linked.{" "}
-              <Link to="/dashboard/account" className="text-(--pn-accent) hover:underline">
-                Link it in Sign-in &amp; security
-              </Link>{" "}
+              <a href={linkMethodUrl(links, "telegram", MY_AREA_PATH)} className="text-(--pn-accent) hover:underline">
+                Link Telegram
+              </a>{" "}
               so your roles work with the bot.
             </TelegramNotLinked>
           }
@@ -163,6 +204,7 @@ function LinkedView({ area, socio }: { area: Linked; socio: MySocio }) {
       <PageBar description={`${name} · ${person.id}`} />
       <PageContent>
         <div className="flex flex-col gap-6">
+          {checklist}
           {socio === null ? null : <SocioSection socio={socio} />}
 
           <div className="grid items-start gap-4 min-[1100px]:grid-cols-2">
@@ -190,7 +232,9 @@ function LinkedView({ area, socio }: { area: Linked; socio: MySocio }) {
                         }
                         meta={`Since ${formatDay(assignment.since)}`}
                         detail={
-                          assignment.status === "refused" ? <RefusalText refusal={assignment.refusal} /> : undefined
+                          assignment.status === "refused" || assignment.status === "needs_approval" ? (
+                            <RefusalText refusal={assignment.refusal} />
+                          ) : undefined
                         }
                         end={
                           <>
