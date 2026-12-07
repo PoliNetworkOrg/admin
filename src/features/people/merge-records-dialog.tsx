@@ -25,9 +25,10 @@ import { AssignmentBadge, PersonAvatar, Row, Rows, StateBadge } from "./people-u
 import { mergePersons } from "./people-write.functions"
 import type { MergedAssignment, MergeFilledField, MergeResult, PersonRow } from "./people.contract"
 
-type Step = { step: "pick" } | { step: "preview"; result: MergeResult; keepId: string; removeId: string }
+/** The preview keeps the two rows it was made for: a reload after the merge drops the removed one from `people`. */
+type Step = { step: "pick" } | { step: "preview"; result: MergeResult; keep: PersonRow; remove: PersonRow }
 
-/** At most this many records listed while searching; suggestions are always all shown. */
+/** At most this many records listed while searching, and records Auth created suggested on their own. */
 const SEARCH_LIMIT = 8
 
 const FIELD_LABEL = {
@@ -146,11 +147,18 @@ export function MergeRecordsDialog({
   const [keepId, setKeepId] = useState<string | null>(null)
 
   const others = people.filter((candidate) => candidate.id !== person.id)
-  const hinted = others
+  const hintedRows = others
     .map((candidate) => ({ candidate, hints: duplicateHints(person, candidate) }))
-    .filter(({ hints }) => hints.length > 0)
-    // Same name or email first, then records Auth created.
-    .sort((a, b) => Number(b.hints.some((h) => h !== "auth")) - Number(a.hints.some((h) => h !== "auth")))
+    // A linked record can only take an unlinked one: two linked records are always refused.
+    .filter(
+      ({ candidate, hints }) =>
+        hints.length > 0 && !(person.account.status === "linked" && candidate.account.status === "linked")
+    )
+  // Same name or email first, all of them; then records Auth created, a few: a search finds the others.
+  const hinted = [
+    ...hintedRows.filter(({ hints }) => hints.some((hint) => hint !== "auth")),
+    ...hintedRows.filter(({ hints }) => hints.every((hint) => hint === "auth")).slice(0, SEARCH_LIMIT),
+  ]
   const listed = deferredQuery
     ? others
         .filter((candidate) => matches(candidate, deferredQuery))
@@ -181,7 +189,7 @@ export function MergeRecordsDialog({
       if (refusal) throw new Error(refusal)
       try {
         const result = await merge({ data: { keepId: keep.id, removeId: remove.id, dryRun: true } })
-        setStep({ step: "preview", result, keepId: keep.id, removeId: remove.id })
+        setStep({ step: "preview", result, keep, remove })
       } catch (caught) {
         console.error(caught)
         const reason = peopleReasonOf(caught)
@@ -194,7 +202,9 @@ export function MergeRecordsDialog({
       }
       return
     }
-    const { keepId: kept, removeId: removed, result } = step
+    const { result } = step
+    const kept = step.keep.id
+    const removed = step.remove.id
     try {
       await merge({ data: { keepId: kept, removeId: removed } })
     } catch (caught) {
@@ -295,6 +305,16 @@ export function MergeRecordsDialog({
 
   function preview(result: MergeResult, kept: PersonRow, removed: PersonRow) {
     const moved = result.assignments.filter((a) => a.outcome === "moved").length
+    // Other associations are combined, not gap-filled.
+    const gaps = result.filled.filter((field) => field !== "otherAssociations")
+    // Roles that go to Auth once the record is linked: not held there yet, on the record that now holds the link.
+    const givesRoles = result.assignments.some(
+      (a) =>
+        a.outcome !== "dropped" &&
+        a.endedOn === null &&
+        a.status !== "applied" &&
+        (result.link === "moved" ? a.from === kept.id : a.from === removed.id)
+    )
     return (
       <div className="flex flex-col gap-4">
         <div className="grid items-stretch gap-3 min-[560px]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
@@ -354,20 +374,33 @@ export function MergeRecordsDialog({
 
         <ul className="flex list-disc flex-col gap-1.5 pl-5 text-[13px]">
           <li>
-            {result.filled.length
-              ? `${result.filled.map((field) => FIELD_LABEL[field]).join(", ")} from ${removed.id} fill${result.filled.length === 1 ? "s" : ""} empty fields of ${kept.id}. Fields set on both keep ${kept.id}'s value.`
+            {gaps.length
+              ? `${gaps.map((field) => FIELD_LABEL[field]).join(", ")} from ${removed.id} fill${gaps.length === 1 ? "s" : ""} empty fields of ${kept.id}; fields set on both keep ${kept.id}'s value.`
               : `No field of ${removed.id} fills an empty one of ${kept.id}: ${kept.id}'s values stay.`}
           </li>
+          {result.filled.includes("otherAssociations") ? (
+            <li>
+              {`${removed.id}'s other associations are added to ${kept.id}'s. Past 10, the next edit of ${kept.id} has to remove some.`}
+            </li>
+          ) : null}
           <li>
             {result.noteAppended
-              ? `${removed.id}'s HR note is added after ${kept.id}'s, under a line naming ${removed.id}.`
+              ? `${removed.id}'s HR note is added after ${kept.id}'s, under a line naming ${removed.id}. Past 2,000 characters together, the next edit of the note has to shorten it.`
               : `${removed.id} has no HR note.`}
           </li>
           <li>
             {result.link === "moved"
-              ? `The account linked to ${removed.id} moves to ${kept.id}. Its pending roles go to PoliNetwork Auth, acting as you; a role you can't give waits for approval.`
+              ? `The account linked to ${removed.id} moves to ${kept.id}.${
+                  givesRoles
+                    ? ` ${kept.id}'s roles not given yet go to PoliNetwork Auth, acting as you; a role you can't give waits for approval.`
+                    : ""
+                }`
               : result.link === "kept"
-                ? `${kept.id} stays linked to its account. Roles moving from ${removed.id} go to PoliNetwork Auth, acting as you; a role you can't give waits for approval.`
+                ? `${kept.id} stays linked to its account.${
+                    givesRoles
+                      ? ` The current roles moving from ${removed.id} go to PoliNetwork Auth, acting as you; a role you can't give waits for approval.`
+                      : ""
+                  }`
                 : "Neither record is linked to an account: the roles stay pending."}
           </li>
           {result.invitesClosed ? (
@@ -380,8 +413,6 @@ export function MergeRecordsDialog({
   }
 
   const previewing = step.step === "preview" ? step : null
-  const previewKept = previewing ? (people.find((row) => row.id === previewing.keepId) ?? null) : null
-  const previewRemoved = previewing ? (people.find((row) => row.id === previewing.removeId) ?? null) : null
 
   return (
     <FormDialog
@@ -410,7 +441,7 @@ export function MergeRecordsDialog({
         ) : undefined
       }
     >
-      {previewing && previewKept && previewRemoved ? preview(previewing.result, previewKept, previewRemoved) : pick()}
+      {previewing ? preview(previewing.result, previewing.keep, previewing.remove) : pick()}
     </FormDialog>
   )
 }

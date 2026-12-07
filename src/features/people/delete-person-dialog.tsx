@@ -68,7 +68,9 @@ export function DeletePersonDialog({
             }
           : null,
       [open, person.id, remove]
-    )
+    ),
+    // Closing keeps the answer on screen through the exit animation; the dialog is keyed per opening.
+    true
   )
   const result = check.data
 
@@ -140,11 +142,15 @@ export function DeletePersonDialog({
     <FormDialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Delete record?"
-      description={`${person.name} (${person.id}) will be deleted for good. This can't be undone.`}
+      title={result && !result.ok ? "Can't delete record" : "Delete record?"}
+      description={
+        result && !result.ok
+          ? `${person.name} (${person.id}) stays.`
+          : `${person.name} (${person.id}) will be deleted for good. This can't be undone.`
+      }
       noun="record"
       dirty={false}
-      tone="danger"
+      tone={result && !result.ok ? undefined : "danger"}
       icon={Trash2}
       submitLabel={result?.ok ? "Delete record" : undefined}
       onSubmit={submit}

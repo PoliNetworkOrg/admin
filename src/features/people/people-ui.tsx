@@ -164,7 +164,15 @@ export function ActionMenu({
   const [only] = available
   if (!only) return keepSlot ? <span aria-hidden className="size-9 shrink-0 max-shell:hidden" /> : null
   if (available.length === 1) {
-    return <IconButton label={only.label} ariaLabel={only.ariaLabel} icon={only.icon} onClick={only.onClick} />
+    return (
+      <IconButton
+        label={only.label}
+        ariaLabel={only.ariaLabel}
+        icon={only.icon}
+        tone={only.destructive ? "danger" : undefined}
+        onClick={only.onClick}
+      />
+    )
   }
   const item = (action: MenuAction) => (
     <MenuItem key={action.label} variant={action.destructive ? "destructive" : undefined} onClick={action.onClick}>

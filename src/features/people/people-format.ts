@@ -312,17 +312,19 @@ export const DUPLICATE_HINT = {
 } satisfies Record<DuplicateHint, string>
 
 /**
- * Why `other` may be a duplicate of `person`: the same name or contact email, or a record People created on its own
- * for a role given by hand in PoliNetwork Auth (linked `auth`), which HR may have made a record for too.
+ * Why `other` may be a duplicate of `person`: the same name or contact email, or, for a record not linked yet, a record
+ * People created on its own for a role given by hand in PoliNetwork Auth (linked `auth`), which HR may have made a
+ * record for too. A linked record can't be merged with another linked one, so it isn't offered every automatic record.
  */
 export function duplicateHints(
-  person: Pick<PersonRow, "firstName" | "lastName" | "contactEmail">,
+  person: Pick<PersonRow, "firstName" | "lastName" | "contactEmail" | "account">,
   other: Pick<PersonRow, "firstName" | "lastName" | "contactEmail" | "account">
 ): DuplicateHint[] {
   const hints: DuplicateHint[] = []
   if (foldName(personName(person)) === foldName(personName(other))) hints.push("name")
   if (person.contactEmail && other.contactEmail?.toLowerCase() === person.contactEmail.toLowerCase())
     hints.push("email")
-  if (other.account.status === "linked" && other.account.method === "auth") hints.push("auth")
+  if (person.account.status !== "linked" && other.account.status === "linked" && other.account.method === "auth")
+    hints.push("auth")
   return hints
 }

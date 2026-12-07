@@ -2,6 +2,7 @@ import { createHash } from "node:crypto"
 
 import { fakeAccountSocio, fakeSocioAccount } from "@/features/soci/soci.fake.server"
 
+import { foldName } from "./people-format"
 import { peopleReasonOf } from "./people-reasons"
 import type { PeopleApi, PeopleViewer } from "./people.api.server"
 import {
@@ -221,16 +222,6 @@ function queueMail(): Pick<StoredInvite, "mail" | "sendsAt"> {
 /** About how long until the fake outbox has sent everything it has queued, as the backend's `estimatedSeconds`. */
 function sendingTime() {
   return Math.max(0, Math.ceil((outboxFreeAt - Date.now()) / 1000))
-}
-
-/** Accent-, case- and space-insensitive, as the backend compares names for likely duplicates. */
-function foldName(text: string) {
-  return text
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/\s+/g, " ")
-    .trim()
 }
 
 /** The bulk call running now: calls run one at a time, as the backend's transactions don't see each other's writes. */

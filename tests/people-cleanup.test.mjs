@@ -182,3 +182,45 @@ void test("the MCP offers delete and merge as destructive, behind their own midd
   assert.match(source, /people\.persons\.delete[^]*?dryRun: true first/)
   assert.match(source, /people\.persons\.merge[^]*?dryRun: true first/)
 })
+
+void test("Merge records onto a linked record sends the roles that move, and closes the removed record's invite", async () => {
+  // Acting as P-0007, so neither record is the viewer's own.
+  const owner = fakePeopleApi({ permissions: HR, personId: "P-0007" })
+  const input = { keepId: "P-0030", removeId: "P-0034" }
+  const preview = await owner.mergePersons({ ...input, dryRun: true })
+  assert.equal(preview.link, "kept")
+  assert.equal(preview.invitesClosed, 1)
+  const moved = preview.assignments.filter((a) => a.outcome === "moved")
+  assert.deepEqual(moved.map((a) => a.kind).sort(), ["admin", "team"])
+  // Once on a linked record, the pending roles go to Auth, acting as whoever merged.
+  assert.ok(moved.every((a) => a.status === "sent"))
+  await owner.mergePersons(input)
+  assert.equal(
+    (await owner.listInvites()).some((invite) => invite.personId === "P-0034"),
+    false
+  )
+  await assert.rejects(owner.getPerson("P-0034"), /no longer exists/)
+})
+
+void test("Merge records is refused for the viewer's own record and while a change waits for Auth", async () => {
+  // `hr` acts as P-0021's account.
+  const own = await refusal(hr.mergePersons({ keepId: "P-0021", removeId: "P-0040", dryRun: true }))
+  assert.equal(own.reason, "self_link")
+  const owner = fakePeopleApi({ permissions: HR, personId: "P-0007" })
+  // P-0019's admin role was sent to Auth, which hasn't answered.
+  const waiting = await refusal(owner.mergePersons({ keepId: "P-0019", removeId: "P-0040", dryRun: true }))
+  assert.equal(waiting.reason, "auth_pending")
+})
+
+void test("rows and suggestions leave out what the backend always refuses", async () => {
+  // A role Auth held once, even ended, means the record can't be deleted.
+  const ended = { status: "applied", assignedBy: "sub-0002", endedOn: "2026-01-01" }
+  assert.equal(format.mayBeDeleted({ account: { status: "none" }, assignments: [ended] }), false)
+  assert.equal(format.mayBeDeleted({ account: { status: "none" }, assignments: [] }), true)
+  // A linked record isn't offered every record Auth created: two linked records can't be merged.
+  const automatic = { firstName: "A", lastName: "B", contactEmail: null, account: { status: "linked", method: "auth" } }
+  const linked = { firstName: "C", lastName: "D", contactEmail: null, account: { status: "linked", method: "invite" } }
+  const unlinked = { ...linked, account: { status: "none" } }
+  assert.deepEqual(format.duplicateHints(linked, automatic), [])
+  assert.deepEqual(format.duplicateHints(unlinked, automatic), ["auth"])
+})
