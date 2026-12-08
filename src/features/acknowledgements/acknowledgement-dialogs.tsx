@@ -36,6 +36,7 @@ import {
   ACKNOWLEDGEMENT_PERSON_MAX_LENGTH,
   ACKNOWLEDGEMENT_TAG_MAX_LENGTH,
   ACKNOWLEDGEMENT_URL_MAX_LENGTH,
+  acknowledgementCreditIdentity,
   acknowledgementCreditInput,
   acknowledgementProjectInput,
   acknowledgementSectionInput,
@@ -424,8 +425,10 @@ export function AcknowledgementCreditDialog({
     { value: DIRECT, label: "Direttamente nel progetto" },
     ...(project?.sections ?? []).map((section) => ({ value: String(section.id), label: section.name })),
   ]
+  const identity = acknowledgementCreditIdentity(source, person?.id ?? null, values.name)
+  const initialIdentity = acknowledgementCreditIdentity(initialSource, linked?.id ?? null, initial.name)
   const identityChanged =
-    source !== initialSource || person?.id !== linked?.id || (source === "manual" && values.name !== initial.name)
+    source !== initialSource || identity.personId !== initialIdentity.personId || identity.name !== initialIdentity.name
   const locationChanged = values.projectId !== initial.projectId || values.sectionId !== initial.sectionId
   const dirty = identityChanged || locationChanged || values.tag !== initial.tag || values.tagEn !== initial.tagEn
   const set = (field: keyof typeof initial) => (value: string) =>
@@ -440,10 +443,6 @@ export function AcknowledgementCreditDialog({
     const location = {
       projectId: Number(values.projectId),
       sectionId: values.sectionId === DIRECT ? null : Number(values.sectionId),
-    }
-    const identity = {
-      personId: source === "people" ? (person?.id ?? null) : null,
-      name: source === "manual" ? values.name : undefined,
     }
     const input: Partial<typeof location & typeof identity & { tag: string; tagEn: string }> = {}
     if (!credit || locationChanged) Object.assign(input, location)

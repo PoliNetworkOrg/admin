@@ -3,6 +3,7 @@ import test from "node:test"
 
 import { pageSchema } from "../src/features/acknowledgements/acknowledgements.contract.ts"
 import {
+  acknowledgementCreditIdentity,
   acknowledgementCreditInput,
   acknowledgementProjectInput,
   acknowledgementSectionInput,
@@ -137,4 +138,14 @@ void test("acknowledgement errors read in Italian", () => {
   ])
     assert.match(acknowledgementsErrorMessage(new Error(code), "fallback"), expected, code)
   assert.equal(acknowledgementsErrorMessage(new Error("boom"), "fallback"), "fallback")
+})
+
+void test("credit identity follows the active source even after picking a hidden People record", () => {
+  const initial = acknowledgementCreditIdentity("manual", null, "Mario")
+  assert.deepEqual(acknowledgementCreditIdentity("manual", "P-0003", "Mario"), initial)
+  assert.deepEqual(acknowledgementCreditIdentity("manual", "P-0003", "Luigi"), { personId: null, name: "Luigi" })
+
+  const linked = acknowledgementCreditIdentity("people", "P-0003", "x".repeat(161))
+  assert.deepEqual(linked, { personId: "P-0003", name: undefined })
+  assert.equal(acknowledgementCreditInput.safeParse({ ...linked, projectId: 1, sectionId: null }).success, true)
 })

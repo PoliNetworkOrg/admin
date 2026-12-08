@@ -59,6 +59,11 @@ export const updateAcknowledgementSectionInput = acknowledgementSectionInput
   .extend({ id })
 export const reorderAcknowledgementSectionsInput = z.object({ projectId: id, ids: order }).strict()
 
+/** Use only the active identity fields. The other source may still have a draft value in the form. */
+export function acknowledgementCreditIdentity(source: "people" | "manual", personId: string | null, name: string) {
+  return source === "people" ? { personId, name: undefined } : { personId: null, name }
+}
+
 /** Linked credits need only the ID. The backend takes the full name from People. */
 const creditFields = z
   .object({
