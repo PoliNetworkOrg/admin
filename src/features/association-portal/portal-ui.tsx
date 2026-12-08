@@ -168,7 +168,7 @@ export function ProfileFields({
         <FormField
           htmlFor={`${prefix}-logo`}
           label="Carica logo"
-          hint="PNG o JPEG, massimo 1 MB. Il caricamento non pubblica la scheda."
+          hint="PNG o JPEG, fino a 1 MiB e 4 megapixel."
           error={uploadError}
         >
           <FileButton
@@ -310,12 +310,15 @@ export function ProfilePreview({ profile }: { profile: Profile | null }) {
   )
 }
 
+type RepresentationRole = (typeof roleOptions)[number]["value"]
+
 export function ReasonDialog({
   title,
   description,
   label = "Conferma",
   danger = false,
   initial = "",
+  initialRole,
   required = true,
   onClose,
   onSubmit,
@@ -325,12 +328,15 @@ export function ReasonDialog({
   label?: string
   danger?: boolean
   initial?: string
+  initialRole?: RepresentationRole
   /** False for confirmations that take no reason (the command ignores the text). */
   required?: boolean
   onClose: () => void
-  onSubmit: (reason: string) => Promise<void>
+  onSubmit: (reason: string, role?: RepresentationRole) => Promise<void>
 }) {
   const [reason, setReason] = useState(initial)
+  const [role, setRole] = useState(initialRole)
+  const roleId = useId()
   return (
     <FormDialog
       open
@@ -341,15 +347,20 @@ export function ReasonDialog({
       description={description}
       noun="richiesta"
       locale="it"
-      dirty={reason !== initial}
+      dirty={reason !== initial || role !== initialRole}
       submitLabel={label}
       tone={danger ? "danger" : undefined}
       canSubmit={!required || !!reason.trim()}
       onSubmit={async () => {
-        await onSubmit(reason)
+        await onSubmit(reason, role)
         onClose()
       }}
     >
+      {role && (
+        <FormField label="Ruolo da approvare" htmlFor={roleId}>
+          <SelectField id={roleId} value={role} options={roleOptions} onChange={setRole} />
+        </FormField>
+      )}
       {required && <TextField label="Motivazione" value={reason} onChange={setReason} multiline maxLength={4000} />}
     </FormDialog>
   )

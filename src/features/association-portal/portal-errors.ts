@@ -69,13 +69,41 @@ const messages = new Map([
   ],
   ["Too many open registration drafts", "Hai raggiunto il limite di bozze di registrazione aperte."],
   ["Register the association first", "Registra prima l’associazione."],
+  [
+    "An invitation was recently sent to this address",
+    "È già stato inviato un invito a questo indirizzo nelle ultime 24 ore.",
+  ],
+  [
+    "Only an authorized participant can answer a request for information",
+    "Soltanto una persona coinvolta può rispondere.",
+  ],
+  ["Only an active responsible can manage this proposal", "Solo un responsabile attivo può gestire questa proposta."],
+  [
+    "Only a responsible or approver can propose representatives for an active association",
+    "Solo un responsabile o il Direttivo può proporre referenti per un’associazione attiva.",
+  ],
+  ["The proposer is no longer a responsible", "Chi ha fatto la proposta non è più responsabile."],
+  [
+    "Use an explicit role change for an existing representative",
+    "Proponi un cambio di ruolo per la persona che è già referente.",
+  ],
+  ["The target is no longer a representative", "La persona non è più referente."],
+  ["This representative already has a pending request", "C’è già una richiesta aperta per questa persona."],
+  ["You already have an open representation request", "Hai già una richiesta di rappresentanza aperta."],
+  [
+    "This command ID was already used. Reload before continuing.",
+    "Operazione già usata. Ricarica la pagina prima di continuare.",
+  ],
+  [
+    "This registration command ID was already used.",
+    "La registrazione precedente è già stata elaborata. Controlla le tue richieste.",
+  ],
+  [
+    "Choose a valid PNG or JPEG logo up to 1 MiB and 4 megapixels",
+    "Scegli un PNG o un JPEG valido, fino a 1 MiB e 4 megapixel.",
+  ],
+  ["Too many logo uploads. Try later.", "Troppi caricamenti del logo. Riprova più tardi."],
 ])
-
-export function portalErrorMessage(message: string) {
-  if (message.startsWith("An association can have at most "))
-    return "L’associazione ha raggiunto il numero massimo di referenti. Rimuovine uno prima di continuare."
-  return messages.get(message) ?? message
-}
 
 /** For responses shown to an applicant. Unknown backend messages may contain implementation details. */
 export function portalSubmissionError(message: string, fallback: string) {

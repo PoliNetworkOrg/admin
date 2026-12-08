@@ -33,7 +33,7 @@ import {
   type Profile,
   type Request,
 } from "./portal.contract"
-import { changePortalAssociation, getPortalDirectory } from "./portal.functions"
+import { changePortalAssociation, getPortal } from "./portal.functions"
 
 const dateFormat = new Intl.DateTimeFormat("it-IT", { dateStyle: "medium", timeZone: "Europe/Rome" })
 const dateTimeFormat = new Intl.DateTimeFormat("it-IT", {
@@ -47,7 +47,7 @@ export function PortalDetail({ association: a }: { association: Detail }) {
   const router = useRouter()
   const { user } = useRouteContext({ from: "/dashboard" })
   const change = useServerFn(changePortalAssociation)
-  const directory = useServerFn(getPortalDirectory)
+  const registry = useServerFn(getPortal)
   const [destinations, setDestinations] = useState<{ id: string; name: string }[]>([])
   const [redirecting, setRedirecting] = useState<{ id: string; revision: number } | null>(null)
   const redirectAttempt = useRef<{ key: string; id: string } | null>(null)
@@ -70,7 +70,8 @@ export function PortalDetail({ association: a }: { association: Detail }) {
     initial?: string
     required?: boolean
     revision?: number
-    action: (reason: string) => Action
+    initialRole?: Request["role"]
+    action: (reason: string, role?: Request["role"]) => Action
   } | null>(null)
   const [inviting, setInviting] = useState(false)
   const inviteAttempt = useRef<{ key: string; id: string } | null>(null)
@@ -138,7 +139,6 @@ export function PortalDetail({ association: a }: { association: Detail }) {
     }
   }
   const destinationOptions = destinations.filter((d) => d.id !== a.id).map((d) => ({ value: d.id, label: d.name }))
-  const retainedRepresentatives = a.members.filter((member) => member.active).map((member) => member.name)
   const working = a.requests.find((q) => q.kind === "content" && ["draft", "changes", "submitted"].includes(q.status))
   const registration = a.requests.find(
     (q) => q.kind === "registration" && q.by === user.sub && ["draft", "changes"].includes(q.status)
@@ -159,7 +159,8 @@ export function PortalDetail({ association: a }: { association: Detail }) {
             ? "L’approvazione sostituisce la versione pubblicata con questa proposta."
             : "Verifica la persona e il suo ruolo prima di concedere o cambiare l’accesso.",
       danger: decision === "reject",
-      action: (reason) => ({ action: "review", requestId: q.id, decision, reason }),
+      initialRole: q.kind === "access" && decision === "approve" ? q.role : undefined,
+      action: (reason, role) => ({ action: "review", requestId: q.id, decision, reason, role }),
     })
   }
   return (
@@ -321,7 +322,11 @@ export function PortalDetail({ association: a }: { association: Detail }) {
                           if (lookingUp) return
                           setLookingUp(true)
                           try {
-                            setDestinations(await directory())
+                            setDestinations(
+                              (await registry()).associations.filter(
+                                (item) => item.registered && item.status === "active"
+                              )
+                            )
                             // Each transfer starts empty: never the destination or reason of one discarded before.
                             setDestination(null)
                             setRedirectReason("")
@@ -369,9 +374,11 @@ export function PortalDetail({ association: a }: { association: Detail }) {
                       </Button>
                     )}
                     {q.status === "changes" &&
-                      (q.by === user.sub ||
-                        (q.kind === "membership" && !!q.email && q.accepted && q.targetSub === user.sub)) &&
-                      (q.kind !== "membership" || a.status === "active" || a.operator) &&
+                      (q.kind === "membership"
+                        ? (q.by === user.sub && a.canManage) ||
+                          ((q.membershipSource === "invite" || !!q.email) && q.accepted && q.targetSub === user.sub)
+                        : q.by === user.sub) &&
+                      ((q.kind !== "membership" && q.kind !== "access") || a.status === "active" || a.operator) &&
                       (q.kind !== "content" || a.canEdit) && (
                         <Button
                           onClick={() =>
@@ -384,7 +391,7 @@ export function PortalDetail({ association: a }: { association: Detail }) {
                                 })
                               : setReasonAction({
                                   title: "Rispondi a PoliNetwork",
-                                  initial: q.explanation,
+                                  initial: q.reply ?? "",
                                   action: (reason) => ({ action: "reply", requestId: q.id, explanation: reason }),
                                 })
                           }
@@ -398,7 +405,8 @@ export function PortalDetail({ association: a }: { association: Detail }) {
                       </Button>
                     )}
                     {["draft", "submitted", "changes"].includes(q.status) &&
-                      (q.kind === "content" ? a.canSubmit : q.by === user.sub || a.operator) && (
+                      (q.kind === "content" ? a.canSubmit : q.by === user.sub || a.operator) &&
+                      (q.kind !== "membership" || a.canManage) && (
                         <Button
                           variant="ghost"
                           onClick={() =>
@@ -424,7 +432,7 @@ export function PortalDetail({ association: a }: { association: Detail }) {
             <section className={panelClass}>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="font-medium">Referenti autorizzati</h2>
-                {a.canManage && a.registered && (
+                {a.canManage && a.registered && a.status === "active" && (
                   <Button
                     onClick={() => {
                       // A new invitation starts empty; a failed send keeps its fields, since the dialog stays open.
@@ -455,7 +463,7 @@ export function PortalDetail({ association: a }: { association: Detail }) {
                       <p className="text-sm text-(--pn-fg-muted)">{statusLabel[m.role]}</p>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      {a.canManage && (
+                      {a.canManage && a.status === "active" && (
                         <>
                           <Button
                             variant="outline"
@@ -596,9 +604,10 @@ export function PortalDetail({ association: a }: { association: Detail }) {
                     onClick={() =>
                       setReasonAction({
                         title: "Riattiva associazione",
-                        description: retainedRepresentatives.length
-                          ? `La riattivazione ripristina l’accesso per: ${retainedRepresentatives.join(", ")}. La scheda non verrà ripubblicata automaticamente.`
-                          : "La riattivazione non ripubblica automaticamente la scheda.",
+                        description:
+                          a.status === "archived"
+                            ? "Le rappresentanze terminate restano revocate. La scheda non viene ripubblicata automaticamente."
+                            : "I referenti già autorizzati potranno modificare di nuovo la scheda.",
                         action: (reason) => ({ action: "status", status: "active", hide: false, reason }),
                       })
                     }
@@ -658,7 +667,8 @@ export function PortalDetail({ association: a }: { association: Detail }) {
                     onClick={() =>
                       setReasonAction({
                         title: "Archivia associazione",
-                        description: "Conserva registro e storico, blocca la gestione e rimuove la scheda pubblica.",
+                        description:
+                          "Termina tutte le rappresentanze e chiude le richieste di accesso e gli inviti. Conserva lo storico e rimuove la scheda pubblica.",
                         danger: true,
                         action: (reason) => ({ action: "status", status: "archived", hide: true, reason }),
                       })
@@ -772,7 +782,7 @@ export function PortalDetail({ association: a }: { association: Detail }) {
           <ReasonDialog
             {...reasonAction}
             onClose={() => setReasonAction(null)}
-            onSubmit={(reason) => run(reasonAction.action(reason), { revision: reasonAction.revision })}
+            onSubmit={(reason, role) => run(reasonAction.action(reason, role), { revision: reasonAction.revision })}
           />
         )}
         <FormDialog

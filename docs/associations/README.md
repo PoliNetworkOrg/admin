@@ -14,14 +14,14 @@ Una richiesta duplicata di registrazione può essere trasferita da PoliNetwork a
 
 ## Ruoli e schermate
 
-| Persona                        | Funzioni                                                                                                   |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| Autenticata senza collegamenti | Registra un'associazione, cerca il registro per nome, chiede accesso, segue le proprie richieste           |
-| Collaboratore                  | Legge la propria associazione e prepara modifiche della scheda                                             |
-| Responsabile                   | Anche invio per pubblicazione, inviti e proposte di modifica dei referenti                                 |
-| Direttivo (operatore)          | Registro completo, richieste, approvazioni, note interne, sospensione, oscuramento, archiviazione e revoca |
+| Persona                        | Funzioni                                                                                                        |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| Autenticata senza collegamenti | Registra un'associazione, cerca le associazioni pubblicate per nome, chiede accesso, segue le proprie richieste |
+| Collaboratore                  | Legge la propria associazione e prepara modifiche della scheda                                                  |
+| Responsabile                   | Anche invio per pubblicazione, inviti e proposte di modifica dei referenti                                      |
+| Direttivo (operatore)          | Registro completo, richieste, approvazioni, note interne, sospensione, oscuramento, archiviazione e revoca      |
 
-`/dashboard/associations` presenta le associazioni accessibili, le richieste e la ricerca per chiedere accesso. Il dettaglio separa scheda, richieste, referenti e attività. L'invito atterra su `/associations/invite`, conserva il ritorno dopo il login e mostra l'account prima dell'accettazione. I link nuovi passano il token nel frammento `#token=`, che il browser scambia con un riferimento in un cookie cifrato di un’ora. I vecchi link `?token=` continuano a funzionare. I log di accesso del proxy devono omettere il parametro `token` per questi link. La verifica invia il token solo nel corpo POST di `associationPortal.invitation`; serve la versione backend che accetta quel POST.
+`/dashboard/associations` presenta le associazioni accessibili, le richieste e la ricerca per chiedere accesso. Il dettaglio separa scheda, richieste, referenti e attività. L'invito atterra su `/associations/invite`, conserva il ritorno dopo il login e mostra l'account prima dell'accettazione. I link `?token=` e `#token=` vengono scambiati con un riferimento in un cookie cifrato di un’ora prima del login. Il BFF verifica l’invito con la query `associationPortal.invitation`. Il backend esclude le query string dai log di sviluppo. Anche i proxy davanti ad Admin e al backend devono escludere le query string dai log delle richieste di invito.
 
 La scheda comprende nome, sigla, descrizioni italiana e inglese, email pubblica, logo e fino a 30 link con piattaforma, etichetta e URL. Si possono inserire più link Telegram, Twitch o altri canali della stessa piattaforma. Il logo può essere un URL HTTP/S oppure un PNG/JPEG fino a 1 MiB caricato dopo il salvataggio iniziale. Motivazioni di rappresentanza, email degli inviti e note interne non finiscono sul sito pubblico.
 
@@ -31,7 +31,7 @@ Le richieste passano per bozza, invio, eventuali integrazioni, approvazione/rifi
 
 Gli inviti scadono dopo 14 giorni, sono monouso e sono invalidati dal ritiro. Ogni nuovo collegamento e ogni cambio di ruolo richiede approvazione. La rimozione ordinaria dell'ultimo responsabile richiede prima un sostituto; l'abbandono personale o una revoca esplicita PoliNetwork sono immediati e lasciano il record segnalato come privo di responsabile.
 
-La sospensione blocca le modifiche dei referenti e può mantenere visibile la scheda; l'oscuramento la rimuove dal sito. L'archiviazione conserva registro e storico, blocca la gestione e oscura la scheda. Le note interne sono visibili solo al Direttivo; se un’altra persona le cambia mentre le modifichi, la pagina mostra il conflitto e chiede quale versione tenere. Ogni richiedente vede soltanto le proprie evidenze; i referenti vedono anche le proposte di contenuto della propria associazione.
+La sospensione blocca le modifiche dei referenti e può mantenere visibile la scheda; l'oscuramento la rimuove dal sito. L’archiviazione conserva registro e storico, oscura la scheda, termina le rappresentanze e chiude le richieste di accesso e gli inviti. La riattivazione non ripristina le rappresentanze terminate. Le note interne sono visibili solo al Direttivo; se un’altra persona le cambia mentre le modifichi, la pagina mostra il conflitto e chiede quale versione tenere. Ogni richiedente vede soltanto le proprie evidenze; i referenti vedono anche le proposte di contenuto della propria associazione.
 
 ## Contratto e rilascio
 

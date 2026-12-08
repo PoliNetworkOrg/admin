@@ -102,6 +102,7 @@ void test("the portal fixture lets a new applicant apply, act as soon as approve
   const pending = await service.get(approver, id)
   const request = pending.requests.find((item) => item.targetSub === applicant.sub)
   assert.ok(request)
+  assert.equal(request.role, "collaborator")
   assert.equal((await service.get(fixture.viewer(applicant, []), id)).canEdit, false)
   await service.command(approver, {
     action: "review",
@@ -110,6 +111,7 @@ void test("the portal fixture lets a new applicant apply, act as soon as approve
     revision: pending.revision,
     commandId: randomUUID(),
     decision: "approve",
+    role: "responsible",
     reason: "Verified",
   })
   const approved = await service.get(fixture.viewer(applicant, []), id)
@@ -187,4 +189,47 @@ void test("body limit checks a lengthless request before parsing and preserves a
   assert.equal(await withinRequestSize(allowed, 6), true)
   assert.equal(await allowed.text(), "abcdef")
   assert.equal(await withinRequestSize(streamRequest("abc", "defg"), 6), false)
+})
+
+void test("archiving ends representations and pending invitations through reactivation", async () => {
+  const { createPortalFixture } = await import("../src/features/association-portal/portal.fake.server.ts")
+  const operator = { sub: "local-operator", name: "Operator", email: "operator@example.org" }
+  const fixture = createPortalFixture(operator, "operator")
+  const { service } = fixture
+  const approver = fixture.viewer(operator, ["admin:access", "associations:review"])
+  const [{ id, revision }] = await service.directory()
+  await service.command(approver, {
+    action: "invite",
+    id,
+    revision,
+    email: "invitee@example.org",
+    role: "collaborator",
+    explanation: "Verified",
+    commandId: randomUUID(),
+  })
+  const before = await service.get(approver, id)
+  assert.ok(before.members.some((member) => member.active))
+  await service.command(approver, {
+    action: "status",
+    id,
+    revision: before.revision,
+    status: "archived",
+    hide: true,
+    reason: "Archive",
+    commandId: randomUUID(),
+  })
+  const archived = await service.get(approver, id)
+  assert.ok(archived.members.every((member) => !member.active))
+  assert.equal(archived.requests[0].status, "withdrawn")
+  await service.command(approver, {
+    action: "status",
+    id,
+    revision: archived.revision,
+    status: "active",
+    hide: false,
+    reason: "Reactivate",
+    commandId: randomUUID(),
+  })
+  assert.ok((await service.get(approver, id)).members.every((member) => !member.active))
+  assert.deepEqual(await service.directory(), [])
 })

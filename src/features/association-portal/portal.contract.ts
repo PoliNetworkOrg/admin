@@ -1,7 +1,10 @@
 import { z } from "zod"
 
 const storedText = (schema: z.ZodType<string, string>) =>
-  schema.refine((value) => !value.includes("\u0000"), "Il testo contiene un carattere non valido")
+  schema.refine(
+    (value) => !value.includes("\u0000") && !/[\uD800-\uDFFF]/u.test(value),
+    "Il testo contiene un carattere non valido"
+  )
 const text = storedText(z.string().trim().max(20000))
 const reason = storedText(z.string().trim().min(1).max(4000))
 export const httpUrl = storedText(z.url().max(2048)).refine((s) => /^https?:\/\//i.test(s), "Usa un link HTTP o HTTPS")
@@ -43,6 +46,9 @@ export const requestSchema = z.object({
   byName: z.string(),
   explanation: z.string(),
   response: z.string(),
+  reply: z.string().optional(),
+  membershipSource: z.enum(["invite", "member"]).optional(),
+  staffProposal: z.boolean().optional(),
   profile: profileSchema.nullable(),
   targetSub: z.string().nullable(),
   targetName: z.string().nullable(),
@@ -161,6 +167,7 @@ export const commandSchema = z.discriminatedUnion("action", [
     action: z.literal("review"),
     requestId: commandUuid,
     decision: z.enum(["approve", "changes", "reject"]),
+    role: roleSchema.optional(),
     reason,
   }),
   z.object({

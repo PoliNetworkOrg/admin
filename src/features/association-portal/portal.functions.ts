@@ -113,5 +113,12 @@ export const uploadPortalLogo = createServerFn({ method: "POST" })
   .validator(logoFormSchema)
   .handler(async ({ context, data }) => {
     await assertLogoBytes(data)
-    return portalApi(context).uploadLogo(data)
+    try {
+      return await portalApi(context).uploadLogo(data)
+    } catch (error) {
+      console.error(error)
+      throw new Error(
+        portalSubmissionError(error instanceof Error ? error.message : "", "Impossibile caricare il logo.")
+      )
+    }
   })

@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto"
 
+import { TRPCError } from "@trpc/server"
+
 import * as C from "./portal.contract.ts"
 import {
   createAssociationService,
@@ -14,7 +16,7 @@ type Scenario = "operator" | "responsible" | "collaborator" | "none"
 
 export function createPortalFixture(user: User, scenario: Scenario) {
   const records = new Map<string, Record>()
-  const created = new Map<string, string>()
+  const created = new Map<string, { id: string; fingerprint?: string }>()
   const profile: C.Profile = {
     name: "Associazione Alfa",
     acronym: "ALFA",
@@ -54,10 +56,14 @@ export function createPortalFixture(user: User, scenario: Scenario) {
     async create(record, commandId, actor) {
       const key = actor + ":" + commandId
       const previous = created.get(key)
-      if (previous) return previous
+      if (previous) {
+        if (previous.fingerprint !== record.creationFingerprint)
+          throw new TRPCError({ code: "CONFLICT", message: "This registration command ID was already used." })
+        return { id: previous.id, replayed: true }
+      }
       records.set(record.id, structuredClone(record))
-      created.set(key, record.id)
-      return record.id
+      created.set(key, { id: record.id, fingerprint: record.creationFingerprint })
+      return { id: record.id, replayed: false }
     },
     async change(id, operation, options) {
       const record = records.get(id)
@@ -72,10 +78,22 @@ export function createPortalFixture(user: User, scenario: Scenario) {
               (request) =>
                 request.by === options.requester &&
                 request.createdAt > since &&
+                !request.staffProposal &&
                 (request.kind === "membership" || request.kind === "access")
             ).length
         : 0
-      const result = operation(next, { mail, recentRequests })
+      const recipient = options?.recipient?.toLowerCase()
+      const recentInvitation =
+        !!recipient &&
+        [...records.values()].some((association) =>
+          association.requests.some(
+            (request) =>
+              request.membershipSource === "invite" &&
+              request.email.toLowerCase() === recipient &&
+              request.createdAt > since
+          )
+        )
+      const result = operation(next, { mail, recentRequests, recentInvitation })
       records.set(id, next)
       for (const message of mail) console.info("[agent] Mail associazioni:", message.subject)
       return result
