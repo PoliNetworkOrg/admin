@@ -35,6 +35,8 @@ export const OPERATIONS: readonly Operation[] = [
 
 /** Server functions the MCP deliberately leaves out (`file#export`), each with the reason. */
 export const MCP_EXCLUDED = {
+  "src/features/acknowledgements/acknowledgements.functions.ts#getAcknowledgementPeople":
+    "People's names as suggestions for the browser's Ringraziamenti name field; people.persons.list lists People records.",
   "src/features/auth/auth.functions.ts#getSessionState": "Browser session plumbing; whoami describes the MCP caller.",
   "src/features/auth/auth.functions.ts#getDashboardAccess":
     "Browser session plumbing; whoami describes the MCP caller.",

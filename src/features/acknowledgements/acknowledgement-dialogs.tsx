@@ -1,35 +1,50 @@
+import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox"
 import { useServerFn } from "@tanstack/react-start"
-import { useId, useState } from "react"
+import { useEffect, useId, useState } from "react"
 
-import { fieldControl, fieldHintId, FormDialog, FormField, Hint } from "@/components/primitives"
+import {
+  Autocomplete,
+  ComboboxContent,
+  ComboboxItem,
+  ComboboxList,
+  fieldControl,
+  fieldHintId,
+  FormDialog,
+  FormField,
+  Hint,
+  SelectField,
+} from "@/components/primitives"
+import { useCan } from "@/components/shell"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
 
 import { ACKNOWLEDGEMENT_ICON_MAP } from "./acknowledgement-icon"
+import { ACKNOWLEDGEMENT_ICONS } from "./acknowledgements.contract"
 import {
-  createAcknowledgement,
-  createAcknowledgementGroup,
-  updateAcknowledgement,
-  updateAcknowledgementGroup,
+  createAcknowledgementCredit,
+  createAcknowledgementProject,
+  createAcknowledgementSection,
+  getAcknowledgementPeople,
+  updateAcknowledgementCredit,
+  updateAcknowledgementProject,
+  updateAcknowledgementSection,
 } from "./acknowledgements.functions"
 import {
-  ACKNOWLEDGEMENT_DETAIL_MAX_LENGTH,
-  ACKNOWLEDGEMENT_ICONS,
   ACKNOWLEDGEMENT_NAME_MAX_LENGTH,
-  ACKNOWLEDGEMENT_TITLE_MAX_LENGTH,
-  acknowledgementGroupInput,
-  acknowledgementInput,
+  ACKNOWLEDGEMENT_PERSON_MAX_LENGTH,
+  ACKNOWLEDGEMENT_TAG_MAX_LENGTH,
+  ACKNOWLEDGEMENT_URL_MAX_LENGTH,
+  acknowledgementCreditInput,
+  acknowledgementProjectInput,
+  acknowledgementSectionInput,
   acknowledgementsErrorMessage,
+  changedAcknowledgementFields,
   fieldErrors,
+  updateAcknowledgementCreditInput,
+  updateAcknowledgementProjectInput,
+  updateAcknowledgementSectionInput,
 } from "./acknowledgements.validation"
-import {
-  type Acknowledgement,
-  type AcknowledgementGroup,
-  type AcknowledgementIconName,
-  type AcknowledgementList,
-  detailEnOf,
-  titleEnOf,
-} from "./types"
+import type { AcknowledgementIconName, Credit, CreditList, Project, Section } from "./types"
 
 const ARROW_STEPS = new Map([
   ["ArrowRight", 1],
@@ -40,7 +55,7 @@ const ARROW_STEPS = new Map([
 
 type IconPickerProps = { value: AcknowledgementIconName; onChange: (icon: AcknowledgementIconName) => void }
 
-/** The group's icon as a radio group: one button per icon, arrows move the choice. */
+/** The section's icon as a radio group: one button per icon, arrows move the choice. */
 function IconPicker({ value, onChange }: IconPickerProps) {
   const labelId = useId()
   return (
@@ -88,57 +103,95 @@ function IconPicker({ value, onChange }: IconPickerProps) {
   )
 }
 
-type GroupDialogProps = {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  /** Edit this group; `null` creates one. Mount with a fresh `key` per opening. */
-  group: AcknowledgementGroup | null
-  /** Reloads the route; runs before the dialog closes, with the saved group's id. */
-  onSaved: (groupId: number) => Promise<void>
+type TextFieldProps = {
+  id: string
+  label: string
+  value: string
+  max: number
+  onChange: (value: string) => void
+  error?: string
+  hint?: string
+  placeholder?: string
+  lang?: "en"
 }
 
-/** "Nuovo gruppo" / "Modifica gruppo": the icon and the title shown above the group's people. */
-export function AcknowledgementGroupDialog({ open, onOpenChange, group, onSaved }: GroupDialogProps) {
-  const createFn = useServerFn(createAcknowledgementGroup)
-  const updateFn = useServerFn(updateAcknowledgementGroup)
-  const titleId = useId()
-  const titleEnId = useId()
-  const initialIcon: AcknowledgementIconName = group?.icon ?? "smile"
-  const initialTitle = group?.title ?? ""
-  const initialTitleEn = group ? titleEnOf(group) : ""
-  const [icon, setIcon] = useState<AcknowledgementIconName>(initialIcon)
-  const [title, setTitle] = useState(initialTitle)
-  const [titleEn, setTitleEn] = useState(initialTitleEn)
-  const [titleError, setTitleError] = useState<string | undefined>(undefined)
-  const [titleEnError, setTitleEnError] = useState<string | undefined>(undefined)
-  const dirty = icon !== initialIcon || title !== initialTitle || titleEn !== initialTitleEn
+/** One labelled single-line input with its counter, error and hint. */
+function TextField({ id, label, value, max, onChange, error, hint, placeholder, lang }: TextFieldProps) {
+  return (
+    <FormField label={label} htmlFor={id} error={error} hint={hint} counter={{ length: value.length, max }}>
+      <Input
+        id={id}
+        lang={lang}
+        value={value}
+        maxLength={max}
+        placeholder={placeholder}
+        autoComplete="off"
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error || hint ? fieldHintId(id) : undefined}
+        className={cn("h-9 px-3", fieldControl)}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </FormField>
+  )
+}
+
+const ENGLISH_HINT = "Per la versione inglese del sito. Se vuoto, si usa quello italiano."
+
+type ProjectDialogProps = {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** Edit this project; `null` creates one at the end of the page. Mount with a fresh `key` per opening. */
+  project: Project | null
+  /** Reloads the route; runs before the dialog closes, with the saved project's id. */
+  onSaved: (projectId: number) => Promise<void>
+}
+
+const PROJECT_FIELDS = ["name", "nameEn", "url"] as const
+
+/** "Nuovo progetto" / "Modifica progetto": the name shown as the card's title and the link it opens. */
+export function AcknowledgementProjectDialog({ open, onOpenChange, project, onSaved }: ProjectDialogProps) {
+  const createFn = useServerFn(createAcknowledgementProject)
+  const updateFn = useServerFn(updateAcknowledgementProject)
+  const prefix = useId()
+  const id = (field: string) => `${prefix}-${field}`
+  const [initial] = useState(() => ({
+    name: project?.name ?? "",
+    nameEn: project?.nameEn ?? "",
+    url: project?.url ?? "",
+  }))
+  const [values, setValues] = useState(initial)
+  const [errors, setErrors] = useState<Partial<Record<(typeof PROJECT_FIELDS)[number], string>>>({})
+  const changes = changedAcknowledgementFields(initial, values)
+  const dirty = Object.keys(changes).length > 0
+  const set = (field: (typeof PROJECT_FIELDS)[number]) => (value: string) =>
+    setValues((current) => ({ ...current, [field]: value }))
 
   async function submit() {
-    const parsed = acknowledgementGroupInput.safeParse({ title, titleEn, icon })
+    const parsed = project
+      ? updateAcknowledgementProjectInput.safeParse({ id: project.id, ...changes })
+      : acknowledgementProjectInput.safeParse(values)
     if (!parsed.success) {
-      const errors = fieldErrors(parsed.error, ["title", "titleEn"] as const)
-      setTitleError(errors.title)
-      setTitleEnError(errors.titleEn)
-      document.getElementById(errors.title ? titleId : titleEnId)?.focus()
+      const next = fieldErrors(parsed.error, PROJECT_FIELDS)
+      setErrors(next)
+      const first = PROJECT_FIELDS.find((field) => next[field])
+      if (first) document.getElementById(id(first))?.focus()
       return
     }
-    setTitleError(undefined)
-    setTitleEnError(undefined)
-    let groupId: number
+    setErrors({})
+    let projectId: number
     try {
-      groupId = group
-        ? (await updateFn({ data: { id: group.id, ...parsed.data } })).id
-        : (await createFn({ data: parsed.data })).id
+      projectId =
+        "id" in parsed.data ? (await updateFn({ data: parsed.data })).id : (await createFn({ data: parsed.data })).id
     } catch (error) {
       console.error(error)
       throw new Error(
         acknowledgementsErrorMessage(
           error,
-          group ? "Non è stato possibile salvare il gruppo." : "Non è stato possibile creare il gruppo."
+          project ? "Non è stato possibile salvare il progetto." : "Non è stato possibile creare il progetto."
         )
       )
     }
-    await onSaved(groupId)
+    await onSaved(projectId)
     onOpenChange(false)
   }
 
@@ -147,114 +200,104 @@ export function AcknowledgementGroupDialog({ open, onOpenChange, group, onSaved 
       open={open}
       onOpenChange={onOpenChange}
       locale="it"
-      title={group ? "Modifica gruppo" : "Nuovo gruppo"}
-      description="I gruppi dividono per ruolo chi ha realizzato il nuovo sito, nella pagina Ringraziamenti."
-      noun="il gruppo"
+      title={project ? "Modifica progetto" : "Nuovo progetto"}
+      description={
+        project
+          ? undefined
+          : "Compare in fondo alla pagina Ringraziamenti quando aggiungi la prima persona. La scheda è larga se almeno una sezione contiene persone."
+      }
+      noun="il progetto"
       dirty={dirty}
-      submitLabel={group ? "Salva modifiche" : "Crea gruppo"}
-      canSubmit={group === null || dirty}
+      submitLabel={project ? "Salva modifiche" : "Crea progetto"}
+      canSubmit={project === null || dirty}
       onSubmit={submit}
     >
-      <IconPicker value={icon} onChange={setIcon} />
-      <FormField
-        label="Titolo"
-        htmlFor={titleId}
-        error={titleError}
-        counter={{ length: title.length, max: ACKNOWLEDGEMENT_TITLE_MAX_LENGTH }}
-      >
-        <Input
-          id={titleId}
-          value={title}
-          maxLength={ACKNOWLEDGEMENT_TITLE_MAX_LENGTH}
-          placeholder="Ad esempio Designer, Developer…"
-          autoComplete="off"
-          aria-invalid={titleError ? true : undefined}
-          aria-describedby={titleError ? fieldHintId(titleId) : undefined}
-          className={cn("h-9 px-3", fieldControl)}
-          onChange={(event) => setTitle(event.target.value)}
-        />
-      </FormField>
-      <FormField
-        label="Titolo in inglese (facoltativo)"
-        htmlFor={titleEnId}
-        error={titleEnError}
-        hint="Per la versione inglese del sito. Se vuoto, si usa quello italiano."
-        counter={{ length: titleEn.length, max: ACKNOWLEDGEMENT_TITLE_MAX_LENGTH }}
-      >
-        <Input
-          id={titleEnId}
-          lang="en"
-          value={titleEn}
-          maxLength={ACKNOWLEDGEMENT_TITLE_MAX_LENGTH}
-          placeholder={title.trim() || "For example Designer, Developer…"}
-          autoComplete="off"
-          aria-invalid={titleEnError ? true : undefined}
-          aria-describedby={fieldHintId(titleEnId)}
-          className={cn("h-9 px-3", fieldControl)}
-          onChange={(event) => setTitleEn(event.target.value)}
-        />
-      </FormField>
+      <TextField
+        id={id("name")}
+        label="Nome"
+        value={values.name}
+        max={ACKNOWLEDGEMENT_NAME_MAX_LENGTH}
+        error={errors.name}
+        placeholder="Ad esempio Redesign Sito Web, PoliNetwork Auth…"
+        onChange={set("name")}
+      />
+      <TextField
+        id={id("nameEn")}
+        label="Nome in inglese (facoltativo)"
+        lang="en"
+        value={values.nameEn}
+        max={ACKNOWLEDGEMENT_NAME_MAX_LENGTH}
+        error={errors.nameEn}
+        hint={ENGLISH_HINT}
+        placeholder={values.name.trim() || "For example Website redesign"}
+        onChange={set("nameEn")}
+      />
+      <TextField
+        id={id("url")}
+        label="Link (facoltativo)"
+        value={values.url}
+        max={ACKNOWLEDGEMENT_URL_MAX_LENGTH}
+        error={errors.url}
+        hint="Con un link, il nome del progetto sul sito diventa cliccabile. Una pagina del sito (/progetti/…) o un indirizzo https://."
+        placeholder="/progetti/poliaule"
+        onChange={set("url")}
+      />
     </FormDialog>
   )
 }
 
-const ENTRY_FIELDS = ["name", "detail", "detailEn"] as const
-type EntryErrors = Partial<Record<(typeof ENTRY_FIELDS)[number], string>>
-
-type EntryDialogProps = {
+type SectionDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** Edit this person; `null` adds one at the end of `list`. Mount with a fresh `key` per opening. */
-  entry: Acknowledgement | null
-  list: AcknowledgementList
-  /** The group's title, to name where a website person is added. */
-  groupTitle?: string
+  /** The project a new section is added to. */
+  project: Project
+  /** Edit this section; `null` adds one at the end of `project`. Mount with a fresh `key` per opening. */
+  section: Section | null
   /** Reloads the route; runs before the dialog closes. */
   onSaved: () => Promise<void>
-  /** Where focus goes on close. */
-  finalFocus?: () => HTMLElement | null
 }
 
-/** "Aggiungi persona" / "Modifica persona": the name and the label under it (a role, or the project). */
-export function AcknowledgementDialog({
-  open,
-  onOpenChange,
-  entry,
-  list,
-  groupTitle,
-  onSaved,
-  finalFocus,
-}: EntryDialogProps) {
-  const createFn = useServerFn(createAcknowledgement)
-  const updateFn = useServerFn(updateAcknowledgement)
+const SECTION_FIELDS = ["name", "nameEn"] as const
+
+/** "Nuova sezione" / "Modifica sezione": the icon and the name shown above the section's people. */
+export function AcknowledgementSectionDialog({ open, onOpenChange, project, section, onSaved }: SectionDialogProps) {
+  const createFn = useServerFn(createAcknowledgementSection)
+  const updateFn = useServerFn(updateAcknowledgementSection)
   const prefix = useId()
   const id = (field: string) => `${prefix}-${field}`
-  const initial = { name: entry?.name ?? "", detail: entry?.detail ?? "", detailEn: entry ? detailEnOf(entry) : "" }
+  const [initial] = useState(() => ({
+    name: section?.name ?? "",
+    nameEn: section?.nameEn ?? "",
+    icon: section?.icon ?? "users",
+  }))
   const [values, setValues] = useState(initial)
-  const [errors, setErrors] = useState<EntryErrors>({})
-  const dirty = ENTRY_FIELDS.some((field) => values[field] !== initial[field])
-  const projects = list.section === "projects"
+  const { icon } = values
+  const setIcon = (next: AcknowledgementIconName) => setValues((current) => ({ ...current, icon: next }))
+  const [errors, setErrors] = useState<Partial<Record<(typeof SECTION_FIELDS)[number], string>>>({})
+  const changes = changedAcknowledgementFields(initial, values)
+  const dirty = Object.keys(changes).length > 0
 
   async function submit() {
-    const parsed = acknowledgementInput.safeParse({ list, ...values })
+    const parsed = section
+      ? updateAcknowledgementSectionInput.safeParse({ id: section.id, ...changes })
+      : acknowledgementSectionInput.safeParse({ projectId: project.id, ...values })
     if (!parsed.success) {
-      const next = fieldErrors(parsed.error, ENTRY_FIELDS)
+      const next = fieldErrors(parsed.error, SECTION_FIELDS)
       setErrors(next)
-      const first = ENTRY_FIELDS.find((field) => next[field])
+      const first = SECTION_FIELDS.find((field) => next[field])
       if (first) document.getElementById(id(first))?.focus()
       return
     }
     setErrors({})
-    const { name, detail, detailEn } = parsed.data
     try {
-      if (entry) await updateFn({ data: { id: entry.id, name, detail, detailEn } })
+      if ("id" in parsed.data) await updateFn({ data: parsed.data })
       else await createFn({ data: parsed.data })
     } catch (error) {
       console.error(error)
       throw new Error(
         acknowledgementsErrorMessage(
           error,
-          entry ? "Non è stato possibile salvare la persona." : "Non è stato possibile aggiungere la persona."
+          section ? "Non è stato possibile salvare la sezione." : "Non è stato possibile creare la sezione."
         )
       )
     }
@@ -262,7 +305,170 @@ export function AcknowledgementDialog({
     onOpenChange(false)
   }
 
-  const where = projects ? "ai progetti di PoliNetwork" : groupTitle ? `al gruppo ${groupTitle}` : "al gruppo"
+  return (
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      locale="it"
+      title={section ? "Modifica sezione" : "Nuova sezione"}
+      description={
+        section ? undefined : `Le sezioni dividono le persone di ${project.name} per area, affiancate sul sito.`
+      }
+      noun="la sezione"
+      dirty={dirty}
+      submitLabel={section ? "Salva modifiche" : "Crea sezione"}
+      canSubmit={section === null || dirty}
+      onSubmit={submit}
+    >
+      <IconPicker value={icon} onChange={setIcon} />
+      <TextField
+        id={id("name")}
+        label="Nome"
+        value={values.name}
+        max={ACKNOWLEDGEMENT_NAME_MAX_LENGTH}
+        error={errors.name}
+        placeholder="Ad esempio Design, IT, Project Manager…"
+        onChange={(name) => setValues((current) => ({ ...current, name }))}
+      />
+      <TextField
+        id={id("nameEn")}
+        label="Nome in inglese (facoltativo)"
+        lang="en"
+        value={values.nameEn}
+        max={ACKNOWLEDGEMENT_NAME_MAX_LENGTH}
+        error={errors.nameEn}
+        hint={ENGLISH_HINT}
+        placeholder={values.name.trim() || "For example Design"}
+        onChange={(nameEn) => setValues((current) => ({ ...current, nameEn }))}
+      />
+    </FormDialog>
+  )
+}
+
+const DIRECT = "direct"
+const CREDIT_FIELDS = ["name", "tag", "tagEn"] as const
+type CreditErrors = Partial<Record<(typeof CREDIT_FIELDS)[number], string>>
+/** How many People names the name field suggests at once. */
+const NAME_SUGGESTIONS = 20
+
+type CreditDialogProps = {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** Every project, for where the person is listed. */
+  projects: Project[]
+  /** Edit this person; `null` adds one at the end of `list`. Mount with a fresh `key` per opening. */
+  credit: Credit | null
+  /** Where the person is listed now, or where a new one goes. */
+  list: CreditList
+  /** Reloads the route; runs before the dialog closes. */
+  onSaved: () => Promise<void>
+  /** Where focus goes on close. */
+  finalFocus?: () => HTMLElement | null
+}
+
+/**
+ * "Aggiungi persona" / "Modifica persona": the name the website shows, typed in (with `people:read`, People's names
+ * are suggested, and picking one only fills in the text); the tag shown under the name; and where they are listed.
+ */
+export function AcknowledgementCreditDialog({
+  open,
+  onOpenChange,
+  projects,
+  credit,
+  list,
+  onSaved,
+  finalFocus,
+}: CreditDialogProps) {
+  const canSuggestPeople = useCan("people:read")
+  const createFn = useServerFn(createAcknowledgementCredit)
+  const updateFn = useServerFn(updateAcknowledgementCredit)
+  const loadPeople = useServerFn(getAcknowledgementPeople)
+  const prefix = useId()
+  const id = (field: string) => `${prefix}-${field}`
+
+  const [initial] = useState(() => ({
+    name: credit?.name ?? "",
+    tag: credit?.tag ?? "",
+    tagEn: credit?.tagEn ?? "",
+    projectId: String(list.projectId),
+    sectionId: list.sectionId === null ? DIRECT : String(list.sectionId),
+  }))
+  const [values, setValues] = useState(initial)
+  const [errors, setErrors] = useState<CreditErrors>({})
+  const [peopleNames, setPeopleNames] = useState<string[]>([])
+  const [peopleFailed, setPeopleFailed] = useState(false)
+
+  useEffect(() => {
+    if (!canSuggestPeople) return
+    let current = true
+    loadPeople()
+      .then((names) => {
+        if (current) setPeopleNames(names)
+      })
+      .catch((error) => {
+        console.error(error)
+        if (current) setPeopleFailed(true)
+      })
+    return () => {
+      current = false
+    }
+  }, [canSuggestPeople, loadPeople])
+
+  const project = projects.find((item) => String(item.id) === values.projectId) ?? null
+  const sectionOptions = [
+    { value: DIRECT, label: "Direttamente nel progetto" },
+    ...(project?.sections ?? []).map((section) => ({ value: String(section.id), label: section.name })),
+  ]
+  const needle = values.name.trim().toLocaleLowerCase()
+  const suggestions =
+    needle === ""
+      ? []
+      : peopleNames.filter((name) => name.toLocaleLowerCase().includes(needle)).slice(0, NAME_SUGGESTIONS)
+  const changes = changedAcknowledgementFields(initial, values)
+  const locationChanged = changes.projectId !== undefined || changes.sectionId !== undefined
+  const dirty = Object.keys(changes).length > 0
+  const set = (field: keyof typeof initial) => (value: string) =>
+    setValues((current) => ({ ...current, [field]: value }))
+
+  async function submit() {
+    const location = {
+      projectId: Number(values.projectId),
+      sectionId: values.sectionId === DIRECT ? null : Number(values.sectionId),
+    }
+    const input: Partial<typeof location & { name: string; tag: string; tagEn: string }> = {}
+    if (!credit || locationChanged) Object.assign(input, location)
+    for (const field of CREDIT_FIELDS) if (!credit || changes[field] !== undefined) input[field] = values[field]
+    const parsed = credit
+      ? updateAcknowledgementCreditInput.safeParse({ id: credit.id, ...input })
+      : acknowledgementCreditInput.safeParse(input)
+    if (!parsed.success) {
+      const next = fieldErrors(parsed.error, CREDIT_FIELDS)
+      setErrors(next)
+      const first = CREDIT_FIELDS.find((field) => next[field])
+      if (first) document.getElementById(id(first))?.focus()
+      return
+    }
+    setErrors({})
+    try {
+      if ("id" in parsed.data) await updateFn({ data: parsed.data })
+      else await createFn({ data: parsed.data })
+    } catch (error) {
+      console.error(error)
+      throw new Error(
+        acknowledgementsErrorMessage(
+          error,
+          credit ? "Non è stato possibile salvare la persona." : "Non è stato possibile aggiungere la persona."
+        )
+      )
+    }
+    await onSaved()
+    onOpenChange(false)
+  }
+
+  const where =
+    list.sectionId === null
+      ? `direttamente in ${project?.name ?? "progetto"}`
+      : `alla sezione ${project?.sections.find((section) => section.id === list.sectionId)?.name ?? ""}`
 
   return (
     <FormDialog
@@ -270,75 +476,107 @@ export function AcknowledgementDialog({
       onOpenChange={onOpenChange}
       finalFocus={finalFocus}
       locale="it"
-      title={entry ? "Modifica persona" : "Aggiungi persona"}
-      description={entry ? undefined : `Viene aggiunta in fondo ${where}.`}
+      title={credit ? "Modifica persona" : "Aggiungi persona"}
+      description={credit ? undefined : `Viene aggiunta in fondo, ${where}.`}
       noun="la persona"
       dirty={dirty}
-      submitLabel={entry ? "Salva modifiche" : "Aggiungi"}
-      canSubmit={entry === null || dirty}
+      submitLabel={credit ? "Salva modifiche" : "Aggiungi"}
+      canSubmit={credit === null || dirty}
       onSubmit={submit}
     >
-      <FormField
-        label="Nome"
-        htmlFor={id("name")}
-        error={errors.name}
-        counter={{ length: values.name.length, max: ACKNOWLEDGEMENT_NAME_MAX_LENGTH }}
-      >
-        <Input
+      {canSuggestPeople ? (
+        <FormField
+          label="Nome"
+          htmlFor={id("name")}
+          error={errors.name}
+          hint={
+            peopleFailed
+              ? "Non è stato possibile caricare i nomi da People: scrivilo per intero."
+              : "Mentre scrivi, suggerisce i nomi di People: sceglierne uno compila solo il campo, senza collegarlo al record."
+          }
+          counter={{ length: values.name.length, max: ACKNOWLEDGEMENT_PERSON_MAX_LENGTH }}
+        >
+          {/* No autoHighlight: Enter keeps the name as typed (and submits) unless a suggestion was highlighted. */}
+          <Autocomplete items={suggestions} mode="none" value={values.name} onValueChange={set("name")}>
+            <ComboboxPrimitive.Input
+              render={<Input className={cn("h-9 px-3", fieldControl)} />}
+              id={id("name")}
+              maxLength={ACKNOWLEDGEMENT_PERSON_MAX_LENGTH}
+              placeholder="Nome e cognome"
+              autoComplete="off"
+              aria-invalid={errors.name ? true : undefined}
+              aria-describedby={fieldHintId(id("name"))}
+            />
+            {/* Hidden while nothing matches: a name typed by hand needs no empty list under it. */}
+            <ComboboxContent className="data-empty:hidden">
+              <ComboboxList>
+                {(name: string) => (
+                  <ComboboxItem key={name} value={name}>
+                    {name}
+                  </ComboboxItem>
+                )}
+              </ComboboxList>
+            </ComboboxContent>
+          </Autocomplete>
+        </FormField>
+      ) : (
+        <TextField
           id={id("name")}
+          label="Nome"
           value={values.name}
-          maxLength={ACKNOWLEDGEMENT_NAME_MAX_LENGTH}
+          max={ACKNOWLEDGEMENT_PERSON_MAX_LENGTH}
+          error={errors.name}
           placeholder="Nome e cognome"
-          autoComplete="off"
-          aria-invalid={errors.name ? true : undefined}
-          aria-describedby={errors.name ? fieldHintId(id("name")) : undefined}
-          className={cn("h-9 px-3", fieldControl)}
-          onChange={(event) => setValues((current) => ({ ...current, name: event.target.value }))}
+          onChange={set("name")}
         />
-      </FormField>
-      <FormField
-        label={projects ? "Progetto (facoltativo)" : "Dettaglio (facoltativo)"}
-        htmlFor={id("detail")}
-        error={errors.detail}
-        hint={
-          projects
-            ? "Il progetto a cui ha contribuito, mostrato sotto il nome."
-            : "Mostrato in maiuscolo sotto il nome, ad esempio Responsabile o Backend."
-        }
-        counter={{ length: values.detail.length, max: ACKNOWLEDGEMENT_DETAIL_MAX_LENGTH }}
-      >
-        <Input
-          id={id("detail")}
-          value={values.detail}
-          maxLength={ACKNOWLEDGEMENT_DETAIL_MAX_LENGTH}
-          placeholder={projects ? "Ad esempio PoliAule" : "Ad esempio Design system"}
-          autoComplete="off"
-          aria-invalid={errors.detail ? true : undefined}
-          aria-describedby={fieldHintId(id("detail"))}
-          className={cn("h-9 px-3", fieldControl)}
-          onChange={(event) => setValues((current) => ({ ...current, detail: event.target.value }))}
-        />
-      </FormField>
-      <FormField
-        label={projects ? "Progetto in inglese (facoltativo)" : "Dettaglio in inglese (facoltativo)"}
-        htmlFor={id("detailEn")}
-        error={errors.detailEn}
-        hint="Per la versione inglese del sito. Se vuoto, si usa quello italiano."
-        counter={{ length: values.detailEn.length, max: ACKNOWLEDGEMENT_DETAIL_MAX_LENGTH }}
-      >
-        <Input
-          id={id("detailEn")}
-          lang="en"
-          value={values.detailEn}
-          maxLength={ACKNOWLEDGEMENT_DETAIL_MAX_LENGTH}
-          placeholder={values.detail.trim() || (projects ? "For example PoliAule" : "For example Design system")}
-          autoComplete="off"
-          aria-invalid={errors.detailEn ? true : undefined}
-          aria-describedby={fieldHintId(id("detailEn"))}
-          className={cn("h-9 px-3", fieldControl)}
-          onChange={(event) => setValues((current) => ({ ...current, detailEn: event.target.value }))}
-        />
-      </FormField>
+      )}
+      <TextField
+        id={id("tag")}
+        label="Tag (facoltativo)"
+        value={values.tag}
+        max={ACKNOWLEDGEMENT_TAG_MAX_LENGTH}
+        error={errors.tag}
+        hint="Mostrato in maiuscolo sotto il nome, ad esempio Main designer o UI/UX lead."
+        placeholder="Ad esempio Main designer"
+        onChange={set("tag")}
+      />
+      <TextField
+        id={id("tagEn")}
+        label="Tag in inglese (facoltativo)"
+        lang="en"
+        value={values.tagEn}
+        max={ACKNOWLEDGEMENT_TAG_MAX_LENGTH}
+        error={errors.tagEn}
+        hint={ENGLISH_HINT}
+        placeholder={values.tag.trim() || "For example Main designer"}
+        onChange={set("tagEn")}
+      />
+      {credit ? (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FormField label="Progetto" htmlFor={id("projectId")}>
+            <SelectField
+              id={id("projectId")}
+              value={values.projectId}
+              options={projects.map((item) => ({ value: String(item.id), label: item.name }))}
+              onChange={(projectId) =>
+                setValues((current) => ({
+                  ...current,
+                  projectId,
+                  sectionId: projectId === initial.projectId ? initial.sectionId : DIRECT,
+                }))
+              }
+            />
+          </FormField>
+          <FormField label="Sezione" htmlFor={id("sectionId")}>
+            <SelectField
+              id={id("sectionId")}
+              value={values.sectionId}
+              options={sectionOptions}
+              onChange={set("sectionId")}
+            />
+          </FormField>
+        </div>
+      ) : null}
     </FormDialog>
   )
 }

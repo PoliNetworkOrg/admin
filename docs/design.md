@@ -482,6 +482,11 @@ Rules that the templates above don't imply.
   own dialog, not inline.
 - **FAQs**: the categories are a list beside the questions (icon, Italian title, count; pills below 1100px, running to
   the screen edges on phones) ending in a dashed "Add category"; on phones questions wrap up to three lines; the selected category's header holds its edit and delete actions and the question search. Writers drag categories and questions into their website order by the grip, as in Documents; questions don't drag while a search filters them or one is being edited.
+- **Ringraziamenti**: the projects are a list beside the chosen one (a grid glyph for a project with populated sections, a
+  rows glyph for a narrow one; name, people count; pills below 1100px) ending in a dashed "Nuovo progetto". The
+  project's header shows the width of its website card once the project has people, and holds its link and actions; each
+  section is a heading (icon tile, name, count, Aggiungi, arrows to move it, edit, delete) above its people. A person's
+  dialog has one name field, which suggests People's names with `people:read`.
 - **Freshman guide**: the latest edition is a card (version, "Latest", publication date, Download PDF) above the "All
   editions" table. Mobile editions remain compact single rows: version, date, PDF and delete.
 - **Categories**: each fixed root is a card that opens it, with its first five sub-categories as chips carrying their
