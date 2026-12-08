@@ -207,12 +207,15 @@ export function AcknowledgementsPage({ data }: { data: AcknowledgementsPageData 
   const total = project ? projectPeople(project) : 0
   const direct: CreditList | null = project ? { projectId: project.id, sectionId: null } : null
   const directCredits = project && direct ? creditsOf(direct, project.credits) : []
-  // Without sections, the people sit directly under the project; with sections, only those already there are shown.
-  const showDirect = project !== null && (sections.length === 0 || directCredits.length > 0)
+
+  const captureCreditFocus = (trigger: HTMLElement) => {
+    creditFocus.surfaceRef.current = trigger.closest<HTMLDivElement>("[data-acknowledgement-credit-list]")
+    creditFocus.capture(trigger)
+  }
 
   const creditList = (list: CreditList, credits: Credit[], label: string, empty: React.ReactNode) => (
     <div
-      ref={creditFocus.surfaceRef}
+      data-acknowledgement-credit-list=""
       tabIndex={-1}
       className="overflow-hidden rounded-(--pn-r-5) border border-(--pn-line) bg-(--pn-surface)"
     >
@@ -239,11 +242,11 @@ export function AcknowledgementsPage({ data }: { data: AcknowledgementsPageData 
                 group={creditsScope(list)}
                 canWrite={canWrite}
                 onEdit={(trigger) => {
-                  creditFocus.capture(trigger)
+                  captureCreditFocus(trigger)
                   openCreditDialog(list, item)
                 }}
                 onDelete={(trigger) => {
-                  creditFocus.capture(trigger)
+                  captureCreditFocus(trigger)
                   askDelete({ kind: "credit", credit: item })
                 }}
               />
@@ -452,7 +455,7 @@ export function AcknowledgementsPage({ data }: { data: AcknowledgementsPageData 
                   ) : null}
                 </div>
 
-                {showDirect && direct ? (
+                {direct ? (
                   <section aria-label="Persone del progetto" className="flex min-w-0 flex-col gap-2.5">
                     {sections.length > 0 ? (
                       <div className="flex items-center justify-between gap-3">

@@ -63,13 +63,19 @@ void test("people are a People record or a name typed in, in a section or direct
     name: "Mario Rossi",
     tag: "Main dev",
   })
-  const linked = { projectId: 1, sectionId: 4, personId: "P-0003", name: "Sara Colombo", tag: "", tagEn: " Lead " }
+  const linked = { projectId: 1, sectionId: 4, personId: "P-0003", tag: "", tagEn: " Lead " }
   assert.equal(acknowledgementCreditInput.parse(linked).tagEn, "Lead")
+  assert.equal(acknowledgementCreditInput.parse(linked).name, undefined)
+  assert.equal(acknowledgementCreditInput.safeParse({ ...manual, name: undefined }).success, false)
+  assert.deepEqual(updateAcknowledgementCreditInput.parse({ id: 2, tag: "New tag" }), { id: 2, tag: "New tag" })
+  assert.equal(updateAcknowledgementCreditInput.safeParse({ id: 2, personId: null }).success, false)
+  assert.equal(updateAcknowledgementCreditInput.safeParse({ id: 2, personId: "P-0003" }).success, true)
+  assert.equal(acknowledgementCreditInput.safeParse({ ...manual, tag: "x".repeat(75) }).success, true)
   assert.equal("tagEn" in acknowledgementCreditInput.parse(manual), false)
   for (const input of [
     { ...manual, name: " " },
     { ...manual, name: "x".repeat(121) },
-    { ...manual, tag: "x".repeat(61) },
+    { ...manual, tag: "x".repeat(81) },
     { ...manual, sectionId: undefined },
     { ...manual, personId: "" },
     { ...manual, position: 1 },

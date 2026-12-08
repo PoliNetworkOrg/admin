@@ -161,8 +161,8 @@ export function fakeAcknowledgementsApi(viewer: { permissions: readonly string[]
   const list = (projectId: number, sectionId: number | null) =>
     data().credits.filter((row) => row.projectId === projectId && row.sectionId === sectionId)
 
-  async function linkedName(personId: string | null) {
-    if (personId === null) return null
+  async function linkedName(personId: string | null | undefined) {
+    if (!personId) return null
     return (await peopleNames()).get(personId) ?? fail("PERSON_NOT_FOUND")
   }
 
@@ -271,6 +271,7 @@ export function fakeAcknowledgementsApi(viewer: { permissions: readonly string[]
     credits: {
       create: async (input) => {
         write()
+        const name = (await linkedName(input.personId)) ?? input.name ?? fail("NAME_REQUIRED")
         if (!project(input.projectId)) fail("PROJECT_NOT_FOUND")
         if (input.sectionId !== null && !sectionIn(input.projectId, input.sectionId)) fail("SECTION_NOT_FOUND")
         const row: StoredCredit = {
@@ -278,7 +279,7 @@ export function fakeAcknowledgementsApi(viewer: { permissions: readonly string[]
           projectId: input.projectId,
           sectionId: input.sectionId,
           personId: input.personId,
-          name: (await linkedName(input.personId)) ?? input.name,
+          name,
           tag: input.tag || null,
           tagEn: input.tagEn || null,
           position: nextPosition(list(input.projectId, input.sectionId)),
@@ -288,17 +289,21 @@ export function fakeAcknowledgementsApi(viewer: { permissions: readonly string[]
       },
       update: async (input) => {
         write()
-        const row = data().credits.find((credit) => credit.id === input.id) ?? fail("NOT_FOUND")
-        if (!project(input.projectId)) fail("PROJECT_NOT_FOUND")
-        if (input.sectionId !== null && !sectionIn(input.projectId, input.sectionId)) fail("SECTION_NOT_FOUND")
         const name = (await linkedName(input.personId)) ?? input.name
-        const moved = row.projectId !== input.projectId || row.sectionId !== input.sectionId
-        if (moved) row.position = nextPosition(list(input.projectId, input.sectionId))
-        row.projectId = input.projectId
-        row.sectionId = input.sectionId
-        row.personId = input.personId
-        row.name = name
-        row.tag = input.tag || null
+        const row = data().credits.find((credit) => credit.id === input.id) ?? fail("NOT_FOUND")
+        const projectId = input.projectId ?? row.projectId
+        const sectionId =
+          input.sectionId === undefined ? (projectId === row.projectId ? row.sectionId : null) : input.sectionId
+        if (!project(projectId)) fail("PROJECT_NOT_FOUND")
+        if (sectionId !== null && !sectionIn(projectId, sectionId)) fail("SECTION_NOT_FOUND")
+        if (projectId !== row.projectId || sectionId !== row.sectionId) {
+          row.position = nextPosition(list(projectId, sectionId))
+          row.projectId = projectId
+          row.sectionId = sectionId
+        }
+        if (input.personId !== undefined) row.personId = input.personId
+        if (name !== undefined) row.name = name
+        if (input.tag !== undefined) row.tag = input.tag || null
         if (input.tagEn !== undefined) row.tagEn = input.tagEn || null
         return row
       },

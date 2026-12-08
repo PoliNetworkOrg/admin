@@ -26,7 +26,9 @@ export const getAcknowledgements = createServerFn()
 export const getAcknowledgementPeople = createServerFn()
   .middleware([peopleReadMiddleware])
   .handler(async ({ context }) => {
-    const people = await (await peopleApi(context)).listPeople()
+    // Match the credits adapter so preview never sends fixture IDs to a real backend.
+    const agentMode = context.agentMode && context.session.accessToken === null
+    const people = await (await peopleApi({ ...context, agentMode })).listPeople()
     return people
       .map((person) => ({ id: person.id, name: `${person.firstName} ${person.lastName}`.trim() }))
       .sort((a, b) => a.name.localeCompare(b.name, "it"))

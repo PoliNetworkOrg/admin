@@ -6,7 +6,7 @@ import { ACKNOWLEDGEMENT_ICONS } from "./acknowledgements.contract.ts"
 export const ACKNOWLEDGEMENT_NAME_MAX_LENGTH = 80
 export const ACKNOWLEDGEMENT_URL_MAX_LENGTH = 500
 export const ACKNOWLEDGEMENT_PERSON_MAX_LENGTH = 120
-export const ACKNOWLEDGEMENT_TAG_MAX_LENGTH = 60
+export const ACKNOWLEDGEMENT_TAG_MAX_LENGTH = 80
 
 const id = z.number().int().positive()
 const order = z
@@ -56,22 +56,26 @@ export const acknowledgementSectionInput = z.object({ projectId: id, name, nameE
 export const updateAcknowledgementSectionInput = z.object({ id, name, nameEn: nameEn.optional(), icon }).strict()
 export const reorderAcknowledgementSectionsInput = z.object({ projectId: id, ids: order }).strict()
 
-/**
- * A person: a People record (`personId`, whose name the website shows) or a name typed in (`personId` null). `name` is
- * always sent: the name typed in, or the record's, kept if the record goes away. `sectionId` null lists them directly
- * under the project.
- */
-export const acknowledgementCreditInput = z
+/** Linked credits need only the ID. The backend takes the full name from People. */
+const creditFields = z
   .object({
     projectId: id,
     sectionId: id.nullable(),
     personId: personId.nullable(),
-    name: personName,
-    tag,
+    name: personName.optional(),
+    tag: tag.optional(),
     tagEn: tag.optional(),
   })
   .strict()
-export const updateAcknowledgementCreditInput = acknowledgementCreditInput.extend({ id }).strict()
+const manualNameRequired = { path: ["name"], message: "Inserisci un nome o scegli una persona." }
+export const acknowledgementCreditInput = creditFields.refine(
+  ({ personId, name }) => personId !== null || name !== undefined,
+  manualNameRequired
+)
+export const updateAcknowledgementCreditInput = creditFields
+  .partial()
+  .extend({ id })
+  .refine(({ personId, name }) => personId !== null || name !== undefined, manualNameRequired)
 export const reorderAcknowledgementCreditsInput = z
   .object({ projectId: id, sectionId: id.nullable(), ids: order })
   .strict()

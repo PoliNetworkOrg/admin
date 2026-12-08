@@ -88,13 +88,13 @@ export const acknowledgementsOperations = [
     guard: "webContentWriteMiddleware",
     input: acknowledgementCreditInput,
     description:
-      "Add a person at the end of a section (sectionId) or directly under the project (sectionId null): a People record (personId from acknowledgements.people.list, whose name the page shows; name is its name) or a name typed in (personId null). tag is the optional label under the name (Main designer), tagEn its English version.",
+      "Add a person at the end of a section (sectionId) or directly under the project (sectionId null): a People record (personId from acknowledgements.people.list, whose name the page shows automatically) or a name typed in (personId null). tag is the optional label under the name (Main designer), tagEn its English version.",
   }),
   write("acknowledgements.credits.update", updateAcknowledgementCredit, {
     guard: "webContentWriteMiddleware",
     input: updateAcknowledgementCreditInput,
     description:
-      "Edit a person: their People record or typed name, their tag (empty removes it; tagEn only when sent), or where they are listed (another section, or another project: they go to the end of that list).",
+      "Edit a person. Send only the fields to change. To switch to a typed name send personId null and name. An empty tag removes it. To move a person, send the destination projectId and sectionId (null for direct credits).",
   }),
   write("acknowledgements.credits.reorder", reorderAcknowledgementCredits, {
     guard: "webContentWriteMiddleware",

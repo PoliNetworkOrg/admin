@@ -41,6 +41,7 @@ import {
   acknowledgementSectionInput,
   acknowledgementsErrorMessage,
   fieldErrors,
+  updateAcknowledgementCreditInput,
 } from "./acknowledgements.validation"
 import type { AcknowledgementIconName, Credit, CreditList, PersonOption, Project, Section } from "./types"
 
@@ -408,10 +409,10 @@ export function AcknowledgementCreditDialog({
     { value: DIRECT, label: "Direttamente nel progetto" },
     ...(project?.sections ?? []).map((section) => ({ value: String(section.id), label: section.name })),
   ]
-  const dirty =
-    source !== initialSource ||
-    person?.id !== linked?.id ||
-    (["name", "tag", "tagEn", "projectId", "sectionId"] as const).some((field) => values[field] !== initial[field])
+  const identityChanged =
+    source !== initialSource || person?.id !== linked?.id || (source === "manual" && values.name !== initial.name)
+  const locationChanged = values.projectId !== initial.projectId || values.sectionId !== initial.sectionId
+  const dirty = identityChanged || locationChanged || values.tag !== initial.tag || values.tagEn !== initial.tagEn
   const set = (field: keyof typeof initial) => (value: string) =>
     setValues((current) => ({ ...current, [field]: value }))
 
@@ -421,15 +422,22 @@ export function AcknowledgementCreditDialog({
       document.getElementById(id("personId"))?.focus()
       return
     }
-    const parsed = acknowledgementCreditInput.safeParse({
+    const location = {
       projectId: Number(values.projectId),
       sectionId: values.sectionId === DIRECT ? null : Number(values.sectionId),
+    }
+    const identity = {
       personId: source === "people" ? (person?.id ?? null) : null,
-      // With a People record the backend saves the record's name; the name typed in stays for a manual person.
-      name: source === "people" ? (person?.name ?? "") : values.name,
-      tag: values.tag,
-      tagEn: values.tagEn,
-    })
+      name: source === "manual" ? values.name : undefined,
+    }
+    const input: Partial<typeof location & typeof identity & { tag: string; tagEn: string }> = {}
+    if (!credit || locationChanged) Object.assign(input, location)
+    if (!credit || identityChanged) Object.assign(input, identity)
+    if (!credit || values.tag !== initial.tag) input.tag = values.tag
+    if (!credit || values.tagEn !== initial.tagEn) input.tagEn = values.tagEn
+    const parsed = credit
+      ? updateAcknowledgementCreditInput.safeParse({ id: credit.id, ...input })
+      : acknowledgementCreditInput.safeParse(input)
     if (!parsed.success) {
       const next = fieldErrors(parsed.error, CREDIT_FIELDS)
       setErrors(next)
@@ -439,7 +447,7 @@ export function AcknowledgementCreditDialog({
     }
     setErrors({})
     try {
-      if (credit) await updateFn({ data: { id: credit.id, ...parsed.data } })
+      if ("id" in parsed.data) await updateFn({ data: parsed.data })
       else await createFn({ data: parsed.data })
     } catch (error) {
       console.error(error)
