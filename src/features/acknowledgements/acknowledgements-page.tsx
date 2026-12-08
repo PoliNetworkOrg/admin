@@ -213,49 +213,48 @@ export function AcknowledgementsPage({ data }: { data: AcknowledgementsPageData 
     creditFocus.capture(trigger)
   }
 
-  const creditList = (list: CreditList, credits: Credit[], label: string, empty: React.ReactNode) => (
-    <div
-      data-acknowledgement-credit-list=""
-      tabIndex={-1}
-      className="overflow-hidden rounded-(--pn-r-5) border border-(--pn-line) bg-(--pn-surface)"
-    >
-      {credits.length === 0 ? (
-        empty
-      ) : (
-        <DragDropProvider
-          onDragEnd={(event) => {
-            const ordered = droppedOrder(event, credits)
-            if (ordered)
-              reorderCredits(
-                list,
-                ordered.map((item) => item.id)
-              )
-          }}
-        >
-          <DropSettle />
-          <ul aria-label={label}>
-            {credits.map((item, index) => (
-              <CreditRow
-                key={item.id}
-                credit={item}
-                index={index}
-                group={creditsScope(list)}
-                canWrite={canWrite}
-                onEdit={(trigger) => {
-                  captureCreditFocus(trigger)
-                  openCreditDialog(list, item)
-                }}
-                onDelete={(trigger) => {
-                  captureCreditFocus(trigger)
-                  askDelete({ kind: "credit", credit: item })
-                }}
-              />
-            ))}
-          </ul>
-        </DragDropProvider>
-      )}
-    </div>
-  )
+  const creditList = (list: CreditList, credits: Credit[], label: string, empty: React.ReactNode) => {
+    if (credits.length === 0 && empty === null) return null
+    return (
+      <div className="overflow-hidden rounded-(--pn-r-5) border border-(--pn-line) bg-(--pn-surface)">
+        {credits.length === 0 ? (
+          empty
+        ) : (
+          <DragDropProvider
+            onDragEnd={(event) => {
+              const ordered = droppedOrder(event, credits)
+              if (ordered)
+                reorderCredits(
+                  list,
+                  ordered.map((item) => item.id)
+                )
+            }}
+          >
+            <DropSettle />
+            <ul aria-label={label}>
+              {credits.map((item, index) => (
+                <CreditRow
+                  key={item.id}
+                  credit={item}
+                  index={index}
+                  group={creditsScope(list)}
+                  canWrite={canWrite}
+                  onEdit={(trigger) => {
+                    captureCreditFocus(trigger)
+                    openCreditDialog(list, item)
+                  }}
+                  onDelete={(trigger) => {
+                    captureCreditFocus(trigger)
+                    askDelete({ kind: "credit", credit: item })
+                  }}
+                />
+              ))}
+            </ul>
+          </DragDropProvider>
+        )}
+      </div>
+    )
+  }
 
   const addPersonButton = (list: CreditList, label: string) => (
     <Button variant="outline" size="sm" className={buttonMotion} onClick={() => openCreditDialog(list, null)}>
@@ -455,8 +454,13 @@ export function AcknowledgementsPage({ data }: { data: AcknowledgementsPageData 
                   ) : null}
                 </div>
 
-                {direct ? (
-                  <section aria-label="Persone del progetto" className="flex min-w-0 flex-col gap-2.5">
+                {direct && (canWrite || sections.length === 0 || directCredits.length > 0) ? (
+                  <section
+                    aria-label="Persone del progetto"
+                    data-acknowledgement-credit-list=""
+                    tabIndex={-1}
+                    className="flex min-w-0 flex-col gap-2.5"
+                  >
                     {sections.length > 0 ? (
                       <div className="flex items-center justify-between gap-3">
                         <h3 className="text-[14px] font-semibold">Direttamente nel progetto</h3>
@@ -467,16 +471,18 @@ export function AcknowledgementsPage({ data }: { data: AcknowledgementsPageData 
                       direct,
                       directCredits,
                       `Persone di ${project.name}`,
-                      <EmptyState
-                        icon={UserRound}
-                        title="Nessuna persona in questo progetto"
-                        text={
-                          canWrite
-                            ? "Aggiungi le persone qui, oppure crea delle sezioni (ad esempio Design e IT) per dividerle. Finché il progetto è vuoto, non compare sul sito."
-                            : "Finché il progetto è vuoto, non compare sul sito."
-                        }
-                        action={canWrite ? addPersonButton(direct, "Aggiungi persona") : undefined}
-                      />
+                      sections.length > 0 ? null : (
+                        <EmptyState
+                          icon={UserRound}
+                          title="Nessuna persona in questo progetto"
+                          text={
+                            canWrite
+                              ? "Aggiungi le persone qui, oppure crea delle sezioni (ad esempio Design e IT) per dividerle. Finché il progetto è vuoto, non compare sul sito."
+                              : "Finché il progetto è vuoto, non compare sul sito."
+                          }
+                          action={canWrite ? addPersonButton(direct, "Aggiungi persona") : undefined}
+                        />
+                      )
                     )}
                   </section>
                 ) : null}
@@ -488,6 +494,8 @@ export function AcknowledgementsPage({ data }: { data: AcknowledgementsPageData 
                     <section
                       key={section.id}
                       aria-labelledby={`section-${section.id}`}
+                      data-acknowledgement-credit-list=""
+                      tabIndex={-1}
                       className="flex min-w-0 flex-col gap-2.5"
                     >
                       <div className="flex min-w-0 flex-wrap items-center gap-2.5">
