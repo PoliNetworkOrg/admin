@@ -17,21 +17,23 @@ import {
   updateAcknowledgementSectionInput,
 } from "./acknowledgements.validation"
 
-/** Every project of the Ringraziamenti page in display order, with its sections and people and their People links. */
+/** Every project of the Ringraziamenti page in display order, with its sections and people. */
 export const getAcknowledgements = createServerFn()
   .middleware([adminMiddleware])
-  .handler(async ({ context }) => (await acknowledgementsApi(context)).manage())
+  .handler(async ({ context }) => (await acknowledgementsApi(context)).list())
 
-/** The People records a person can be linked to, by name, for "Aggiungi persona". */
+/**
+ * The full names of the People records, sorted, as suggestions for the name in "Aggiungi persona": picking one only
+ * fills in the text. Nothing links the person to the record.
+ */
 export const getAcknowledgementPeople = createServerFn()
   .middleware([peopleReadMiddleware])
   .handler(async ({ context }) => {
-    // Match the credits adapter so preview never sends fixture IDs to a real backend.
+    // Match the credits adapter: preview suggests fixture names only when it also serves the sample page.
     const agentMode = context.agentMode && context.session.accessToken === null
     const people = await (await peopleApi({ ...context, agentMode })).listPeople()
-    return people
-      .map((person) => ({ id: person.id, name: `${person.firstName} ${person.lastName}`.trim() }))
-      .sort((a, b) => a.name.localeCompare(b.name, "it"))
+    const names = people.map((person) => `${person.firstName} ${person.lastName}`.trim()).filter(Boolean)
+    return [...new Set(names)].sort((a, b) => a.localeCompare(b, "it"))
   })
 
 export const createAcknowledgementProject = createServerFn({ method: "POST" })

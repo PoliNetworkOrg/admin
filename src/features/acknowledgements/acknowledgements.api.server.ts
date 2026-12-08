@@ -32,7 +32,7 @@ type Done = { error: null }
  * `Error` with that code instead, so callers handle one failure path.
  */
 export type AcknowledgementsApi = {
-  manage: () => Promise<AcknowledgementsPageData>
+  list: () => Promise<AcknowledgementsPageData>
   projects: {
     create: (input: Input<typeof acknowledgementProjectInput>) => Promise<Saved>
     update: (input: Input<typeof updateAcknowledgementProjectInput>) => Promise<Saved>
@@ -68,7 +68,7 @@ function backendAcknowledgementsApi(accessToken: string | null): Acknowledgement
   }
 
   return {
-    manage: async () => pageSchema.parse(await client.query("web.acknowledgements.manage", undefined)),
+    list: async () => pageSchema.parse(await client.query("web.acknowledgements.list", undefined)),
     projects: {
       create: (input) => call("projects.create", input, savedProjectResultSchema),
       update: (input) => call("projects.update", input, savedProjectResultSchema),

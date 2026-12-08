@@ -5,7 +5,6 @@ import {
   deleteAcknowledgementCredit,
   deleteAcknowledgementProject,
   deleteAcknowledgementSection,
-  getAcknowledgementPeople,
   getAcknowledgements,
   reorderAcknowledgementCredits,
   reorderAcknowledgementProjects,
@@ -34,11 +33,7 @@ export const acknowledgementsOperations = [
   read("acknowledgements.page.get", getAcknowledgements, {
     guard: "adminMiddleware",
     description:
-      "The Ringraziamenti page: projects in display order, each with its people listed directly under it (credits) and its sections (name, icon) with their people. Each person has a name, an optional tag and, when linked, the People record (personId) whose name is shown.",
-  }),
-  read("acknowledgements.people.list", getAcknowledgementPeople, {
-    guard: "peopleReadMiddleware",
-    description: "The People records a credited person can be linked to: id and full name, by name.",
+      "The Ringraziamenti page: projects in display order, each with its people listed directly under it (credits) and its sections (name, icon) with their people. Each person has the name shown and an optional tag (tagEn its English version).",
   }),
   write("acknowledgements.projects.create", createAcknowledgementProject, {
     guard: "webContentWriteMiddleware",
@@ -88,13 +83,13 @@ export const acknowledgementsOperations = [
     guard: "webContentWriteMiddleware",
     input: acknowledgementCreditInput,
     description:
-      "Add a person at the end of a section (sectionId) or directly under the project (sectionId null): a People record (personId from acknowledgements.people.list, whose name the page shows automatically) or a name typed in (personId null). tag is the optional label under the name (Main designer), tagEn its English version.",
+      "Add a person at the end of a section (sectionId) or directly under the project (sectionId null): name is the text the page shows (1–120 characters), tag the optional label under it (Main designer), tagEn its English version.",
   }),
   write("acknowledgements.credits.update", updateAcknowledgementCredit, {
     guard: "webContentWriteMiddleware",
     input: updateAcknowledgementCreditInput,
     description:
-      "Edit a person. Send only the fields to change. To switch to a typed name send personId null and name. An empty tag removes it. To move a person, send the destination projectId and sectionId (null for direct credits).",
+      "Edit a person. Send only the fields to change: name, tag or tagEn. An empty tag removes it. To move a person, send the destination projectId and sectionId (null for direct credits).",
   }),
   write("acknowledgements.credits.reorder", reorderAcknowledgementCredits, {
     guard: "webContentWriteMiddleware",

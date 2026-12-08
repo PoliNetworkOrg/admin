@@ -112,10 +112,10 @@ Web › Ringraziamenti manages the projects shown at `/ringraziamenti` on the we
 English name and an optional link (a page of the site such as `/progetti/poliaule`, or an `https://` address), which
 makes its name clickable. Its people sit directly under it, or in sections (Design, IT…, each with an icon); a project
 with sections is shown full width with its sections side by side, one without is a narrower card. Each person has an
-optional tag shown under the name. A person is a People record, picked from People with `people:read`, whose current
-name the website shows, or a name typed in. Projects and people are dragged into their public order, sections moved
-with arrows; a person can move to another section or project from its dialog. Reads require `admin:access`; every
-mutation and its controls require `web:content:write`.
+optional tag shown under the name. A person's name is the text typed in; with `people:read` the name field suggests
+People's names, and picking one only fills in the text: the credit isn't linked to the record. Projects and people are
+dragged into their public order, sections moved with arrows; a person can move to another section or project from its
+dialog. Reads require `admin:access`; every mutation and its controls require `web:content:write`.
 
 The published `@polinetwork/backend` package predates the projects, so the pages parse the backend's
 `web.acknowledgements.*` responses with `acknowledgements.contract.ts`, a copy of the backend's shapes. In agent mode

@@ -38,14 +38,13 @@ const icon = z.enum(ACKNOWLEDGEMENT_ICONS, "Scegli un'icona.")
 const personName = z
   .string()
   .trim()
-  .min(1, "Inserisci un nome o scegli una persona.")
+  .min(1, "Inserisci un nome.")
   .max(ACKNOWLEDGEMENT_PERSON_MAX_LENGTH, `Usa al massimo ${ACKNOWLEDGEMENT_PERSON_MAX_LENGTH} caratteri.`)
 /** An empty tag is stored as none. */
 const tag = z
   .string()
   .trim()
   .max(ACKNOWLEDGEMENT_TAG_MAX_LENGTH, `Usa al massimo ${ACKNOWLEDGEMENT_TAG_MAX_LENGTH} caratteri.`)
-const personId = z.string().trim().min(1).max(64)
 
 /** `name` is Italian; `nameEn`, left out, stays as it is. */
 export const acknowledgementProjectInput = z.object({ name, nameEn: nameEn.optional(), url }).strict()
@@ -59,31 +58,17 @@ export const updateAcknowledgementSectionInput = acknowledgementSectionInput
   .extend({ id })
 export const reorderAcknowledgementSectionsInput = z.object({ projectId: id, ids: order }).strict()
 
-/** Use only the active identity fields. The other source may still have a draft value in the form. */
-export function acknowledgementCreditIdentity(source: "people" | "manual", personId: string | null, name: string) {
-  return source === "people" ? { personId, name: undefined } : { personId: null, name }
-}
-
-/** Linked credits need only the ID. The backend takes the full name from People. */
-const creditFields = z
+/** A person is the name the website shows, typed in (or filled in from a People suggestion), and an optional tag. */
+export const acknowledgementCreditInput = z
   .object({
     projectId: id,
     sectionId: id.nullable(),
-    personId: personId.nullable(),
-    name: personName.optional(),
+    name: personName,
     tag: tag.optional(),
     tagEn: tag.optional(),
   })
   .strict()
-const manualNameRequired = { path: ["name"], message: "Inserisci un nome o scegli una persona." }
-export const acknowledgementCreditInput = creditFields.refine(
-  ({ personId, name }) => personId !== null || name !== undefined,
-  manualNameRequired
-)
-export const updateAcknowledgementCreditInput = creditFields
-  .partial()
-  .extend({ id })
-  .refine(({ personId, name }) => personId !== null || name !== undefined, manualNameRequired)
+export const updateAcknowledgementCreditInput = acknowledgementCreditInput.partial().extend({ id })
 export const reorderAcknowledgementCreditsInput = z
   .object({ projectId: id, sectionId: id.nullable(), ids: order })
   .strict()
@@ -116,8 +101,6 @@ export function acknowledgementsErrorMessage(cause: unknown, fallback: string) {
   }
   if (errorHasCode(cause, "PROJECT_NOT_FOUND")) return "Il progetto non esiste più. Ricarica la pagina."
   if (errorHasCode(cause, "SECTION_NOT_FOUND")) return "La sezione non esiste più. Ricarica la pagina."
-  if (errorHasCode(cause, "PERSON_NOT_FOUND")) return "La persona scelta non è più in People. Scegline un'altra."
-  if (errorHasCode(cause, "NAME_REQUIRED")) return "Inserisci un nome o scegli una persona."
   if (errorHasCode(cause, "NOT_FOUND")) return "Non esiste più. Ricarica la pagina."
   if (errorHasCode(cause, "INVALID_ORDER")) {
     return "L'elenco è cambiato mentre lo riordinavi. Ricarica la pagina e riprova."

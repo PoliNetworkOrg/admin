@@ -1,15 +1,12 @@
-import { fakePeopleApi } from "@/features/people/people.fake.server"
-
 import type { AcknowledgementsApi } from "./acknowledgements.api.server"
 import type { AcknowledgementIconName, Credit, Project } from "./acknowledgements.contract"
 
 /**
  * Agent mode's stand-in for the backend's `web.acknowledgements.*` procedures. State lives for the dev server's
  * lifetime, so changes show up on reload. It follows the backend's rules where the page depends on them: every list
- * keeps its own order, a reorder must list every id of its list once, a moved person goes last in the new list, and a
- * person linked to a People record shows the record's name (from the People sample data). The sample page is the one of
- * the design: the website redesign with three sections, then smaller projects with their people directly under them,
- * plus one person linked to People.
+ * keeps its own order, a reorder must list every id of its list once, and a moved person goes last in the new list.
+ * The sample page is the one of the design: the website redesign with three sections, then smaller projects with their
+ * people directly under them.
  */
 
 type StoredProject = { id: number; name: string; nameEn: string; url: string | null; position: number }
@@ -25,7 +22,6 @@ type StoredCredit = {
   id: number
   projectId: number
   sectionId: number | null
-  personId: string | null
   name: string
   tag: string | null
   tagEn: string | null
@@ -33,7 +29,7 @@ type StoredCredit = {
 }
 type State = { projects: StoredProject[]; sections: StoredSection[]; credits: StoredCredit[]; nextId: number }
 
-type SampleCredit = [name: string, tag?: string] | { personId: string; name: string; tag?: string }
+type SampleCredit = [name: string, tag?: string]
 type SampleProject = {
   name: string
   nameEn?: string
@@ -87,17 +83,15 @@ const SAMPLE: SampleProject[] = [
     nameEn: "Infrastructure",
     credits: [["Tommaso Morganti"], ["Lorenzo Corallo"], ["Federico Grandi"], ["Elia Maggioni"]],
   },
-  // A person linked to a People record: the page shows the record's name.
-  { name: "Bot Telegram", nameEn: "Telegram bot", credits: [{ personId: "P-0003", name: "Sara", tag: "Maintainer" }] },
+  { name: "Bot Telegram", nameEn: "Telegram bot", credits: [["Sara Colombo", "Maintainer"]] },
 ]
 
 function buildState(): State {
   const state: State = { projects: [], sections: [], credits: [], nextId: 1 }
   const id = () => state.nextId++
   const addCredits = (projectId: number, sectionId: number | null, credits: SampleCredit[]) =>
-    credits.forEach((credit, position) => {
-      const { personId = null, name, tag = null } = Array.isArray(credit) ? { name: credit[0], tag: credit[1] } : credit
-      state.credits.push({ id: id(), projectId, sectionId, personId, name, tag, tagEn: tag, position })
+    credits.forEach(([name, tag = null], position) => {
+      state.credits.push({ id: id(), projectId, sectionId, name, tag, tagEn: tag, position })
     })
   SAMPLE.forEach((sample, position) => {
     const projectId = id()
@@ -141,12 +135,6 @@ const requirePermission = (permissions: readonly string[], permission: string) =
   if (!permissions.includes(permission)) fail("UNAUTHORIZED")
 }
 
-/** The People sample records' names, read as a viewer with `people:read` whatever the agent's own permissions. */
-async function peopleNames() {
-  const people = await fakePeopleApi({ permissions: ["people:read"], personId: null }).listPeople()
-  return new Map(people.map((person) => [person.id, `${person.firstName} ${person.lastName}`]))
-}
-
 function saveOrder<T extends { id: number; position: number }>(rows: T[], ids: number[]) {
   if (rows.length !== ids.length || !rows.every((row) => ids.includes(row.id))) fail("INVALID_ORDER")
   for (const row of rows) row.position = ids.indexOf(row.id)
@@ -161,22 +149,9 @@ export function fakeAcknowledgementsApi(viewer: { permissions: readonly string[]
   const list = (projectId: number, sectionId: number | null) =>
     data().credits.filter((row) => row.projectId === projectId && row.sectionId === sectionId)
 
-  async function linkedName(personId: string | null | undefined) {
-    if (!personId) return null
-    return (await peopleNames()).get(personId) ?? fail("PERSON_NOT_FOUND")
-  }
-
   return {
-    manage: async () => {
-      const names = await peopleNames()
-      const credit = (row: StoredCredit): Credit => ({
-        id: row.id,
-        name: (row.personId && names.get(row.personId)) || row.name,
-        tag: row.tag,
-        tagEn: row.tagEn,
-        personId: row.personId,
-        typedName: row.name,
-      })
+    list: async () => {
+      const credit = (row: StoredCredit): Credit => ({ id: row.id, name: row.name, tag: row.tag, tagEn: row.tagEn })
       const projects: Project[] = byPosition(data().projects).map((row) => ({
         id: row.id,
         name: row.name,
@@ -271,15 +246,13 @@ export function fakeAcknowledgementsApi(viewer: { permissions: readonly string[]
     credits: {
       create: async (input) => {
         write()
-        const name = (await linkedName(input.personId)) ?? input.name ?? fail("NAME_REQUIRED")
         if (!project(input.projectId)) fail("PROJECT_NOT_FOUND")
         if (input.sectionId !== null && !sectionIn(input.projectId, input.sectionId)) fail("SECTION_NOT_FOUND")
         const row: StoredCredit = {
           id: data().nextId++,
           projectId: input.projectId,
           sectionId: input.sectionId,
-          personId: input.personId,
-          name,
+          name: input.name,
           tag: input.tag || null,
           tagEn: input.tagEn || null,
           position: nextPosition(list(input.projectId, input.sectionId)),
@@ -289,7 +262,6 @@ export function fakeAcknowledgementsApi(viewer: { permissions: readonly string[]
       },
       update: async (input) => {
         write()
-        const name = (await linkedName(input.personId)) ?? input.name
         const row = data().credits.find((credit) => credit.id === input.id) ?? fail("NOT_FOUND")
         const projectId = input.projectId ?? row.projectId
         const sectionId =
@@ -301,8 +273,7 @@ export function fakeAcknowledgementsApi(viewer: { permissions: readonly string[]
           row.projectId = projectId
           row.sectionId = sectionId
         }
-        if (input.personId !== undefined) row.personId = input.personId
-        if (name !== undefined) row.name = name
+        if (input.name !== undefined) row.name = input.name
         if (input.tag !== undefined) row.tag = input.tag || null
         if (input.tagEn !== undefined) row.tagEn = input.tagEn || null
         return row

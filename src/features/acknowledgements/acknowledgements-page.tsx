@@ -777,7 +777,7 @@ type CreditRowProps = {
   onDelete: (trigger: HTMLElement) => void
 }
 
-/** One person: the name, the tag under it as on the website, whether it comes from People, and the row actions. */
+/** One person: the name, the tag under it as on the website, and the row actions. */
 function CreditRow(props: CreditRowProps) {
   return props.canWrite ? <SortableCreditRow {...props} /> : <CreditRowView {...props} />
 }
@@ -821,21 +821,9 @@ function CreditRowView({
         </button>
       ) : null}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="flex min-w-0 items-center gap-2">
-          <Hint overflowOnly label={credit.name}>
-            <span className="truncate text-[14px] leading-5 font-medium text-(--pn-fg)">{credit.name}</span>
-          </Hint>
-          {credit.personId ? (
-            <Hint label={`Nome dal record People ${credit.personId}`}>
-              <span
-                tabIndex={0}
-                className="shrink-0 rounded-full border border-(--pn-line) px-1.5 text-[11px] leading-4 font-medium text-(--pn-fg-muted)"
-              >
-                People
-              </span>
-            </Hint>
-          ) : null}
-        </span>
+        <Hint overflowOnly label={credit.name}>
+          <span className="truncate text-[14px] leading-5 font-medium text-(--pn-fg)">{credit.name}</span>
+        </Hint>
         {credit.tag || credit.tagEn ? (
           <span className="truncate text-xs font-medium tracking-wide text-(--pn-fg-muted) uppercase">
             {credit.tag}

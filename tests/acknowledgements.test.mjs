@@ -3,7 +3,6 @@ import test from "node:test"
 
 import { pageSchema } from "../src/features/acknowledgements/acknowledgements.contract.ts"
 import {
-  acknowledgementCreditIdentity,
   acknowledgementCreditInput,
   acknowledgementProjectInput,
   acknowledgementSectionInput,
@@ -70,33 +69,39 @@ void test("editing a project or section only sends fields changed since opening 
   assert.deepEqual(updateAcknowledgementSectionInput.parse({ id: 2, ...reicon }), { id: 2, icon: "star" })
 })
 
-void test("people are a People record or a name typed in, in a section or directly under the project", () => {
-  const manual = { projectId: 1, sectionId: null, personId: null, name: " Mario Rossi ", tag: " Main dev " }
-  assert.deepEqual(acknowledgementCreditInput.parse(manual), {
-    ...manual,
+void test("people are a name typed in, with an optional tag, in a section or directly under the project", () => {
+  const person = { projectId: 1, sectionId: null, name: " Mario Rossi ", tag: " Main dev " }
+  assert.deepEqual(acknowledgementCreditInput.parse(person), {
+    ...person,
     name: "Mario Rossi",
     tag: "Main dev",
   })
-  const linked = { projectId: 1, sectionId: 4, personId: "P-0003", tag: "", tagEn: " Lead " }
-  assert.equal(acknowledgementCreditInput.parse(linked).tagEn, "Lead")
-  assert.equal(acknowledgementCreditInput.parse(linked).name, undefined)
-  assert.equal(acknowledgementCreditInput.safeParse({ ...manual, name: undefined }).success, false)
+  const inSection = { projectId: 1, sectionId: 4, name: "Sara Colombo", tag: "", tagEn: " Lead " }
+  assert.equal(acknowledgementCreditInput.parse(inSection).tagEn, "Lead")
+  assert.equal(acknowledgementCreditInput.safeParse({ ...person, name: undefined }).success, false)
   assert.deepEqual(updateAcknowledgementCreditInput.parse({ id: 2, tag: "New tag" }), { id: 2, tag: "New tag" })
-  assert.equal(updateAcknowledgementCreditInput.safeParse({ id: 2, personId: null }).success, false)
-  assert.equal(updateAcknowledgementCreditInput.safeParse({ id: 2, personId: "P-0003" }).success, true)
-  assert.equal(acknowledgementCreditInput.safeParse({ ...manual, tag: "x".repeat(75) }).success, true)
-  assert.equal("tagEn" in acknowledgementCreditInput.parse(manual), false)
+  assert.deepEqual(updateAcknowledgementCreditInput.parse({ id: 2, name: " Luigi " }), { id: 2, name: "Luigi" })
+  assert.equal(acknowledgementCreditInput.safeParse({ ...person, tag: "x".repeat(80) }).success, true)
+  assert.equal("tagEn" in acknowledgementCreditInput.parse(person), false)
   for (const input of [
-    { ...manual, name: " " },
-    { ...manual, name: "x".repeat(121) },
-    { ...manual, tag: "x".repeat(81) },
-    { ...manual, sectionId: undefined },
-    { ...manual, personId: "" },
-    { ...manual, position: 1 },
+    { ...person, name: " " },
+    { ...person, name: "x".repeat(121) },
+    { ...person, tag: "x".repeat(81) },
+    { ...person, tagEn: "x".repeat(81) },
+    { ...person, sectionId: undefined },
+    { ...person, personId: "P-0003" },
+    { ...person, position: 1 },
   ])
     assert.equal(acknowledgementCreditInput.safeParse(input).success, false, JSON.stringify(input))
-  assert.equal(updateAcknowledgementCreditInput.safeParse({ ...manual, id: 2 }).success, true)
-  assert.equal(updateAcknowledgementCreditInput.safeParse(manual).success, false)
+  for (const input of [
+    { id: 2, name: " " },
+    { id: 2, tag: "x".repeat(81) },
+    { id: 2, tagEn: "x".repeat(81) },
+    { id: 2, personId: "P-0003" },
+  ])
+    assert.equal(updateAcknowledgementCreditInput.safeParse(input).success, false, JSON.stringify(input))
+  assert.equal(updateAcknowledgementCreditInput.safeParse({ ...person, id: 2 }).success, true)
+  assert.equal(updateAcknowledgementCreditInput.safeParse(person).success, false)
 })
 
 void test("reorders need unique ids", () => {
@@ -108,7 +113,7 @@ void test("reorders need unique ids", () => {
 })
 
 void test("the contract reads the backend's page and refuses unknown icons", () => {
-  const credit = { id: 1, name: "Sara Colombo", tag: null, tagEn: null, personId: "P-0003", typedName: "Sara" }
+  const credit = { id: 1, name: "Sara Colombo", tag: "Maintainer", tagEn: null }
   const page = {
     projects: [
       {
@@ -131,21 +136,10 @@ void test("acknowledgement errors read in Italian", () => {
   for (const [code, expected] of [
     ["PROJECT_NOT_FOUND", /progetto non esiste più/],
     ["SECTION_NOT_FOUND", /sezione non esiste più/],
-    ["PERSON_NOT_FOUND", /non è più in People/],
     ["NOT_FOUND", /non esiste più/i],
     ["INVALID_ORDER", /elenco è cambiato/],
     ["UNAUTHORIZED", /ringraziamenti del sito/],
   ])
     assert.match(acknowledgementsErrorMessage(new Error(code), "fallback"), expected, code)
   assert.equal(acknowledgementsErrorMessage(new Error("boom"), "fallback"), "fallback")
-})
-
-void test("credit identity follows the active source even after picking a hidden People record", () => {
-  const initial = acknowledgementCreditIdentity("manual", null, "Mario")
-  assert.deepEqual(acknowledgementCreditIdentity("manual", "P-0003", "Mario"), initial)
-  assert.deepEqual(acknowledgementCreditIdentity("manual", "P-0003", "Luigi"), { personId: null, name: "Luigi" })
-
-  const linked = acknowledgementCreditIdentity("people", "P-0003", "x".repeat(161))
-  assert.deepEqual(linked, { personId: "P-0003", name: undefined })
-  assert.equal(acknowledgementCreditInput.safeParse({ ...linked, projectId: 1, sectionId: null }).success, true)
 })

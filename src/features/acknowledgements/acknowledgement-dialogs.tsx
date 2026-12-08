@@ -1,11 +1,10 @@
+import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox"
 import { useServerFn } from "@tanstack/react-start"
 import { useEffect, useId, useState } from "react"
 
 import {
-  Combobox,
+  Autocomplete,
   ComboboxContent,
-  ComboboxEmpty,
-  ComboboxInput,
   ComboboxItem,
   ComboboxList,
   fieldControl,
@@ -13,7 +12,6 @@ import {
   FormDialog,
   FormField,
   Hint,
-  SegmentedControl,
   SelectField,
 } from "@/components/primitives"
 import { useCan } from "@/components/shell"
@@ -36,7 +34,6 @@ import {
   ACKNOWLEDGEMENT_PERSON_MAX_LENGTH,
   ACKNOWLEDGEMENT_TAG_MAX_LENGTH,
   ACKNOWLEDGEMENT_URL_MAX_LENGTH,
-  acknowledgementCreditIdentity,
   acknowledgementCreditInput,
   acknowledgementProjectInput,
   acknowledgementSectionInput,
@@ -47,7 +44,7 @@ import {
   updateAcknowledgementProjectInput,
   updateAcknowledgementSectionInput,
 } from "./acknowledgements.validation"
-import type { AcknowledgementIconName, Credit, CreditList, PersonOption, Project, Section } from "./types"
+import type { AcknowledgementIconName, Credit, CreditList, Project, Section } from "./types"
 
 const ARROW_STEPS = new Map([
   ["ArrowRight", 1],
@@ -348,10 +345,11 @@ export function AcknowledgementSectionDialog({ open, onOpenChange, project, sect
   )
 }
 
-type Source = "people" | "manual"
 const DIRECT = "direct"
-const CREDIT_FIELDS = ["personId", "name", "tag", "tagEn"] as const
+const CREDIT_FIELDS = ["name", "tag", "tagEn"] as const
 type CreditErrors = Partial<Record<(typeof CREDIT_FIELDS)[number], string>>
+/** How many People names the name field suggests at once. */
+const NAME_SUGGESTIONS = 20
 
 type CreditDialogProps = {
   open: boolean
@@ -369,8 +367,8 @@ type CreditDialogProps = {
 }
 
 /**
- * "Aggiungi persona" / "Modifica persona": a People record (with `people:read`), whose name the website then shows and
- * follows, or a name typed in; the tag shown under the name; and where they are listed.
+ * "Aggiungi persona" / "Modifica persona": the name the website shows, typed in (with `people:read`, People's names
+ * are suggested, and picking one only fills in the text); the tag shown under the name; and where they are listed.
  */
 export function AcknowledgementCreditDialog({
   open,
@@ -381,35 +379,31 @@ export function AcknowledgementCreditDialog({
   onSaved,
   finalFocus,
 }: CreditDialogProps) {
-  const canSearchPeople = useCan("people:read")
+  const canSuggestPeople = useCan("people:read")
   const createFn = useServerFn(createAcknowledgementCredit)
   const updateFn = useServerFn(updateAcknowledgementCredit)
   const loadPeople = useServerFn(getAcknowledgementPeople)
   const prefix = useId()
   const id = (field: string) => `${prefix}-${field}`
 
-  const linked: PersonOption | null = credit?.personId ? { id: credit.personId, name: credit.name } : null
-  const initialSource: Source = credit ? (credit.personId ? "people" : "manual") : canSearchPeople ? "people" : "manual"
-  const initial = {
-    name: credit ? credit.typedName : "",
+  const [initial] = useState(() => ({
+    name: credit?.name ?? "",
     tag: credit?.tag ?? "",
     tagEn: credit?.tagEn ?? "",
     projectId: String(list.projectId),
     sectionId: list.sectionId === null ? DIRECT : String(list.sectionId),
-  }
-  const [source, setSource] = useState<Source>(initialSource)
-  const [person, setPerson] = useState<PersonOption | null>(linked)
+  }))
   const [values, setValues] = useState(initial)
   const [errors, setErrors] = useState<CreditErrors>({})
-  const [people, setPeople] = useState<PersonOption[] | null>(null)
+  const [peopleNames, setPeopleNames] = useState<string[]>([])
   const [peopleFailed, setPeopleFailed] = useState(false)
 
   useEffect(() => {
-    if (!canSearchPeople) return
+    if (!canSuggestPeople) return
     let current = true
     loadPeople()
-      .then((rows) => {
-        if (current) setPeople(rows)
+      .then((names) => {
+        if (current) setPeopleNames(names)
       })
       .catch((error) => {
         console.error(error)
@@ -418,37 +412,32 @@ export function AcknowledgementCreditDialog({
     return () => {
       current = false
     }
-  }, [canSearchPeople, loadPeople])
+  }, [canSuggestPeople, loadPeople])
 
   const project = projects.find((item) => String(item.id) === values.projectId) ?? null
   const sectionOptions = [
     { value: DIRECT, label: "Direttamente nel progetto" },
     ...(project?.sections ?? []).map((section) => ({ value: String(section.id), label: section.name })),
   ]
-  const identity = acknowledgementCreditIdentity(source, person?.id ?? null, values.name)
-  const initialIdentity = acknowledgementCreditIdentity(initialSource, linked?.id ?? null, initial.name)
-  const identityChanged =
-    source !== initialSource || identity.personId !== initialIdentity.personId || identity.name !== initialIdentity.name
-  const locationChanged = values.projectId !== initial.projectId || values.sectionId !== initial.sectionId
-  const dirty = identityChanged || locationChanged || values.tag !== initial.tag || values.tagEn !== initial.tagEn
+  const needle = values.name.trim().toLocaleLowerCase()
+  const suggestions =
+    needle === ""
+      ? []
+      : peopleNames.filter((name) => name.toLocaleLowerCase().includes(needle)).slice(0, NAME_SUGGESTIONS)
+  const changes = changedAcknowledgementFields(initial, values)
+  const locationChanged = changes.projectId !== undefined || changes.sectionId !== undefined
+  const dirty = Object.keys(changes).length > 0
   const set = (field: keyof typeof initial) => (value: string) =>
     setValues((current) => ({ ...current, [field]: value }))
 
   async function submit() {
-    if (source === "people" && !person) {
-      setErrors({ personId: "Scegli una persona, o inseriscila a mano." })
-      document.getElementById(id("personId"))?.focus()
-      return
-    }
     const location = {
       projectId: Number(values.projectId),
       sectionId: values.sectionId === DIRECT ? null : Number(values.sectionId),
     }
-    const input: Partial<typeof location & typeof identity & { tag: string; tagEn: string }> = {}
+    const input: Partial<typeof location & { name: string; tag: string; tagEn: string }> = {}
     if (!credit || locationChanged) Object.assign(input, location)
-    if (!credit || identityChanged) Object.assign(input, identity)
-    if (!credit || values.tag !== initial.tag) input.tag = values.tag
-    if (!credit || values.tagEn !== initial.tagEn) input.tagEn = values.tagEn
+    for (const field of CREDIT_FIELDS) if (!credit || changes[field] !== undefined) input[field] = values[field]
     const parsed = credit
       ? updateAcknowledgementCreditInput.safeParse({ id: credit.id, ...input })
       : acknowledgementCreditInput.safeParse(input)
@@ -494,66 +483,41 @@ export function AcknowledgementCreditDialog({
       submitLabel={credit ? "Salva modifiche" : "Aggiungi"}
       canSubmit={credit === null || dirty}
       onSubmit={submit}
-      submitOnEnter={source === "manual"}
     >
-      {canSearchPeople || source === "people" ? (
-        <SegmentedControl
-          label="Da dove prendere il nome"
-          items={[
-            { value: "people" as const, label: "Da People" },
-            { value: "manual" as const, label: "A mano" },
-          ]}
-          value={source}
-          onValueChange={(next) => {
-            setSource(next)
-            setErrors({})
-          }}
-          disabled={!canSearchPeople}
-        />
-      ) : null}
-      {source === "people" ? (
+      {canSuggestPeople ? (
         <FormField
-          label="Persona"
-          htmlFor={id("personId")}
-          error={errors.personId}
+          label="Nome"
+          htmlFor={id("name")}
+          error={errors.name}
           hint={
             peopleFailed
-              ? "Non è stato possibile caricare People. Riprova più tardi, o inseriscila a mano."
-              : "Il sito mostra il nome del record People, anche quando cambia."
+              ? "Non è stato possibile caricare i nomi da People: scrivilo per intero."
+              : "Mentre scrivi, suggerisce i nomi di People: sceglierne uno compila solo il campo, senza collegarlo al record."
           }
+          counter={{ length: values.name.length, max: ACKNOWLEDGEMENT_PERSON_MAX_LENGTH }}
         >
-          <Combobox
-            items={people ?? (person ? [person] : [])}
-            value={person}
-            onValueChange={(next: PersonOption | null) => {
-              setPerson(next)
-              setErrors((current) => ({ ...current, personId: undefined }))
-            }}
-            itemToStringLabel={(item: PersonOption) => item.name}
-            itemToStringValue={(item: PersonOption) => item.id}
-            isItemEqualToValue={(item: PersonOption, current: PersonOption) => item.id === current.id}
-            disabled={!canSearchPeople}
-          >
-            <ComboboxInput
-              id={id("personId")}
-              listLabel="persone"
-              placeholder={people === null && !peopleFailed ? "Caricamento di People…" : "Cerca per nome…"}
-              disabled={!canSearchPeople}
-              aria-invalid={errors.personId ? true : undefined}
-              aria-describedby={fieldHintId(id("personId"))}
+          {/* No autoHighlight: Enter keeps the name as typed (and submits) unless a suggestion was highlighted. */}
+          <Autocomplete items={suggestions} mode="none" value={values.name} onValueChange={set("name")}>
+            <ComboboxPrimitive.Input
+              render={<Input className={cn("h-9 px-3", fieldControl)} />}
+              id={id("name")}
+              maxLength={ACKNOWLEDGEMENT_PERSON_MAX_LENGTH}
+              placeholder="Nome e cognome"
+              autoComplete="off"
+              aria-invalid={errors.name ? true : undefined}
+              aria-describedby={fieldHintId(id("name"))}
             />
-            <ComboboxContent>
-              <ComboboxEmpty>Nessuna persona corrisponde</ComboboxEmpty>
+            {/* Hidden while nothing matches: a name typed by hand needs no empty list under it. */}
+            <ComboboxContent className="data-empty:hidden">
               <ComboboxList>
-                {(item: PersonOption) => (
-                  <ComboboxItem key={item.id} value={item}>
-                    <span className="min-w-0 flex-1 truncate">{item.name}</span>
-                    <span className="shrink-0 font-mono text-xs text-(--pn-fg-muted)">{item.id}</span>
+                {(name: string) => (
+                  <ComboboxItem key={name} value={name}>
+                    {name}
                   </ComboboxItem>
                 )}
               </ComboboxList>
             </ComboboxContent>
-          </Combobox>
+          </Autocomplete>
         </FormField>
       ) : (
         <TextField
@@ -562,7 +526,6 @@ export function AcknowledgementCreditDialog({
           value={values.name}
           max={ACKNOWLEDGEMENT_PERSON_MAX_LENGTH}
           error={errors.name}
-          hint={canSearchPeople ? undefined : "Senza il permesso people:read il nome si inserisce a mano."}
           placeholder="Nome e cognome"
           onChange={set("name")}
         />

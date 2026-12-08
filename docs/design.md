@@ -485,8 +485,8 @@ Rules that the templates above don't imply.
 - **Ringraziamenti**: the projects are a list beside the chosen one (a grid glyph for a wide project with sections, a
   rows glyph for a narrow one; name, people count; pills below 1100px) ending in a dashed "Nuovo progetto". The
   project's header says whether the website shows it as a wide or narrow card, and holds its link and actions; each
-  section is a heading (icon tile, name, count, Aggiungi, arrows to move it, edit, delete) above its people. A person
-  linked to People shows a "People" chip after the name.
+  section is a heading (icon tile, name, count, Aggiungi, arrows to move it, edit, delete) above its people. A person's
+  dialog has one name field, which suggests People's names with `people:read`.
 - **Freshman guide**: the latest edition is a card (version, "Latest", publication date, Download PDF) above the "All
   editions" table. Mobile editions remain compact single rows: version, date, PDF and delete.
 - **Categories**: each fixed root is a card that opens it, with its first five sub-categories as chips carrying their
