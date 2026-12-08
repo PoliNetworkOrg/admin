@@ -55,8 +55,6 @@ export function createPortalFixture(user: User, scenario: Scenario) {
     byInvitation: async (hash) =>
       structuredClone([...records.values()].find((r) => r.invitations.some((invite) => invite.hash === hash)) ?? null),
     published: async () => structuredClone([...records.values()].filter((r) => r.published)),
-    roleIssues: async () => [],
-    resolveRoleIssue: async () => null,
     async create(record, commandId, actor) {
       const key = actor + ":" + commandId
       const previous = created.get(key)
@@ -139,10 +137,6 @@ export function fakePortalApi(user: User, permissions: readonly string[], scenar
     get: async ({ id }: { id: string }) => C.detailSchema.parse(await service.get(viewer, id)),
     create: async (input: Parameters<typeof service.create>[1]) => service.create(viewer, input),
     command: async (input: C.Command) => service.command(viewer, input),
-    resolveRoleIssue: async (input: Parameters<typeof service.resolveRoleIssue>[1]) => {
-      await service.resolveRoleIssue(viewer, input)
-      return { id: input.id }
-    },
     invitation: async ({ token }: { token: string }) => service.invitation(token),
     accept: async ({ token }: { token: string }) => service.accept(viewer, token),
   }

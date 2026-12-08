@@ -8,12 +8,10 @@ import {
   applicantActions,
   assertLogoBytes,
   createSchema,
-  dashboardSchema,
   isApplicantAction,
   isOperatorAction,
   logoFormSchema,
   operatorActions,
-  roleIssueActionSchema,
 } from "../src/features/association-portal/portal.contract.ts"
 
 void test("operator and applicant actions never overlap", () => {
@@ -79,24 +77,6 @@ void test("a link error names the row the form shows, not its place once empty r
   const data = { ...value, commandId: "00000000-0000-4000-8000-000000000001" }
   assert.deepEqual(linkNumbers(profile), [2])
   assert.throws(() => parseForm(createSchema, data, linkNumbers(profile)), /^Error: Collegamento 2 · Indirizzo/)
-})
-
-void test("role issues carry the person's name, their state and attempts, and take retry or dismiss", () => {
-  const issue = {
-    id: "00000000-0000-4000-8000-000000000002",
-    sub: "sub",
-    name: "Maria Rossi",
-    intent: "give",
-    state: "stuck",
-    message: "503 Unavailable",
-    attempts: 4,
-    at: "2026-12-04T10:00:00.000Z",
-  }
-  const dashboard = { operator: true, roleIssues: [issue], associations: [], requests: [] }
-  assert.deepEqual(dashboardSchema.parse(dashboard).roleIssues, [issue])
-  assert.equal(dashboardSchema.safeParse({ ...dashboard, roleIssues: [{ ...issue, state: "lost" }] }).success, false)
-  assert.equal(roleIssueActionSchema.safeParse({ id: issue.id, action: "retry" }).success, true)
-  assert.equal(roleIssueActionSchema.safeParse({ id: issue.id, action: "approve" }).success, false)
 })
 
 void test("the portal fixture lets a new applicant apply, be approved and lose access on revocation", async () => {

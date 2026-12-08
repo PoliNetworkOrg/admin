@@ -42,34 +42,11 @@ export type RoleSync = { id: string; sub: string; actor: string; intent: "give" 
 export type RoleIntent = RoleSync["intent"] | "sync"
 /** What a change may emit besides the record, and the requester's requests in the last day, counted under a lock. */
 export type ChangeEffects = { mail: Mail[]; roles: RoleSync[]; recentRequests: number }
-/**
- * A role change that needs an operator: `refused` by PoliNetwork Auth (its message, when it was refused), or `stuck`,
- * still unanswered after several attempts and holding back that person's later changes (the last error, when it was
- * queued). It stays listed until an operator retries or dismisses it.
- */
-export type RoleIssue = {
-  id: string
-  sub: string
-  intent: RoleIntent
-  state: "refused" | "stuck"
-  message: string
-  attempts: number
-  at: string
-}
-/**
- * `retry`: a refusal is queued again as a new change acting as the operator, decided afresh against every record; a
- * stuck change is sent again now, with its ID. `dismiss`: the operator fixed it by hand; a stuck change is closed, so
- * the person's later changes go ahead.
- */
-export type RoleIssueAction = "retry" | "dismiss"
 export type Store = {
   list(): Promise<Record[]>
   get(id: string): Promise<Record | null>
   byInvitation(hash: string): Promise<Record | null>
   published(): Promise<Record[]>
-  roleIssues(): Promise<RoleIssue[]>
-  /** Resolves an open issue as `operator`; null when `id` is not one (already resolved, or delivered since). */
-  resolveRoleIssue(id: string, operator: string, action: RoleIssueAction): Promise<RoleIssue | null>
   create(record: Record, commandId: string, actor: string): Promise<string>
   transfer<T>(
     from: string,
@@ -254,7 +231,7 @@ export function present(r: Record, v: Viewer) {
 export function createAssociationService(
   store: Store,
   dashboardUrl: string,
-  inspectRoles: (records: Record[], issues: RoleIssue[]) => Promise<RoleDrift> = async () => ({
+  inspectRoles: (records: Record[]) => Promise<RoleDrift> = async () => ({
     status: "unavailable",
     items: [],
   })
@@ -262,23 +239,14 @@ export function createAssociationService(
   return {
     async list(v: Viewer) {
       const records = (await store.list()).filter((r) => accessible(r, v))
-      const roleIssues = v.operator ? await store.roleIssues() : []
       return {
         operator: v.operator,
-        roleIssues,
-        roleDrift: v.operator ? await inspectRoles(records, roleIssues) : null,
+        roleDrift: v.operator ? await inspectRoles(records) : null,
         associations: records.map((r) => summary(r, v)),
         requests: records.flatMap((r) =>
           present(r, v).requests.map((q) => ({ ...q, associationId: r.id, associationName: r.profile.name }))
         ),
       }
-    },
-    async resolveRoleIssue(v: Viewer, input: { id: string; action: RoleIssueAction }) {
-      operator(v)
-      return (
-        (await store.resolveRoleIssue(input.id, v.sub, input.action)) ??
-        fail("CONFLICT", "This role change no longer needs an operator")
-      )
     },
     async directory() {
       return (await store.list())

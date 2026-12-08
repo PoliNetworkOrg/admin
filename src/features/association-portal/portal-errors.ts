@@ -3,10 +3,6 @@ const messages = new Map([
     "This registration has no applicant to redirect",
     "Questa registrazione non ha una persona richiedente da trasferire.",
   ],
-  [
-    "This role change no longer needs an operator",
-    "Questo cambio di ruolo non richiede più un intervento del Direttivo.",
-  ],
   ["Active representative not found", "Referente attivo non trovato."],
   ["Already registered", "L’associazione è già registrata."],
   ["An invitation is already pending for this address", "C’è già un invito in attesa per questo indirizzo."],
