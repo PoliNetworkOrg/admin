@@ -1,83 +1,120 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
+import { pageSchema } from "../src/features/acknowledgements/acknowledgements.contract.ts"
 import {
-  acknowledgementGroupInput,
-  acknowledgementInput,
+  acknowledgementCreditInput,
+  acknowledgementProjectInput,
+  acknowledgementSectionInput,
   acknowledgementsErrorMessage,
-  reorderAcknowledgementsInput,
-  updateAcknowledgementInput,
+  isAcknowledgementUrl,
+  reorderAcknowledgementCreditsInput,
+  reorderAcknowledgementProjectsInput,
+  updateAcknowledgementCreditInput,
+  updateAcknowledgementSectionInput,
 } from "../src/features/acknowledgements/acknowledgements.validation.ts"
 
-void test("acknowledgement groups need a title and one of the backend's icons", () => {
-  assert.deepEqual(acknowledgementGroupInput.parse({ title: "  Designer ", icon: "palette" }), {
-    title: "Designer",
+void test("projects need a name, and take an optional English name and link", () => {
+  assert.deepEqual(acknowledgementProjectInput.parse({ name: "  Redesign Sito Web ", url: "" }), {
+    name: "Redesign Sito Web",
+    url: "",
+  })
+  assert.equal(
+    acknowledgementProjectInput.parse({ name: "Auth", nameEn: " Auth ", url: "/progetti/auth" }).nameEn,
+    "Auth"
+  )
+  for (const input of [
+    { name: " ", url: "" },
+    { name: "x".repeat(81), url: "" },
+    { name: "Auth", url: "javascript:alert(1)" },
+    { name: "Auth", url: "//evil.example" },
+    { name: "Auth", url: "polinetwork.org" },
+    { name: "Auth", url: "", position: 1 },
+  ])
+    assert.equal(acknowledgementProjectInput.safeParse(input).success, false, JSON.stringify(input))
+})
+
+void test("links are a page of the site or an http(s) address, as the backend accepts them", () => {
+  for (const url of ["", "/progetti", "/progetti/poliaule", "https://github.com/PoliNetworkOrg", "http://example.org"])
+    assert.equal(isAcknowledgementUrl(url), true, url)
+  for (const url of ["//evil.example", "ftp://example.org", "mailto:a@b.c", "progetti"])
+    assert.equal(isAcknowledgementUrl(url), false, url)
+})
+
+void test("sections need a name and one of the backend's icons", () => {
+  assert.deepEqual(acknowledgementSectionInput.parse({ projectId: 1, name: " Design ", icon: "palette" }), {
+    projectId: 1,
+    name: "Design",
     icon: "palette",
   })
+  assert.equal(updateAcknowledgementSectionInput.parse({ id: 2, name: "IT", icon: "server" }).icon, "server")
   for (const input of [
-    { title: " ", icon: "palette" },
-    { title: "x".repeat(81), icon: "palette" },
-    { title: "Designer", icon: "rocket" },
-    { title: "Designer", icon: "palette", position: 1 },
+    { projectId: 1, name: " ", icon: "palette" },
+    { projectId: 1, name: "Design", icon: "rocket" },
+    { name: "Design", icon: "palette" },
   ])
-    assert.equal(acknowledgementGroupInput.safeParse(input).success, false, JSON.stringify(input))
+    assert.equal(acknowledgementSectionInput.safeParse(input).success, false, JSON.stringify(input))
 })
 
-void test("people go in a website group or the projects list, with an optional detail", () => {
-  const website = { section: "website", groupId: 3 }
-  assert.deepEqual(acknowledgementInput.parse({ list: website, name: " Mario Rossi ", detail: " Backend " }), {
-    list: website,
+void test("people are a People record or a name typed in, in a section or directly under the project", () => {
+  const manual = { projectId: 1, sectionId: null, personId: null, name: " Mario Rossi ", tag: " Main dev " }
+  assert.deepEqual(acknowledgementCreditInput.parse(manual), {
+    ...manual,
     name: "Mario Rossi",
-    detail: "Backend",
+    tag: "Main dev",
   })
-  assert.equal(acknowledgementInput.parse({ list: { section: "projects" }, name: "Mario", detail: "" }).detail, "")
+  const linked = { projectId: 1, sectionId: 4, personId: "P-0003", name: "Sara Colombo", tag: "", tagEn: " Lead " }
+  assert.equal(acknowledgementCreditInput.parse(linked).tagEn, "Lead")
+  assert.equal("tagEn" in acknowledgementCreditInput.parse(manual), false)
   for (const input of [
-    { list: { section: "website" }, name: "Mario", detail: "" },
-    { list: { section: "projects", groupId: 3 }, name: "Mario", detail: "" },
-    { list: { section: "other" }, name: "Mario", detail: "" },
-    { list: website, name: " ", detail: "" },
-    { list: website, name: "x".repeat(121), detail: "" },
-    { list: website, name: "Mario", detail: "x".repeat(81) },
+    { ...manual, name: " " },
+    { ...manual, name: "x".repeat(121) },
+    { ...manual, tag: "x".repeat(61) },
+    { ...manual, sectionId: undefined },
+    { ...manual, personId: "" },
+    { ...manual, position: 1 },
   ])
-    assert.equal(acknowledgementInput.safeParse(input).success, false, JSON.stringify(input))
-  assert.equal(updateAcknowledgementInput.safeParse({ id: 2, name: "Mario", detail: "" }).success, true)
-  assert.equal(updateAcknowledgementInput.safeParse({ name: "Mario", detail: "" }).success, false)
+    assert.equal(acknowledgementCreditInput.safeParse(input).success, false, JSON.stringify(input))
+  assert.equal(updateAcknowledgementCreditInput.safeParse({ ...manual, id: 2 }).success, true)
+  assert.equal(updateAcknowledgementCreditInput.safeParse(manual).success, false)
 })
 
-void test("group titles and people's details take an optional English version", () => {
-  assert.equal(
-    acknowledgementGroupInput.parse({ title: "Sviluppo", titleEn: " Development ", icon: "code" }).titleEn,
-    "Development"
-  )
-  assert.equal("titleEn" in acknowledgementGroupInput.parse({ title: "Sviluppo", icon: "code" }), false)
-  assert.equal(
-    acknowledgementGroupInput.safeParse({ title: "X", titleEn: "x".repeat(81), icon: "code" }).success,
-    false
-  )
-  const list = { section: "projects" }
-  assert.equal(
-    acknowledgementInput.parse({ list, name: "Mario", detail: "Orario", detailEn: " Timetable " }).detailEn,
-    "Timetable"
-  )
-  assert.equal("detailEn" in updateAcknowledgementInput.parse({ id: 2, name: "Mario", detail: "" }), false)
-  assert.equal(
-    updateAcknowledgementInput.safeParse({ id: 2, name: "Mario", detail: "", detailEn: "x".repeat(81) }).success,
-    false
-  )
+void test("reorders need unique ids", () => {
+  assert.equal(reorderAcknowledgementProjectsInput.safeParse({ ids: [3, 1, 2] }).success, true)
+  assert.equal(reorderAcknowledgementProjectsInput.safeParse({ ids: [] }).success, false)
+  assert.equal(reorderAcknowledgementProjectsInput.safeParse({ ids: [1, 1] }).success, false)
+  assert.equal(reorderAcknowledgementCreditsInput.safeParse({ projectId: 1, sectionId: null, ids: [2] }).success, true)
+  assert.equal(reorderAcknowledgementCreditsInput.safeParse({ projectId: 1, ids: [2] }).success, false)
 })
 
-void test("acknowledgement reorders need unique ids", () => {
-  const list = { section: "projects" }
-  assert.equal(reorderAcknowledgementsInput.safeParse({ list, ids: [3, 1, 2] }).success, true)
-  assert.equal(reorderAcknowledgementsInput.safeParse({ list, ids: [] }).success, false)
-  assert.equal(reorderAcknowledgementsInput.safeParse({ list, ids: [1, 1] }).success, false)
+void test("the contract reads the backend's page and refuses unknown icons", () => {
+  const credit = { id: 1, name: "Sara Colombo", tag: null, tagEn: null, personId: "P-0003", typedName: "Sara" }
+  const page = {
+    projects: [
+      {
+        id: 1,
+        name: "Redesign Sito Web",
+        nameEn: "Website redesign",
+        url: null,
+        credits: [],
+        sections: [{ id: 2, name: "Design", nameEn: "", icon: "palette", credits: [credit] }],
+      },
+    ],
+  }
+  assert.deepEqual(pageSchema.parse(page), page)
+  const rocket = structuredClone(page)
+  rocket.projects[0].sections[0].icon = "rocket"
+  assert.equal(pageSchema.safeParse(rocket).success, false)
 })
 
 void test("acknowledgement errors read in Italian", () => {
   for (const [code, expected] of [
-    ["GROUP_NOT_FOUND", /gruppo non esiste più/],
+    ["PROJECT_NOT_FOUND", /progetto non esiste più/],
+    ["SECTION_NOT_FOUND", /sezione non esiste più/],
+    ["PERSON_NOT_FOUND", /non è più in People/],
     ["NOT_FOUND", /non esiste più/i],
     ["INVALID_ORDER", /elenco è cambiato/],
+    ["UNAUTHORIZED", /ringraziamenti del sito/],
   ])
     assert.match(acknowledgementsErrorMessage(new Error(code), "fallback"), expected, code)
   assert.equal(acknowledgementsErrorMessage(new Error("boom"), "fallback"), "fallback")

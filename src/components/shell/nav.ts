@@ -384,7 +384,7 @@ const web: Service = {
     },
     {
       id: "acknowledgements",
-      title: "Riconoscimenti",
+      title: "Ringraziamenti",
       icon: HeartHandshake,
       path: "/dashboard/web/acknowledgements",
     },

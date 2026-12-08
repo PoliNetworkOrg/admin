@@ -1,75 +1,110 @@
 import {
-  createAcknowledgement,
-  createAcknowledgementGroup,
-  deleteAcknowledgement,
-  deleteAcknowledgementGroup,
+  createAcknowledgementCredit,
+  createAcknowledgementProject,
+  createAcknowledgementSection,
+  deleteAcknowledgementCredit,
+  deleteAcknowledgementProject,
+  deleteAcknowledgementSection,
+  getAcknowledgementPeople,
   getAcknowledgements,
-  reorderAcknowledgementGroups,
-  reorderAcknowledgements,
-  updateAcknowledgement,
-  updateAcknowledgementGroup,
+  reorderAcknowledgementCredits,
+  reorderAcknowledgementProjects,
+  reorderAcknowledgementSections,
+  updateAcknowledgementCredit,
+  updateAcknowledgementProject,
+  updateAcknowledgementSection,
 } from "@/features/acknowledgements/acknowledgements.functions"
 import {
-  acknowledgementGroupInput,
+  acknowledgementCreditInput,
   acknowledgementIdInput,
-  acknowledgementInput,
-  reorderAcknowledgementGroupsInput,
-  reorderAcknowledgementsInput,
-  updateAcknowledgementGroupInput,
-  updateAcknowledgementInput,
+  acknowledgementProjectInput,
+  acknowledgementSectionInput,
+  reorderAcknowledgementCreditsInput,
+  reorderAcknowledgementProjectsInput,
+  reorderAcknowledgementSectionsInput,
+  updateAcknowledgementCreditInput,
+  updateAcknowledgementProjectInput,
+  updateAcknowledgementSectionInput,
 } from "@/features/acknowledgements/acknowledgements.validation"
 
 import { destructive, read, write } from "../operation"
 
-/** Web › Riconoscimenti: the website's acknowledgements page. Every change is public at once. */
+/** Web › Ringraziamenti: the website's thanks page, by project. Every change is public at once. */
 export const acknowledgementsOperations = [
   read("acknowledgements.page.get", getAcknowledgements, {
     guard: "adminMiddleware",
     description:
-      "The acknowledgements page: role groups (website section) with their people, and the projects list, in display order, with their ids.",
+      "The Ringraziamenti page: projects in display order, each with its people listed directly under it (credits) and its sections (name, icon) with their people. Each person has a name, an optional tag and, when linked, the People record (personId) whose name is shown.",
   }),
-  write("acknowledgements.groups.create", createAcknowledgementGroup, {
+  read("acknowledgements.people.list", getAcknowledgementPeople, {
+    guard: "peopleReadMiddleware",
+    description: "The People records a credited person can be linked to: id and full name, by name.",
+  }),
+  write("acknowledgements.projects.create", createAcknowledgementProject, {
     guard: "webContentWriteMiddleware",
-    input: acknowledgementGroupInput,
+    input: acknowledgementProjectInput,
     description:
-      "Add a role group to the website section of the public acknowledgements page; title is Italian, titleEn its optional English version. An empty group isn't shown.",
+      "Add a project at the end of the public Ringraziamenti page: name in Italian, nameEn its optional English version, url an optional link (a page of the site like /progetti/x, or https://…; empty for none). An empty project isn't shown.",
   }),
-  write("acknowledgements.groups.update", updateAcknowledgementGroup, {
+  write("acknowledgements.projects.update", updateAcknowledgementProject, {
     guard: "webContentWriteMiddleware",
-    input: updateAcknowledgementGroupInput,
+    input: updateAcknowledgementProjectInput,
     description:
-      "Rename a role group (title in Italian; titleEn, in English, changes only when sent) or change its icon (id from acknowledgements.page.get) on the public website.",
+      "Rename a project, change its English name (only when sent) or its link (empty removes it); id from acknowledgements.page.get.",
   }),
-  write("acknowledgements.groups.reorder", reorderAcknowledgementGroups, {
+  write("acknowledgements.projects.reorder", reorderAcknowledgementProjects, {
     guard: "webContentWriteMiddleware",
-    input: reorderAcknowledgementGroupsInput,
-    description: "Set the order of the role groups: every group id, in the new order, each once.",
+    input: reorderAcknowledgementProjectsInput,
+    description: "Save the order of every project of the page: ids lists each project id once.",
   }),
-  destructive("acknowledgements.groups.delete", deleteAcknowledgementGroup, {
+  destructive("acknowledgements.projects.delete", deleteAcknowledgementProject, {
     guard: "webContentWriteMiddleware",
     input: acknowledgementIdInput,
-    description: "Delete one role group and every person in it from the public acknowledgements page. Can't be undone.",
-  }),
-  write("acknowledgements.entries.create", createAcknowledgement, {
-    guard: "webContentWriteMiddleware",
-    input: acknowledgementInput,
     description:
-      "Add a person to a role group (list: { section: website, groupId }) or to the projects list (list: { section: projects }); detail (Italian) and detailEn (English) are optional.",
+      "Delete one project with its sections and people from the public Ringraziamenti page. Can't be undone.",
   }),
-  write("acknowledgements.entries.update", updateAcknowledgement, {
+  write("acknowledgements.sections.create", createAcknowledgementSection, {
     guard: "webContentWriteMiddleware",
-    input: updateAcknowledgementInput,
+    input: acknowledgementSectionInput,
     description:
-      "Edit a person's name, detail (Italian) or detailEn (English; changes only when sent) (id from acknowledgements.page.get); an empty detail removes it.",
+      "Add a section (Design, IT…) at the end of a project, with an icon. A project with sections is shown full width, its sections side by side.",
   }),
-  write("acknowledgements.entries.reorder", reorderAcknowledgements, {
+  write("acknowledgements.sections.update", updateAcknowledgementSection, {
     guard: "webContentWriteMiddleware",
-    input: reorderAcknowledgementsInput,
-    description: "Set the order of the people in one list: every id of that list, in the new order, each once.",
+    input: updateAcknowledgementSectionInput,
+    description: "Rename a section, change its English name (only when sent) or its icon.",
   }),
-  destructive("acknowledgements.entries.delete", deleteAcknowledgement, {
+  write("acknowledgements.sections.reorder", reorderAcknowledgementSections, {
+    guard: "webContentWriteMiddleware",
+    input: reorderAcknowledgementSectionsInput,
+    description: "Save the order of a project's sections: ids lists each of its section ids once.",
+  }),
+  destructive("acknowledgements.sections.delete", deleteAcknowledgementSection, {
     guard: "webContentWriteMiddleware",
     input: acknowledgementIdInput,
-    description: "Remove one person from the public acknowledgements page. Can't be undone.",
+    description: "Delete one section and every person in it from the public Ringraziamenti page. Can't be undone.",
+  }),
+  write("acknowledgements.credits.create", createAcknowledgementCredit, {
+    guard: "webContentWriteMiddleware",
+    input: acknowledgementCreditInput,
+    description:
+      "Add a person at the end of a section (sectionId) or directly under the project (sectionId null): a People record (personId from acknowledgements.people.list, whose name the page shows; name is its name) or a name typed in (personId null). tag is the optional label under the name (Main designer), tagEn its English version.",
+  }),
+  write("acknowledgements.credits.update", updateAcknowledgementCredit, {
+    guard: "webContentWriteMiddleware",
+    input: updateAcknowledgementCreditInput,
+    description:
+      "Edit a person: their People record or typed name, their tag (empty removes it; tagEn only when sent), or where they are listed (another section, or another project: they go to the end of that list).",
+  }),
+  write("acknowledgements.credits.reorder", reorderAcknowledgementCredits, {
+    guard: "webContentWriteMiddleware",
+    input: reorderAcknowledgementCreditsInput,
+    description:
+      "Save the order of one list of people: a section's (sectionId), or those directly under the project (sectionId null); ids lists each of them once.",
+  }),
+  destructive("acknowledgements.credits.delete", deleteAcknowledgementCredit, {
+    guard: "webContentWriteMiddleware",
+    input: acknowledgementIdInput,
+    description: "Remove one person from a project of the public Ringraziamenti page. Can't be undone.",
   }),
 ]
