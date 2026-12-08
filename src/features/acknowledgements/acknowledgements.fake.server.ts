@@ -209,8 +209,8 @@ export function fakeAcknowledgementsApi(viewer: { permissions: readonly string[]
       update: async ({ id, name, nameEn, url }) => {
         write()
         const row = project(id) ?? fail("NOT_FOUND")
-        row.name = name
-        row.url = url || null
+        if (name !== undefined) row.name = name
+        if (url !== undefined) row.url = url || null
         if (nameEn !== undefined) row.nameEn = nameEn
         return row
       },
@@ -246,8 +246,8 @@ export function fakeAcknowledgementsApi(viewer: { permissions: readonly string[]
       update: async ({ id, name, nameEn, icon }) => {
         write()
         const row = data().sections.find((section) => section.id === id) ?? fail("NOT_FOUND")
-        row.name = name
-        row.icon = icon
+        if (name !== undefined) row.name = name
+        if (icon !== undefined) row.icon = icon
         if (nameEn !== undefined) row.nameEn = nameEn
         return row
       },

@@ -49,11 +49,14 @@ const personId = z.string().trim().min(1).max(64)
 
 /** `name` is Italian; `nameEn`, left out, stays as it is. */
 export const acknowledgementProjectInput = z.object({ name, nameEn: nameEn.optional(), url }).strict()
-export const updateAcknowledgementProjectInput = acknowledgementProjectInput.extend({ id }).strict()
+export const updateAcknowledgementProjectInput = acknowledgementProjectInput.partial().extend({ id })
 export const reorderAcknowledgementProjectsInput = z.object({ ids: order }).strict()
 
 export const acknowledgementSectionInput = z.object({ projectId: id, name, nameEn: nameEn.optional(), icon }).strict()
-export const updateAcknowledgementSectionInput = z.object({ id, name, nameEn: nameEn.optional(), icon }).strict()
+export const updateAcknowledgementSectionInput = acknowledgementSectionInput
+  .omit({ projectId: true })
+  .partial()
+  .extend({ id })
 export const reorderAcknowledgementSectionsInput = z.object({ projectId: id, ids: order }).strict()
 
 /** Linked credits need only the ID. The backend takes the full name from People. */
@@ -81,6 +84,15 @@ export const reorderAcknowledgementCreditsInput = z
   .strict()
 
 export const acknowledgementIdInput = z.object({ id }).strict()
+
+/** Keep a form opened before another edit from sending stale values for untouched fields. */
+export function changedAcknowledgementFields<Fields extends Record<string, string>>(initial: Fields, values: Fields) {
+  const changed: Partial<Fields> = {}
+  for (const field in values) {
+    if (values[field] !== initial[field]) changed[field] = values[field]
+  }
+  return changed
+}
 
 /** The first message of each invalid field, for the dialogs. */
 export function fieldErrors<Field extends string>(error: z.ZodError, fields: readonly Field[]) {

@@ -50,7 +50,7 @@ export const acknowledgementsOperations = [
     guard: "webContentWriteMiddleware",
     input: updateAcknowledgementProjectInput,
     description:
-      "Rename a project, change its English name (only when sent) or its link (empty removes it); id from acknowledgements.page.get.",
+      "Edit a project. Send only the fields to change. An empty URL removes the link; id from acknowledgements.page.get.",
   }),
   write("acknowledgements.projects.reorder", reorderAcknowledgementProjects, {
     guard: "webContentWriteMiddleware",
@@ -72,7 +72,7 @@ export const acknowledgementsOperations = [
   write("acknowledgements.sections.update", updateAcknowledgementSection, {
     guard: "webContentWriteMiddleware",
     input: updateAcknowledgementSectionInput,
-    description: "Rename a section, change its English name (only when sent) or its icon.",
+    description: "Edit a section. Send only the fields to change: name, nameEn or icon.",
   }),
   write("acknowledgements.sections.reorder", reorderAcknowledgementSections, {
     guard: "webContentWriteMiddleware",

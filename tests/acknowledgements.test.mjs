@@ -8,9 +8,11 @@ import {
   acknowledgementSectionInput,
   acknowledgementsErrorMessage,
   isAcknowledgementUrl,
+  changedAcknowledgementFields,
   reorderAcknowledgementCreditsInput,
   reorderAcknowledgementProjectsInput,
   updateAcknowledgementCreditInput,
+  updateAcknowledgementProjectInput,
   updateAcknowledgementSectionInput,
 } from "../src/features/acknowledgements/acknowledgements.validation.ts"
 
@@ -54,6 +56,17 @@ void test("sections need a name and one of the backend's icons", () => {
     { name: "Design", icon: "palette" },
   ])
     assert.equal(acknowledgementSectionInput.safeParse(input).success, false, JSON.stringify(input))
+})
+
+void test("editing a project or section only sends fields changed since opening the form", () => {
+  const project = { name: "Original", nameEn: "Original", url: "/progetti/original" }
+  const rename = changedAcknowledgementFields(project, { ...project, name: " Nuovo " })
+  assert.deepEqual(updateAcknowledgementProjectInput.parse({ id: 1, ...rename }), { id: 1, name: "Nuovo" })
+  const clear = changedAcknowledgementFields(project, { ...project, url: "" })
+  assert.deepEqual(updateAcknowledgementProjectInput.parse({ id: 1, ...clear }), { id: 1, url: "" })
+  const section = { name: "Design", nameEn: "Design", icon: "palette" }
+  const reicon = changedAcknowledgementFields(section, { ...section, icon: "star" })
+  assert.deepEqual(updateAcknowledgementSectionInput.parse({ id: 2, ...reicon }), { id: 2, icon: "star" })
 })
 
 void test("people are a People record or a name typed in, in a section or directly under the project", () => {

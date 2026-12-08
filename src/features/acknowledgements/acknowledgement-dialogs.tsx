@@ -40,8 +40,11 @@ import {
   acknowledgementProjectInput,
   acknowledgementSectionInput,
   acknowledgementsErrorMessage,
+  changedAcknowledgementFields,
   fieldErrors,
   updateAcknowledgementCreditInput,
+  updateAcknowledgementProjectInput,
+  updateAcknowledgementSectionInput,
 } from "./acknowledgements.validation"
 import type { AcknowledgementIconName, Credit, CreditList, PersonOption, Project, Section } from "./types"
 
@@ -153,15 +156,22 @@ export function AcknowledgementProjectDialog({ open, onOpenChange, project, onSa
   const updateFn = useServerFn(updateAcknowledgementProject)
   const prefix = useId()
   const id = (field: string) => `${prefix}-${field}`
-  const initial = { name: project?.name ?? "", nameEn: project?.nameEn ?? "", url: project?.url ?? "" }
+  const [initial] = useState(() => ({
+    name: project?.name ?? "",
+    nameEn: project?.nameEn ?? "",
+    url: project?.url ?? "",
+  }))
   const [values, setValues] = useState(initial)
   const [errors, setErrors] = useState<Partial<Record<(typeof PROJECT_FIELDS)[number], string>>>({})
-  const dirty = PROJECT_FIELDS.some((field) => values[field] !== initial[field])
+  const changes = changedAcknowledgementFields(initial, values)
+  const dirty = Object.keys(changes).length > 0
   const set = (field: (typeof PROJECT_FIELDS)[number]) => (value: string) =>
     setValues((current) => ({ ...current, [field]: value }))
 
   async function submit() {
-    const parsed = acknowledgementProjectInput.safeParse(values)
+    const parsed = project
+      ? updateAcknowledgementProjectInput.safeParse({ id: project.id, ...changes })
+      : acknowledgementProjectInput.safeParse(values)
     if (!parsed.success) {
       const next = fieldErrors(parsed.error, PROJECT_FIELDS)
       setErrors(next)
@@ -172,9 +182,8 @@ export function AcknowledgementProjectDialog({ open, onOpenChange, project, onSa
     setErrors({})
     let projectId: number
     try {
-      projectId = project
-        ? (await updateFn({ data: { id: project.id, ...parsed.data } })).id
-        : (await createFn({ data: parsed.data })).id
+      projectId =
+        "id" in parsed.data ? (await updateFn({ data: parsed.data })).id : (await createFn({ data: parsed.data })).id
     } catch (error) {
       console.error(error)
       throw new Error(
@@ -258,15 +267,22 @@ export function AcknowledgementSectionDialog({ open, onOpenChange, project, sect
   const updateFn = useServerFn(updateAcknowledgementSection)
   const prefix = useId()
   const id = (field: string) => `${prefix}-${field}`
-  const initial = { name: section?.name ?? "", nameEn: section?.nameEn ?? "" }
-  const initialIcon: AcknowledgementIconName = section?.icon ?? "users"
+  const [initial] = useState(() => ({
+    name: section?.name ?? "",
+    nameEn: section?.nameEn ?? "",
+    icon: section?.icon ?? "users",
+  }))
   const [values, setValues] = useState(initial)
-  const [icon, setIcon] = useState<AcknowledgementIconName>(initialIcon)
+  const { icon } = values
+  const setIcon = (next: AcknowledgementIconName) => setValues((current) => ({ ...current, icon: next }))
   const [errors, setErrors] = useState<Partial<Record<(typeof SECTION_FIELDS)[number], string>>>({})
-  const dirty = icon !== initialIcon || SECTION_FIELDS.some((field) => values[field] !== initial[field])
+  const changes = changedAcknowledgementFields(initial, values)
+  const dirty = Object.keys(changes).length > 0
 
   async function submit() {
-    const parsed = acknowledgementSectionInput.safeParse({ projectId: project.id, ...values, icon })
+    const parsed = section
+      ? updateAcknowledgementSectionInput.safeParse({ id: section.id, ...changes })
+      : acknowledgementSectionInput.safeParse({ projectId: project.id, ...values })
     if (!parsed.success) {
       const next = fieldErrors(parsed.error, SECTION_FIELDS)
       setErrors(next)
@@ -275,9 +291,8 @@ export function AcknowledgementSectionDialog({ open, onOpenChange, project, sect
       return
     }
     setErrors({})
-    const { projectId: _, ...fields } = parsed.data
     try {
-      if (section) await updateFn({ data: { id: section.id, ...fields } })
+      if ("id" in parsed.data) await updateFn({ data: parsed.data })
       else await createFn({ data: parsed.data })
     } catch (error) {
       console.error(error)
