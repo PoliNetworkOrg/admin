@@ -18,7 +18,6 @@ import {
   createAssociationService,
   type Mail,
   type Record,
-  roleDecision,
   type Store,
   type Viewer,
 } from "./portal.fake-service.server"
@@ -27,9 +26,9 @@ import {
  * Agent mode's stand-in for the backend's `associationPortal.*` procedures. It runs the backend's own service (copied
  * in `portal.fake-service.server.ts`) over an in-memory store that lives for the dev server's lifetime, so changes show
  * up on reload. `AGENT_ASSOCIATION_ROLE` places the agent-mode user in the sample registry: operator, responsible or
- * collaborator of Associazione Alfa, or an account with no association. Emails are printed to the server log. Role
- * changes reach a stand-in for PoliNetwork Auth at once: `holders` are the accounts holding "Referente associazione"
- * (`associations:manage`), and an approval or a removal changes them as the backend's delivery would.
+ * collaborator of Associazione Alfa, or an account with no association. Emails are printed to the server log. As in the
+ * backend, a representative acts through their approved representation alone: an approval gives access at once, a
+ * revocation, a leave or archiving the association takes it away.
  */
 
 type Role = "operator" | "responsible" | "collaborator" | "none"
@@ -255,7 +254,6 @@ type State = {
   promotions: Map<string, Promotion>
   events: Map<string, CalendarEvent>
   keys: Map<string, string>
-  holders: Set<string>
   credits: { config: typeof RRI_CREDIT_RULES; entries: StoredCreditEntry[] }
 }
 
@@ -403,7 +401,6 @@ function stateFor(agent: Viewer, role: Role) {
         ],
       },
       keys: new Map(),
-      holders: new Set(records.flatMap((r) => r.members.filter((m) => m.active).map((m) => m.sub))),
     }
     states.set(key, state)
   }
@@ -418,9 +415,6 @@ function memoryStore(state: State): Store {
     byInvitation: async (hash) =>
       structuredClone(all().find((r) => r.invitations.some((i) => i.hash === hash)) ?? null),
     published: async () => structuredClone(all().filter((r) => r.registered && r.published)),
-    // Auth never refuses here and answers at once, so no role change waits for an operator.
-    roleIssues: async () => [],
-    resolveRoleIssue: async () => null,
     async create(r, commandId, actor) {
       const key = `${actor}:${commandId}`
       const existing = state.creation.get(key)
@@ -442,19 +436,10 @@ function memoryStore(state: State): Store {
               (q) => q.by === options.requester && ["access", "membership"].includes(q.kind) && q.createdAt > since
             ).length
         : 0
-      const effects: ChangeEffects = { mail: [], roles: [], recentRequests }
+      const effects: ChangeEffects = { mail: [], recentRequests }
       const result = operation(r, effects)
       state.rows.set(id, r)
       for (const m of effects.mail) console.info(`[agent mode] Association email: ${m.subject}`)
-      for (const change of effects.roles) {
-        const active = roleDecision(all(), change.sub, change.intent)
-        if (active === null) continue
-        if (active) state.holders.add(change.sub)
-        else state.holders.delete(change.sub)
-        console.info(
-          `[agent mode] Auth role "Referente associazione" ${active ? "given to" : "taken from"} ${change.sub}`
-        )
-      }
       return result
     },
     async transfer(from, to, operation) {
@@ -640,16 +625,10 @@ export function fakePortalApi(
     creditsManage: !permissions
       ? role === "operator"
       : permissions.includes("admin:access") && permissions.includes("associations:credits:manage"),
-    manage: false,
   }
   const state = stateFor(viewer, role)
-  // What Auth says now: the role arrives with the approval and leaves with the last representation.
-  viewer.manage = state.holders.has(viewer.sub)
   const store = memoryStore(state)
-  const service = createAssociationService(store, "http://localhost:3000", async () => ({
-    status: "checked",
-    items: [],
-  }))
+  const service = createAssociationService(store, "http://localhost:3000")
   const promotionStore = memoryPromotions(state)
   const eventStore = memoryEvents(state)
   const events = createEventService(eventStore, store, "http://localhost:3000")

@@ -8,10 +8,6 @@ const messages = new Map([
     "Questa registrazione non ha una persona richiedente da trasferire.",
   ],
   [
-    "This role change no longer needs an operator",
-    "Questo cambio di ruolo non richiede più un intervento del Direttivo.",
-  ],
-  [
     "A cross-programme association does not list degree programmes",
     "Un’associazione trasversale non elenca corsi di studio.",
   ],

@@ -150,36 +150,8 @@ export const detailSchema = summarySchema.extend({
   canManage: z.boolean(),
   operator: z.boolean(),
 })
-/**
- * A representative role change that needs an operator, until one retries or dismisses it: `refused` by PoliNetwork Auth
- * (`message` word for word, `at` when), or `stuck`, unanswered after `attempts` tries (`message` the last error, `at`
- * when it was queued). `name` is the person's, from the directory, or their subject.
- */
-export const roleIssueSchema = z.object({
-  id: z.uuid(),
-  sub: z.string(),
-  name: z.string(),
-  intent: z.enum(["give", "drop", "sync"]),
-  state: z.enum(["refused", "stuck", "recovered"]),
-  message: z.string(),
-  attempts: z.number().int(),
-  at: z.string(),
-})
-export type RoleIssue = z.infer<typeof roleIssueSchema>
-/**
- * `retry`: a refusal is queued again acting as the operator; a stuck change is sent again now. `dismiss`: fixed by hand
- * in Auth; a stuck change is closed, so the person's later changes go ahead.
- */
-export const roleIssueActionSchema = z.object({ id: z.uuid(), action: z.enum(["retry", "dismiss"]) })
-const roleDriftSchema = z.object({
-  status: z.enum(["checked", "unavailable", "unconfigured"]),
-  items: z.array(z.object({ sub: z.string(), name: z.string(), kind: z.enum(["missing", "extra"]) })),
-})
-export type RoleDrift = z.infer<typeof roleDriftSchema>
 export const dashboardSchema = z.object({
   operator: z.boolean(),
-  roleIssues: z.array(roleIssueSchema),
-  roleDrift: roleDriftSchema.nullable().default(null),
   associations: z.array(summarySchema),
   requests: z.array(requestSchema.extend({ associationId: z.uuid(), associationName: z.string() })),
 })

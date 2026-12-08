@@ -273,13 +273,9 @@ test("dashboard mutations enforce their exact write scope", async () => {
     ],
     [
       "associationReviewMiddleware",
-      [
-        "reviewPortalAssociation",
-        "resolvePortalRoleIssue",
-        "savePortalCatalogue",
-        "reviewPortalPromotion",
-        "reviewPortalEvent",
-      ].map((name) => `src/features/association-portal/portal-review.functions.ts#${name}`),
+      ["reviewPortalAssociation", "savePortalCatalogue", "reviewPortalPromotion", "reviewPortalEvent"].map(
+        (name) => `src/features/association-portal/portal-review.functions.ts#${name}`
+      ),
     ],
     [
       "associationCreditsManageMiddleware",
@@ -454,11 +450,7 @@ test("event handlers integrate protected server-function redirects with the rout
   const consumers = {
     "src/components/telegram/create-grant-dialog.tsx": ["createTelegramGrant", "findTelegramUser"],
     "src/features/association-portal/portal-ui.tsx": ["uploadPortalLogo"],
-    "src/features/association-portal/portal-index.tsx": [
-      "createPortalAssociation",
-      "changePortalAssociation",
-      "resolvePortalRoleIssue",
-    ],
+    "src/features/association-portal/portal-index.tsx": ["createPortalAssociation", "changePortalAssociation"],
     "src/features/association-portal/portal-detail.tsx": ["changePortalAssociation", "reviewPortalAssociation"],
     "src/features/association-portal/portal-catalogue.tsx": ["savePortalCatalogue"],
     "src/features/association-portal/portal-credits.tsx": [

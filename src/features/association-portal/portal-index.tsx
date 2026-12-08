@@ -4,14 +4,12 @@ import { UsersRound } from "lucide-react"
 import { useState } from "react"
 import type { z } from "zod"
 
-import { Chip, ConfirmDialog, EmptyState, FormDialog, SegmentedControl } from "@/components/primitives"
+import { Chip, EmptyState, FormDialog, SegmentedControl } from "@/components/primitives"
 import { appToast, PageBar, PageContent, Toolbar } from "@/components/shell"
 import { Button } from "@/components/ui/button"
-import { formatDateTime } from "@/lib/format"
 
 import { cleanProfile, linkNumbers, parseForm } from "./portal-form"
 import { PortalHome } from "./portal-home"
-import { resolvePortalRoleIssue } from "./portal-review.functions"
 import {
   catalogueName,
   contactFunctionLabel,
@@ -29,26 +27,8 @@ import {
   type dashboardSchema,
   type directorySchema,
   type homeSchema,
-  type RoleIssue,
 } from "./portal.contract"
 import { createPortalAssociation, changePortalAssociation } from "./portal.functions"
-
-/** What the Direttivo reads about a role change Auth refused or hasn't answered, and how to fix it by hand. */
-function roleIssueText(issue: RoleIssue) {
-  if (issue.state === "recovered")
-    return "Il backend ha completato il cambio dopo altri tentativi. Segna la voce come risolta."
-  const role = "il ruolo «Referente associazione»"
-  if (issue.intent === "sync") {
-    return issue.state === "stuck"
-      ? `La sincronizzazione con PoliNetwork Auth è ancora in coda dopo ${issue.attempts} tentativi. I cambi successivi per questa persona aspettano.`
-      : "PoliNetwork Auth non ha sincronizzato il ruolo dopo l’unione degli account. Risolvi il motivo e riprova."
-  }
-  if (issue.state === "stuck")
-    return `PoliNetwork Auth non risponde dopo ${issue.attempts} tentativi: ${issue.intent === "give" ? `assegnare ${role}` : `togliere ${role}`} è ancora in coda e i cambi successivi per questa persona aspettano. Il backend continua a riprovare.`
-  return issue.intent === "give"
-    ? `PoliNetwork Auth non ha assegnato ${role}. Risolvi il motivo e riprova, oppure assegnalo a mano in Auth e segna come risolto.`
-    : `PoliNetwork Auth non ha tolto ${role}. Risolvi il motivo e riprova, oppure toglilo a mano in Auth e segna come risolto.`
-}
 
 export function PortalIndex({
   portal,
@@ -66,8 +46,6 @@ export function PortalIndex({
   const router = useRouter()
   const create = useServerFn(createPortalAssociation)
   const change = useServerFn(changePortalAssociation)
-  const resolveIssue = useServerFn(resolvePortalRoleIssue)
-  const [resolving, setResolving] = useState<{ issue: RoleIssue; action: "retry" | "dismiss" } | null>(null)
   const [view, setView] = useState(initialView)
   const [query, setQuery] = useState("")
   const [creating, setCreating] = useState(false)
@@ -111,9 +89,6 @@ export function PortalIndex({
       setSaving(false)
     }
   }
-  // An approved representation the viewer can't act on yet: Auth hasn't given the role, or the session predates it.
-  const approved = (id: string) =>
-    portal.requests.some((r) => r.associationId === id && r.status === "approved" && r.kind !== "content" && !r.remove)
   const matches = (name: string) => name.toLocaleLowerCase().includes(query.toLocaleLowerCase())
   const representative = portal.associations.some((a) => a.role && a.status === "active")
   const associations = portal.associations.filter((a) => matches(a.name))
@@ -147,82 +122,6 @@ export function PortalIndex({
       <PageContent width="wide">
         <div className="space-y-6">
           <PortalHome home={home} />
-          {portal.operator &&
-            portal.roleDrift &&
-            (portal.roleDrift.status !== "checked" || portal.roleDrift.items.length > 0) && (
-              <section className={panelClass} aria-labelledby="role-drift">
-                <h2 id="role-drift" className="font-medium">
-                  Verifica dei ruoli in PoliNetwork Auth
-                </h2>
-                {portal.roleDrift.status === "unavailable" ? (
-                  <p className="text-sm">
-                    Non è stato possibile verificare i ruoli in Auth. Ricarica la pagina per riprovare.
-                  </p>
-                ) : portal.roleDrift.status === "unconfigured" ? (
-                  <p className="text-sm">In Auth manca il ruolo collegato alla rappresentanza delle associazioni.</p>
-                ) : (
-                  <>
-                    <p className="text-sm text-(--pn-fg-muted)">
-                      Controlla la rappresentanza prima di modificare il ruolo in Auth.
-                    </p>
-                    <ul className="space-y-2 text-sm">
-                      {portal.roleDrift.items.map((item) => (
-                        <li key={item.sub}>
-                          <span className="font-medium">{item.name}</span> ·{" "}
-                          {item.kind === "missing"
-                            ? "rappresentanza attiva, ruolo mancante"
-                            : "ruolo presente, nessuna rappresentanza attiva"}
-                        </li>
-                      ))}
-                    </ul>
-                  </>
-                )}
-              </section>
-            )}
-          {portal.operator && portal.roleIssues.length > 0 && (
-            <section className={`${panelClass} space-y-2`} aria-labelledby="role-issues">
-              <h2 id="role-issues" className="font-medium">
-                Ruoli da sistemare in PoliNetwork Auth
-              </h2>
-              <p className="text-sm text-(--pn-fg-muted)">
-                Qui trovi i cambi di ruolo che richiedono attenzione o conferma da parte del Direttivo.
-              </p>
-              <ul className="space-y-3 text-sm">
-                {portal.roleIssues.map((issue) => (
-                  <li key={issue.id} className="space-y-1 border-t border-(--pn-line) pt-3">
-                    <p>
-                      <span className="font-medium">{issue.name}</span> ·{" "}
-                      {issue.state === "recovered"
-                        ? "completato"
-                        : issue.intent === "give"
-                          ? "da assegnare"
-                          : issue.intent === "drop"
-                            ? "da togliere"
-                            : "da sincronizzare"}{" "}
-                      · {issue.state === "stuck" ? "in coda dal" : issue.state === "recovered" ? "il" : "rifiutato il"}{" "}
-                      {formatDateTime(new Date(issue.at))}
-                    </p>
-                    <p className="text-(--pn-fg-muted)">{roleIssueText(issue)}</p>
-                    {issue.message && issue.state !== "recovered" && (
-                      <p>
-                        {issue.state === "stuck" ? "Ultimo errore" : "Motivo"}: {issue.message}
-                      </p>
-                    )}
-                    <div className="flex flex-wrap gap-2 pt-1">
-                      {issue.state !== "recovered" && (
-                        <Button variant="outline" size="sm" onClick={() => setResolving({ issue, action: "retry" })}>
-                          {issue.state === "stuck" ? "Riprova ora" : "Riprova"}
-                        </Button>
-                      )}
-                      <Button variant="ghost" size="sm" onClick={() => setResolving({ issue, action: "dismiss" })}>
-                        Segna come risolto
-                      </Button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
           <div className="overflow-x-auto">
             <SegmentedControl
               label="Viste associazioni"
@@ -259,12 +158,6 @@ export function PortalIndex({
                       <p className="text-sm">Nessun responsabile attivo</p>
                     )}
                     {!!a.pending && <p className="text-sm">{a.pending} richieste in revisione</p>}
-                    {!portal.operator && !a.role && approved(a.id) && (
-                      <p className="text-sm">
-                        Approvata: l’accesso si attiva quando PoliNetwork Auth ti assegna il ruolo di referente. Se dopo
-                        qualche minuto non lo vedi, esci e rientra.
-                      </p>
-                    )}
                     {a.handover && <p className="text-sm">Passaggio di consegne in corso</p>}
                   </Link>
                 ))}
@@ -449,34 +342,6 @@ export function PortalIndex({
             />
           </fieldset>
         </FormDialog>
-        {resolving && (
-          <ConfirmDialog
-            open
-            onOpenChange={(open) => {
-              if (!open) setResolving(null)
-            }}
-            tone="primary"
-            cancelLabel="Annulla"
-            title={
-              resolving.action === "retry"
-                ? `Riprovare il ruolo di ${resolving.issue.name}?`
-                : `Segnare come risolto il ruolo di ${resolving.issue.name}?`
-            }
-            description={
-              resolving.action === "dismiss"
-                ? "Fallo solo dopo aver sistemato il ruolo a mano in PoliNetwork Auth: il backend smette di inviarlo e i cambi successivi per questa persona procedono."
-                : resolving.issue.state === "stuck"
-                  ? "Il backend invia subito di nuovo lo stesso cambio a PoliNetwork Auth."
-                  : "Il cambio viene inviato di nuovo a tuo nome. Se nel frattempo la persona non ne ha più bisogno, non viene inviato nulla."
-            }
-            confirmLabel={resolving.action === "retry" ? "Riprova" : "Segna come risolto"}
-            onConfirm={async () => {
-              await resolveIssue({ data: { id: resolving.issue.id, action: resolving.action } })
-              await reload()
-              setResolving(null)
-            }}
-          />
-        )}
         {claim && (
           <ReasonDialog
             title={`Richiedi accesso a ${claim.name}`}

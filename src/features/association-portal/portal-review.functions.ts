@@ -13,19 +13,12 @@ import {
   creditSemesterSchema,
   promotionCommandSchema,
   promotionQueueSchema,
-  roleIssueActionSchema,
 } from "./portal.contract"
 
 export const reviewPortalAssociation = createServerFn({ method: "POST" })
   .middleware([associationReviewMiddleware])
   .validator(commandSchema)
   .handler(async ({ context, data }) => (await portalApi(context)).command(data))
-
-// Sends again, acting as the operator, a role change Auth refused or never answered, or dismisses it once fixed by hand.
-export const resolvePortalRoleIssue = createServerFn({ method: "POST" })
-  .middleware([associationReviewMiddleware])
-  .validator(roleIssueActionSchema)
-  .handler(async ({ context, data }) => (await portalApi(context)).resolveRoleIssue(data))
 
 /** Adds, renames or retires a programme or campus: approvers only (`admin:access` + `associations:review`). */
 export const savePortalCatalogue = createServerFn({ method: "POST" })

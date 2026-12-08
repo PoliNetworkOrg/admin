@@ -16,7 +16,6 @@ import {
   assertLogoBytes,
   contactSchema,
   createSchema,
-  dashboardSchema,
   directorySchema,
   eventApplicantActions,
   eventOperatorActions,
@@ -30,7 +29,6 @@ import {
   isOperatorAction,
   logoFormSchema,
   operatorActions,
-  roleIssueActionSchema,
 } from "../src/features/association-portal/portal.contract.ts"
 
 void test("operator and applicant actions never overlap", () => {
@@ -177,24 +175,6 @@ void test("a link error names the row the form shows, not its place once empty r
   assert.throws(() => parseForm(createSchema, data, linkNumbers(profile)), /^Error: Collegamento 2 · Indirizzo/)
 })
 
-void test("role issues carry the person's name, their state and attempts, and take retry or dismiss", () => {
-  const issue = {
-    id: "00000000-0000-4000-8000-000000000002",
-    sub: "sub",
-    name: "Maria Rossi",
-    intent: "give",
-    state: "stuck",
-    message: "503 Unavailable",
-    attempts: 4,
-    at: "2026-12-04T10:00:00.000Z",
-  }
-  const dashboard = { operator: true, roleIssues: [issue], associations: [], requests: [] }
-  assert.deepEqual(dashboardSchema.parse(dashboard).roleIssues, [issue])
-  assert.equal(dashboardSchema.safeParse({ ...dashboard, roleIssues: [{ ...issue, state: "lost" }] }).success, false)
-  assert.equal(roleIssueActionSchema.safeParse({ id: issue.id, action: "retry" }).success, true)
-  assert.equal(roleIssueActionSchema.safeParse({ id: issue.id, action: "approve" }).success, false)
-})
-
 async function navModule() {
   const source = await readFile("src/components/shell/nav.ts", "utf8")
   const compiled = ts.transpileModule(source, {
@@ -239,7 +219,7 @@ void test("promotion review and credit management require separate permissions",
   const creditActions = new Set(["getCreditConfig", "saveCreditConfig", "operateCredits", "grantSemesterCredits"])
   const review = await readFile("src/features/association-portal/portal-review.functions.ts", "utf8")
   const functions = review.split("export const ").slice(1)
-  assert.ok(functions.length >= 11)
+  assert.ok(functions.length >= 10)
   for (const fn of functions) {
     const name = fn.split(" ")[0]
     const scope = creditActions.has(name) ? "associationCreditsManageMiddleware" : "associationReviewMiddleware"
@@ -268,13 +248,14 @@ registerHooks({
   },
 })
 
-test("a representative whose associations:manage Auth took back can no longer act for the association", async () => {
+test("a representative acts through the representation alone and loses it when the association is archived", async () => {
   const { fakePortalApi } = await import("../src/features/association-portal/portal.fake.server.ts")
   const api = fakePortalApi(
-    { sub: `revoked-${randomUUID()}`, name: "Referente", email: "r@example.org" },
-    "responsible"
+    { sub: `archived-${randomUUID()}`, name: "Referente", email: "r@example.org" },
+    "responsible",
+    []
   )
-  assert.equal(api.viewer.manage, true)
+  assert.equal("manage" in api.viewer, false)
   const [{ id }] = (await api.service.list(api.viewer)).associations
   const promotion = {
     associationId: id,
@@ -308,25 +289,35 @@ test("a representative whose associations:manage Auth took back can no longer ac
   assert.ok((await api.promotions.create(api.viewer, { ...promotion, commandId: randomUUID() })).id)
   assert.equal((await api.service.get(api.viewer, id)).canEdit, true)
 
-  const revoked = { ...api.viewer, manage: false }
+  const operator = { sub: "local-operator", name: "Operator", operator: true }
+  await api.service.command(operator, {
+    id,
+    revision: (await api.service.get(operator, id)).revision,
+    commandId: randomUUID(),
+    action: "status",
+    status: "archived",
+    hide: true,
+    reason: "Sciolta",
+  })
   const forbidden = { code: "FORBIDDEN" }
-  await assert.rejects(api.promotions.create(revoked, { ...promotion, commandId: randomUUID() }), forbidden)
-  await assert.rejects(api.events.create(revoked, { ...event, commandId: randomUUID() }), forbidden)
-  const { revision } = await api.service.get(revoked, id)
+  await assert.rejects(api.promotions.create(api.viewer, { ...promotion, commandId: randomUUID() }), forbidden)
+  await assert.rejects(api.events.create(api.viewer, { ...event, commandId: randomUUID() }), forbidden)
+  const { revision } = await api.service.get(operator, id)
   await assert.rejects(
-    api.service.command(revoked, { id, revision, commandId: randomUUID(), action: "handoverStart" }),
+    api.service.command(api.viewer, { id, revision, commandId: randomUUID(), action: "handoverStart" }),
     forbidden
   )
-  assert.equal((await api.service.get(revoked, id)).canEdit, false)
+  // Still readable as the association's creator, but no longer editable.
+  assert.equal((await api.service.get(api.viewer, id)).canEdit, false)
 })
 
-test("the portal fixture lets a new applicant apply, be approved and lose access on revocation", async () => {
+test("the portal fixture lets a new applicant apply, act as soon as approved and lose access on revocation", async () => {
   const { fakePortalApi } = await import("../src/features/association-portal/portal.fake.server.ts")
   const applicant = { sub: "local-applicant", name: "Applicant", email: "applicant@example.org" }
   const operator = { sub: "local-operator", name: "Operator", email: "operator@example.org" }
   const { service } = fakePortalApi(applicant, "none")
   const viewer = () => fakePortalApi(applicant, "none").viewer
-  const approver = { ...operator, operator: true, manage: false }
+  const approver = { ...operator, operator: true }
   const directory = await service.directory(viewer())
   const id = directory[0].id
   assert.deepEqual((await service.list(viewer())).associations, [])
@@ -352,6 +343,7 @@ test("the portal fixture lets a new applicant apply, be approved and lose access
   })
   const approved = await service.get(viewer(), id)
   assert.equal(approved.canEdit, true)
+  assert.equal((await service.list(viewer())).associations[0].role, "responsible")
   await service.command(approver, {
     action: "revoke",
     id,
