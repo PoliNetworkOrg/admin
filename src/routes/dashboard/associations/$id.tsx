@@ -1,12 +1,17 @@
-import { createFileRoute } from "@tanstack/react-router"
+import { createFileRoute, notFound } from "@tanstack/react-router"
 
 import { RecordSkeleton } from "@/components/primitives"
 import { PageBar, PageContent } from "@/components/shell"
 import { PortalDetail } from "@/features/association-portal/portal-detail"
+import { refSchema } from "@/features/association-portal/portal.contract"
 import { getPortalAssociation } from "@/features/association-portal/portal.functions"
 
 export const Route = createFileRoute("/dashboard/associations/$id")({
-  loader: ({ params }) => getPortalAssociation({ data: { id: params.id } }),
+  loader: ({ params }) => {
+    const parsed = refSchema.safeParse(params)
+    if (!parsed.success) throw notFound()
+    return getPortalAssociation({ data: parsed.data })
+  },
   pendingComponent: () => (
     <>
       <PageBar back={{ label: "Associazioni", link: { to: "/dashboard/associations" } }} />

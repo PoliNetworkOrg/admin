@@ -1,11 +1,10 @@
 import { z } from "zod"
 
-const text = z.string().trim().max(20000)
-const reason = z.string().trim().min(1).max(4000)
-export const httpUrl = z
-  .url()
-  .max(2048)
-  .refine((s) => /^https?:\/\//i.test(s), "Usa un link HTTP o HTTPS")
+const storedText = (schema: z.ZodType<string, string>) =>
+  schema.refine((value) => !value.includes("\u0000"), "Il testo contiene un carattere non valido")
+const text = storedText(z.string().trim().max(20000))
+const reason = storedText(z.string().trim().min(1).max(4000))
+export const httpUrl = storedText(z.url().max(2048)).refine((s) => /^https?:\/\//i.test(s), "Usa un link HTTP o HTTPS")
 export const linkSchema = z.object({
   platform: z.enum([
     "website",
@@ -20,12 +19,12 @@ export const linkSchema = z.object({
     "twitch",
     "other",
   ]),
-  label: z.string().trim().min(1).max(100),
+  label: storedText(z.string().trim().min(1).max(100)),
   url: httpUrl,
 })
 export const profileSchema = z.object({
-  name: z.string().trim().min(1).max(200),
-  acronym: z.string().trim().max(50),
+  name: storedText(z.string().trim().min(1).max(200)),
+  acronym: storedText(z.string().trim().max(50)),
   descriptionIt: text,
   descriptionEn: text,
   logo: httpUrl.nullable(),
@@ -93,7 +92,8 @@ export const dashboardSchema = z.object({
   requests: z.array(requestSchema.extend({ associationId: z.uuid(), associationName: z.string() })),
 })
 export const directorySchema = z.array(z.object({ id: z.uuid(), name: z.string(), revision: z.number() }))
-export const refSchema = z.object({ id: z.uuid() })
+const commandUuid = z.uuid().transform((id) => id.toLowerCase())
+export const refSchema = z.object({ id: commandUuid })
 /** The logo upload: the association's id and a PNG or JPEG of at most 1 MiB. */
 export const LOGO_MAX_BYTES = 1024 * 1024
 export const logoFormSchema = z.instanceof(FormData).transform((form, ctx) => {
@@ -105,6 +105,10 @@ export const logoFormSchema = z.instanceof(FormData).transform((form, ctx) => {
   }
   if (!["image/png", "image/jpeg"].includes(file.type)) {
     ctx.addIssue({ code: "custom", message: "Il logo deve essere un PNG o un JPEG" })
+    return z.NEVER
+  }
+  if (file.size === 0) {
+    ctx.addIssue({ code: "custom", message: "Il file del logo è vuoto" })
     return z.NEVER
   }
   if (file.size > LOGO_MAX_BYTES) {
@@ -127,20 +131,20 @@ export const createSchema = z.object({
   profile: profileSchema,
   explanation: reason,
   submit: z.boolean(),
-  commandId: z.uuid(),
+  commandId: commandUuid,
 })
-const base = { id: z.uuid(), revision: z.number().int().nonnegative(), commandId: z.uuid() }
+const base = { id: commandUuid, revision: z.number().int().nonnegative(), commandId: commandUuid }
 export const commandSchema = z.discriminatedUnion("action", [
   z.object({
     ...base,
     action: z.literal("save"),
-    requestId: z.uuid().nullable(),
+    requestId: commandUuid.nullable(),
     profile: profileSchema,
     explanation: text,
   }),
-  z.object({ ...base, action: z.literal("submit"), requestId: z.uuid() }),
-  z.object({ ...base, action: z.literal("reply"), requestId: z.uuid(), explanation: reason }),
-  z.object({ ...base, action: z.literal("withdraw"), requestId: z.uuid() }),
+  z.object({ ...base, action: z.literal("submit"), requestId: commandUuid }),
+  z.object({ ...base, action: z.literal("reply"), requestId: commandUuid, explanation: reason }),
+  z.object({ ...base, action: z.literal("withdraw"), requestId: commandUuid }),
   z.object({ ...base, action: z.literal("access"), explanation: reason }),
   z.object({ ...base, action: z.literal("invite"), email: z.email().max(320), role: roleSchema, explanation: reason }),
   z.object({
@@ -151,11 +155,11 @@ export const commandSchema = z.discriminatedUnion("action", [
     remove: z.boolean(),
     explanation: reason,
   }),
-  z.object({ ...base, action: z.literal("redirect"), requestId: z.uuid(), destinationId: z.uuid(), reason }),
+  z.object({ ...base, action: z.literal("redirect"), requestId: commandUuid, destinationId: commandUuid, reason }),
   z.object({
     ...base,
     action: z.literal("review"),
-    requestId: z.uuid(),
+    requestId: commandUuid,
     decision: z.enum(["approve", "changes", "reject"]),
     reason,
   }),
@@ -190,6 +194,7 @@ const operatorSet = new Set<string>(operatorActions)
 const applicantSet = new Set<string>(applicantActions)
 export const isOperatorAction = (action: string) => operatorSet.has(action)
 export const isApplicantAction = (action: string) => applicantSet.has(action)
+export const invitationFlowSchema = z.object({ invite: z.uuid() })
 export const inviteSchema = z.object({ token: z.string().min(32).max(128) })
 export const invitationSchema = z.object({ associationName: z.string(), role: roleSchema, expiresAt: z.string() })
 export type Profile = z.infer<typeof profileSchema>

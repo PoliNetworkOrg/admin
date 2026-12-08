@@ -63,6 +63,10 @@ const messages = new Map([
     "Too many requests today. Contact PoliNetwork.",
     "Hai raggiunto il limite di richieste per oggi. Contatta PoliNetwork.",
   ],
+  [
+    "You already have ten registration drafts or requests. Contact PoliNetwork.",
+    "Hai raggiunto il limite di bozze o richieste di registrazione aperte. Contatta PoliNetwork.",
+  ],
   ["Too many open registration drafts", "Hai raggiunto il limite di bozze di registrazione aperte."],
   ["Register the association first", "Registra prima l’associazione."],
 ])
@@ -71,4 +75,9 @@ export function portalErrorMessage(message: string) {
   if (message.startsWith("An association can have at most "))
     return "L’associazione ha raggiunto il numero massimo di referenti. Rimuovine uno prima di continuare."
   return messages.get(message) ?? message
+}
+
+/** For responses shown to an applicant. Unknown backend messages may contain implementation details. */
+export function portalSubmissionError(message: string, fallback: string) {
+  return messages.get(message) ?? fallback
 }

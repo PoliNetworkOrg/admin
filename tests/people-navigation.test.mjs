@@ -109,7 +109,11 @@ void test("eSign keeps its routes, permission gates and counts", async () => {
 
 void test("association applicants can open their portal without gaining internal dashboard access", async () => {
   const { canOpenPage, matchPath, serviceFor, sectionFor } = await nav()
-  for (const path of ["/dashboard/associations", "/dashboard/associations/00000000-0000-4000-8000-000000000001"]) {
+  for (const path of [
+    "/dashboard/associations",
+    "/dashboard/associations/00000000-0000-4000-8000-000000000001",
+    "/dashboard/web/associations",
+  ]) {
     const match = matchPath(path)
     assert.equal(serviceFor(match).id, "associations")
     assert.equal(sectionFor(match).id, "portal")

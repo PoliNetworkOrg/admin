@@ -138,6 +138,7 @@ export function PortalDetail({ association: a }: { association: Detail }) {
     }
   }
   const destinationOptions = destinations.filter((d) => d.id !== a.id).map((d) => ({ value: d.id, label: d.name }))
+  const retainedRepresentatives = a.members.filter((member) => member.active).map((member) => member.name)
   const working = a.requests.find((q) => q.kind === "content" && ["draft", "changes", "submitted"].includes(q.status))
   const registration = a.requests.find(
     (q) => q.kind === "registration" && q.by === user.sub && ["draft", "changes"].includes(q.status)
@@ -595,7 +596,9 @@ export function PortalDetail({ association: a }: { association: Detail }) {
                     onClick={() =>
                       setReasonAction({
                         title: "Riattiva associazione",
-                        description: "La riattivazione non ripubblica automaticamente la scheda.",
+                        description: retainedRepresentatives.length
+                          ? `La riattivazione ripristina l’accesso per: ${retainedRepresentatives.join(", ")}. La scheda non verrà ripubblicata automaticamente.`
+                          : "La riattivazione non ripubblica automaticamente la scheda.",
                         action: (reason) => ({ action: "status", status: "active", hide: false, reason }),
                       })
                     }

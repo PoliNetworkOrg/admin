@@ -4,13 +4,13 @@ import { TRPCError } from "@trpc/server"
 
 import { associationSelfMiddleware } from "@/server/auth.middleware"
 
-import { portalErrorMessage } from "./portal-errors"
+import { portalSubmissionError } from "./portal-errors"
 import { portalApi } from "./portal.api.server"
 import {
   assertLogoBytes,
   commandSchema,
   createSchema,
-  inviteSchema,
+  invitationFlowSchema,
   isApplicantAction,
   logoFormSchema,
   refSchema,
@@ -29,20 +29,38 @@ export const getPortalAssociation = createServerFn()
   .handler(({ context, data }) => portalApi(context).get(data))
 export const getPortalInvitation = createServerFn()
   .middleware([associationSelfMiddleware])
-  .validator(inviteSchema)
-  .handler(({ context, data }) => portalApi(context).invitation(data))
+  .validator(invitationFlowSchema)
+  .handler(async ({ context, data }) => {
+    const { readPortalInvitation } = await import("./portal-invitation.server")
+    const token = await readPortalInvitation(data.invite)
+    if (!token) return null
+    try {
+      return await portalApi(context).invitation({ token })
+    } catch (error) {
+      console.error(error)
+      if (portalErrorCode(error instanceof Error ? error : null) === "NOT_FOUND") return null
+      throw new Error("Impossibile verificare l’invito. Riprova più tardi.")
+    }
+  })
+function portalErrorCode(error: Error | null) {
+  const original = error?.cause instanceof TRPCClientError ? error.cause : error
+  return original instanceof TRPCClientError
+    ? original.data?.code
+    : original instanceof TRPCError
+      ? original.code
+      : null
+}
+
 export const createPortalAssociation = createServerFn({ method: "POST" })
   .middleware([associationSelfMiddleware])
   .validator(createSchema)
   .handler(async ({ context, data }) => {
     try {
-      const saved = await (await portalApi(context)).create(data)
+      const saved = await portalApi(context).create(data)
       return { status: "saved", id: saved.id } as const
     } catch (error) {
       console.error(error)
-      const original = error instanceof Error && error.cause instanceof TRPCClientError ? error.cause : error
-      const code: unknown =
-        original instanceof TRPCClientError ? original.data?.code : original instanceof TRPCError ? original.code : null
+      const code = portalErrorCode(error instanceof Error ? error : null)
       if (
         error instanceof Error &&
         (code === "BAD_REQUEST" ||
@@ -51,8 +69,12 @@ export const createPortalAssociation = createServerFn({ method: "POST" })
           code === "TOO_MANY_REQUESTS" ||
           code === "CONFLICT")
       )
-        return { status: "rejected", message: portalErrorMessage(error.message) } as const
-      throw error
+        return {
+          status: "rejected",
+          message: portalSubmissionError(error.message, "Controlla i dati inseriti e riprova."),
+        } as const
+      // An unexpected failure leaves the outcome uncertain, so the dialog retries the same command id.
+      throw new Error("Impossibile confermare il salvataggio. Riprova la stessa operazione.")
     }
   })
 export const changePortalAssociation = createServerFn({ method: "POST" })
@@ -65,13 +87,31 @@ export const changePortalAssociation = createServerFn({ method: "POST" })
   })
 export const acceptPortalInvitation = createServerFn({ method: "POST" })
   .middleware([associationSelfMiddleware])
-  .validator(inviteSchema)
-  .handler(({ context, data }) => portalApi(context).accept(data))
+  .validator(invitationFlowSchema)
+  .handler(async ({ context, data }) => {
+    const { clearPortalInvitation, readPortalInvitation } = await import("./portal-invitation.server")
+    const token = await readPortalInvitation(data.invite)
+    if (!token) return { status: "unavailable" } as const
+    try {
+      const result = await portalApi(context).accept({ token })
+      clearPortalInvitation(data.invite)
+      return { status: "accepted", id: result.id } as const
+    } catch (error) {
+      console.error(error)
+      if (portalErrorCode(error instanceof Error ? error : null) === "NOT_FOUND") {
+        clearPortalInvitation(data.invite)
+        return { status: "unavailable" } as const
+      }
+      throw new Error(
+        portalSubmissionError(error instanceof Error ? error.message : "", "Impossibile accettare l’invito.")
+      )
+    }
+  })
 
 export const uploadPortalLogo = createServerFn({ method: "POST" })
   .middleware([associationSelfMiddleware])
   .validator(logoFormSchema)
   .handler(async ({ context, data }) => {
     await assertLogoBytes(data)
-    return (await portalApi(context)).uploadLogo(data)
+    return portalApi(context).uploadLogo(data)
   })

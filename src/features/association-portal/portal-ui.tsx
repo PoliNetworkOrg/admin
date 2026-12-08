@@ -120,12 +120,13 @@ export function ProfileFields({
   const latest = useRef(value)
   latest.current = value
   const mounted = useRef(true)
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mounted.current = true
+    return () => {
       mounted.current = false
-    },
-    []
-  )
+    }
+  }, [])
+  const logoEdits = useRef(0)
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState("")
   const prefix = useId()
@@ -183,14 +184,14 @@ export function ProfileFields({
               setUploading(true)
               onUploadingChange?.(true)
               // A logo URL typed or cleared during the upload is the newer choice: the upload then doesn't replace it.
-              const before = latest.current.logo
+              const before = logoEdits.current
               try {
                 if (file.size > LOGO_MAX_BYTES) throw new Error("Il logo non può superare 1 MB")
                 const data = new FormData()
                 data.set("id", associationId)
                 data.set("file", file)
                 const result = await upload({ data })
-                if (mounted.current && latest.current.logo === before) onChange({ ...latest.current, logo: result.url })
+                if (mounted.current && logoEdits.current === before) onChange({ ...latest.current, logo: result.url })
               } catch (error) {
                 console.error(error)
                 if (mounted.current) setUploadError(error instanceof Error ? error.message : "Caricamento non riuscito")
@@ -208,7 +209,10 @@ export function ProfileFields({
         label="URL del logo (facoltativo)"
         value={value.logo ?? ""}
         type="url"
-        onChange={(v) => set("logo", v || null)}
+        onChange={(v) => {
+          logoEdits.current++
+          set("logo", v || null)
+        }}
         hint="Indirizzo HTTP o HTTPS del logo dell’associazione."
       />
       <div className="space-y-3">
@@ -267,17 +271,23 @@ export function ProfileFields({
 }
 
 export function ProfilePreview({ profile }: { profile: Profile | null }) {
+  const [revealedLogo, setRevealedLogo] = useState<string | null>(null)
   if (!profile) return <p className="text-sm text-(--pn-fg-muted)">Nessuna versione pubblicata.</p>
   return (
     <div className="space-y-3 break-words">
-      {profile.logo && (
-        <img
-          src={profile.logo}
-          alt={`Logo di ${profile.name}`}
-          referrerPolicy="no-referrer"
-          className="size-16 rounded-lg object-contain"
-        />
-      )}
+      {profile.logo &&
+        (revealedLogo === profile.logo ? (
+          <img
+            src={profile.logo}
+            alt={`Logo di ${profile.name}`}
+            referrerPolicy="no-referrer"
+            className="size-16 rounded-lg object-contain"
+          />
+        ) : (
+          <Button variant="outline" size="sm" onClick={() => setRevealedLogo(profile.logo)}>
+            Carica logo da {new URL(profile.logo).hostname}
+          </Button>
+        ))}
       <h3 className="font-semibold">
         {profile.name}
         {profile.acronym ? ` (${profile.acronym})` : ""}

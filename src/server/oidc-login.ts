@@ -48,7 +48,7 @@ async function cookieKey(secret: string, info: string) {
 }
 
 /** AES-256-GCM, so the cookie can be neither read nor altered by the browser. */
-async function seal(value: LoginState | ReturnState, secret: string, info: string) {
+async function seal<T extends { expiresAt: number }>(value: T, secret: string, info: string) {
   const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES))
   const sealed = await crypto.subtle.encrypt(
     { name: "AES-GCM", iv },
@@ -110,6 +110,18 @@ export function sealReturnState(returnState: ReturnState, secret: string) {
 
 export function openReturnState(value: string | undefined, secret: string, now: number) {
   return open(value, secret, RETURN_STATE_INFO, returnStateSchema, now)
+}
+
+const invitationStateSchema = z.object({ token: z.string().min(32).max(128), expiresAt: z.number() })
+type InvitationState = z.infer<typeof invitationStateSchema>
+const INVITATION_STATE_INFO = "pn-admin/association-invite/v1"
+
+export function sealInvitationState(state: InvitationState, invite: string, secret: string) {
+  return seal(state, secret, `${INVITATION_STATE_INFO}/${invite}`)
+}
+
+export function openInvitationState(value: string | undefined, invite: string, secret: string, now: number) {
+  return open(value, secret, `${INVITATION_STATE_INFO}/${invite}`, invitationStateSchema, now)
 }
 
 /**

@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import test from "node:test"
 
+import { portalSubmissionError } from "../src/features/association-portal/portal-errors.ts"
 import { eventLabel } from "../src/features/association-portal/portal-events.ts"
 import { cleanProfile, linkNumbers, parseForm } from "../src/features/association-portal/portal-form.ts"
 import {
@@ -13,6 +14,8 @@ import {
   logoFormSchema,
   operatorActions,
 } from "../src/features/association-portal/portal.contract.ts"
+import { openInvitationState, sealInvitationState } from "../src/server/oidc-login.ts"
+import { withinRequestSize } from "../src/server/request-size.ts"
 
 void test("operator and applicant actions never overlap", () => {
   for (const action of operatorActions) {
@@ -121,4 +124,67 @@ void test("the portal fixture lets a new applicant apply, act as soon as approve
     reason: "Left",
   })
   assert.equal((await service.get(fixture.viewer(applicant, []), id)).canEdit, false)
+})
+
+void test("registration normalizes names, preserves valid links, and rejects NULs", () => {
+  const value = {
+    profile: {
+      name: " Associazione ",
+      acronym: "",
+      descriptionIt: "Descrizione",
+      descriptionEn: "Description",
+      logo: null,
+      email: "",
+      links: [{ platform: "website", label: "Sito", url: "https://example.org" }],
+    },
+    explanation: "Rappresento l’associazione",
+    submit: false,
+    commandId: randomUUID(),
+  }
+  const parsed = createSchema.parse(value)
+  assert.equal(parsed.profile.name, "Associazione")
+  assert.deepEqual(parsed.profile.links, value.profile.links)
+  assert.equal(createSchema.safeParse({ ...value, profile: { ...value.profile, name: "A\u0000B" } }).success, false)
+  assert.throws(
+    () => parseForm(createSchema, { ...value, profile: { ...value.profile, descriptionEn: "a".repeat(20001) } }),
+    /Descrizione inglese.*troppo lungo/
+  )
+})
+
+void test("server save messages explain common failures without echoing unexpected details", () => {
+  assert.match(
+    portalSubmissionError("You already have ten registration drafts or requests. Contact PoliNetwork.", "Riprova"),
+    /limite/
+  )
+  assert.equal(portalSubmissionError("Unexpected database error", "Riprova"), "Riprova")
+})
+
+void test("invitation state expires and cannot be exchanged under another handle", async () => {
+  const first = randomUUID()
+  const second = randomUUID()
+  const secret = randomUUID()
+  const state = { token: "A".repeat(43), expiresAt: 2000 }
+  const sealed = await sealInvitationState(state, first, secret)
+  assert.equal(sealed.includes(state.token), false)
+  assert.deepEqual(await openInvitationState(sealed, first, secret, 1000), state)
+  assert.equal(await openInvitationState(sealed, first, secret, 2000), null)
+  assert.equal(await openInvitationState(sealed, second, secret, 1000), null)
+})
+
+void test("body limit checks a lengthless request before parsing and preserves an accepted body", async () => {
+  const streamRequest = (...chunks) =>
+    new Request("https://example.org", {
+      method: "POST",
+      body: new ReadableStream({
+        start(controller) {
+          for (const chunk of chunks) controller.enqueue(new TextEncoder().encode(chunk))
+          controller.close()
+        },
+      }),
+      duplex: "half",
+    })
+  const allowed = streamRequest("abc", "def")
+  assert.equal(await withinRequestSize(allowed, 6), true)
+  assert.equal(await allowed.text(), "abcdef")
+  assert.equal(await withinRequestSize(streamRequest("abc", "defg"), 6), false)
 })

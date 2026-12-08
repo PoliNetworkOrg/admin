@@ -424,7 +424,7 @@ export function createAssociationService(store: Store, dashboardUrl: string) {
                   "Accedi con il tuo account Google, o con l'account PoliNetwork se sei socio. Il Direttivo di PoliNetwork approverà poi il collegamento.",
                   "L'invito scade fra 14 giorni e vale una sola volta.",
                 ].join("\n"),
-                action: { label: "Accetta l'invito", url: `${dashboardUrl}/associations/invite?token=${token}` },
+                action: { label: "Accetta l'invito", url: `${dashboardUrl}/associations/invite#token=${token}` },
               })
             } else {
               const member = r.members.find((m) => m.sub === c.sub && m.active)

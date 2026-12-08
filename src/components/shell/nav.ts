@@ -145,7 +145,6 @@ export type PageMatch =
   | { kind: "m365-members" }
   | { kind: "web-projects" }
   | { kind: "web-project"; projectId: number }
-  | { kind: "web-associations" }
   | { kind: "web-freshman" }
   | { kind: "web-documents" }
   | { kind: "web-faqs" }
@@ -601,12 +600,16 @@ function section(service: Service, id: string): Section | null {
 
 /** Matches a full pathname ("/dashboard/telegram/users/123"); anything outside `/dashboard` is not found. */
 export function matchPath(pathname: string): PageMatch {
-  const [root, ...segments] = pathname
-    .split("/")
-    .filter(Boolean)
-    .map((segment) => decodeURIComponent(segment))
+  const segments = pathname.split("/").filter(Boolean)
+  try {
+    for (let i = 0; i < segments.length; i++) segments[i] = decodeURIComponent(segments[i])
+  } catch (error) {
+    console.error(error)
+    return { kind: "not-found" }
+  }
+  const [root, ...pageSegments] = segments
   if (root !== "dashboard") return { kind: "not-found" }
-  const [head, second, third, ...rest] = segments
+  const [head, second, third, ...rest] = pageSegments
 
   if (head === undefined) return { kind: "overview" }
   if (head === "associations" && third === undefined)
@@ -664,7 +667,7 @@ export function matchPath(pathname: string): PageMatch {
   if (head === "web") {
     if (third === undefined) {
       if (second === "projects") return { kind: "web-projects" }
-      if (second === "associations") return { kind: "web-associations" }
+      if (second === "associations") return { kind: "association-portal" }
       if (second === "freshman") return { kind: "web-freshman" }
       if (second === "guides") return { kind: "web-freshman" }
       if (second === "documents") return { kind: "web-documents" }
@@ -747,7 +750,6 @@ export function serviceFor(match: PageMatch): Service {
       return m365
     case "web-projects":
     case "web-project":
-    case "web-associations":
     case "web-freshman":
     case "web-documents":
     case "web-faqs":
@@ -832,8 +834,6 @@ export function sectionFor(match: PageMatch): Section | null {
     case "web-projects":
     case "web-project":
       return section(web, "projects")
-    case "web-associations":
-      return section(web, "associations")
     case "web-freshman":
       return section(web, "freshman")
     case "web-documents":
