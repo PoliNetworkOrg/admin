@@ -35,6 +35,8 @@ export const OPERATIONS: readonly Operation[] = [
 
 /** Server functions the MCP deliberately leaves out (`file#export`), each with the reason. */
 export const MCP_EXCLUDED = {
+  "src/features/acknowledgements/acknowledgements.functions.ts#getAcknowledgementPeople":
+    "People's names as suggestions for the browser's Ringraziamenti name field; people.persons.list lists People records.",
   "src/features/association-portal/portal.functions.ts#getPortal":
     "Association portal self-service: representatives, who usually have no PoliNetwork account, apply and edit in the browser.",
   "src/features/association-portal/portal.functions.ts#getPortalDirectory":
