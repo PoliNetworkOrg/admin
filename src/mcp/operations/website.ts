@@ -1,17 +1,4 @@
 import {
-  createAssociation,
-  deleteAssociation,
-  editAssociation,
-  editAssociationLinks,
-  getAssociations,
-} from "@/features/associations/associations.functions"
-import {
-  associationFormFields,
-  associationIdInput,
-  associationLinksInput,
-  editAssociationFormFields,
-} from "@/features/associations/associations.validation"
-import {
   addDocumentVersion,
   createDocument,
   createDocumentCategory,
@@ -101,12 +88,6 @@ const PROJECT_LOGO: UploadFile = {
   description: "The logo: SVG, PNG or JPEG, up to 1 MB. Omit it to keep the current logo.",
 }
 
-const ASSOCIATION_LOGO: UploadFile = {
-  field: "logo",
-  required: false,
-  description: "The logo: JPEG, PNG or SVG, up to 1 MB. Omit it to keep the current logo.",
-}
-
 export const websiteOperations = [
   read("website.projects.list", getProjects, {
     guard: "adminMiddleware",
@@ -166,36 +147,6 @@ export const websiteOperations = [
     guard: "webContentWriteMiddleware",
     input: projectResourceIdInput,
     description: "Remove one link or download from a project's website page (id from website.projects.get).",
-  }),
-
-  read("website.associations.list", getAssociations, {
-    guard: "adminMiddleware",
-    description: "List the student associations shown on the PoliNetwork website, with their logos and links.",
-  }),
-  write("website.associations.create", createAssociation, {
-    guard: "webContentWriteMiddleware",
-    input: associationFormFields,
-    files: [ASSOCIATION_LOGO],
-    description:
-      "Add a student association to the public website, without links (then website.associations.editLinks).",
-  }),
-  write("website.associations.edit", editAssociation, {
-    guard: "webContentWriteMiddleware",
-    input: editAssociationFormFields,
-    files: [ASSOCIATION_LOGO],
-    description:
-      "Replace one association's name and descriptions on the public website (id from website.associations.list); the logo only if sent.",
-  }),
-  write("website.associations.editLinks", editAssociationLinks, {
-    guard: "webContentWriteMiddleware",
-    input: associationLinksInput,
-    description:
-      "Replace all of one association's contact links on the public website; null removes a link. Id from website.associations.list.",
-  }),
-  destructive("website.associations.delete", deleteAssociation, {
-    guard: "webContentWriteMiddleware",
-    input: associationIdInput,
-    description: "Delete one association from the public website (id from website.associations.list).",
   }),
 
   read("website.faqs.list", listFAQs, {
