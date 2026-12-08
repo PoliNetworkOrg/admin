@@ -1,6 +1,6 @@
 # PRD — Admin Dashboard PoliNetwork
 
-**Versione:** 4.0 · **Aggiornamento:** 27 novembre 2026 · **Stato:** proposta di prodotto aggiornata per revisione.
+**Versione:** 4.1 · **Aggiornamento:** 8 dicembre 2026 · **Stato:** proposta di prodotto aggiornata per revisione.
 
 Documenti: [classificazione e prossime attività](PRD_Classificazione_Feature.md), [MVP](MVP.md),
 [People](Persone_Volontari_Soci.md), [permessi](RBAC_Ruoli_Permessi.md),
@@ -20,22 +20,25 @@ prevalgono sui vecchi documenti e sulle descrizioni delle PR #132/#136. Le fonti
 
 ### 0.1 Stato attuale
 
+- People include operazioni massive e Add people (#219), identità e join Socio (#220), checklist (#221), fusione duplicati e cancellazione di schede mai collegate (#222); le approvazioni dei ruoli sono in #206.
+- eSign consente richieste multiple, cartelle e gestione dei file firmati (#214/#216/#218). Audit admin è integrato (#123), con configurazione del permesso da verificare.
+
 - OIDC/BFF, permessi puntuali, shell, overview, Telegram, WhatsApp, etichette, report e CMS sono in main.
 - eSign generico è integrato: CIE locale, più firmatari/documenti, OneDrive e consegna email.
 - Cleanup People #147, record/incarichi #148 e inviti/link #149 sono integrati; Auth#73 e backend#105/#106/#109
   implementano binding e sincronizzazione. Corso, sede, appartenenze associative e incarichi di rappresentanza
-  sono in admin#186/backend#164. L'import CSV generale è stato stralciato. Il seed una tantum admin#153 è chiuso senza merge.
+  sono in admin#186/backend#164. L'import generale originario è stato stralciato; Add people ora accetta righe incollate o CSV con dry run e risultato per riga (#219). Il seed una tantum admin#153 è chiuso senza merge.
 - Soci ha un dominio separato `soci.*`: registro/ammissione #158–#161, quote e area personale #163 in main.
-  Censimento resta mockup. Il ciclo di cessazione, decadenza e cancellazione è in admin#169/backend#151, aperte.
+  Censimento resta mockup. Il ciclo di cessazione, decadenza e cancellazione resta non integrato: admin#169 è aperta, backend#151 è chiusa senza merge.
 - Microsoft 365 è interamente in sola lettura. Ammissione e cambio numero sono passati a Soci;
   backend#127 ha rimosso `azure.members.create` e `setAssocNumber`.
 - Regolamenti #150/#151 e backend#110–#117/#133/#134 sono integrati: editor collaborativo LaTeX,
   PDF, diff, merge, iter di approvazione, emanazione e notifiche. Gestione documenti/file e bozze segrete in main.
 - Matricole è modificabile da admin e letto da web. L'hub Telegram è collegato ai gruppi a database
   (admin#187/backend#165). Catalogo Documenti, editor CMS e viewer pubblico sono in main (backend#132,
-  admin#162 e web#220). Admin risolve `@polinetwork/backend` 10.8.0.
+  admin#162 e web#220). Le risorse progetto e gli slug sono integrati (backend#72, admin#209/#212, web#277/#310).
 - MCP admin #137 e Ringraziamenti admin#179/backend#157/web#237 sono integrati.
-- Portale associazioni e richieste di promozione sono in PR. L'invio Telegram automatico resta da realizzare (§12).
+- Portale associazioni e richieste di promozione sono in PR; admin#210/backend#186 sostituiscono le precedenti PR base. L'invio Telegram automatico resta da realizzare (§12).
 - Backend rifiuta chiamate anonime; web usa il proprio token. Nessun rollback `LEGACY_ANONYMOUS=allow`.
 
 ## 1. Persone, ruoli e gerarchie
@@ -68,14 +71,11 @@ Il Capo Admin consulta i propri admin; la loro gestione resta futura.
 
 ### 2.2 Audit amministrativo
 
-L'audit RBAC di Auth e quello di moderazione non sono un registro unificato già disponibile in admin.
-Filone aperto: [auth#76](https://github.com/PoliNetworkOrg/auth/pull/76) registra `audit:read`,
-il backend registra le mutazioni e offre `audit.list` in main ([backend#90](https://github.com/PoliNetworkOrg/backend/pull/90)) e
-[admin#123](https://github.com/PoliNetworkOrg/admin/pull/123) aggiunge la pagina.
-
-Accettazione: ricerca e filtri per attore, oggetto, azione, esito e periodo; dettaglio prima/dopo dove raccolto;
-sola lettura; nessun segreto o contenuto dei file nei log. Verificare la copertura degli eventi Auth:
-il middleware backend da solo non dimostra che le modifiche avviate nell'IdP compaiano nella vista comune.
+Il backend registra le mutazioni e offre `audit.list` (backend#90); la pagina in sola lettura è integrata
+in admin#123, protetta da `audit:read`. Auth#76, che proponeva il permesso, è chiusa senza merge: verificare
+che il permesso sia presente e assegnato nell'Auth dell'ambiente target. Verificare anche la copertura degli eventi
+Auth: il middleware backend da solo non dimostra che le modifiche avviate nell'IdP compaiano nella vista comune.
+Ricerca, filtri e dettaglio dipendono dai dati effettivamente raccolti; non includere segreti o contenuti dei file.
 
 ### 2.3 Ricerca
 
@@ -117,8 +117,8 @@ Cleanup #147, ruoli #148 e collegamenti #149 sono in main con Auth#73 e backend#
 
 Le schede richiedono nome/cognome; incarichi `pending`, `sent`, `applied`, `refused` distinguono attesa e rifiuto.
 Invito e link manuale sono gli unici collegamenti; `/people/invite` è fuori dalla shell protetta.
-Non creare placeholder Auth o ripristinare matching, merge identità e tracciamento gruppi Telegram.
-Resta il collaudo dei binding nell'ambiente target. L'import CSV generale (#141/backend#103) è stato stralciato.
+Non creare placeholder Auth o ripristinare matching automatico e tracciamento gruppi Telegram. La fusione autorizzata di schede duplicate è invece disponibile con anteprima (#222).
+Resta il collaudo dei binding nell'ambiente target. L'import generale originario (#141/backend#103) è stato stralciato; Add people supporta ora righe incollate o CSV con anteprima e risultato per riga (#219).
 La PR #153 per il seed una tantum è chiusa senza merge. La preview locale CSV del Libro Soci è un filone separato
 (backend#152/admin#173).
 
@@ -154,7 +154,7 @@ e object ID Entra nello snapshot Auth#86. Nessuna ricevuta associativa numerata 
 
 Backend#129 e admin#163 implementano quote e self-service; backend#130 compleanni e template italiani.
 Cessazione/ripristino, anteprima e job di decadenza, e cancellazione manuale di un account in attesa sono in
-admin#169/backend#151. Le PR sono aperte in attesa della decisione del Direttivo sulla decadenza automatica,
+admin#169/backend#151. Admin#169 è aperta; backend#151 è chiusa senza merge e la dipendenza va ripristinata o sostituita. Resta la decisione del Direttivo sulla decadenza automatica,
 disattivata di default nel branch. La preview locale CSV del Libro Soci è integrata (backend#152, admin#173).
 
 ## 7. Team
@@ -180,8 +180,8 @@ People per questa funzione e non equipararla a una newsletter.
 ## 10. FAQ
 
 CRUD bilingue e categorie sono presenti. Matricole seleziona cinque FAQ dal catalogo.
-Import da file e popolamento editoriale restano da fare; riordino e bozza/pubblicazione sono estensioni
-future da validare anche sul contratto backend, non blocchi automatici del lancio.
+Il riordino di FAQ e categorie è integrato (admin#198/backend#176). Import da file e popolamento editoriale restano da fare; bozza/pubblicazione è un’estensione
+futura da validare anche sul contratto backend, non blocchi automatici del lancio.
 
 ## 11. Aree operative e CMS
 
@@ -191,13 +191,12 @@ future da validare anche sul contratto backend, non blocchi automatici del lanci
   Ammissione e cambio numero passano da Soci con `soci:write`; niente gestione libera di utenti/licenze/membership.
 - **Matricole:** risorse, hub Telegram, cinque FAQ e tab Guida; vecchio URL guide rediretto.
   Titoli/struttura restano fissi. Verificare il ciclo admin → backend → web con dati effettivi.
-- **Progetti/associazioni:** CRUD interno disponibile. Risorse per piattaforma: backend#72 ancora aperta,
-  poi servono editor admin e lettura web. Non confondere questo con il singolo link progetto esistente.
+- **Progetti/associazioni:** CRUD interno disponibile. Risorse per piattaforma, editor admin, lettura web e slug sono integrati (backend#72, admin#209/#212, web#277/#310).
 
 ## 12. Associazioni partner
 
-Il CRUD interno esiste in main. Il portale rappresentanti è in [admin#168](https://github.com/PoliNetworkOrg/admin/pull/168)
-e [backend#150](https://github.com/PoliNetworkOrg/backend/pull/150), entrambe aperte. Gli account personali hanno accesso
+Il CRUD interno esiste in main. Il portale rappresentanti è in [admin#210](https://github.com/PoliNetworkOrg/admin/pull/210)
+e [backend#186](https://github.com/PoliNetworkOrg/backend/pull/186), aperte e sostitutive di admin#168/backend#150. Gli account personali hanno accesso
 limitato alla propria associazione in base all'incarico. PoliNetwork valuta separatamente accesso e profilo pubblico.
 La parte pubblica è in [web#226](https://github.com/PoliNetworkOrg/web/pull/226).
 
@@ -232,7 +231,7 @@ consegne confermate dal bot. Verificare l'intero percorso con bot indisponibile,
 ## 13. Eventi / PoliTamTam
 
 La revisione degli eventi delle associazioni è in admin#183/backend#158. [web#252](https://github.com/PoliNetworkOrg/web/pull/252)
-mostra quelli approvati e filtra l'elenco per corso e sede. Le PR sono aperte. Una richiesta di promozione può partire
+mostra quelli approvati e filtra l'elenco per corso e sede. Web#252 è integrata; admin#183/backend#158 restano aperte. Una richiesta di promozione può partire
 da un evento. PoliTamTam, come servizio più ampio, rimane in backlog.
 
 ## 14. Aziende
@@ -269,24 +268,24 @@ codice integrato, con OAuth personale e permessi correnti. Restano configurazion
 
 1. Collaudare People integrato: binding/delega, inviti senza permessi, link/unlink, revoche e indisponibilità Auth.
 2. Verificare la preview locale Libro Soci con dati di test e decidere come applicare un futuro import.
-3. Chiudere la decisione del Direttivo sulla decadenza, poi revisionare admin#169/backend#151 e collaudare Soci.
+3. Chiudere la decisione del Direttivo sulla decadenza, poi risolvere la dipendenza backend chiusa, revisionare admin#169 e collaudare Soci.
 4. Collaudare Regolamenti end-to-end con i suoi servizi, permessi e destinatari Telegram.
-5. Popolare Documenti pubblici, chiudere audit Auth/admin e collaudare MCP, eSign e Matricole.
+5. Popolare Documenti pubblici, verificare permesso e copertura audit Auth e collaudare MCP, eSign e Matricole.
 6. Progettare censimento #145, consensi, candidature HR e localizzazione. Lancio web nella checklist dedicata.
 7. Revisionare il portale associazioni e concordare il lavoro Telegram/backend del §12. Newsletter e casa restano backlog.
 
 ## 20. Fonti della revisione
 
-Snapshot consultato il **27 novembre 2026**: fetch dei main, lettura di codice/contratti e stato GitHub delle PR.
+Snapshot aggiornato l’**8 dicembre 2026**: main admin, documentazione e stato GitHub delle PR; per gli altri repository sono stati verificati i rispettivi main e lo stato delle PR, senza riesaminare ogni contratto.
 Il merge non certifica il deploy. Non sono state eseguite migrazioni, import o verifiche di produzione.
 
 | Repository                                                                                           | Baseline fissata | Evidenze principali                                           |
 | ---------------------------------------------------------------------------------------------------- | ---------------- | ------------------------------------------------------------- |
-| [admin](https://github.com/PoliNetworkOrg/admin/tree/e9deb471cd3096b4506a80df0d4b317ec84bfa2f)       | `e9deb47`        | People, Soci, Regolamenti, Documenti, MCP e lockfile          |
-| [backend](https://github.com/PoliNetworkOrg/backend/tree/a14d593e3bcf8261b9fdcd9500af41415bad4677)   | `a14d593`        | Router, job, Documenti, Regolamenti, audit e preview Soci     |
-| [auth](https://github.com/PoliNetworkOrg/auth/tree/27b9e18c5a61335f32ee7795c61d607710b2c7e6)         | `27b9e18`        | Binding People, ruoli e claim, verifiche studente e hardening |
-| [web](https://github.com/PoliNetworkOrg/web/tree/1d6daee0b34922b5294f20f628088bef6749a41c)           | `1d6daee`        | TanStack Start, Documenti, Ringraziamenti e Matricole         |
-| [telegram](https://github.com/PoliNetworkOrg/telegram/tree/4766818a6e4cdae2dbcb3afd233b32cfc371ab67) | `4766818`        | Comandi socket e pubblicazione regolamenti                    |
+| [admin](https://github.com/PoliNetworkOrg/admin/tree/51d1a14d1da56d1b8e7c698dc4810d8d43b1b494)       | `51d1a14`        | People, Soci, Regolamenti, Documenti, MCP e lockfile          |
+| [backend](https://github.com/PoliNetworkOrg/backend/tree/a1b6f14b6d5819ce4aad38dbf1ef6a0b9754a9d3)   | `a1b6f14`        | Router, job, Documenti, Regolamenti, audit e preview Soci     |
+| [auth](https://github.com/PoliNetworkOrg/auth/tree/01ce80e2fb52fe76684d24b8b8b21233de5785dc)         | `01ce80e`        | Binding People, ruoli e claim, verifiche studente e hardening |
+| [web](https://github.com/PoliNetworkOrg/web/tree/32bbcced325e159ca8a3c6780d7ee63921ac85f4)           | `32bbcced`       | TanStack Start, Documenti, Ringraziamenti e Matricole         |
+| [telegram](https://github.com/PoliNetworkOrg/telegram/tree/a22de6f34dfb62ea5e604a27348e29ba6d6c6cfc) | `a22de6f`        | Comandi socket e pubblicazione regolamenti                    |
 
 Fonti di prodotto: [roadmap #146](https://github.com/PoliNetworkOrg/admin/issues/146),
 [contratto People](docs/people/contract.md), [design Soci](docs/people/soci.md),

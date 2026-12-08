@@ -1,6 +1,6 @@
 # Checklist lancio sito PoliNetwork
 
-**Aggiornamento:** 27 novembre 2026.
+**Aggiornamento:** 8 dicembre 2026.
 Fonte codice: [web main 1d6daee](https://github.com/PoliNetworkOrg/web/tree/1d6daee0b34922b5294f20f628088bef6749a41c).
 [PRD admin](PRD_Admin_Dashboard_PoliNetwork.md), [roadmap](PRD_Classificazione_Feature.md).
 
@@ -53,10 +53,9 @@ responsabili; questa revisione non modifica Cloudflare o dati di produzione.
       delle guide; #212 sistema il sito ma non completa produzione/migrazione dei testi.
 - [ ] **Progetti:** rivedere elenco, archiviare contenuti vecchi e aggiungere nuovi progetti tramite le funzioni esistenti.
       Verificare riferimenti pubblici a `info@polinetwork.org` invece di contatti personali.
-- [ ] **Link progetto per piattaforma:** [backend#72](https://github.com/PoliNetworkOrg/backend/pull/72) ancora aperta;
-      poi pubblicare i tipi, implementare editor admin e visualizzazione web. La pagina dettaglio già integrata non basta.
+- [x] **Link progetto per piattaforma:** backend#72, editor admin#209 e visualizzazione web#277 integrati; slug admin#212/web#310 integrati. Resta il collaudo con contenuti effettivi.
 - [ ] **Associazioni:** rivedere profili approvati, link multipli e accesso al portale in web#226. Filtri per corso/sede
-      ed eventi sono in web#252. Dipendenze e promozioni nel [PRD](PRD_Admin_Dashboard_PoliNetwork.md#12-associazioni-partner).
+      ed eventi sono integrati in web#252; backend#158 resta aperta. Dipendenze e promozioni nel [PRD](PRD_Admin_Dashboard_PoliNetwork.md#12-associazioni-partner).
 - [ ] **Storia/Su di noi/Team:** dati direttivi passati, ringraziamenti, numeri coerenti e testi approvati.
       #202 condivide l'organigramma nel codice; non dedurre aggiornamento dei dati da quel refactor.
 - [ ] **Home:** numeri derivati da dati attivi o contenuti editoriali verificati, senza contatori dimostrativi.

@@ -1,6 +1,6 @@
 # Ruoli e permessi — dashboard e People
 
-**Versione:** 4.0 · **Aggiornamento:** 27 novembre 2026.
+**Versione:** 4.0 · **Aggiornamento:** 8 dicembre 2026.
 [PRD](PRD_Admin_Dashboard_PoliNetwork.md), [People](Persone_Volontari_Soci.md),
 [IdP](IdentityProvider_Design.md), [modello dati](IdentityProvider_DataModel.md).
 
@@ -72,12 +72,9 @@ in una vecchia proposta non offre questa protezione. Il Capo non gestisce admin 
 ## 4. Cataloghi in evoluzione
 
 - Cleanup integrato: i permessi `people:members:*`, `people:fees:write`, `people:receipts:sign` non sono nel catalogo admin.
-- Audit: `audit:read` è in [auth#76](https://github.com/PoliNetworkOrg/auth/pull/76), non nel catalogo admin main;
-  distinto da `tg:audit:read`. Il backend è in main (#90). Restano la vista admin#123 e l'assegnazione esplicita ai revisori.
-- Soci: `soci:read`/`soci:write` attivi con `admin:access`; `soci.me.*` usa `people:self` e object ID Entra verificato.
-  `soci:delete` è usato nel flusso di cancellazione in admin#169/backend#151, ancora in PR.
-- Portale associazioni in admin#168/#183 e backend#150/#158: ruoli per associazione per i referenti,
-  `admin:access` e `web:content:write` per gli operatori. Permesso dedicato ai crediti ancora da decidere.
+- Audit: `audit:read` protegge la pagina admin#123 integrata e si distingue da `tg:audit:read`. Auth#76 è chiusa senza merge: verificare presenza e assegnazione del permesso nell'ambiente target.
+- Soci: `soci:read`/`soci:write` attivi; `soci.me.*` usa `people:self`. Il ciclo in admin#169 dipende dal backend#151 chiuso senza merge.
+- Portale associazioni: admin#210/backend#186 sono aperte e sostituiscono le PR base precedenti; la revisione usa `associations:review`, l'accesso del referente è limitato dalla rappresentanza approvata nel backend.
 - Censimento fase 3, candidature e newsletter: catalogo da definire con il processo.
 - MCP admin #137: account personale e permessi delle stesse operazioni; nessun ruolo «agente» con poteri impliciti.
   L'MCP Auth già integrato è un servizio separato.

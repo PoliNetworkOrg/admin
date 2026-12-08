@@ -1,6 +1,6 @@
 # MVP interno — stabilizzazione e completamento
 
-**Aggiornamento:** 27 novembre 2026 · [PRD](PRD_Admin_Dashboard_PoliNetwork.md) ·
+**Aggiornamento:** 8 dicembre 2026 · [PRD](PRD_Admin_Dashboard_PoliNetwork.md) ·
 [roadmap](PRD_Classificazione_Feature.md) · [lancio sito](Checklist_Sito_Web.md).
 
 Il precedente obiettivo di costruire People fase 1 è implementato. Il prossimo risultato è verificarlo con i servizi
@@ -25,7 +25,7 @@ sono traguardi distinti: le caselle seguenti non attestano produzione.
 - [ ] **Soci reale:** ammissione e registrazione esistenti, numero univoco, My area senza scheda People, identità Entra,
       upload/sostituzione prova, review sul file corrente, rifiuto e pagamento manuale, annualità/esenzioni ed email.
 - [ ] **Ciclo Soci residuo:** cessazione/ripristino, decadenza automatica e coda/cancellazione account secondo il design.
-      In admin#169/backend#151, in attesa della decisione Direttivo sulla decadenza.
+      Admin#169 è aperta, backend#151 chiusa senza merge; servono decisione Direttivo e una dipendenza backend disponibile.
 - [ ] **Regolamenti reale:** collab e worker isolato, due editor, permessi per bozza/deleghe e revoche, compile/diff,
       approvazione, GitHub App, pubblicazione e destinatari notifiche, compreso il bot Telegram.
 - [ ] **Documenti pubblici:** popolare categorie e versioni approvate e verificare download e viewer PDF.
@@ -35,7 +35,7 @@ Le fixture non provano provisioning, recapito email, Graph o firma CIE. Non spun
 
 ## Filoni indipendenti
 
-Audit con backend#90 integrata e Auth#76/admin#123 aperte; eSign con CIE reale, agent e Graph; Matricole end-to-end;
+Audit con backend#90/admin#123 integrati e Auth#76 chiusa senza merge: verificare permesso e copertura Auth; eSign con CIE reale, agent e Graph; Matricole end-to-end;
 MCP admin#137 con client OAuth personale e permessi correnti. Il lancio web ha una checklist dedicata.
 
 ## Fuori dal prossimo rilascio

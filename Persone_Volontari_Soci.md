@@ -1,6 +1,6 @@
 # People, volontari e Soci — direzione di prodotto
 
-**Versione:** 4.0 · **Aggiornamento:** 27 novembre 2026.
+**Versione:** 4.0 · **Aggiornamento:** 8 dicembre 2026.
 
 Fonti prevalenti: [roadmap #146](https://github.com/PoliNetworkOrg/admin/issues/146),
 [cleanup #142](https://github.com/PoliNetworkOrg/admin/issues/142),
@@ -106,9 +106,11 @@ Admin#148/#149 implementano:
 
 ## 7. Import persone e Libro Soci
 
-L'import CSV generale People è stato stralciato ([backend#103](https://github.com/PoliNetworkOrg/backend/issues/103)
+L'import generale originario People è stato stralciato ([backend#103](https://github.com/PoliNetworkOrg/backend/issues/103)
 e [admin#141](https://github.com/PoliNetworkOrg/admin/issues/141)). Lo script di seed dal censimento
 [admin#153](https://github.com/PoliNetworkOrg/admin/pull/153) è chiuso senza merge.
+
+Add people supporta righe incollate o CSV con dry run e risultato per riga (admin#219).
 
 Per il Libro Soci è integrata una preview CSV locale in backend#152, documentata in admin#173.
 La preview valida le colonne e produce un report. L'applicazione dei dati richiede una decisione separata.
@@ -124,7 +126,7 @@ La quota è 5 euro; il socio carica prova bonifico e il Direttivo conferma/rifiu
 My area usa `people:self` anche senza scheda People, con identità Microsoft 365 verificata.
 Nessuna ricevuta associativa numerata o firma CIE nel design approvato. Backend#130 implementa i compleanni.
 Cessazione/ripristino, anteprima/job di decadenza e cancellazione account sono in admin#169/backend#151.
-Le PR attendono la decisione del Direttivo sulla decadenza automatica. Il job nel branch è disattivato di default.
+Admin#169 è aperta, backend#151 chiusa senza merge; servono una dipendenza backend disponibile e la decisione del Direttivo sulla decadenza automatica. Il job nel branch è disattivato di default.
 
 ## 9. Fase 3: censimento admin
 
