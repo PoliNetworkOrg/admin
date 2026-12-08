@@ -33,6 +33,18 @@ Gli inviti scadono dopo 14 giorni, sono monouso e sono invalidati dal ritiro. Og
 
 La sospensione blocca le modifiche dei referenti e può mantenere visibile la scheda; l'oscuramento la rimuove dal sito. L’archiviazione conserva registro e storico, oscura la scheda, termina le rappresentanze e chiude le richieste di accesso e gli inviti. La riattivazione non ripristina le rappresentanze terminate. Le note interne sono visibili solo al Direttivo; se un’altra persona le cambia mentre le modifichi, la pagina mostra il conflitto e chiede quale versione tenere. Ogni richiedente vede soltanto le proprie evidenze; i referenti vedono anche le proposte di contenuto della propria associazione.
 
+## Eventi del calendario
+
+Le associazioni propongono eventi per il calendario del sito (`associationEvents.*` del backend, copiato in `portal.contract.ts`; funzioni in `event.functions.ts` e, per il Direttivo, in `portal-review.functions.ts`). La scheda Eventi del dettaglio elenca gli eventi propri e quelli co-organizzati; ogni evento ha la sua pagina in `/dashboard/associations/events/<id>`, e il Direttivo ha la coda in `/dashboard/associations/events`, filtrata per stato (di default "In revisione").
+
+- **Stati:** bozza → in revisione → modifiche richieste, approvato o respinto; un evento approvato si può annullare e resta sul sito segnato come "Annullato". Se un responsabile modifica un evento approvato, l’evento torna in revisione e sparisce dal sito finché non viene riapprovato: il modulo lo avvisa prima di salvare.
+- **Chi fa cosa:** la pagina mostra le azioni secondo i flag `can*` della risposta del backend. I referenti salvano, inviano, ritirano, annullano, eliminano e commentano; il Direttivo chiede modifiche (con motivazione), approva, respinge (con motivazione), annulla, elimina e commenta, anche con note interne visibili solo al Direttivo. L’eliminazione nasconde l’evento a tutti e chiede conferma.
+- **Co-organizzatori:** altre associazioni attive scelte dall’elenco (`associationPortal.directory`); i loro referenti vedono l’evento senza poterlo modificare.
+- **Date:** inizio e fine si inseriscono e si leggono nell’ora italiana (`portal-dates.ts`), qualunque sia il fuso del browser. Il luogo è testo libero, con l’opzione "Evento online".
+- **Ripetizioni:** l’ID dell’evento nasce nel browser all’apertura del modulo, quindi un nuovo tentativo dopo un errore ritrova l’evento già creato; i comandi portano la revisione dell’evento e, se l’evento è cambiato nel frattempo, chiedono di ricaricare la pagina.
+
+In anteprima locale il registro di esempio contiene anche Associazione Beta (co-organizzatrice) e alcuni eventi in stati diversi (`portal.fake-events.server.ts` copia le regole del backend).
+
 ## Contratto e rilascio
 
 Il backend espone `associationPortal.*`. Il BFF valida tutte le risposte con `portal.contract.ts`, copia del contratto backend. Login OIDC, sessioni Redis e controllo Origin restano quelli esistenti. L'accesso alla shell è aperto agli account autenticati con una risposta fresca di `me.access`; i singoli servizi interni continuano a richiedere i propri permessi.

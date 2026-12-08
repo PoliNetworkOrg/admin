@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { TRPCError } from "@trpc/server"
 
 import * as C from "./portal.contract.ts"
+import { type CalendarEvent, createEventService, memoryEventStore } from "./portal.fake-events.server.ts"
 import {
   createAssociationService,
   type Mail,
@@ -14,7 +15,11 @@ import {
 type User = { sub: string; name: string; email: string }
 type Scenario = "operator" | "responsible" | "collaborator" | "none"
 
-export function createPortalFixture(user: User, scenario: Scenario) {
+/**
+ * `samples` adds what agent mode previews: a second association to choose as co-organizer, and events of both. Tests
+ * leave it out to start from the single association.
+ */
+export function createPortalFixture(user: User, scenario: Scenario, { samples = false } = {}) {
   const records = new Map<string, Record>()
   const created = new Map<string, { id: string; fingerprint?: string }>()
   const profile: C.Profile = {
@@ -47,6 +52,31 @@ export function createPortalFixture(user: User, scenario: Scenario) {
     notes: "",
     commands: [],
   })
+  const partnerId = randomUUID()
+  if (samples) {
+    const partner: C.Profile = {
+      ...profile,
+      name: "Associazione Beta",
+      acronym: "BETA",
+      email: "info@beta.example.org",
+    }
+    records.set(partnerId, {
+      id: partnerId,
+      legacyId: 2,
+      revision: 1,
+      creator: "sample-beta",
+      registered: true,
+      status: "active",
+      profile: partner,
+      published: partner,
+      members: [{ sub: "sample-beta", name: "Marco Rossi", role: "responsible", active: true }],
+      requests: [],
+      events: [],
+      invitations: [],
+      notes: "",
+      commands: [],
+    })
+  }
   const store: Store = {
     list: async () => structuredClone([...records.values()]),
     get: async (id) => structuredClone(records.get(id) ?? null),
@@ -113,8 +143,14 @@ export function createPortalFixture(user: User, scenario: Scenario) {
   const dashboardUrl = new URL("http://localhost")
   dashboardUrl.port = process.env.PORT ?? "3001"
   const service = createAssociationService(store, dashboardUrl.origin)
+  const events = createEventService(
+    memoryEventStore(store, samples ? sampleEvents(id, member, partnerId) : []),
+    store,
+    dashboardUrl.origin
+  )
   return {
     service,
+    events,
     viewer(user: User, permissions: readonly string[]): Viewer {
       return {
         ...user,
@@ -127,14 +163,95 @@ export function createPortalFixture(user: User, scenario: Scenario) {
   }
 }
 
-const fixtures = new Map<string, ReturnType<typeof createPortalFixture>>()
+/** Sample events: Alfa's own in each step of the review, and one of Beta's that Alfa co-organizes. */
+function sampleEvents(alfa: string, author: C.Member, beta: string): CalendarEvent[] {
+  const now = Date.now()
+  const at = (days: number, hour: number) => {
+    const day = new Date(now + days * 86_400_000)
+    day.setUTCHours(hour, 0, 0, 0)
+    return day.toISOString()
+  }
+  const created = new Date(now - 3 * 86_400_000).toISOString()
+  const event = (
+    title: string,
+    days: number,
+    status: EventStatus,
+    owner = alfa,
+    by: { sub: string; name: string } = author,
+    coOrganizerIds: string[] = []
+  ): CalendarEvent => {
+    const history: [EventStatus, string][] =
+      status === "draft"
+        ? [["draft", ""]]
+        : status === "submitted"
+          ? [
+              ["draft", ""],
+              ["submitted", ""],
+            ]
+          : [
+              ["draft", ""],
+              ["submitted", ""],
+              [status, "Tutto in ordine, grazie."],
+            ]
+    return {
+      id: randomUUID(),
+      associationId: owner,
+      status,
+      revision: history.length - 1,
+      content: {
+        title,
+        descriptionIt: `${title}: tutte le informazioni nella pagina dell’evento.`,
+        descriptionEn: `${title}: all the details on the event page.`,
+        startsAt: at(days, 16),
+        endsAt: at(days, 19),
+        online: false,
+        venue: "Aula 3.1.2, edificio 3, Milano Leonardo",
+        link: "https://example.org/evento",
+        poster: null,
+        coOrganizerIds,
+      },
+      createdBy: by.sub,
+      createdByName: by.name,
+      createdByEmail: "",
+      submittedBy: status === "draft" ? null : by.sub,
+      submittedByName: status === "draft" ? "" : by.name,
+      submittedByEmail: "",
+      createdAt: created,
+      updatedAt: created,
+      deletedAt: null,
+      transitions: history.map(([to, note], index) => ({
+        id: randomUUID(),
+        kind: "transition" as const,
+        from: index === 0 ? null : history[index - 1][0],
+        to,
+        at: created,
+        actorName: index === 2 ? "PoliNetwork" : by.name,
+        note,
+        internal: false,
+      })),
+    }
+  }
+  return [
+    event("Torneo di scacchi", 10, "approved"),
+    event("Conferenza sull’intelligenza artificiale", 14, "submitted"),
+    event("Cena sociale", 20, "draft"),
+    event("Hackathon d’inverno", 25, "submitted", beta, { sub: "sample-beta", name: "Marco Rossi" }, [alfa]),
+  ]
+}
+type EventStatus = C.EventStatus
 
-export function fakePortalApi(user: User, permissions: readonly string[], scenario: Scenario) {
+const fixtures = new Map<string, ReturnType<typeof createPortalFixture>>()
+function fixtureFor(user: User, scenario: Scenario) {
   let fixture = fixtures.get(scenario)
   if (!fixture) {
-    fixture = createPortalFixture(user, scenario)
+    fixture = createPortalFixture(user, scenario, { samples: true })
     fixtures.set(scenario, fixture)
   }
+  return fixture
+}
+
+export function fakePortalApi(user: User, permissions: readonly string[], scenario: Scenario) {
+  const fixture = fixtureFor(user, scenario)
   const { service } = fixture
   const viewer = fixture.viewer(user, permissions)
   return {
@@ -146,5 +263,26 @@ export function fakePortalApi(user: User, permissions: readonly string[], scenar
     command: async (input: C.Command) => service.command(viewer, input),
     invitation: async ({ token }: { token: string }) => service.invitation(token),
     accept: async ({ token }: { token: string }) => service.accept(viewer, token),
+  }
+}
+
+export function fakePortalEventsApi(user: User, permissions: readonly string[], scenario: Scenario) {
+  const fixture = fixtureFor(user, scenario)
+  const { events } = fixture
+  const viewer = fixture.viewer(user, permissions)
+  return {
+    list: async ({ associationId }: { associationId: string }) =>
+      C.calendarEventListSchema.parse(await events.list(viewer, associationId)),
+    queue: async ({ status }: { status?: C.EventStatus }) =>
+      C.calendarEventListSchema.parse(await events.queue(viewer, status)),
+    get: async ({ id }: { id: string }) => C.calendarEventSchema.parse(await events.get(viewer, id)),
+    create: async (input: Parameters<typeof events.create>[1]) => ({ id: (await events.create(viewer, input)).id }),
+    command: async (input: C.EventCommand) => events.command(viewer, input),
+    uploadPoster: async (input: FormData) => {
+      // `posterFormSchema` has already checked the form; this only reads the association back out of it.
+      const { id: associationId } = C.refSchema.parse({ id: input.get("associationId") })
+      if (!(await events.canPropose(viewer, associationId))) throw new TRPCError({ code: "FORBIDDEN" })
+      return { url: "https://example.org/event-poster.png" }
+    },
   }
 }

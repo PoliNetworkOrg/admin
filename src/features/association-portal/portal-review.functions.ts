@@ -2,8 +2,9 @@ import { createServerFn } from "@tanstack/react-start"
 
 import { associationReviewMiddleware } from "@/server/auth.middleware"
 
-import { portalApi } from "./portal.api.server"
-import { commandSchema, isOperatorAction } from "./portal.contract"
+import { portalSubmissionError } from "./portal-errors"
+import { portalApi, portalEventsApi } from "./portal.api.server"
+import { commandSchema, eventCommandSchema, eventQueueSchema, isOperatorAction } from "./portal.contract"
 
 export const reviewPortalAssociation = createServerFn({ method: "POST" })
   .middleware([associationReviewMiddleware])
@@ -11,4 +12,29 @@ export const reviewPortalAssociation = createServerFn({ method: "POST" })
   .handler(({ context, data }) => {
     if (!isOperatorAction(data.action)) throw new Error("Use the association applicant action")
     return portalApi(context).command(data)
+  })
+
+/** Every association's events, optionally in one status, for approvers. */
+export const getPortalEventQueue = createServerFn()
+  .middleware([associationReviewMiddleware])
+  .validator(eventQueueSchema)
+  .handler(({ context, data }) => portalEventsApi(context).queue(data))
+/** An approver's command on an event: decisions, and cancel, delete or comment (internal notes only here). */
+export const reviewPortalEvent = createServerFn({ method: "POST" })
+  .middleware([associationReviewMiddleware])
+  .validator(eventCommandSchema)
+  .handler(async ({ context, data }) => {
+    if (data.action === "save" || data.action === "submit" || data.action === "withdraw")
+      throw new Error("Use the association representative action")
+    try {
+      return await portalEventsApi(context).command(data)
+    } catch (error) {
+      console.error(error)
+      throw new Error(
+        portalSubmissionError(
+          error instanceof Error ? error.message : "",
+          "Impossibile aggiornare l’evento. Ricarica la pagina e riprova."
+        )
+      )
+    }
   })
