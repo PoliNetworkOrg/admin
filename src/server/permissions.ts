@@ -32,7 +32,6 @@ export const PERMISSIONS = [
   "regulations:write",
   "regulations:manage",
   "regulations:rectify",
-  "associations:manage",
   "associations:review",
 ] as const
 

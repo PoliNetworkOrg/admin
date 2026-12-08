@@ -5,8 +5,6 @@ import {
   createAssociationService,
   type Mail,
   type Record,
-  roleDecision,
-  type RoleSync,
   type Store,
   type Viewer,
 } from "./portal.fake-service.server.ts"
@@ -17,7 +15,6 @@ type Scenario = "operator" | "responsible" | "collaborator" | "none"
 export function createPortalFixture(user: User, scenario: Scenario) {
   const records = new Map<string, Record>()
   const created = new Map<string, string>()
-  const roleHolders = new Set<string>()
   const profile: C.Profile = {
     name: "Associazione Alfa",
     acronym: "ALFA",
@@ -32,7 +29,6 @@ export function createPortalFixture(user: User, scenario: Scenario) {
     scenario === "responsible" || scenario === "collaborator"
       ? { sub: user.sub, name: user.name, role: scenario, active: true }
       : { sub: "sample-responsible", name: "Giulia Bianchi", role: "responsible" as const, active: true }
-  roleHolders.add(member.sub)
   records.set(id, {
     id,
     legacyId: 1,
@@ -68,7 +64,6 @@ export function createPortalFixture(user: User, scenario: Scenario) {
       if (!record) throw new Error("Associazione non trovata.")
       const next = structuredClone(record)
       const mail: Mail[] = []
-      const roles: RoleSync[] = []
       const since = new Date(Date.now() - 86_400_000).toISOString()
       const recentRequests = options?.requester
         ? [...records.values()]
@@ -80,13 +75,8 @@ export function createPortalFixture(user: User, scenario: Scenario) {
                 (request.kind === "membership" || request.kind === "access")
             ).length
         : 0
-      const result = operation(next, { mail, roles, recentRequests })
+      const result = operation(next, { mail, recentRequests })
       records.set(id, next)
-      for (const role of roles) {
-        const active = roleDecision([...records.values()], role.sub, role.intent)
-        if (active === true) roleHolders.add(role.sub)
-        if (active === false) roleHolders.delete(role.sub)
-      }
       for (const message of mail) console.info("[agent] Mail associazioni:", message.subject)
       return result
     },
@@ -104,7 +94,7 @@ export function createPortalFixture(user: User, scenario: Scenario) {
   }
   const dashboardUrl = new URL("http://localhost")
   dashboardUrl.port = process.env.PORT ?? "3001"
-  const service = createAssociationService(store, dashboardUrl.origin, async () => ({ status: "checked", items: [] }))
+  const service = createAssociationService(store, dashboardUrl.origin)
   return {
     service,
     viewer(user: User, permissions: readonly string[]): Viewer {
@@ -114,7 +104,6 @@ export function createPortalFixture(user: User, scenario: Scenario) {
           scenario === "operator" &&
           permissions.includes("admin:access") &&
           permissions.includes("associations:review"),
-        manage: roleHolders.has(user.sub),
       }
     },
   }

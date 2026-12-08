@@ -66,9 +66,6 @@ export function PortalIndex({
       setSaving(false)
     }
   }
-  // An approved representation the viewer can't act on yet: Auth hasn't given the role, or the session predates it.
-  const approved = (id: string) =>
-    portal.requests.some((r) => r.associationId === id && r.status === "approved" && r.kind !== "content" && !r.remove)
   const matches = (name: string) => name.toLocaleLowerCase().includes(query.toLocaleLowerCase())
   const associations = portal.associations.filter((a) => matches(a.name))
   const requests = portal.requests.filter((r) => matches(r.associationName))
@@ -100,38 +97,6 @@ export function PortalIndex({
       />
       <PageContent width="wide">
         <div className="space-y-6">
-          {portal.operator &&
-            portal.roleDrift &&
-            (portal.roleDrift.status !== "checked" || portal.roleDrift.items.length > 0) && (
-              <section className={panelClass} aria-labelledby="role-drift">
-                <h2 id="role-drift" className="font-medium">
-                  Verifica dei ruoli in PoliNetwork Auth
-                </h2>
-                {portal.roleDrift.status === "unavailable" ? (
-                  <p className="text-sm">
-                    Non è stato possibile verificare i ruoli in Auth. Ricarica la pagina per riprovare.
-                  </p>
-                ) : portal.roleDrift.status === "unconfigured" ? (
-                  <p className="text-sm">In Auth manca il ruolo collegato alla rappresentanza delle associazioni.</p>
-                ) : (
-                  <>
-                    <p className="text-sm text-(--pn-fg-muted)">
-                      Controlla la rappresentanza prima di modificare il ruolo in Auth.
-                    </p>
-                    <ul className="space-y-2 text-sm">
-                      {portal.roleDrift.items.map((item) => (
-                        <li key={item.sub}>
-                          <span className="font-medium">{item.name}</span> ·{" "}
-                          {item.kind === "missing"
-                            ? "rappresentanza attiva, ruolo mancante"
-                            : "ruolo presente, nessuna rappresentanza attiva"}
-                        </li>
-                      ))}
-                    </ul>
-                  </>
-                )}
-              </section>
-            )}
           <div className="overflow-x-auto">
             <SegmentedControl
               label="Viste associazioni"
@@ -168,12 +133,6 @@ export function PortalIndex({
                       <p className="text-sm">Nessun responsabile attivo</p>
                     )}
                     {!!a.pending && <p className="text-sm">{a.pending} richieste in revisione</p>}
-                    {!portal.operator && !a.role && approved(a.id) && (
-                      <p className="text-sm">
-                        Approvata: l’accesso si attiva quando PoliNetwork Auth ti assegna il ruolo di referente. Se dopo
-                        qualche minuto non lo vedi, esci e rientra.
-                      </p>
-                    )}
                   </Link>
                 ))}
               </div>

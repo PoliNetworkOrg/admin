@@ -357,8 +357,7 @@ export const regulationsRectifyMiddleware = createMiddleware({ type: "function" 
 
 /**
  * Association portal: open to every signed-in account, so anyone can apply. Representatives act on their associations
- * only with `associations:manage`, the role PoliNetwork Auth gives them on approval, which the backend checks with the
- * approved membership of each record.
+ * by their approved representation alone, which the backend checks on every call.
  */
 export const associationSelfMiddleware = createMiddleware({ type: "function" })
   .middleware([authenticatedMiddleware])

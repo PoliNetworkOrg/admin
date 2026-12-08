@@ -87,14 +87,8 @@ export const detailSchema = summarySchema.extend({
   canManage: z.boolean(),
   operator: z.boolean(),
 })
-const roleDriftSchema = z.object({
-  status: z.enum(["checked", "unavailable", "unconfigured"]),
-  items: z.array(z.object({ sub: z.string(), name: z.string(), kind: z.enum(["missing", "extra"]) })),
-})
-export type RoleDrift = z.infer<typeof roleDriftSchema>
 export const dashboardSchema = z.object({
   operator: z.boolean(),
-  roleDrift: roleDriftSchema.nullable().default(null),
   associations: z.array(summarySchema),
   requests: z.array(requestSchema.extend({ associationId: z.uuid(), associationName: z.string() })),
 })

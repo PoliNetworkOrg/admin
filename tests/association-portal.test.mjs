@@ -79,7 +79,7 @@ void test("a link error names the row the form shows, not its place once empty r
   assert.throws(() => parseForm(createSchema, data, linkNumbers(profile)), /^Error: Collegamento 2 · Indirizzo/)
 })
 
-void test("the portal fixture lets a new applicant apply, be approved and lose access on revocation", async () => {
+void test("the portal fixture lets a new applicant apply, act as soon as approved and lose access on revocation", async () => {
   const { createPortalFixture } = await import("../src/features/association-portal/portal.fake.server.ts")
   const applicant = { sub: "local-applicant", name: "Applicant", email: "applicant@example.org" }
   const operator = { sub: "local-operator", name: "Operator", email: "operator@example.org" }
@@ -111,6 +111,7 @@ void test("the portal fixture lets a new applicant apply, be approved and lose a
   })
   const approved = await service.get(fixture.viewer(applicant, []), id)
   assert.equal(approved.canEdit, true)
+  assert.equal((await service.list(fixture.viewer(applicant, []))).associations[0].role, "responsible")
   await service.command(approver, {
     action: "revoke",
     id,
