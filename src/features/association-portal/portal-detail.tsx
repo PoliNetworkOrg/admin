@@ -376,7 +376,9 @@ export function PortalDetail({ association: a }: { association: Detail }) {
                     {q.status === "changes" &&
                       (q.kind === "membership"
                         ? (q.by === user.sub && a.canManage) ||
-                          ((q.membershipSource === "invite" || !!q.email) && q.accepted && q.targetSub === user.sub)
+                          ((q.membershipSource === "invite" || (q.membershipSource === undefined && !!q.email)) &&
+                            q.accepted &&
+                            q.targetSub === user.sub)
                         : q.by === user.sub) &&
                       ((q.kind !== "membership" && q.kind !== "access") || a.status === "active" || a.operator) &&
                       (q.kind !== "content" || a.canEdit) && (

@@ -336,6 +336,7 @@ export function ReasonDialog({
 }) {
   const [reason, setReason] = useState(initial)
   const [role, setRole] = useState(initialRole)
+  const [submitting, setSubmitting] = useState(false)
   const roleId = useId()
   return (
     <FormDialog
@@ -352,16 +353,23 @@ export function ReasonDialog({
       tone={danger ? "danger" : undefined}
       canSubmit={!required || !!reason.trim()}
       onSubmit={async () => {
-        await onSubmit(reason, role)
-        onClose()
+        setSubmitting(true)
+        try {
+          await onSubmit(reason, role)
+          onClose()
+        } finally {
+          setSubmitting(false)
+        }
       }}
     >
-      {role && (
-        <FormField label="Ruolo da approvare" htmlFor={roleId}>
-          <SelectField id={roleId} value={role} options={roleOptions} onChange={setRole} />
-        </FormField>
-      )}
-      {required && <TextField label="Motivazione" value={reason} onChange={setReason} multiline maxLength={4000} />}
+      <fieldset disabled={submitting} className="space-y-4">
+        {role && (
+          <FormField label="Ruolo da approvare" htmlFor={roleId}>
+            <SelectField id={roleId} value={role} options={roleOptions} onChange={setRole} disabled={submitting} />
+          </FormField>
+        )}
+        {required && <TextField label="Motivazione" value={reason} onChange={setReason} multiline maxLength={4000} />}
+      </fieldset>
     </FormDialog>
   )
 }
