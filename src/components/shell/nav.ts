@@ -14,6 +14,7 @@ import {
   FolderKanban,
   FolderTree,
   Globe,
+  Handshake,
   HeartHandshake,
   IdCard,
   HardDrive,
@@ -482,13 +483,14 @@ const associations: Service = {
   id: "associations",
   title: "Associazioni",
   short: "Associazioni",
-  icon: UsersRound,
+  // Not People's UsersRound: the two sit side by side in the rail.
+  icon: Handshake,
   path: "/dashboard/associations",
   sections: [
     {
       id: "portal",
       title: "Le mie associazioni",
-      icon: UsersRound,
+      icon: Handshake,
       path: "/dashboard/associations",
       selfService: true,
     },
