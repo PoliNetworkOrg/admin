@@ -1,15 +1,13 @@
 import { z } from "zod"
 
 import { errorHasCode } from "../../lib/errors.ts"
+import { SLUG_PATTERN, slugify } from "../../lib/slug.ts"
 
 export const DOCUMENT_SLUG_MAX_LENGTH = 100
 export const DOCUMENT_TITLE_MAX_LENGTH = 200
 export const DOCUMENT_DESCRIPTION_MAX_LENGTH = 2000
 export const DOCUMENT_VERSION_MAX_LENGTH = 50
 const MAX_DOCUMENT_FILE_BYTES = 10 * 1024 * 1024
-
-/** The backend's slug rule: lowercase kebab-case. */
-const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 const slug = z
   .string()
@@ -73,14 +71,7 @@ export function parseDocumentVersionForm(data: FormData) {
 
 /** A slug suggested from a title: "Statuto dell'Associazione 2024" → "statuto-dell-associazione-2024". */
 export function slugFromTitle(text: string) {
-  return text
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, DOCUMENT_SLUG_MAX_LENGTH)
-    .replace(/-+$/, "")
+  return slugify(text, DOCUMENT_SLUG_MAX_LENGTH)
 }
 
 /** The first message of each invalid field, for the dialogs. */
@@ -100,6 +91,9 @@ export function documentsErrorMessage(cause: unknown, subject: Subject, fallback
   if (errorHasCode(cause, "UNAUTHORIZED")) return "You do not have permission to edit the website's documents."
   if (errorHasCode(cause, "CATEGORY_NOT_EMPTY")) {
     return "This category still has documents. Move them to another category or delete them first."
+  }
+  if (errorHasCode(cause, "CATEGORY_PROTECTED")) {
+    return "The category of unlisted documents cannot be deleted: it is where documents off the website are kept."
   }
   if (errorHasCode(cause, "CATEGORY_NOT_FOUND")) {
     return "The chosen category no longer exists. Reload the page and choose another one."

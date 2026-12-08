@@ -19,7 +19,8 @@ export type DocumentPickerProps = {
   driveError?: ReactNode
   uploadError?: ReactNode
   onPickDriveFile: (itemId: string, from: DriveFolder) => void
-  onUpload: (file: File) => void
+  /** One or more files, in the order they were chosen or dropped. */
+  onUpload: (files: File[]) => void
 }
 
 /**
@@ -110,18 +111,19 @@ function Dropzone({
     >
       <FileUp aria-hidden className={cn("shrink-0 text-(--pn-fg-muted)", compact ? "size-5" : "size-8")} />
       <span className="text-[15px] font-semibold text-balance">
-        {uploading ? "Uploading…" : "Drop a PDF here or choose one"}
+        {uploading ? "Uploading…" : "Drop PDFs here or choose them"}
       </span>
       <input
         id={id}
         type="file"
         accept="application/pdf,.pdf"
-        aria-label="Upload a PDF"
+        multiple
+        aria-label="Upload PDFs"
         className="sr-only"
         disabled={uploading}
         onChange={(event) => {
-          const file = event.target.files?.[0]
-          if (file) onUpload(file)
+          const files = [...(event.target.files ?? [])]
+          if (files.length > 0) onUpload(files)
           event.target.value = ""
         }}
       />
@@ -129,8 +131,8 @@ function Dropzone({
   )
 }
 
-/** A file dragged over an area lights up its dropzone; dropping it there uploads it. Spread `handlers` on the area. */
-export function useFileDrop(onFile: (file: File) => void) {
+/** Files dragged over an area light up its dropzone; dropping them there uploads them. Spread `handlers` on the area. */
+export function useFileDrop(onFiles: (files: File[]) => void) {
   const [dragging, setDragging] = useState(false)
   const handlers = {
     onDragOver(event: DragEvent) {
@@ -145,8 +147,8 @@ export function useFileDrop(onFile: (file: File) => void) {
     onDrop(event: DragEvent) {
       event.preventDefault()
       setDragging(false)
-      const file = event.dataTransfer.files[0]
-      if (file) onFile(file)
+      const files = [...event.dataTransfer.files]
+      if (files.length > 0) onFiles(files)
     },
   }
   return { dragging, handlers }

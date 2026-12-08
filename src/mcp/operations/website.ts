@@ -42,6 +42,8 @@ import {
   editFAQ,
   editFAQCategory,
   listFAQs,
+  reorderFAQCategories,
+  reorderFAQs,
 } from "@/features/faqs/faqs.functions"
 import {
   addFAQCategoryInput,
@@ -50,6 +52,8 @@ import {
   deleteFAQInput,
   editFAQCategoryInput,
   editFAQInput,
+  reorderFAQCategoriesInput,
+  reorderFAQsInput,
 } from "@/features/faqs/faqs.validation"
 import {
   getFreshmanContent,
@@ -67,16 +71,25 @@ import {
 import { createGuide, deleteGuide, getGuides } from "@/features/guides/guides.functions"
 import { guideFormFields, guideIdInput } from "@/features/guides/guides.validation"
 import {
+  addProjectResource,
   createProject,
   deleteProject,
+  deleteProjectResource,
   editProject,
+  editProjectResource,
+  getProjectDetail,
   getProjects,
+  reorderProjectResources,
   reorderProjects,
 } from "@/features/projects/projects.functions"
 import {
   editProjectFormFields,
+  editProjectResourceInput,
   projectFormFields,
   projectIdInput,
+  projectResourceIdInput,
+  projectResourceInput,
+  reorderProjectResourcesInput,
   reorderProjectsInput,
 } from "@/features/projects/projects.validation"
 
@@ -97,20 +110,22 @@ const ASSOCIATION_LOGO: UploadFile = {
 export const websiteOperations = [
   read("website.projects.list", getProjects, {
     guard: "adminMiddleware",
-    description: "List the projects shown on the PoliNetwork website, in website order, with their category.",
+    description:
+      "List the projects shown on the PoliNetwork website, in website order, with their category and slug (the page polinetwork.org/progetti/<slug>).",
   }),
   write("website.projects.create", createProject, {
     guard: "webContentWriteMiddleware",
     input: projectFormFields,
     files: [PROJECT_LOGO],
-    description: "Add a project to the public PoliNetwork website.",
+    description:
+      "Add a project to the public PoliNetwork website. Its page is polinetwork.org/progetti/<slug>: slug is lowercase kebab-case with at least one letter (an all-digit path is an old numeric id) and unique across projects; omitted, the backend generates it from the title.",
   }),
   write("website.projects.edit", editProject, {
     guard: "webContentWriteMiddleware",
     input: editProjectFormFields,
     files: [PROJECT_LOGO],
     description:
-      "Replace one project's fields on the public website (id from website.projects.list); an omitted link is removed. Changing category moves it.",
+      "Replace one project's fields on the public website (id from website.projects.list); an omitted link is removed. Changing category moves it. An omitted slug stays as it is; a new slug (lowercase kebab-case with at least one letter, unique across projects) moves the project's page to polinetwork.org/progetti/<slug> and breaks the old address: every link and search result pointing at /progetti/<old slug> answers 404. Change it only when the user asks for it.",
   }),
   write("website.projects.reorder", reorderProjects, {
     guard: "webContentWriteMiddleware",
@@ -122,6 +137,35 @@ export const websiteOperations = [
     guard: "webContentWriteMiddleware",
     input: projectIdInput,
     description: "Delete one project from the public website (id from website.projects.list).",
+  }),
+  read("website.projects.get", getProjectDetail, {
+    guard: "adminMiddleware",
+    input: projectIdInput,
+    description:
+      "One project (id from website.projects.list) with its resources: the links and downloads its website page shows, in order (kind: web, telegram, windows, macos, linux, android, ios or source; labelIt and labelEn: null or a short name, in Italian and English, that tells apart two of the same kind, like x64 and ARM64; the English site falls back to labelIt). Null if it doesn't exist.",
+  }),
+  write("website.projects.resources.add", addProjectResource, {
+    guard: "webContentWriteMiddleware",
+    input: projectResourceInput,
+    description:
+      "Add a link or download to a project's website page, after its other resources. The url is http(s); labelIt and labelEn (optional, empty for none) tell apart two resources of the same kind, in Italian and English; the English site falls back to labelIt.",
+  }),
+  write("website.projects.resources.edit", editProjectResource, {
+    guard: "webContentWriteMiddleware",
+    input: editProjectResourceInput,
+    description:
+      "Replace one resource's kind, url, labelIt and labelEn (id from website.projects.get); an empty label removes it.",
+  }),
+  write("website.projects.resources.reorder", reorderProjectResources, {
+    guard: "webContentWriteMiddleware",
+    input: reorderProjectResourcesInput,
+    description:
+      "Set the order of a project's resources on its website page: every resource id of the project (from website.projects.get), in order.",
+  }),
+  destructive("website.projects.resources.delete", deleteProjectResource, {
+    guard: "webContentWriteMiddleware",
+    input: projectResourceIdInput,
+    description: "Remove one link or download from a project's website page (id from website.projects.get).",
   }),
 
   read("website.associations.list", getAssociations, {
@@ -169,6 +213,12 @@ export const websiteOperations = [
     description:
       "Replace one FAQ (id = faqId from website.faqs.list) on the public website; a different categoryId moves it.",
   }),
+  write("website.faqs.reorder", reorderFAQs, {
+    guard: "webContentWriteMiddleware",
+    input: reorderFAQsInput,
+    description:
+      "Set the website order of one category's FAQs: every faqId of that category (from website.faqs.list), in the new order.",
+  }),
   destructive("website.faqs.delete", deleteFAQ, {
     guard: "webContentWriteMiddleware",
     input: deleteFAQInput,
@@ -187,6 +237,11 @@ export const websiteOperations = [
     description:
       "Replace one FAQ category's titles and icon (id = categoryId from website.faqs.list) on the public website; an omitted icon is removed.",
   }),
+  write("website.faqs.reorderCategories", reorderFAQCategories, {
+    guard: "webContentWriteMiddleware",
+    input: reorderFAQCategoriesInput,
+    description: "Set the website order of the FAQ categories: every categoryId, in the new order.",
+  }),
   destructive("website.faqs.deleteCategory", deleteFAQCategory, {
     guard: "webContentWriteMiddleware",
     input: deleteFAQCategoryInput,
@@ -203,13 +258,13 @@ export const websiteOperations = [
     guard: "webContentWriteMiddleware",
     input: updateFreshmanCardInput,
     description:
-      "Replace one resource card of the public freshman page (slot id from website.freshman.get, not a telegram-* slot); href is a site path or an HTTP(S) URL.",
+      "Replace one resource card of the public freshman page (slot id from website.freshman.get, not a telegram-* slot); href is a site path or an HTTP(S) URL. title and description are Italian; titleEn and descriptionEn, in English, change only when sent.",
   }),
   write("website.freshman.updateTelegramCard", updateFreshmanTelegramCard, {
     guard: "webContentWriteMiddleware",
     input: updateFreshmanTelegramCardInput,
     description:
-      "Link one Telegram slot of the public freshman page (telegram-1…8) to a Telegram group (telegramGroupId from telegram.groups.list; it needs an invite link): the website shows the group's current link. title is a display name, empty for the group's own.",
+      "Link one Telegram slot of the public freshman page (telegram-1…8) to a Telegram group (telegramGroupId from telegram.groups.list; it needs an invite link): the website shows the group's current link. title is a display name, empty for the group's own; titleEn its English version (empty shows title), changed only when sent.",
   }),
   write("website.freshman.moveCard", moveFreshmanCard, {
     guard: "webContentWriteMiddleware",
@@ -244,7 +299,7 @@ export const websiteOperations = [
   read("website.documents.list", getDocumentsCatalog, {
     guard: "adminMiddleware",
     description:
-      "List the website's document categories, each with its documents and their PDF versions (newest first), empty ones included.",
+      'List the website\'s document categories, each with its documents and their PDF versions (newest first), empty ones included. The category with listed: false ("Non pubblicati") comes last: the website does not list its documents, which open only from their link.',
   }),
   write("website.documents.createCategory", createDocumentCategory, {
     guard: "webContentWriteMiddleware",
@@ -260,12 +315,14 @@ export const websiteOperations = [
   write("website.documents.reorderCategories", reorderDocumentCategories, {
     guard: "webContentWriteMiddleware",
     input: reorderDocumentCategoriesInput,
-    description: "Set the website order of the document categories: every category id, in the new order.",
+    description:
+      "Set the website order of the document categories: every listed category id, in the new order. The unlisted category (listed: false) stays last and is ignored if sent.",
   }),
   destructive("website.documents.deleteCategory", deleteDocumentCategory, {
     guard: "webContentWriteMiddleware",
     input: documentIdInput,
-    description: "Delete one empty document category (id from website.documents.list) from the public website.",
+    description:
+      "Delete one empty document category (id from website.documents.list) from the public website. The unlisted category (listed: false) cannot be deleted.",
   }),
   write("website.documents.create", createDocument, {
     guard: "webContentWriteMiddleware",

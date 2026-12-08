@@ -13,6 +13,7 @@ import {
   EmptyState,
   Hint,
   IconButton,
+  LanguageTag,
   RowActions,
   SegmentedControl,
   useFocusAfterRemoval,
@@ -33,7 +34,14 @@ import {
   reorderAcknowledgements,
 } from "./acknowledgements.functions"
 import { acknowledgementsErrorMessage } from "./acknowledgements.validation"
-import type { Acknowledgement, AcknowledgementGroup, AcknowledgementList, Acknowledgements } from "./types"
+import {
+  type Acknowledgement,
+  type AcknowledgementGroup,
+  type AcknowledgementList,
+  type Acknowledgements,
+  detailEnOf,
+  titleEnOf,
+} from "./types"
 
 const SORT_TRANSITION = { duration: 160, easing: "cubic-bezier(0.45, 0, 0.2, 1)", idle: false }
 const GROUP_SORT_GROUP = "acknowledgement-groups"
@@ -316,7 +324,16 @@ export function AcknowledgementsPage({ data }: { data: Acknowledgements }) {
                   </span>
                   <div className="flex min-w-0 flex-1 flex-col">
                     <h2 className="truncate text-[18px] leading-6 font-semibold">{group.title}</h2>
-                    <span className="truncate text-[13px] text-(--pn-fg-muted)">{people(entries.length)}</span>
+                    <span className="truncate text-[13px] text-(--pn-fg-muted)">
+                      {titleEnOf(group) ? (
+                        <>
+                          <LanguageTag lang="en" className="mr-1.5 align-middle" />
+                          <span lang="en">{titleEnOf(group)}</span>
+                          {" · "}
+                        </>
+                      ) : null}
+                      {people(entries.length)}
+                    </span>
                   </div>
                   {canWrite ? (
                     <RowActions className="max-shell:ml-0">
@@ -602,9 +619,15 @@ function EntryRowView({
         <Hint overflowOnly label={entry.name}>
           <span className="truncate text-[14px] leading-5 font-medium text-(--pn-fg)">{entry.name}</span>
         </Hint>
-        {entry.detail ? (
+        {entry.detail || detailEnOf(entry) ? (
           <span className="truncate text-xs font-medium tracking-wide text-(--pn-fg-muted) uppercase">
             {entry.detail}
+            {detailEnOf(entry) ? (
+              <>
+                <LanguageTag lang="en" className={cn("mr-1.5 align-middle", entry.detail && "ml-2")} />
+                <span lang="en">{detailEnOf(entry)}</span>
+              </>
+            ) : null}
           </span>
         ) : null}
       </span>

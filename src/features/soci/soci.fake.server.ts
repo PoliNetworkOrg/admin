@@ -4,6 +4,7 @@ import { matchesBirthDate } from "./codice-fiscale"
 import { feeYearLabel, feeYearOf, MAX_RECEIPT_BYTES, renewalDeadline, RECEIPT_TYPES } from "./soci-fees"
 import type { SociApi } from "./soci.api.server"
 import {
+  type AccountSocio,
   type Fee,
   type FeeFile,
   SELF_FIELDS,
@@ -18,8 +19,10 @@ import { samplePdf, samplePng } from "./soci.samples.server"
  * Agent mode's stand-in for the backend's `soci.members.*` procedures. State lives for the dev server's lifetime, so
  * changes show up on reload. It follows the backend's rules where a page depends on them: numbers are never reused
  * (by a record, or held by another account), one active record per codice fiscale, and only accounts in the Soci
- * group without a record can be registered, and fees follow the Regolamento's calendar. The sample register covers
- * active, ended, unregistered and mismatched soci, and this fee year has every status: paid, a receipt to review (after
+ * group without a record can be registered, only accounts outside it without a record admitted as existing accounts,
+ * and fees follow the Regolamento's calendar. The sample register covers active, ended, unregistered and mismatched
+ * soci, plus volunteers' accounts outside Soci (Davide without a number, Laura with one), and this fee year has every
+ * status: paid, a receipt to review (after
  * an earlier rejection), due after a rejection, due without an upload, exempt after a summer admission, and not opened.
  * `AGENT_SOCIO` picks the socio My area shows.
  */
@@ -204,6 +207,9 @@ function build(): State {
   const matteo = account("acc-matteo", "Matteo Gallo", "41", "2025-10-13")
   const chiara = account("acc-chiara", "Chiara Esposito", "15", "2021-10-11")
   const federico = account("acc-federico", "Federico Conti", null, "2026-10-20")
+  // Volunteers' accounts outside Soci, without a record: they can be admitted as existing accounts.
+  const davide = account("acc-davide", "Davide Moretti", null, "2024-02-12")
+  const laura = account("acc-laura", "Laura Fontana", "52", "2023-11-06")
   const records = {
     giulia: record(1, giulia, "2019-10-14", {
       codiceFiscale: "RSSGLI95P41F205I",
@@ -260,7 +266,7 @@ function build(): State {
     // Registered from Microsoft 365, with personal data still to complete.
     matteo: record(41, matteo, "2025-10-13", {}),
   }
-  const accounts = [giulia, marco, sara, luca, elena, anna, matteo, chiara, federico]
+  const accounts = [giulia, marco, sara, luca, elena, anna, matteo, chiara, federico, davide, laura]
   // Elena is missing (active record, not in Soci); Chiara and Federico have no record yet.
   const soci = new Set(
     ["giulia", "marco", "sara", "luca", "anna", "matteo", "chiara", "federico"].map((n) => `acc-${n}`)
@@ -393,8 +399,34 @@ const SELF_LABELS = {
   phone: "phone",
 } satisfies Record<(typeof SELF_FIELDS)[number], string>
 
-/** `socio`: the member number My area shows (`AGENT_SOCIO`), or `none`. */
-export function fakeSociApi({ socio }: { socio: string }): SociApi {
+/**
+ * The register entry of a Microsoft 365 account, as People's fake joins it to a record through the account's linked
+ * PoliNetwork APS (the backend's `SociService.byAccounts`); `null` when it has none.
+ */
+export function fakeAccountSocio(entraObjectId: string): AccountSocio | null {
+  const r = data().records.find((candidate) => candidate.entraObjectId === entraObjectId)
+  if (!r) return null
+  const fee = currentFee(r)
+  return {
+    number: r.number,
+    status: r.endedOn ? "ended" : "active",
+    endReason: r.endReason,
+    admittedOn: r.admittedOn,
+    endedOn: r.endedOn,
+    currentFee: fee ? { year: fee.year, label: fee.label, status: fee.status } : null,
+  }
+}
+
+/** The Microsoft 365 account of the socio who holds or held `number` (`AGENT_SOCIO`), or `null`. */
+export function fakeSocioAccount(number: string): string | null {
+  return number === "none" ? null : (data().held.get(Number(number)) ?? null)
+}
+
+/**
+ * `socio`: the member number My area shows (`AGENT_SOCIO`), or `none`. `permissions`: the viewer's, for the People
+ * record a socio's page shows only with `people:read`.
+ */
+export function fakeSociApi({ socio, permissions }: { socio: string; permissions: readonly string[] }): SociApi {
   const mine = () => {
     const s = data()
     // By the account that held the number, so the socio stays the same after Change number.
@@ -414,6 +446,7 @@ export function fakeSociApi({ socio }: { socio: string }): SociApi {
       return {
         members: s.records.toSorted((a, b) => a.number - b.number).map((r) => row(s, r)),
         directoryAvailable: true,
+        nextNumber: Math.max(0, ...s.held.keys(), ...s.accounts.map((a) => Number(a.employeeId ?? 0))) + 1,
       }
     },
 
@@ -421,13 +454,17 @@ export function fakeSociApi({ socio }: { socio: string }): SociApi {
       const s = data()
       const r = find(s, number)
       const acc = s.accounts.find((a) => a.id === r.entraObjectId)
-      return {
+      const detail = {
         ...r,
         ...row(s, r),
         accountNumber: acc?.employeeId ?? null,
         activity: [...r.activity],
         fees: feesOf(r),
       }
+      if (!permissions.includes("people:read")) return detail
+      // Joined at read time through the account, as the backend does: imported here, since People's fake imports this one.
+      const { fakeVolunteerOf } = await import("@/features/people/people.fake.server")
+      return { ...detail, person: fakeVolunteerOf(r.entraObjectId) }
     },
 
     async unregistered() {
@@ -477,6 +514,50 @@ export function fakeSociApi({ socio }: { socio: string }): SociApi {
       s.records.push(r)
       s.held.set(input.number, acc.id)
       return { number: input.number, entraObjectId: acc.id, mailbox: mail, welcomeMailSent: true }
+    },
+
+    async findAccount({ mail }) {
+      const s = data()
+      const acc = s.accounts.find((a) => a.mail === mail)
+      if (!acc) return { status: "not_found", account: null, socioNumber: null }
+      const account = {
+        entraObjectId: acc.id,
+        displayName: acc.displayName,
+        givenName: acc.givenName,
+        mail: acc.mail,
+        employeeId: acc.employeeId,
+      }
+      const existing = s.records.find((r) => r.entraObjectId === acc.id)
+      if (existing) return { status: "has_record", account, socioNumber: existing.number }
+      return { status: s.soci.has(acc.id) ? "in_soci" : "admissible", account, socioNumber: null }
+    },
+
+    async admitExisting(input) {
+      const s = data()
+      const acc = s.accounts.find((a) => a.id === input.entraObjectId)
+      if (!acc) throw new Error("There is no PoliNetwork account with this ID.")
+      const existing = s.records.find((r) => r.entraObjectId === acc.id)
+      if (existing) throw new Error(`This account already has a record: socio ${existing.number}.`)
+      if (s.soci.has(acc.id))
+        throw new Error("This account is already in the Soci group: register it from the accounts without a record.")
+      const accountNumber = acc.employeeId ? Number(acc.employeeId) : null
+      if (accountNumber !== null && input.number !== undefined && input.number !== accountNumber)
+        throw new Error(`The account has member number ${accountNumber}: admit it with that number, then change it.`)
+      const number = accountNumber ?? input.number
+      if (number === undefined) throw new Error("The account has no member number in Microsoft 365: choose one.")
+      requireFreeNumber(s, number, acc.id)
+      requireUniqueCode(s, input.details.codiceFiscale)
+      acc.employeeId = String(number)
+      s.soci.add(acc.id)
+      const r = record(number, acc, input.admittedOn, input.details)
+      r.createdAt = r.updatedAt = now()
+      r.activity = [
+        { actor: AGENT, text: `Admitted with number ${number}; existing account ${acc.mail} added to Soci`, at: now() },
+      ]
+      r.fees.push(paidAtAdmission(feeYearOf(input.admittedOn), input.admittedOn))
+      s.records.push(r)
+      s.held.set(number, acc.id)
+      return { number, entraObjectId: acc.id, mailbox: acc.mail }
     },
 
     async register(input) {

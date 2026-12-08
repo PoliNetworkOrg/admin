@@ -7,6 +7,7 @@ import {
   type CampusId,
   type Course,
   type CourseLevel,
+  type Invite,
   type PersonLike,
   type PersonRecord,
   type PersonRow,
@@ -14,6 +15,7 @@ import {
   SCHOOLS,
   TEAMS,
   type TeamId,
+  type Telegram,
 } from "./people.contract"
 
 export function personName(person: { firstName: string; lastName: string }) {
@@ -85,19 +87,25 @@ export function teamName(team: TeamId) {
 }
 
 /** "Admin", "Capo Admin · Informatica", "IT · Lead", "HR". */
-export function assignmentLabel(assignment: Assignment) {
+export function assignmentLabel(
+  assignment: Pick<Assignment, "kind" | "team" | "teamRole"> & Partial<Pick<Assignment, "capoScope">>
+) {
   if (assignment.kind === "admin") return "Admin"
   if (assignment.kind === "capo") return assignment.capoScope ? `Capo Admin · ${assignment.capoScope}` : "Capo Admin"
   if (!assignment.team) return "Team"
   return assignment.teamRole === "lead" ? `${teamName(assignment.team)} · Lead` : teamName(assignment.team)
 }
 
+const ROLE_ORDER = { admin: 0, capo: 1, team: 2 }
+
+/** Roles as labels, admin first, then Capo Admin, then teams. */
+export function sortedRoleLabels(roles: readonly Parameters<typeof assignmentLabel>[0][]) {
+  return roles.toSorted((a, b) => ROLE_ORDER[a.kind] - ROLE_ORDER[b.kind]).map(assignmentLabel)
+}
+
 /** The current roles as labels, admin first. */
 export function roleLabels(person: Pick<PersonLike, "assignments">) {
-  const order = { admin: 0, capo: 1, team: 2 }
-  return currentAssignments(person)
-    .toSorted((a, b) => order[a.kind] - order[b.kind])
-    .map(assignmentLabel)
+  return sortedRoleLabels(currentAssignments(person))
 }
 
 type Tone = { label: string; tone: StatusTone }
@@ -112,11 +120,21 @@ export function assignmentState(assignment: Pick<Assignment, "status" | "change"
       return { label: "Pending until linked", tone: "neutral" }
     case "sent":
       return { label: assignment.change === "end" ? "Ending · waiting for Auth" : "Waiting for Auth", tone: "brand" }
+    case "needs_approval":
+      return { label: "Waiting for HR’s approval", tone: "warning" }
     case "refused":
       return { label: "Refused by Auth", tone: "danger" }
     case "applied":
       return { label: "Applied", tone: "success" }
   }
+}
+
+/**
+ * A role ended while it waited for HR's approval: Auth never held it, so its end is People's alone. The backend keeps
+ * it `refused` (with why it waited), but Auth refused nothing, so it gets no "Refused by Auth" badge.
+ */
+export function endedBeforeApproval(assignment: Pick<Assignment, "status" | "change" | "endedOn">) {
+  return assignment.status === "refused" && assignment.change === "end" && assignment.endedOn !== null
 }
 
 /** Whether a role change on this record waits for Auth: the backend refuses another one until Auth answers. */
@@ -152,6 +170,17 @@ export const ACCOUNT_STATUS = {
   linked: { label: "Linked", tone: "success" },
 } satisfies Record<AccountStatus, Tone>
 
+/**
+ * The account badge of a list row: as `ACCOUNT_STATUS`, but an invite whose email failed, and an expired one (the
+ * record then counts as Not linked), say so, since both are sent again.
+ */
+export function accountState(account: PersonRow["account"], invite: Pick<Invite, "status"> | undefined): Tone {
+  if (account.status === "invite" && account.mail.status === "failed")
+    return { label: "Invite email failed", tone: "danger" }
+  if (account.status === "none" && invite?.status === "expired") return { label: "Invite expired", tone: "warning" }
+  return ACCOUNT_STATUS[account.status]
+}
+
 export const LINK_METHOD = {
   invite: "Email invite",
   manual: "Linked by hand",
@@ -169,8 +198,22 @@ export function actorName(actor: string, people: readonly Pick<PersonRow, "first
   return person ? personName(person) : actor
 }
 
-export function telegramUrl(username: string) {
-  return `https://t.me/${username.replace(/^@/, "")}`
+/**
+ * Where a linked Telegram account opens: its `t.me` page, or, without a username, the chat by ID, which Telegram's
+ * apps understand.
+ */
+export function telegramUrl(telegram: NonNullable<Telegram>) {
+  return telegram.username ? `https://t.me/${telegram.username}` : `tg://user?id=${telegram.id}`
+}
+
+/** `@username`, or the ID when the account has no username. */
+export function telegramLabel(telegram: NonNullable<Telegram>) {
+  return telegram.username ? `@${telegram.username}` : `ID ${telegram.id}`
+}
+
+/** What a search matches a linked Telegram account on: its username and ID. */
+export function telegramSearchText(telegram: Telegram) {
+  return telegram ? `${telegram.username ?? ""} ${telegram.id}` : ""
 }
 
 export function whatsappUrl(phone: string) {
@@ -217,4 +260,71 @@ export function representativeSeats(
       return `${REPRESENTATIVE_LABELS.other} · ${person.representativeOther}`
     return REPRESENTATIVE_LABELS[role]
   })
+}
+
+/** The lists' Telegram filter, as the backend's `listFilterSchema`. */
+export type TelegramFilter = "linked" | "not_linked"
+
+/**
+ * Whether the record shows a Telegram account linked in PoliNetwork Auth. Not linked includes records without an account,
+ * and accounts whose roles Auth hasn't applied yet, whose Telegram People can't read (as the backend's filter).
+ */
+export const TELEGRAM_TEST = {
+  linked: (person) => person.telegram !== null,
+  not_linked: (person) => person.telegram === null,
+} satisfies Record<TelegramFilter, (person: Pick<PersonRow, "telegram">) => boolean>
+
+export const TELEGRAM_FILTER_LABEL = {
+  linked: "Linked",
+  not_linked: "Not linked",
+} satisfies Record<TelegramFilter, string>
+
+/**
+ * Whether the backend sent member numbers: it leaves `socioNumber` out of every row when it couldn't read the register,
+ * and the Socio column is then left out rather than showing everyone as no socio.
+ */
+export function hasSocioNumbers(rows: readonly PersonRow[]) {
+  return rows.some((row) => row.socioNumber !== undefined)
+}
+
+/**
+ * Whether a list row looks like one `persons.delete` accepts: not linked, every role still pending, none given in
+ * PoliNetwork Auth. Rows don't carry the record's history, so the delete dialog's dry run has the last word.
+ */
+export function mayBeDeleted(person: Pick<PersonRow, "account" | "assignments">) {
+  return (
+    person.account.status !== "linked" &&
+    person.assignments.every((assignment) => assignment.status === "pending" && assignment.assignedBy !== "auth")
+  )
+}
+
+/** Accent-, case- and space-insensitive, as the backend compares names for likely duplicates. */
+export function foldName(text: string) {
+  return text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim()
+}
+
+export type DuplicateHint = "name" | "email" | "auth"
+
+export const DUPLICATE_HINT = {
+  name: "Same name",
+  email: "Same contact email",
+  auth: "Created by PoliNetwork Auth",
+} satisfies Record<DuplicateHint, string>
+
+/**
+ * Why `other` may be a duplicate of `person`: the same name or contact email, or, for a record not linked yet, a record
+ * People created on its own for a role given by hand in PoliNetwork Auth (linked `auth`), which HR may have made a
+ * record for too. A linked record can't be merged with another linked one, so it isn't offered every automatic record.
+ */
+export function duplicateHints(
+  person: Pick<PersonRow, "firstName" | "lastName" | "contactEmail" | "account">,
+  other: Pick<PersonRow, "firstName" | "lastName" | "contactEmail" | "account">
+): DuplicateHint[] {
+  const hints: DuplicateHint[] = []
+  if (foldName(personName(person)) === foldName(personName(other))) hints.push("name")
+  if (person.contactEmail && other.contactEmail?.toLowerCase() === person.contactEmail.toLowerCase())
+    hints.push("email")
+  if (person.account.status !== "linked" && other.account.status === "linked" && other.account.method === "auth")
+    hints.push("auth")
+  return hints
 }

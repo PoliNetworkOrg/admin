@@ -141,6 +141,27 @@ export const peopleTeamReadMiddleware = createMiddleware({ type: "function" })
     })
   })
 
+/**
+ * People's role batches (`batches.get`): whoever can make a bulk role call (People writers, Team Leads) or People
+ * readers. The backend answers only the batch's caller, or People readers with `admin:access`: without it, People's
+ * permissions are dropped, as for the Team views.
+ */
+export const peopleBatchReadMiddleware = createMiddleware({ type: "function" })
+  .middleware([dashboardUserMiddleware])
+  .server(({ next, context }) => {
+    const general =
+      hasPermission(context.permissions, "admin:access") &&
+      (hasPermission(context.permissions, "people:read") || hasPermission(context.permissions, "people:write"))
+    if (!general) requirePermission(context.permissions, "people:self")
+    return next({
+      context: {
+        permissions: general
+          ? context.permissions
+          : context.permissions.filter((permission) => permission !== "people:read" && permission !== "people:write"),
+      },
+    })
+  })
+
 /** People: appoint Capo Admins and Team Leads. */
 export const peopleAppointMiddleware = createMiddleware({ type: "function" })
   .middleware([adminMiddleware])
@@ -154,6 +175,17 @@ export const peopleLinkMiddleware = createMiddleware({ type: "function" })
   .middleware([adminMiddleware])
   .server(({ next, context }) => {
     requirePermission(context.permissions, "people:link")
+    return next()
+  })
+
+/**
+ * People: delete a record that never became real (never linked, no role ever sent to PoliNetwork Auth). Destructive and
+ * rare, so separate from `people:write`.
+ */
+export const peopleDeleteMiddleware = createMiddleware({ type: "function" })
+  .middleware([adminMiddleware])
+  .server(({ next, context }) => {
+    requirePermission(context.permissions, "people:delete")
     return next()
   })
 
@@ -271,6 +303,14 @@ export const esignRequestsManageMiddleware = createMiddleware({ type: "function"
   .server(({ next, context }) => {
     requirePermission(context.permissions, "esign:sign")
     requirePermission(context.permissions, "esign:requests:manage")
+    return next()
+  })
+
+/** Audit log: every change made through the backend. */
+export const auditReadMiddleware = createMiddleware({ type: "function" })
+  .middleware([adminMiddleware])
+  .server(({ next, context }) => {
+    requirePermission(context.permissions, "audit:read")
     return next()
   })
 

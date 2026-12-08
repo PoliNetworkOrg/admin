@@ -14,7 +14,14 @@ export {
 export { ConfirmDialog, dialogFooter, dialogFooterButton, dialogPanel } from "./confirm-dialog"
 export { CountBadge } from "./count-badge"
 export { DateField } from "./date-field"
-export { DataTable, RowActions, type DataTableColumn, type DataTableError, type TableSort } from "./data-table"
+export {
+  DataTable,
+  RowActions,
+  type DataTableColumn,
+  type DataTableError,
+  type DataTableSelection,
+  type TableSort,
+} from "./data-table"
 export { useEditSlot } from "./edit-slot"
 export { EmptyState } from "./empty-state"
 export { FieldCounter, isCounterVisible } from "./field-counter"
@@ -70,7 +77,13 @@ export {
 export { Spinner } from "./spinner"
 export { StatusBadge, type StatusTone } from "./status-badge"
 export { PAGE_SIZES, TablePaginationBar, type TablePagination } from "./table-pagination"
-export { TranslationGroup, type TranslationLanguage, TranslationPanel, TranslationText } from "./translation-panel"
+export {
+  LanguageTag,
+  TranslationGroup,
+  type TranslationLanguage,
+  TranslationPanel,
+  TranslationText,
+} from "./translation-panel"
 export { Unset } from "./unset"
 export { useModifierKey } from "./use-modifier-key"
 export { useOpenGeneration } from "./use-open-generation"

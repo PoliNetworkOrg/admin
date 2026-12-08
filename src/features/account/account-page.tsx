@@ -21,26 +21,30 @@ import { PageBar, PageContent, useSignOut } from "@/components/shell"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import type { DashboardUser } from "@/lib/auth"
+import { type IdpLinks, linkMethodUrl } from "@/lib/idp-links"
 
 import { McpCard } from "./mcp-card"
 
 type AccountPageProps = {
   user: DashboardUser
   permissions: readonly string[]
-  /** PoliNetwork Auth's account page, where the profile, Telegram link, passkeys and sessions are managed. */
-  accountUrl: string
+  /** PoliNetwork Auth's account page (profile, passkeys, sessions) and its `/link`, which links Telegram and comes back. */
+  links: IdpLinks
 }
 
 /** Account: the IdP profile, the linked Telegram account, dashboard permissions, AI agents, sign out. */
-export function AccountPage({ user, permissions, accountUrl }: AccountPageProps) {
+export function AccountPage({ user, permissions, links }: AccountPageProps) {
   return (
     <>
       <PageBar width="settings" />
       <PageContent width="settings">
         <div className="flex flex-col gap-12">
           <div className="flex flex-col gap-6">
-            <ProfileCard user={user} accountUrl={accountUrl} />
-            <TelegramCard telegramId={user.telegramId} accountUrl={accountUrl} />
+            <ProfileCard user={user} accountUrl={links.accountUrl} />
+            <TelegramCard
+              telegramId={user.telegramId}
+              linkUrl={linkMethodUrl(links, "telegram", "/dashboard/account")}
+            />
             <PermissionsCard permissions={permissions} />
             <McpCard />
           </div>
@@ -95,12 +99,25 @@ function ProfileCard({ user, accountUrl }: { user: DashboardUser; accountUrl: st
   )
 }
 
-function TelegramCard({ telegramId, accountUrl }: { telegramId: string | null; accountUrl: string }) {
+/** Link Telegram goes through PoliNetwork Auth's `/link`, which asks first and comes back here. */
+function TelegramCard({ telegramId, linkUrl }: { telegramId: string | null; linkUrl: string }) {
   return (
     <SectionCard
       title="Telegram"
       padding="settings"
-      action={telegramId === null ? <IdpLink href={accountUrl}>Link Telegram</IdpLink> : undefined}
+      action={
+        telegramId === null ? (
+          <Button
+            variant="outline"
+            size="sm"
+            className={buttonMotion}
+            nativeButton={false}
+            render={<a href={linkUrl} />}
+          >
+            Link Telegram
+          </Button>
+        ) : undefined
+      }
     >
       <div className="flex flex-col gap-4">
         <KeyValueList

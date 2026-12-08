@@ -1,7 +1,9 @@
 import { completeMyDetails, getMySocio, uploadMyReceipt } from "@/features/soci/soci-self.functions"
 import {
+  admitExistingSocio,
   admitSocio,
   confirmFee,
+  findSociAccount,
   markFeePaid,
   registerSocio,
   rejectFee,
@@ -9,9 +11,11 @@ import {
   updateSocio,
 } from "@/features/soci/soci-write.functions"
 import {
+  admitExistingInputSchema,
   admitInputSchema,
   completeDetailsInputSchema,
   fileInputSchema,
+  findAccountInputSchema,
   markPaidInputSchema,
   numberInputSchema,
   receiptInputSchema,
@@ -38,7 +42,7 @@ export const sociOperations = [
   read("soci.register.get", getSociRegister, {
     guard: "sociReadMiddleware",
     description:
-      "The Libro Soci: every socio by member number, mismatches with the Microsoft 365 Soci group, and its accounts without a record (null if unreadable).",
+      "The Libro Soci: every socio by member number, mismatches with the Microsoft 365 Soci group, the suggested next member number (nextNumber, null if Microsoft 365 is unreadable), and the Soci group's accounts without a record (null if unreadable).",
   }),
   read("soci.socios.list", getSociList, {
     guard: "sociReadMiddleware",
@@ -47,13 +51,26 @@ export const sociOperations = [
   read("soci.socios.get", getSocio, {
     guard: "sociReadMiddleware",
     input: numberInputSchema,
-    description: "One socio by member number: bookkeeping details, account, admission and end, fees.",
+    description:
+      "One socio by member number: bookkeeping details, account, admission and end, fees. With people:read, person is the People record linked to the socio's account (ID, name, current roles; null when none), joined through their PoliNetwork APS account.",
   }),
   destructive("soci.socios.admit", admitSocio, {
     guard: "sociWriteMiddleware",
     input: admitInputSchema,
     description:
       "Admit a new socio: creates a Microsoft 365 account in Soci (licences, member number), emails its credentials to sendEmailTo, then the record. Not undoable here.",
+  }),
+  read("soci.accounts.find", findSociAccount, {
+    guard: "sociWriteMiddleware",
+    input: findAccountInputSchema,
+    description:
+      "Look up one PoliNetwork account by address (whole, or the part before @polinetwork.org): admissible, in_soci (use soci.socios.register), has_record (socioNumber) or not_found.",
+  }),
+  destructive("soci.socios.admitExisting", admitExistingSocio, {
+    guard: "sociWriteMiddleware",
+    input: admitExistingInputSchema,
+    description:
+      "Admit a socio who already has a PoliNetwork account (entraObjectId from soci.accounts.find, status admissible): adds it to the Soci group, then writes the record with the first fee paid. Number only if the account has none. No email. Not undoable here.",
   }),
   write("soci.socios.register", registerSocio, {
     guard: "sociWriteMiddleware",

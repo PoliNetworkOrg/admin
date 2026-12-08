@@ -1,11 +1,13 @@
 import { useSortable } from "@dnd-kit/react/sortable"
-import { ExternalLink, FolderInput, GripVertical, Trash2 } from "lucide-react"
+import { Link } from "@tanstack/react-router"
+import { ExternalLink, FolderInput, Globe, GripVertical, Link2, Trash2 } from "lucide-react"
 import { useReducedMotion } from "motion/react"
 import { useEffect, useRef, useState } from "react"
 
 import {
   ConfirmDialog,
   IconButton,
+  InlineAlert,
   InlineEditCard,
   InlineEditInput,
   InlineEditTextarea,
@@ -23,6 +25,7 @@ import {
   Unset,
 } from "@/components/primitives"
 import { Hint } from "@/components/primitives/hint"
+import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 import { WebLogo, WebLogoUpload } from "../web/logo-upload"
@@ -33,8 +36,10 @@ import {
   PROJECT_DESCRIPTION_MAX_LENGTH,
   PROJECT_LINK_MAX_LENGTH,
   PROJECT_LOGO_RULES,
+  PROJECT_SLUG_MAX_LENGTH,
   PROJECT_TITLE_MAX_LENGTH,
 } from "./projects.constants"
+import { projectWebsiteUrl, suggestedSlug } from "./projects.validation"
 import type { Project, ProjectCategory, ProjectForm } from "./types"
 
 /** The open inline edit, owned by the page so only one card edits at a time. */
@@ -49,9 +54,12 @@ export type ProjectEditSession = {
   message?: string
   /** Shown under the link field. */
   linkError?: string
+  /** Shown under the slug field. */
+  slugError?: string
   onSave: () => void
   onCancel: () => void
   onLinkBlur: () => void
+  onSlugBlur: () => void
   onLogoError: (message: string | null) => void
 }
 
@@ -126,7 +134,19 @@ export function ProjectCard({
       />
       <div className="flex min-w-0 flex-col">
         <Hint overflowOnly label={project.title}>
-          <h3 className="truncate text-[16px] leading-6 font-semibold text-(--pn-fg)">{project.title}</h3>
+          <h3 className="truncate text-[16px] leading-6 font-semibold text-(--pn-fg)">
+            {draft ? (
+              project.title
+            ) : (
+              <Link
+                to="/dashboard/web/projects/$projectId"
+                params={{ projectId: String(project.id) }}
+                className="transition-[color] duration-120 hover:text-(--pn-accent) hover:underline"
+              >
+                {project.title}
+              </Link>
+            )}
+          </h3>
         </Hint>
         {project.link ? (
           <Hint label={project.link}>
@@ -159,6 +179,12 @@ export function ProjectCard({
     </TranslationGroup>
   )
 
+  const typedSlug = session?.values.slug.trim() ?? ""
+  // A new project left without a slug gets the one the backend generates from its title.
+  const shownSlug = typedSlug || (draft ? suggestedSlug(session?.values.title ?? "") : project.slug)
+  // Moving an existing project's page breaks every link to its current address.
+  const slugChanged = !draft && typedSlug !== "" && typedSlug !== project.slug
+
   const edit = session && (
     <>
       <div className="flex min-w-0 items-center gap-3">
@@ -189,6 +215,20 @@ export function ProjectCard({
         />
         <InlineEditInput
           showLabel
+          label="Slug"
+          placeholder={draft ? "Made from the title" : "project-name"}
+          value={session.values.slug}
+          maxLength={PROJECT_SLUG_MAX_LENGTH}
+          autoCapitalize="none"
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(event) => session.onChange({ ...session.values, slug: event.target.value })}
+          onBlur={session.onSlugBlur}
+          error={session.slugError}
+          hint={`Its page on the website: polinetwork.org/progetti/${shownSlug || "…"}`}
+        />
+        <InlineEditInput
+          showLabel
           label="Project link"
           type="url"
           inputMode="url"
@@ -200,6 +240,31 @@ export function ProjectCard({
           error={session.linkError}
         />
       </div>
+      {slugChanged && (
+        <InlineAlert
+          tone="danger"
+          className="border-2 border-(--pn-danger-solid) p-4 text-[14px]"
+          action={
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={session.saving}
+              onClick={() => session.onChange({ ...session.values, slug: project.slug })}
+            >
+              Keep the current slug
+            </Button>
+          }
+        >
+          <p className="text-[15px] leading-6 font-semibold text-(--pn-danger-fg)">
+            Changing the slug breaks this project's current address
+          </p>
+          <p className="mt-1">
+            Once saved, <strong className="break-all">polinetwork.org/progetti/{project.slug}</strong> answers 404 (page
+            not found): every link already shared, bookmark and search result pointing at it stops working. The page
+            moves to <strong className="break-all">polinetwork.org/progetti/{typedSlug}</strong>.
+          </p>
+        </InlineAlert>
+      )}
       <TranslationGroup>
         <TranslationPanel lang="it" editing>
           <InlineEditTextarea
@@ -254,6 +319,26 @@ export function ProjectCard({
     </Menu>
   )
 
+  const websiteButton = (
+    <IconButton
+      label="View on the website"
+      ariaLabel={`View ${project.title} on the website`}
+      icon={Globe}
+      nativeButton={false}
+      render={<a href={projectWebsiteUrl(project.slug)} target="_blank" rel="noreferrer" />}
+    />
+  )
+
+  const linksButton = (
+    <IconButton
+      label="Links and downloads"
+      ariaLabel={`Links and downloads of ${project.title}`}
+      icon={Link2}
+      nativeButton={false}
+      render={<Link to="/dashboard/web/projects/$projectId" params={{ projectId: String(project.id) }} />}
+    />
+  )
+
   const deleteButton = (
     <ConfirmDialog
       title="Delete project?"
@@ -304,7 +389,13 @@ export function ProjectCard({
         editAriaLabel={`Edit ${project.title}`}
         editDisabled={moving}
         handle={handle}
-        leadingActions={moveMenu}
+        leadingActions={
+          <>
+            {draft ? null : websiteButton}
+            {draft ? null : linksButton}
+            {moveMenu}
+          </>
+        }
         deleteAction={deleteButton}
         viewHeader={viewHeader}
         view={view}

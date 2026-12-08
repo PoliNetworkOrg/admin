@@ -1,6 +1,7 @@
 import { z } from "zod"
 
 import { codiceFiscaleProblem, matchesBirthDate, normalizeCodiceFiscale } from "./codice-fiscale.ts"
+import { MAIL_DOMAIN } from "./mailbox.ts"
 
 /**
  * A copy of the backend's `src/soci/contract.ts` (PoliNetworkOrg/backend): the `soci.*` procedures. `soci.api.server.ts`
@@ -8,18 +9,18 @@ import { codiceFiscaleProblem, matchesBirthDate, normalizeCodiceFiscale } from "
  * validates them again. Keep the two copies in step.
  */
 
+/** The part before `@polinetwork.org`: lowercase letters, digits, and single dots or hyphens between them. */
+const localPartSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(64)
+  .regex(/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/, "Only lowercase letters, digits, dots and hyphens")
+
 /** The new account's address: `firstname.lastname`, or a custom part before `@polinetwork.org`. */
 const mailboxSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("standard") }),
-  z.object({
-    kind: z.literal("custom"),
-    localPart: z
-      .string()
-      .trim()
-      .toLowerCase()
-      .max(64)
-      .regex(/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/, "Only lowercase letters, digits, dots and hyphens"),
-  }),
+  z.object({ kind: z.literal("custom"), localPart: localPartSchema }),
 ])
 
 /** How a socio's status ended. `lapsed` is set only by the automatic lapse. */
@@ -138,6 +139,12 @@ export const sociListSchema = z.object({
   members: z.array(socioRowSchema),
   /** False when Microsoft 365 couldn't be read: `inSoci` and `mismatch` are then unknown. */
   directoryAvailable: z.boolean(),
+  /**
+   * The number to suggest for the next admission: one more than the highest any record has held or any PoliNetwork
+   * account has as `employeeId`. Null when the accounts can't be read, since a suggestion could then be taken. Missing
+   * from a backend older than the field, so it defaults to null there.
+   */
+  nextNumber: z.number().nullable().default(null),
 })
 export type SociList = z.infer<typeof sociListSchema>
 
@@ -174,6 +181,42 @@ export const unregisteredSchema = z.object({
   createdDateTime: z.string().nullable(),
 })
 export type Unregistered = z.infer<typeof unregisteredSchema>
+
+/**
+ * Whether an existing PoliNetwork account can be admitted with `members.admitExisting`: `in_soci` is registered from
+ * `members.unregistered` instead, `has_record` already has an entry in the register (`socioNumber`, active or ended).
+ */
+export const ACCOUNT_STATUSES = ["admissible", "in_soci", "has_record", "not_found"] as const
+
+/** A PoliNetwork address, written whole or as the part before `@polinetwork.org`. */
+export const accountMailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .transform((mail) => (mail.endsWith(`@${MAIL_DOMAIN}`) ? mail.slice(0, -MAIL_DOMAIN.length - 1) : mail))
+  .pipe(localPartSchema)
+  .transform((localPart) => `${localPart}@${MAIL_DOMAIN}`)
+
+export const findAccountInputSchema = z.object({ mail: accountMailSchema })
+export type FindAccountInput = z.output<typeof findAccountInputSchema>
+
+export const accountCandidateSchema = z.object({
+  status: z.enum(ACCOUNT_STATUSES),
+  /** Null only when `not_found`. */
+  account: z
+    .object({
+      entraObjectId: z.string(),
+      displayName: z.string().nullable(),
+      givenName: z.string().nullable(),
+      mail: z.string().nullable(),
+      /** The member number Microsoft 365 holds, if any: admitting keeps it. */
+      employeeId: z.string().nullable(),
+    })
+    .nullable(),
+  /** The record's number, when `has_record`. */
+  socioNumber: z.number().nullable(),
+})
+export type AccountCandidate = z.infer<typeof accountCandidateSchema>
 
 // Inputs.
 
@@ -249,6 +292,24 @@ export const registerInputSchema = z.object({
   admittedOn: dateSchema,
 })
 export type RegisterInput = z.output<typeof registerInputSchema>
+
+/** Admits someone who already has a PoliNetwork account: the account joins Soci, nothing is created. */
+export const admitExistingInputSchema = z.object({
+  /** A PoliNetwork account outside the Soci group, without a record. */
+  entraObjectId: z.string().min(1).max(128),
+  /** As in `register`: required only when the account has no member number in Microsoft 365. */
+  number: memberNumberSchema.optional(),
+  details: requiredDetailsSchema,
+  admittedOn: dateSchema,
+})
+export type AdmitExistingInput = z.output<typeof admitExistingInputSchema>
+
+export const admitExistingResultSchema = z.object({
+  number: z.number(),
+  entraObjectId: z.string(),
+  mailbox: z.string(),
+})
+export type AdmitExistingResult = z.infer<typeof admitExistingResultSchema>
 
 export const numberInputSchema = z.object({ number: memberNumberSchema })
 export type NumberInput = z.output<typeof numberInputSchema>
@@ -376,3 +437,19 @@ export const completeDetailsInputSchema = z
   })
   .refine((d) => SELF_FIELDS.some((key) => d[key] !== null), "Fill in at least one field.")
 export type CompleteDetailsInput = z.output<typeof completeDetailsInputSchema>
+
+/**
+ * The register entry of a PoliNetwork account, as other areas show it next to their own record of the person (People's
+ * person page): found through the account's Microsoft 365 object ID, never by name. Only for viewers with `soci:read`.
+ */
+export const accountSocioSchema = z.object({
+  number: z.number(),
+  /** `ended` once `endedOn` is set, for `endReason`. */
+  status: z.enum(["active", "ended"]),
+  endReason: z.enum(END_REASONS).nullable(),
+  admittedOn: z.string(),
+  endedOn: z.string().nullable(),
+  /** This fee year's fee; `null` when none has been opened for the socio. */
+  currentFee: z.object({ year: z.number(), label: z.string(), status: z.enum(FEE_STATUSES) }).nullable(),
+})
+export type AccountSocio = z.infer<typeof accountSocioSchema>

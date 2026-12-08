@@ -5,6 +5,9 @@ import test from "node:test"
 // Run the agent-mode People API under Node, resolving the same extensionless source imports as Vite.
 registerHooks({
   resolve(specifier, context, nextResolve) {
+    if (specifier.startsWith("@/")) {
+      return nextResolve(new URL(`../src/${specifier.slice(2)}.ts`, import.meta.url).href, context)
+    }
     if (specifier.startsWith(".") && !/\.[cm]?[jt]s$/.test(specifier)) {
       return nextResolve(new URL(`${specifier}.ts`, context.parentURL).href, context)
     }
@@ -13,6 +16,8 @@ registerHooks({
 })
 
 const { fakePeopleApi } = await import("../src/features/people/people.fake.server.ts")
+const { myAreaSchema } = await import("../src/features/people/people.contract.ts")
+const { telegramLabel, telegramSearchText, telegramUrl } = await import("../src/features/people/people-format.ts")
 
 const ALL = ["people:read", "people:write", "people:appoint", "people:link", "people:self"]
 const SELF = ["people:self"]
@@ -36,27 +41,31 @@ const teammate = records.find(
 
 const unauthorized = { message: "UNAUTHORIZED" }
 
-void test("agent mode covers linked and unlinked records and every assignment status", () => {
+void test("agent mode covers linked and unlinked records and every assignment status", async () => {
   const accounts = new Set(records.map((person) => person.account.status))
   assert.deepEqual([...accounts].sort(), ["invite", "linked", "none"])
   const statuses = new Set(records.flatMap((person) => person.assignments.map((a) => a.status)))
-  assert.deepEqual([...statuses].sort(), ["applied", "pending", "refused", "sent"])
+  assert.deepEqual([...statuses].sort(), ["applied", "needs_approval", "pending", "refused", "sent"])
   for (const person of records)
     for (const assignment of person.assignments) {
       // Pending means not linked: Auth knows nothing of the record yet.
       if (assignment.status === "pending" && assignment.endedOn === null)
         assert.notEqual(person.account.status, "linked", `${person.id} ${assignment.id}`)
-      if (assignment.status === "refused") assert.ok(assignment.refusal, `${person.id} ${assignment.id}`)
+      if (assignment.status === "refused" || assignment.status === "needs_approval")
+        assert.ok(assignment.refusal, `${person.id} ${assignment.id}`)
     }
-  const today = new Date().toISOString().slice(0, 10)
-  const invites = records.flatMap((person) => (person.account.status === "invite" ? [person.account] : []))
+  // An expired invite isn't open: its record counts as not linked, and `linking.invites` lists it as expired.
+  const invites = await hr.listInvites()
+  const expired = invites.find((invite) => invite.status === "expired")
+  assert.ok(expired, "an expired invite")
+  assert.equal(records.find((person) => person.id === expired.personId)?.account.status, "none")
   assert.ok(
-    invites.some((invite) => invite.expiresOn < today),
-    "an expired invite"
+    invites.some((invite) => invite.status === "open"),
+    "an open invite"
   )
   assert.ok(
-    invites.some((invite) => invite.expiresOn >= today),
-    "an open invite"
+    invites.some((invite) => invite.mail.status === "failed" && invite.mail.error),
+    "an invite whose email failed"
   )
 })
 
@@ -131,7 +140,6 @@ void test("an unlinked record's new roles wait as pending, and go to Auth when i
     lastName: "Persona",
     contactEmail: "",
     phone: "",
-    telegramUsername: "",
   })
   await hr.assignAdmin({ personId: id, since: "2026-01-01", capoId: null })
   assert.equal(current(await hr.getPerson(id), "admin").status, "pending")
@@ -139,9 +147,42 @@ void test("an unlinked record's new roles wait as pending, and go to Auth when i
   const linked = await hr.getPerson(id)
   assert.equal(linked.account.status, "linked")
   assert.equal(current(linked, "admin").status, "sent")
+  // sub-0105 has no Telegram linked in Auth.
+  assert.equal(linked.telegram, null)
   // Roles waiting for Auth block another change, and the account can't be linked twice.
   await assert.rejects(hr.unlinkAccount({ personId: id, reason: "Test" }), /waiting/)
   await assert.rejects(hr.linkAccount({ personId: "P-0040", accountId: "sub-0105", reason: "Test" }), /already linked/)
+})
+
+void test("a linked Telegram opens t.me by username, or the chat by ID in Telegram's apps without one", () => {
+  const named = { id: "7", username: "giulia_r" }
+  const anonymous = { id: "7", username: null }
+  assert.equal(telegramUrl(named), "https://t.me/giulia_r")
+  assert.equal(telegramLabel(named), "@giulia_r")
+  assert.equal(telegramUrl(anonymous), "tg://user?id=7")
+  assert.equal(telegramLabel(anonymous), "ID 7")
+  assert.equal(telegramSearchText(named), "giulia_r 7")
+  assert.equal(telegramSearchText(null), "")
+})
+
+void test("Telegram is the linked account's: null until the record is linked, by ID when it has no username", async () => {
+  const people = await hr.listPeople()
+  for (const person of people) if (person.account.status !== "linked") assert.equal(person.telegram, null, person.id)
+  const linked = people.filter((person) => person.account.status === "linked")
+  assert.ok(linked.some((person) => person.telegram?.username))
+  assert.ok(linked.some((person) => person.telegram && person.telegram.username === null))
+  assert.ok(
+    linked.some((person) => person.telegram === null),
+    "a linked account without Telegram"
+  )
+  const { id } = await hr.createPerson({ firstName: "Con", lastName: "Telegram", contactEmail: "", phone: "" })
+  await hr.linkAccount({ personId: id, accountId: "sub-0101", reason: "Checked in person" })
+  assert.deepEqual((await hr.getPerson(id)).telegram, { id: "5100000101", username: "saracolombo" })
+  // My area's contacts and roster carry the same shape as the backend's, which the page parses.
+  const area = await fakePeopleApi({ permissions: SELF, personId: capo.id }).getMyArea()
+  assert.equal(area.state, "linked")
+  assert.deepEqual(myAreaSchema.parse(area), area)
+  assert.ok(area.contacts.some((contact) => contact.telegram !== null))
 })
 
 void test("a team without a bound Lead role can't get a Lead, and only bound roles are offered", async () => {
@@ -167,14 +208,22 @@ void test("My area shows the record, or nothing yet for a sign-in without one", 
   assert.equal(mine.person.id, capo.id)
   assert.deepEqual(mine.person.activity, [], "the activity needs people:read")
   assert.equal(mine.person.notes, null)
-  assert.deepEqual(await fakePeopleApi({ permissions: SELF, personId: "none" }).getMyArea(), { state: "none" })
+  const none = await fakePeopleApi({ permissions: SELF, personId: "none" }).getMyArea()
+  assert.equal(none.state, "none")
+  assert.equal("person" in none, false)
   await assert.rejects(fakePeopleApi({ permissions: [], personId: capo.id }).getMyArea(), unauthorized)
 })
 
 // Last: accepting an invite makes agent mode act as the invited record from then on.
 void test("an account with no permissions can preview and accept an invite, which works once", async () => {
   const { createHash } = await import("node:crypto")
-  const invited = records.find((person) => person.account.status === "none" && person.contactEmail)
+  // Without current roles, so it can be unlinked at once below (fake Auth applies roles after a delay)
+  const invited = records.find(
+    (person) =>
+      person.account.status === "none" &&
+      person.contactEmail &&
+      !person.assignments.some((assignment) => assignment.endedOn === null)
+  )
   await hr.sendInvite({ personId: invited.id })
   const { account } = await hr.getPerson(invited.id)
   assert.equal(account.status, "invite")
@@ -182,11 +231,80 @@ void test("an account with no permissions can preview and accept an invite, whic
   const nobody = fakePeopleApi({ permissions: [], personId: "none" })
   const preview = await nobody.previewInvite({ token })
   assert.equal(preview.personId, invited.id)
+  assert.deepEqual(preview.account, { linkedTo: null })
   await nobody.acceptInvite({ token })
   const linked = await hr.getPerson(invited.id)
   assert.equal(linked.account.status, "linked")
   assert.equal(linked.account.method, "invite")
+  // The agent's own account has Telegram linked, as the backend reads it from the caller's access snapshot
+  assert.equal(linked.telegram?.username, "agent_admin")
   assert.ok(linked.assignments.filter((a) => a.endedOn === null).every((a) => a.status === "sent"))
-  await assert.rejects(nobody.previewInvite({ token }), /no longer valid/)
+  // The spent link says it was used, with the reason code the real backend sends
+  await assert.rejects(nobody.previewInvite({ token }), (error) => error.data.reason === "invite_used")
   assert.ok((await hr.listRecentLinks()).some((link) => link.person.id === invited.id && link.method === "invite"))
+  // Unlinked and invited again the same day: the new invite works, though its token is the accepted one
+  await hr.unlinkAccount({ personId: invited.id, reason: "Wrong account" })
+  await hr.sendInvite({ personId: invited.id })
+  assert.equal((await nobody.previewInvite({ token })).personId, invited.id)
+})
+
+void test("Auth refusal on linking leaves roles open for approval and ending a Capo clears references", async () => {
+  const personId = "P-0012"
+  await hr.unlinkAccount({ personId, reason: "Test" })
+  await hr.appointCapo({ personId, scope: "Test", since: "2026-01-01" })
+  await hr.setCapoOfReference({ personId: "P-0014", capoId: personId })
+  await hr.linkAccount({ personId, accountId: "sub-0012", reason: "Test" })
+
+  const roles = (await hr.listApprovals()).filter(({ person }) => person.id === personId)
+  assert.deepEqual(roles.map(({ assignment }) => assignment.kind).sort(), ["admin", "capo"])
+  for (const role of roles) assert.match(role.problem, /permissions/)
+
+  const assignmentIds = roles.map(({ assignment }) => assignment.id)
+  const preview = await hr.approveAssignments({ assignmentIds, dryRun: true })
+  assert.deepEqual(
+    preview.map(({ status }) => status),
+    ["done", "done"]
+  )
+  const assignedBy = new Map(roles.map(({ assignment }) => [assignment.id, assignment.assignedBy]))
+  const result = await hr.approveAssignments({ assignmentIds })
+  assert.deepEqual(
+    result.map(({ reason }) => reason),
+    ["auth_refused", "auth_refused"]
+  )
+  // A refused approval approved nothing: still waiting, still assigned by whoever gave it, and logged as refused
+  const refused = await hr.getPerson(personId)
+  for (const assignment of refused.assignments.filter(({ id }) => assignedBy.has(id))) {
+    assert.equal(assignment.status, "needs_approval")
+    assert.equal(assignment.assignedBy, assignedBy.get(assignment.id))
+  }
+  assert.ok(!refused.activity.some(({ text }) => text.startsWith("Approved")))
+
+  await hr.endCapo({ personId, reason: "Test" })
+  assert.equal(current(await hr.getPerson("P-0014"), "admin").capoOfReference, null)
+  // Auth never held it: an ended change, which `endedBeforeApproval` tells apart from a start Auth refused
+  const ended = (await hr.getPerson(personId)).assignments.find(
+    (a) => a.kind === "capo" && a.endedOn !== null && a.endReason === "Test"
+  )
+  assert.equal(ended.status, "refused")
+  assert.equal(ended.change, "end")
+})
+
+void test("manual linking sends only the roles the linker can grant", async () => {
+  const { id } = await hr.createPerson({
+    firstName: "Manuale",
+    lastName: "Collegamento",
+    contactEmail: "",
+    phone: "",
+    telegramUsername: "",
+  })
+  await hr.assignAdmin({ personId: id, since: "2026-01-01", capoId: null })
+  await hr.appointCapo({ personId: id, scope: "Test", since: "2026-01-01" })
+  const linker = fakePeopleApi({ permissions: ["people:link", "people:write"], personId: "P-0002" })
+  await linker.linkAccount({ personId: id, accountId: "sub-0104", reason: "Test" })
+
+  const linked = await hr.getPerson(id)
+  assert.equal(linked.account.status, "linked")
+  assert.equal(current(linked, "admin").status, "sent")
+  assert.equal(current(linked, "capo").status, "needs_approval")
+  assert.match(current(linked, "capo").refusal, /people:appoint/)
 })
