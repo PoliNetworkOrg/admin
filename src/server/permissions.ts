@@ -33,6 +33,7 @@ export const PERMISSIONS = [
   "regulations:manage",
   "regulations:rectify",
   "associations:review",
+  "associations:credits:manage",
 ] as const
 
 export type Permission = (typeof PERMISSIONS)[number]

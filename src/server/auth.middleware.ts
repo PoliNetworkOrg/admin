@@ -370,3 +370,11 @@ export const associationReviewMiddleware = createMiddleware({ type: "function" }
     requirePermission(context.permissions, "associations:review")
     return next()
   })
+
+/** Association credit rules and manual movements are separate from promotion approval. */
+export const associationCreditsManageMiddleware = createMiddleware({ type: "function" })
+  .middleware([adminMiddleware])
+  .server(({ next, context }) => {
+    requirePermission(context.permissions, "associations:credits:manage")
+    return next()
+  })

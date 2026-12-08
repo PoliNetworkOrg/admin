@@ -1,13 +1,30 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
+import { readFile } from "node:fs/promises"
+import { registerHooks } from "node:module"
 import test from "node:test"
+import { runInNewContext } from "node:vm"
 
+import ts from "@typescript/typescript6"
+
+import { portalErrorMessage } from "../src/features/association-portal/portal-errors.ts"
 import { eventLabel } from "../src/features/association-portal/portal-events.ts"
 import { cleanProfile, linkNumbers, parseForm } from "../src/features/association-portal/portal-form.ts"
+import { formatCredits, parseCredits } from "../src/features/association-portal/portal-format.ts"
 import {
   applicantActions,
   assertLogoBytes,
+  contactSchema,
   createSchema,
+  directorySchema,
+  eventApplicantActions,
+  eventOperatorActions,
+  isEventOperatorAction,
+  isPromotionOperatorAction,
+  posterFormSchema,
+  promotionApplicantActions,
+  promotionOperatorActions,
+  profileSchema,
   isApplicantAction,
   isOperatorAction,
   logoFormSchema,
@@ -41,6 +58,84 @@ void test("logo uploads are PNG or JPEG of at most 1 MiB for a known association
   assert.equal(logoFormSchema.safeParse(form(null)).success, false)
 })
 
+void test("contacts are an applicant action, saved by representatives without review rights", () => {
+  assert.equal(isApplicantAction("contacts"), true)
+  assert.equal(isOperatorAction("contacts"), false)
+})
+
+void test("contacts keep personal fields optional and refuse malformed phone numbers", () => {
+  const base = {
+    id: "00000000-0000-4000-8000-000000000001",
+    function: "events",
+    label: "Eventi",
+    email: "eventi@example.org",
+    visibility: "associations",
+  }
+  assert.deepEqual(contactSchema.parse(base).name, "")
+  assert.equal(contactSchema.safeParse({ ...base, phone: "+39 333 123 4567" }).success, true)
+  assert.equal(contactSchema.safeParse({ ...base, phone: "call me" }).success, false)
+  assert.equal(contactSchema.safeParse({ ...base, visibility: "everyone" }).success, false)
+})
+
+void test("responses from a backend without programmes, campuses or contacts still parse", () => {
+  const legacy = { name: "A", acronym: "", descriptionIt: "", descriptionEn: "", logo: null, email: "", links: [] }
+  assert.deepEqual(profileSchema.parse(legacy), {
+    ...legacy,
+    programmes: [],
+    campuses: [],
+    crossProgramme: false,
+    contacts: [],
+  })
+  assert.deepEqual(
+    directorySchema.parse([{ id: "00000000-0000-4000-8000-000000000001", name: "A", revision: 1 }])[0].contacts,
+    []
+  )
+})
+
+void test("promotion decisions are operator actions, drafting and submitting are not", () => {
+  for (const action of promotionOperatorActions) assert.equal(isPromotionOperatorAction(action), true)
+  for (const action of promotionApplicantActions) assert.equal(isPromotionOperatorAction(action), false)
+})
+
+void test("event decisions are operator actions, drafting and submitting are not", () => {
+  for (const action of eventOperatorActions) assert.equal(isEventOperatorAction(action), true)
+  for (const action of eventApplicantActions) assert.equal(isEventOperatorAction(action), false)
+  assert.equal(isApplicantAction("collaboration"), true)
+})
+
+void test("posters are PNG or JPEG of at most 5 MiB", () => {
+  const form = (file) => {
+    const data = new FormData()
+    data.set("id", "00000000-0000-4000-8000-000000000001")
+    data.set("file", file)
+    return data
+  }
+  assert.equal(
+    posterFormSchema.safeParse(form(new File([new Uint8Array(8)], "p.jpg", { type: "image/jpeg" }))).success,
+    true
+  )
+  assert.equal(
+    posterFormSchema.safeParse(form(new File([new Uint8Array(5 * 1024 * 1024 + 1)], "p.png", { type: "image/png" })))
+      .success,
+    false
+  )
+})
+
+void test("backend errors are shown in Italian, unknown ones as sent", () => {
+  assert.equal(portalErrorMessage("Choose the desired date"), "Scegli la data desiderata.")
+  assert.equal(portalErrorMessage("Something new"), "Something new")
+})
+
+void test("credits are shown and typed in hundredths", () => {
+  assert.equal(formatCredits(250), "2,5 crediti")
+  assert.equal(formatCredits(100), "1 credito")
+  assert.equal(formatCredits(-25), "-0,25 crediti")
+  assert.equal(parseCredits("1,5"), 150)
+  assert.equal(parseCredits("0.25"), 25)
+  assert.equal(parseCredits(""), null)
+  assert.equal(parseCredits("tre"), null)
+})
+
 void test("the upload checks that bytes match the logo type before forwarding", async () => {
   const form = (data, type) => {
     const form = new FormData()
@@ -57,6 +152,7 @@ void test("history events are shown in Italian, unknown ones as recorded", () =>
   assert.equal(eventLabel("Draft saved"), "Bozza salvata")
   assert.equal(eventLabel("Request approved"), "Richiesta approvata")
   assert.equal(eventLabel("Association suspended"), "Associazione sospesa")
+  assert.equal(eventLabel("Contacts updated"), "Contatti aggiornati")
   assert.equal(eventLabel("Something new"), "Something new")
 })
 
@@ -79,17 +175,153 @@ void test("a link error names the row the form shows, not its place once empty r
   assert.throws(() => parseForm(createSchema, data, linkNumbers(profile)), /^Error: Collegamento 2 · Indirizzo/)
 })
 
-void test("the portal fixture lets a new applicant apply, act as soon as approved and lose access on revocation", async () => {
-  const { createPortalFixture } = await import("../src/features/association-portal/portal.fake.server.ts")
+async function navModule() {
+  const source = await readFile("src/components/shell/nav.ts", "utf8")
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.CommonJS },
+  }).outputText
+  const exports = {}
+  runInNewContext(compiled, {
+    exports,
+    require: (name) =>
+      name.endsWith("permissions")
+        ? { hasPermission: (available, permission) => available.includes(permission) }
+        : new Proxy({}, { get: (_, property) => String(property) }),
+  })
+  return exports
+}
+
+void test("promotion review and credit management require separate permissions", async () => {
+  const { canOpenPage, matchPath } = await navModule()
+  const roles = { capoScope: null, leads: [] }
+  for (const path of [
+    "/dashboard/associations/promotions",
+    "/dashboard/associations/events",
+    "/dashboard/associations/catalogue",
+  ]) {
+    const match = matchPath(path)
+    assert.equal(canOpenPage(match, ["admin:access", "web:content:write"], roles), false, path)
+    assert.equal(canOpenPage(match, ["associations:review"], roles), false, path)
+    assert.equal(canOpenPage(match, ["admin:access", "associations:review"], roles), true, path)
+  }
+  const creditsPage = matchPath("/dashboard/associations/credits")
+  assert.equal(canOpenPage(creditsPage, ["admin:access", "associations:review"], roles), false)
+  assert.equal(canOpenPage(creditsPage, ["associations:credits:manage"], roles), false)
+  assert.equal(canOpenPage(creditsPage, ["admin:access", "associations:credits:manage"], roles), true)
+  assert.equal(
+    canOpenPage(
+      matchPath("/dashboard/associations/promotions"),
+      ["admin:access", "associations:credits:manage"],
+      roles
+    ),
+    false
+  )
+  const creditActions = new Set(["getCreditConfig", "saveCreditConfig", "operateCredits", "grantSemesterCredits"])
+  const review = await readFile("src/features/association-portal/portal-review.functions.ts", "utf8")
+  const functions = review.split("export const ").slice(1)
+  assert.ok(functions.length >= 10)
+  for (const fn of functions) {
+    const name = fn.split(" ")[0]
+    const scope = creditActions.has(name) ? "associationCreditsManageMiddleware" : "associationReviewMiddleware"
+    assert.ok(fn.includes(`.middleware([${scope}])`), name)
+  }
+  assert.doesNotMatch(review, /webContentWrite/)
+  const middleware = await readFile("src/server/auth.middleware.ts", "utf8")
+  const definition = middleware.slice(middleware.indexOf("export const associationReviewMiddleware"))
+  assert.match(definition.slice(0, 300), /\.middleware\(\[adminMiddleware\]\)[\s\S]*"associations:review"/)
+  const creditDefinition = middleware.slice(middleware.indexOf("export const associationCreditsManageMiddleware"))
+  assert.match(
+    creditDefinition.slice(0, 350),
+    /\.middleware\(\[adminMiddleware\]\)[\s\S]*"associations:credits:manage"/
+  )
+})
+
+// The agent-mode portal imports its siblings without an extension, as the bundler resolves them.
+registerHooks({
+  resolve(specifier, context, next) {
+    try {
+      return next(specifier, context)
+    } catch (error) {
+      if (specifier.startsWith(".")) return next(`${specifier}.ts`, context)
+      throw error
+    }
+  },
+})
+
+test("a representative acts through the representation alone and loses it when the association is archived", async () => {
+  const { fakePortalApi } = await import("../src/features/association-portal/portal.fake.server.ts")
+  const api = fakePortalApi(
+    { sub: `archived-${randomUUID()}`, name: "Referente", email: "r@example.org" },
+    "responsible",
+    []
+  )
+  assert.equal("manage" in api.viewer, false)
+  const [{ id }] = (await api.service.list(api.viewer)).associations
+  const promotion = {
+    associationId: id,
+    content: {
+      title: "Evento",
+      text: "Testo",
+      link: "",
+      poster: null,
+      channels: [{ channel: "poliassociazioni", programme: null, note: "" }],
+      audience: { everyone: true, programmes: [], campuses: [] },
+      desiredDate: null,
+      deadline: null,
+      eventId: null,
+    },
+  }
+  const event = {
+    associationId: id,
+    content: {
+      title: "Serata",
+      descriptionIt: "IT",
+      descriptionEn: "EN",
+      startsAt: new Date(Date.now() + 3 * 86_400_000).toISOString(),
+      endsAt: null,
+      online: true,
+      venue: "",
+      campus: null,
+      link: "",
+      poster: null,
+    },
+  }
+  assert.ok((await api.promotions.create(api.viewer, { ...promotion, commandId: randomUUID() })).id)
+  assert.equal((await api.service.get(api.viewer, id)).canEdit, true)
+
+  const operator = { sub: "local-operator", name: "Operator", operator: true }
+  await api.service.command(operator, {
+    id,
+    revision: (await api.service.get(operator, id)).revision,
+    commandId: randomUUID(),
+    action: "status",
+    status: "archived",
+    hide: true,
+    reason: "Sciolta",
+  })
+  const forbidden = { code: "FORBIDDEN" }
+  await assert.rejects(api.promotions.create(api.viewer, { ...promotion, commandId: randomUUID() }), forbidden)
+  await assert.rejects(api.events.create(api.viewer, { ...event, commandId: randomUUID() }), forbidden)
+  const { revision } = await api.service.get(operator, id)
+  await assert.rejects(
+    api.service.command(api.viewer, { id, revision, commandId: randomUUID(), action: "handoverStart" }),
+    forbidden
+  )
+  // Still readable as the association's creator, but no longer editable.
+  assert.equal((await api.service.get(api.viewer, id)).canEdit, false)
+})
+
+test("the portal fixture lets a new applicant apply, act as soon as approved and lose access on revocation", async () => {
+  const { fakePortalApi } = await import("../src/features/association-portal/portal.fake.server.ts")
   const applicant = { sub: "local-applicant", name: "Applicant", email: "applicant@example.org" }
   const operator = { sub: "local-operator", name: "Operator", email: "operator@example.org" }
-  const fixture = createPortalFixture(applicant, "operator")
-  const { service } = fixture
-  const approver = fixture.viewer(operator, ["admin:access", "associations:review"])
-  const directory = await service.directory()
+  const { service } = fakePortalApi(applicant, "none")
+  const viewer = () => fakePortalApi(applicant, "none").viewer
+  const approver = { ...operator, operator: true }
+  const directory = await service.directory(viewer())
   const id = directory[0].id
-  assert.deepEqual((await service.list(fixture.viewer(applicant, []))).associations, [])
-  await service.command(fixture.viewer(applicant, []), {
+  assert.deepEqual((await service.list(viewer())).associations, [])
+  await service.command(viewer(), {
     action: "access",
     id,
     revision: directory[0].revision,
@@ -99,7 +331,7 @@ void test("the portal fixture lets a new applicant apply, act as soon as approve
   const pending = await service.get(approver, id)
   const request = pending.requests.find((item) => item.targetSub === applicant.sub)
   assert.ok(request)
-  assert.equal((await service.get(fixture.viewer(applicant, []), id)).canEdit, false)
+  assert.equal((await service.get(viewer(), id)).canEdit, false)
   await service.command(approver, {
     action: "review",
     id,
@@ -109,9 +341,9 @@ void test("the portal fixture lets a new applicant apply, act as soon as approve
     decision: "approve",
     reason: "Verified",
   })
-  const approved = await service.get(fixture.viewer(applicant, []), id)
+  const approved = await service.get(viewer(), id)
   assert.equal(approved.canEdit, true)
-  assert.equal((await service.list(fixture.viewer(applicant, []))).associations[0].role, "responsible")
+  assert.equal((await service.list(viewer())).associations[0].role, "responsible")
   await service.command(approver, {
     action: "revoke",
     id,
@@ -120,5 +352,5 @@ void test("the portal fixture lets a new applicant apply, act as soon as approve
     sub: applicant.sub,
     reason: "Left",
   })
-  assert.equal((await service.get(fixture.viewer(applicant, []), id)).canEdit, false)
+  assert.equal((await service.get(viewer(), id)).canEdit, false)
 })
