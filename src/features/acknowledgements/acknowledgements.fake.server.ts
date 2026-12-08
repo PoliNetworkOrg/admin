@@ -6,7 +6,7 @@ import type { AcknowledgementIconName, Credit, Project } from "./acknowledgement
  * lifetime, so changes show up on reload. It follows the backend's rules where the page depends on them: every list
  * keeps its own order, a reorder must list every id of its list once, and a moved person goes last in the new list.
  * The sample page is the one of the design: the website redesign with three sections, then smaller projects with their
- * people directly under them.
+ * people directly under them. All sample names are fictional.
  */
 
 type StoredProject = { id: number; name: string; nameEn: string; url: string | null; position: number }
@@ -48,42 +48,42 @@ const SAMPLE: SampleProject[] = [
         name: "Design",
         icon: "palette",
         credits: [
-          ["Caterina Viola", "Design system"],
-          ["Simone Re", "Main designer"],
-          ["Enrico Zoia", "Main designer"],
-          ["Elios Speroni", "Main designer"],
-          ["Daria Bila"],
-          ["Giulia Romano"],
+          ["Elena Neri", "Design system"],
+          ["Andrea Valli", "Main designer"],
+          ["Matteo Costa", "Main designer"],
+          ["Irene Sala", "Main designer"],
+          ["Nadia Riva"],
+          ["Lucia Sartori"],
         ],
       },
       {
         name: "IT",
         icon: "code",
         credits: [
-          ["Bianca Roberta Ianosel", "Main dev"],
-          ["Lorenzo Corallo", "Dev & reviewer"],
-          ["Tommaso Morganti", "Glass & reviewer"],
-          ["Marco Sollo"],
-          ["Simone Palermo"],
+          ["Viola Maria Conti", "Main dev"],
+          ["Edoardo Galli", "Dev & reviewer"],
+          ["Davide Fontana", "Glass & reviewer"],
+          ["Luca Monti"],
+          ["Carlo Fiore"],
         ],
       },
-      { name: "Project Manager", icon: "users", credits: [["Gabriele Viganò", "UI/UX lead"]] },
+      { name: "Project Manager", icon: "users", credits: [["Marta Lodi", "UI/UX lead"]] },
     ],
   },
   {
     name: "Webeepsync",
-    credits: [["Tommaso Morganti"], ["Dario Crosa"], ["Elia Pontiggia"], ["Gilberto Brambilla"], ["Federico Grandi"]],
+    credits: [["Davide Fontana"], ["Pietro Bassi"], ["Ilaria Farina"], ["Nicolò Moretti"], ["Paolo Martini"]],
   },
   {
     name: "PoliNetwork Auth",
-    credits: [["Tommaso Morganti"], ["Bianca Roberta Ianosel"], ["Gabriele Viganò"], ["Alessandro Gioia"]],
+    credits: [["Davide Fontana"], ["Viola Maria Conti"], ["Marta Lodi"], ["Stefano Pace"]],
   },
   {
     name: "Infrastruttura",
     nameEn: "Infrastructure",
-    credits: [["Tommaso Morganti"], ["Lorenzo Corallo"], ["Federico Grandi"], ["Elia Maggioni"]],
+    credits: [["Davide Fontana"], ["Edoardo Galli"], ["Paolo Martini"], ["Rosa Bellini"]],
   },
-  { name: "Bot Telegram", nameEn: "Telegram bot", credits: [["Sara Colombo", "Maintainer"]] },
+  { name: "Bot Telegram", nameEn: "Telegram bot", credits: [["Anna Parisi", "Maintainer"]] },
 ]
 
 function buildState(): State {

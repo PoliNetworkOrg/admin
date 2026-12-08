@@ -110,9 +110,9 @@ changes reach the dashboard.
 
 Web › Ringraziamenti manages the projects shown at `/ringraziamenti` on the website. A project has a name, an optional
 English name and an optional link (a page of the site such as `/progetti/poliaule`, or an `https://` address), which
-makes its name clickable. Its people sit directly under it, or in sections (Design, IT…, each with an icon); a project
-with sections is shown full width with its sections side by side, one without is a narrower card. Each person has an
-optional tag shown under the name. A person's name is the text typed in; with `people:read` the name field suggests
+makes its name clickable. Its people sit directly under it, or in sections (Design, IT…, each with an icon). The site
+shows projects with a populated section at full width and projects with only direct credits as narrower cards. Each
+person has an optional tag shown under the name. A person's name is the text typed in; with `people:read` the name field suggests
 People's names, and picking one only fills in the text: the credit isn't linked to the record. Projects and people are
 dragged into their public order, sections moved with arrows; a person can move to another section or project from its
 dialog. Reads require `admin:access`; every mutation and its controls require `web:content:write`.

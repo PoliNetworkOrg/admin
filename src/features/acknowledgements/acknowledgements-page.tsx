@@ -75,6 +75,7 @@ type Deleting =
 const people = (count: number) => `${formatNumber(count)} ${count === 1 ? "persona" : "persone"}`
 const projectPeople = (project: Project) =>
   project.credits.length + project.sections.reduce((sum, section) => sum + section.credits.length, 0)
+const hasPublicSections = (project: Project) => project.sections.some((section) => section.credits.length > 0)
 
 function noop() {}
 
@@ -105,6 +106,9 @@ export function AcknowledgementsPage({ data }: { data: AcknowledgementsPageData 
   const sections = project ? inOrder(project.sections, optimistic.get(sectionsScope(project.id))) : []
   const creditsOf = (list: CreditList, credits: Credit[]) => inOrder(credits, optimistic.get(creditsScope(list)))
   const creditFocus = useFocusAfterRemoval<HTMLDivElement>(ROW_SELECTOR)
+  const newProjectButton = useRef<HTMLButtonElement>(null)
+  const newSectionButton = useRef<HTMLButtonElement>(null)
+  const deleteTrigger = useRef<HTMLElement>(null)
 
   const [projectDialog, setProjectDialog] = useState<ProjectDialogState>({ key: 0, open: false, project: null })
   const [sectionDialog, setSectionDialog] = useState<SectionDialogState>({ key: 0, open: false, section: null })
@@ -131,9 +135,18 @@ export function AcknowledgementsPage({ data }: { data: AcknowledgementsPageData 
     setSectionDialog((current) => ({ key: current.key + 1, open: true, section: target }))
   const openCreditDialog = (list: CreditList, target: Credit | null) =>
     setCreditDialog((current) => ({ key: current.key + 1, open: true, credit: target, list }))
-  const askDelete = (target: Deleting) => {
+  const askDelete = (target: Deleting, trigger: HTMLElement) => {
+    deleteTrigger.current = trigger
+    if (target.kind === "credit") captureCreditFocus(trigger)
     setDeleting(target)
     setDeleteOpen(true)
+  }
+
+  function deleteFinalFocus() {
+    if (deleteTrigger.current?.isConnected) return deleteTrigger.current
+    if (deleting?.kind === "credit") return creditFocus.target()
+    if (deleting?.kind === "section") return newSectionButton.current ?? newProjectButton.current
+    return newProjectButton.current
   }
 
   /** Reorders run one at a time, in the order they were made; only the latest one clears or reverts the order shown. */
@@ -205,6 +218,7 @@ export function AcknowledgementsPage({ data }: { data: AcknowledgementsPageData 
     )
 
   const total = project ? projectPeople(project) : 0
+  const wide = project !== null && hasPublicSections(project)
   const direct: CreditList | null = project ? { projectId: project.id, sectionId: null } : null
   const directCredits = project && direct ? creditsOf(direct, project.credits) : []
 
@@ -243,10 +257,7 @@ export function AcknowledgementsPage({ data }: { data: AcknowledgementsPageData 
                     captureCreditFocus(trigger)
                     openCreditDialog(list, item)
                   }}
-                  onDelete={(trigger) => {
-                    captureCreditFocus(trigger)
-                    askDelete({ kind: "credit", credit: item })
-                  }}
+                  onDelete={(trigger) => askDelete({ kind: "credit", credit: item }, trigger)}
                 />
               ))}
             </ul>
@@ -325,7 +336,7 @@ export function AcknowledgementsPage({ data }: { data: AcknowledgementsPageData 
         description={`I progetti della pagina Ringraziamenti del sito, in quest'ordine${canWrite ? ": trascina per riordinare" : ""}`}
         right={
           canWrite ? (
-            <Button size="sm" className={buttonMotion} onClick={() => openProjectDialog(null)}>
+            <Button ref={newProjectButton} size="sm" className={buttonMotion} onClick={() => openProjectDialog(null)}>
               <FolderPlus aria-hidden data-icon="inline-start" />
               Nuovo progetto
             </Button>
@@ -389,23 +400,27 @@ export function AcknowledgementsPage({ data }: { data: AcknowledgementsPageData 
                         </>
                       ) : null}
                       <span>{people(total)}</span>
-                      <span aria-hidden>·</span>
-                      <Hint
-                        label={
-                          sections.length > 0
-                            ? "Con delle sezioni, sul sito il progetto occupa tutta la larghezza"
-                            : "Senza sezioni, sul sito il progetto è una scheda più stretta"
-                        }
-                      >
-                        <span tabIndex={0} className="inline-flex items-center gap-1 rounded-sm">
-                          {sections.length > 0 ? (
-                            <LayoutGrid aria-hidden className="size-3.5" />
-                          ) : (
-                            <Rows3 aria-hidden className="size-3.5" />
-                          )}
-                          {sections.length > 0 ? "Scheda larga" : "Scheda stretta"}
-                        </span>
-                      </Hint>
+                      {total > 0 ? (
+                        <>
+                          <span aria-hidden>·</span>
+                          <Hint
+                            label={
+                              wide
+                                ? "Sul sito la scheda è larga quando almeno una sezione contiene persone"
+                                : "Sul sito la scheda è stretta quando tutte le persone sono direttamente nel progetto"
+                            }
+                          >
+                            <span tabIndex={0} className="inline-flex items-center gap-1 rounded-sm">
+                              {wide ? (
+                                <LayoutGrid aria-hidden className="size-3.5" />
+                              ) : (
+                                <Rows3 aria-hidden className="size-3.5" />
+                              )}
+                              {wide ? "Scheda larga" : "Scheda stretta"}
+                            </span>
+                          </Hint>
+                        </>
+                      ) : null}
                       {project.url ? (
                         <>
                           <span aria-hidden>·</span>
@@ -427,6 +442,7 @@ export function AcknowledgementsPage({ data }: { data: AcknowledgementsPageData 
                     <div className="flex flex-wrap items-center gap-2">
                       {sections.length === 0 && direct ? addPersonButton(direct, "Aggiungi persona") : null}
                       <Button
+                        ref={newSectionButton}
                         variant="outline"
                         size="sm"
                         className={buttonMotion}
@@ -443,11 +459,12 @@ export function AcknowledgementsPage({ data }: { data: AcknowledgementsPageData 
                           onClick={() => openProjectDialog(project)}
                         />
                         <IconButton
+                          key={project.id}
                           label="Elimina progetto"
                           ariaLabel={`Elimina ${project.name}`}
                           icon={Trash2}
                           tone="danger"
-                          onClick={() => askDelete({ kind: "project", project })}
+                          onClick={(event) => askDelete({ kind: "project", project }, event.currentTarget)}
                         />
                       </RowActions>
                     </div>
@@ -551,7 +568,7 @@ export function AcknowledgementsPage({ data }: { data: AcknowledgementsPageData 
                                 ariaLabel={`Elimina ${section.name}`}
                                 icon={Trash2}
                                 tone="danger"
-                                onClick={() => askDelete({ kind: "section", section })}
+                                onClick={(event) => askDelete({ kind: "section", section }, event.currentTarget)}
                               />
                             </RowActions>
                           </div>
@@ -623,7 +640,7 @@ export function AcknowledgementsPage({ data }: { data: AcknowledgementsPageData 
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
         title={deleteCopy.title}
-        finalFocus={deleting?.kind === "credit" ? creditFocus.target : undefined}
+        finalFocus={deleteFinalFocus}
         description={deleteCopy.description}
         confirmLabel={deleteCopy.confirm}
         cancelLabel="Annulla"
@@ -718,7 +735,7 @@ function ProjectPill({
   onSelect,
   sortableRefs,
 }: ProjectButtonProps & { sortableRefs?: SortableRefs }) {
-  const wide = project.sections.length > 0
+  const wide = hasPublicSections(project)
   return (
     <div
       ref={sortableRefs?.itemRef}

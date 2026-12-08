@@ -204,7 +204,7 @@ export function AcknowledgementProjectDialog({ open, onOpenChange, project, onSa
       description={
         project
           ? undefined
-          : "Viene aggiunto in fondo alla pagina Ringraziamenti. Con delle sezioni occupa tutta la larghezza, senza è una scheda più stretta."
+          : "Compare in fondo alla pagina Ringraziamenti quando aggiungi la prima persona. La scheda è larga se almeno una sezione contiene persone."
       }
       noun="il progetto"
       dirty={dirty}

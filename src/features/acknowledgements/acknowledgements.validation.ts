@@ -23,11 +23,11 @@ const nameEn = z
   .string()
   .trim()
   .max(ACKNOWLEDGEMENT_NAME_MAX_LENGTH, `Usa al massimo ${ACKNOWLEDGEMENT_NAME_MAX_LENGTH} caratteri.`)
-/** A page of the site (`/progetti/...`) or an http(s) address, as the backend accepts it. Empty removes the link. */
+/** A page of the site (`/progetti/...`) or an explicit http(s) address. Empty removes the link. */
 export function isAcknowledgementUrl(value: string) {
   if (value === "") return true
   if (/^\/(?!\/)/.test(value)) return true
-  return URL.canParse(value) && /^https?:$/.test(new URL(value).protocol)
+  return /^https?:\/\//i.test(value) && URL.canParse(value)
 }
 const url = z
   .string()
@@ -47,7 +47,7 @@ const tag = z
   .max(ACKNOWLEDGEMENT_TAG_MAX_LENGTH, `Usa al massimo ${ACKNOWLEDGEMENT_TAG_MAX_LENGTH} caratteri.`)
 
 /** `name` is Italian; `nameEn`, left out, stays as it is. */
-export const acknowledgementProjectInput = z.object({ name, nameEn: nameEn.optional(), url }).strict()
+export const acknowledgementProjectInput = z.object({ name, nameEn: nameEn.optional(), url: url.optional() }).strict()
 export const updateAcknowledgementProjectInput = acknowledgementProjectInput.partial().extend({ id })
 export const reorderAcknowledgementProjectsInput = z.object({ ids: order }).strict()
 

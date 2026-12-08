@@ -17,6 +17,7 @@ import {
 } from "../src/features/acknowledgements/acknowledgements.validation.ts"
 
 void test("projects need a name, and take an optional English name and link", () => {
+  assert.deepEqual(acknowledgementProjectInput.parse({ name: "Auth" }), { name: "Auth" })
   assert.deepEqual(acknowledgementProjectInput.parse({ name: "  Redesign Sito Web ", url: "" }), {
     name: "Redesign Sito Web",
     url: "",
@@ -36,10 +37,10 @@ void test("projects need a name, and take an optional English name and link", ()
     assert.equal(acknowledgementProjectInput.safeParse(input).success, false, JSON.stringify(input))
 })
 
-void test("links are a page of the site or an http(s) address, as the backend accepts them", () => {
+void test("links are a page of the site or an explicit http(s) address", () => {
   for (const url of ["", "/progetti", "/progetti/poliaule", "https://github.com/PoliNetworkOrg", "http://example.org"])
     assert.equal(isAcknowledgementUrl(url), true, url)
-  for (const url of ["//evil.example", "ftp://example.org", "mailto:a@b.c", "progetti"])
+  for (const url of ["//evil.example", "ftp://example.org", "mailto:a@b.c", "progetti", "https:example.org"])
     assert.equal(isAcknowledgementUrl(url), false, url)
 })
 
