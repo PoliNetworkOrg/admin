@@ -309,6 +309,8 @@ function sampleEvents(alfa: string, author: C.Member, beta: string, chessPoster:
       createdByName: by.name,
       createdByEmail: "",
       submittedBy: status === "draft" ? null : by.sub,
+      submissionId: null,
+      submittedRevision: status === "submitted" ? history.length - 1 : null,
       submittedByName: status === "draft" ? "" : by.name,
       submittedByEmail: "",
       createdAt: created,
@@ -331,6 +333,7 @@ function sampleEvents(alfa: string, author: C.Member, beta: string, chessPoster:
     ...e,
     status: "submitted",
     revision: e.revision + 1,
+    submittedRevision: e.revision + 1,
     content: { ...e.content, venue: "Aula Magna, edificio 1, Milano Leonardo" },
     transitions: [
       ...e.transitions,
