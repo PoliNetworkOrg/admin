@@ -6,6 +6,7 @@ import {
   Instagram,
   Link2,
   Linkedin,
+  Mail,
   type LucideIcon,
   Music2,
   Plus,
@@ -13,13 +14,14 @@ import {
   Twitch,
   Youtube,
 } from "lucide-react"
-import { useEffect, useId, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 
 import {
   buttonMotion,
   FileButton,
   FormDialog,
   FormField,
+  SegmentedControl,
   SelectField,
   StatusBadge,
   type StatusTone,
@@ -29,8 +31,10 @@ import {
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
+import { cn } from "@/lib/utils"
 
 import { validAssociationEmail } from "./portal-form"
+import { AssociationMark } from "./portal-media"
 import { LOGO_MAX_BYTES, type Profile, type Request } from "./portal.contract"
 import { uploadPortalLogo } from "./portal.functions"
 
@@ -387,92 +391,105 @@ export function ProfileFields({
   )
 }
 
-export function ProfilePreview({ profile }: { profile: Profile | null }) {
-  const [revealedLogo, setRevealedLogo] = useState<string | null>(null)
+export function ProfilePreview({ profile, badge }: { profile: Profile | null; badge?: ReactNode }) {
+  const [language, setLanguage] = useState<"it" | "en">("it")
   if (!profile) return <p className="text-sm text-(--pn-fg-muted)">Nessuna versione pubblicata.</p>
+  const bilingual = !!profile.descriptionIt && !!profile.descriptionEn
+  const shownLanguage = bilingual ? language : profile.descriptionIt ? "it" : "en"
+  const description = shownLanguage === "it" ? profile.descriptionIt : profile.descriptionEn
+  const hasContacts = !!profile.email || profile.links.length > 0
   return (
-    <div className="space-y-3 break-words">
-      {profile.logo &&
-        (revealedLogo === profile.logo ? (
-          <img
-            src={profile.logo}
-            alt={`Logo di ${profile.name}`}
-            referrerPolicy="no-referrer"
-            className="size-16 rounded-lg object-contain"
-          />
-        ) : (
-          <Button variant="outline" size="sm" onClick={() => setRevealedLogo(profile.logo)}>
-            Carica logo da {new URL(profile.logo).hostname}
-          </Button>
-        ))}
-      <h3 className="font-semibold">
-        {profile.name}
-        {profile.acronym ? ` (${profile.acronym})` : ""}
-      </h3>
-      <dl className="space-y-3 text-sm">
-        {profile.descriptionIt && (
-          <div>
-            <dt className="font-medium text-(--pn-fg-muted)">Descrizione in italiano</dt>
-            <dd className="whitespace-pre-wrap">{profile.descriptionIt}</dd>
-          </div>
-        )}
-        {profile.descriptionEn && (
-          <div>
-            <dt className="font-medium text-(--pn-fg-muted)">Descrizione in inglese</dt>
-            <dd className="whitespace-pre-wrap" lang="en">
-              {profile.descriptionEn}
-            </dd>
-          </div>
-        )}
-        {profile.email && (
-          <div>
-            <dt className="font-medium text-(--pn-fg-muted)">Email pubblica</dt>
-            <dd>{profile.email}</dd>
-          </div>
-        )}
-        {profile.links.length > 0 && (
-          <div>
-            <dt className="mb-2 font-medium text-(--pn-fg-muted)">Sito e social</dt>
-            <dd>
-              <ul className="space-y-2">
-                {profile.links.map((link, i) => {
+    <article className="@container overflow-hidden rounded-xl border border-(--pn-line) bg-(--pn-surface)">
+      <header className="flex flex-wrap items-center gap-3 border-b border-(--pn-line) bg-(--pn-muted) p-4 sm:gap-4 sm:p-5">
+        <AssociationMark name={profile.name} logo={profile.logo} className="size-16 sm:size-20" reveal />
+        <div className="min-w-0 flex-1">
+          <h3 className="text-lg font-semibold wrap-anywhere sm:text-xl">{profile.name}</h3>
+          {profile.acronym && <p className="mt-1 text-sm font-medium text-(--pn-fg-muted)">{profile.acronym}</p>}
+        </div>
+        {badge}
+      </header>
+      {(description || hasContacts) && (
+        <div
+          className={cn(
+            "grid gap-5 p-4 sm:p-5",
+            description && hasContacts && "@min-[640px]:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] @min-[640px]:gap-7"
+          )}
+        >
+          {description && (
+            <section aria-label="Presentazione" className="min-w-0 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="text-sm font-semibold">Presentazione</h4>
+                {bilingual && (
+                  <SegmentedControl
+                    label="Lingua della presentazione"
+                    value={language}
+                    onValueChange={setLanguage}
+                    items={[
+                      { value: "it", label: "IT", ariaLabel: "Italiano" },
+                      { value: "en", label: "EN", ariaLabel: "Inglese" },
+                    ]}
+                    className="h-8"
+                  />
+                )}
+              </div>
+              <p lang={shownLanguage} className="max-w-[65ch] text-sm leading-6 wrap-anywhere whitespace-pre-wrap">
+                {description}
+              </p>
+            </section>
+          )}
+          {hasContacts && (
+            <section aria-label="Contatti e social" className="min-w-0 space-y-3">
+              <h4 className="text-sm font-semibold">Contatti e social</h4>
+              <ul className="divide-y divide-(--pn-line) overflow-hidden rounded-lg border border-(--pn-line)">
+                {profile.email && (
+                  <li>
+                    <a href={`mailto:${profile.email}`} className={profileLinkClass}>
+                      <Mail className="size-4 shrink-0 text-(--pn-accent)" aria-hidden />
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-medium">Email</span>
+                        <span className="block text-xs wrap-anywhere text-(--pn-fg-muted)">{profile.email}</span>
+                      </span>
+                    </a>
+                  </li>
+                )}
+                {profile.links.map((link, index) => {
                   const Icon = platformIcon[link.platform]
                   const platform = platformLabel[link.platform]
                   const host = new URL(link.url).hostname.replace(/^www\./, "")
                   return (
-                    <li key={`${link.platform}-${i}`}>
+                    <li key={`${link.platform}-${index}`}>
                       <a
                         href={link.url}
                         target="_blank"
                         rel="noreferrer"
                         aria-label={`Apri ${link.label} su ${host} in una nuova scheda`}
-                        className="group flex min-h-11 items-center gap-3 rounded-lg border border-(--pn-line-strong) bg-(--pn-surface-raised) px-3 py-2 hover:border-(--pn-hover-line) hover:bg-(--pn-hover)"
+                        className={profileLinkClass}
                       >
                         <Icon className="size-4 shrink-0 text-(--pn-accent)" aria-hidden />
                         <span className="min-w-0 flex-1">
-                          <span className="block font-medium break-words">{link.label}</span>
-                          <span className="block text-xs break-words text-(--pn-fg-muted)">
+                          <span className="block font-medium wrap-anywhere">{link.label}</span>
+                          <span className="block text-xs wrap-anywhere text-(--pn-fg-muted)">
                             {link.label.toLocaleLowerCase("it") !== platform.toLocaleLowerCase("it") &&
                               `${platform} · `}
                             {host}
                           </span>
                         </span>
-                        <ExternalLink
-                          className="size-4 shrink-0 text-(--pn-fg-muted) group-hover:text-(--pn-accent)"
-                          aria-hidden
-                        />
+                        <ExternalLink className="size-3.5 shrink-0 text-(--pn-fg-muted)" aria-hidden />
                       </a>
                     </li>
                   )
                 })}
               </ul>
-            </dd>
-          </div>
-        )}
-      </dl>
-    </div>
+            </section>
+          )}
+        </div>
+      )}
+    </article>
   )
 }
+
+const profileLinkClass =
+  "flex min-h-11 items-center gap-2.5 px-3 py-2 text-sm hover:bg-(--pn-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--pn-accent)"
 
 type RepresentationRole = (typeof roleOptions)[number]["value"]
 

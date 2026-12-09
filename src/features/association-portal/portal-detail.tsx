@@ -1,5 +1,6 @@
 import { getRouteApi, Link, useRouteContext, useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
+import { Activity, CalendarDays, ClipboardList, Globe2, House, UsersRound } from "lucide-react"
 import { useRef, useState } from "react"
 
 import {
@@ -7,12 +8,13 @@ import {
   FormField,
   InlineAlert,
   RecordHeader,
-  SegmentedControl,
+  SectionHeading,
   SelectField,
   StatusBadge,
 } from "@/components/primitives"
 import { appToast, PageBar, PageContent } from "@/components/shell"
 import { Button } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
 
 import { EventsTab } from "./portal-calendar"
 import { portalSubmissionError } from "./portal-errors"
@@ -27,6 +29,9 @@ import {
   validAssociationEmail,
   withAssociationEmail,
 } from "./portal-form"
+import { AssociationMark } from "./portal-media"
+import { AssociationOverview } from "./portal-overview"
+import { ProfileComparison } from "./portal-profile-comparison"
 import { reviewPortalAssociation } from "./portal-review.functions"
 import {
   AssociationEmailField,
@@ -79,12 +84,12 @@ export function PortalDetail({ association: a, events }: { association: Detail; 
   const { tab: selectedTab, request } = detailRoute.useSearch()
   const navigate = detailRoute.useNavigate()
   const fullRecord = a.operator || !!a.role
-  const tab = !fullRecord
-    ? "requests"
-    : selectedTab === "events" && !events
-      ? "profile"
-      : (selectedTab ?? (request || !a.registered || (a.operator && a.pending > 0) ? "requests" : "profile"))
-  const focused = a.requests.find((q) => q.id === request)
+  const availableTab = selectedTab === "events" && !events ? undefined : selectedTab
+  const tab =
+    !fullRecord || (availableTab === "home" && !a.registered)
+      ? "requests"
+      : (availableTab ?? (request || !a.registered ? "requests" : "home"))
+  const focused = tab === "requests" ? a.requests.find((q) => q.id === request) : undefined
   const openRequests = a.requests.filter(isOpenRequest).reverse()
   const closedRequests = a.requests.filter((q) => !isOpenRequest(q)).reverse()
   const listedRequests = focused ? [focused] : [...openRequests, ...closedRequests]
@@ -317,6 +322,7 @@ export function PortalDetail({ association: a, events }: { association: Detail; 
         <div className="space-y-6">
           <RecordHeader
             title={a.name}
+            avatar={a.registered && <AssociationMark name={a.name} logo={a.publishedProfile?.logo ?? null} />}
             meta={a.registered ? statusLabel[a.role ?? a.status] : "Domanda di registrazione"}
           />
           {a.unrepresented && a.registered && a.operator && tab === "members" && (
@@ -332,69 +338,78 @@ export function PortalDetail({ association: a, events }: { association: Detail; 
             </InlineAlert>
           )}
           {fullRecord && (
-            <div className="overflow-x-auto">
-              <SegmentedControl
-                label="Sezioni associazione"
-                value={tab}
-                onValueChange={setTab}
-                items={[
-                  { value: "profile", label: "Scheda pubblica" },
-                  ...(events ? [{ value: "events" as const, label: "Eventi" }] : []),
-                  { value: "requests", label: "Richieste", count: a.pending },
-                  ...(a.registered ? [{ value: "members" as const, label: "Referenti" }] : []),
-                  { value: "activity", label: "Attività" },
-                ]}
-              />
-            </div>
+            <nav aria-label="Sezioni dell’associazione" className="border-b border-(--pn-line)">
+              <ul className="grid grid-cols-3 gap-x-1 gap-y-1 sm:flex sm:flex-wrap sm:gap-x-5">
+                {(
+                  [
+                    ...(a.registered ? [{ id: "home", label: "Home", icon: House } as const] : []),
+                    { id: "profile", label: "Scheda pubblica", icon: Globe2 },
+                    ...(events ? [{ id: "events", label: "Eventi", icon: CalendarDays } as const] : []),
+                    { id: "requests", label: "Richieste", icon: ClipboardList },
+                    ...(a.registered ? [{ id: "members", label: "Referenti", icon: UsersRound } as const] : []),
+                    { id: "activity", label: "Attività", icon: Activity },
+                  ] as const
+                ).map(({ id, label, icon: Icon }) => (
+                  <li key={id} className="min-w-0">
+                    <Link
+                      to="/dashboard/associations/$id"
+                      params={{ id: a.id }}
+                      search={{ tab: id }}
+                      activeOptions={{ exact: true }}
+                      aria-current={tab === id ? "page" : undefined}
+                      className={cn(
+                        "flex min-h-11 items-center gap-1.5 border-b-2 px-1.5 text-[13px] leading-tight font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--pn-accent) sm:px-1 sm:text-sm",
+                        tab === id
+                          ? "border-(--pn-accent) text-(--pn-accent)"
+                          : "border-transparent text-(--pn-fg-muted) hover:text-(--pn-fg)"
+                      )}
+                    >
+                      <Icon className="size-4 shrink-0" aria-hidden />
+                      <span>{label}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
           )}
+          {tab === "home" && a.registered && <AssociationOverview association={a} events={events ?? []} />}
           {tab === "profile" && (
-            <div className={working ? "grid items-start gap-5 lg:grid-cols-2" : "max-w-3xl"}>
-              <section className={panelClass}>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="font-semibold">Scheda pubblica sul sito</h2>
-                  <StatusBadge tone={a.publishedProfile ? "success" : "neutral"}>
-                    {a.publishedProfile ? "Pubblicata" : "Non pubblicata"}
-                  </StatusBadge>
-                </div>
+            <div className="space-y-5">
+              <section className="space-y-4">
+                <SectionHeading
+                  title="Scheda sul sito"
+                  action={!working && a.canEdit && <Button onClick={() => editProfile()}>{publishLabel}</Button>}
+                />
                 {a.publishedProfile ? (
-                  <>
-                    <p className="text-sm text-(--pn-fg-muted)">
-                      Questa è la versione che vedono i visitatori del sito di PoliNetwork.
-                    </p>
-                    <ProfilePreview profile={a.publishedProfile} />
-                  </>
+                  <ProfilePreview
+                    profile={a.publishedProfile}
+                    badge={<StatusBadge tone="success">Pubblicata</StatusBadge>}
+                  />
                 ) : (
-                  <p className="text-sm text-(--pn-fg-muted)">
-                    Sul sito di PoliNetwork non è visibile alcuna scheda per questa associazione.
-                  </p>
-                )}
-                {!working && a.canEdit && <Button onClick={() => editProfile()}>{publishLabel}</Button>}
-                {!a.publishedProfile && a.registered && (
-                  <details className="border-t border-(--pn-line) pt-3">
-                    <summary className="cursor-pointer text-sm font-medium">Dati interni del registro</summary>
-                    <div className="pt-3">
-                      <ProfilePreview profile={a.profile} />
-                    </div>
-                  </details>
+                  <div className={panelClass}>
+                    <StatusBadge tone="neutral">Non pubblicata</StatusBadge>
+                    <p className="text-sm text-(--pn-fg-muted)">
+                      La scheda sarà visibile dopo l’approvazione di PoliNetwork.
+                    </p>
+                    {a.registered && (
+                      <details className="border-t border-(--pn-line) pt-3">
+                        <summary className="cursor-pointer text-sm font-medium">Dati interni del registro</summary>
+                        <div className="pt-3">
+                          <ProfilePreview profile={a.profile} />
+                        </div>
+                      </details>
+                    )}
+                  </div>
                 )}
               </section>
               {working && (
                 <section className={panelClass}>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="font-semibold">Versione proposta per il sito</h2>
-                    <RequestStatus request={working} />
-                  </div>
-                  <p className="text-sm text-(--pn-fg-muted)">
-                    {working.status === "submitted"
-                      ? "La proposta sarà visibile sul sito dopo l’approvazione di PoliNetwork."
-                      : "Questa versione è visibile nel portale. Per pubblicarla serve l’approvazione di PoliNetwork."}
-                  </p>
+                  <SectionHeading title="Proposta di aggiornamento" action={<RequestStatus request={working} />} />
                   {working.response && working.status === "changes" && (
                     <InlineAlert tone="warning">
                       <p className="whitespace-pre-wrap">{working.response}</p>
                     </InlineAlert>
                   )}
-                  {working.profile && <ProfilePreview profile={working.profile} />}
                   <div className="flex flex-wrap gap-2">
                     {a.canEdit && working.status !== "submitted" && (
                       <Button
@@ -413,18 +428,31 @@ export function PortalDetail({ association: a, events }: { association: Detail; 
                       readyToSend(working.profile, working.explanation) &&
                       submitButton(working)}
                     <Button
-                      variant={working.status === "submitted" && a.operator ? "default" : "ghost"}
+                      variant={working.status === "submitted" && a.operator ? "default" : "outline"}
                       onClick={() => void navigate({ search: { tab: "requests", request: working.id } })}
                     >
                       {working.status === "submitted" && a.operator ? "Valuta proposta" : "Apri richiesta"}
                     </Button>
                   </div>
+                  {working.profile && (
+                    <details className="border-t border-(--pn-line) pt-3">
+                      <summary className="cursor-pointer text-sm font-medium">Vedi anteprima della proposta</summary>
+                      <div className="pt-3">
+                        <ProfilePreview profile={working.profile} />
+                      </div>
+                    </details>
+                  )}
                 </section>
               )}
             </div>
           )}
           {tab === "events" && events && (
-            <EventsTab associationId={a.id} events={events} canCreate={!!a.role && a.status === "active"} />
+            <EventsTab
+              associationId={a.id}
+              associationName={a.name}
+              events={events}
+              canCreate={!!a.role && a.status === "active"}
+            />
           )}
           {tab === "requests" && (
             <div className="space-y-4">
@@ -443,6 +471,12 @@ export function PortalDetail({ association: a, events }: { association: Detail; 
                 const awaitingAcceptance = (q.kind === "membership" || q.kind === "access") && !q.accepted
                 const canChangeProfile =
                   q.kind === "content" ? a.canEdit : q.kind === "registration" && q.by === user.sub
+                const showProfile = inReview || focused || (canChangeProfile && isOpenRequest(q))
+                const compareTo = q.kind === "content" && isOpenRequest(q) ? a.publishedProfile : null
+                const changedMember =
+                  q.kind === "membership" && (q.membershipSource === "member" || q.remove) && isOpenRequest(q)
+                    ? a.members.find((member) => member.active && member.sub === q.targetSub)
+                    : undefined
                 const approvalBlocked = a.status === "archived" || a.status === "suspended" || awaitingAcceptance
                 const canSend =
                   (q.status === "draft" || q.status === "changes") &&
@@ -480,6 +514,9 @@ export function PortalDetail({ association: a, events }: { association: Detail; 
                           </Button>
                         </div>
                       )}
+                    {q.profile && showProfile && compareTo && (
+                      <ProfileComparison published={compareTo} proposed={q.profile} />
+                    )}
                     {evidence.explanation && (
                       <div className="space-y-1">
                         <p className="text-sm font-medium">Motivazione della richiesta</p>
@@ -495,8 +532,20 @@ export function PortalDetail({ association: a, events }: { association: Detail; 
                     {(q.kind === "membership" || q.kind === "access") && (
                       <p className="text-sm">
                         {q.targetName || q.email || q.byName}
-                        {!q.remove && ` · Ruolo richiesto: ${statusLabel[q.role]}`}
+                        {!q.remove && !changedMember && ` · Ruolo richiesto: ${statusLabel[q.role]}`}
                       </p>
+                    )}
+                    {changedMember && (
+                      <dl className="grid gap-3 rounded-lg border border-(--pn-line) bg-(--pn-muted) p-3 text-sm sm:grid-cols-2">
+                        <div>
+                          <dt className="text-xs text-(--pn-fg-muted)">Ruolo attuale</dt>
+                          <dd>{statusLabel[changedMember.role]}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs text-(--pn-fg-muted)">Ruolo proposto</dt>
+                          <dd className="font-medium">{q.remove ? "Rimozione dell’accesso" : statusLabel[q.role]}</dd>
+                        </div>
+                      </dl>
                     )}
                     {q.kind === "membership" && q.targetEmail && (
                       <p className="text-sm text-(--pn-fg-muted)">
@@ -517,23 +566,21 @@ export function PortalDetail({ association: a, events }: { association: Detail; 
                         <p className="whitespace-pre-wrap">{q.response}</p>
                       </div>
                     )}
-                    {q.profile && (inReview || focused || (canChangeProfile && isOpenRequest(q))) && (
-                      <div className="grid gap-4 rounded-lg border border-(--pn-line) p-4 lg:grid-cols-2">
-                        {q.kind === "content" && a.publishedProfile && q.status !== "approved" && (
-                          <div>
-                            <h3 className="mb-3 text-sm font-medium text-(--pn-fg-muted)">Scheda attualmente online</h3>
-                            <ProfilePreview profile={a.publishedProfile} />
-                          </div>
+                    {q.profile && showProfile && !compareTo && (
+                      <div className="space-y-3 rounded-lg border border-(--pn-line) p-4">
+                        <h3 className="font-semibold">
+                          {q.kind === "registration" ? "Dati della registrazione" : "Scheda proposta"}
+                        </h3>
+                        {q.kind === "content" && isOpenRequest(q) && (
+                          <p className="text-sm text-(--pn-fg-muted)">
+                            Al momento sul sito non c’è una scheda per questa associazione. La proposta sarà la versione
+                            pubblicata se approvata.
+                          </p>
                         )}
-                        <div>
-                          <h3 className="mb-3 text-sm font-medium text-(--pn-fg-muted)">
-                            {q.kind === "registration" ? "Dati della registrazione" : "Scheda proposta"}
-                          </h3>
-                          <ProfilePreview profile={q.profile} />
-                        </div>
+                        <ProfilePreview profile={q.profile} />
                       </div>
                     )}
-                    {q.profile && !inReview && !focused && !(canChangeProfile && isOpenRequest(q)) && (
+                    {q.profile && !showProfile && (
                       <Link
                         to="/dashboard/associations/$id"
                         params={{ id: a.id }}

@@ -1,0 +1,87 @@
+import { Building2, ImageIcon } from "lucide-react"
+import { useState, type ReactNode } from "react"
+
+import { Button } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
+
+export function PortalMedia({
+  url,
+  alt,
+  label,
+  className,
+  imageClassName,
+  reveal = true,
+  fallback,
+}: {
+  url: string | null
+  alt: string
+  label: string
+  className?: string
+  imageClassName?: string
+  reveal?: boolean
+  fallback?: ReactNode
+}) {
+  const [revealed, setRevealed] = useState<string | null>(null)
+  const [failed, setFailed] = useState<string | null>(null)
+  const asset = url ? new URL(url) : null
+  const demo = asset?.hostname === "localhost" && asset.pathname.startsWith("/association-preview/")
+  // As with the previous logo preview, third-party hosts load only on request.
+  const allowed = demo || asset?.origin === "https://polinetworksa.blob.core.windows.net"
+  const icon = fallback ?? <ImageIcon className="size-5" aria-hidden />
+  return (
+    <div
+      className={cn(
+        "relative grid min-w-0 place-items-center overflow-hidden bg-(--pn-accent-soft) text-(--pn-accent)",
+        className
+      )}
+    >
+      {url && failed !== url && (allowed || revealed === url) ? (
+        <img
+          src={demo ? asset.pathname : url}
+          alt={alt}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onError={() => setFailed(url)}
+          className={cn("absolute inset-0 size-full object-cover", imageClassName)}
+        />
+      ) : url && asset && failed !== url && reveal ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          title={`Carica da ${asset.hostname}`}
+          className="z-10 mx-2 h-auto min-h-8 whitespace-normal text-balance"
+          onClick={() => setRevealed(url)}
+        >
+          {label}
+        </Button>
+      ) : (
+        icon
+      )}
+    </div>
+  )
+}
+
+export function AssociationMark({
+  name,
+  logo,
+  className,
+  reveal = false,
+}: {
+  name: string
+  logo: string | null
+  className?: string
+  reveal?: boolean
+}) {
+  return (
+    <PortalMedia
+      url={logo}
+      alt={`Logo di ${name}`}
+      label="Mostra logo"
+      reveal={reveal}
+      className={cn("size-14 shrink-0 rounded-xl border border-(--pn-line)", className)}
+      imageClassName="object-contain"
+      fallback={<Building2 className="size-[40%]" aria-hidden />}
+    />
+  )
+}

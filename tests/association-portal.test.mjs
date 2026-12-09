@@ -12,6 +12,7 @@ import {
   submitProfile,
   withAssociationEmail,
 } from "../src/features/association-portal/portal-form.ts"
+import { compareProfiles } from "../src/features/association-portal/portal-profile-changes.ts"
 import {
   applicantActions,
   assertLogoBytes,
@@ -236,6 +237,57 @@ void test("sending a new profile leaves a draft if the association changes after
   assert.equal(result.notes, "Concurrent change")
 })
 
+const comparisonProfile = {
+  name: "Associazione Alfa",
+  acronym: "ALFA",
+  descriptionIt: "Attività per gli studenti.",
+  descriptionEn: "Activities for students.",
+  logo: null,
+  email: "segreteria@example.org",
+  links: [],
+}
+
+void test("the profile comparison identifies changed values, additions and removals", () => {
+  const proposed = {
+    ...comparisonProfile,
+    descriptionIt: "Laboratori per gli studenti.",
+    logo: "https://example.org/logo.png",
+    email: "",
+  }
+  assert.deepEqual(compareProfiles(comparisonProfile, proposed), {
+    fields: [
+      {
+        field: "descriptionIt",
+        label: "Descrizione in italiano",
+        before: "Attività per gli studenti.",
+        after: "Laboratori per gli studenti.",
+      },
+      { field: "email", label: "Email pubblica", before: "segreteria@example.org", after: "" },
+      { field: "logo", label: "Logo", before: null, after: "https://example.org/logo.png" },
+    ],
+    links: null,
+  })
+})
+
+void test("the profile comparison preserves duplicate links and recognises order-only changes", () => {
+  const instagram = { platform: "instagram", label: "Instagram", url: "https://www.instagram.com/" }
+  const telegram = { platform: "telegram", label: "Telegram", url: "https://t.me/" }
+  const published = { ...comparisonProfile, links: [instagram, instagram, telegram] }
+  const edited = { ...comparisonProfile, links: [{ ...instagram, label: "Profilo Instagram" }, instagram, telegram] }
+  const reordered = { ...comparisonProfile, links: [telegram, instagram, instagram] }
+  assert.deepEqual(compareProfiles(published, edited).links, {
+    before: [instagram],
+    after: [edited.links[0]],
+    reordered: false,
+  })
+  assert.deepEqual(compareProfiles(published, reordered).links, {
+    before: published.links,
+    after: reordered.links,
+    reordered: true,
+  })
+  assert.deepEqual(compareProfiles(published, published), { fields: [], links: null })
+})
+
 void test("association email stays optional and separate from the public profile", () => {
   const reason = "Sono referente dell’associazione."
   assert.equal(withAssociationEmail(reason, ""), reason)
@@ -414,7 +466,7 @@ void test("representatives never send an event decision or an internal note", as
     assert.equal(isEventOperatorAction(action), true)
     assert.equal(isEventRepresentativeCommand({ action }), false)
   }
-  for (const action of ["save", "submit", "withdraw", "cancel", "delete"])
+  for (const action of ["save", "submit", "withdraw", "respondCollaboration", "cancel", "delete"])
     assert.equal(isEventRepresentativeCommand({ action }), true)
   assert.equal(isEventRepresentativeCommand({ action: "comment", internal: false }), true)
   assert.equal(isEventRepresentativeCommand({ action: "comment", internal: true }), false)
@@ -485,9 +537,10 @@ void test("the event fixture follows the backend: draft, review, edits after app
   event = await events.get(responsible, id)
   await events.command(responsible, { id, revision: event.revision, action: "submit" })
 
-  // The co-organizer reads it and can do nothing with it.
+  // A responsible of the invited association can reply, while editing stays with the owner.
   const shared = await events.get(beta, id)
   assert.equal(shared.coOrganizer, true)
+  assert.equal(shared.coOrganizers[0].canRespond, true)
   assert.equal(shared.canEdit || shared.canComment || shared.canDelete, false)
   assert.ok((await events.list(beta, partner.id)).some((e) => e.id === id))
   await assert.rejects(events.command(beta, { id, revision: shared.revision, action: "withdraw" }), /owner association/)
@@ -506,6 +559,18 @@ void test("the event fixture follows the backend: draft, review, edits after app
     action: "comment",
     note: "Solo per noi",
     internal: true,
+  })
+  event = await events.get(operator, id)
+  await assert.rejects(
+    events.command(operator, { id, revision: event.revision, action: "approve", note: "" }),
+    /must confirm/
+  )
+  await events.command(beta, {
+    id,
+    revision: event.revision,
+    action: "respondCollaboration",
+    associationId: partner.id,
+    accept: true,
   })
   event = await events.get(operator, id)
   await events.command(operator, { id, revision: event.revision, action: "approve", note: "" })
@@ -529,6 +594,15 @@ void test("the event fixture follows the backend: draft, review, edits after app
   })
   event = await events.get(operator, id)
   assert.equal(event.status, "submitted")
+  assert.equal(event.coOrganizers[0].decision, null)
+  await events.command(beta, {
+    id,
+    revision: event.revision,
+    action: "respondCollaboration",
+    associationId: partner.id,
+    accept: true,
+  })
+  event = await events.get(operator, id)
   await events.command(operator, { id, revision: event.revision, action: "approve", note: "" })
   event = await events.get(responsible, id)
   assert.equal(event.canCancel, true)

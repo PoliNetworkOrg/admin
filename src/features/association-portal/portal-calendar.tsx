@@ -1,9 +1,10 @@
 import { Link, useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
-import { CalendarDays } from "lucide-react"
+import { ArrowRight, CalendarDays, Clock3, MapPin, Plus, UsersRound } from "lucide-react"
 import { useEffect, useId, useState } from "react"
 
 import {
+  buttonMotion,
   checkboxControl,
   ConfirmDialog,
   DataTable,
@@ -16,19 +17,23 @@ import {
   InlineAlert,
   KeyValueList,
   RecordHeader,
+  SectionHeading,
   SegmentedControl,
   StatusBadge,
   type DataTableColumn,
   type StatusTone,
 } from "@/components/primitives"
 import { appToast, PageBar, PageContent, Toolbar } from "@/components/shell"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
+import { cn } from "@/lib/utils"
 
 import { changePortalEvent, createPortalEvent, uploadPortalPoster } from "./event.functions"
 import { formatMoment, romeMoment, romeParts } from "./portal-dates"
+import { EventWebsitePreview } from "./portal-event-preview"
 import { parseForm } from "./portal-form"
+import { PortalMedia } from "./portal-media"
 import { reviewPortalEvent } from "./portal-review.functions"
 import { panelClass, TextField } from "./portal-ui"
 import {
@@ -64,12 +69,60 @@ const statusTone = {
   cancelled: "neutral",
 } satisfies Record<EventStatus, StatusTone>
 
-export function EventStatusBadge({ status }: { status: EventStatus }) {
-  return <StatusBadge tone={statusTone[status]}>{eventStatusLabel[status]}</StatusBadge>
+const collaborationGate = (event: CalendarEvent) => {
+  if (event.status !== "submitted") return null
+  if (event.coOrganizers.some(({ decision }) => decision === "declined")) return "declined"
+  if (event.coOrganizers.some(({ decision }) => decision !== "confirmed")) return "pending"
+  return null
+}
+
+export function EventStatusBadge({ event }: { event: CalendarEvent }) {
+  const gate = collaborationGate(event)
+  if (gate === "declined") return <StatusBadge tone="danger">Collaborazione rifiutata</StatusBadge>
+  if (gate === "pending") return <StatusBadge tone="warning">In attesa di conferme</StatusBadge>
+  return <StatusBadge tone={statusTone[event.status]}>{eventStatusLabel[event.status]}</StatusBadge>
+}
+
+function CollaborationStatus({ decision }: Pick<CalendarEvent["coOrganizers"][number], "decision">) {
+  switch (decision) {
+    case "confirmed":
+      return <StatusBadge tone="success">Confermata</StatusBadge>
+    case "declined":
+      return <StatusBadge tone="danger">Rifiutata</StatusBadge>
+    case "legacy":
+      return <StatusBadge tone="neutral">Già pubblicata</StatusBadge>
+    default:
+      return <StatusBadge tone="warning">In attesa</StatusBadge>
+  }
 }
 
 const untitled = (e: CalendarEvent) => e.content.title || "Evento senza titolo"
 const place = (c: EventContent) => (c.online ? `Online${c.venue ? ` · ${c.venue}` : ""}` : c.venue)
+
+const eventFeedback = (event: CalendarEvent) =>
+  event.transitions.findLast(
+    (transition) => transition.kind === "transition" && transition.to === event.status && !transition.internal
+  )?.note
+
+const attentionPriority = { "Rispondi all’invito": 0, "Integra evento": 1, "Apri bozza": 2 }
+
+function eventNextAction(event: CalendarEvent, associationId: string): keyof typeof attentionPriority | null {
+  if (event.coOrganizers.some((association) => association.id === associationId && association.canRespond))
+    return "Rispondi all’invito"
+  if (event.associationId !== associationId || !event.canEdit) return null
+  if (event.status === "changes_requested") return "Integra evento"
+  if (event.status === "draft") return "Apri bozza"
+  return null
+}
+
+export function eventsNeedingAttention(events: CalendarEvent[], associationId: string) {
+  return events
+    .flatMap((event) => {
+      const action = eventNextAction(event, associationId)
+      return action ? [{ event, action }] : []
+    })
+    .sort((a, b) => attentionPriority[a.action] - attentionPriority[b.action])
+}
 
 export const EMPTY_EVENT: EventContent = {
   title: "",
@@ -104,7 +157,7 @@ function CoOrganizerField({
     <FormField
       htmlFor={`${id}-search`}
       label="Co-organizzatori (facoltativi)"
-      hint="I loro referenti vedono l’evento senza poterlo modificare. Al massimo 10."
+      hint="All’invio i loro responsabili ricevono un invito via email. Devono confermare prima della pubblicazione."
     >
       <div className="space-y-2">
         {options.length > 8 && (
@@ -189,6 +242,7 @@ function MomentFields({
 function EventDialog({
   title,
   associationId,
+  associationName,
   initial,
   known,
   approved = false,
@@ -197,6 +251,7 @@ function EventDialog({
 }: {
   title: string
   associationId: string
+  associationName: string
   initial: EventContent
   /** The co-organizers already chosen, named even if the directory no longer lists them. */
   known: Association[]
@@ -233,6 +288,7 @@ function EventDialog({
   const options = [...known.filter((k) => !directory?.some((d) => d.id === k.id)), ...(directory ?? [])]
     .filter((o) => o.id !== associationId)
     .sort((a, b) => a.name.localeCompare(b.name, "it"))
+  const content = { ...value, startsAt: romeMoment(start.day, start.time), endsAt: romeMoment(end.day, end.time) }
   const dirty =
     JSON.stringify(value) !== JSON.stringify(initial) ||
     JSON.stringify(start) !== JSON.stringify(romeParts(initial.startsAt)) ||
@@ -256,20 +312,12 @@ function EventDialog({
       notice={
         approved ? (
           <InlineAlert tone="warning">
-            L’evento è già approvato: salvando le modifiche torna in revisione e sparisce dal sito finché PoliNetwork
-            non lo approva di nuovo.
+            Salvando, l’evento torna in revisione. Per ripubblicarlo servono una nuova approvazione di PoliNetwork e la
+            conferma di tutti i co-organizzatori selezionati.
           </InlineAlert>
         ) : undefined
       }
-      onSubmit={() =>
-        onSave(
-          parseForm(eventContentSchema, {
-            ...value,
-            startsAt: romeMoment(start.day, start.time),
-            endsAt: romeMoment(end.day, end.time),
-          })
-        )
-      }
+      onSubmit={() => onSave(parseForm(eventContentSchema, content))}
     >
       <TextField label="Titolo" value={value.title} onChange={(v) => set("title", v)} maxLength={200} />
       <TextField
@@ -319,7 +367,14 @@ function EventDialog({
       >
         <div className="flex flex-wrap items-center gap-3">
           {value.poster && (
-            <img src={value.poster} alt="" referrerPolicy="no-referrer" className="h-16 rounded-md object-contain" />
+            <PortalMedia
+              url={value.poster}
+              alt=""
+              label="Mostra locandina"
+              className="h-16 w-20 rounded-md"
+              imageClassName="object-contain"
+              reveal={false}
+            />
           )}
           <FileButton
             id={`${id}-poster`}
@@ -364,17 +419,165 @@ function EventDialog({
           onChange={(ids) => set("coOrganizerIds", ids)}
         />
       )}
+      <details className="rounded-lg border border-(--pn-line) bg-(--pn-muted) p-3">
+        <summary className="cursor-pointer text-sm font-medium">Guarda l’anteprima sul sito</summary>
+        <div className="pt-3">
+          <EventWebsitePreview
+            content={content}
+            organizers={[
+              associationName,
+              ...options
+                .filter((association) => content.coOrganizerIds.includes(association.id))
+                .map(({ name }) => name),
+            ]}
+          />
+        </div>
+      </details>
     </FormDialog>
+  )
+}
+
+const eventLinkClass = cn(
+  buttonVariants({ variant: "outline" }),
+  buttonMotion,
+  "border-(--pn-line-strong) bg-(--pn-surface-raised)"
+)
+
+function EventDateAndPlace({ content }: { content: EventContent }) {
+  const venue = place(content)
+  return (
+    <div className="space-y-1.5 text-sm text-(--pn-fg-muted)">
+      <p className="flex items-start gap-1.5">
+        <Clock3 className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+        {content.startsAt ? (
+          <time dateTime={content.startsAt}>{formatMoment(content.startsAt)}</time>
+        ) : (
+          "Data da scegliere"
+        )}
+      </p>
+      {venue && (
+        <p className="flex items-start gap-1.5">
+          <MapPin className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+          <span className="wrap-anywhere">{venue}</span>
+        </p>
+      )}
+    </div>
+  )
+}
+
+function EventList({ events, associationId }: { events: CalendarEvent[]; associationId: string }) {
+  const actionable = eventsNeedingAttention(events, associationId)
+  const attentionIds = new Set(actionable.map(({ event }) => event.id))
+  const otherEvents = events.filter((event) => !attentionIds.has(event.id))
+  return (
+    <>
+      {actionable.length > 0 && (
+        <section className="space-y-3">
+          <SectionHeading title="Da seguire" />
+          <ul className="divide-y divide-(--pn-line) rounded-xl border border-(--pn-line) bg-(--pn-surface)">
+            {actionable.map(({ event, action }) => {
+              const invitation = action === "Rispondi all’invito"
+              const Icon = invitation ? UsersRound : CalendarDays
+              const hint = invitation
+                ? `Invito da ${event.associationName}`
+                : event.status === "changes_requested"
+                  ? eventFeedback(event)
+                  : null
+              return (
+                <li key={event.id} className="flex items-start gap-3 p-3.5 sm:items-center sm:px-5">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-(--pn-accent-soft) text-(--pn-accent)">
+                    <Icon className="size-4.5" aria-hidden />
+                  </span>
+                  <div className="flex min-w-0 flex-1 flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-sm font-semibold wrap-anywhere">{untitled(event)}</h3>
+                        <EventStatusBadge event={event} />
+                      </div>
+                      {hint && <p className="line-clamp-2 text-sm wrap-anywhere text-(--pn-fg-muted)">{hint}</p>}
+                    </div>
+                    <Link
+                      to="/dashboard/associations/events/$eventId"
+                      params={{ eventId: event.id }}
+                      aria-label={`${action} «${untitled(event)}»`}
+                      className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "shrink-0 text-(--pn-accent)")}
+                    >
+                      {action} <ArrowRight data-icon="inline-end" aria-hidden />
+                    </Link>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      )}
+      {otherEvents.length > 0 && (
+        <section className="space-y-3">
+          <SectionHeading title={actionable.length ? "Altri eventi" : "Tutti gli eventi"} />
+          <ul className="grid gap-3 @min-[720px]:grid-cols-2">
+            {otherEvents.map((event) => (
+              <li
+                key={event.id}
+                className="flex min-w-0 overflow-hidden rounded-xl border border-(--pn-line) bg-(--pn-surface)"
+              >
+                {event.content.poster && (
+                  <PortalMedia
+                    url={event.content.poster}
+                    alt=""
+                    label="Mostra locandina"
+                    reveal={false}
+                    className="my-4 ml-4 aspect-[4/5] w-[29%] max-w-32 shrink-0 self-start rounded-md"
+                  />
+                )}
+                <div className="flex min-w-0 flex-1 flex-col items-start gap-3 p-4">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <h3 className="text-base font-semibold wrap-anywhere">{untitled(event)}</h3>
+                    <EventStatusBadge event={event} />
+                  </div>
+                  <EventDateAndPlace content={event.content} />
+                  {event.associationId !== associationId && (
+                    <p className="text-sm wrap-anywhere text-(--pn-fg-muted)">Proposto da {event.associationName}</p>
+                  )}
+                  <div className="mt-auto flex flex-wrap items-center gap-1">
+                    <Link
+                      to="/dashboard/associations/events/$eventId"
+                      params={{ eventId: event.id }}
+                      aria-label={`Apri evento «${untitled(event)}»`}
+                      className={eventLinkClass}
+                    >
+                      Apri evento <ArrowRight data-icon="inline-end" aria-hidden />
+                    </Link>
+                    {event.content.poster && (
+                      <Link
+                        to="/dashboard/associations/events/$eventId"
+                        params={{ eventId: event.id }}
+                        hash="anteprima-sul-sito"
+                        className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "text-(--pn-accent)")}
+                        aria-label={`Anteprima sul sito di «${untitled(event)}»`}
+                      >
+                        Anteprima sul sito
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
   )
 }
 
 /** The association's events, its own and those it co-organizes, in its Eventi tab. */
 export function EventsTab({
   associationId,
+  associationName,
   events,
   canCreate,
 }: {
   associationId: string
+  associationName: string
   events: CalendarEvent[]
   canCreate: boolean
 }) {
@@ -383,46 +586,31 @@ export function EventsTab({
   // A fresh ID per dialog: a retry after an uncertain failure finds the event the first attempt made.
   const [creating, setCreating] = useState<string | null>(null)
   return (
-    <section className={panelClass}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-medium">Eventi</h2>
-        {canCreate && <Button onClick={() => setCreating(crypto.randomUUID())}>Nuovo evento</Button>}
-      </div>
-      <p className="text-sm text-(--pn-fg-muted)">
-        Gli eventi approvati da PoliNetwork compaiono nel calendario del sito. Gli eventi co-organizzati con altre
-        associazioni si possono leggere ma non modificare.
-      </p>
-      {events.length === 0 ? (
-        <p className="text-sm text-(--pn-fg-muted)">Non ci sono ancora eventi.</p>
-      ) : (
-        <ul className="divide-y divide-(--pn-line)">
-          {events.map((e) => (
-            <li key={e.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-              <div className="min-w-0">
-                <Link
-                  to="/dashboard/associations/events/$eventId"
-                  params={{ eventId: e.id }}
-                  className="font-medium underline"
-                >
-                  {untitled(e)}
-                </Link>
-                <p className="text-sm text-(--pn-fg-muted)">
-                  {e.content.startsAt ? formatMoment(e.content.startsAt) : "Data da scegliere"}
-                  {place(e.content) ? ` · ${place(e.content)}` : ""}
-                </p>
-                {e.associationId !== associationId && (
-                  <p className="text-sm text-(--pn-fg-muted)">Co-organizzato, proposto da {e.associationName}</p>
-                )}
-              </div>
-              <EventStatusBadge status={e.status} />
-            </li>
-          ))}
-        </ul>
+    <section className="@container space-y-5">
+      <SectionHeading
+        title="Eventi"
+        action={
+          canCreate && (
+            <Button className={buttonMotion} onClick={() => setCreating(crypto.randomUUID())}>
+              <Plus data-icon="inline-start" aria-hidden />
+              Nuovo evento
+            </Button>
+          )
+        }
+      />
+      {events.length === 0 && (
+        <EmptyState
+          icon={CalendarDays}
+          title="Nessun evento"
+          text={canCreate ? "Usa Nuovo evento per preparare la prima proposta." : undefined}
+        />
       )}
+      <EventList events={events} associationId={associationId} />
       {creating && (
         <EventDialog
           title="Nuovo evento"
           associationId={associationId}
+          associationName={associationName}
           initial={EMPTY_EVENT}
           known={[]}
           onClose={() => setCreating(null)}
@@ -584,9 +772,8 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
   }
   const c = e.content
   const decide = e.operator && e.status === "submitted"
-  const feedback = e.transitions.findLast(
-    (transition) => transition.kind === "transition" && transition.to === e.status && !transition.internal
-  )?.note
+  const gate = collaborationGate(e)
+  const feedback = eventFeedback(e)
   const needsContent = !c.title || !c.descriptionIt || !c.descriptionEn || !c.startsAt || (!c.online && !c.venue)
   return (
     <>
@@ -616,7 +803,7 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
         <div className="space-y-6">
           <RecordHeader
             title={c.title || "Evento senza titolo"}
-            badge={<EventStatusBadge status={e.status} />}
+            badge={<EventStatusBadge event={e} />}
             meta={`${e.associationName} · proposto da ${e.createdByName}`}
             actions={
               <>
@@ -634,15 +821,25 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
                 )}
                 {e.canSubmit && !needsContent && (
                   <ConfirmDialog
-                    title="Inviare l’evento a PoliNetwork?"
-                    description="Non si potrà modificare finché PoliNetwork non lo esamina, a meno di ritirarlo."
+                    title={
+                      e.coOrganizers.length ? "Inviare la proposta e gli inviti?" : "Inviare l’evento a PoliNetwork?"
+                    }
+                    description={
+                      e.coOrganizers.length
+                        ? "Invieremo un’email ai responsabili invitati. L’evento sarà pubblicato dopo tutte le conferme e l’approvazione di PoliNetwork."
+                        : "PoliNetwork riceverà la proposta per approvarne la pubblicazione nel calendario."
+                    }
                     confirmLabel="Invia evento"
                     cancelLabel="Annulla"
                     tone="primary"
                     onConfirm={() => run({ action: "submit" }, "Evento inviato.")}
                     trigger={
                       <Button variant={e.status === "changes_requested" ? "outline" : "default"}>
-                        {e.status === "changes_requested" ? "Invia di nuovo" : "Invia a PoliNetwork"}
+                        {e.status === "changes_requested"
+                          ? "Invia di nuovo"
+                          : e.coOrganizers.length
+                            ? "Invia proposta e inviti"
+                            : "Invia a PoliNetwork"}
                       </Button>
                     }
                   />
@@ -650,32 +847,35 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
                 {e.canWithdraw && (
                   <ConfirmDialog
                     title="Ritirare l’evento?"
-                    description="L’evento torna in bozza e PoliNetwork non lo esamina finché non lo invii di nuovo."
+                    description={
+                      e.coOrganizers.length
+                        ? "L’evento torna in bozza. Potrai modificarlo e inviare nuovi inviti."
+                        : "L’evento torna in bozza e potrai modificarlo prima di inviarlo di nuovo."
+                    }
                     confirmLabel="Ritira evento"
                     cancelLabel="Annulla"
                     tone="primary"
                     onConfirm={() => run({ action: "withdraw" }, "Evento ritirato.")}
-                    trigger={<Button variant="outline">Ritira</Button>}
+                    trigger={
+                      <Button variant="outline">{gate === "declined" ? "Ritira per modificare" : "Ritira"}</Button>
+                    }
                   />
                 )}
               </>
             }
           />
-          {e.coOrganizer && (
-            <InlineAlert tone="info">
-              La tua associazione co-organizza questo evento: puoi leggerlo, ma lo gestisce {e.associationName}.
-            </InlineAlert>
-          )}
-          {e.status === "submitted" && !e.operator && !e.coOrganizer && (
-            <InlineAlert tone="info">
-              L’evento è in revisione. Comparirà nel calendario del sito dopo l’approvazione di PoliNetwork.
+          {gate === "declined" && e.canWithdraw && (
+            <InlineAlert tone="warning">
+              Ritira l’evento per aggiornare i co-organizzatori e inviare una nuova proposta.
             </InlineAlert>
           )}
           {e.status === "draft" && e.canSubmit && (
             <InlineAlert tone="info">
               {needsContent
                 ? "Per inviare l’evento servono un titolo, le due descrizioni, la data d’inizio e un luogo o l’opzione online."
-                : "La bozza è pronta. Inviala a PoliNetwork per la pubblicazione nel calendario."}
+                : e.coOrganizers.length
+                  ? "La bozza è pronta. Invia la proposta per chiedere la conferma ai co-organizzatori."
+                  : "La bozza è pronta. Inviala a PoliNetwork per la pubblicazione nel calendario."}
             </InlineAlert>
           )}
           {e.status === "changes_requested" && !e.coOrganizer && (
@@ -696,26 +896,71 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
           {e.status === "cancelled" && (
             <InlineAlert tone="neutral">L’evento è annullato: resta sul sito segnato come “Annullato”.</InlineAlert>
           )}
-          <div className="grid items-start gap-5 lg:grid-cols-[3fr_2fr]">
-            <section className={panelClass} aria-label="Descrizione">
-              <h2 className="font-medium">Descrizione</h2>
-              {c.poster && (
-                <img
-                  src={c.poster}
-                  alt="Locandina"
-                  referrerPolicy="no-referrer"
-                  className="max-h-64 rounded-lg object-contain"
-                />
+          {e.coOrganizers.length > 0 && (
+            <section className={panelClass} aria-labelledby="event-collaboration">
+              <h2 id="event-collaboration" className="font-medium">
+                Co-organizzatori
+              </h2>
+              {gate === "pending" && (
+                <p className="text-sm text-(--pn-fg-muted)">Per pubblicare l’evento servono tutte le conferme.</p>
               )}
-              <p className="text-xs font-medium text-(--pn-fg-muted)">IT</p>
-              <p className="text-sm whitespace-pre-wrap">{c.descriptionIt || "—"}</p>
-              <p className="text-xs font-medium text-(--pn-fg-muted)">EN</p>
-              <p className="text-sm whitespace-pre-wrap" lang="en">
-                {c.descriptionEn || "—"}
-              </p>
+              <ul className="divide-y divide-(--pn-line)">
+                {e.coOrganizers.map(({ id, name, decision, canRespond }) => (
+                  <li key={id} className="flex flex-wrap items-center justify-between gap-3 py-3 last:pb-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-medium">{name}</span>
+                      {e.status !== "draft" && e.status !== "changes_requested" && (
+                        <CollaborationStatus decision={decision} />
+                      )}
+                    </div>
+                    {canRespond && (
+                      <div className="flex flex-wrap gap-2">
+                        <ConfirmDialog
+                          title="Confermare la collaborazione?"
+                          description={`${name} sarà indicata come co-organizzatrice se PoliNetwork pubblica l’evento.`}
+                          confirmLabel="Conferma collaborazione"
+                          cancelLabel="Torna all’evento"
+                          tone="primary"
+                          onConfirm={() =>
+                            run(
+                              { action: "respondCollaboration", associationId: id, accept: true },
+                              "Collaborazione confermata."
+                            )
+                          }
+                          trigger={<Button>Conferma collaborazione</Button>}
+                        />
+                        <ConfirmDialog
+                          title="Rifiutare la collaborazione?"
+                          description={`${e.associationName} riceverà un’email con la risposta.`}
+                          confirmLabel="Rifiuta invito"
+                          cancelLabel="Torna all’evento"
+                          onConfirm={() =>
+                            run(
+                              { action: "respondCollaboration", associationId: id, accept: false },
+                              "Invito rifiutato."
+                            )
+                          }
+                          trigger={<Button variant="outline">Rifiuta invito</Button>}
+                        />
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
             </section>
-            <section className={panelClass} aria-label="Dettagli">
-              <h2 className="font-medium">Dettagli</h2>
+          )}
+          <div className="grid items-start gap-5 lg:grid-cols-[3fr_2fr]">
+            <EventWebsitePreview
+              id="anteprima-sul-sito"
+              content={c}
+              cancelled={e.status === "cancelled"}
+              organizers={[
+                e.associationName,
+                ...e.coOrganizers.filter(({ decision }) => decision !== "declined").map(({ name }) => name),
+              ]}
+            />
+            <section className={panelClass} aria-label="Dati dell’evento">
+              <h2 className="font-medium">Dati dell’evento</h2>
               <KeyValueList
                 items={[
                   { key: "Inizio", value: c.startsAt ? formatMoment(c.startsAt) : "—" },
@@ -731,10 +976,6 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
                       "—"
                     ),
                   },
-                  {
-                    key: "Co-organizzatori",
-                    value: e.coOrganizers.length ? e.coOrganizers.map((o) => o.name).join(", ") : "—",
-                  },
                 ]}
               />
             </section>
@@ -742,8 +983,14 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
           {decide && (
             <section className={panelClass} aria-label="Valuta evento">
               <h2 className="font-medium">Valuta evento</h2>
+              {gate === "declined" && (
+                <p className="text-sm text-(--pn-fg-muted)">
+                  Per pubblicare serve una nuova proposta dell’associazione.
+                </p>
+              )}
               <div className="flex flex-wrap gap-2">
                 <Button
+                  disabled={gate !== null}
                   onClick={() =>
                     setDialog({
                       kind: "note",
@@ -883,6 +1130,7 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
         <EventDialog
           title="Modifica l’evento"
           associationId={e.associationId}
+          associationName={e.associationName}
           initial={c}
           known={e.coOrganizers}
           approved={e.status === "approved"}
@@ -973,7 +1221,7 @@ export function EventQueue({ events, status }: { events: CalendarEvent[]; status
       minWidth: 200,
       cell: (e) => <span className="truncate">{place(e.content) || "—"}</span>,
     },
-    { id: "status", label: "Stato", mobile: "end", minWidth: 150, cell: (e) => <EventStatusBadge status={e.status} /> },
+    { id: "status", label: "Stato", mobile: "end", minWidth: 150, cell: (e) => <EventStatusBadge event={e} /> },
   ]
   return (
     <>

@@ -21,14 +21,20 @@ type Scenario = "operator" | "responsible" | "collaborator" | "none"
  * leave it out to start from the single association.
  */
 export function createPortalFixture(user: User, scenario: Scenario, { samples = false } = {}) {
+  const dashboardUrl = new URL("http://localhost")
+  dashboardUrl.port = process.env.PORT ?? "3001"
   const records = new Map<string, Record>()
   const created = new Map<string, { id: string; fingerprint?: string }>()
   const profile: C.Profile = {
     name: "Associazione Alfa",
     acronym: "ALFA",
-    descriptionIt: "Attività per gli studenti del Politecnico.",
-    descriptionEn: "Activities for students at the Politecnico.",
-    logo: null,
+    descriptionIt: samples
+      ? "Alfa riunisce studenti del Politecnico che vogliono conoscere altre persone e organizzare attività nel tempo libero. Durante il semestre proponiamo tornei, serate di gioco e incontri in campus. Le attività sono aperte a tutti, anche a chi parte da zero."
+      : "Attività per gli studenti del Politecnico.",
+    descriptionEn: samples
+      ? "Alfa brings together students at Politecnico who want to meet new people and organise activities in their free time. Each semester we run tournaments, game nights and meetups on campus. Everyone is welcome, including complete beginners."
+      : "Activities for students at the Politecnico.",
+    logo: samples ? new URL("/association-preview/alfa.webp", dashboardUrl).href : null,
     email: "info@associazione.example.org",
     links: samples
       ? [
@@ -38,7 +44,7 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
         ]
       : [],
   }
-  const id = randomUUID()
+  const id = samples ? "ad324998-e174-40f9-bf42-a8edb86a5b31" : randomUUID()
   const member =
     scenario === "responsible" || scenario === "collaborator"
       ? { sub: user.sub, name: user.name, role: scenario, active: true }
@@ -68,12 +74,16 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
         ...base,
         id: randomUUID(),
         kind: "content",
-        explanation: "Abbiamo aggiornato le attività e l’indirizzo di contatto.",
+        explanation: "Abbiamo aggiornato le attività, l’indirizzo di contatto e i canali social.",
         profile: {
           ...profile,
           descriptionIt: "Organizziamo laboratori e incontri per gli studenti del Politecnico.",
           descriptionEn: "We organise workshops and meetups for Politecnico students.",
           email: "contatti@associazione.example.org",
+          links: [
+            ...profile.links.filter((link) => link.platform !== "facebook"),
+            { platform: "telegram", label: "Telegram", url: "https://t.me/" },
+          ],
         },
       },
       {
@@ -112,12 +122,15 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
     notes: "",
     commands: [],
   })
-  const partnerId = randomUUID()
+  const partnerId = "911846f9-c589-4b6c-9892-ffdeaafcfc7f"
   if (samples) {
     const partner: C.Profile = {
       ...profile,
       name: "Associazione Beta",
       acronym: "BETA",
+      logo: null,
+      descriptionIt: "Progetti e iniziative per gli studenti del Politecnico.",
+      descriptionEn: "Projects and initiatives for Politecnico students.",
       email: "info@beta.example.org",
       links: [],
     }
@@ -201,11 +214,14 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
       return result
     },
   }
-  const dashboardUrl = new URL("http://localhost")
-  dashboardUrl.port = process.env.PORT ?? "3001"
   const service = createAssociationService(store, dashboardUrl.origin)
   const events = createEventService(
-    memoryEventStore(store, samples ? sampleEvents(id, member, partnerId) : []),
+    memoryEventStore(
+      store,
+      samples
+        ? sampleEvents(id, member, partnerId, new URL("/association-preview/torneo-scacchi.webp", dashboardUrl).href)
+        : []
+    ),
     store,
     dashboardUrl.origin
   )
@@ -225,7 +241,7 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
 }
 
 /** Sample events: Alfa's own in each step of the review, and one of Beta's that Alfa co-organizes. */
-function sampleEvents(alfa: string, author: C.Member, beta: string): CalendarEvent[] {
+function sampleEvents(alfa: string, author: C.Member, beta: string, chessPoster: string): CalendarEvent[] {
   const now = Date.now()
   const at = (days: number, hour: number) => {
     const day = new Date(now + days * 86_400_000)
@@ -234,12 +250,14 @@ function sampleEvents(alfa: string, author: C.Member, beta: string): CalendarEve
   }
   const created = new Date(now - 3 * 86_400_000).toISOString()
   const event = (
+    id: string,
     title: string,
     days: number,
     status: EventStatus,
     owner = alfa,
     by: { sub: string; name: string } = author,
-    coOrganizerIds: string[] = []
+    coOrganizerIds: string[] = [],
+    details: Partial<C.EventContent> = {}
   ): CalendarEvent => {
     const history: [EventStatus, string][] =
       status === "draft"
@@ -260,10 +278,11 @@ function sampleEvents(alfa: string, author: C.Member, beta: string): CalendarEve
               ],
             ]
     return {
-      id: randomUUID(),
+      id,
       associationId: owner,
       status,
       revision: history.length - 1,
+      collaborationDecisions: {},
       content: {
         title,
         descriptionIt: `${title}: tutte le informazioni nella pagina dell’evento.`,
@@ -275,6 +294,7 @@ function sampleEvents(alfa: string, author: C.Member, beta: string): CalendarEve
         link: "https://example.org/evento",
         poster: null,
         coOrganizerIds,
+        ...details,
       },
       createdBy: by.sub,
       createdByName: by.name,
@@ -298,11 +318,25 @@ function sampleEvents(alfa: string, author: C.Member, beta: string): CalendarEve
     }
   }
   return [
-    event("Torneo di scacchi", 10, "approved"),
-    event("Conferenza sull’intelligenza artificiale", 14, "submitted"),
-    event("Cena sociale", 20, "draft"),
-    event("Incontro di benvenuto", 22, "changes_requested"),
-    event("Hackathon d’inverno", 25, "submitted", beta, { sub: "sample-beta", name: "Marco Rossi" }, [alfa]),
+    event("cc10b8fc-17c8-4938-b184-1e2f78b19bd3", "Torneo di scacchi", 10, "approved", alfa, author, [], {
+      poster: chessPoster,
+      descriptionIt:
+        "Un pomeriggio di partite a scacchi aperto a chiunque voglia mettersi alla prova. Ci troviamo a Milano Leonardo. Le iscrizioni si fanno sul posto.",
+      descriptionEn:
+        "An afternoon of chess open to anyone who wants to give it a try. Join us at Milano Leonardo and sign up on the day.",
+    }),
+    event("f7e14cdc-33d9-4c81-a279-4e6042b70c3c", "Conferenza sull’intelligenza artificiale", 14, "submitted"),
+    event("09205e12-ae7e-4773-9069-c5ce1d85d015", "Cena sociale", 20, "draft"),
+    event("10df16cb-81ce-46ed-80ef-f5164b3b2726", "Incontro di benvenuto", 22, "changes_requested"),
+    event(
+      "7002667e-7a19-4c4f-bf04-a1a1ea82fd32",
+      "Hackathon d’inverno",
+      25,
+      "submitted",
+      beta,
+      { sub: "sample-beta", name: "Marco Rossi" },
+      [alfa]
+    ),
   ]
 }
 type EventStatus = C.EventStatus

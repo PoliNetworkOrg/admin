@@ -108,6 +108,19 @@ const messages = new Map([
   ["An event can last at most a month", "Un evento può durare al massimo un mese."],
   ["Choose each co-organizer once", "Scegli ogni co-organizzatore una volta sola."],
   [
+    "Each co-organizer needs an active responsible",
+    "Ogni associazione invitata deve avere almeno un responsabile attivo.",
+  ],
+  [
+    "Only a responsible of the invited association can respond",
+    "Solo un responsabile dell’associazione invitata può rispondere.",
+  ],
+  ["The collaboration invitation is no longer open", "L’invito alla collaborazione è già chiuso."],
+  [
+    "All co-organizers must confirm before publication",
+    "Tutti i co-organizzatori devono confermare prima della pubblicazione.",
+  ],
+  [
     "Choose co-organizers among the other active associations",
     "Scegli i co-organizzatori tra le altre associazioni attive.",
   ],

@@ -7,8 +7,19 @@ import { randomUUID } from "node:crypto"
 import { TRPCError } from "@trpc/server"
 import type { z } from "zod"
 
-import type { EventCommand, EventContent, EventStatus, EventTransition, eventCreateSchema } from "./portal.contract"
-import type { Mail, Record, Viewer } from "./portal.fake-service.server"
+import type {
+  EventCollaborationDecision,
+  EventCommand,
+  EventContent,
+  EventStatus,
+  EventTransition,
+  eventCreateSchema,
+} from "./portal.contract"
+import type { Mail as AssociationMail, Record, Viewer } from "./portal.fake-service.server"
+
+type Mail = AssociationMail & { event?: EventNotice; eventInvite?: EventInvite }
+
+export type EventCollaborationDecisions = { [associationId: string]: EventCollaborationDecision | undefined }
 
 /** An association's calendar event. Deleted events are kept, with `deletedAt`, but no one sees them any more. */
 export type CalendarEvent = {
@@ -17,6 +28,7 @@ export type CalendarEvent = {
   status: EventStatus
   revision: number
   content: EventContent
+  collaborationDecisions: EventCollaborationDecisions
   createdBy: string
   createdByName: string
   createdByEmail: string
@@ -34,18 +46,46 @@ export type EventStore = {
   /** Events not deleted: owned or co-organised by `associationId`, or all of them. */
   events(filter: { associationId?: string; status?: EventStatus }): Promise<CalendarEvent[]>
   event(id: string): Promise<CalendarEvent | null>
-  /** Inserts the event the operation builds; `replayed` when an event with that ID already exists for the same author. */
+  /**
+   * Inserts the event the operation builds, under a shared lock on its association so that a revocation cannot slip
+   * between the check and the write. `replayed` when an event with that ID already exists for the same author.
+   */
   create(
     associationId: string,
     actor: string,
     operation: (owner: Record) => CalendarEvent
   ): Promise<{ id: string; replayed: boolean }>
-  /** Changes the event and queues the emails returned. */
-  change(id: string, actor: string, operation: (event: CalendarEvent, owner: Record) => Mail[]): Promise<void>
+  /** Locks the event and the associations involved, and queues the emails returned by the operation. */
+  change(
+    id: string,
+    actor: string,
+    additionalAssociationIds: string[],
+    operation: (event: CalendarEvent, associations: Map<string, Record>) => Mail[]
+  ): Promise<void>
 }
 
-/** What PoliNetwork did, as the email's header names it. */
-export type EventOutcome = "approved" | "changes" | "rejected" | "comment" | "cancelled" | "deleted"
+/** Updates sent through the event email template. */
+export type EventOutcome =
+  | "approved"
+  | "changes"
+  | "rejected"
+  | "comment"
+  | "cancelled"
+  | "deleted"
+  | "collaboration-invite"
+  | "collaboration-confirmed"
+  | "collaboration-declined"
+export type EventInvite = { eventId: string; associationId: string; submissionId: string; recipientSub: string }
+type Recipient = { name: string; email: string }
+export type EventNotice = {
+  outcome: EventOutcome
+  recipientName: string
+  associationName: string
+  coOrganizerName?: string
+  title: string
+  note: string
+  url: string | null
+}
 
 function fail(code: "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "BAD_REQUEST", message: string): never {
   throw new TRPCError({ code, message })
@@ -54,6 +94,8 @@ function fail(code: "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "BAD_REQUEST", mess
 /** An approved representation of an association that is not archived; changing events also needs it to be active. */
 const represents = (r: Record, sub: string) =>
   r.status !== "archived" ? r.members.find((m) => m.sub === sub && m.active) : undefined
+const responsibleFor = (r: Record, sub: string) => r.status === "active" && represents(r, sub)?.role === "responsible"
+const sharedWithCoOrganizers = (e: CalendarEvent) => e.status !== "draft" && e.status !== "changes_requested"
 const MAX_DURATION_MS = 31 * 86_400_000
 
 /** Drafts may be incomplete; what goes to PoliNetwork must be complete and in the future. */
@@ -77,15 +119,6 @@ function check(c: EventContent, ownerId: string, associations: Map<string, Recor
   if (!c.online && !c.venue) fail("BAD_REQUEST", "Add the venue, or mark the event as online")
 }
 
-const OUTCOME_IT = {
-  approved: "approvato",
-  changes: "da modificare",
-  rejected: "respinto",
-  comment: "commentato da PoliNetwork",
-  cancelled: "annullato",
-  deleted: "eliminato",
-} satisfies { [O in EventOutcome]: string }
-
 export function createEventService(
   store: EventStore,
   registry: { get(id: string): Promise<Record | null>; list(): Promise<Record[]> },
@@ -99,6 +132,7 @@ export function createEventService(
     const member = represents(owner, v.sub)
     const coOrganizer =
       !member &&
+      sharedWithCoOrganizers(e) &&
       e.content.coOrganizerIds.some((id) => {
         const r = associations.get(id)
         return !!r && !!represents(r, v.sub)
@@ -113,7 +147,16 @@ export function createEventService(
       associationName: owner.profile.name,
       coOrganizers: e.content.coOrganizerIds.flatMap((id) => {
         const r = associations.get(id)
-        return r ? [{ id, name: r.profile.name }] : []
+        if (!r) return []
+        const decision = e.collaborationDecisions[id] ?? null
+        return [
+          {
+            id,
+            name: r.profile.name,
+            decision,
+            canRespond: e.status === "submitted" && !decision && responsibleFor(r, v.sub),
+          },
+        ]
       }),
       status: e.status,
       revision: e.revision,
@@ -134,29 +177,68 @@ export function createEventService(
     }
   }
 
-  /** PoliNetwork's decisions reach the author and the submitter, while they still represent the association. */
-  function notify(e: CalendarEvent, owner: Record, v: Viewer, outcome: EventOutcome, note: string): Mail[] {
-    if (!v.operator) return []
-    const recipients = new Map<string, { name: string; email: string }>()
+  function eventMail(
+    e: CalendarEvent,
+    owner: Record,
+    recipient: Recipient,
+    outcome: EventOutcome,
+    note: string,
+    coOrganizerName?: string
+  ): Mail {
+    const title = e.content.title || "Evento senza titolo"
+    return {
+      id: randomUUID(),
+      to: recipient.email,
+      subject: `${title} — ${owner.profile.name}`,
+      text: "",
+      event: {
+        outcome,
+        recipientName: recipient.name,
+        associationName: owner.profile.name,
+        coOrganizerName,
+        title,
+        note,
+        url: outcome === "deleted" ? null : `${dashboardUrl}/dashboard/associations/events/${e.id}`,
+      },
+    }
+  }
+
+  /** Updates reach the author and submitter while they still represent the association. */
+  function notify(
+    e: CalendarEvent,
+    owner: Record,
+    v: Viewer,
+    outcome: EventOutcome,
+    note: string,
+    coOrganizerName?: string
+  ): Mail[] {
+    const recipients = new Map<string, Recipient>()
     if (e.createdByEmail) recipients.set(e.createdBy, { name: e.createdByName, email: e.createdByEmail })
     if (e.submittedBy && e.submittedByEmail)
       recipients.set(e.submittedBy, { name: e.submittedByName, email: e.submittedByEmail })
-    const title = e.content.title || "Evento senza titolo"
-    const mail: Mail[] = []
-    for (const [sub, { email }] of recipients) {
-      if (sub === v.sub || !represents(owner, sub)) continue
-      const message: Mail = {
-        id: randomUUID(),
-        to: email,
-        subject: `${title} — ${owner.profile.name}`,
-        text: [`Evento ${OUTCOME_IT[outcome]}.`, note].filter(Boolean).join("\n"),
-      }
-      // A deleted event has no page left to open.
-      if (outcome !== "deleted")
-        message.action = { label: "Apri evento", url: `${dashboardUrl}/dashboard/associations/events/${e.id}` }
-      mail.push(message)
-    }
-    return mail
+    return [...recipients].flatMap(([sub, recipient]) =>
+      sub !== v.sub && represents(owner, sub) ? [eventMail(e, owner, recipient, outcome, note, coOrganizerName)] : []
+    )
+  }
+
+  function invite(e: CalendarEvent, owner: Record, associations: Map<string, Record>, submissionId: string): Mail[] {
+    return e.content.coOrganizerIds.flatMap((id) => {
+      const association = associations.get(id)
+      if (!association) return []
+      return association.members
+        .filter((member) => member.active && member.role === "responsible")
+        .map((member) => ({
+          ...eventMail(
+            e,
+            owner,
+            { name: member.name, email: "" },
+            "collaboration-invite",
+            "",
+            association.profile.name
+          ),
+          eventInvite: { eventId: e.id, associationId: id, submissionId, recipientSub: member.sub },
+        }))
+    })
   }
 
   return {
@@ -164,7 +246,9 @@ export function createEventService(
       const associations = await byId()
       const r = associations.get(associationId)
       if (!r || (!v.operator && !represents(r, v.sub))) fail("NOT_FOUND", "Association not found")
-      return (await store.events({ associationId })).flatMap((e) => present(e, associations, v) ?? [])
+      return (await store.events({ associationId })).flatMap((e) =>
+        e.associationId === associationId || sharedWithCoOrganizers(e) ? (present(e, associations, v) ?? []) : []
+      )
     },
     async queue(v: Viewer, status?: EventStatus) {
       if (!v.operator) fail("FORBIDDEN", "PoliNetwork approval is required")
@@ -195,6 +279,7 @@ export function createEventService(
           status: "draft",
           revision: 0,
           content: input.content,
+          collaborationDecisions: {},
           createdBy: v.sub,
           createdByName: v.name,
           createdByEmail: v.email ?? "",
@@ -220,18 +305,19 @@ export function createEventService(
       })
     },
     async command(v: Viewer, c: EventCommand) {
-      const associations = await byId()
-      await store.change(c.id, v.sub, (e, owner) => {
-        // The owner as locked by the store, not as read before the transaction.
-        associations.set(owner.id, owner)
+      await store.change(c.id, v.sub, c.action === "save" ? c.content.coOrganizerIds : [], (e, associations) => {
+        const owner = associations.get(e.associationId)
+        if (!owner) fail("NOT_FOUND", "Association not found")
         const view = present(e, associations, v)
         if (!view) fail("NOT_FOUND", "Event not found")
-        if (view.coOrganizer) fail("FORBIDDEN", "Only the owner association can change the event")
+        if (view.coOrganizer && c.action !== "respondCollaboration" && !v.operator)
+          fail("FORBIDDEN", "Only the owner association can change the event")
         if (e.revision !== c.revision) fail("CONFLICT", "The event changed. Reload before continuing.")
         const now = new Date().toISOString()
         const record = (to: EventStatus | null, note: string, internal = false) => {
+          const id = randomUUID()
           e.transitions.push({
-            id: randomUUID(),
+            id,
             kind: to ? "transition" : "comment",
             from: to ? e.status : null,
             to,
@@ -241,13 +327,21 @@ export function createEventService(
             internal,
           })
           if (to) e.status = to
+          return id
         }
         const submit = () => {
           check(e.content, owner.id, associations, true)
+          if (
+            e.content.coOrganizerIds.some(
+              (id) => !associations.get(id)?.members.some((m) => m.active && m.role === "responsible")
+            )
+          )
+            fail("BAD_REQUEST", "Each co-organizer needs an active responsible")
           e.submittedBy = v.sub
           e.submittedByName = v.name
           e.submittedByEmail = v.email ?? ""
-          record("submitted", "")
+          e.collaborationDecisions = {}
+          return invite(e, owner, associations, record("submitted", ""))
         }
         const decide = () => {
           if (!v.operator) fail("FORBIDDEN", "PoliNetwork approval is required")
@@ -260,24 +354,47 @@ export function createEventService(
             check(c.content, owner.id, associations, false)
             e.content = c.content
             // A change to a published event goes back to PoliNetwork, and off the website until approved again.
-            if (e.status === "approved") submit()
+            if (e.status === "approved") mail = submit()
             break
           case "submit":
             if (!view.canSubmit) fail("FORBIDDEN", "Only a responsible can send the event to PoliNetwork")
-            submit()
+            mail = submit()
             break
+          case "respondCollaboration": {
+            const association = associations.get(c.associationId)
+            if (
+              !association ||
+              !e.content.coOrganizerIds.includes(c.associationId) ||
+              !responsibleFor(association, v.sub)
+            )
+              fail("FORBIDDEN", "Only a responsible of the invited association can respond")
+            if (e.status !== "submitted" || e.collaborationDecisions[c.associationId])
+              fail("CONFLICT", "The collaboration invitation is no longer open")
+            e.collaborationDecisions[c.associationId] = c.accept ? "confirmed" : "declined"
+            const name = association.profile.name
+            record(
+              null,
+              c.accept ? `${name} ha confermato la collaborazione.` : `${name} ha rifiutato la collaborazione.`
+            )
+            mail = notify(e, owner, v, c.accept ? "collaboration-confirmed" : "collaboration-declined", "", name)
+            break
+          }
           case "withdraw":
             if (!view.canWithdraw) fail("FORBIDDEN", "You cannot withdraw this event")
+            e.collaborationDecisions = {}
             record("draft", "")
             break
           case "changes":
             decide()
+            e.collaborationDecisions = {}
             record("changes_requested", c.note)
             mail = notify(e, owner, v, "changes", c.note)
             break
           case "approve":
             decide()
             if (owner.status !== "active") fail("CONFLICT", "Reactivate the association before approving")
+            if (!e.content.coOrganizerIds.every((id) => e.collaborationDecisions[id] === "confirmed"))
+              fail("CONFLICT", "All co-organizers must confirm before publication")
             record("approved", c.note)
             mail = notify(e, owner, v, "approved", c.note)
             break
@@ -289,17 +406,17 @@ export function createEventService(
           case "cancel":
             if (!view.canCancel) fail("FORBIDDEN", "You cannot cancel this event")
             record("cancelled", c.note)
-            mail = notify(e, owner, v, "cancelled", c.note)
+            if (v.operator) mail = notify(e, owner, v, "cancelled", c.note)
             break
           case "delete":
             if (!view.canDelete) fail("FORBIDDEN", "You cannot delete this event")
             e.deletedAt = now
-            mail = notify(e, owner, v, "deleted", c.note)
+            if (v.operator) mail = notify(e, owner, v, "deleted", c.note)
             break
           case "comment":
             if (!view.canComment) fail("FORBIDDEN", "You cannot comment on this event")
             record(null, c.note, v.operator && c.internal)
-            if (!(v.operator && c.internal)) mail = notify(e, owner, v, "comment", c.note)
+            if (v.operator && !c.internal) mail = notify(e, owner, v, "comment", c.note)
             break
         }
         e.revision++
@@ -348,14 +465,17 @@ export function memoryEventStore(registry: { get(id: string): Promise<Record | n
       events.set(e.id, structuredClone(e))
       return { id: e.id, replayed: false }
     },
-    async change(id, _actor, operation) {
+    async change(id, _actor, additionalAssociationIds, operation) {
       const stored = events.get(id)
-      const owner = stored && !stored.deletedAt ? await registry.get(stored.associationId) : null
-      if (!stored || stored.deletedAt || !owner) fail("NOT_FOUND", "Event not found")
+      if (!stored || stored.deletedAt) fail("NOT_FOUND", "Event not found")
       const next = structuredClone(stored)
-      const mail = operation(next, owner)
+      const ids = [...new Set([stored.associationId, ...stored.content.coOrganizerIds, ...additionalAssociationIds])]
+      const records = await Promise.all(ids.map((associationId) => registry.get(associationId)))
+      const associations = new Map(records.flatMap((record) => (record ? [[record.id, record]] : [])))
+      const mail = operation(next, associations)
+      if (events.get(id) !== stored) fail("CONFLICT", "The event changed. Reload before continuing.")
       events.set(id, next)
-      for (const message of mail) console.info("[agent] Mail eventi:", message.subject)
+      for (const message of mail) console.info("[agent] Mail eventi:", message.event?.outcome, message.subject)
     },
   }
   return store

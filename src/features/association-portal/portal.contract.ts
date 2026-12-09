@@ -220,7 +220,7 @@ export const eventContentSchema = z.object({
   venue: storedText(z.string().trim().max(300)),
   link: z.union([z.literal(""), httpUrl]),
   poster: httpUrl.nullable(),
-  /** Other registered associations organising the event together with the owner. They can read it, not change it. */
+  /** Other registered associations invited to co-organize the event. */
   coOrganizerIds: z.array(commandUuid).max(10),
 })
 export const eventTransitionSchema = z.object({
@@ -235,11 +235,21 @@ export const eventTransitionSchema = z.object({
   /** Only operators see internal notes. */
   internal: z.boolean(),
 })
+export const eventCollaborationDecision = z.enum(["confirmed", "declined", "legacy"])
+export type EventCollaborationDecision = z.infer<typeof eventCollaborationDecision>
+
 export const calendarEventSchema = z.object({
   id: z.uuid(),
   associationId: z.uuid(),
   associationName: z.string(),
-  coOrganizers: z.array(z.object({ id: z.uuid(), name: z.string() })),
+  coOrganizers: z.array(
+    z.object({
+      id: z.uuid(),
+      name: z.string(),
+      decision: eventCollaborationDecision.nullable().default(null),
+      canRespond: z.boolean().default(false),
+    })
+  ),
   status: eventStatus,
   revision: z.number().int(),
   content: eventContentSchema,
@@ -247,7 +257,7 @@ export const calendarEventSchema = z.object({
   createdAt: z.string(),
   updatedAt: z.string(),
   transitions: z.array(eventTransitionSchema),
-  /** The viewer represents a co-organizer, not the owner: they can read the event, not change it. */
+  /** The viewer represents an invited association only. */
   coOrganizer: z.boolean(),
   canEdit: z.boolean(),
   canSubmit: z.boolean(),
@@ -268,6 +278,12 @@ export const eventCommandSchema = z.discriminatedUnion("action", [
   z.object({ ...eventBase, action: z.literal("save"), content: eventContentSchema }),
   z.object({ ...eventBase, action: z.literal("submit") }),
   z.object({ ...eventBase, action: z.literal("withdraw") }),
+  z.object({
+    ...eventBase,
+    action: z.literal("respondCollaboration"),
+    associationId: commandUuid,
+    accept: z.boolean(),
+  }),
   z.object({ ...eventBase, action: z.literal("changes"), note: reason }),
   z.object({ ...eventBase, action: z.literal("approve"), note }),
   z.object({ ...eventBase, action: z.literal("reject"), note: reason }),
@@ -280,7 +296,7 @@ export const eventCommandSchema = z.discriminatedUnion("action", [
  * operator sends them through the review function too, the only one that may carry an internal note.
  */
 export const eventOperatorActions = ["changes", "approve", "reject"] as const
-export const eventRepresentativeActions = ["save", "submit", "withdraw"] as const
+export const eventRepresentativeActions = ["save", "submit", "withdraw", "respondCollaboration"] as const
 export const eventSharedActions = ["cancel", "delete", "comment"] as const
 type UncoveredEvent = Exclude<
   EventCommand["action"],

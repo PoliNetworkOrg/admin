@@ -397,9 +397,9 @@ export function PortalIndex({
                             className={manageLink}
                             to="/dashboard/associations/$id"
                             params={{ id: a.id }}
-                            search={{ tab: "profile" }}
+                            search={{ tab: "home" }}
                           >
-                            {portal.operator ? "Apri associazione" : "Gestisci scheda"}
+                            Apri associazione
                             <ArrowRight data-icon="inline-end" aria-hidden />
                           </Link>
                           {!portal.operator && (
@@ -495,9 +495,9 @@ export function PortalIndex({
                                 className={outlineLink}
                                 to="/dashboard/associations/$id"
                                 params={{ id: a.id }}
-                                search={{ tab: "profile" }}
+                                search={{ tab: "home" }}
                               >
-                                Gestisci scheda
+                                Apri associazione
                                 <ArrowRight data-icon="inline-end" aria-hidden />
                               </Link>
                             </>

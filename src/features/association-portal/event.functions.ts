@@ -15,7 +15,7 @@ import {
 } from "./portal.contract"
 
 // Representatives' calendar events. Every signed-in account reaches these; the backend checks on every call that the
-// viewer represents the association (or a co-organizer, read-only) or is an approver.
+// viewer represents the association, is responding for an invited association, or is an approver.
 export const getPortalEvents = createServerFn()
   .middleware([associationSelfMiddleware])
   .validator(eventListSchema)
@@ -45,7 +45,7 @@ export const changePortalEvent = createServerFn({ method: "POST" })
   .middleware([associationSelfMiddleware])
   .validator(eventCommandSchema)
   .handler(async ({ context, data }) => {
-    // An allow-list: decisions and internal notes go through `reviewPortalEvent`, which requires the approver role.
+    // PoliNetwork decisions and internal notes go through `reviewPortalEvent`, which requires the approver role.
     if (!isEventRepresentativeCommand(data)) throw new Error("Use the authorized review action")
     try {
       return await portalEventsApi(context).command(data)

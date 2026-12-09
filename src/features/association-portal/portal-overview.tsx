@@ -1,0 +1,162 @@
+import { Link } from "@tanstack/react-router"
+import { ArrowRight, CalendarDays, ClipboardList, Globe2, UsersRound } from "lucide-react"
+
+import { SectionHeading, StatusBadge } from "@/components/primitives"
+import { buttonVariants } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
+
+import { eventsNeedingAttention, EventStatusBadge } from "./portal-calendar"
+import { formatMoment } from "./portal-dates"
+import { isOpenRequest, RequestStatus, requestTitle } from "./portal-ui"
+import type { CalendarEvent, Detail, Request } from "./portal.contract"
+
+const overviewPanel = "min-w-0 overflow-hidden rounded-xl border border-(--pn-line) bg-(--pn-surface)"
+const overviewRow =
+  "group flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-(--pn-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--pn-accent) sm:px-5"
+const shortcut = cn(buttonVariants({ variant: "ghost", size: "sm" }), "shrink-0 text-(--pn-accent)")
+
+export function AssociationOverview({ association, events }: { association: Detail; events: CalendarEvent[] }) {
+  const params = { id: association.id }
+  const actionEvents = eventsNeedingAttention(events, association.id)
+  const requests = association.requests
+    .filter(isOpenRequest)
+    .reverse()
+    .sort((a, b) => Number(a.status !== "changes") - Number(b.status !== "changes"))
+  const upcoming = events
+    .filter(
+      (event) =>
+        event.status === "approved" && event.content.startsAt && Date.parse(event.content.startsAt) >= Date.now()
+    )
+    .slice(0, 3)
+  const active = association.members.filter((member) => member.active)
+  const responsible = active.filter((member) => member.role === "responsible").length
+
+  const eventRow = (event: CalendarEvent, context: string) => (
+    <li key={event.id}>
+      <Link to="/dashboard/associations/events/$eventId" params={{ eventId: event.id }} className={overviewRow}>
+        <CalendarDays className="size-4 shrink-0 text-(--pn-accent)" aria-hidden />
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-medium wrap-anywhere">
+            {event.content.title || "Evento senza titolo"}
+          </span>
+          <span className="block text-sm wrap-anywhere text-(--pn-fg-muted)">{context}</span>
+        </span>
+        <span className="hidden min-[460px]:block">
+          <EventStatusBadge event={event} />
+        </span>
+        <ArrowRight className="size-4 shrink-0 text-(--pn-fg-muted) group-hover:text-(--pn-accent)" aria-hidden />
+      </Link>
+    </li>
+  )
+  const requestRow = (request: Request) => (
+    <li key={request.id}>
+      <Link
+        to="/dashboard/associations/$id"
+        params={params}
+        search={{ tab: "requests", request: request.id }}
+        className={overviewRow}
+      >
+        <ClipboardList className="size-4 shrink-0 text-(--pn-accent)" aria-hidden />
+        <span className="min-w-0 flex-1 text-sm font-medium wrap-anywhere">{requestTitle(request)}</span>
+        <RequestStatus request={request} />
+        <ArrowRight className="size-4 shrink-0 text-(--pn-fg-muted) group-hover:text-(--pn-accent)" aria-hidden />
+      </Link>
+    </li>
+  )
+
+  return (
+    <div className="@container">
+      <div className="grid items-start gap-5 @min-[700px]:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
+        <div className="grid gap-5">
+          <section className={overviewPanel} aria-labelledby="association-work">
+            <SectionHeading
+              id="association-work"
+              title="Da seguire"
+              className="px-4 pt-4 pb-3 sm:px-5"
+              action={
+                requests.length > 0 && (
+                  <Link
+                    to="/dashboard/associations/$id"
+                    params={params}
+                    search={{ tab: "requests" }}
+                    className={shortcut}
+                  >
+                    Tutte le richieste
+                  </Link>
+                )
+              }
+            />
+            {actionEvents.length || requests.length ? (
+              <ul className="divide-y divide-(--pn-line) border-t border-(--pn-line)">
+                {actionEvents.slice(0, 3).map(({ event, action }) => eventRow(event, action))}
+                {requests.slice(0, 3).map(requestRow)}
+              </ul>
+            ) : (
+              <p className="px-4 pb-5 text-sm text-(--pn-fg-muted) sm:px-5">Al momento è tutto in ordine.</p>
+            )}
+            {actionEvents.length > 3 && (
+              <div className="border-t border-(--pn-line) px-4 py-2 sm:px-5">
+                <Link to="/dashboard/associations/$id" params={params} search={{ tab: "events" }} className={shortcut}>
+                  Vedi tutti gli eventi da seguire
+                </Link>
+              </div>
+            )}
+          </section>
+          <section className={overviewPanel} aria-labelledby="association-upcoming">
+            <SectionHeading
+              id="association-upcoming"
+              title="Prossimi eventi"
+              className="px-4 pt-4 pb-3 sm:px-5"
+              action={
+                <Link to="/dashboard/associations/$id" params={params} search={{ tab: "events" }} className={shortcut}>
+                  Vai agli eventi
+                </Link>
+              }
+            />
+            {upcoming.length ? (
+              <ul className="divide-y divide-(--pn-line) border-t border-(--pn-line)">
+                {upcoming.map((event) =>
+                  eventRow(event, event.content.startsAt ? formatMoment(event.content.startsAt) : "")
+                )}
+              </ul>
+            ) : (
+              <p className="px-4 pb-5 text-sm text-(--pn-fg-muted) sm:px-5">Nessun evento pubblicato in programma.</p>
+            )}
+          </section>
+        </div>
+        <aside className={overviewPanel} aria-label="Stato dell’associazione">
+          <Link to="/dashboard/associations/$id" params={params} search={{ tab: "profile" }} className={overviewRow}>
+            <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-(--pn-accent-soft) text-(--pn-accent)">
+              <Globe2 className="size-5" aria-hidden />
+            </div>
+            <span className="min-w-0 flex-1">
+              <span className="mb-1 block text-sm font-semibold">Scheda pubblica</span>
+              <StatusBadge tone={association.publishedProfile ? "success" : "neutral"}>
+                {association.publishedProfile ? "Pubblicata" : "Non pubblicata"}
+              </StatusBadge>
+            </span>
+            <ArrowRight className="size-4 shrink-0 text-(--pn-fg-muted) group-hover:text-(--pn-accent)" aria-hidden />
+          </Link>
+          <Link
+            to="/dashboard/associations/$id"
+            params={params}
+            search={{ tab: "members" }}
+            className={cn(overviewRow, "border-t border-(--pn-line)")}
+          >
+            <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-(--pn-accent-soft) text-(--pn-accent)">
+              <UsersRound className="size-5" aria-hidden />
+            </div>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold">Referenti</span>
+              <span className="block text-sm text-(--pn-fg-muted)">
+                {active.length} {active.length === 1 ? "attivo" : "attivi"} · {responsible}{" "}
+                {responsible === 1 ? "responsabile" : "responsabili"}
+              </span>
+            </span>
+            <ArrowRight className="size-4 shrink-0 text-(--pn-fg-muted) group-hover:text-(--pn-accent)" aria-hidden />
+          </Link>
+        </aside>
+      </div>
+    </div>
+  )
+}
