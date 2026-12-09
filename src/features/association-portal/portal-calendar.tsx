@@ -1061,7 +1061,11 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
               cancelled={e.status === "cancelled"}
               organizers={[
                 e.associationName,
-                ...e.coOrganizers.filter(({ decision }) => decision !== "declined").map(({ name }) => name),
+                // What is online credits only the co-organizers that consented (an override can leave some out).
+                ...(e.published && !changingPublished(e)
+                  ? e.published.coOrganizers
+                  : e.coOrganizers.filter(({ decision }) => decision !== "declined")
+                ).map(({ name }) => name),
               ]}
             />
             <section className={panelClass} aria-label="Dati dell’evento">

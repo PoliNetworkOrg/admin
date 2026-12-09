@@ -26,6 +26,18 @@ function unmatchedLinks(from: ProfileLink[], other: ProfileLink[]) {
   })
 }
 
+function longestCommonLinks(a: ProfileLink[], b: ProfileLink[]) {
+  let previous = Array.from({ length: b.length + 1 }, () => 0)
+  for (const link of a) {
+    const row = [0]
+    b.forEach((other, j) => {
+      row.push(sameLink(link, other) ? previous[j] + 1 : Math.max(previous[j + 1], row[j]))
+    })
+    previous = row
+  }
+  return previous[b.length]
+}
+
 export function compareProfiles(published: Profile, proposed: Profile) {
   const fields = profileFields.flatMap(([field, label]) => {
     const before = published[field]
@@ -34,10 +46,9 @@ export function compareProfiles(published: Profile, proposed: Profile) {
   })
   const before = unmatchedLinks(published.links, proposed.links)
   const after = unmatchedLinks(proposed.links, published.links)
-  // The links both versions keep, in each version's order: moving one is a change even alongside additions.
-  const keptBefore = unmatchedLinks(published.links, before)
-  const keptAfter = unmatchedLinks(proposed.links, after)
-  const reordered = keptBefore.some((link, index) => !sameLink(link, keptAfter[index]))
+  // A move among the links both versions keep, even alongside additions: when the longest common subsequence covers
+  // fewer links than they share, some kept link changed position. It aligns repeated links occurrence by occurrence.
+  const reordered = longestCommonLinks(published.links, proposed.links) < published.links.length - before.length
   const counts = { removed: before.length, added: after.length }
   const links = reordered
     ? { before: published.links, after: proposed.links, reordered, ...counts }

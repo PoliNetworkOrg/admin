@@ -300,6 +300,15 @@ void test("the profile comparison preserves duplicate links and recognises order
     removed: 0,
     added: 1,
   })
+  // Removing one of two equal links is not a move.
+  const repeated = { ...comparisonProfile, links: [instagram, telegram, instagram] }
+  assert.deepEqual(compareProfiles(repeated, { ...comparisonProfile, links: [instagram, telegram] }).links, {
+    before: [instagram],
+    after: [],
+    reordered: false,
+    removed: 1,
+    added: 0,
+  })
   assert.deepEqual(compareProfiles(published, published), { fields: [], links: null })
 })
 

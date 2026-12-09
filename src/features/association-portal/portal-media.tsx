@@ -6,6 +6,15 @@ import { cn } from "@/lib/utils"
 
 const uploadOrigin = "https://polinetworksa.blob.core.windows.net"
 
+function absoluteUrl(value: string) {
+  try {
+    return new URL(value)
+  } catch (error) {
+    console.error(error)
+    return null
+  }
+}
+
 export function PortalMedia({
   url,
   alt,
@@ -27,7 +36,8 @@ export function PortalMedia({
   // The reveal button disappears on click: focus moves to the preview instead of being lost.
   const frame = useRef<HTMLDivElement>(null)
   const [failed, setFailed] = useState<string | null>(null)
-  const asset = url ? new URL(url) : null
+  // A value that isn't an absolute URL (a legacy import) counts as no image instead of breaking the page.
+  const asset = url ? absoluteUrl(url) : null
   const demo = asset?.hostname === "localhost" && asset.pathname.startsWith("/association-preview/")
   // As with the previous logo preview, third-party hosts load only on request. Uploads live on the backend's default
   // storage account (`AZURE_BLOB_STORAGE_ACCOUNT`); if it ever changes, they need a click to load until this does too.

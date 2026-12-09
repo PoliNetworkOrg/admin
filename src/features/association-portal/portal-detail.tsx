@@ -1025,7 +1025,8 @@ export function PortalDetail({
           <FormDialog
             open
             onOpenChange={(open) => {
-              if (!open) closeEditor()
+              // Stays open while "Salva bozza" saves: its completion closes the editor, which must still be this one.
+              if (!open && !submittingDialog) closeEditor()
             }}
             title={a.registered ? "Modifica la scheda per il sito" : "Modifica la registrazione"}
             description={
