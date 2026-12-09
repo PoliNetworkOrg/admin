@@ -15,11 +15,10 @@ import {
 type User = { sub: string; name: string; email: string }
 
 /** What the fake uploads return, and so the only images it accepts, as the backend accepts only its own uploads. */
-const FAKE_UPLOADS = {
-  logo: "https://example.org/association-logo.png",
-  poster: "https://example.org/event-poster.png",
-}
-const isFakeUpload = (url: string) => Object.values(FAKE_UPLOADS).includes(url)
+const FAKE_LOGO = "https://example.org/association-logo.png"
+/** Each poster upload gets its own URL, as the backend's do, so a replacement is a change. */
+const fakePosters = new Set<string>()
+const isFakeUpload = (url: string) => url === FAKE_LOGO || fakePosters.has(url)
 type Scenario = "operator" | "responsible" | "collaborator" | "none"
 
 /**
@@ -263,7 +262,7 @@ export function fakePortalApi(user: User, permissions: readonly string[], scenar
   const { service } = fixture
   const viewer = fixture.viewer(user, permissions)
   return {
-    uploadLogo: async (_input: FormData) => ({ url: FAKE_UPLOADS.logo }),
+    uploadLogo: async (_input: FormData) => ({ url: FAKE_LOGO }),
     list: async () => C.dashboardSchema.parse(await service.list(viewer)),
     directory: async () => C.directorySchema.parse(await service.directory()),
     get: async ({ id }: { id: string }) => C.detailSchema.parse(await service.get(viewer, id)),
@@ -290,7 +289,9 @@ export function fakePortalEventsApi(user: User, permissions: readonly string[], 
       // `posterFormSchema` has already checked the form; this only reads the association back out of it.
       const { id: associationId } = C.refSchema.parse({ id: input.get("associationId") })
       if (!(await events.canPropose(viewer, associationId))) throw new TRPCError({ code: "FORBIDDEN" })
-      return { url: FAKE_UPLOADS.poster }
+      const url = `https://example.org/event-poster-${randomUUID()}.png`
+      fakePosters.add(url)
+      return { url }
     },
   }
 }

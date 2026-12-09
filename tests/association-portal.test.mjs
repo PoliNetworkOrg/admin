@@ -236,7 +236,11 @@ void test("archiving ends representations and pending invitations through reacti
 })
 
 void test("event times are entered and shown in Rome time, whatever the server's timezone", async () => {
-  const { romeMoment, romeParts } = await import("../src/features/association-portal/portal-dates.ts")
+  const { romeMoment, romeParts, romeTimeExists } = await import("../src/features/association-portal/portal-dates.ts")
+  // The hour skipped when clocks go forward does not exist; the repeated one, when they go back, does.
+  assert.equal(romeTimeExists("2027-03-28", "02:30"), false)
+  assert.equal(romeTimeExists("2027-03-28", "03:30"), true)
+  assert.equal(romeTimeExists("2027-10-31", "02:30"), true)
   assert.equal(romeMoment("2026-07-10", "18:30"), "2026-07-10T16:30:00.000Z")
   assert.equal(romeMoment("2026-12-10", "18:30"), "2026-12-10T17:30:00.000Z")
   assert.equal(romeMoment("2026-12-10", ""), "2026-12-09T23:00:00.000Z")
@@ -427,6 +431,15 @@ void test("the event fixture follows the backend's review fixes", async () => {
     events.create(responsible, { id: retried, associationId: alfa.id, content: { ...content, title: "Altro" } }),
     /already saved/
   )
+
+  // Two commands on the same revision: the second is refused, not written over the first.
+  const comment = (note) => events.command(responsible, { id: retried, revision: 0, action: "comment", note })
+  const results = await Promise.allSettled([comment("Primo"), comment("Secondo")])
+  assert.deepEqual(
+    results.map((r) => r.status),
+    ["fulfilled", "rejected"]
+  )
+  assert.equal((await events.get(responsible, retried)).transitions.filter((t) => t.kind === "comment").length, 1)
 
   // An operator who is also a responsible of the co-organizer (Associazione Beta) still decides as PoliNetwork.
   const operatorPartner = { sub: "sample-beta", name: "Marco Rossi", operator: true }

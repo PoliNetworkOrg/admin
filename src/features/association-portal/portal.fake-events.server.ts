@@ -375,8 +375,10 @@ export function memoryEventStore(registry: { get(id: string): Promise<Record | n
       return { id: e.id, replayed: false }
     },
     async change(id, _actor, operation) {
+      const found = events.get(id)
+      const owner = found && !found.deletedAt ? await registry.get(found.associationId) : null
+      // Read it again after the await, as the backend's row lock would: a command that ran meanwhile is not lost.
       const stored = events.get(id)
-      const owner = stored && !stored.deletedAt ? await registry.get(stored.associationId) : null
       if (!stored || stored.deletedAt || !owner) fail("NOT_FOUND", "Event not found")
       const next = structuredClone(stored)
       const mail = operation(next, owner)

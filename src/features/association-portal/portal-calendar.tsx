@@ -27,7 +27,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 
 import { changePortalEvent, createPortalEvent, uploadPortalPoster } from "./event.functions"
-import { formatMoment, romeMoment, romeParts } from "./portal-dates"
+import { formatMoment, romeMoment, romeParts, romeTimeExists } from "./portal-dates"
 import { parseForm } from "./portal-form"
 import { reviewPortalEvent } from "./portal-review.functions"
 import { panelClass, TextField } from "./portal-ui"
@@ -195,11 +195,33 @@ function MomentFields({
   )
 }
 
-/** A day and time entered together, or neither; never one guessed from the other. */
+/** A day and time entered together, or neither; never one guessed from the other, nor one that Rome skips. */
 function momentError(name: string, value: { day: string; time: string }) {
   if (value.day && !value.time) return `Indica anche l’ora di ${name}.`
   if (!value.day && value.time) return `Indica anche il giorno di ${name}.`
+  if (value.day && !romeTimeExists(value.day, value.time))
+    return `L’ora di ${name} non esiste in Italia quel giorno, per il passaggio all’ora legale: scegline un’altra.`
   return null
+}
+
+/** The instant the fields name, or the stored one when they still show it: a seconds or DST detail is never lost. */
+function momentFrom(stored: string | null, value: { day: string; time: string }) {
+  const shown = romeParts(stored)
+  return stored && shown.day === value.day && shown.time === value.time ? stored : romeMoment(value.day, value.time)
+}
+
+/** Runs a dialog's submission and says while it runs, so its fields stay as they were sent. */
+function useSubmission() {
+  const [submitting, setSubmitting] = useState(false)
+  const submit = async (send: () => Promise<void>) => {
+    setSubmitting(true)
+    try {
+      await send()
+    } finally {
+      setSubmitting(false)
+    }
+  }
+  return [submitting, submit] as const
 }
 
 /** Creates or edits an event's content. `approved`: saving sends it back to PoliNetwork, so the dialog says so. */
@@ -231,6 +253,7 @@ function EventDialog({
   const [uploadError, setUploadError] = useState("")
   const [directory, setDirectory] = useState<Association[] | null>(null)
   const [directoryError, setDirectoryError] = useState(false)
+  const [submitting, submission] = useSubmission()
   useEffect(() => {
     let live = true
     loadDirectory()
@@ -247,7 +270,9 @@ function EventDialog({
   }, [loadDirectory])
   const set = <K extends keyof EventContent>(key: K, next: EventContent[K]) =>
     setValue((current) => ({ ...current, [key]: next }))
-  const options = [...known.filter((k) => !directory?.some((d) => d.id === k.id)), ...(directory ?? [])]
+  // A co-organizer the directory no longer lists stays while chosen, to be removed, but is not offered again.
+  const kept = known.filter((k) => value.coOrganizerIds.includes(k.id) && !directory?.some((d) => d.id === k.id))
+  const options = [...kept, ...(directory ?? [])]
     .filter((o) => o.id !== associationId)
     .sort((a, b) => a.name.localeCompare(b.name, "it"))
   const dirty =
@@ -276,117 +301,122 @@ function EventDialog({
           </InlineAlert>
         ) : undefined
       }
-      onSubmit={() => {
-        const partial = momentError("inizio", start) ?? momentError("fine", end)
-        if (partial) throw new Error(partial)
-        return onSave(
-          parseForm(eventContentSchema, {
-            ...value,
-            startsAt: romeMoment(start.day, start.time),
-            endsAt: romeMoment(end.day, end.time),
-          })
-        )
-      }}
+      onSubmit={() =>
+        submission(() => {
+          const invalid = momentError("inizio", start) ?? momentError("fine", end)
+          if (invalid) throw new Error(invalid)
+          return onSave(
+            parseForm(eventContentSchema, {
+              ...value,
+              startsAt: momentFrom(initial.startsAt, start),
+              endsAt: momentFrom(initial.endsAt, end),
+            })
+          )
+        })
+      }
     >
-      <TextField label="Titolo" value={value.title} onChange={(v) => set("title", v)} maxLength={200} />
-      <TextField
-        label="Descrizione italiana"
-        value={value.descriptionIt}
-        onChange={(v) => set("descriptionIt", v)}
-        multiline
-        maxLength={5000}
-      />
-      <TextField
-        label="Descrizione inglese"
-        value={value.descriptionEn}
-        onChange={(v) => set("descriptionEn", v)}
-        multiline
-        maxLength={5000}
-      />
-      <MomentFields label="Inizio" timeLabel="Ora di inizio (Italia)" value={start} onChange={setStart} />
-      <MomentFields
-        label="Fine (facoltativa)"
-        timeLabel="Ora di fine (Italia)"
-        value={end}
-        onChange={setEnd}
-        optional
-      />
-      <label className="flex items-start gap-2.5 text-[14px]">
-        <Checkbox
-          checked={value.online}
-          onCheckedChange={(checked) => set("online", checked === true)}
-          className={checkboxControl}
+      <fieldset disabled={submitting} className="contents">
+        <TextField label="Titolo" value={value.title} onChange={(v) => set("title", v)} maxLength={200} />
+        <TextField
+          label="Descrizione italiana"
+          value={value.descriptionIt}
+          onChange={(v) => set("descriptionIt", v)}
+          multiline
+          maxLength={5000}
         />
-        <span className="font-medium">Evento online</span>
-      </label>
-      <TextField
-        label={value.online ? "Luogo (facoltativo)" : "Luogo"}
-        value={value.venue}
-        onChange={(v) => set("venue", v)}
-        maxLength={300}
-        hint="Ad esempio “Aula 3.1.2, edificio 3, Milano Leonardo”."
-      />
-      <TextField
-        label="Link (facoltativo)"
-        type="url"
-        value={value.link}
-        onChange={(v) => set("link", v)}
-        maxLength={2048}
-        hint="La pagina dell’evento o delle iscrizioni."
-      />
-      <FormField
-        htmlFor={`${id}-poster`}
-        label="Locandina (facoltativa)"
-        hint={value.poster ? "Locandina caricata. Puoi sostituirla o toglierla." : "PNG o JPEG, al massimo 5 MB."}
-        error={uploadError}
-      >
-        <div className="flex flex-wrap items-center gap-3">
-          {value.poster && (
-            <img src={value.poster} alt="" referrerPolicy="no-referrer" className="h-16 rounded-md object-contain" />
-          )}
-          <FileButton
-            id={`${id}-poster`}
-            file={null}
-            locale="it"
-            accept="image/png,image/jpeg"
-            label={uploading ? "Caricamento…" : value.poster ? "Sostituisci" : "Scegli un file"}
-            invalid={!!uploadError}
-            onChange={async (file) => {
-              if (!file || uploading) return
-              setUploadError("")
-              setUploading(true)
-              try {
-                if (file.size > POSTER_MAX_BYTES) throw new Error("La locandina non può superare 5 MB")
-                const data = new FormData()
-                data.set("associationId", associationId)
-                data.set("file", file)
-                set("poster", (await upload({ data })).url)
-              } catch (error) {
-                console.error(error)
-                setUploadError(error instanceof Error ? error.message : "Caricamento non riuscito")
-              } finally {
-                setUploading(false)
-              }
-            }}
+        <TextField
+          label="Descrizione inglese"
+          value={value.descriptionEn}
+          onChange={(v) => set("descriptionEn", v)}
+          multiline
+          maxLength={5000}
+        />
+        <MomentFields label="Inizio" timeLabel="Ora di inizio (Italia)" value={start} onChange={setStart} />
+        <MomentFields
+          label="Fine (facoltativa)"
+          timeLabel="Ora di fine (Italia)"
+          value={end}
+          onChange={setEnd}
+          optional
+        />
+        <label className="flex items-start gap-2.5 text-[14px]">
+          <Checkbox
+            checked={value.online}
+            onCheckedChange={(checked) => set("online", checked === true)}
+            className={checkboxControl}
           />
-          {value.poster && (
-            <Button variant="ghost" size="sm" onClick={() => set("poster", null)}>
-              Togli locandina
-            </Button>
-          )}
-        </div>
-      </FormField>
-      {directoryError && !known.length ? (
-        <InlineAlert tone="warning">
-          Non è stato possibile caricare l’elenco delle associazioni: chiudi e riapri per scegliere i co-organizzatori.
-        </InlineAlert>
-      ) : (
-        <CoOrganizerField
-          options={options}
-          value={value.coOrganizerIds}
-          onChange={(ids) => set("coOrganizerIds", ids)}
+          <span className="font-medium">Evento online</span>
+        </label>
+        <TextField
+          label={value.online ? "Luogo (facoltativo)" : "Luogo"}
+          value={value.venue}
+          onChange={(v) => set("venue", v)}
+          maxLength={300}
+          hint="Ad esempio “Aula 3.1.2, edificio 3, Milano Leonardo”."
         />
-      )}
+        <TextField
+          label="Link (facoltativo)"
+          type="url"
+          value={value.link}
+          onChange={(v) => set("link", v)}
+          maxLength={2048}
+          hint="La pagina dell’evento o delle iscrizioni."
+        />
+        <FormField
+          htmlFor={`${id}-poster`}
+          label="Locandina (facoltativa)"
+          hint={value.poster ? "Locandina caricata. Puoi sostituirla o toglierla." : "PNG o JPEG, al massimo 5 MB."}
+          error={uploadError}
+        >
+          <div className="flex flex-wrap items-center gap-3">
+            {value.poster && (
+              <img src={value.poster} alt="" referrerPolicy="no-referrer" className="h-16 rounded-md object-contain" />
+            )}
+            <FileButton
+              id={`${id}-poster`}
+              file={null}
+              locale="it"
+              accept="image/png,image/jpeg"
+              label={uploading ? "Caricamento…" : value.poster ? "Sostituisci" : "Scegli un file"}
+              invalid={!!uploadError}
+              onChange={async (file) => {
+                if (!file || uploading) return
+                setUploadError("")
+                setUploading(true)
+                try {
+                  if (file.size > POSTER_MAX_BYTES) throw new Error("La locandina non può superare 5 MB")
+                  const data = new FormData()
+                  data.set("associationId", associationId)
+                  data.set("file", file)
+                  set("poster", (await upload({ data })).url)
+                } catch (error) {
+                  console.error(error)
+                  setUploadError(error instanceof Error ? error.message : "Caricamento non riuscito")
+                } finally {
+                  setUploading(false)
+                }
+              }}
+            />
+            {value.poster && (
+              <Button variant="ghost" size="sm" disabled={uploading} onClick={() => set("poster", null)}>
+                Togli locandina
+              </Button>
+            )}
+          </div>
+        </FormField>
+        {directoryError && !kept.length ? (
+          <InlineAlert tone="warning">
+            Non è stato possibile caricare l’elenco delle associazioni: chiudi e riapri per scegliere i
+            co-organizzatori.
+          </InlineAlert>
+        ) : (
+          <CoOrganizerField
+            options={options}
+            value={value.coOrganizerIds}
+            onChange={(ids) => set("coOrganizerIds", ids)}
+          />
+        )}
+      </fieldset>
     </FormDialog>
   )
 }
@@ -481,6 +511,7 @@ function NoteDialog({
   onSubmit: (note: string) => Promise<void>
 }) {
   const [note, setNote] = useState("")
+  const [submitting, submission] = useSubmission()
   return (
     <FormDialog
       open
@@ -495,15 +526,17 @@ function NoteDialog({
       submitLabel={label}
       tone={danger ? "danger" : undefined}
       canSubmit={!required || !!note.trim()}
-      onSubmit={() => onSubmit(note)}
+      onSubmit={() => submission(() => onSubmit(note))}
     >
-      <TextField
-        label={required ? "Motivazione" : "Nota (facoltativa)"}
-        value={note}
-        onChange={setNote}
-        multiline
-        maxLength={4000}
-      />
+      <fieldset disabled={submitting} className="contents">
+        <TextField
+          label={required ? "Motivazione" : "Nota (facoltativa)"}
+          value={note}
+          onChange={setNote}
+          multiline
+          maxLength={4000}
+        />
+      </fieldset>
     </FormDialog>
   )
 }
@@ -519,6 +552,7 @@ function CommentDialog({
 }) {
   const [note, setNote] = useState("")
   const [internal, setInternal] = useState(false)
+  const [submitting, submission] = useSubmission()
   return (
     <FormDialog
       open
@@ -528,7 +562,7 @@ function CommentDialog({
       title="Commenta l’evento"
       description={
         operator
-          ? "Il commento è visibile ai referenti dell’associazione e arriva loro per email, salvo le note interne."
+          ? "Il commento è visibile ai referenti dell’associazione. Arriva per email a chi ha creato l’evento e a chi l’ha inviato, salvo le note interne."
           : "Il commento è visibile a PoliNetwork e agli altri referenti dell’associazione."
       }
       noun="commento"
@@ -536,18 +570,20 @@ function CommentDialog({
       dirty={!!note}
       submitLabel="Aggiungi commento"
       canSubmit={!!note.trim()}
-      onSubmit={() => onSubmit(note, operator && internal)}
+      onSubmit={() => submission(() => onSubmit(note, operator && internal))}
     >
-      <TextField label="Commento" value={note} onChange={setNote} multiline maxLength={4000} />
-      {operator && (
-        <label className="flex items-start gap-2.5 text-[14px]">
-          <Checkbox checked={internal} onCheckedChange={(v) => setInternal(v === true)} className={checkboxControl} />
-          <span className="flex flex-col gap-0.5">
-            <span className="font-medium">Nota interna</span>
-            <span className="text-[13px] text-(--pn-fg-muted)">Visibile solo al Direttivo, senza email.</span>
-          </span>
-        </label>
-      )}
+      <fieldset disabled={submitting} className="contents">
+        <TextField label="Commento" value={note} onChange={setNote} multiline maxLength={4000} />
+        {operator && (
+          <label className="flex items-start gap-2.5 text-[14px]">
+            <Checkbox checked={internal} onCheckedChange={(v) => setInternal(v === true)} className={checkboxControl} />
+            <span className="flex flex-col gap-0.5">
+              <span className="font-medium">Nota interna</span>
+              <span className="text-[13px] text-(--pn-fg-muted)">Visibile solo al Direttivo, senza email.</span>
+            </span>
+          </label>
+        )}
+      </fieldset>
     </FormDialog>
   )
 }
@@ -675,7 +711,9 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
             </InlineAlert>
           )}
           {e.status === "cancelled" && (
-            <InlineAlert tone="neutral">L’evento è annullato: resta sul sito segnato come “Annullato”.</InlineAlert>
+            <InlineAlert tone="neutral">
+              L’evento è annullato: finché non è finito, il calendario del sito lo mostra segnato come “Annullato”.
+            </InlineAlert>
           )}
           {decide && (
             <section className={panelClass} aria-label="Decisione">
@@ -686,7 +724,8 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
                     setDialog({
                       kind: "note",
                       title: "Approva l’evento",
-                      description: "L’evento compare subito nel calendario del sito.",
+                      description:
+                        "L’evento compare subito nel calendario del sito, se l’associazione ha un profilo pubblicato.",
                       label: "Approva",
                       required: false,
                       done: "Evento approvato.",
@@ -813,8 +852,8 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
             <section className={panelClass} aria-label="Annulla o elimina">
               <h2 className="font-medium">Annulla o elimina</h2>
               <p className="text-sm text-(--pn-fg-muted)">
-                Un evento annullato resta sul sito segnato come “Annullato”. Un evento eliminato sparisce dal sito e
-                dalla dashboard per tutti.
+                Un evento annullato resta nel calendario del sito, segnato come “Annullato”, finché non è finito. Un
+                evento eliminato sparisce dal sito e dalla dashboard per tutti.
               </p>
               <div className="flex flex-wrap gap-2">
                 {e.canCancel && (
@@ -824,7 +863,8 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
                       setDialog({
                         kind: "note",
                         title: "Annullare l’evento?",
-                        description: "L’evento resta sul sito segnato come “Annullato” e non si può riattivare.",
+                        description:
+                          "Finché non è finito, l’evento resta nel calendario del sito segnato come “Annullato”. Non si può riattivare.",
                         label: "Annulla evento",
                         required: false,
                         danger: true,
