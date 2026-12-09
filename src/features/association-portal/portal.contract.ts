@@ -99,7 +99,10 @@ export const dashboardSchema = z.object({
   associations: z.array(summarySchema),
   requests: z.array(requestSchema.extend({ associationId: z.uuid(), associationName: z.string() })),
 })
-export const directorySchema = z.array(z.object({ id: z.uuid(), name: z.string(), revision: z.number() }))
+export const directorySchema = z.array(
+  // `logo`: null from a backend that predates it.
+  z.object({ id: z.uuid(), name: z.string(), logo: z.string().nullable().default(null), revision: z.number() })
+)
 const commandUuid = z.uuid().transform((id) => id.toLowerCase())
 export const refSchema = z.object({ id: commandUuid })
 /** The logo upload: the association's id and a PNG or JPEG of at most 1 MiB. */

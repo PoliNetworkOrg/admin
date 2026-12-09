@@ -497,7 +497,7 @@ export function PortalIndex({
                     return (
                       <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
                         <div className="flex min-w-0 items-center gap-3">
-                          <Building2 className={associationIcon} aria-hidden />
+                          <AssociationMark name={a.name} logo={a.logo} className="size-10 rounded-lg" />
                           <span className="font-semibold break-words">{a.name}</span>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
