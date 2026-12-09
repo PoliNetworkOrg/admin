@@ -280,11 +280,25 @@ void test("the profile comparison preserves duplicate links and recognises order
     before: [instagram],
     after: [edited.links[0]],
     reordered: false,
+    removed: 1,
+    added: 1,
   })
   assert.deepEqual(compareProfiles(published, reordered).links, {
     before: published.links,
     after: reordered.links,
     reordered: true,
+    removed: 0,
+    added: 0,
+  })
+  // A move alongside an addition is still reported.
+  const website = { platform: "website", label: "Sito", url: "https://example.org/" }
+  const movedAndAdded = { ...comparisonProfile, links: [instagram, telegram, instagram, website] }
+  assert.deepEqual(compareProfiles(published, movedAndAdded).links, {
+    before: published.links,
+    after: movedAndAdded.links,
+    reordered: true,
+    removed: 0,
+    added: 1,
   })
   assert.deepEqual(compareProfiles(published, published), { fields: [], links: null })
 })

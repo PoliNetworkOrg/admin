@@ -257,7 +257,8 @@ export function PortalIndex({
   const requestResults = (portal.operator ? buckets[filter] : [...activeRequests, ...closed]).filter(
     (r) => matches(r.associationName) || matches(requestTitle(r)) || (portal.operator && matches(r.byName))
   )
-  const visibleAssociations = registry.filter((a) => matches(a.name))
+  // The registry search field is rendered for operators only, so only they filter it.
+  const visibleAssociations = portal.operator ? registry.filter((a) => matches(a.name)) : registry
   const directoryResults = directory.filter((a) => matches(a.name))
   const onboarding = !portal.operator && !registry.length && !open.length
   const showEntryPoints = view === "registry" && onboarding

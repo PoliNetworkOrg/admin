@@ -1,5 +1,5 @@
 import { Building2, ImageIcon } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import { useRef, useState, type ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -24,6 +24,8 @@ export function PortalMedia({
   fallback?: ReactNode
 }) {
   const [revealed, setRevealed] = useState<string | null>(null)
+  // The reveal button disappears on click: focus moves to the preview instead of being lost.
+  const frame = useRef<HTMLDivElement>(null)
   const [failed, setFailed] = useState<string | null>(null)
   const asset = url ? new URL(url) : null
   const demo = asset?.hostname === "localhost" && asset.pathname.startsWith("/association-preview/")
@@ -33,8 +35,10 @@ export function PortalMedia({
   const icon = fallback ?? <ImageIcon className="size-5" aria-hidden />
   return (
     <div
+      ref={frame}
+      tabIndex={-1}
       className={cn(
-        "relative grid min-w-0 place-items-center overflow-hidden bg-(--pn-accent-soft) text-(--pn-accent)",
+        "relative grid min-w-0 place-items-center overflow-hidden bg-(--pn-accent-soft) text-(--pn-accent) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--pn-accent)",
         className
       )}
     >
@@ -54,7 +58,10 @@ export function PortalMedia({
           size="sm"
           title={`Carica da ${asset.hostname}`}
           className="z-10 mx-2 h-auto min-h-8 whitespace-normal text-balance"
-          onClick={() => setRevealed(url)}
+          onClick={() => {
+            setRevealed(url)
+            requestAnimationFrame(() => frame.current?.focus())
+          }}
         >
           {label}
         </Button>

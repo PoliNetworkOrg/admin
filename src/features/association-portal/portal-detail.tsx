@@ -133,6 +133,7 @@ export function PortalDetail({
   const [inviting, setInviting] = useState(false)
   const inviteAttempt = useRef<{ key: string; id: string } | null>(null)
   const [submittingDialog, setSubmittingDialog] = useState(false)
+  const [draftError, setDraftError] = useState<string | null>(null)
   const [email, setEmail] = useState("")
   const [role, setRole] = useState<"responsible" | "collaborator">("collaborator")
   const [explanation, setExplanation] = useState("")
@@ -226,7 +227,17 @@ export function PortalDetail({
       canSend: q?.kind === "registration" ? q.by === user.sub : a.canSubmit,
     })
   }
+  async function saveDraftOnly() {
+    setDraftError(null)
+    try {
+      await saveEditedProfile(true)
+    } catch (error) {
+      console.error(error)
+      setDraftError(error instanceof Error ? error.message : "Impossibile salvare la bozza. Riprova.")
+    }
+  }
   function closeEditor() {
+    setDraftError(null)
     profileAttempt.current = null
     setEdit(null)
     setLogoUploading(false)
@@ -234,7 +245,8 @@ export function PortalDetail({
   function readyToSend(profile: Profile | null, explanation: string, registration = false) {
     return !!explanation.trim() && (registration || (!!profile?.descriptionIt.trim() && !!profile.descriptionEn.trim()))
   }
-  async function saveEditedProfile() {
+  /** `draftOnly`: a responsible saves without sending, as a collaborator always does. */
+  async function saveEditedProfile(draftOnly = false) {
     if (!edit || submittingDialog || logoUploading) return
     const payload = {
       action: "save" as const,
@@ -245,7 +257,7 @@ export function PortalDetail({
     const links = linkNumbers(edit.profile)
     setSubmittingDialog(true)
     try {
-      if (!edit.canSend) {
+      if (!edit.canSend || draftOnly) {
         await run(payload, { links, revision: edit.revision })
       } else {
         const save = parseForm(
@@ -626,6 +638,7 @@ export function PortalDetail({
                       <Link
                         to="/dashboard/associations/$id"
                         params={{ id: q.redirectId }}
+                        search={{ tab: "requests" }}
                         className="text-sm underline"
                       >
                         Apri la richiesta sul record esistente
@@ -769,14 +782,17 @@ export function PortalDetail({
               {activeMembers.map((m) => {
                 const self = m.sub === user.sub
                 const lastResponsible = m.role === "responsible" && responsibleCount === 1
-                const pending = a.requests.some(
+                // As in the backend: any open request blocks a role change, only another removal blocks a removal.
+                const open = a.requests.filter(
                   (q) =>
                     (q.kind === "membership" || q.kind === "access") &&
                     q.targetSub === m.sub &&
                     (q.status === "submitted" || q.status === "changes")
                 )
-                const canPropose =
-                  a.canManage && a.registered && a.status === "active" && !self && !lastResponsible && !pending
+                const pending = open.length > 0
+                const canPropose = a.canManage && a.registered && a.status === "active" && !self && !lastResponsible
+                const canChangeRole = canPropose && !pending
+                const canRemove = canPropose && !open.some((q) => q.remove)
                 const nextRole = m.role === "responsible" ? "collaborator" : "responsible"
                 const changeRoleLabel = nextRole === "collaborator" ? "Rendi collaboratore" : "Rendi responsabile"
                 return (
@@ -795,48 +811,48 @@ export function PortalDetail({
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      {canPropose && (
-                        <>
-                          <Button
-                            variant="outline"
-                            onClick={() =>
-                              setReasonAction({
-                                title: changeRoleLabel,
-                                description: `Invii a PoliNetwork una proposta per rendere ${m.name} ${statusLabel[nextRole].toLowerCase()}.`,
-                                label: "Invia proposta",
-                                action: (reason) => ({
-                                  action: "membership",
-                                  sub: m.sub,
-                                  role: nextRole,
-                                  remove: false,
-                                  explanation: reason,
-                                }),
-                              })
-                            }
-                          >
-                            {changeRoleLabel}
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            onClick={() =>
-                              setReasonAction({
-                                title: "Proponi rimozione",
-                                description: `${m.name} perderà l’accesso dopo l’approvazione di PoliNetwork.`,
-                                label: "Invia proposta",
-                                danger: true,
-                                action: (reason) => ({
-                                  action: "membership",
-                                  sub: m.sub,
-                                  role: m.role,
-                                  remove: true,
-                                  explanation: reason,
-                                }),
-                              })
-                            }
-                          >
-                            Proponi rimozione
-                          </Button>
-                        </>
+                      {canChangeRole && (
+                        <Button
+                          variant="outline"
+                          onClick={() =>
+                            setReasonAction({
+                              title: changeRoleLabel,
+                              description: `Invii a PoliNetwork una proposta per rendere ${m.name} ${statusLabel[nextRole].toLowerCase()}.`,
+                              label: "Invia proposta",
+                              action: (reason) => ({
+                                action: "membership",
+                                sub: m.sub,
+                                role: nextRole,
+                                remove: false,
+                                explanation: reason,
+                              }),
+                            })
+                          }
+                        >
+                          {changeRoleLabel}
+                        </Button>
+                      )}
+                      {canRemove && (
+                        <Button
+                          variant="ghost"
+                          onClick={() =>
+                            setReasonAction({
+                              title: "Proponi rimozione",
+                              description: `${m.name} perderà l’accesso dopo l’approvazione di PoliNetwork.`,
+                              label: "Invia proposta",
+                              danger: true,
+                              action: (reason) => ({
+                                action: "membership",
+                                sub: m.sub,
+                                role: m.role,
+                                remove: true,
+                                explanation: reason,
+                              }),
+                            })
+                          }
+                        >
+                          Proponi rimozione
+                        </Button>
                       )}
                       {a.operator && !self && (
                         <Button
@@ -1043,7 +1059,25 @@ export function PortalDetail({
               validAssociationEmail(edit.associationEmail) &&
               (!edit.canSend || readyToSend(edit.profile, edit.explanation, !a.registered))
             }
-            onSubmit={saveEditedProfile}
+            error={draftError ?? undefined}
+            footerStart={
+              a.registered &&
+              edit.canSend &&
+              !profileAttempt.current?.saved && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={submittingDialog || logoUploading || !validAssociationEmail(edit.associationEmail)}
+                  onClick={() => void saveDraftOnly()}
+                >
+                  Salva bozza
+                </Button>
+              )
+            }
+            onSubmit={() => {
+              setDraftError(null)
+              return saveEditedProfile()
+            }}
           >
             <fieldset disabled={submittingDialog || !!profileAttempt.current?.saved} className="flex flex-col gap-4">
               <ProfileFields

@@ -438,7 +438,6 @@ export function ProfilePreview({ profile, badge }: { profile: Profile | null; ba
                       { value: "it", label: "IT", ariaLabel: "Italiano" },
                       { value: "en", label: "EN", ariaLabel: "Inglese" },
                     ]}
-                    className="h-8"
                   />
                 )}
               </div>

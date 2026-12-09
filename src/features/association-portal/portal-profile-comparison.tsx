@@ -133,14 +133,11 @@ export function ProfileComparison({ published, proposed }: { published: Profile;
         <div className="overflow-hidden rounded-lg border border-(--pn-line)">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-(--pn-line) bg-(--pn-muted) px-4 py-2.5">
             <h4 className="text-sm font-semibold">Sito e social</h4>
-            {links.reordered ? (
-              <StatusBadge tone="brand">Ordine modificato</StatusBadge>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                {!!links.before.length && <StatusBadge tone="danger">{links.before.length} da rimuovere</StatusBadge>}
-                {!!links.after.length && <StatusBadge tone="success">{links.after.length} da aggiungere</StatusBadge>}
-              </div>
-            )}
+            <div className="flex flex-wrap gap-2">
+              {links.reordered && <StatusBadge tone="brand">Ordine modificato</StatusBadge>}
+              {!!links.removed && <StatusBadge tone="danger">{links.removed} da rimuovere</StatusBadge>}
+              {!!links.added && <StatusBadge tone="success">{links.added} da aggiungere</StatusBadge>}
+            </div>
           </div>
           <div className={sides}>
             <Side heading={links.reordered ? "Ordine online" : "Link da rimuovere"}>

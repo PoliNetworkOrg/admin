@@ -34,12 +34,15 @@ export function compareProfiles(published: Profile, proposed: Profile) {
   })
   const before = unmatchedLinks(published.links, proposed.links)
   const after = unmatchedLinks(proposed.links, published.links)
-  const reordered =
-    !before.length && !after.length && published.links.some((link, index) => !sameLink(link, proposed.links[index]))
+  // The links both versions keep, in each version's order: moving one is a change even alongside additions.
+  const keptBefore = unmatchedLinks(published.links, before)
+  const keptAfter = unmatchedLinks(proposed.links, after)
+  const reordered = keptBefore.some((link, index) => !sameLink(link, keptAfter[index]))
+  const counts = { removed: before.length, added: after.length }
   const links = reordered
-    ? { before: published.links, after: proposed.links, reordered }
+    ? { before: published.links, after: proposed.links, reordered, ...counts }
     : before.length || after.length
-      ? { before, after, reordered }
+      ? { before, after, reordered, ...counts }
       : null
   return { fields, links }
 }
