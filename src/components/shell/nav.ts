@@ -1,4 +1,5 @@
 import {
+  CalendarDays,
   BookOpen,
   CircleCheck,
   CircleQuestionMark,
@@ -13,6 +14,7 @@ import {
   FolderKanban,
   FolderTree,
   Globe,
+  Handshake,
   HeartHandshake,
   IdCard,
   HardDrive,
@@ -122,6 +124,8 @@ export type PageMatch =
   | { kind: "overview" }
   | { kind: "association-portal" }
   | { kind: "association-detail"; id: string }
+  | { kind: "association-events" }
+  | { kind: "association-event"; eventId: string }
   | { kind: "account" }
   | { kind: "account-me" }
   | { kind: "people-overview" }
@@ -479,15 +483,23 @@ const associations: Service = {
   id: "associations",
   title: "Associazioni",
   short: "Associazioni",
-  icon: UsersRound,
+  // Not People's UsersRound: the two sit side by side in the rail.
+  icon: Handshake,
   path: "/dashboard/associations",
   sections: [
     {
       id: "portal",
       title: "Le mie associazioni",
-      icon: UsersRound,
+      icon: Handshake,
       path: "/dashboard/associations",
       selfService: true,
+    },
+    {
+      id: "events",
+      title: "Eventi",
+      icon: CalendarDays,
+      path: "/dashboard/associations/events",
+      permission: "associations:review",
     },
   ],
 }
@@ -612,6 +624,8 @@ export function matchPath(pathname: string): PageMatch {
   const [head, second, third, ...rest] = pageSegments
 
   if (head === undefined) return { kind: "overview" }
+  if (head === "associations" && second === "events" && rest.length === 0)
+    return third === undefined ? { kind: "association-events" } : { kind: "association-event", eventId: third }
   if (head === "associations" && third === undefined)
     return second ? { kind: "association-detail", id: second } : { kind: "association-portal" }
   if (head === "account" && second === undefined) return { kind: "account" }
@@ -718,6 +732,8 @@ export function serviceFor(match: PageMatch): Service {
   switch (match.kind) {
     case "association-portal":
     case "association-detail":
+    case "association-events":
+    case "association-event":
       return associations
     case "overview":
     case "not-found":
@@ -790,7 +806,11 @@ export function sectionFor(match: PageMatch): Section | null {
   switch (match.kind) {
     case "association-portal":
     case "association-detail":
+    // Representatives open their events from their association; approvers reach them from the queue too.
+    case "association-event":
       return section(associations, "portal")
+    case "association-events":
+      return section(associations, "events")
     case "overview":
     case "not-found":
       return null
@@ -885,6 +905,7 @@ export function sectionFor(match: PageMatch): Section | null {
 export function isDeepPage(match: PageMatch): boolean {
   return (
     match.kind === "association-detail" ||
+    match.kind === "association-event" ||
     match.kind === "telegram-user" ||
     match.kind === "web-category" ||
     match.kind === "web-tag" ||

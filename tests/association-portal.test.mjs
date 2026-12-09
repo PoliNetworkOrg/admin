@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
+import { readFile } from "node:fs/promises"
 import test from "node:test"
 
 import { portalSubmissionError } from "../src/features/association-portal/portal-errors.ts"
@@ -232,4 +233,240 @@ void test("archiving ends representations and pending invitations through reacti
   })
   assert.ok((await service.get(approver, id)).members.every((member) => !member.active))
   assert.deepEqual(await service.directory(), [])
+})
+
+void test("event times are entered and shown in Rome time, whatever the server's timezone", async () => {
+  const { romeMoment, romeParts, romeTimeExists } = await import("../src/features/association-portal/portal-dates.ts")
+  // The hour skipped when clocks go forward does not exist; the repeated one, when they go back, does.
+  assert.equal(romeTimeExists("2027-03-28", "02:30"), false)
+  assert.equal(romeTimeExists("2027-03-28", "03:30"), true)
+  assert.equal(romeTimeExists("2027-10-31", "02:30"), true)
+  assert.equal(romeMoment("2026-07-10", "18:30"), "2026-07-10T16:30:00.000Z")
+  assert.equal(romeMoment("2026-12-10", "18:30"), "2026-12-10T17:30:00.000Z")
+  assert.equal(romeMoment("2026-12-10", ""), "2026-12-09T23:00:00.000Z")
+  assert.equal(romeMoment("", "18:30"), null)
+  assert.deepEqual(romeParts("2026-07-10T16:30:00.000Z"), { day: "2026-07-10", time: "18:30" })
+  assert.deepEqual(romeParts("2026-03-29T00:30:00Z"), { day: "2026-03-29", time: "01:30" })
+  assert.deepEqual(romeParts(null), { day: "", time: "" })
+  // Across the change to summer time, a round trip gives back the same wall time.
+  for (const time of ["01:00", "03:00", "12:00", "23:59"])
+    assert.deepEqual(romeParts(romeMoment("2026-03-29", time)), { day: "2026-03-29", time })
+})
+
+void test("representatives never send an event decision or an internal note", async () => {
+  const { eventOperatorActions, isEventOperatorAction, isEventRepresentativeCommand } =
+    await import("../src/features/association-portal/portal.contract.ts")
+  for (const action of eventOperatorActions) {
+    assert.equal(isEventOperatorAction(action), true)
+    assert.equal(isEventRepresentativeCommand({ action }), false)
+  }
+  for (const action of ["save", "submit", "withdraw", "cancel", "delete"])
+    assert.equal(isEventRepresentativeCommand({ action }), true)
+  assert.equal(isEventRepresentativeCommand({ action: "comment", internal: false }), true)
+  assert.equal(isEventRepresentativeCommand({ action: "comment", internal: true }), false)
+  assert.equal(isEventRepresentativeCommand({ action: "something-new" }), false)
+})
+
+void test("event refusals are shown in Italian, unknown ones as the fallback", () => {
+  assert.equal(
+    portalSubmissionError("The event changed. Reload before continuing.", "Riprova"),
+    "L’evento è cambiato. Ricarica la pagina prima di continuare."
+  )
+  assert.equal(
+    portalSubmissionError("Add the venue, or mark the event as online", "Riprova"),
+    "Indica il luogo, oppure segna l’evento come online."
+  )
+})
+
+void test("the event fixture follows the backend: draft, review, edits after approval, cancel and delete", async () => {
+  const { createPortalFixture } = await import("../src/features/association-portal/portal.fake.server.ts")
+  const operatorUser = { sub: "local-operator", name: "Operator", email: "operator@example.org" }
+  const { service, events } = createPortalFixture(operatorUser, "operator", { samples: true })
+  const operator = { ...operatorUser, operator: true }
+  const responsible = { sub: "sample-responsible", name: "Giulia Bianchi", operator: false }
+  const beta = { sub: "sample-beta", name: "Marco Rossi", operator: false }
+  const stranger = { sub: "stranger", name: "Stranger", operator: false }
+  const [alfa, partner] = (await service.directory()).sort((a, b) => a.name.localeCompare(b.name))
+  const starts = new Date(Date.now() + 7 * 86_400_000).toISOString()
+  const content = {
+    title: "Torneo",
+    descriptionIt: "Descrizione",
+    descriptionEn: "Description",
+    startsAt: starts,
+    endsAt: null,
+    online: false,
+    venue: "",
+    link: "",
+    poster: null,
+    coOrganizerIds: [partner.id],
+  }
+  const id = randomUUID()
+  assert.deepEqual(await events.create(responsible, { id, associationId: alfa.id, content }), { id, replayed: false })
+  // A retry with the same ID finds the event the first attempt made.
+  assert.deepEqual(await events.create(responsible, { id, associationId: alfa.id, content }), { id, replayed: true })
+  await assert.rejects(
+    events.create(stranger, { id: randomUUID(), associationId: alfa.id, content }),
+    /active association/
+  )
+  await assert.rejects(
+    events.create(responsible, {
+      id: randomUUID(),
+      associationId: alfa.id,
+      content: { ...content, coOrganizerIds: [alfa.id] },
+    }),
+    /co-organizers among the other active associations/
+  )
+
+  let event = await events.get(responsible, id)
+  assert.equal(event.status, "draft")
+  assert.equal(event.canSubmit, true)
+  await assert.rejects(events.command(responsible, { id, revision: event.revision, action: "submit" }), /venue/)
+  await events.command(responsible, {
+    id,
+    revision: event.revision,
+    action: "save",
+    content: { ...content, venue: "Aula 1" },
+  })
+  await assert.rejects(events.command(responsible, { id, revision: event.revision, action: "submit" }), /changed/)
+  event = await events.get(responsible, id)
+  await events.command(responsible, { id, revision: event.revision, action: "submit" })
+
+  // The co-organizer reads it and can do nothing with it.
+  const shared = await events.get(beta, id)
+  assert.equal(shared.coOrganizer, true)
+  assert.equal(shared.canEdit || shared.canComment || shared.canDelete, false)
+  assert.ok((await events.list(beta, partner.id)).some((e) => e.id === id))
+  await assert.rejects(events.command(beta, { id, revision: shared.revision, action: "withdraw" }), /owner association/)
+  await assert.rejects(events.get(stranger, id), /Event not found/)
+
+  event = await events.get(operator, id)
+  assert.ok((await events.queue(operator, "submitted")).some((e) => e.id === id))
+  await assert.rejects(events.queue(responsible), /approval is required/)
+  await assert.rejects(
+    events.command(responsible, { id, revision: event.revision, action: "approve", note: "" }),
+    /approval/
+  )
+  await events.command(operator, {
+    id,
+    revision: event.revision,
+    action: "comment",
+    note: "Solo per noi",
+    internal: true,
+  })
+  event = await events.get(operator, id)
+  await events.command(operator, { id, revision: event.revision, action: "approve", note: "" })
+  assert.equal(
+    (await events.get(responsible, id)).transitions.some((t) => t.internal),
+    false
+  )
+  assert.equal(
+    (await events.get(operator, id)).transitions.some((t) => t.internal),
+    true
+  )
+
+  // A responsible's edit to an approved event sends it back to PoliNetwork.
+  event = await events.get(responsible, id)
+  assert.equal(event.canEdit, true)
+  await events.command(responsible, {
+    id,
+    revision: event.revision,
+    action: "save",
+    content: { ...content, venue: "Aula 2" },
+  })
+  event = await events.get(operator, id)
+  assert.equal(event.status, "submitted")
+  await events.command(operator, { id, revision: event.revision, action: "approve", note: "" })
+  event = await events.get(responsible, id)
+  assert.equal(event.canCancel, true)
+  await events.command(responsible, { id, revision: event.revision, action: "cancel", note: "Pioggia" })
+  event = await events.get(operator, id)
+  assert.equal(event.status, "cancelled")
+  assert.equal(event.canCancel, false)
+  await events.command(operator, { id, revision: event.revision, action: "delete", note: "" })
+  await assert.rejects(events.get(responsible, id), /Event not found/)
+  assert.equal(
+    (await events.list(responsible, alfa.id)).some((e) => e.id === id),
+    false
+  )
+})
+
+void test("the event fixture follows the backend's review fixes", async () => {
+  const { createPortalFixture } = await import("../src/features/association-portal/portal.fake.server.ts")
+  const operatorUser = { sub: "local-operator", name: "Operator", email: "operator@example.org" }
+  const { service, events } = createPortalFixture(operatorUser, "operator", { samples: true })
+  const operator = { ...operatorUser, operator: true }
+  const responsible = { sub: "sample-responsible", name: "Giulia Bianchi", operator: false }
+  const [alfa, partner] = (await service.directory()).sort((a, b) => a.name.localeCompare(b.name))
+  const content = {
+    title: "Torneo",
+    descriptionIt: "Descrizione",
+    descriptionEn: "Description",
+    startsAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+    endsAt: null,
+    online: false,
+    venue: "Aula 1",
+    link: "",
+    poster: null,
+    coOrganizerIds: [partner.id],
+  }
+  const submitted = async () => {
+    const id = randomUUID()
+    await events.create(responsible, { id, associationId: alfa.id, content })
+    await events.command(responsible, { id, revision: 0, action: "submit" })
+    return id
+  }
+
+  // Posters only from the fake's own upload; a retry with other content is refused instead of dropping it.
+  await assert.rejects(
+    events.create(responsible, {
+      id: randomUUID(),
+      associationId: alfa.id,
+      content: { ...content, poster: "https://elsewhere.example/poster.png" },
+    }),
+    /Upload the poster through the portal/
+  )
+  const retried = randomUUID()
+  await events.create(responsible, { id: retried, associationId: alfa.id, content })
+  await assert.rejects(
+    events.create(responsible, { id: retried, associationId: alfa.id, content: { ...content, title: "Altro" } }),
+    /already saved/
+  )
+
+  // Two commands on the same revision: the second is refused, not written over the first.
+  const comment = (note) => events.command(responsible, { id: retried, revision: 0, action: "comment", note })
+  const results = await Promise.allSettled([comment("Primo"), comment("Secondo")])
+  assert.deepEqual(
+    results.map((r) => r.status),
+    ["fulfilled", "rejected"]
+  )
+  assert.equal((await events.get(responsible, retried)).transitions.filter((t) => t.kind === "comment").length, 1)
+
+  // An operator who is also a responsible of the co-organizer (Associazione Beta) still decides as PoliNetwork.
+  const operatorPartner = { sub: "sample-beta", name: "Marco Rossi", operator: true }
+  const id = await submitted()
+  const view = await events.get(operatorPartner, id)
+  assert.equal(view.coOrganizer, false)
+  await events.command(operatorPartner, { id, revision: view.revision, action: "approve", note: "" })
+  assert.equal((await events.get(operator, id)).status, "approved")
+
+  // A responsible can still delete it; no one sees it afterwards (the backend's tests check the history entry).
+  await events.command(responsible, { id, revision: view.revision + 1, action: "delete", note: "Doppione" })
+  await assert.rejects(events.get(operator, id), /Event not found/)
+})
+
+void test("representatives see the new refusals in Italian", () => {
+  for (const message of [
+    "The event is already over",
+    "Upload the poster through the portal",
+    "Upload the logo through the portal",
+    "The event was already saved. Reload it before changing it.",
+    "Poster upload is temporarily unavailable",
+  ])
+    assert.notEqual(portalSubmissionError(message, "fallback"), "fallback", message)
+})
+
+void test("the poster upload is size-limited before its body is read, like the logo", async () => {
+  const source = await readFile(new URL("../src/start.ts", import.meta.url), "utf8")
+  assert.match(source, /uploadPortalPoster\.url/)
+  assert.match(source, /withinRequestSize\(request, POSTER_MAX_BYTES \+ 16 \* 1024\)/)
 })

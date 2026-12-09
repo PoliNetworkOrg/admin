@@ -124,15 +124,16 @@ export const logoFormSchema = z.instanceof(FormData).transform((form, ctx) => {
   return form
 })
 /** The type declared by the browser must agree with the file signature. */
-export async function assertLogoBytes(form: FormData) {
+async function assertImageBytes(form: FormData, message: string) {
   const file = form.get("file")
   if (!(file instanceof File)) throw new Error("Richiesta di caricamento non valida")
   const signature = new Uint8Array(await file.slice(0, 8).arrayBuffer())
   const png = [137, 80, 78, 71, 13, 10, 26, 10].every((byte, index) => signature[index] === byte)
   const jpeg = signature[0] === 255 && signature[1] === 216 && signature[2] === 255
-  if (!(file.type === "image/png" ? png : file.type === "image/jpeg" && jpeg))
-    throw new Error("Il logo deve essere un PNG o un JPEG")
+  if (!(file.type === "image/png" ? png : file.type === "image/jpeg" && jpeg)) throw new Error(message)
 }
+export const assertLogoBytes = (form: FormData) => assertImageBytes(form, "Il logo deve essere un PNG o un JPEG")
+export const assertPosterBytes = (form: FormData) => assertImageBytes(form, "La locandina deve essere un PNG o un JPEG")
 export const createSchema = z.object({
   profile: profileSchema,
   explanation: reason,
@@ -204,9 +205,127 @@ export const isApplicantAction = (action: string) => applicantSet.has(action)
 export const invitationFlowSchema = z.object({ invite: z.uuid() })
 export const inviteSchema = z.object({ token: z.string().min(32).max(128) })
 export const invitationSchema = z.object({ associationName: z.string(), role: roleSchema, expiresAt: z.string() })
+// Calendar events, as the backend's `associationEvents` router defines them (`src/associations/contract.ts`). An
+// association proposes them; they reach the website only once PoliNetwork approves them.
+export const eventStatus = z.enum(["draft", "submitted", "changes_requested", "approved", "rejected", "cancelled"])
+export const eventContentSchema = z.object({
+  title: storedText(z.string().trim().max(200)),
+  descriptionIt: storedText(z.string().trim().max(5000)),
+  descriptionEn: storedText(z.string().trim().max(5000)),
+  startsAt: z.iso.datetime({ offset: true }).nullable(),
+  endsAt: z.iso.datetime({ offset: true }).nullable(),
+  online: z.boolean(),
+  /** Where it takes place, as the association writes it (a room, an address). */
+  venue: storedText(z.string().trim().max(300)),
+  link: z.union([z.literal(""), httpUrl]),
+  poster: httpUrl.nullable(),
+  /** Other registered associations organising the event together with the owner. They can read it, not change it. */
+  coOrganizerIds: z.array(commandUuid).max(10),
+})
+export const eventTransitionSchema = z.object({
+  id: z.uuid(),
+  /** A status change, or a comment that leaves the status as it is. */
+  kind: z.enum(["transition", "comment", "deleted"]),
+  from: eventStatus.nullable(),
+  to: eventStatus.nullable(),
+  at: z.string(),
+  actorName: z.string(),
+  note: z.string(),
+  /** Only operators see internal notes. */
+  internal: z.boolean(),
+})
+export const calendarEventSchema = z.object({
+  id: z.uuid(),
+  associationId: z.uuid(),
+  associationName: z.string(),
+  coOrganizers: z.array(z.object({ id: z.uuid(), name: z.string() })),
+  status: eventStatus,
+  revision: z.number().int(),
+  content: eventContentSchema,
+  createdByName: z.string(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  transitions: z.array(eventTransitionSchema),
+  /** The viewer represents a co-organizer, not the owner: they can read the event, not change it. */
+  coOrganizer: z.boolean(),
+  canEdit: z.boolean(),
+  canSubmit: z.boolean(),
+  canWithdraw: z.boolean(),
+  canCancel: z.boolean(),
+  canDelete: z.boolean(),
+  canComment: z.boolean(),
+  operator: z.boolean(),
+})
+export const calendarEventListSchema = z.array(calendarEventSchema)
+export const eventListSchema = z.object({ associationId: commandUuid })
+export const eventQueueSchema = z.object({ status: eventStatus.optional() })
+/** The client picks the event's ID, so a retried creation finds the event it already made. */
+export const eventCreateSchema = z.object({ id: commandUuid, associationId: commandUuid, content: eventContentSchema })
+const eventBase = { id: commandUuid, revision: z.number().int().nonnegative() }
+const note = storedText(z.string().trim().max(4000))
+export const eventCommandSchema = z.discriminatedUnion("action", [
+  z.object({ ...eventBase, action: z.literal("save"), content: eventContentSchema }),
+  z.object({ ...eventBase, action: z.literal("submit") }),
+  z.object({ ...eventBase, action: z.literal("withdraw") }),
+  z.object({ ...eventBase, action: z.literal("changes"), note: reason }),
+  z.object({ ...eventBase, action: z.literal("approve"), note }),
+  z.object({ ...eventBase, action: z.literal("reject"), note: reason }),
+  z.object({ ...eventBase, action: z.literal("cancel"), note }),
+  z.object({ ...eventBase, action: z.literal("delete"), note }),
+  z.object({ ...eventBase, action: z.literal("comment"), note: reason, internal: z.boolean() }),
+])
+/**
+ * Event commands only approvers send (`reviewPortalEvent`). Cancel, delete and comment are open to both sides: an
+ * operator sends them through the review function too, the only one that may carry an internal note.
+ */
+export const eventOperatorActions = ["changes", "approve", "reject"] as const
+export const eventRepresentativeActions = ["save", "submit", "withdraw"] as const
+export const eventSharedActions = ["cancel", "delete", "comment"] as const
+type UncoveredEvent = Exclude<
+  EventCommand["action"],
+  | (typeof eventOperatorActions)[number]
+  | (typeof eventRepresentativeActions)[number]
+  | (typeof eventSharedActions)[number]
+>
+// Compile error if `eventCommandSchema` gains an action that is in no list.
+export const eventActionsCovered: [UncoveredEvent] extends [never] ? true : never = true
+const eventOperatorSet = new Set<string>(eventOperatorActions)
+const eventRepresentativeSet = new Set<string>([...eventRepresentativeActions, ...eventSharedActions])
+export const isEventOperatorAction = (action: string) => eventOperatorSet.has(action)
+/** What a representative may send through `changePortalEvent`: never a decision, never an internal note. */
+export const isEventRepresentativeCommand = (command: { action: string; internal?: boolean }) =>
+  eventRepresentativeSet.has(command.action) && command.internal !== true
+/** The poster upload: the association's id and a PNG or JPEG of at most 5 MiB. */
+export const POSTER_MAX_BYTES = 5 * 1024 * 1024
+export const posterFormSchema = z.instanceof(FormData).transform((form, ctx) => {
+  const id = z.uuid().safeParse(form.get("associationId"))
+  const file = form.get("file")
+  if (!id.success || !(file instanceof File)) {
+    ctx.addIssue({ code: "custom", message: "Richiesta di caricamento non valida" })
+    return z.NEVER
+  }
+  if (!["image/png", "image/jpeg"].includes(file.type)) {
+    ctx.addIssue({ code: "custom", message: "La locandina deve essere un PNG o un JPEG" })
+    return z.NEVER
+  }
+  if (file.size === 0) {
+    ctx.addIssue({ code: "custom", message: "Il file della locandina è vuoto" })
+    return z.NEVER
+  }
+  if (file.size > POSTER_MAX_BYTES) {
+    ctx.addIssue({ code: "custom", message: "La locandina non può superare 5 MB" })
+    return z.NEVER
+  }
+  return form
+})
 export type Profile = z.infer<typeof profileSchema>
 export type Request = z.infer<typeof requestSchema>
 export type Detail = z.infer<typeof detailSchema>
 export type Command = z.infer<typeof commandSchema>
 export type Member = z.infer<typeof memberSchema>
 export type Event = z.infer<typeof eventSchema>
+export type EventStatus = z.infer<typeof eventStatus>
+export type EventContent = z.infer<typeof eventContentSchema>
+export type EventTransition = z.infer<typeof eventTransitionSchema>
+export type EventCommand = z.infer<typeof eventCommandSchema>
+export type CalendarEvent = z.infer<typeof calendarEventSchema>

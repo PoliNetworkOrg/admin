@@ -196,6 +196,7 @@ test("WhatsApp group links require a real HTTPS invite code", () => {
 test("dashboard server functions attach their scoped authorization middleware", async () => {
   const adminFunctionFiles = [
     "src/features/association-portal/portal.functions.ts",
+    "src/features/association-portal/event.functions.ts",
     "src/features/association-portal/portal-review.functions.ts",
     "src/features/dashboard/overview.functions.ts",
     "src/features/audit-log/audit-log.functions.ts",
@@ -260,7 +261,10 @@ test("dashboard mutations enforce their exact write scope", async () => {
   // Mutations that join two domains list every middleware they need.
   const combinedScopes = {}
   const entries = [
-    ["associationSelfMiddleware", ["src/features/association-portal/portal.functions.ts"]],
+    [
+      "associationSelfMiddleware",
+      ["src/features/association-portal/portal.functions.ts", "src/features/association-portal/event.functions.ts"],
+    ],
     ["associationReviewMiddleware", ["src/features/association-portal/portal-review.functions.ts"]],
     ["esignSignWriteMiddleware", ["src/features/esign/esign.functions.ts"]],
     ["esignRequestsManageMiddleware", ["src/features/esign/requests.functions.ts"]],
@@ -432,6 +436,12 @@ test("event handlers integrate protected server-function redirects with the rout
     "src/features/association-portal/portal-ui.tsx": ["uploadPortalLogo"],
     "src/features/association-portal/portal-index.tsx": ["createPortalAssociation", "changePortalAssociation"],
     "src/features/association-portal/portal-detail.tsx": ["changePortalAssociation", "reviewPortalAssociation"],
+    "src/features/association-portal/portal-calendar.tsx": [
+      "createPortalEvent",
+      "changePortalEvent",
+      "reviewPortalEvent",
+      "uploadPortalPoster",
+    ],
     "src/routes/associations/invite.tsx": ["acceptPortalInvitation"],
     "src/features/soci/socio-dialogs.tsx": [
       "admitSocio",

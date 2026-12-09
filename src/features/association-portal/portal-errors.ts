@@ -103,6 +103,51 @@ const messages = new Map([
     "Scegli un PNG o un JPEG valido, fino a 1 MiB e 4 megapixel.",
   ],
   ["Too many logo uploads. Try later.", "Troppi caricamenti del logo. Riprova più tardi."],
+  // Calendar events (`src/associations/events.ts`, `events-pg.ts` and `events-router.ts` in the backend).
+  ["The event cannot end before it starts", "L’evento non può finire prima di iniziare."],
+  ["An event can last at most a month", "Un evento può durare al massimo un mese."],
+  ["Choose each co-organizer once", "Scegli ogni co-organizzatore una volta sola."],
+  [
+    "Choose co-organizers among the other active associations",
+    "Scegli i co-organizzatori tra le altre associazioni attive.",
+  ],
+  [
+    "Add a title and both descriptions before submitting",
+    "Aggiungi il titolo e le due descrizioni prima di inviare l’evento.",
+  ],
+  ["Choose when the event starts", "Scegli quando inizia l’evento."],
+  ["The event has already started", "L’evento è già iniziato."],
+  ["Add the venue, or mark the event as online", "Indica il luogo, oppure segna l’evento come online."],
+  ["Event not found", "Evento non trovato."],
+  [
+    "Only the representatives of an active association can propose an event",
+    "Solo i referenti di un’associazione attiva possono proporre un evento.",
+  ],
+  ["Only the owner association can change the event", "Solo l’associazione che organizza l’evento può modificarlo."],
+  ["The event changed. Reload before continuing.", "L’evento è cambiato. Ricarica la pagina prima di continuare."],
+  ["The event is not awaiting review", "L’evento non è in attesa di revisione."],
+  ["You cannot edit this event", "Non puoi modificare questo evento."],
+  ["Only a responsible can send the event to PoliNetwork", "Solo un responsabile può inviare l’evento a PoliNetwork."],
+  ["You cannot withdraw this event", "Non puoi ritirare questo evento."],
+  ["Reactivate the association before approving", "Riattiva l’associazione prima di approvare."],
+  ["You cannot cancel this event", "Non puoi annullare questo evento."],
+  ["You cannot delete this event", "Non puoi eliminare questo evento."],
+  ["You cannot comment on this event", "Non puoi commentare questo evento."],
+  ["This event ID is already in use. Reload and try again.", "Questo evento esiste già. Ricarica la pagina e riprova."],
+  [
+    "Choose a valid PNG or JPEG poster up to 5 MiB and 16 megapixels",
+    "Scegli un PNG o un JPEG valido, fino a 5 MiB e 16 megapixel.",
+  ],
+  ["Too many uploads. Try later.", "Troppi caricamenti. Riprova più tardi."],
+  ["The event is already over", "L’evento è già finito."],
+  ["Upload the poster through the portal", "Carica la locandina dal portale."],
+  ["Upload the logo through the portal", "Carica il logo dal portale."],
+  [
+    "The event was already saved. Reload it before changing it.",
+    "L’evento era già stato salvato. Riaprilo dalla lista degli eventi per modificarlo.",
+  ],
+  ["Poster upload is temporarily unavailable", "Il caricamento della locandina non è disponibile. Riprova tra poco."],
+  ["Logo upload is temporarily unavailable", "Il caricamento del logo non è disponibile. Riprova tra poco."],
 ])
 
 /** For responses shown to an applicant. Unknown backend messages may contain implementation details. */

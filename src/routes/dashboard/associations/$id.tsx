@@ -2,15 +2,26 @@ import { createFileRoute, notFound } from "@tanstack/react-router"
 
 import { RecordSkeleton } from "@/components/primitives"
 import { PageBar, PageContent } from "@/components/shell"
+import { getPortalEvents } from "@/features/association-portal/event.functions"
 import { PortalDetail } from "@/features/association-portal/portal-detail"
 import { refSchema } from "@/features/association-portal/portal.contract"
 import { getPortalAssociation } from "@/features/association-portal/portal.functions"
 
 export const Route = createFileRoute("/dashboard/associations/$id")({
-  loader: ({ params }) => {
+  loader: async ({ params }) => {
     const parsed = refSchema.safeParse(params)
     if (!parsed.success) throw notFound()
-    return getPortalAssociation({ data: parsed.data })
+    const association = await getPortalAssociation({ data: parsed.data })
+    // Events belong to registered associations, and only their representatives and approvers read them. If they can't
+    // be loaded, only the Eventi tab says so: the rest of the association stays usable.
+    const events =
+      association.registered && (association.role || association.operator)
+        ? await getPortalEvents({ data: { associationId: association.id } }).catch((error) => {
+            console.error(error)
+            return "unavailable" as const
+          })
+        : null
+    return { association, events }
   },
   pendingComponent: () => (
     <>
@@ -23,6 +34,6 @@ export const Route = createFileRoute("/dashboard/associations/$id")({
   component: Page,
 })
 function Page() {
-  const association = Route.useLoaderData()
-  return <PortalDetail key={association.id} association={association} />
+  const { association, events } = Route.useLoaderData()
+  return <PortalDetail key={association.id} association={association} events={events} />
 }

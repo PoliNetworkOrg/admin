@@ -31,6 +31,13 @@ const fieldLabel = new Map([
   ["reason", "Motivazione"],
   ["note", "Note"],
   ["token", "Invito"],
+  ["title", "Titolo"],
+  ["startsAt", "Inizio"],
+  ["endsAt", "Fine"],
+  ["venue", "Luogo"],
+  ["link", "Link"],
+  ["poster", "Locandina"],
+  ["coOrganizerIds", "Co-organizzatori"],
 ])
 
 /**
@@ -57,7 +64,7 @@ export function parseForm<T extends z.ZodType>(schema: T, value: z.input<T>, lin
         ? "è obbligatorio"
         : key === "email"
           ? "non è un indirizzo email valido"
-          : key === "url" || key === "logo"
+          : key === "url" || key === "logo" || key === "link" || key === "poster"
             ? "deve essere un indirizzo HTTP o HTTPS valido"
             : "non è valido"
   throw new Error(`${where} ${problem}.`)
