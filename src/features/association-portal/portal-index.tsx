@@ -20,6 +20,7 @@ import {
   RequestStatus,
   requestTitle,
   statusLabel,
+  PortalTabs,
   TextField,
 } from "./portal-ui"
 import { createSchema, type dashboardSchema, type directorySchema } from "./portal.contract"
@@ -278,22 +279,32 @@ export function PortalIndex({
     </Button>
   )
   const portalViews = (
-    <SegmentedControl
+    <PortalTabs
       label="Viste associazioni"
-      value={view}
-      onValueChange={setView}
-      items={[
+      current={view}
+      tabs={[
         ...(portal.operator
           ? [
-              { value: "requests" as const, label: "Richieste", count: ready.length },
-              { value: "registry" as const, label: "Registro" },
+              { id: "requests" as const, label: "Richieste", icon: ClipboardList, count: ready.length },
+              { id: "registry" as const, label: "Registro", icon: Building2 },
             ]
           : [
-              { value: "registry" as const, label: "Associazioni" },
-              { value: "requests" as const, label: "Richieste", count: open.length || undefined },
+              { id: "registry" as const, label: "Associazioni", icon: Building2 },
+              { id: "requests" as const, label: "Richieste", icon: ClipboardList, count: open.length },
             ]),
-        ...(showEntryPoints ? [] : [{ value: "directory" as const, label: "Cerca nel registro" }]),
+        ...(showEntryPoints ? [] : [{ id: "directory" as const, label: "Cerca nel registro", icon: Search }]),
       ]}
+      renderLink={(id, props) => (
+        <Link
+          to="/dashboard/associations"
+          search={{ view: id }}
+          onClick={() => {
+            setQuery("")
+            setFilter("ready")
+          }}
+          {...props}
+        />
+      )}
     />
   )
   return (
@@ -321,19 +332,19 @@ export function PortalIndex({
         }
         left={
           showEntryPoints && !portal.requests.length ? undefined : (
-            <Toolbar
-              lead={portalViews}
-              search={
-                view !== "registry" || portal.operator
-                  ? {
-                      value: query,
-                      onChange: setQuery,
-                      inputRef: view === "directory" ? attachDirectorySearch : undefined,
-                      placeholder: view === "requests" ? "Cerca richieste…" : "Cerca per nome…",
-                    }
-                  : undefined
-              }
-            />
+            <div className="flex w-full min-w-0 flex-col gap-4">
+              {portalViews}
+              {(view !== "registry" || portal.operator) && (
+                <Toolbar
+                  search={{
+                    value: query,
+                    onChange: setQuery,
+                    inputRef: view === "directory" ? attachDirectorySearch : undefined,
+                    placeholder: view === "requests" ? "Cerca richieste…" : "Cerca per nome…",
+                  }}
+                />
+              )}
+            </div>
           )
         }
         right={

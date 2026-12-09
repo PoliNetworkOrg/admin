@@ -14,7 +14,6 @@ import {
 } from "@/components/primitives"
 import { appToast, PageBar, PageContent } from "@/components/shell"
 import { Button } from "@/components/ui/button"
-import { cn } from "@/lib/utils"
 
 import { EventsTab } from "./portal-calendar"
 import { portalSubmissionError } from "./portal-errors"
@@ -39,6 +38,7 @@ import {
   AssociationEmailField,
   isOpenRequest,
   panelClass,
+  PortalTabs,
   ProfileFields,
   ProfilePreview,
   ReasonDialog,
@@ -372,39 +372,27 @@ export function PortalDetail({
             </InlineAlert>
           )}
           {fullRecord && (
-            <nav aria-label="Sezioni dell’associazione" className="border-b border-(--pn-line)">
-              <ul className="grid grid-cols-3 gap-x-1 gap-y-1 sm:flex sm:flex-wrap sm:gap-x-5">
-                {(
-                  [
-                    ...(a.registered ? [{ id: "home", label: "Home", icon: House } as const] : []),
-                    { id: "profile", label: "Scheda pubblica", icon: Globe2 },
-                    ...(events ? [{ id: "events", label: "Eventi", icon: CalendarDays } as const] : []),
-                    { id: "requests", label: "Richieste", icon: ClipboardList },
-                    ...(a.registered ? [{ id: "members", label: "Referenti", icon: UsersRound } as const] : []),
-                    { id: "activity", label: "Attività", icon: Activity },
-                  ] as const
-                ).map(({ id, label, icon: Icon }) => (
-                  <li key={id} className="min-w-0">
-                    <Link
-                      to="/dashboard/associations/$id"
-                      params={{ id: a.id }}
-                      search={{ tab: id }}
-                      activeOptions={{ exact: true }}
-                      aria-current={tab === id ? "page" : undefined}
-                      className={cn(
-                        "flex min-h-11 items-center gap-1.5 border-b-2 px-1.5 text-[13px] leading-tight font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--pn-accent) sm:px-1 sm:text-sm",
-                        tab === id
-                          ? "border-(--pn-accent) text-(--pn-accent)"
-                          : "border-transparent text-(--pn-fg-muted) hover:text-(--pn-fg)"
-                      )}
-                    >
-                      <Icon className="size-4 shrink-0" aria-hidden />
-                      <span>{label}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </nav>
+            <PortalTabs
+              label="Sezioni dell’associazione"
+              current={tab}
+              tabs={[
+                ...(a.registered ? [{ id: "home", label: "Home", icon: House } as const] : []),
+                { id: "profile", label: "Scheda pubblica", icon: Globe2 },
+                ...(events ? [{ id: "events", label: "Eventi", icon: CalendarDays } as const] : []),
+                { id: "requests", label: "Richieste", icon: ClipboardList },
+                ...(a.registered ? [{ id: "members", label: "Referenti", icon: UsersRound } as const] : []),
+                { id: "activity", label: "Attività", icon: Activity },
+              ]}
+              renderLink={(id, props) => (
+                <Link
+                  to="/dashboard/associations/$id"
+                  params={{ id: a.id }}
+                  search={{ tab: id }}
+                  activeOptions={{ exact: true }}
+                  {...props}
+                />
+              )}
+            />
           )}
           {tab === "home" && a.registered && <AssociationOverview association={a} events={events ?? []} />}
           {tab === "profile" && (

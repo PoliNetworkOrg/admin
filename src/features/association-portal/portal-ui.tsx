@@ -18,6 +18,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 
 import {
   buttonMotion,
+  CountBadge,
   FileButton,
   FormDialog,
   FormField,
@@ -37,6 +38,51 @@ import { validAssociationEmail } from "./portal-form"
 import { AssociationMark } from "./portal-media"
 import { LOGO_MAX_BYTES, type Profile, type Request } from "./portal.contract"
 import { uploadPortalLogo } from "./portal.functions"
+
+export type PortalTab<T extends string> = { id: T; label: string; icon: LucideIcon; count?: number }
+
+/**
+ * The portal's section tabs (an association's pages, the index's views): links, so each tab has its own URL.
+ * `renderLink` renders the router `Link` for a tab with the given props.
+ */
+export function PortalTabs<T extends string>({
+  label,
+  tabs,
+  current,
+  renderLink,
+}: {
+  label: string
+  tabs: readonly PortalTab<T>[]
+  current: T
+  renderLink: (id: T, props: { className: string; "aria-current"?: "page"; children: ReactNode }) => ReactNode
+}) {
+  return (
+    <nav aria-label={label} className="w-full border-b border-(--pn-line)">
+      <ul className="grid grid-cols-3 gap-x-1 gap-y-1 sm:flex sm:flex-wrap sm:gap-x-5">
+        {tabs.map(({ id, label, icon: Icon, count }) => (
+          <li key={id} className="min-w-0">
+            {renderLink(id, {
+              "aria-current": current === id ? "page" : undefined,
+              className: cn(
+                "flex min-h-11 items-center gap-1.5 border-b-2 px-1.5 text-[13px] leading-tight font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--pn-accent) sm:px-1 sm:text-sm",
+                current === id
+                  ? "border-(--pn-accent) text-(--pn-accent)"
+                  : "border-transparent text-(--pn-fg-muted) hover:text-(--pn-fg)"
+              ),
+              children: (
+                <>
+                  <Icon className="size-4 shrink-0" aria-hidden />
+                  <span>{label}</span>
+                  {!!count && <CountBadge value={count} />}
+                </>
+              ),
+            })}
+          </li>
+        ))}
+      </ul>
+    </nav>
+  )
+}
 
 export const EMPTY_PROFILE: Profile = {
   name: "",
