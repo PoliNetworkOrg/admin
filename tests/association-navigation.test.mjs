@@ -39,13 +39,16 @@ void test("an account without permissions or roles cannot open any other dashboa
     assert.equal(canOpenPage(matchPath(path), [], noRoles), allowed.has(path), path)
   }
   assert.equal(canOpenPage(matchPath("/dashboard"), [], noRoles), false)
-  // The association pages a representative reaches: their association, its events, an invitation.
-  for (const path of [
-    "/dashboard/associations/00000000-0000-4000-8000-000000000001",
-    "/dashboard/associations/events/00000000-0000-4000-8000-000000000002",
-    "/dashboard/associations/invite",
-  ])
+  // The association pages a representative reaches: their association and its events (invitations open
+  // `/associations/invite`, outside the dashboard). A path the shell stopped recognising would read as open, so the
+  // kind is checked first.
+  for (const [path, kind] of [
+    ["/dashboard/associations/00000000-0000-4000-8000-000000000001", "association-detail"],
+    ["/dashboard/associations/events/00000000-0000-4000-8000-000000000002", "association-event"],
+  ]) {
+    assert.equal(matchPath(path).kind, kind, path)
     assert.equal(canOpenPage(matchPath(path), [], noRoles), true, path)
+  }
   // The approvers' queue stays closed.
   assert.equal(canOpenPage(matchPath("/dashboard/associations/events"), [], noRoles), false)
 })

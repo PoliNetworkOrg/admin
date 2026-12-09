@@ -152,6 +152,15 @@ const messages = new Map([
     "Scegli un PNG o un JPEG valido, fino a 5 MiB e 16 megapixel.",
   ],
   ["Too many uploads. Try later.", "Troppi caricamenti. Riprova più tardi."],
+  ["The event is already over", "L’evento è già finito."],
+  ["Upload the poster through the portal", "Carica la locandina dal portale."],
+  ["Upload the logo through the portal", "Carica il logo dal portale."],
+  [
+    "The event was already saved. Reload it before changing it.",
+    "L’evento era già stato salvato. Riaprilo dalla lista degli eventi per modificarlo.",
+  ],
+  ["Poster upload is temporarily unavailable", "Il caricamento della locandina non è disponibile. Riprova tra poco."],
+  ["Logo upload is temporarily unavailable", "Il caricamento del logo non è disponibile. Riprova tra poco."],
 ])
 
 /** For responses shown to an applicant. Unknown backend messages may contain implementation details. */

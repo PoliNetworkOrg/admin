@@ -3,6 +3,7 @@
 // registry copy in `portal.fake-service.server.ts`. The website's `upcoming` list is left out: the admin never reads it.
 
 import { randomUUID } from "node:crypto"
+import { isDeepStrictEqual } from "node:util"
 
 import { TRPCError } from "@trpc/server"
 import type { z } from "zod"
@@ -97,9 +98,23 @@ const represents = (r: Record, sub: string) =>
 const responsibleFor = (r: Record, sub: string) => r.status === "active" && represents(r, sub)?.role === "responsible"
 const sharedWithCoOrganizers = (e: CalendarEvent) => e.status !== "draft" && e.status !== "changes_requested"
 const MAX_DURATION_MS = 31 * 86_400_000
+const DAY_MS = 86_400_000
+/** When an event is over: at its end, or a day after it starts without one (as the website's calendar counts it). */
+const endOf = (c: EventContent) =>
+  c.endsAt ? Date.parse(c.endsAt) : c.startsAt ? Date.parse(c.startsAt) + DAY_MS : Number.NEGATIVE_INFINITY
 
 /** Drafts may be incomplete; what goes to PoliNetwork must be complete and in the future. */
-function check(c: EventContent, ownerId: string, associations: Map<string, Record>, complete: boolean) {
+function check(
+  c: EventContent,
+  ownerId: string,
+  associations: Map<string, Record>,
+  complete: boolean,
+  isUpload: (url: string) => boolean,
+  stored: string | null = null
+) {
+  // Only images re-encoded by `uploadPoster`, never an outside URL whose image could change after approval.
+  if (c.poster && c.poster !== stored && !isUpload(c.poster))
+    fail("BAD_REQUEST", "Upload the poster through the portal")
   if (c.startsAt && c.endsAt) {
     const length = Date.parse(c.endsAt) - Date.parse(c.startsAt)
     if (length < 0) fail("BAD_REQUEST", "The event cannot end before it starts")
@@ -122,7 +137,9 @@ function check(c: EventContent, ownerId: string, associations: Map<string, Recor
 export function createEventService(
   store: EventStore,
   registry: { get(id: string): Promise<Record | null>; list(): Promise<Record[]> },
-  dashboardUrl: string
+  dashboardUrl: string,
+  /** Whether a URL is an image uploaded through the portal. */
+  isUpload: (url: string) => boolean = () => false
 ) {
   const byId = async () => new Map((await registry.list()).map((r) => [r.id, r]))
 
@@ -130,8 +147,10 @@ export function createEventService(
     const owner = associations.get(e.associationId)
     if (!owner) return null
     const member = represents(owner, v.sub)
+    // An operator acts as PoliNetwork even when they also represent a co-organizer.
     const coOrganizer =
       !member &&
+      !v.operator &&
       sharedWithCoOrganizers(e) &&
       e.content.coOrganizerIds.some((id) => {
         const r = associations.get(id)
@@ -271,7 +290,7 @@ export function createEventService(
       return store.create(input.associationId, v.sub, (owner) => {
         if (owner.status !== "active" || !represents(owner, v.sub))
           fail("FORBIDDEN", "Only the representatives of an active association can propose an event")
-        check(input.content, owner.id, associations, false)
+        check(input.content, owner.id, associations, false, isUpload)
         const now = new Date().toISOString()
         return {
           id: input.id,
@@ -314,12 +333,12 @@ export function createEventService(
           fail("FORBIDDEN", "Only the owner association can change the event")
         if (e.revision !== c.revision) fail("CONFLICT", "The event changed. Reload before continuing.")
         const now = new Date().toISOString()
-        const record = (to: EventStatus | null, note: string, internal = false) => {
+        const record = (to: EventStatus | null, note: string, internal = false, kind?: "deleted") => {
           const id = randomUUID()
           e.transitions.push({
             id,
-            kind: to ? "transition" : "comment",
-            from: to ? e.status : null,
+            kind: kind ?? (to ? "transition" : "comment"),
+            from: to || kind ? e.status : null,
             to,
             at: now,
             actorName: v.name,
@@ -330,7 +349,7 @@ export function createEventService(
           return id
         }
         const submit = () => {
-          check(e.content, owner.id, associations, true)
+          check(e.content, owner.id, associations, true, isUpload, e.content.poster)
           if (
             e.content.coOrganizerIds.some(
               (id) => !associations.get(id)?.members.some((m) => m.active && m.role === "responsible")
@@ -351,7 +370,7 @@ export function createEventService(
         switch (c.action) {
           case "save":
             if (!view.canEdit) fail("FORBIDDEN", "You cannot edit this event")
-            check(c.content, owner.id, associations, false)
+            check(c.content, owner.id, associations, false, isUpload, e.content.poster)
             e.content = c.content
             // A change to a published event goes back to PoliNetwork, and off the website until approved again.
             if (e.status === "approved") mail = submit()
@@ -393,6 +412,8 @@ export function createEventService(
           case "approve":
             decide()
             if (owner.status !== "active") fail("CONFLICT", "Reactivate the association before approving")
+            // It may have waited in the queue past its start: it can still go on the website until it is over.
+            if (endOf(e.content) < Date.now()) fail("CONFLICT", "The event is already over")
             if (!e.content.coOrganizerIds.every((id) => e.collaborationDecisions[id] === "confirmed"))
               fail("CONFLICT", "All co-organizers must confirm before publication")
             record("approved", c.note)
@@ -410,6 +431,8 @@ export function createEventService(
             break
           case "delete":
             if (!view.canDelete) fail("FORBIDDEN", "You cannot delete this event")
+            // The history keeps who deleted it and why, though no one sees the event any more.
+            record(null, c.note, false, "deleted")
             e.deletedAt = now
             if (v.operator) mail = notify(e, owner, v, "deleted", c.note)
             break
@@ -458,8 +481,11 @@ export function memoryEventStore(registry: { get(id: string): Promise<Record | n
       const e = operation(owner)
       const existing = events.get(e.id)
       if (existing) {
-        if (existing.associationId !== associationId || existing.createdBy !== actor)
+        if (existing.associationId !== associationId || existing.createdBy !== actor || existing.deletedAt)
           fail("CONFLICT", "This event ID is already in use. Reload and try again.")
+        // A retry that carries other content would lose it silently: the event was saved, but not with these changes.
+        if (!isDeepStrictEqual(existing.content, e.content))
+          fail("CONFLICT", "The event was already saved. Reload it before changing it.")
         return { id: e.id, replayed: true }
       }
       events.set(e.id, structuredClone(e))

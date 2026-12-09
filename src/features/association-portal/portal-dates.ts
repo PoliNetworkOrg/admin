@@ -45,5 +45,12 @@ export function romeMoment(day: string, time: string) {
   return new Date(instant).toISOString()
 }
 
+/** Whether a Rome day and time exist: not in the hour skipped when clocks go forward. */
+export function romeTimeExists(day: string, time: string) {
+  const moment = romeMoment(day, time)
+  const parts = romeParts(moment)
+  return !moment || (parts.day === day && parts.time === time)
+}
+
 /** "12 dic 2026, 18:00", in Rome. */
 export const formatMoment = (iso: string) => momentFormat.format(new Date(iso))
