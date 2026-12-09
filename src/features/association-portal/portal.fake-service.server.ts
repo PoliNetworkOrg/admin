@@ -213,6 +213,7 @@ function summary(r: Record, v: Viewer) {
     status: r.status,
     registered: r.registered,
     published: !!r.published,
+    logo: r.published?.logo ?? null,
     role: activeMember(r, v)?.role ?? null,
     pending: r.requests.filter((q) => q.status === "submitted" && (v.operator || q.by === v.sub)).length,
     unrepresented: !r.members.some((m) => m.active && m.role === "responsible"),

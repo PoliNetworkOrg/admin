@@ -10,6 +10,7 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 import { cleanProfile, linkNumbers, parseForm, validAssociationEmail, withAssociationEmail } from "./portal-form"
+import { AssociationMark } from "./portal-media"
 import {
   AssociationEmailField,
   EMPTY_PROFILE,
@@ -394,7 +395,7 @@ export function PortalIndex({
                     {visibleAssociations.map((a) => (
                       <article key={a.id} className={panelClass}>
                         <div className="flex items-start gap-3">
-                          <Building2 className={associationIcon} aria-hidden />
+                          <AssociationMark name={a.name} logo={a.logo} className="size-10 rounded-lg" />
                           <div className="min-w-0 space-y-1">
                             <h3 className="font-semibold break-words">{a.name}</h3>
                             <p className={muted}>
