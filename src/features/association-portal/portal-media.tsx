@@ -4,6 +4,8 @@ import { useState, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
+const uploadOrigin = "https://polinetworksa.blob.core.windows.net"
+
 export function PortalMedia({
   url,
   alt,
@@ -25,8 +27,9 @@ export function PortalMedia({
   const [failed, setFailed] = useState<string | null>(null)
   const asset = url ? new URL(url) : null
   const demo = asset?.hostname === "localhost" && asset.pathname.startsWith("/association-preview/")
-  // As with the previous logo preview, third-party hosts load only on request.
-  const allowed = demo || asset?.origin === "https://polinetworksa.blob.core.windows.net"
+  // As with the previous logo preview, third-party hosts load only on request. Uploads live on the backend's default
+  // storage account (`AZURE_BLOB_STORAGE_ACCOUNT`); if it ever changes, they need a click to load until this does too.
+  const allowed = demo || asset?.origin === uploadOrigin
   const icon = fallback ?? <ImageIcon className="size-5" aria-hidden />
   return (
     <div

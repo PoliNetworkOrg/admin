@@ -51,7 +51,27 @@ export type ProfileSubmission = {
   submit?: Extract<Command, { action: "submit" }>
 }
 
-/** Retain both commands across retries. A newly created proposal has no request ID until the save succeeds. */
+/** The saved draft changed before it was sent: retrying would always conflict, so the user must review it first. */
+export class StaleProfileSubmission extends Error {
+  constructor() {
+    super("The association changed. Reload before continuing.")
+  }
+}
+
+/** Whether a retry may reuse `attempt`: the same unsaved command, or the saved one that only needs sending. */
+export function reusableProfileAttempt(attempt: ProfileSubmission | null, save: ProfileSubmission["save"]) {
+  if (!attempt) return null
+  if (attempt.saved) return attempt
+  const { commandId: _, ...previous } = attempt.save
+  const { commandId: __, ...next } = save
+  return JSON.stringify(previous) === JSON.stringify(next) ? attempt : null
+}
+
+/**
+ * Retain both commands across retries. A newly created proposal has no request ID until the save succeeds. A retried
+ * submit first checks that the draft is still the one saved: the backend replays a submit that already landed, but
+ * one at an out-of-date revision would conflict on every retry.
+ */
 export async function submitProfile(
   attempt: ProfileSubmission,
   change: (command: Command) => Promise<z.output<typeof refSchema>>,
@@ -67,7 +87,7 @@ export async function submitProfile(
     let savedRequestId = requestId
     if (!savedRequestId) {
       const current = await load(id)
-      if (current.revision !== savedRevision) throw new Error("The association changed. Reload before continuing.")
+      if (current.revision !== savedRevision) throw new StaleProfileSubmission()
       savedRequestId =
         current.requests.find((request) => request.kind === "content" && request.status === "draft")?.id ?? null
     }
@@ -79,6 +99,12 @@ export async function submitProfile(
       requestId: savedRequestId,
       commandId: attempt.submitId,
     }
+  } else {
+    const { id, requestId, revision } = attempt.submit
+    const current = await load(id)
+    const draft = current.requests.find((request) => request.id === requestId)
+    if (draft && ["draft", "changes"].includes(draft.status) && current.revision !== revision)
+      throw new StaleProfileSubmission()
   }
   await change(attempt.submit)
 }

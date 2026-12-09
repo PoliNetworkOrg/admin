@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router"
 import { ArrowRight, CalendarDays, ClipboardList, Globe2, UsersRound } from "lucide-react"
 
-import { SectionHeading, StatusBadge } from "@/components/primitives"
+import { InlineAlert, SectionHeading, StatusBadge } from "@/components/primitives"
 import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
@@ -15,30 +15,44 @@ const overviewRow =
   "group flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-(--pn-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--pn-accent) sm:px-5"
 const shortcut = cn(buttonVariants({ variant: "ghost", size: "sm" }), "shrink-0 text-(--pn-accent)")
 
-export function AssociationOverview({ association, events }: { association: Detail; events: CalendarEvent[] }) {
+/** `events`: "unavailable" when they could not be loaded, so Home never reports that nothing needs attention. */
+export function AssociationOverview({
+  association,
+  events: loaded,
+}: {
+  association: Detail
+  events: CalendarEvent[] | "unavailable"
+}) {
   const params = { id: association.id }
+  const unavailable = loaded === "unavailable"
+  const events = unavailable ? [] : loaded
   const actionEvents = eventsNeedingAttention(events, association.id)
   const requests = association.requests
     .filter(isOpenRequest)
     .reverse()
     .sort((a, b) => Number(a.status !== "changes") - Number(b.status !== "changes"))
+  // What the website shows: the approved version, which stays online while a change awaits review.
   const upcoming = events
-    .filter(
-      (event) =>
-        event.status === "approved" && event.content.startsAt && Date.parse(event.content.startsAt) >= Date.now()
-    )
+    .flatMap((event) => {
+      const startsAt = event.status !== "cancelled" ? event.published?.content.startsAt : null
+      return startsAt && Date.parse(startsAt) >= Date.now() ? [{ event, startsAt }] : []
+    })
+    .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
     .slice(0, 3)
   const active = association.members.filter((member) => member.active)
   const responsible = active.filter((member) => member.role === "responsible").length
 
-  const eventRow = (event: CalendarEvent, context: string) => (
+  const eventsAlert = unavailable && (
+    <div className="border-t border-(--pn-line) px-4 py-3 sm:px-5">
+      <InlineAlert tone="danger">Impossibile caricare gli eventi. Ricarica la pagina tra poco.</InlineAlert>
+    </div>
+  )
+  const eventRow = (event: CalendarEvent, context: string, title = event.content.title) => (
     <li key={event.id}>
       <Link to="/dashboard/associations/events/$eventId" params={{ eventId: event.id }} className={overviewRow}>
         <CalendarDays className="size-4 shrink-0 text-(--pn-accent)" aria-hidden />
         <span className="min-w-0 flex-1">
-          <span className="block text-sm font-medium wrap-anywhere">
-            {event.content.title || "Evento senza titolo"}
-          </span>
+          <span className="block text-sm font-medium wrap-anywhere">{title || "Evento senza titolo"}</span>
           <span className="block text-sm wrap-anywhere text-(--pn-fg-muted)">{context}</span>
         </span>
         <span className="hidden min-[460px]:block">
@@ -86,13 +100,16 @@ export function AssociationOverview({ association, events }: { association: Deta
                 )
               }
             />
+            {eventsAlert}
             {actionEvents.length || requests.length ? (
               <ul className="divide-y divide-(--pn-line) border-t border-(--pn-line)">
                 {actionEvents.slice(0, 3).map(({ event, action }) => eventRow(event, action))}
                 {requests.slice(0, 3).map(requestRow)}
               </ul>
             ) : (
-              <p className="px-4 pb-5 text-sm text-(--pn-fg-muted) sm:px-5">Al momento è tutto in ordine.</p>
+              !unavailable && (
+                <p className="px-4 pb-5 text-sm text-(--pn-fg-muted) sm:px-5">Al momento è tutto in ordine.</p>
+              )
             )}
             {actionEvents.length > 3 && (
               <div className="border-t border-(--pn-line) px-4 py-2 sm:px-5">
@@ -113,10 +130,12 @@ export function AssociationOverview({ association, events }: { association: Deta
                 </Link>
               }
             />
-            {upcoming.length ? (
+            {unavailable ? (
+              <p className="px-4 pb-5 text-sm text-(--pn-fg-muted) sm:px-5">Eventi non disponibili al momento.</p>
+            ) : upcoming.length ? (
               <ul className="divide-y divide-(--pn-line) border-t border-(--pn-line)">
-                {upcoming.map((event) =>
-                  eventRow(event, event.content.startsAt ? formatMoment(event.content.startsAt) : "")
+                {upcoming.map(({ event, startsAt }) =>
+                  eventRow(event, formatMoment(startsAt), event.published?.content.title)
                 )}
               </ul>
             ) : (

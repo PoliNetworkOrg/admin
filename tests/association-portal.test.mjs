@@ -696,6 +696,77 @@ void test("the event fixture follows the backend's review fixes", async () => {
   await assert.rejects(events.get(operator, id), /Event not found/)
 })
 
+void test("the event fixture keeps the approved version online and lets PoliNetwork override consent", async () => {
+  const { createPortalFixture } = await import("../src/features/association-portal/portal.fake.server.ts")
+  const operatorUser = { sub: "local-operator", name: "Operator", email: "operator@example.org" }
+  const { service, events } = createPortalFixture(operatorUser, "operator", { samples: true })
+  const operator = { ...operatorUser, operator: true }
+  const responsible = { sub: "sample-responsible", name: "Giulia Bianchi", operator: false }
+  const beta = { sub: "sample-beta", name: "Marco Rossi", operator: false }
+  const [alfa, partner] = (await service.directory()).sort((a, b) => a.name.localeCompare(b.name))
+  const content = {
+    title: "Torneo",
+    descriptionIt: "Descrizione",
+    descriptionEn: "Description",
+    startsAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+    endsAt: null,
+    online: false,
+    venue: "Aula 1",
+    link: "",
+    poster: null,
+    coOrganizerIds: [partner.id],
+  }
+  const id = randomUUID()
+  const revision = async () => (await events.get(operator, id)).revision
+
+  // Co-organizers see the event only from its first submission.
+  await events.create(responsible, { id, associationId: alfa.id, content })
+  await assert.rejects(events.get(beta, id), /Event not found/)
+  await events.command(responsible, { id, revision: 0, action: "submit" })
+  assert.equal((await events.get(beta, id)).coOrganizer, true)
+
+  // Without every confirmation, approval needs the override and a reason; the website credits nobody unconfirmed.
+  await assert.rejects(
+    events.command(operator, { id, revision: await revision(), action: "approve", note: "" }),
+    /must confirm/
+  )
+  await assert.rejects(
+    events.command(operator, { id, revision: await revision(), action: "approve", note: "", overrideConsent: true }),
+    /Explain why/
+  )
+  await events.command(operator, {
+    id,
+    revision: await revision(),
+    action: "approve",
+    note: "Beta non risponde da due settimane",
+    overrideConsent: true,
+  })
+  let event = await events.get(responsible, id)
+  assert.equal(event.status, "approved")
+  assert.deepEqual(event.published.coOrganizers, [])
+
+  // A change goes back to review while the approved version stays online; co-organizers keep read-only access.
+  await events.command(responsible, {
+    id,
+    revision: event.revision,
+    action: "save",
+    content: { ...content, venue: "Aula 2" },
+  })
+  event = await events.get(operator, id)
+  assert.equal(event.status, "submitted")
+  assert.equal(event.content.venue, "Aula 2")
+  assert.equal(event.published.content.venue, "Aula 1")
+  const shared = await events.get(beta, id)
+  assert.equal(shared.canEdit || shared.canDelete, false)
+
+  // Rejecting the change restores the approved version.
+  await events.command(operator, { id, revision: event.revision, action: "reject", note: "Aula non disponibile" })
+  event = await events.get(responsible, id)
+  assert.equal(event.status, "approved")
+  assert.equal(event.content.venue, "Aula 1")
+  assert.equal(event.transitions.at(-1).kind, "restored")
+})
+
 void test("representatives see the new refusals in Italian", () => {
   for (const message of [
     "The event is already over",
@@ -703,6 +774,7 @@ void test("representatives see the new refusals in Italian", () => {
     "Upload the logo through the portal",
     "The event was already saved. Reload it before changing it.",
     "Poster upload is temporarily unavailable",
+    "Explain why the event is published without every co-organizer's confirmation",
   ])
     assert.notEqual(portalSubmissionError(message, "fallback"), "fallback", message)
 })

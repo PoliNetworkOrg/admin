@@ -225,8 +225,12 @@ export const eventContentSchema = z.object({
 })
 export const eventTransitionSchema = z.object({
   id: z.uuid(),
-  /** A status change, or a comment that leaves the status as it is. */
-  kind: z.enum(["transition", "comment", "deleted"]),
+  /**
+   * A status change, or a comment that leaves the status as it is. `deleted` records who deleted the event and why.
+   * `collaboration` is a co-organizer's answer to its invitation; `restored` is PoliNetwork refusing a change to a
+   * published event, whose approved version comes back.
+   */
+  kind: z.enum(["transition", "comment", "deleted", "collaboration", "restored"]),
   from: eventStatus.nullable(),
   to: eventStatus.nullable(),
   at: z.string(),
@@ -235,6 +239,10 @@ export const eventTransitionSchema = z.object({
   /** Only operators see internal notes. */
   internal: z.boolean(),
 })
+/**
+ * A co-organizer's answer for the current submission. `legacy`: added before co-organizers were asked, so it counts as
+ * confirmed until the event is sent to PoliNetwork again.
+ */
 export const eventCollaborationDecision = z.enum(["confirmed", "declined", "legacy"])
 export type EventCollaborationDecision = z.infer<typeof eventCollaborationDecision>
 
@@ -257,7 +265,23 @@ export const calendarEventSchema = z.object({
   createdAt: z.string(),
   updatedAt: z.string(),
   transitions: z.array(eventTransitionSchema),
-  /** The viewer represents an invited association only. */
+  /**
+   * The version on the website's calendar, as PoliNetwork last approved it, with the co-organizers credited there (those
+   * that confirmed). It stays online while a change is prepared and reviewed, until it is approved, cancelled or
+   * deleted. Null when the event was never approved.
+   */
+  published: z
+    .object({
+      content: eventContentSchema,
+      approvedAt: z.string(),
+      coOrganizers: z.array(z.object({ id: z.uuid(), name: z.string() })),
+    })
+    .nullable()
+    .default(null),
+  /**
+   * The viewer represents an invited association only. Co-organizers see an event, read-only, once it has been sent to
+   * PoliNetwork for the first time.
+   */
   coOrganizer: z.boolean(),
   canEdit: z.boolean(),
   canSubmit: z.boolean(),
@@ -285,7 +309,16 @@ export const eventCommandSchema = z.discriminatedUnion("action", [
     accept: z.boolean(),
   }),
   z.object({ ...eventBase, action: z.literal("changes"), note: reason }),
-  z.object({ ...eventBase, action: z.literal("approve"), note }),
+  z.object({
+    ...eventBase,
+    action: z.literal("approve"),
+    note,
+    /**
+     * Publish although some co-organizers have not confirmed: they are then not credited on the website. A precaution
+     * for PoliNetwork, which must explain it in the note.
+     */
+    overrideConsent: z.boolean().optional(),
+  }),
   z.object({ ...eventBase, action: z.literal("reject"), note: reason }),
   z.object({ ...eventBase, action: z.literal("cancel"), note }),
   z.object({ ...eventBase, action: z.literal("delete"), note }),
@@ -309,6 +342,9 @@ export const eventActionsCovered: [UncoveredEvent] extends [never] ? true : neve
 const eventOperatorSet = new Set<string>(eventOperatorActions)
 const eventRepresentativeSet = new Set<string>([...eventRepresentativeActions, ...eventSharedActions])
 export const isEventOperatorAction = (action: string) => eventOperatorSet.has(action)
+const eventReviewSet = new Set<string>([...eventOperatorActions, ...eventSharedActions])
+/** What an approver may send through `reviewPortalEvent`: decisions and the shared commands, never a representative's. */
+export const isEventReviewAction = (action: string) => eventReviewSet.has(action)
 /** What a representative may send through `changePortalEvent`: never a decision, never an internal note. */
 export const isEventRepresentativeCommand = (command: { action: string; internal?: boolean }) =>
   eventRepresentativeSet.has(command.action) && command.internal !== true

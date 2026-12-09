@@ -69,18 +69,37 @@ const statusTone = {
   cancelled: "neutral",
 } satisfies Record<EventStatus, StatusTone>
 
+/** A confirmation, or a co-organizer added before they were asked (`legacy`), as the backend counts them. */
+const consents = (decision: CalendarEvent["coOrganizers"][number]["decision"]) =>
+  decision === "confirmed" || decision === "legacy"
+
 const collaborationGate = (event: CalendarEvent) => {
   if (event.status !== "submitted") return null
   if (event.coOrganizers.some(({ decision }) => decision === "declined")) return "declined"
-  if (event.coOrganizers.some(({ decision }) => decision !== "confirmed")) return "pending"
+  if (event.coOrganizers.some(({ decision }) => !consents(decision))) return "pending"
   return null
 }
 
-export function EventStatusBadge({ event }: { event: CalendarEvent }) {
+/** A change to a published event is being prepared or reviewed: the approved version is still the one online. */
+const changingPublished = (event: CalendarEvent) =>
+  !!event.published && event.status !== "approved" && event.status !== "cancelled"
+
+function WorkingStatusBadge({ event }: { event: CalendarEvent }) {
   const gate = collaborationGate(event)
   if (gate === "declined") return <StatusBadge tone="danger">Collaborazione rifiutata</StatusBadge>
   if (gate === "pending") return <StatusBadge tone="warning">In attesa di conferme</StatusBadge>
   return <StatusBadge tone={statusTone[event.status]}>{eventStatusLabel[event.status]}</StatusBadge>
+}
+
+/** The status of the version being worked on, and whether an approved one is meanwhile on the website. */
+export function EventStatusBadge({ event }: { event: CalendarEvent }) {
+  if (!changingPublished(event)) return <WorkingStatusBadge event={event} />
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1">
+      <StatusBadge tone="success">Pubblicato</StatusBadge>
+      <WorkingStatusBadge event={event} />
+    </span>
+  )
 }
 
 function CollaborationStatus({ decision }: Pick<CalendarEvent["coOrganizers"][number], "decision">) {
@@ -90,7 +109,7 @@ function CollaborationStatus({ decision }: Pick<CalendarEvent["coOrganizers"][nu
     case "declined":
       return <StatusBadge tone="danger">Rifiutata</StatusBadge>
     case "legacy":
-      return <StatusBadge tone="neutral">Già pubblicata</StatusBadge>
+      return <StatusBadge tone="neutral">Concordata in precedenza</StatusBadge>
     default:
       return <StatusBadge tone="warning">In attesa</StatusBadge>
   }
@@ -358,8 +377,8 @@ function EventDialog({
       notice={
         approved ? (
           <InlineAlert tone="warning">
-            Salvando, l’evento torna in revisione. Per ripubblicarlo servono una nuova approvazione di PoliNetwork e la
-            conferma di tutti i co-organizzatori selezionati.
+            Salvando, le modifiche tornano in revisione: servono una nuova approvazione di PoliNetwork e la conferma di
+            tutti i co-organizzatori selezionati. Fino ad allora sul sito resta la versione approvata.
           </InlineAlert>
         ) : undefined
       }
@@ -914,11 +933,14 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
                 {e.canWithdraw && (
                   <ConfirmDialog
                     title="Ritirare l’evento?"
-                    description={
+                    description={[
                       e.coOrganizers.length
                         ? "L’evento torna in bozza. Potrai modificarlo e inviare nuovi inviti."
-                        : "L’evento torna in bozza e potrai modificarlo prima di inviarlo di nuovo."
-                    }
+                        : "L’evento torna in bozza e potrai modificarlo prima di inviarlo di nuovo.",
+                      e.published ? "Sul sito resta la versione approvata." : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" ")}
                     confirmLabel="Ritira evento"
                     cancelLabel="Annulla"
                     tone="primary"
@@ -931,6 +953,18 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
               </>
             }
           />
+          {e.coOrganizer && (e.status === "draft" || e.status === "changes_requested") && (
+            <InlineAlert tone="info">
+              {e.associationName} sta aggiornando l’evento. Quando lo invierà di nuovo a PoliNetwork riceverai un nuovo
+              invito a confermare la collaborazione.
+            </InlineAlert>
+          )}
+          {e.published && changingPublished(e) && (
+            <InlineAlert tone="info">
+              Sul sito resta la versione approvata il {formatMoment(e.published.approvedAt)} finché PoliNetwork non
+              approva le modifiche.
+            </InlineAlert>
+          )}
           {gate === "declined" && e.canWithdraw && (
             <InlineAlert tone="warning">
               Ritira l’evento per aggiornare i co-organizzatori e inviare una nuova proposta.
@@ -1051,13 +1085,28 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
               />
             </section>
           </div>
+          {e.published && changingPublished(e) && (
+            <details className={panelClass}>
+              <summary className="cursor-pointer font-medium">Versione online</summary>
+              <div className="pt-3">
+                <EventWebsitePreview
+                  content={e.published.content}
+                  organizers={[e.associationName, ...e.published.coOrganizers.map(({ name }) => name)]}
+                />
+              </div>
+            </details>
+          )}
           {decide && (
             <section className={panelClass} aria-label="Valuta evento">
-              <h2 className="font-medium">Valuta evento</h2>
+              <h2 className="font-medium">{e.published ? "Valuta le modifiche" : "Valuta evento"}</h2>
               {gate === "declined" && (
                 <p className="text-sm text-(--pn-fg-muted)">
-                  Per pubblicare serve una nuova proposta dell’associazione.
+                  Un co-organizzatore ha rifiutato: per pubblicarlo con tutti serve una nuova proposta
+                  dell’associazione.
                 </p>
+              )}
+              {gate === "pending" && (
+                <p className="text-sm text-(--pn-fg-muted)">Mancano alcune conferme dei co-organizzatori.</p>
               )}
               <div className="flex flex-wrap gap-2">
                 <Button
@@ -1077,13 +1126,35 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
                 >
                   Approva e pubblica
                 </Button>
+                {gate !== null && (
+                  <Button
+                    variant="outline"
+                    onClick={() =>
+                      setDialog({
+                        kind: "note",
+                        title: "Pubblicare senza tutte le conferme?",
+                        description:
+                          "Una precauzione per i casi in cui un co-organizzatore non può rispondere. Chi non ha confermato non sarà indicato sul sito come co-organizzatore. Spiega perché pubblichi comunque: la nota è visibile ai referenti.",
+                        label: "Pubblica senza conferme",
+                        required: true,
+                        danger: true,
+                        done: "Evento approvato senza tutte le conferme.",
+                        action: (note) => ({ action: "approve", note, overrideConsent: true }),
+                      })
+                    }
+                  >
+                    Pubblica senza tutte le conferme
+                  </Button>
+                )}
                 <Button
                   variant="outline"
                   onClick={() =>
                     setDialog({
                       kind: "note",
                       title: "Chiedi modifiche",
-                      description: "I referenti ricevono la motivazione e possono aggiornare l’evento.",
+                      description: e.published
+                        ? "I referenti ricevono la motivazione e possono aggiornare l’evento. Sul sito resta la versione approvata."
+                        : "I referenti ricevono la motivazione e possono aggiornare l’evento.",
                       label: "Chiedi modifiche",
                       required: true,
                       done: "Modifiche richieste.",
@@ -1097,19 +1168,33 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
                   variant="outline"
                   className="text-(--pn-danger-fg)"
                   onClick={() =>
-                    setDialog({
-                      kind: "note",
-                      title: "Respingi l’evento",
-                      description: "L’evento non sarà pubblicato. I referenti ricevono la motivazione.",
-                      label: "Respingi",
-                      required: true,
-                      danger: true,
-                      done: "Evento respinto.",
-                      action: (note) => ({ action: "reject", note }),
-                    })
+                    setDialog(
+                      e.published
+                        ? {
+                            kind: "note",
+                            title: "Respingi le modifiche",
+                            description:
+                              "Le modifiche non saranno pubblicate: l’evento torna alla versione approvata, che resta sul sito. I referenti ricevono la motivazione.",
+                            label: "Respingi modifiche",
+                            required: true,
+                            danger: true,
+                            done: "Modifiche respinte.",
+                            action: (note) => ({ action: "reject", note }),
+                          }
+                        : {
+                            kind: "note",
+                            title: "Respingi l’evento",
+                            description: "L’evento non sarà pubblicato. I referenti ricevono la motivazione.",
+                            label: "Respingi",
+                            required: true,
+                            danger: true,
+                            done: "Evento respinto.",
+                            action: (note) => ({ action: "reject", note }),
+                          }
+                    )
                   }
                 >
-                  Respingi
+                  {e.published ? "Respingi modifiche" : "Respingi"}
                 </Button>
               </div>
             </section>
@@ -1131,13 +1216,17 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
                       ? t.internal
                         ? "Nota interna del Direttivo"
                         : "Commento"
-                      : t.to
-                        ? t.from
-                          ? `${eventStatusLabel[t.from]} → ${eventStatusLabel[t.to]}`
-                          : "Evento creato"
-                        : t.kind === "deleted"
-                          ? "Evento eliminato"
-                          : ""}
+                      : t.kind === "collaboration"
+                        ? "Risposta all’invito"
+                        : t.kind === "restored"
+                          ? "Modifiche respinte: resta la versione approvata"
+                          : t.to
+                            ? t.from
+                              ? `${eventStatusLabel[t.from]} → ${eventStatusLabel[t.to]}`
+                              : "Evento creato"
+                            : t.kind === "deleted"
+                              ? "Evento eliminato"
+                              : ""}
                   </p>
                   <p className="text-(--pn-fg-muted)">
                     {t.actorName} · {formatMoment(t.at)}
@@ -1162,8 +1251,14 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
                       setDialog({
                         kind: "note",
                         title: "Annullare l’evento?",
-                        description:
+                        description: [
                           "Finché non è finito, l’evento resta nel calendario del sito segnato come “Annullato”. Non si può riattivare.",
+                          changingPublished(e)
+                            ? "Si annulla la versione approvata; le modifiche in corso vengono scartate."
+                            : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" "),
                         label: "Annulla evento",
                         required: false,
                         danger: true,

@@ -63,7 +63,8 @@ settings and [docs/design.md](docs/design.md) for UI rules.
 - **Regolamenti** (`src/features/regulations/`): every PoliNetwork document, through `regulationsApi(context)`, which
   parses the backend's `regulations.*` responses with `regulations.contract.ts` (a copy of the backend's) and, in agent
   mode, serves `regulations.fake.server.ts` with a local Hocuspocus and `xelatex` (`AGENT_BACKEND_TOKEN` calls a local
-  backend instead). Documenti groups documents by `kind`: regolamenti (the RRI's procedure `rri`), documenti generali
+  backend instead; `AGENT_REGULATIONS_ASSIGNMENTS=true` makes an account without `regulations:read` a member of the
+  sample drafts). Documenti groups documents by `kind`: regolamenti (the RRI's procedure `rri`), documenti generali
   and private ones from a template (procedure `documento`: bozza → pubblicata, "Pubblica"), uploaded PDFs (private,
   read-only, a new version is a new upload) and sola consultazione (Statuto, Elettorale: only the PDF, no drafts).
   `regulations:read` opens Documenti and every draft as a viewer, `regulations:write` creates drafts, assigns members,

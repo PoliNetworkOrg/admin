@@ -284,25 +284,27 @@ function sampleEvents(alfa: string, author: C.Member, beta: string, chessPoster:
                   : "Tutto in ordine, grazie.",
               ],
             ]
+    const content: C.EventContent = {
+      title,
+      descriptionIt: `${title}: tutte le informazioni nella pagina dell’evento.`,
+      descriptionEn: `${title}: all the details on the event page.`,
+      startsAt: at(days, 16),
+      endsAt: at(days, 19),
+      online: false,
+      venue: "Aula 3.1.2, edificio 3, Milano Leonardo",
+      link: "https://example.org/evento",
+      poster: null,
+      coOrganizerIds,
+      ...details,
+    }
     return {
       id,
       associationId: owner,
       status,
       revision: history.length - 1,
       collaborationDecisions: {},
-      content: {
-        title,
-        descriptionIt: `${title}: tutte le informazioni nella pagina dell’evento.`,
-        descriptionEn: `${title}: all the details on the event page.`,
-        startsAt: at(days, 16),
-        endsAt: at(days, 19),
-        online: false,
-        venue: "Aula 3.1.2, edificio 3, Milano Leonardo",
-        link: "https://example.org/evento",
-        poster: null,
-        coOrganizerIds,
-        ...details,
-      },
+      content,
+      published: status === "approved" ? { content, collaborationDecisions: {}, approvedAt: created } : null,
       createdBy: by.sub,
       createdByName: by.name,
       createdByEmail: "",
@@ -324,6 +326,26 @@ function sampleEvents(alfa: string, author: C.Member, beta: string, chessPoster:
       })),
     }
   }
+  /** An approved event whose venue a responsible changed: the approved version stays online while PoliNetwork reviews it. */
+  const changedAfterApproval = (e: CalendarEvent): CalendarEvent => ({
+    ...e,
+    status: "submitted",
+    revision: e.revision + 1,
+    content: { ...e.content, venue: "Aula Magna, edificio 1, Milano Leonardo" },
+    transitions: [
+      ...e.transitions,
+      {
+        id: randomUUID(),
+        kind: "transition",
+        from: "approved",
+        to: "submitted",
+        at: created,
+        actorName: e.createdByName,
+        note: "",
+        internal: false,
+      },
+    ],
+  })
   return [
     event("cc10b8fc-17c8-4938-b184-1e2f78b19bd3", "Torneo di scacchi", 10, "approved", alfa, author, [], {
       poster: chessPoster,
@@ -333,6 +355,7 @@ function sampleEvents(alfa: string, author: C.Member, beta: string, chessPoster:
         "An afternoon of chess open to anyone who wants to give it a try. Join us at Milano Leonardo and sign up on the day.",
     }),
     event("f7e14cdc-33d9-4c81-a279-4e6042b70c3c", "Conferenza sull’intelligenza artificiale", 14, "submitted"),
+    changedAfterApproval(event("4b0d7c55-1d6f-4f0e-9a43-2f3c8e6a9d10", "Corso di fotografia", 12, "approved")),
     event("09205e12-ae7e-4773-9069-c5ce1d85d015", "Cena sociale", 20, "draft"),
     event("10df16cb-81ce-46ed-80ef-f5164b3b2726", "Incontro di benvenuto", 22, "changes_requested"),
     event(

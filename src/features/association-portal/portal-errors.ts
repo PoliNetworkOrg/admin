@@ -121,6 +121,10 @@ const messages = new Map([
     "Tutti i co-organizzatori devono confermare prima della pubblicazione.",
   ],
   [
+    "Explain why the event is published without every co-organizer's confirmation",
+    "Spiega perché pubblichi l’evento senza la conferma di tutti i co-organizzatori.",
+  ],
+  [
     "Choose co-organizers among the other active associations",
     "Scegli i co-organizzatori tra le altre associazioni attive.",
   ],

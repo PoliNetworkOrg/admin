@@ -25,6 +25,8 @@ import {
   parseForm,
   type ProfileSubmission,
   readAssociationEmail,
+  reusableProfileAttempt,
+  StaleProfileSubmission,
   submitProfile,
   validAssociationEmail,
   withAssociationEmail,
@@ -93,11 +95,12 @@ export function PortalDetail({
   const { tab: selectedTab, request } = detailRoute.useSearch()
   const navigate = detailRoute.useNavigate()
   const fullRecord = a.operator || !!a.role
-  const availableTab = selectedTab === "events" && !events ? undefined : selectedTab
-  const tab =
-    !fullRecord || (availableTab === "home" && !a.registered)
-      ? "requests"
-      : (availableTab ?? (request || !a.registered ? "requests" : "home"))
+  // Fall back from a tab the association doesn't offer (from an old link), like the nav below.
+  const availableTab =
+    (selectedTab === "events" && !events) || ((selectedTab === "home" || selectedTab === "members") && !a.registered)
+      ? undefined
+      : selectedTab
+  const tab = !fullRecord ? "requests" : (availableTab ?? (request || !a.registered ? "requests" : "home"))
   const focused = tab === "requests" ? a.requests.find((q) => q.id === request) : undefined
   const openRequests = a.requests.filter(isOpenRequest).reverse()
   const closedRequests = a.requests.filter((q) => !isOpenRequest(q)).reverse()
@@ -245,12 +248,14 @@ export function PortalDetail({
       if (!edit.canSend) {
         await run(payload, { links, revision: edit.revision })
       } else {
-        const attempt = profileAttempt.current ?? {
-          save: parseForm(
-            saveProfileSchema,
-            { ...payload, id: a.id, revision: edit.revision, commandId: crypto.randomUUID() },
-            links
-          ),
+        const save = parseForm(
+          saveProfileSchema,
+          { ...payload, id: a.id, revision: edit.revision, commandId: crypto.randomUUID() },
+          links
+        )
+        // An unsaved attempt is reused only while the form is unchanged, so a refused save never locks the fields.
+        const attempt = reusableProfileAttempt(profileAttempt.current, save) ?? {
+          save,
           submitId: crypto.randomUUID(),
           saved: false,
         }
@@ -264,6 +269,14 @@ export function PortalDetail({
         } catch (error) {
           console.error(error)
           if (attempt.saved) await reload()
+          if (error instanceof StaleProfileSubmission) {
+            // The edits are saved, but someone changed the draft since: it is sent from the page once reviewed.
+            closeEditor()
+            appToast.error(
+              "Le modifiche sono state salvate, ma nel frattempo la bozza è cambiata. Controllala e inviala dalla pagina."
+            )
+            return
+          }
           const message = portalSubmissionError(
             error instanceof Error ? error.message : "",
             "Impossibile confermare l’invio. Riprova."
@@ -381,9 +394,7 @@ export function PortalDetail({
               </ul>
             </nav>
           )}
-          {tab === "home" && a.registered && (
-            <AssociationOverview association={a} events={Array.isArray(events) ? events : []} />
-          )}
+          {tab === "home" && a.registered && <AssociationOverview association={a} events={events ?? []} />}
           {tab === "profile" && (
             <div className="space-y-5">
               <section className="space-y-4">
@@ -1025,7 +1036,7 @@ export function PortalDetail({
             size="lg"
             dirty
             submitLabel={
-              profileAttempt.current ? "Riprova l’invio" : edit.canSend ? "Invia a PoliNetwork" : "Salva bozza"
+              profileAttempt.current?.saved ? "Riprova l’invio" : edit.canSend ? "Invia a PoliNetwork" : "Salva bozza"
             }
             canSubmit={
               !logoUploading &&
@@ -1034,7 +1045,7 @@ export function PortalDetail({
             }
             onSubmit={saveEditedProfile}
           >
-            <fieldset disabled={submittingDialog || !!profileAttempt.current} className="flex flex-col gap-4">
+            <fieldset disabled={submittingDialog || !!profileAttempt.current?.saved} className="flex flex-col gap-4">
               <ProfileFields
                 associationId={a.id}
                 onUploadingChange={setLogoUploading}
