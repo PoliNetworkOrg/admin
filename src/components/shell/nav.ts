@@ -489,14 +489,14 @@ const associations: Service = {
   sections: [
     {
       id: "portal",
-      title: "Le mie associazioni",
+      title: "Portale associazioni",
       icon: Handshake,
       path: "/dashboard/associations",
       selfService: true,
     },
     {
       id: "events",
-      title: "Eventi",
+      title: "Revisione eventi",
       icon: CalendarDays,
       path: "/dashboard/associations/events",
       permission: "associations:review",

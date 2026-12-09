@@ -250,7 +250,9 @@ function EventDialog({
       size="lg"
       dirty={dirty}
       canSubmit={!uploading}
-      submitLabel={approved ? "Salva e invia a PoliNetwork" : "Salva"}
+      submitLabel={
+        approved ? "Salva e invia a PoliNetwork" : title === "Nuovo evento" ? "Salva bozza" : "Salva modifiche"
+      }
       notice={
         approved ? (
           <InlineAlert tone="warning">
@@ -553,7 +555,11 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
       ? router.navigate({ to: "/dashboard/associations/events" })
       : e.coOrganizer
         ? router.navigate({ to: "/dashboard/associations" })
-        : router.navigate({ to: "/dashboard/associations/$id", params: { id: e.associationId } })
+        : router.navigate({
+            to: "/dashboard/associations/$id",
+            params: { id: e.associationId },
+            search: { tab: "events" },
+          })
   async function send(action: Action) {
     const data = parseForm(eventCommandSchema, { ...action, id: e.id, revision: e.revision })
     // An approver's decisions, and what they cancel, delete or note, go through the approver's function.
@@ -578,11 +584,15 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
   }
   const c = e.content
   const decide = e.operator && e.status === "submitted"
+  const feedback = e.transitions.findLast(
+    (transition) => transition.kind === "transition" && transition.to === e.status && !transition.internal
+  )?.note
+  const needsContent = !c.title || !c.descriptionIt || !c.descriptionEn || !c.startsAt || (!c.online && !c.venue)
   return (
     <>
       {e.operator ? (
         <PageBar
-          back={{ label: "Eventi", link: { to: "/dashboard/associations/events" } }}
+          back={{ label: "Revisione eventi", link: { to: "/dashboard/associations/events" } }}
           crumb={e.associationName}
           context="Evento"
         />
@@ -596,7 +606,7 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
         <PageBar
           back={{
             label: e.associationName,
-            link: { to: "/dashboard/associations/$id", params: { id: e.associationId } },
+            link: { to: "/dashboard/associations/$id", params: { id: e.associationId }, search: { tab: "events" } },
           }}
           crumb={e.associationName}
           context="Evento"
@@ -610,8 +620,19 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
             meta={`${e.associationName} · proposto da ${e.createdByName}`}
             actions={
               <>
-                {e.canEdit && <Button onClick={() => setDialog({ kind: "edit" })}>Modifica</Button>}
-                {e.canSubmit && (
+                {e.canEdit && (
+                  <Button
+                    variant={e.canSubmit && !needsContent && e.status === "draft" ? "outline" : "default"}
+                    onClick={() => setDialog({ kind: "edit" })}
+                  >
+                    {e.status === "changes_requested"
+                      ? "Modifica per integrare"
+                      : needsContent
+                        ? "Completa evento"
+                        : "Modifica evento"}
+                  </Button>
+                )}
+                {e.canSubmit && !needsContent && (
                   <ConfirmDialog
                     title="Inviare l’evento a PoliNetwork?"
                     description="Non si potrà modificare finché PoliNetwork non lo esamina, a meno di ritirarlo."
@@ -619,7 +640,11 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
                     cancelLabel="Annulla"
                     tone="primary"
                     onConfirm={() => run({ action: "submit" }, "Evento inviato.")}
-                    trigger={<Button variant={e.canEdit ? "outline" : "default"}>Invia a PoliNetwork</Button>}
+                    trigger={
+                      <Button variant={e.status === "changes_requested" ? "outline" : "default"}>
+                        {e.status === "changes_requested" ? "Invia di nuovo" : "Invia a PoliNetwork"}
+                      </Button>
+                    }
                   />
                 )}
                 {e.canWithdraw && (
@@ -641,69 +666,35 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
               La tua associazione co-organizza questo evento: puoi leggerlo, ma lo gestisce {e.associationName}.
             </InlineAlert>
           )}
-          {e.status === "changes_requested" && !e.operator && (
+          {e.status === "submitted" && !e.operator && !e.coOrganizer && (
+            <InlineAlert tone="info">
+              L’evento è in revisione. Comparirà nel calendario del sito dopo l’approvazione di PoliNetwork.
+            </InlineAlert>
+          )}
+          {e.status === "draft" && e.canSubmit && (
+            <InlineAlert tone="info">
+              {needsContent
+                ? "Per inviare l’evento servono un titolo, le due descrizioni, la data d’inizio e un luogo o l’opzione online."
+                : "La bozza è pronta. Inviala a PoliNetwork per la pubblicazione nel calendario."}
+            </InlineAlert>
+          )}
+          {e.status === "changes_requested" && !e.coOrganizer && (
             <InlineAlert tone="warning">
-              PoliNetwork ha chiesto delle modifiche: le trovi nello storico. Aggiorna l’evento e invialo di nuovo.
+              <p>
+                {e.operator
+                  ? "In attesa che l’associazione invii le modifiche."
+                  : "PoliNetwork ha chiesto delle modifiche. Aggiorna l’evento e invialo di nuovo."}
+              </p>
+              {feedback && <p className="mt-1 whitespace-pre-wrap">{feedback}</p>}
+            </InlineAlert>
+          )}
+          {e.status === "rejected" && !e.operator && feedback && (
+            <InlineAlert tone="danger">
+              <p className="whitespace-pre-wrap">{feedback}</p>
             </InlineAlert>
           )}
           {e.status === "cancelled" && (
             <InlineAlert tone="neutral">L’evento è annullato: resta sul sito segnato come “Annullato”.</InlineAlert>
-          )}
-          {decide && (
-            <section className={panelClass} aria-label="Decisione">
-              <h2 className="font-medium">Decisione di PoliNetwork</h2>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  onClick={() =>
-                    setDialog({
-                      kind: "note",
-                      title: "Approva l’evento",
-                      description: "L’evento compare subito nel calendario del sito.",
-                      label: "Approva",
-                      required: false,
-                      done: "Evento approvato.",
-                      action: (note) => ({ action: "approve", note }),
-                    })
-                  }
-                >
-                  Approva
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={() =>
-                    setDialog({
-                      kind: "note",
-                      title: "Chiedi modifiche",
-                      description: "I referenti ricevono la motivazione e possono aggiornare l’evento.",
-                      label: "Chiedi modifiche",
-                      required: true,
-                      done: "Modifiche richieste.",
-                      action: (note) => ({ action: "changes", note }),
-                    })
-                  }
-                >
-                  Chiedi modifiche
-                </Button>
-                <Button
-                  variant="outline"
-                  className="text-(--pn-danger-fg)"
-                  onClick={() =>
-                    setDialog({
-                      kind: "note",
-                      title: "Respingi l’evento",
-                      description: "L’evento non sarà pubblicato. I referenti ricevono la motivazione.",
-                      label: "Respingi",
-                      required: true,
-                      danger: true,
-                      done: "Evento respinto.",
-                      action: (note) => ({ action: "reject", note }),
-                    })
-                  }
-                >
-                  Respingi
-                </Button>
-              </div>
-            </section>
           )}
           <div className="grid items-start gap-5 lg:grid-cols-[3fr_2fr]">
             <section className={panelClass} aria-label="Descrizione">
@@ -748,6 +739,62 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
               />
             </section>
           </div>
+          {decide && (
+            <section className={panelClass} aria-label="Valuta evento">
+              <h2 className="font-medium">Valuta evento</h2>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  onClick={() =>
+                    setDialog({
+                      kind: "note",
+                      title: "Approva l’evento",
+                      description: "L’evento compare subito nel calendario del sito.",
+                      label: "Approva e pubblica",
+                      required: false,
+                      done: "Evento approvato.",
+                      action: (note) => ({ action: "approve", note }),
+                    })
+                  }
+                >
+                  Approva e pubblica
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() =>
+                    setDialog({
+                      kind: "note",
+                      title: "Chiedi modifiche",
+                      description: "I referenti ricevono la motivazione e possono aggiornare l’evento.",
+                      label: "Chiedi modifiche",
+                      required: true,
+                      done: "Modifiche richieste.",
+                      action: (note) => ({ action: "changes", note }),
+                    })
+                  }
+                >
+                  Chiedi modifiche
+                </Button>
+                <Button
+                  variant="outline"
+                  className="text-(--pn-danger-fg)"
+                  onClick={() =>
+                    setDialog({
+                      kind: "note",
+                      title: "Respingi l’evento",
+                      description: "L’evento non sarà pubblicato. I referenti ricevono la motivazione.",
+                      label: "Respingi",
+                      required: true,
+                      danger: true,
+                      done: "Evento respinto.",
+                      action: (note) => ({ action: "reject", note }),
+                    })
+                  }
+                >
+                  Respingi
+                </Button>
+              </div>
+            </section>
+          )}
           <section className={panelClass} aria-label="Storico">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="font-medium">Storico e commenti</h2>
@@ -931,8 +978,8 @@ export function EventQueue({ events, status }: { events: CalendarEvent[]; status
   return (
     <>
       <PageBar
-        title="Eventi"
-        description="Eventi proposti dalle associazioni per il calendario del sito"
+        title="Revisione eventi"
+        description="Valuta le proposte per il calendario del sito."
         left={
           <Toolbar
             lead={
@@ -948,7 +995,7 @@ export function EventQueue({ events, status }: { events: CalendarEvent[]; status
                 }
                 items={queueStatuses.map((value) => ({
                   value,
-                  label: value === "all" ? "Tutti" : eventStatusLabel[value],
+                  label: value === "all" ? "Tutti" : value === "submitted" ? "Da valutare" : eventStatusLabel[value],
                 }))}
               />
             }
@@ -964,11 +1011,17 @@ export function EventQueue({ events, status }: { events: CalendarEvent[]; status
           rows={rows}
           getRowId={(e) => e.id}
           rowHref={(e) => `/dashboard/associations/events/${e.id}`}
-          rowLabel={(e) => `Apri ${untitled(e)}`}
+          rowLabel={untitled}
           empty={
             <EmptyState
               icon={CalendarDays}
-              title={events.length ? "Nessun evento corrisponde" : "Nessun evento"}
+              title={
+                events.length
+                  ? "Nessun evento corrisponde"
+                  : status === "submitted"
+                    ? "Nessun evento da valutare"
+                    : "Nessun evento"
+              }
               text={
                 events.length
                   ? "Prova con un’altra ricerca."

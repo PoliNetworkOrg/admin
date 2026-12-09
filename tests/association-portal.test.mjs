@@ -4,7 +4,14 @@ import test from "node:test"
 
 import { portalSubmissionError } from "../src/features/association-portal/portal-errors.ts"
 import { eventLabel } from "../src/features/association-portal/portal-events.ts"
-import { cleanProfile, linkNumbers, parseForm } from "../src/features/association-portal/portal-form.ts"
+import {
+  cleanProfile,
+  linkNumbers,
+  parseForm,
+  readAssociationEmail,
+  submitProfile,
+  withAssociationEmail,
+} from "../src/features/association-portal/portal-form.ts"
 import {
   applicantActions,
   assertLogoBytes,
@@ -126,6 +133,158 @@ void test("the portal fixture lets a new applicant apply, act as soon as approve
     reason: "Left",
   })
   assert.equal((await service.get(fixture.viewer(applicant, []), id)).canEdit, false)
+})
+
+void test("sending a new profile can retry after losing the submit response", async () => {
+  const { createPortalFixture } = await import("../src/features/association-portal/portal.fake.server.ts")
+  const applicant = { sub: "member", name: "Member", email: "member@example.org" }
+  const fixture = createPortalFixture(applicant, "responsible")
+  const viewer = fixture.viewer(applicant, [])
+  const { service } = fixture
+  const [{ id }] = (await service.list(viewer)).associations
+  const load = (id) => service.get(viewer, id)
+  const association = await load(id)
+  const attempt = {
+    save: {
+      action: "save",
+      id,
+      revision: association.revision,
+      commandId: randomUUID(),
+      requestId: null,
+      profile: { ...association.profile, descriptionIt: "Descrizione aggiornata" },
+      explanation: "Aggiorna le attività",
+    },
+    submitId: randomUUID(),
+    saved: false,
+  }
+  await assert.rejects(
+    submitProfile(
+      attempt,
+      async (command) => {
+        await service.command(viewer, command)
+        if (command.action === "submit") throw new Error("Response lost")
+      },
+      load
+    ),
+    /Response lost/
+  )
+
+  const retriedCommands = []
+  await submitProfile(
+    attempt,
+    (command) => {
+      retriedCommands.push(command.action)
+      return service.command(viewer, command)
+    },
+    load
+  )
+
+  const result = await load(id)
+  assert.deepEqual(retriedCommands, ["submit"])
+  assert.equal(result.requests.length, 1)
+  assert.equal(result.requests[0].status, "submitted")
+  assert.equal(result.requests[0].profile.descriptionIt, "Descrizione aggiornata")
+  assert.deepEqual(result.publishedProfile, association.publishedProfile)
+})
+
+void test("sending a new profile leaves a draft if the association changes after saving", async () => {
+  const { createPortalFixture } = await import("../src/features/association-portal/portal.fake.server.ts")
+  const operator = { sub: "operator", name: "Operator", email: "operator@example.org" }
+  const fixture = createPortalFixture(operator, "operator")
+  const viewer = fixture.viewer(operator, ["admin:access", "associations:review"])
+  const { service } = fixture
+  const [{ id }] = (await service.list(viewer)).associations
+  const load = (id) => service.get(viewer, id)
+  const association = await load(id)
+  const attempt = {
+    save: {
+      action: "save",
+      id,
+      revision: association.revision,
+      commandId: randomUUID(),
+      requestId: null,
+      profile: association.profile,
+      explanation: "Proposta",
+    },
+    submitId: randomUUID(),
+    saved: false,
+  }
+  await assert.rejects(
+    submitProfile(
+      attempt,
+      async (command) => {
+        await service.command(viewer, command)
+        if (command.action === "save") {
+          const current = await load(id)
+          await service.command(viewer, {
+            action: "note",
+            id,
+            revision: current.revision,
+            commandId: randomUUID(),
+            note: "Concurrent change",
+          })
+        }
+      },
+      load
+    ),
+    /The association changed/
+  )
+
+  const result = await load(id)
+  assert.equal(result.requests.length, 1)
+  assert.equal(result.requests[0].status, "draft")
+  assert.equal(result.notes, "Concurrent change")
+})
+
+void test("association email stays optional and separate from the public profile", () => {
+  const reason = "Sono referente dell’associazione."
+  assert.equal(withAssociationEmail(reason, ""), reason)
+  assert.deepEqual(readAssociationEmail(reason), { email: "", explanation: reason })
+  const evidence = withAssociationEmail(reason, "  nome@cres.it  ")
+  assert.deepEqual(readAssociationEmail(evidence), { email: "nome@cres.it", explanation: reason })
+  assert.throws(() => withAssociationEmail(reason, "@cres.it"), /indirizzo email valido/)
+  assert.throws(() => withAssociationEmail("a".repeat(4000), "nome@cres.it"), /Accorcia la motivazione/)
+  const publicEmail = "info@associazione.it"
+  const registration = createSchema.parse({
+    profile: {
+      name: "Associazione",
+      acronym: "",
+      descriptionIt: "",
+      descriptionEn: "",
+      email: publicEmail,
+      logo: null,
+      links: [],
+    },
+    explanation: evidence,
+    submit: true,
+    commandId: randomUUID(),
+  })
+  assert.equal(registration.profile.email, publicEmail)
+  assert.equal(readAssociationEmail(registration.explanation).email, "nome@cres.it")
+})
+
+void test("an access applicant’s association email is visible to the reviewer and stays private from other representatives", async () => {
+  const { createPortalFixture } = await import("../src/features/association-portal/portal.fake.server.ts")
+  const applicant = { sub: "applicant", name: "Applicant", email: "applicant@example.org" }
+  const operator = { sub: "operator", name: "Operator", email: "operator@example.org" }
+  const representative = { sub: "sample-responsible", name: "Representative", email: "member@example.org" }
+  const fixture = createPortalFixture(applicant, "operator")
+  const { service } = fixture
+  const [{ id, revision }] = await service.directory()
+  const email = "nome@cres.it"
+  await service.command(fixture.viewer(applicant, []), {
+    action: "access",
+    id,
+    revision,
+    commandId: randomUUID(),
+    explanation: withAssociationEmail("Sono referente.", email),
+  })
+
+  const reviewerView = await service.get(fixture.viewer(operator, ["admin:access", "associations:review"]), id)
+  assert.equal(readAssociationEmail(reviewerView.requests[0].explanation).email, email)
+  assert.notEqual(reviewerView.publishedProfile.email, email)
+  const representativeView = await service.get(fixture.viewer(representative, []), id)
+  assert.deepEqual(representativeView.requests, [])
 })
 
 void test("registration normalizes names, preserves valid links, and rejects NULs", () => {

@@ -141,14 +141,15 @@ export const createSchema = z.object({
   commandId: commandUuid,
 })
 const base = { id: commandUuid, revision: z.number().int().nonnegative(), commandId: commandUuid }
+export const saveProfileSchema = z.object({
+  ...base,
+  action: z.literal("save"),
+  requestId: commandUuid.nullable(),
+  profile: profileSchema,
+  explanation: text,
+})
 export const commandSchema = z.discriminatedUnion("action", [
-  z.object({
-    ...base,
-    action: z.literal("save"),
-    requestId: commandUuid.nullable(),
-    profile: profileSchema,
-    explanation: text,
-  }),
+  saveProfileSchema,
   z.object({ ...base, action: z.literal("submit"), requestId: commandUuid }),
   z.object({ ...base, action: z.literal("reply"), requestId: commandUuid, explanation: reason }),
   z.object({ ...base, action: z.literal("withdraw"), requestId: commandUuid }),

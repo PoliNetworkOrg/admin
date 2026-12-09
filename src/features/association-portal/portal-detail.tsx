@@ -1,4 +1,4 @@
-import { Link, useRouteContext, useRouter } from "@tanstack/react-router"
+import { getRouteApi, Link, useRouteContext, useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
 import { useRef, useState } from "react"
 
@@ -9,19 +9,34 @@ import {
   RecordHeader,
   SegmentedControl,
   SelectField,
+  StatusBadge,
 } from "@/components/primitives"
 import { appToast, PageBar, PageContent } from "@/components/shell"
 import { Button } from "@/components/ui/button"
 
 import { EventsTab } from "./portal-calendar"
+import { portalSubmissionError } from "./portal-errors"
 import { eventLabel } from "./portal-events"
-import { cleanProfile, linkNumbers, parseForm } from "./portal-form"
+import {
+  cleanProfile,
+  linkNumbers,
+  parseForm,
+  type ProfileSubmission,
+  readAssociationEmail,
+  submitProfile,
+  validAssociationEmail,
+  withAssociationEmail,
+} from "./portal-form"
 import { reviewPortalAssociation } from "./portal-review.functions"
 import {
+  AssociationEmailField,
+  isOpenRequest,
   panelClass,
   ProfileFields,
   ProfilePreview,
   ReasonDialog,
+  RequestStatus,
+  requestTitle,
   roleOptions,
   statusLabel,
   TextField,
@@ -29,13 +44,16 @@ import {
 import {
   commandSchema,
   isOperatorAction,
+  saveProfileSchema,
   type Command,
   type CalendarEvent,
   type Detail,
   type Profile,
   type Request,
 } from "./portal.contract"
-import { changePortalAssociation, getPortal } from "./portal.functions"
+import { changePortalAssociation, getPortal, getPortalAssociation } from "./portal.functions"
+
+const detailRoute = getRouteApi("/dashboard/associations/$id")
 
 const dateFormat = new Intl.DateTimeFormat("it-IT", { dateStyle: "medium", timeZone: "Europe/Rome" })
 const dateTimeFormat = new Intl.DateTimeFormat("it-IT", {
@@ -51,25 +69,44 @@ export function PortalDetail({ association: a, events }: { association: Detail; 
   const { user } = useRouteContext({ from: "/dashboard" })
   const change = useServerFn(changePortalAssociation)
   const registry = useServerFn(getPortal)
+  const loadAssociation = useServerFn(getPortalAssociation)
   const [destinations, setDestinations] = useState<{ id: string; name: string }[]>([])
   const [redirecting, setRedirecting] = useState<{ id: string; revision: number } | null>(null)
   const redirectAttempt = useRef<{ key: string; id: string } | null>(null)
   const [destination, setDestination] = useState<string | null>(null)
   const [redirectReason, setRedirectReason] = useState("")
   const review = useServerFn(reviewPortalAssociation)
-  const [tab, setTab] = useState<"profile" | "events" | "requests" | "members" | "activity">("profile")
+  const { tab: selectedTab, request } = detailRoute.useSearch()
+  const navigate = detailRoute.useNavigate()
+  const fullRecord = a.operator || !!a.role
+  const tab = !fullRecord
+    ? "requests"
+    : selectedTab === "events" && !events
+      ? "profile"
+      : (selectedTab ?? (request || !a.registered || (a.operator && a.pending > 0) ? "requests" : "profile"))
+  const focused = a.requests.find((q) => q.id === request)
+  const openRequests = a.requests.filter(isOpenRequest).reverse()
+  const closedRequests = a.requests.filter((q) => !isOpenRequest(q)).reverse()
+  const listedRequests = focused ? [focused] : [...openRequests, ...closedRequests]
+  function setTab(next: typeof tab) {
+    void navigate({ search: { tab: next } })
+  }
   const [edit, setEdit] = useState<{
     requestId: string | null
     profile: Profile
     explanation: string
+    associationEmail: string
     revision: number
+    canSend: boolean
   } | null>(null)
+  const profileAttempt = useRef<ProfileSubmission | null>(null)
   // A logo upload in the open edit dialog: saving meanwhile would send the previous logo.
   const [logoUploading, setLogoUploading] = useState(false)
   const [reasonAction, setReasonAction] = useState<{
     title: string
     description?: string
     danger?: boolean
+    label?: string
     initial?: string
     required?: boolean
     revision?: number
@@ -116,6 +153,17 @@ export function PortalDetail({ association: a, events }: { association: Detail; 
     )
     if (isOperatorAction(action.action)) await review({ data: command })
     else await change({ data: command })
+    if (await reload()) {
+      appToast.success(
+        action.action === "submit" || action.action === "reply" || action.action === "membership"
+          ? "Richiesta inviata a PoliNetwork."
+          : action.action === "review"
+            ? "Decisione registrata."
+            : "Modifica salvata."
+      )
+    }
+  }
+  async function reload() {
     try {
       await router.invalidate({ sync: true })
       if (router.state.matches.some((match) => match.status === "error" || match.status === "notFound"))
@@ -125,9 +173,9 @@ export function PortalDetail({ association: a, events }: { association: Detail; 
       appToast.warning(
         "La modifica è salvata, ma la pagina non si è aggiornata. Ricaricala senza ripetere l’operazione."
       )
-      return
+      return false
     }
-    appToast.success("Modifica salvata.")
+    return true
   }
   async function immediate(action: Action) {
     if (busy) return
@@ -143,9 +191,90 @@ export function PortalDetail({ association: a, events }: { association: Detail; 
   }
   const destinationOptions = destinations.filter((d) => d.id !== a.id).map((d) => ({ value: d.id, label: d.name }))
   const working = a.requests.find((q) => q.kind === "content" && ["draft", "changes", "submitted"].includes(q.status))
-  const registration = a.requests.find(
-    (q) => q.kind === "registration" && q.by === user.sub && ["draft", "changes"].includes(q.status)
-  )
+  const publishLabel = a.publishedProfile ? "Proponi modifiche" : "Prepara la scheda da pubblicare"
+  const activeMembers = a.members.filter((member) => member.active)
+  const responsibleCount = activeMembers.filter((member) => member.role === "responsible").length
+  function editProfile(q?: Request) {
+    const evidence =
+      q?.kind === "registration"
+        ? readAssociationEmail(q.explanation)
+        : { email: "", explanation: q?.explanation ?? "" }
+    profileAttempt.current = null
+    setEdit({
+      revision: a.revision,
+      requestId: q?.id ?? null,
+      profile: q?.profile ?? a.profile,
+      explanation: evidence.explanation,
+      associationEmail: evidence.email,
+      canSend: q?.kind === "registration" ? q.by === user.sub : a.canSubmit,
+    })
+  }
+  function closeEditor() {
+    profileAttempt.current = null
+    setEdit(null)
+    setLogoUploading(false)
+  }
+  function readyToSend(profile: Profile | null, explanation: string, registration = false) {
+    return !!explanation.trim() && (registration || (!!profile?.descriptionIt.trim() && !!profile.descriptionEn.trim()))
+  }
+  async function saveEditedProfile() {
+    if (!edit || submittingDialog || logoUploading) return
+    const payload = {
+      action: "save" as const,
+      requestId: edit.requestId,
+      profile: cleanProfile(edit.profile),
+      explanation: withAssociationEmail(edit.explanation, edit.associationEmail),
+    }
+    const links = linkNumbers(edit.profile)
+    setSubmittingDialog(true)
+    try {
+      if (!edit.canSend) {
+        await run(payload, { links, revision: edit.revision })
+      } else {
+        const attempt = profileAttempt.current ?? {
+          save: parseForm(
+            saveProfileSchema,
+            { ...payload, id: a.id, revision: edit.revision, commandId: crypto.randomUUID() },
+            links
+          ),
+          submitId: crypto.randomUUID(),
+          saved: false,
+        }
+        profileAttempt.current = attempt
+        try {
+          await submitProfile(
+            attempt,
+            (data) => change({ data }),
+            (id) => loadAssociation({ data: { id } })
+          )
+        } catch (error) {
+          console.error(error)
+          if (attempt.saved) await reload()
+          const message = portalSubmissionError(
+            error instanceof Error ? error.message : "",
+            "Impossibile confermare l’invio. Riprova."
+          )
+          throw new Error(attempt.saved ? `Le modifiche sono state salvate. ${message}` : message, { cause: error })
+        }
+        if (await reload()) appToast.success("Richiesta inviata a PoliNetwork.")
+      }
+      closeEditor()
+    } finally {
+      setSubmittingDialog(false)
+    }
+  }
+  function submitButton(q: Request) {
+    const label = q.status === "changes" ? "Invia integrazioni" : "Invia a PoliNetwork"
+    return (
+      <Button
+        variant={q.status === "changes" ? "outline" : "default"}
+        disabled={busy || !readyToSend(q.profile, q.explanation, q.kind === "registration")}
+        onClick={() => void immediate({ action: "submit", requestId: q.id })}
+      >
+        {label}
+      </Button>
+    )
+  }
   function askReview(q: Request, decision: "approve" | "changes" | "reject") {
     setReasonAction({
       revision: a.revision,
@@ -161,6 +290,14 @@ export function PortalDetail({ association: a, events }: { association: Detail; 
           : q.kind === "content"
             ? "L’approvazione sostituisce la versione pubblicata con questa proposta."
             : "Verifica la persona e il suo ruolo prima di concedere o cambiare l’accesso.",
+      label:
+        decision === "approve"
+          ? q.kind === "content"
+            ? "Approva e pubblica"
+            : "Approva richiesta"
+          : decision === "changes"
+            ? "Invia richiesta di integrazione"
+            : "Rifiuta richiesta",
       danger: decision === "reject",
       initialRole: q.kind === "access" && decision === "approve" ? q.role : undefined,
       action: (reason, role) => ({ action: "review", requestId: q.id, decision, reason, role }),
@@ -169,7 +306,10 @@ export function PortalDetail({ association: a, events }: { association: Detail; 
   return (
     <>
       <PageBar
-        back={{ label: "Associazioni", link: { to: "/dashboard/associations" } }}
+        back={{
+          label: focused ? (a.operator ? "Richieste del Direttivo" : "Le mie richieste") : "Associazioni",
+          link: { to: "/dashboard/associations", search: { view: focused ? "requests" : "registry" } },
+        }}
         crumb="Associazioni"
         context={a.name}
       />
@@ -177,81 +317,110 @@ export function PortalDetail({ association: a, events }: { association: Detail; 
         <div className="space-y-6">
           <RecordHeader
             title={a.name}
-            meta={`${statusLabel[a.status]} · ${a.published ? "Scheda pubblicata" : "Non pubblicata"}`}
-            actions={
-              <>
-                {a.canEdit && (!working || working.status !== "submitted") && (
-                  <Button
-                    onClick={() =>
-                      setEdit({
-                        revision: a.revision,
-                        requestId: working?.id ?? null,
-                        profile: working?.profile ?? a.profile,
-                        explanation: working?.explanation ?? "",
-                      })
-                    }
-                  >
-                    Modifica scheda
-                  </Button>
-                )}
-                {registration && (
-                  <Button
-                    onClick={() =>
-                      setEdit({
-                        revision: a.revision,
-                        requestId: registration.id,
-                        profile: registration.profile ?? a.profile,
-                        explanation: registration.explanation,
-                      })
-                    }
-                  >
-                    Completa richiesta
-                  </Button>
-                )}
-              </>
-            }
+            meta={a.registered ? statusLabel[a.role ?? a.status] : "Domanda di registrazione"}
           />
-          {a.unrepresented && a.registered && a.operator && (
-            <p className="rounded-lg border border-(--pn-line) p-3 text-sm">
+          {a.unrepresented && a.registered && a.operator && tab === "members" && (
+            <InlineAlert tone="warning">
               Nessun responsabile attivo. Invita un referente o esamina una richiesta di accesso.
-            </p>
+            </InlineAlert>
           )}
           {a.status === "suspended" && (
-            <p className="text-sm">
-              La gestione è sospesa. Le richieste restano consultabili; contatta PoliNetwork per la riattivazione.
-            </p>
+            <InlineAlert tone="warning">
+              {a.operator
+                ? "La gestione è sospesa. Riattiva l’associazione da Attività prima di approvare richieste."
+                : "La gestione è sospesa. Puoi consultare le richieste e contattare PoliNetwork per la riattivazione."}
+            </InlineAlert>
           )}
-          <div className="overflow-x-auto">
-            <SegmentedControl
-              label="Sezioni associazione"
-              value={tab}
-              onValueChange={setTab}
-              items={[
-                { value: "profile", label: "Scheda" },
-                ...(events ? [{ value: "events" as const, label: "Eventi" }] : []),
-                { value: "requests", label: "Richieste", count: a.pending },
-                { value: "members", label: "Referenti" },
-                { value: "activity", label: "Attività" },
-              ]}
-            />
-          </div>
+          {fullRecord && (
+            <div className="overflow-x-auto">
+              <SegmentedControl
+                label="Sezioni associazione"
+                value={tab}
+                onValueChange={setTab}
+                items={[
+                  { value: "profile", label: "Scheda pubblica" },
+                  ...(events ? [{ value: "events" as const, label: "Eventi" }] : []),
+                  { value: "requests", label: "Richieste", count: a.pending },
+                  ...(a.registered ? [{ value: "members" as const, label: "Referenti" }] : []),
+                  { value: "activity", label: "Attività" },
+                ]}
+              />
+            </div>
+          )}
           {tab === "profile" && (
-            <div className="grid items-start gap-5 lg:grid-cols-2">
+            <div className={working ? "grid items-start gap-5 lg:grid-cols-2" : "max-w-3xl"}>
               <section className={panelClass}>
-                <h2 className="font-medium">Sul sito</h2>
-                <ProfilePreview profile={a.publishedProfile} />
-              </section>
-              <section className={panelClass}>
-                <h2 className="font-medium">
-                  {working ? `Proposta · ${statusLabel[working.status]}` : "Dati nel registro"}
-                </h2>
-                <ProfilePreview profile={working?.profile ?? a.profile} />
-                {working && (
-                  <Button variant="outline" onClick={() => setTab("requests")}>
-                    Apri richiesta
-                  </Button>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-semibold">Scheda pubblica sul sito</h2>
+                  <StatusBadge tone={a.publishedProfile ? "success" : "neutral"}>
+                    {a.publishedProfile ? "Pubblicata" : "Non pubblicata"}
+                  </StatusBadge>
+                </div>
+                {a.publishedProfile ? (
+                  <>
+                    <p className="text-sm text-(--pn-fg-muted)">
+                      Questa è la versione che vedono i visitatori del sito di PoliNetwork.
+                    </p>
+                    <ProfilePreview profile={a.publishedProfile} />
+                  </>
+                ) : (
+                  <p className="text-sm text-(--pn-fg-muted)">
+                    Sul sito di PoliNetwork non è visibile alcuna scheda per questa associazione.
+                  </p>
+                )}
+                {!working && a.canEdit && <Button onClick={() => editProfile()}>{publishLabel}</Button>}
+                {!a.publishedProfile && a.registered && (
+                  <details className="border-t border-(--pn-line) pt-3">
+                    <summary className="cursor-pointer text-sm font-medium">Dati interni del registro</summary>
+                    <div className="pt-3">
+                      <ProfilePreview profile={a.profile} />
+                    </div>
+                  </details>
                 )}
               </section>
+              {working && (
+                <section className={panelClass}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="font-semibold">Versione proposta per il sito</h2>
+                    <RequestStatus request={working} />
+                  </div>
+                  <p className="text-sm text-(--pn-fg-muted)">
+                    {working.status === "submitted"
+                      ? "La proposta sarà visibile sul sito dopo l’approvazione di PoliNetwork."
+                      : "Questa versione è visibile nel portale. Per pubblicarla serve l’approvazione di PoliNetwork."}
+                  </p>
+                  {working.response && working.status === "changes" && (
+                    <InlineAlert tone="warning">
+                      <p className="whitespace-pre-wrap">{working.response}</p>
+                    </InlineAlert>
+                  )}
+                  {working.profile && <ProfilePreview profile={working.profile} />}
+                  <div className="flex flex-wrap gap-2">
+                    {a.canEdit && working.status !== "submitted" && (
+                      <Button
+                        variant={
+                          a.canSubmit && working.status === "draft" && readyToSend(working.profile, working.explanation)
+                            ? "outline"
+                            : "default"
+                        }
+                        onClick={() => editProfile(working)}
+                      >
+                        {working.status === "changes" ? "Modifica per integrare" : "Modifica bozza"}
+                      </Button>
+                    )}
+                    {working.status === "draft" &&
+                      a.canSubmit &&
+                      readyToSend(working.profile, working.explanation) &&
+                      submitButton(working)}
+                    <Button
+                      variant={working.status === "submitted" && a.operator ? "default" : "ghost"}
+                      onClick={() => void navigate({ search: { tab: "requests", request: working.id } })}
+                    >
+                      {working.status === "submitted" && a.operator ? "Valuta proposta" : "Apri richiesta"}
+                    </Button>
+                  </div>
+                </section>
+              )}
             </div>
           )}
           {tab === "events" && events && (
@@ -259,182 +428,247 @@ export function PortalDetail({ association: a, events }: { association: Detail; 
           )}
           {tab === "requests" && (
             <div className="space-y-4">
-              {!a.requests.length && <p className="text-sm text-(--pn-fg-muted)">Non ci sono richieste.</p>}
-              {[...a.requests].reverse().map((q) => (
-                <section key={q.id} className={panelClass}>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="font-semibold">{statusLabel[q.kind]}</h2>
-                    <span className="text-sm">{statusLabel[q.status]}</span>
-                  </div>
-                  <p className="text-sm text-(--pn-fg-muted)">
-                    {q.byName} · {dateFormat.format(new Date(q.createdAt))}
-                  </p>
-                  <p className="whitespace-pre-wrap text-sm">{q.explanation}</p>
-                  {(q.kind === "membership" || q.kind === "access") && (
-                    <p className="text-sm">
-                      {q.targetName ?? q.email} · {statusLabel[q.role]}
-                      {q.remove ? " · Rimozione richiesta" : ""}
-                      {!q.accepted ? " · In attesa di accettazione" : " · Account confermato"}
-                    </p>
-                  )}
-                  {q.kind === "membership" && q.targetEmail && (
-                    <p className="text-sm text-(--pn-fg-muted)">
-                      Invito inviato a {q.email} · accettato dall’account {q.targetEmail}
-                    </p>
-                  )}
-                  {q.kind === "membership" &&
-                    q.targetEmail &&
-                    q.targetEmail.toLowerCase() !== q.email.toLowerCase() && (
-                      <InlineAlert tone="warning">
-                        L’invito è stato accettato da un account con un indirizzo diverso da quello invitato. Verifica
-                        l’identità prima di approvare.
-                      </InlineAlert>
-                    )}
-                  {q.response && (
-                    <div className="rounded-lg bg-(--pn-muted) p-3 text-sm">
-                      <p className="font-medium">Risposta di PoliNetwork · {q.decidedBy}</p>
-                      <p className="whitespace-pre-wrap">{q.response}</p>
+              {focused && a.requests.length > 1 && (
+                <Button variant="ghost" size="sm" onClick={() => setTab("requests")}>
+                  Tutte le richieste dell’associazione
+                </Button>
+              )}
+              {!listedRequests.length && <p className="text-sm text-(--pn-fg-muted)">Non ci sono richieste.</p>}
+              {listedRequests.map((q) => {
+                const evidence =
+                  q.kind === "registration" || q.kind === "access"
+                    ? readAssociationEmail(q.explanation)
+                    : { email: "", explanation: q.explanation }
+                const inReview = a.operator && q.status === "submitted"
+                const awaitingAcceptance = (q.kind === "membership" || q.kind === "access") && !q.accepted
+                const canChangeProfile =
+                  q.kind === "content" ? a.canEdit : q.kind === "registration" && q.by === user.sub
+                const approvalBlocked = a.status === "archived" || a.status === "suspended" || awaitingAcceptance
+                const canSend =
+                  (q.status === "draft" || q.status === "changes") &&
+                  (q.kind === "content" ? a.canSubmit : q.kind === "registration" && q.by === user.sub)
+                return (
+                  <section key={q.id} className={panelClass}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h2 className="font-semibold">{requestTitle(q)}</h2>
+                      <RequestStatus request={q} />
                     </div>
-                  )}
-                  {q.profile && (
-                    <details>
-                      <summary className="cursor-pointer text-sm font-medium">
-                        {q.kind === "content" ? "Confronta versione pubblicata e proposta" : "Dati della richiesta"}
-                      </summary>
-                      <div className="mt-4 grid gap-4 lg:grid-cols-2">
-                        {q.kind === "content" && (
+                    <p className="text-sm text-(--pn-fg-muted)">
+                      {q.byName} · {dateFormat.format(new Date(q.createdAt))}
+                    </p>
+                    {!a.operator && q.status === "submitted" && (
+                      <p className="text-sm text-(--pn-fg-muted)">
+                        {awaitingAcceptance
+                          ? "La persona invitata deve accettare con il proprio account prima della verifica di PoliNetwork."
+                          : q.kind === "registration"
+                            ? "PoliNetwork sta verificando l’associazione e il tuo ruolo. Dopo l’approvazione potrai gestire la scheda."
+                            : q.kind === "access"
+                              ? "PoliNetwork sta verificando il tuo ruolo. Potrai gestire l’associazione quando la richiesta sarà approvata."
+                              : "La richiesta è in attesa di una decisione di PoliNetwork."}
+                      </p>
+                    )}
+                    {!a.operator &&
+                      a.role &&
+                      q.status === "approved" &&
+                      (q.kind === "registration" || q.kind === "access") && (
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <p className="text-sm text-(--pn-fg-muted)">
+                            Ora puoi gestire l’associazione con il tuo account.
+                          </p>
+                          <Button variant="outline" onClick={() => setTab("profile")}>
+                            Vai alla scheda
+                          </Button>
+                        </div>
+                      )}
+                    {evidence.explanation && (
+                      <div className="space-y-1">
+                        <p className="text-sm font-medium">Motivazione della richiesta</p>
+                        <p className="whitespace-pre-wrap text-sm">{evidence.explanation}</p>
+                      </div>
+                    )}
+                    {evidence.email && (
+                      <div className="space-y-1">
+                        <p className="text-sm font-medium">Email indicata per la verifica</p>
+                        <p className="text-sm break-all">{evidence.email}</p>
+                      </div>
+                    )}
+                    {(q.kind === "membership" || q.kind === "access") && (
+                      <p className="text-sm">
+                        {q.targetName || q.email || q.byName}
+                        {!q.remove && ` · Ruolo richiesto: ${statusLabel[q.role]}`}
+                      </p>
+                    )}
+                    {q.kind === "membership" && q.targetEmail && (
+                      <p className="text-sm text-(--pn-fg-muted)">
+                        Invito inviato a {q.email} · accettato dall’account {q.targetEmail}
+                      </p>
+                    )}
+                    {q.kind === "membership" &&
+                      q.targetEmail &&
+                      q.targetEmail.toLowerCase() !== q.email.toLowerCase() && (
+                        <InlineAlert tone="warning">
+                          L’invito è stato accettato da un account con un indirizzo diverso da quello invitato. Verifica
+                          l’identità prima di approvare.
+                        </InlineAlert>
+                      )}
+                    {q.response && (
+                      <div className="rounded-lg bg-(--pn-muted) p-3 text-sm">
+                        <p className="font-medium">Risposta di PoliNetwork · {q.decidedBy}</p>
+                        <p className="whitespace-pre-wrap">{q.response}</p>
+                      </div>
+                    )}
+                    {q.profile && (inReview || focused || (canChangeProfile && isOpenRequest(q))) && (
+                      <div className="grid gap-4 rounded-lg border border-(--pn-line) p-4 lg:grid-cols-2">
+                        {q.kind === "content" && a.publishedProfile && q.status !== "approved" && (
                           <div>
-                            <h3 className="mb-3 text-sm font-medium">Pubblicata</h3>
+                            <h3 className="mb-3 text-sm font-medium text-(--pn-fg-muted)">Scheda attualmente online</h3>
                             <ProfilePreview profile={a.publishedProfile} />
                           </div>
                         )}
                         <div>
-                          <h3 className="mb-3 text-sm font-medium">Proposta</h3>
+                          <h3 className="mb-3 text-sm font-medium text-(--pn-fg-muted)">
+                            {q.kind === "registration" ? "Dati della registrazione" : "Scheda proposta"}
+                          </h3>
                           <ProfilePreview profile={q.profile} />
                         </div>
                       </div>
-                    </details>
-                  )}
-                  {q.redirectId && (
-                    <Link to="/dashboard/associations/$id" params={{ id: q.redirectId }} className="text-sm underline">
-                      Apri la richiesta sul record esistente
-                    </Link>
-                  )}
-                  <div className="flex flex-wrap gap-2">
-                    {a.operator && q.kind === "registration" && q.status === "submitted" && (
-                      <Button
-                        variant="outline"
-                        disabled={lookingUp}
-                        onClick={async () => {
-                          if (lookingUp) return
-                          setLookingUp(true)
-                          try {
-                            setDestinations(
-                              (await registry()).associations.filter(
-                                (item) => item.registered && item.status === "active"
-                              )
-                            )
-                            // Each transfer starts empty: never the destination or reason of one discarded before.
-                            setDestination(null)
-                            setRedirectReason("")
-                            redirectAttempt.current = null
-                            setRedirecting({ id: q.id, revision: a.revision })
-                          } catch (error) {
-                            console.error(error)
-                            appToast.error("Impossibile caricare il registro")
-                          } finally {
-                            setLookingUp(false)
-                          }
-                        }}
+                    )}
+                    {q.profile && !inReview && !focused && !(canChangeProfile && isOpenRequest(q)) && (
+                      <Link
+                        to="/dashboard/associations/$id"
+                        params={{ id: a.id }}
+                        search={{ tab: "requests", request: q.id }}
+                        className="text-sm underline"
                       >
-                        Collega a un record esistente
-                      </Button>
+                        Vedi i dati della richiesta
+                      </Link>
                     )}
-                    {a.operator && q.status === "submitted" && (
-                      <>
-                        <Button
-                          disabled={
-                            a.status === "archived" ||
-                            a.status === "suspended" ||
-                            ((q.kind === "membership" || q.kind === "access") && !q.accepted)
-                          }
-                          onClick={() => askReview(q, "approve")}
-                        >
-                          Approva
-                        </Button>
-                        <Button variant="outline" onClick={() => askReview(q, "changes")}>
-                          Chiedi integrazioni
-                        </Button>
-                        <Button variant="ghost" onClick={() => askReview(q, "reject")}>
-                          Rifiuta
-                        </Button>
-                      </>
+                    {inReview && approvalBlocked && (
+                      <InlineAlert tone="warning">
+                        {awaitingAcceptance
+                          ? "Potrai approvare quando la persona invitata avrà accettato."
+                          : "Riattiva l’associazione prima di approvare."}
+                      </InlineAlert>
                     )}
-                    {q.kind === "content" && a.canSubmit && q.status === "draft" && (
-                      <Button disabled={busy} onClick={() => void immediate({ action: "submit", requestId: q.id })}>
-                        Invia per pubblicazione
-                      </Button>
+                    {q.redirectId && (
+                      <Link
+                        to="/dashboard/associations/$id"
+                        params={{ id: q.redirectId }}
+                        className="text-sm underline"
+                      >
+                        Apri la richiesta sul record esistente
+                      </Link>
                     )}
-                    {q.kind === "registration" && q.by === user.sub && ["draft", "changes"].includes(q.status) && (
-                      <Button disabled={busy} onClick={() => void immediate({ action: "submit", requestId: q.id })}>
-                        Invia registrazione
-                      </Button>
+                    {canSend && (
+                      <p className="text-sm text-(--pn-fg-muted)">
+                        {q.kind === "content"
+                          ? "Per inviare la proposta servono entrambe le descrizioni e una motivazione per PoliNetwork."
+                          : "Verifica i dati e spiega il tuo ruolo prima di inviare la registrazione a PoliNetwork."}
+                      </p>
                     )}
-                    {q.status === "changes" &&
-                      (q.kind === "membership"
-                        ? (q.by === user.sub && a.canManage) ||
-                          ((q.membershipSource === "invite" || (q.membershipSource === undefined && !!q.email)) &&
-                            q.accepted &&
-                            q.targetSub === user.sub)
-                        : q.by === user.sub) &&
-                      ((q.kind !== "membership" && q.kind !== "access") || a.status === "active" || a.operator) &&
-                      (q.kind !== "content" || a.canEdit) && (
-                        <Button
-                          onClick={() =>
-                            q.profile
-                              ? setEdit({
-                                  requestId: q.id,
-                                  profile: q.profile,
-                                  explanation: q.explanation,
-                                  revision: a.revision,
-                                })
-                              : setReasonAction({
-                                  title: "Rispondi a PoliNetwork",
-                                  initial: q.reply ?? "",
-                                  action: (reason) => ({ action: "reply", requestId: q.id, explanation: reason }),
-                                })
-                          }
-                        >
-                          Integra richiesta
-                        </Button>
+                    <div className="flex flex-wrap gap-2">
+                      {inReview && (
+                        <>
+                          <Button disabled={approvalBlocked} onClick={() => askReview(q, "approve")}>
+                            {q.kind === "content"
+                              ? "Approva e pubblica"
+                              : q.kind === "registration"
+                                ? "Approva registrazione"
+                                : "Approva richiesta"}
+                          </Button>
+                          <Button variant="outline" onClick={() => askReview(q, "changes")}>
+                            Chiedi integrazioni
+                          </Button>
+                          <Button variant="ghost" onClick={() => askReview(q, "reject")}>
+                            Rifiuta
+                          </Button>
+                        </>
                       )}
-                    {q.kind === "content" && a.canSubmit && q.status === "changes" && (
-                      <Button disabled={busy} onClick={() => void immediate({ action: "submit", requestId: q.id })}>
-                        Invia integrazioni
-                      </Button>
-                    )}
-                    {["draft", "submitted", "changes"].includes(q.status) &&
-                      (q.kind === "content" ? a.canSubmit : q.by === user.sub || a.operator) &&
-                      (q.kind !== "membership" || a.canManage) && (
+                      {inReview && q.kind === "registration" && (
                         <Button
                           variant="ghost"
-                          onClick={() =>
-                            setReasonAction({
-                              title: "Ritira richiesta",
-                              description:
-                                "Per inviarla di nuovo sarà necessaria una nuova richiesta. Gli inviti collegati non saranno più validi.",
-                              danger: true,
-                              required: false,
-                              action: () => ({ action: "withdraw", requestId: q.id }),
-                            })
-                          }
+                          disabled={lookingUp}
+                          onClick={async () => {
+                            if (lookingUp) return
+                            setLookingUp(true)
+                            try {
+                              setDestinations(
+                                (await registry()).associations.filter(
+                                  (item) => item.registered && item.status === "active"
+                                )
+                              )
+                              // Each transfer starts empty: never the destination or reason of one discarded before.
+                              setDestination(null)
+                              setRedirectReason("")
+                              redirectAttempt.current = null
+                              setRedirecting({ id: q.id, revision: a.revision })
+                            } catch (error) {
+                              console.error(error)
+                              appToast.error("Impossibile caricare il registro")
+                            } finally {
+                              setLookingUp(false)
+                            }
+                          }}
                         >
-                          Ritira
+                          Collega a un record esistente
                         </Button>
                       )}
-                  </div>
-                </section>
-              ))}
+                      {canChangeProfile && (q.status === "draft" || q.status === "changes") && (
+                        <Button
+                          variant={
+                            q.status === "changes" || (q.kind === "content" && !a.canSubmit) ? "default" : "outline"
+                          }
+                          onClick={() => editProfile(q)}
+                        >
+                          {q.status === "changes" ? "Modifica per integrare" : "Modifica bozza"}
+                        </Button>
+                      )}
+                      {canSend && submitButton(q)}
+                      {q.status === "changes" &&
+                        !q.profile &&
+                        (q.kind === "membership"
+                          ? (q.by === user.sub && a.canManage) ||
+                            ((q.membershipSource === "invite" || (q.membershipSource === undefined && !!q.email)) &&
+                              q.accepted &&
+                              q.targetSub === user.sub)
+                          : q.by === user.sub) &&
+                        ((q.kind !== "membership" && q.kind !== "access") || a.status === "active" || a.operator) && (
+                          <Button
+                            onClick={() =>
+                              setReasonAction({
+                                title: "Rispondi a PoliNetwork",
+                                label: "Invia risposta",
+                                initial: q.reply ?? "",
+                                action: (reason) => ({ action: "reply", requestId: q.id, explanation: reason }),
+                              })
+                            }
+                          >
+                            Invia le integrazioni
+                          </Button>
+                        )}
+                      {["draft", "submitted", "changes"].includes(q.status) &&
+                        (q.kind === "content" ? a.canSubmit : q.by === user.sub || a.operator) &&
+                        (q.kind !== "membership" || a.canManage) && (
+                          <Button
+                            variant="ghost"
+                            onClick={() =>
+                              setReasonAction({
+                                title: "Ritira richiesta",
+                                description:
+                                  "Per inviarla di nuovo sarà necessaria una nuova richiesta. Gli inviti collegati non saranno più validi.",
+                                danger: true,
+                                required: false,
+                                action: () => ({ action: "withdraw", requestId: q.id }),
+                              })
+                            }
+                          >
+                            Ritira richiesta
+                          </Button>
+                        )}
+                    </div>
+                  </section>
+                )
+              })}
             </div>
           )}
           {tab === "members" && (
@@ -460,43 +694,63 @@ export function PortalDetail({ association: a, events }: { association: Detail; 
                 Ogni nuovo referente accetta con il proprio account; PoliNetwork approva poi il collegamento. I
                 collaboratori preparano le schede, i responsabili le inviano.
               </p>
-              {a.members
-                .filter((m) => m.active)
-                .map((m) => (
+              {activeMembers.map((m) => {
+                const self = m.sub === user.sub
+                const lastResponsible = m.role === "responsible" && responsibleCount === 1
+                const pending = a.requests.some(
+                  (q) =>
+                    (q.kind === "membership" || q.kind === "access") &&
+                    q.targetSub === m.sub &&
+                    (q.status === "submitted" || q.status === "changes")
+                )
+                const canPropose =
+                  a.canManage && a.registered && a.status === "active" && !self && !lastResponsible && !pending
+                const nextRole = m.role === "responsible" ? "collaborator" : "responsible"
+                const changeRoleLabel = nextRole === "collaborator" ? "Rendi collaboratore" : "Rendi responsabile"
+                return (
                   <div
                     key={m.sub}
                     className="flex flex-wrap items-center justify-between gap-3 border-t border-(--pn-line) pt-4"
                   >
                     <div>
-                      <p className="font-medium">{m.name}</p>
-                      <p className="text-sm text-(--pn-fg-muted)">{statusLabel[m.role]}</p>
+                      <p className="font-medium">
+                        {m.name}
+                        {self && " (tu)"}
+                      </p>
+                      <p className="text-sm text-(--pn-fg-muted)">
+                        {lastResponsible ? "Unico responsabile" : statusLabel[m.role]}
+                        {pending && " · Richiesta in corso"}
+                      </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      {a.canManage && a.status === "active" && (
+                      {canPropose && (
                         <>
                           <Button
                             variant="outline"
                             onClick={() =>
                               setReasonAction({
-                                title: "Proponi cambio di ruolo",
-                                description: `Nuovo ruolo: ${m.role === "responsible" ? "Collaboratore" : "Responsabile"}. Richiede approvazione PoliNetwork.`,
+                                title: changeRoleLabel,
+                                description: `Invii a PoliNetwork una proposta per rendere ${m.name} ${statusLabel[nextRole].toLowerCase()}.`,
+                                label: "Invia proposta",
                                 action: (reason) => ({
                                   action: "membership",
                                   sub: m.sub,
-                                  role: m.role === "responsible" ? "collaborator" : "responsible",
+                                  role: nextRole,
                                   remove: false,
                                   explanation: reason,
                                 }),
                               })
                             }
                           >
-                            Cambia ruolo
+                            {changeRoleLabel}
                           </Button>
                           <Button
                             variant="ghost"
                             onClick={() =>
                               setReasonAction({
                                 title: "Proponi rimozione",
+                                description: `${m.name} perderà l’accesso dopo l’approvazione di PoliNetwork.`,
+                                label: "Invia proposta",
                                 danger: true,
                                 action: (reason) => ({
                                   action: "membership",
@@ -512,7 +766,7 @@ export function PortalDetail({ association: a, events }: { association: Detail; 
                           </Button>
                         </>
                       )}
-                      {a.operator && (
+                      {a.operator && !self && (
                         <Button
                           variant="ghost"
                           onClick={() =>
@@ -528,7 +782,7 @@ export function PortalDetail({ association: a, events }: { association: Detail; 
                           Revoca
                         </Button>
                       )}
-                      {m.sub === user.sub && (
+                      {self && (
                         <Button
                           variant="ghost"
                           onClick={() =>
@@ -541,12 +795,13 @@ export function PortalDetail({ association: a, events }: { association: Detail; 
                             })
                           }
                         >
-                          Rinuncia
+                          Rinuncia all’accesso
                         </Button>
                       )}
                     </div>
                   </div>
-                ))}
+                )
+              })}
             </section>
           )}
           {tab === "activity" && (
@@ -603,7 +858,7 @@ export function PortalDetail({ association: a, events }: { association: Detail; 
               )}
             </div>
           )}
-          {a.operator && a.registered && (
+          {tab === "activity" && a.operator && a.registered && (
             <section className={panelClass}>
               <h2 className="font-medium">Gestione PoliNetwork</h2>
               <div className="flex flex-wrap gap-2">
@@ -694,39 +949,31 @@ export function PortalDetail({ association: a, events }: { association: Detail; 
           <FormDialog
             open
             onOpenChange={(open) => {
-              if (!open) {
-                setEdit(null)
-                setLogoUploading(false)
-              }
+              if (!open) closeEditor()
             }}
-            title="Modifica proposta"
-            description="La versione pubblicata resta invariata fino all’approvazione."
+            title={a.registered ? "Modifica la scheda per il sito" : "Modifica la registrazione"}
+            description={
+              a.registered
+                ? edit.canSend
+                  ? "Completa le due descrizioni e la motivazione. Il Direttivo esaminerà la proposta prima di pubblicarla sul sito."
+                  : "Un responsabile potrà inviare a PoliNetwork le modifiche che salvi."
+                : "Invia la registrazione aggiornata a PoliNetwork per la verifica."
+            }
             noun="scheda"
             locale="it"
             size="lg"
             dirty
-            submitLabel="Salva bozza"
-            canSubmit={!logoUploading}
-            onSubmit={async () => {
-              setSubmittingDialog(true)
-              try {
-                await run(
-                  {
-                    action: "save",
-                    requestId: edit.requestId,
-                    profile: cleanProfile(edit.profile),
-                    explanation: edit.explanation,
-                  },
-                  { links: linkNumbers(edit.profile), revision: edit.revision }
-                )
-                setEdit(null)
-                setLogoUploading(false)
-              } finally {
-                setSubmittingDialog(false)
-              }
-            }}
+            submitLabel={
+              profileAttempt.current ? "Riprova l’invio" : edit.canSend ? "Invia a PoliNetwork" : "Salva bozza"
+            }
+            canSubmit={
+              !logoUploading &&
+              validAssociationEmail(edit.associationEmail) &&
+              (!edit.canSend || readyToSend(edit.profile, edit.explanation, !a.registered))
+            }
+            onSubmit={saveEditedProfile}
           >
-            <fieldset disabled={submittingDialog} className="flex flex-col gap-4">
+            <fieldset disabled={submittingDialog || !!profileAttempt.current} className="flex flex-col gap-4">
               <ProfileFields
                 associationId={a.id}
                 onUploadingChange={setLogoUploading}
@@ -734,11 +981,23 @@ export function PortalDetail({ association: a, events }: { association: Detail; 
                 onChange={(profile) => setEdit((current) => current && { ...current, profile })}
               />
               <TextField
-                label="Motivazione e riferimenti per la verifica"
+                label={a.registered ? "Motivazione per PoliNetwork" : "Il tuo ruolo nell’associazione"}
+                hint={
+                  a.registered
+                    ? "Spiega cosa cambia nella scheda. La motivazione è richiesta per inviarla e resta privata."
+                    : "Spiega perché puoi rappresentare l’associazione e come verificare il tuo ruolo."
+                }
+                maxLength={4000}
                 value={edit.explanation}
                 onChange={(explanation) => setEdit((current) => current && { ...current, explanation })}
                 multiline
               />
+              {!a.registered && (
+                <AssociationEmailField
+                  value={edit.associationEmail}
+                  onChange={(associationEmail) => setEdit((current) => current && { ...current, associationEmail })}
+                />
+              )}
             </fieldset>
           </FormDialog>
         )}

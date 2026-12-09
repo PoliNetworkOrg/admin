@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto"
 
 import { TRPCError } from "@trpc/server"
 
+import { withAssociationEmail } from "./portal-form.ts"
 import * as C from "./portal.contract.ts"
 import { type CalendarEvent, createEventService, memoryEventStore } from "./portal.fake-events.server.ts"
 import {
@@ -29,13 +30,70 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
     descriptionEn: "Activities for students at the Politecnico.",
     logo: null,
     email: "info@associazione.example.org",
-    links: [],
+    links: samples
+      ? [
+          { platform: "website", label: "Sito dell’associazione", url: "https://associazione.example.org" },
+          { platform: "instagram", label: "Instagram", url: "https://www.instagram.com/" },
+          { platform: "facebook", label: "Facebook", url: "https://www.facebook.com/" },
+        ]
+      : [],
   }
   const id = randomUUID()
   const member =
     scenario === "responsible" || scenario === "collaborator"
       ? { sub: user.sub, name: user.name, role: scenario, active: true }
       : { sub: "sample-responsible", name: "Giulia Bianchi", role: "responsible" as const, active: true }
+  const sampleRequests: C.Request[] = []
+  if (samples && scenario === "operator") {
+    const now = new Date().toISOString()
+    const base = {
+      redirectId: null,
+      status: "submitted",
+      by: member.sub,
+      byName: member.name,
+      response: "",
+      targetSub: null,
+      targetName: null,
+      targetEmail: "",
+      role: "collaborator",
+      email: "giulia@example.org",
+      remove: false,
+      accepted: false,
+      createdAt: now,
+      updatedAt: now,
+      decidedBy: null,
+    } as const
+    sampleRequests.push(
+      {
+        ...base,
+        id: randomUUID(),
+        kind: "content",
+        explanation: "Abbiamo aggiornato le attività e l’indirizzo di contatto.",
+        profile: {
+          ...profile,
+          descriptionIt: "Organizziamo laboratori e incontri per gli studenti del Politecnico.",
+          descriptionEn: "We organise workshops and meetups for Politecnico students.",
+          email: "contatti@associazione.example.org",
+        },
+      },
+      {
+        ...base,
+        id: randomUUID(),
+        kind: "access",
+        by: "sample-applicant",
+        byName: "Elena Verdi",
+        explanation: withAssociationEmail(
+          "Mi occupo della comunicazione dell’associazione e vorrei aggiornare la scheda pubblica.",
+          "elena@associazione.example.org"
+        ),
+        profile: null,
+        targetSub: "sample-applicant",
+        targetName: "Elena Verdi",
+        email: "elena@example.org",
+        accepted: true,
+      }
+    )
+  }
   records.set(id, {
     id,
     legacyId: 1,
@@ -45,8 +103,10 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
     status: "active",
     profile,
     published: profile,
-    members: [member],
-    requests: [],
+    members: samples
+      ? [member, { sub: "sample-collaborator", name: "Sara Conti", role: "collaborator", active: true }]
+      : [member],
+    requests: sampleRequests,
     events: [],
     invitations: [],
     notes: "",
@@ -59,6 +119,7 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
       name: "Associazione Beta",
       acronym: "BETA",
       email: "info@beta.example.org",
+      links: [],
     }
     records.set(partnerId, {
       id: partnerId,
@@ -191,7 +252,12 @@ function sampleEvents(alfa: string, author: C.Member, beta: string): CalendarEve
           : [
               ["draft", ""],
               ["submitted", ""],
-              [status, "Tutto in ordine, grazie."],
+              [
+                status,
+                status === "changes_requested"
+                  ? "Indicate a chi è rivolto l’incontro e come iscriversi."
+                  : "Tutto in ordine, grazie.",
+              ],
             ]
     return {
       id: randomUUID(),
@@ -235,6 +301,7 @@ function sampleEvents(alfa: string, author: C.Member, beta: string): CalendarEve
     event("Torneo di scacchi", 10, "approved"),
     event("Conferenza sull’intelligenza artificiale", 14, "submitted"),
     event("Cena sociale", 20, "draft"),
+    event("Incontro di benvenuto", 22, "changes_requested"),
     event("Hackathon d’inverno", 25, "submitted", beta, { sub: "sample-beta", name: "Marco Rossi" }, [alfa]),
   ]
 }

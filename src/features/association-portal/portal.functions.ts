@@ -83,6 +83,8 @@ export const changePortalAssociation = createServerFn({ method: "POST" })
   .handler(({ context, data }) => {
     // An allow-list: any action added to the contract needs an explicit decision before applicants can send it.
     if (!isApplicantAction(data.action)) throw new Error("Use the authorized review action")
+    if (data.action === "membership" && data.sub === context.session.user.sub)
+      throw new Error("Puoi rinunciare al tuo accesso dalla scheda Referenti.")
     return portalApi(context).command(data)
   })
 export const acceptPortalInvitation = createServerFn({ method: "POST" })

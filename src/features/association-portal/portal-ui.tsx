@@ -1,12 +1,37 @@
 import { useServerFn } from "@tanstack/react-start"
+import {
+  ExternalLink,
+  Facebook,
+  Globe,
+  Instagram,
+  Link2,
+  Linkedin,
+  type LucideIcon,
+  Music2,
+  Plus,
+  Send,
+  Twitch,
+  Youtube,
+} from "lucide-react"
 import { useEffect, useId, useRef, useState } from "react"
 
-import { FileButton, FormDialog, FormField, SelectField, fieldControl, fieldHintId } from "@/components/primitives"
+import {
+  buttonMotion,
+  FileButton,
+  FormDialog,
+  FormField,
+  SelectField,
+  StatusBadge,
+  type StatusTone,
+  fieldControl,
+  fieldHintId,
+} from "@/components/primitives"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 
-import { LOGO_MAX_BYTES, type Profile } from "./portal.contract"
+import { validAssociationEmail } from "./portal-form"
+import { LOGO_MAX_BYTES, type Profile, type Request } from "./portal.contract"
 import { uploadPortalLogo } from "./portal.functions"
 
 export const EMPTY_PROFILE: Profile = {
@@ -40,6 +65,44 @@ export const statusLabel = {
   responsible: "Responsabile",
   collaborator: "Collaboratore",
 }
+const requestTone = {
+  draft: "neutral",
+  submitted: "brand",
+  changes: "warning",
+  approved: "success",
+  rejected: "danger",
+  withdrawn: "neutral",
+} satisfies Record<Request["status"], StatusTone>
+
+export function RequestStatus({ request }: { request: Request }) {
+  const waitingForInvite = request.status === "submitted" && request.kind === "membership" && !request.accepted
+  return (
+    <StatusBadge tone={waitingForInvite ? "warning" : requestTone[request.status]}>
+      {waitingForInvite ? "Invito da accettare" : statusLabel[request.status]}
+    </StatusBadge>
+  )
+}
+
+export function requestTitle(request: Request) {
+  switch (request.kind) {
+    case "registration":
+      return "Registrazione dell’associazione"
+    case "access":
+      return "Richiesta di accesso"
+    case "content":
+      return "Pubblicazione della scheda"
+    case "membership":
+      if (request.remove) return "Rimozione di un referente"
+      return request.membershipSource === "invite" || (request.membershipSource === undefined && !!request.email)
+        ? "Invito a un referente"
+        : "Cambio di ruolo di un referente"
+  }
+}
+
+export function isOpenRequest(request: Request) {
+  return request.status === "draft" || request.status === "submitted" || request.status === "changes"
+}
+
 export const platformLabel = {
   website: "Sito web",
   facebook: "Facebook",
@@ -56,6 +119,19 @@ export const platformLabel = {
 type Platform = Profile["links"][number]["platform"]
 // SAFETY: `platformLabel` satisfies Record<Platform, string>, so its keys are exactly the contract's platforms.
 const platforms = Object.keys(platformLabel) as Platform[]
+const platformIcon = {
+  website: Globe,
+  facebook: Facebook,
+  instagram: Instagram,
+  tiktok: Music2,
+  x: Link2,
+  youtube: Youtube,
+  telegram: Send,
+  linkedin: Linkedin,
+  spotify: Music2,
+  twitch: Twitch,
+  other: Link2,
+} satisfies Record<Platform, LucideIcon>
 
 export const panelClass = "rounded-xl border border-(--pn-line) bg-(--pn-surface) p-5 space-y-4"
 
@@ -103,15 +179,63 @@ export function TextField({
   )
 }
 
+export function AssociationEmailField({ value, onChange }: { value: string; onChange: (email: string) => void }) {
+  const id = useId()
+  const [touched, setTouched] = useState(false)
+  const invalid = touched && !validAssociationEmail(value)
+  return (
+    <FormField
+      label="Email sul dominio dell’associazione (facoltativa)"
+      htmlFor={id}
+      hint="Se l’associazione ti ha assegnato un indirizzo, puoi usarlo per aiutare il Direttivo a verificare il tuo ruolo. Resta privato."
+      error={invalid ? "Inserisci un indirizzo email valido." : undefined}
+    >
+      <Input
+        id={id}
+        type="email"
+        className={fieldControl}
+        placeholder="nome@associazione.it"
+        value={value}
+        maxLength={320}
+        onChange={(event) => onChange(event.target.value)}
+        onBlur={() => setTouched(true)}
+        aria-invalid={invalid || undefined}
+        aria-describedby={fieldHintId(id)}
+      />
+    </FormField>
+  )
+}
+
+export function ProfileNameFields({ value, onChange }: { value: Profile; onChange: (value: Profile) => void }) {
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <TextField
+        label="Nome ufficiale"
+        value={value.name}
+        onChange={(name) => onChange({ ...value, name })}
+        maxLength={200}
+      />
+      <TextField
+        label="Acronimo (facoltativo)"
+        value={value.acronym}
+        onChange={(acronym) => onChange({ ...value, acronym })}
+        maxLength={50}
+      />
+    </div>
+  )
+}
+
 export function ProfileFields({
   value,
   onChange,
   associationId,
+  includeName = true,
   onUploadingChange,
 }: {
   value: Profile
   onChange: (value: Profile) => void
   associationId?: string
+  includeName?: boolean
   /** While a logo uploads, so the dialog holds Save until the upload settles. */
   onUploadingChange?: (uploading: boolean) => void
 }) {
@@ -136,15 +260,7 @@ export function ProfileFields({
       <p className="text-sm text-(--pn-fg-muted)">
         Questi dati saranno pubblici solo dopo l’approvazione della scheda.
       </p>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <TextField label="Nome ufficiale" value={value.name} onChange={(v) => set("name", v)} maxLength={200} />
-        <TextField
-          label="Acronimo (facoltativo)"
-          value={value.acronym}
-          onChange={(v) => set("acronym", v)}
-          maxLength={50}
-        />
-      </div>
+      {includeName && <ProfileNameFields value={value} onChange={onChange} />}
       <TextField
         label="Descrizione italiana"
         value={value.descriptionIt}
@@ -156,7 +272,6 @@ export function ProfileFields({
         value={value.descriptionEn}
         multiline
         onChange={(v) => set("descriptionEn", v)}
-        hint="Puoi completarla dopo la registrazione, prima di chiedere la pubblicazione."
       />
       <TextField
         label="Email pubblica dell’associazione"
@@ -216,7 +331,7 @@ export function ProfileFields({
         hint="Indirizzo HTTP o HTTPS del logo dell’associazione."
       />
       <div className="space-y-3">
-        <h3 className="text-sm font-medium">Sito, social e canali</h3>
+        <h3 className="text-sm font-medium">Sito e social</h3>
         {value.links.map((link, index) => (
           <fieldset key={`${prefix}-${index}`} className="space-y-3 rounded-lg border border-(--pn-line) p-3">
             <legend className="px-1 text-sm">Collegamento {index + 1}</legend>
@@ -260,10 +375,12 @@ export function ProfileFields({
         ))}
         <Button
           variant="outline"
+          className={`${buttonMotion} border-(--pn-line-strong)`}
           disabled={value.links.length >= 30}
           onClick={() => onChange({ ...value, links: [...value.links, { platform: "website", label: "", url: "" }] })}
         >
-          Aggiungi collegamento
+          <Plus data-icon="inline-start" aria-hidden />
+          Aggiungi link
         </Button>
       </div>
     </div>
@@ -292,20 +409,67 @@ export function ProfilePreview({ profile }: { profile: Profile | null }) {
         {profile.name}
         {profile.acronym ? ` (${profile.acronym})` : ""}
       </h3>
-      <p className="whitespace-pre-wrap text-sm">{profile.descriptionIt}</p>
-      <p className="whitespace-pre-wrap text-sm text-(--pn-fg-muted)" lang="en">
-        {profile.descriptionEn}
-      </p>
-      {profile.email && <p className="text-sm">{profile.email}</p>}
-      <ul className="space-y-2 text-sm">
-        {profile.links.map((link, i) => (
-          <li key={`${link.platform}-${i}`}>
-            <a href={link.url} target="_blank" rel="noreferrer" className="text-(--pn-accent) underline">
-              {link.label}
-            </a>
-          </li>
-        ))}
-      </ul>
+      <dl className="space-y-3 text-sm">
+        {profile.descriptionIt && (
+          <div>
+            <dt className="font-medium text-(--pn-fg-muted)">Descrizione in italiano</dt>
+            <dd className="whitespace-pre-wrap">{profile.descriptionIt}</dd>
+          </div>
+        )}
+        {profile.descriptionEn && (
+          <div>
+            <dt className="font-medium text-(--pn-fg-muted)">Descrizione in inglese</dt>
+            <dd className="whitespace-pre-wrap" lang="en">
+              {profile.descriptionEn}
+            </dd>
+          </div>
+        )}
+        {profile.email && (
+          <div>
+            <dt className="font-medium text-(--pn-fg-muted)">Email pubblica</dt>
+            <dd>{profile.email}</dd>
+          </div>
+        )}
+        {profile.links.length > 0 && (
+          <div>
+            <dt className="mb-2 font-medium text-(--pn-fg-muted)">Sito e social</dt>
+            <dd>
+              <ul className="space-y-2">
+                {profile.links.map((link, i) => {
+                  const Icon = platformIcon[link.platform]
+                  const platform = platformLabel[link.platform]
+                  const host = new URL(link.url).hostname.replace(/^www\./, "")
+                  return (
+                    <li key={`${link.platform}-${i}`}>
+                      <a
+                        href={link.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label={`Apri ${link.label} su ${host} in una nuova scheda`}
+                        className="group flex min-h-11 items-center gap-3 rounded-lg border border-(--pn-line-strong) bg-(--pn-surface-raised) px-3 py-2 hover:border-(--pn-hover-line) hover:bg-(--pn-hover)"
+                      >
+                        <Icon className="size-4 shrink-0 text-(--pn-accent)" aria-hidden />
+                        <span className="min-w-0 flex-1">
+                          <span className="block font-medium break-words">{link.label}</span>
+                          <span className="block text-xs break-words text-(--pn-fg-muted)">
+                            {link.label.toLocaleLowerCase("it") !== platform.toLocaleLowerCase("it") &&
+                              `${platform} · `}
+                            {host}
+                          </span>
+                        </span>
+                        <ExternalLink
+                          className="size-4 shrink-0 text-(--pn-fg-muted) group-hover:text-(--pn-accent)"
+                          aria-hidden
+                        />
+                      </a>
+                    </li>
+                  )
+                })}
+              </ul>
+            </dd>
+          </div>
+        )}
+      </dl>
     </div>
   )
 }
