@@ -100,17 +100,18 @@ function CoOrganizerField({
     (o) => value.includes(o.id) || o.name.toLocaleLowerCase("it").includes(query.trim().toLocaleLowerCase("it"))
   )
   const full = value.length >= 10
+  // A group of checkboxes: the legend names it, and the search field, when there is one, has its own label.
   return (
-    <FormField
-      htmlFor={`${id}-search`}
-      label="Co-organizzatori (facoltativi)"
-      hint="I loro referenti vedono l’evento senza poterlo modificare. Al massimo 10."
-    >
+    <fieldset className="space-y-2" aria-describedby={`${id}-hint`}>
+      <legend className="text-sm font-medium">Co-organizzatori (facoltativi)</legend>
+      <p id={`${id}-hint`} className="text-sm text-(--pn-fg-muted)">
+        I loro referenti vedono l’evento senza poterlo modificare. Al massimo 10.
+      </p>
       <div className="space-y-2">
         {options.length > 8 && (
           <Input
-            id={`${id}-search`}
             type="search"
+            aria-label="Cerca un’associazione"
             className={fieldControl}
             placeholder="Cerca un’associazione…"
             value={query}
@@ -118,9 +119,7 @@ function CoOrganizerField({
           />
         )}
         {options.length === 0 ? (
-          <p id={`${id}-search`} className="text-sm text-(--pn-fg-muted)">
-            Non ci sono altre associazioni attive da scegliere.
-          </p>
+          <p className="text-sm text-(--pn-fg-muted)">Non ci sono altre associazioni attive da scegliere.</p>
         ) : (
           <ul className="max-h-52 space-y-1 overflow-y-auto rounded-lg border border-(--pn-line) p-2">
             {shown.map((o) => {
@@ -145,23 +144,27 @@ function CoOrganizerField({
           </ul>
         )}
       </div>
-    </FormField>
+    </fieldset>
   )
 }
 
-/** A Rome day and time, edited as two fields. */
+/** A Rome day and time, edited as two fields. `optional`: it can be removed altogether. */
 function MomentFields({
   label,
+  timeLabel,
   value,
   onChange,
+  optional = false,
 }: {
   label: string
+  timeLabel: string
   value: { day: string; time: string }
   onChange: (value: { day: string; time: string }) => void
+  optional?: boolean
 }) {
   const id = useId()
   return (
-    <div className="grid gap-4 sm:grid-cols-[2fr_1fr]">
+    <div className="grid items-end gap-4 sm:grid-cols-[2fr_1fr_auto]">
       <FormField htmlFor={`${id}-day`} label={label}>
         <DateField
           id={`${id}-day`}
@@ -172,7 +175,7 @@ function MomentFields({
           futureYears={2}
         />
       </FormField>
-      <FormField htmlFor={`${id}-time`} label="Ora (Italia)">
+      <FormField htmlFor={`${id}-time`} label={timeLabel}>
         <Input
           id={`${id}-time`}
           type="time"
@@ -181,8 +184,22 @@ function MomentFields({
           onChange={(e) => onChange({ ...value, time: e.target.value })}
         />
       </FormField>
+      {optional && (value.day || value.time) ? (
+        <Button variant="outline" onClick={() => onChange({ day: "", time: "" })}>
+          Togli
+        </Button>
+      ) : (
+        <span aria-hidden className="hidden sm:block" />
+      )}
     </div>
   )
+}
+
+/** A day and time entered together, or neither; never one guessed from the other. */
+function momentError(name: string, value: { day: string; time: string }) {
+  if (value.day && !value.time) return `Indica anche l’ora di ${name}.`
+  if (!value.day && value.time) return `Indica anche il giorno di ${name}.`
+  return null
 }
 
 /** Creates or edits an event's content. `approved`: saving sends it back to PoliNetwork, so the dialog says so. */
@@ -259,15 +276,17 @@ function EventDialog({
           </InlineAlert>
         ) : undefined
       }
-      onSubmit={() =>
-        onSave(
+      onSubmit={() => {
+        const partial = momentError("inizio", start) ?? momentError("fine", end)
+        if (partial) throw new Error(partial)
+        return onSave(
           parseForm(eventContentSchema, {
             ...value,
             startsAt: romeMoment(start.day, start.time),
             endsAt: romeMoment(end.day, end.time),
           })
         )
-      }
+      }}
     >
       <TextField label="Titolo" value={value.title} onChange={(v) => set("title", v)} maxLength={200} />
       <TextField
@@ -284,8 +303,14 @@ function EventDialog({
         multiline
         maxLength={5000}
       />
-      <MomentFields label="Inizio" value={start} onChange={setStart} />
-      <MomentFields label="Fine (facoltativa)" value={end} onChange={setEnd} />
+      <MomentFields label="Inizio" timeLabel="Ora di inizio (Italia)" value={start} onChange={setStart} />
+      <MomentFields
+        label="Fine (facoltativa)"
+        timeLabel="Ora di fine (Italia)"
+        value={end}
+        onChange={setEnd}
+        optional
+      />
       <label className="flex items-start gap-2.5 text-[14px]">
         <Checkbox
           checked={value.online}
@@ -641,9 +666,12 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
               La tua associazione co-organizza questo evento: puoi leggerlo, ma lo gestisce {e.associationName}.
             </InlineAlert>
           )}
-          {e.status === "changes_requested" && !e.operator && (
+          {e.status === "changes_requested" && e.canEdit && (
             <InlineAlert tone="warning">
-              PoliNetwork ha chiesto delle modifiche: le trovi nello storico. Aggiorna l’evento e invialo di nuovo.
+              PoliNetwork ha chiesto delle modifiche: le trovi nello storico.{" "}
+              {e.canSubmit
+                ? "Aggiorna l’evento e invialo di nuovo."
+                : "Aggiorna l’evento: un responsabile potrà poi inviarlo di nuovo."}
             </InlineAlert>
           )}
           {e.status === "cancelled" && (
@@ -769,7 +797,9 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
                         ? t.from
                           ? `${eventStatusLabel[t.from]} → ${eventStatusLabel[t.to]}`
                           : "Evento creato"
-                        : ""}
+                        : t.kind === "deleted"
+                          ? "Evento eliminato"
+                          : ""}
                   </p>
                   <p className="text-(--pn-fg-muted)">
                     {t.actorName} · {formatMoment(t.at)}

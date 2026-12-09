@@ -13,6 +13,13 @@ import {
 } from "./portal.fake-service.server.ts"
 
 type User = { sub: string; name: string; email: string }
+
+/** What the fake uploads return, and so the only images it accepts, as the backend accepts only its own uploads. */
+const FAKE_UPLOADS = {
+  logo: "https://example.org/association-logo.png",
+  poster: "https://example.org/event-poster.png",
+}
+const isFakeUpload = (url: string) => Object.values(FAKE_UPLOADS).includes(url)
 type Scenario = "operator" | "responsible" | "collaborator" | "none"
 
 /**
@@ -142,11 +149,12 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
   }
   const dashboardUrl = new URL("http://localhost")
   dashboardUrl.port = process.env.PORT ?? "3001"
-  const service = createAssociationService(store, dashboardUrl.origin)
+  const service = createAssociationService(store, dashboardUrl.origin, isFakeUpload)
   const events = createEventService(
     memoryEventStore(store, samples ? sampleEvents(id, member, partnerId) : []),
     store,
-    dashboardUrl.origin
+    dashboardUrl.origin,
+    isFakeUpload
   )
   return {
     service,
@@ -255,7 +263,7 @@ export function fakePortalApi(user: User, permissions: readonly string[], scenar
   const { service } = fixture
   const viewer = fixture.viewer(user, permissions)
   return {
-    uploadLogo: async (_input: FormData) => ({ url: "https://example.org/association-logo.png" }),
+    uploadLogo: async (_input: FormData) => ({ url: FAKE_UPLOADS.logo }),
     list: async () => C.dashboardSchema.parse(await service.list(viewer)),
     directory: async () => C.directorySchema.parse(await service.directory()),
     get: async ({ id }: { id: string }) => C.detailSchema.parse(await service.get(viewer, id)),
@@ -282,7 +290,7 @@ export function fakePortalEventsApi(user: User, permissions: readonly string[], 
       // `posterFormSchema` has already checked the form; this only reads the association back out of it.
       const { id: associationId } = C.refSchema.parse({ id: input.get("associationId") })
       if (!(await events.canPropose(viewer, associationId))) throw new TRPCError({ code: "FORBIDDEN" })
-      return { url: "https://example.org/event-poster.png" }
+      return { url: FAKE_UPLOADS.poster }
     },
   }
 }

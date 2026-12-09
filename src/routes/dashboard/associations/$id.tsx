@@ -12,10 +12,14 @@ export const Route = createFileRoute("/dashboard/associations/$id")({
     const parsed = refSchema.safeParse(params)
     if (!parsed.success) throw notFound()
     const association = await getPortalAssociation({ data: parsed.data })
-    // Events belong to registered associations, and only their representatives and approvers read them.
+    // Events belong to registered associations, and only their representatives and approvers read them. If they can't
+    // be loaded, only the Eventi tab says so: the rest of the association stays usable.
     const events =
       association.registered && (association.role || association.operator)
-        ? await getPortalEvents({ data: { associationId: association.id } })
+        ? await getPortalEvents({ data: { associationId: association.id } }).catch((error) => {
+            console.error(error)
+            return "unavailable" as const
+          })
         : null
     return { association, events }
   },

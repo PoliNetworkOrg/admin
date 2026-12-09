@@ -46,6 +46,17 @@ const originCheckMiddleware = createMiddleware().server(async ({ request, next }
       if (!(await withinRequestSize(request, LOGO_MAX_BYTES + 16 * 1024)))
         return new Response("Il logo non può superare 1 MB", { status: 413 })
     }
+    // The poster, likewise: the framework buffers the whole body before the validator can refuse it.
+    const { uploadPortalPoster } = await import("@/features/association-portal/event.functions")
+    const posterPath = new URL(uploadPortalPoster.url, url).pathname
+    if (pathname === posterPath || pathname.startsWith(`${posterPath}/`)) {
+      const [{ POSTER_MAX_BYTES }, { withinRequestSize }] = await Promise.all([
+        import("@/features/association-portal/portal.contract"),
+        import("@/server/request-size"),
+      ])
+      if (!(await withinRequestSize(request, POSTER_MAX_BYTES + 16 * 1024)))
+        return new Response("La locandina non può superare 5 MB", { status: 413 })
+    }
   }
   // The router renders thrown loader errors with status 500. Check session availability before it starts so Redis
   // or an expired-token IdP outage produces the required HTTP 503 for SSR and server-function requests alike.

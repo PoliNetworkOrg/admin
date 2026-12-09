@@ -45,8 +45,17 @@ const dateTimeFormat = new Intl.DateTimeFormat("it-IT", {
 })
 
 type Action = Command extends infer T ? (T extends Command ? Omit<T, "id" | "revision" | "commandId"> : never) : never
-/** `events`: the association's calendar events, null when the viewer can't read them (an applicant). */
-export function PortalDetail({ association: a, events }: { association: Detail; events: CalendarEvent[] | null }) {
+/**
+ * `events`: the association's calendar events, null when the viewer can't read them (an applicant), "unavailable" when
+ * they could not be loaded.
+ */
+export function PortalDetail({
+  association: a,
+  events,
+}: {
+  association: Detail
+  events: CalendarEvent[] | "unavailable" | null
+}) {
   const router = useRouter()
   const { user } = useRouteContext({ from: "/dashboard" })
   const change = useServerFn(changePortalAssociation)
@@ -254,7 +263,10 @@ export function PortalDetail({ association: a, events }: { association: Detail; 
               </section>
             </div>
           )}
-          {tab === "events" && events && (
+          {tab === "events" && events === "unavailable" && (
+            <InlineAlert tone="danger">Impossibile caricare gli eventi. Ricarica la pagina tra poco.</InlineAlert>
+          )}
+          {tab === "events" && events && events !== "unavailable" && (
             <EventsTab associationId={a.id} events={events} canCreate={!!a.role && a.status === "active"} />
           )}
           {tab === "requests" && (

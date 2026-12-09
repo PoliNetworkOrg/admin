@@ -205,16 +205,26 @@ export function ProfileFields({
           />
         </FormField>
       )}
-      <TextField
-        label="URL del logo (facoltativo)"
-        value={value.logo ?? ""}
-        type="url"
-        onChange={(v) => {
-          logoEdits.current++
-          set("logo", v || null)
-        }}
-        hint="Indirizzo HTTP o HTTPS del logo dell’associazione."
-      />
+      {/* Logos are uploaded, never typed: the backend accepts only its own uploads (or the logo already saved). */}
+      {!associationId && !value.logo && (
+        <p className="text-sm text-(--pn-fg-muted)">Potrai caricare il logo dopo la registrazione.</p>
+      )}
+      {value.logo && (
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <span className="text-(--pn-fg-muted)">Logo scelto.</span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              // Clearing during an upload is the newer choice: the upload then doesn't replace it.
+              logoEdits.current++
+              set("logo", null)
+            }}
+          >
+            Togli il logo
+          </Button>
+        </div>
+      )}
       <div className="space-y-3">
         <h3 className="text-sm font-medium">Sito, social e canali</h3>
         {value.links.map((link, index) => (
