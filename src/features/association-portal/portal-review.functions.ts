@@ -4,7 +4,13 @@ import { associationReviewMiddleware } from "@/server/auth.middleware"
 
 import { portalSubmissionError } from "./portal-errors"
 import { portalApi, portalEventsApi } from "./portal.api.server"
-import { commandSchema, eventCommandSchema, eventQueueSchema, isOperatorAction } from "./portal.contract"
+import {
+  commandSchema,
+  eventCommandSchema,
+  eventQueueSchema,
+  isEventReviewAction,
+  isOperatorAction,
+} from "./portal.contract"
 
 export const reviewPortalAssociation = createServerFn({ method: "POST" })
   .middleware([associationReviewMiddleware])
@@ -24,8 +30,8 @@ export const reviewPortalEvent = createServerFn({ method: "POST" })
   .middleware([associationReviewMiddleware])
   .validator(eventCommandSchema)
   .handler(async ({ context, data }) => {
-    if (data.action === "save" || data.action === "submit" || data.action === "withdraw")
-      throw new Error("Use the association representative action")
+    // An allow-list, as for representatives: an action added to the contract needs a decision before it passes here.
+    if (!isEventReviewAction(data.action)) throw new Error("Use the association representative action")
     try {
       return await portalEventsApi(context).command(data)
     } catch (error) {

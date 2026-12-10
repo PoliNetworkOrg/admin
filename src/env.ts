@@ -11,6 +11,11 @@ export const env = createEnv({
       .transform((value) => value === "true"),
     /** Development only: comma-separated permissions for the agent-mode user (default: all of them). */
     AGENT_PERMISSIONS: z.string().optional(),
+    /** Development only: give the preview account sample draft access even without regulations:read. */
+    AGENT_REGULATIONS_ASSIGNMENTS: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((value) => value === "true"),
     /** Development only: the agent-mode user's person record in the People sample data. */
     AGENT_PERSON: z.string().default("P-0007"),
     /** Membership fixture for the association portal in agent mode. */

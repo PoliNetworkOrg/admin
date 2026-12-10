@@ -5,7 +5,15 @@ import test from "node:test"
 
 import { portalSubmissionError } from "../src/features/association-portal/portal-errors.ts"
 import { eventLabel } from "../src/features/association-portal/portal-events.ts"
-import { cleanProfile, linkNumbers, parseForm } from "../src/features/association-portal/portal-form.ts"
+import {
+  cleanProfile,
+  linkNumbers,
+  parseForm,
+  readAssociationEmail,
+  submitProfile,
+  withAssociationEmail,
+} from "../src/features/association-portal/portal-form.ts"
+import { compareProfiles } from "../src/features/association-portal/portal-profile-changes.ts"
 import {
   applicantActions,
   assertLogoBytes,
@@ -127,6 +135,232 @@ void test("the portal fixture lets a new applicant apply, act as soon as approve
     reason: "Left",
   })
   assert.equal((await service.get(fixture.viewer(applicant, []), id)).canEdit, false)
+})
+
+void test("sending a new profile can retry after losing the submit response", async () => {
+  const { createPortalFixture } = await import("../src/features/association-portal/portal.fake.server.ts")
+  const applicant = { sub: "member", name: "Member", email: "member@example.org" }
+  const fixture = createPortalFixture(applicant, "responsible")
+  const viewer = fixture.viewer(applicant, [])
+  const { service } = fixture
+  const [{ id }] = (await service.list(viewer)).associations
+  const load = (id) => service.get(viewer, id)
+  const association = await load(id)
+  const attempt = {
+    save: {
+      action: "save",
+      id,
+      revision: association.revision,
+      commandId: randomUUID(),
+      requestId: null,
+      profile: { ...association.profile, descriptionIt: "Descrizione aggiornata" },
+      explanation: "Aggiorna le attività",
+    },
+    submitId: randomUUID(),
+    saved: false,
+  }
+  await assert.rejects(
+    submitProfile(
+      attempt,
+      async (command) => {
+        await service.command(viewer, command)
+        if (command.action === "submit") throw new Error("Response lost")
+      },
+      load
+    ),
+    /Response lost/
+  )
+
+  const retriedCommands = []
+  await submitProfile(
+    attempt,
+    (command) => {
+      retriedCommands.push(command.action)
+      return service.command(viewer, command)
+    },
+    load
+  )
+
+  const result = await load(id)
+  assert.deepEqual(retriedCommands, ["submit"])
+  assert.equal(result.requests.length, 1)
+  assert.equal(result.requests[0].status, "submitted")
+  assert.equal(result.requests[0].profile.descriptionIt, "Descrizione aggiornata")
+  assert.deepEqual(result.publishedProfile, association.publishedProfile)
+})
+
+void test("sending a new profile leaves a draft if the association changes after saving", async () => {
+  const { createPortalFixture } = await import("../src/features/association-portal/portal.fake.server.ts")
+  const operator = { sub: "operator", name: "Operator", email: "operator@example.org" }
+  const fixture = createPortalFixture(operator, "operator")
+  const viewer = fixture.viewer(operator, ["admin:access", "associations:review"])
+  const { service } = fixture
+  const [{ id }] = (await service.list(viewer)).associations
+  const load = (id) => service.get(viewer, id)
+  const association = await load(id)
+  const attempt = {
+    save: {
+      action: "save",
+      id,
+      revision: association.revision,
+      commandId: randomUUID(),
+      requestId: null,
+      profile: association.profile,
+      explanation: "Proposta",
+    },
+    submitId: randomUUID(),
+    saved: false,
+  }
+  await assert.rejects(
+    submitProfile(
+      attempt,
+      async (command) => {
+        await service.command(viewer, command)
+        if (command.action === "save") {
+          const current = await load(id)
+          await service.command(viewer, {
+            action: "note",
+            id,
+            revision: current.revision,
+            commandId: randomUUID(),
+            note: "Concurrent change",
+          })
+        }
+      },
+      load
+    ),
+    /The association changed/
+  )
+
+  const result = await load(id)
+  assert.equal(result.requests.length, 1)
+  assert.equal(result.requests[0].status, "draft")
+  assert.equal(result.notes, "Concurrent change")
+})
+
+const comparisonProfile = {
+  name: "Associazione Alfa",
+  acronym: "ALFA",
+  descriptionIt: "Attività per gli studenti.",
+  descriptionEn: "Activities for students.",
+  logo: null,
+  email: "segreteria@example.org",
+  links: [],
+}
+
+void test("the profile comparison identifies changed values, additions and removals", () => {
+  const proposed = {
+    ...comparisonProfile,
+    descriptionIt: "Laboratori per gli studenti.",
+    logo: "https://example.org/logo.png",
+    email: "",
+  }
+  assert.deepEqual(compareProfiles(comparisonProfile, proposed), {
+    fields: [
+      {
+        field: "descriptionIt",
+        label: "Descrizione in italiano",
+        before: "Attività per gli studenti.",
+        after: "Laboratori per gli studenti.",
+      },
+      { field: "email", label: "Email pubblica", before: "segreteria@example.org", after: "" },
+      { field: "logo", label: "Logo", before: null, after: "https://example.org/logo.png" },
+    ],
+    links: null,
+  })
+})
+
+void test("the profile comparison preserves duplicate links and recognises order-only changes", () => {
+  const instagram = { platform: "instagram", label: "Instagram", url: "https://www.instagram.com/" }
+  const telegram = { platform: "telegram", label: "Telegram", url: "https://t.me/" }
+  const published = { ...comparisonProfile, links: [instagram, instagram, telegram] }
+  const edited = { ...comparisonProfile, links: [{ ...instagram, label: "Profilo Instagram" }, instagram, telegram] }
+  const reordered = { ...comparisonProfile, links: [telegram, instagram, instagram] }
+  assert.deepEqual(compareProfiles(published, edited).links, {
+    before: [instagram],
+    after: [edited.links[0]],
+    reordered: false,
+    removed: 1,
+    added: 1,
+  })
+  assert.deepEqual(compareProfiles(published, reordered).links, {
+    before: published.links,
+    after: reordered.links,
+    reordered: true,
+    removed: 0,
+    added: 0,
+  })
+  // A move alongside an addition is still reported.
+  const website = { platform: "website", label: "Sito", url: "https://example.org/" }
+  const movedAndAdded = { ...comparisonProfile, links: [instagram, telegram, instagram, website] }
+  assert.deepEqual(compareProfiles(published, movedAndAdded).links, {
+    before: published.links,
+    after: movedAndAdded.links,
+    reordered: true,
+    removed: 0,
+    added: 1,
+  })
+  // Removing one of two equal links is not a move.
+  const repeated = { ...comparisonProfile, links: [instagram, telegram, instagram] }
+  assert.deepEqual(compareProfiles(repeated, { ...comparisonProfile, links: [instagram, telegram] }).links, {
+    before: [instagram],
+    after: [],
+    reordered: false,
+    removed: 1,
+    added: 0,
+  })
+  assert.deepEqual(compareProfiles(published, published), { fields: [], links: null })
+})
+
+void test("association email stays optional and separate from the public profile", () => {
+  const reason = "Sono referente dell’associazione."
+  assert.equal(withAssociationEmail(reason, ""), reason)
+  assert.deepEqual(readAssociationEmail(reason), { email: "", explanation: reason })
+  const evidence = withAssociationEmail(reason, "  nome@cres.it  ")
+  assert.deepEqual(readAssociationEmail(evidence), { email: "nome@cres.it", explanation: reason })
+  assert.throws(() => withAssociationEmail(reason, "@cres.it"), /indirizzo email valido/)
+  assert.throws(() => withAssociationEmail("a".repeat(4000), "nome@cres.it"), /Accorcia la motivazione/)
+  const publicEmail = "info@associazione.it"
+  const registration = createSchema.parse({
+    profile: {
+      name: "Associazione",
+      acronym: "",
+      descriptionIt: "",
+      descriptionEn: "",
+      email: publicEmail,
+      logo: null,
+      links: [],
+    },
+    explanation: evidence,
+    submit: true,
+    commandId: randomUUID(),
+  })
+  assert.equal(registration.profile.email, publicEmail)
+  assert.equal(readAssociationEmail(registration.explanation).email, "nome@cres.it")
+})
+
+void test("an access applicant’s association email is visible to the reviewer and stays private from other representatives", async () => {
+  const { createPortalFixture } = await import("../src/features/association-portal/portal.fake.server.ts")
+  const applicant = { sub: "applicant", name: "Applicant", email: "applicant@example.org" }
+  const operator = { sub: "operator", name: "Operator", email: "operator@example.org" }
+  const representative = { sub: "sample-responsible", name: "Representative", email: "member@example.org" }
+  const fixture = createPortalFixture(applicant, "operator")
+  const { service } = fixture
+  const [{ id, revision }] = await service.directory()
+  const email = "nome@cres.it"
+  await service.command(fixture.viewer(applicant, []), {
+    action: "access",
+    id,
+    revision,
+    commandId: randomUUID(),
+    explanation: withAssociationEmail("Sono referente.", email),
+  })
+
+  const reviewerView = await service.get(fixture.viewer(operator, ["admin:access", "associations:review"]), id)
+  assert.equal(readAssociationEmail(reviewerView.requests[0].explanation).email, email)
+  assert.notEqual(reviewerView.publishedProfile.email, email)
+  const representativeView = await service.get(fixture.viewer(representative, []), id)
+  assert.deepEqual(representativeView.requests, [])
 })
 
 void test("registration normalizes names, preserves valid links, and rejects NULs", () => {
@@ -260,7 +494,7 @@ void test("representatives never send an event decision or an internal note", as
     assert.equal(isEventOperatorAction(action), true)
     assert.equal(isEventRepresentativeCommand({ action }), false)
   }
-  for (const action of ["save", "submit", "withdraw", "cancel", "delete"])
+  for (const action of ["save", "submit", "withdraw", "respondCollaboration", "cancel", "delete"])
     assert.equal(isEventRepresentativeCommand({ action }), true)
   assert.equal(isEventRepresentativeCommand({ action: "comment", internal: false }), true)
   assert.equal(isEventRepresentativeCommand({ action: "comment", internal: true }), false)
@@ -331,9 +565,10 @@ void test("the event fixture follows the backend: draft, review, edits after app
   event = await events.get(responsible, id)
   await events.command(responsible, { id, revision: event.revision, action: "submit" })
 
-  // The co-organizer reads it and can do nothing with it.
+  // A responsible of the invited association can reply, while editing stays with the owner.
   const shared = await events.get(beta, id)
   assert.equal(shared.coOrganizer, true)
+  assert.equal(shared.coOrganizers[0].canRespond, true)
   assert.equal(shared.canEdit || shared.canComment || shared.canDelete, false)
   assert.ok((await events.list(beta, partner.id)).some((e) => e.id === id))
   await assert.rejects(events.command(beta, { id, revision: shared.revision, action: "withdraw" }), /owner association/)
@@ -352,6 +587,18 @@ void test("the event fixture follows the backend: draft, review, edits after app
     action: "comment",
     note: "Solo per noi",
     internal: true,
+  })
+  event = await events.get(operator, id)
+  await assert.rejects(
+    events.command(operator, { id, revision: event.revision, action: "approve", note: "" }),
+    /must confirm/
+  )
+  await events.command(beta, {
+    id,
+    revision: event.revision,
+    action: "respondCollaboration",
+    associationId: partner.id,
+    accept: true,
   })
   event = await events.get(operator, id)
   await events.command(operator, { id, revision: event.revision, action: "approve", note: "" })
@@ -375,6 +622,15 @@ void test("the event fixture follows the backend: draft, review, edits after app
   })
   event = await events.get(operator, id)
   assert.equal(event.status, "submitted")
+  assert.equal(event.coOrganizers[0].decision, null)
+  await events.command(beta, {
+    id,
+    revision: event.revision,
+    action: "respondCollaboration",
+    associationId: partner.id,
+    accept: true,
+  })
+  event = await events.get(operator, id)
   await events.command(operator, { id, revision: event.revision, action: "approve", note: "" })
   event = await events.get(responsible, id)
   assert.equal(event.canCancel, true)
@@ -441,9 +697,18 @@ void test("the event fixture follows the backend's review fixes", async () => {
   )
   assert.equal((await events.get(responsible, retried)).transitions.filter((t) => t.kind === "comment").length, 1)
 
-  // An operator who is also a responsible of the co-organizer (Associazione Beta) still decides as PoliNetwork.
-  const operatorPartner = { sub: "sample-beta", name: "Marco Rossi", operator: true }
+  // An operator who is also a responsible of the co-organizer (Associazione Beta) still decides as PoliNetwork, once
+  // Beta has confirmed the collaboration as a representative.
+  const partnerResponsible = { sub: "sample-beta", name: "Marco Rossi", operator: false }
+  const operatorPartner = { ...partnerResponsible, operator: true }
   const id = await submitted()
+  await events.command(partnerResponsible, {
+    id,
+    revision: (await events.get(partnerResponsible, id)).revision,
+    action: "respondCollaboration",
+    associationId: partner.id,
+    accept: true,
+  })
   const view = await events.get(operatorPartner, id)
   assert.equal(view.coOrganizer, false)
   await events.command(operatorPartner, { id, revision: view.revision, action: "approve", note: "" })
@@ -454,6 +719,77 @@ void test("the event fixture follows the backend's review fixes", async () => {
   await assert.rejects(events.get(operator, id), /Event not found/)
 })
 
+void test("the event fixture keeps the approved version online and lets PoliNetwork override consent", async () => {
+  const { createPortalFixture } = await import("../src/features/association-portal/portal.fake.server.ts")
+  const operatorUser = { sub: "local-operator", name: "Operator", email: "operator@example.org" }
+  const { service, events } = createPortalFixture(operatorUser, "operator", { samples: true })
+  const operator = { ...operatorUser, operator: true }
+  const responsible = { sub: "sample-responsible", name: "Giulia Bianchi", operator: false }
+  const beta = { sub: "sample-beta", name: "Marco Rossi", operator: false }
+  const [alfa, partner] = (await service.directory()).sort((a, b) => a.name.localeCompare(b.name))
+  const content = {
+    title: "Torneo",
+    descriptionIt: "Descrizione",
+    descriptionEn: "Description",
+    startsAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+    endsAt: null,
+    online: false,
+    venue: "Aula 1",
+    link: "",
+    poster: null,
+    coOrganizerIds: [partner.id],
+  }
+  const id = randomUUID()
+  const revision = async () => (await events.get(operator, id)).revision
+
+  // Co-organizers see the event only from its first submission.
+  await events.create(responsible, { id, associationId: alfa.id, content })
+  await assert.rejects(events.get(beta, id), /Event not found/)
+  await events.command(responsible, { id, revision: 0, action: "submit" })
+  assert.equal((await events.get(beta, id)).coOrganizer, true)
+
+  // Without every confirmation, approval needs the override and a reason; the website credits nobody unconfirmed.
+  await assert.rejects(
+    events.command(operator, { id, revision: await revision(), action: "approve", note: "" }),
+    /must confirm/
+  )
+  await assert.rejects(
+    events.command(operator, { id, revision: await revision(), action: "approve", note: "", overrideConsent: true }),
+    /Explain why/
+  )
+  await events.command(operator, {
+    id,
+    revision: await revision(),
+    action: "approve",
+    note: "Beta non risponde da due settimane",
+    overrideConsent: true,
+  })
+  let event = await events.get(responsible, id)
+  assert.equal(event.status, "approved")
+  assert.deepEqual(event.published.coOrganizers, [])
+
+  // A change goes back to review while the approved version stays online; co-organizers keep read-only access.
+  await events.command(responsible, {
+    id,
+    revision: event.revision,
+    action: "save",
+    content: { ...content, venue: "Aula 2" },
+  })
+  event = await events.get(operator, id)
+  assert.equal(event.status, "submitted")
+  assert.equal(event.content.venue, "Aula 2")
+  assert.equal(event.published.content.venue, "Aula 1")
+  const shared = await events.get(beta, id)
+  assert.equal(shared.canEdit || shared.canDelete, false)
+
+  // Rejecting the change restores the approved version.
+  await events.command(operator, { id, revision: event.revision, action: "reject", note: "Aula non disponibile" })
+  event = await events.get(responsible, id)
+  assert.equal(event.status, "approved")
+  assert.equal(event.content.venue, "Aula 1")
+  assert.equal(event.transitions.at(-1).kind, "restored")
+})
+
 void test("representatives see the new refusals in Italian", () => {
   for (const message of [
     "The event is already over",
@@ -461,6 +797,7 @@ void test("representatives see the new refusals in Italian", () => {
     "Upload the logo through the portal",
     "The event was already saved. Reload it before changing it.",
     "Poster upload is temporarily unavailable",
+    "Explain why the event is published without every co-organizer's confirmation",
   ])
     assert.notEqual(portalSubmissionError(message, "fallback"), "fallback", message)
 })

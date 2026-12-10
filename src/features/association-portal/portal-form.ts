@@ -1,6 +1,6 @@
-import type { z } from "zod"
+import { z } from "zod"
 
-import type { Profile } from "./portal.contract"
+import type { Command, Detail, Profile, refSchema } from "./portal.contract"
 
 const keptLink = (link: Profile["links"][number]) => !!(link.label.trim() || link.url.trim())
 
@@ -15,6 +15,98 @@ export function cleanProfile(profile: Profile): Profile {
  */
 export function linkNumbers(profile: Profile) {
   return profile.links.flatMap((link, index) => (keptLink(link) ? [index + 1] : []))
+}
+
+const associationEmailSchema = z.email().max(320)
+const associationEmailPrefix = "Email sul dominio dell’associazione: "
+
+export function validAssociationEmail(value: string) {
+  const email = value.trim()
+  return !email || associationEmailSchema.safeParse(email).success
+}
+
+/** The backend keeps verification evidence in the private explanation for registration and access requests. */
+export function withAssociationEmail(explanation: string, value: string) {
+  const email = value.trim()
+  if (!email) return explanation
+  if (!validAssociationEmail(email)) throw new Error("Inserisci un indirizzo email valido.")
+  const evidence = `${associationEmailPrefix}${email}\n\n${explanation.trim()}`
+  if (evidence.length > 4000) throw new Error("Accorcia la motivazione per includere l’email dell’associazione.")
+  return evidence
+}
+
+export function readAssociationEmail(explanation: string) {
+  if (explanation.startsWith(associationEmailPrefix)) {
+    const end = explanation.indexOf("\n\n", associationEmailPrefix.length)
+    const email = end === -1 ? "" : explanation.slice(associationEmailPrefix.length, end)
+    if (email && validAssociationEmail(email)) return { email, explanation: explanation.slice(end + 2) }
+  }
+  return { email: "", explanation }
+}
+
+export type ProfileSubmission = {
+  save: Extract<Command, { action: "save" }>
+  submitId: string
+  saved: boolean
+  submit?: Extract<Command, { action: "submit" }>
+}
+
+/** The saved draft changed before it was sent: retrying would always conflict, so the user must review it first. */
+export class StaleProfileSubmission extends Error {
+  constructor() {
+    super("The association changed. Reload before continuing.")
+  }
+}
+
+/** Whether a retry may reuse `attempt`: the same unsaved command, or the saved one that only needs sending. */
+export function reusableProfileAttempt(attempt: ProfileSubmission | null, save: ProfileSubmission["save"]) {
+  if (!attempt) return null
+  if (attempt.saved) return attempt
+  const { commandId: _, ...previous } = attempt.save
+  const { commandId: __, ...next } = save
+  return JSON.stringify(previous) === JSON.stringify(next) ? attempt : null
+}
+
+/**
+ * Retain both commands across retries. A newly created proposal has no request ID until the save succeeds. A retried
+ * submit first checks that the draft is still the one saved: the backend replays a submit that already landed, but
+ * one at an out-of-date revision would conflict on every retry.
+ */
+export async function submitProfile(
+  attempt: ProfileSubmission,
+  change: (command: Command) => Promise<z.output<typeof refSchema>>,
+  load: (id: string) => Promise<Detail>
+) {
+  if (!attempt.saved) {
+    await change(attempt.save)
+    attempt.saved = true
+  }
+  if (!attempt.submit) {
+    const { id, requestId, revision } = attempt.save
+    const savedRevision = revision + 1
+    let savedRequestId = requestId
+    if (!savedRequestId) {
+      const current = await load(id)
+      if (current.revision !== savedRevision) throw new StaleProfileSubmission()
+      savedRequestId =
+        current.requests.find((request) => request.kind === "content" && request.status === "draft")?.id ?? null
+    }
+    if (!savedRequestId) throw new Error("Request not found")
+    attempt.submit = {
+      action: "submit",
+      id,
+      revision: savedRevision,
+      requestId: savedRequestId,
+      commandId: attempt.submitId,
+    }
+  } else {
+    const { id, requestId, revision } = attempt.submit
+    const current = await load(id)
+    const draft = current.requests.find((request) => request.id === requestId)
+    if (draft && ["draft", "changes"].includes(draft.status) && current.revision !== revision)
+      throw new StaleProfileSubmission()
+  }
+  await change(attempt.submit)
 }
 
 const fieldLabel = new Map([

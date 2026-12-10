@@ -1,4 +1,5 @@
 import { createFileRoute, notFound } from "@tanstack/react-router"
+import { z } from "zod"
 
 import { RecordSkeleton } from "@/components/primitives"
 import { PageBar, PageContent } from "@/components/shell"
@@ -7,7 +8,14 @@ import { PortalDetail } from "@/features/association-portal/portal-detail"
 import { refSchema } from "@/features/association-portal/portal.contract"
 import { getPortalAssociation } from "@/features/association-portal/portal.functions"
 
+const portalTabs = z.enum(["home", "profile", "events", "requests", "members", "activity"])
+type PortalDetailSearch = { tab?: z.infer<typeof portalTabs>; request?: string }
+
 export const Route = createFileRoute("/dashboard/associations/$id")({
+  validateSearch: (search): PortalDetailSearch => ({
+    tab: portalTabs.safeParse(search.tab).data,
+    request: z.uuid().safeParse(search.request).data,
+  }),
   loader: async ({ params }) => {
     const parsed = refSchema.safeParse(params)
     if (!parsed.success) throw notFound()

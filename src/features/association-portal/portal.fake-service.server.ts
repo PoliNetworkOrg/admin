@@ -213,6 +213,7 @@ function summary(r: Record, v: Viewer) {
     status: r.status,
     registered: r.registered,
     published: !!r.published,
+    logo: r.published?.logo ?? null,
     role: activeMember(r, v)?.role ?? null,
     pending: r.requests.filter((q) => q.status === "submitted" && (v.operator || q.by === v.sub)).length,
     unrepresented: !r.members.some((m) => m.active && m.role === "responsible"),
@@ -276,7 +277,9 @@ export function createAssociationService(
     },
     async directory() {
       return (await store.published()).flatMap((r) =>
-        r.status === "active" && r.published ? [{ id: r.id, name: r.published.name, revision: r.revision }] : []
+        r.status === "active" && r.published
+          ? [{ id: r.id, name: r.published.name, logo: r.published.logo, revision: r.revision }]
+          : []
       )
     },
     async get(v: Viewer, id: string) {

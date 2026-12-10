@@ -75,6 +75,8 @@ export const summarySchema = z.object({
   status: z.enum(["pending", "active", "suspended", "archived"]),
   registered: z.boolean(),
   published: z.boolean(),
+  /** The published profile's logo; null from a backend that predates it. */
+  logo: z.string().nullable().default(null),
   role: roleSchema.nullable(),
   pending: z.number(),
   unrepresented: z.boolean(),
@@ -97,7 +99,10 @@ export const dashboardSchema = z.object({
   associations: z.array(summarySchema),
   requests: z.array(requestSchema.extend({ associationId: z.uuid(), associationName: z.string() })),
 })
-export const directorySchema = z.array(z.object({ id: z.uuid(), name: z.string(), revision: z.number() }))
+export const directorySchema = z.array(
+  // `logo`: null from a backend that predates it.
+  z.object({ id: z.uuid(), name: z.string(), logo: z.string().nullable().default(null), revision: z.number() })
+)
 const commandUuid = z.uuid().transform((id) => id.toLowerCase())
 export const refSchema = z.object({ id: commandUuid })
 /** The logo upload: the association's id and a PNG or JPEG of at most 1 MiB. */
@@ -141,14 +146,15 @@ export const createSchema = z.object({
   commandId: commandUuid,
 })
 const base = { id: commandUuid, revision: z.number().int().nonnegative(), commandId: commandUuid }
+export const saveProfileSchema = z.object({
+  ...base,
+  action: z.literal("save"),
+  requestId: commandUuid.nullable(),
+  profile: profileSchema,
+  explanation: text,
+})
 export const commandSchema = z.discriminatedUnion("action", [
-  z.object({
-    ...base,
-    action: z.literal("save"),
-    requestId: commandUuid.nullable(),
-    profile: profileSchema,
-    explanation: text,
-  }),
+  saveProfileSchema,
   z.object({ ...base, action: z.literal("submit"), requestId: commandUuid }),
   z.object({ ...base, action: z.literal("reply"), requestId: commandUuid, explanation: reason }),
   z.object({ ...base, action: z.literal("withdraw"), requestId: commandUuid }),
@@ -219,13 +225,17 @@ export const eventContentSchema = z.object({
   venue: storedText(z.string().trim().max(300)),
   link: z.union([z.literal(""), httpUrl]),
   poster: httpUrl.nullable(),
-  /** Other registered associations organising the event together with the owner. They can read it, not change it. */
+  /** Other registered associations invited to co-organize the event. */
   coOrganizerIds: z.array(commandUuid).max(10),
 })
 export const eventTransitionSchema = z.object({
   id: z.uuid(),
-  /** A status change, or a comment that leaves the status as it is. */
-  kind: z.enum(["transition", "comment", "deleted"]),
+  /**
+   * A status change, or a comment that leaves the status as it is. `deleted` records who deleted the event and why.
+   * `collaboration` is a co-organizer's answer to its invitation; `restored` is PoliNetwork refusing a change to a
+   * published event, whose approved version comes back.
+   */
+  kind: z.enum(["transition", "comment", "deleted", "collaboration", "restored"]),
   from: eventStatus.nullable(),
   to: eventStatus.nullable(),
   at: z.string(),
@@ -234,11 +244,25 @@ export const eventTransitionSchema = z.object({
   /** Only operators see internal notes. */
   internal: z.boolean(),
 })
+/**
+ * A co-organizer's answer for the current submission. `legacy`: added before co-organizers were asked, so it counts as
+ * confirmed until the event is sent to PoliNetwork again.
+ */
+export const eventCollaborationDecision = z.enum(["confirmed", "declined", "legacy"])
+export type EventCollaborationDecision = z.infer<typeof eventCollaborationDecision>
+
 export const calendarEventSchema = z.object({
   id: z.uuid(),
   associationId: z.uuid(),
   associationName: z.string(),
-  coOrganizers: z.array(z.object({ id: z.uuid(), name: z.string() })),
+  coOrganizers: z.array(
+    z.object({
+      id: z.uuid(),
+      name: z.string(),
+      decision: eventCollaborationDecision.nullable().default(null),
+      canRespond: z.boolean().default(false),
+    })
+  ),
   status: eventStatus,
   revision: z.number().int(),
   content: eventContentSchema,
@@ -246,7 +270,23 @@ export const calendarEventSchema = z.object({
   createdAt: z.string(),
   updatedAt: z.string(),
   transitions: z.array(eventTransitionSchema),
-  /** The viewer represents a co-organizer, not the owner: they can read the event, not change it. */
+  /**
+   * The version on the website's calendar, as PoliNetwork last approved it, with the co-organizers credited there (those
+   * that confirmed). It stays online while a change is prepared and reviewed, until it is approved, cancelled or
+   * deleted. Null when the event was never approved.
+   */
+  published: z
+    .object({
+      content: eventContentSchema,
+      approvedAt: z.string(),
+      coOrganizers: z.array(z.object({ id: z.uuid(), name: z.string() })),
+    })
+    .nullable()
+    .default(null),
+  /**
+   * The viewer represents an invited association only. Co-organizers see an event, read-only, once it has been sent to
+   * PoliNetwork for the first time.
+   */
   coOrganizer: z.boolean(),
   canEdit: z.boolean(),
   canSubmit: z.boolean(),
@@ -267,8 +307,23 @@ export const eventCommandSchema = z.discriminatedUnion("action", [
   z.object({ ...eventBase, action: z.literal("save"), content: eventContentSchema }),
   z.object({ ...eventBase, action: z.literal("submit") }),
   z.object({ ...eventBase, action: z.literal("withdraw") }),
+  z.object({
+    ...eventBase,
+    action: z.literal("respondCollaboration"),
+    associationId: commandUuid,
+    accept: z.boolean(),
+  }),
   z.object({ ...eventBase, action: z.literal("changes"), note: reason }),
-  z.object({ ...eventBase, action: z.literal("approve"), note }),
+  z.object({
+    ...eventBase,
+    action: z.literal("approve"),
+    note,
+    /**
+     * Publish although some co-organizers have not confirmed: they are then not credited on the website. A precaution
+     * for PoliNetwork, which must explain it in the note.
+     */
+    overrideConsent: z.boolean().optional(),
+  }),
   z.object({ ...eventBase, action: z.literal("reject"), note: reason }),
   z.object({ ...eventBase, action: z.literal("cancel"), note }),
   z.object({ ...eventBase, action: z.literal("delete"), note }),
@@ -279,7 +334,7 @@ export const eventCommandSchema = z.discriminatedUnion("action", [
  * operator sends them through the review function too, the only one that may carry an internal note.
  */
 export const eventOperatorActions = ["changes", "approve", "reject"] as const
-export const eventRepresentativeActions = ["save", "submit", "withdraw"] as const
+export const eventRepresentativeActions = ["save", "submit", "withdraw", "respondCollaboration"] as const
 export const eventSharedActions = ["cancel", "delete", "comment"] as const
 type UncoveredEvent = Exclude<
   EventCommand["action"],
@@ -292,6 +347,9 @@ export const eventActionsCovered: [UncoveredEvent] extends [never] ? true : neve
 const eventOperatorSet = new Set<string>(eventOperatorActions)
 const eventRepresentativeSet = new Set<string>([...eventRepresentativeActions, ...eventSharedActions])
 export const isEventOperatorAction = (action: string) => eventOperatorSet.has(action)
+const eventReviewSet = new Set<string>([...eventOperatorActions, ...eventSharedActions])
+/** What an approver may send through `reviewPortalEvent`: decisions and the shared commands, never a representative's. */
+export const isEventReviewAction = (action: string) => eventReviewSet.has(action)
 /** What a representative may send through `changePortalEvent`: never a decision, never an internal note. */
 export const isEventRepresentativeCommand = (command: { action: string; internal?: boolean }) =>
   eventRepresentativeSet.has(command.action) && command.internal !== true
