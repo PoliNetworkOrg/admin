@@ -103,12 +103,14 @@ export type EventStore = {
   event(id: string): Promise<CalendarEvent | null>
   /**
    * Inserts the event the operation builds, under a shared lock on its association so that a revocation cannot slip
-   * between the check and the write. `replayed` when an event with that ID already exists for the same author.
+   * between the check and the write. `replayed` when an event with that ID already exists for the same author: the
+   * operation is told so, and then only checks access, since nothing is written.
    */
   create(
+    id: string,
     associationId: string | null,
     actor: string,
-    operation: (owner: Record | null) => CalendarEvent
+    operation: (owner: Record | null, replay: boolean) => CalendarEvent
   ): Promise<{ id: string; replayed: boolean }>
   /** Locks the event and the associations involved, and queues the emails returned by the operation. */
   change(
@@ -466,10 +468,10 @@ export function createEventService(
     },
     async create(v: Viewer, input: z.infer<typeof eventCreateSchema>) {
       const associations = await byId()
-      return store.create(input.associationId, v.sub, (owner) => {
+      return store.create(input.id, input.associationId, v.sub, (owner, replay) => {
         if (owner?.status !== "active" || !represents(owner, v.sub))
           fail("FORBIDDEN", "Only the representatives of an active association can propose an event")
-        check(input.content, owner.id, associations, false, isUpload)
+        if (!replay) check(input.content, owner.id, associations, false, isUpload)
         return draft(v, input.id, owner.id, "association", input.content)
       })
     },
@@ -477,10 +479,11 @@ export function createEventService(
     async createAsPoliNetwork(v: Viewer, input: z.infer<typeof eventCreateAsPoliNetworkSchema>) {
       if (!v.operator) fail("FORBIDDEN", "PoliNetwork approval is required")
       const associations = await byId()
-      return store.create(input.associationId, v.sub, (owner) => {
-        if (input.associationId && (owner?.status !== "active" || !owner.registered))
+      return store.create(input.id, input.associationId, v.sub, (owner, replay) => {
+        // A retry finds the event it made, even if the organizer has changed since.
+        if (!replay && input.associationId && (owner?.status !== "active" || !owner.registered))
           fail("BAD_REQUEST", "Choose an active association as the organizer")
-        check(input.content, input.associationId, associations, false, isUpload)
+        if (!replay) check(input.content, input.associationId, associations, false, isUpload)
         return draft(v, input.id, input.associationId, "polinetwork", input.content)
       })
     },
@@ -729,11 +732,12 @@ export function memoryEventStore(registry: { get(id: string): Promise<Record | n
       const e = events.get(id)
       return e && !e.deletedAt ? structuredClone(e) : null
     },
-    async create(associationId, actor, operation) {
+    async create(id, associationId, actor, operation) {
       const owner = associationId ? await registry.get(associationId) : null
       if (associationId && !owner) fail("NOT_FOUND", "Association not found")
-      const e = operation(owner)
-      const existing = events.get(e.id)
+      // A retry finds the saved event before the content is checked again, as in the backend.
+      const existing = events.get(id)
+      const e = operation(owner, !!existing)
       if (existing) {
         if (
           existing.associationId !== associationId ||

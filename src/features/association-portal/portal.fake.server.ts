@@ -342,6 +342,22 @@ function sampleEvents(alfa: string, author: C.Member, beta: string, chessPoster:
       })),
     }
   }
+  /** The Direttivo's event with nobody to ask: sending it put it online at once, with no review in between. */
+  const publishedByDirettivo = (e: CalendarEvent): CalendarEvent => ({
+    ...e,
+    managedBy: "polinetwork",
+    revision: 1,
+    transitions: (["draft", "approved"] as const).map((to, index) => ({
+      id: randomUUID(),
+      kind: "transition",
+      from: index === 0 ? null : "draft",
+      to,
+      at: created,
+      actorName: e.createdByName,
+      note: "",
+      internal: false,
+    })),
+  })
   /** An approved event whose venue a responsible changed: the approved version stays online while PoliNetwork reviews it. */
   const changedAfterApproval = (e: CalendarEvent): CalendarEvent => ({
     ...e,
@@ -384,10 +400,9 @@ function sampleEvents(alfa: string, author: C.Member, beta: string, chessPoster:
       { sub: "sample-beta", name: "Marco Rossi" },
       [alfa]
     ),
-    {
-      ...event("5f0b8a3e-6c1d-4e2a-9b7f-0d4c3e2a1b90", "Festa di inizio anno", 6, "approved", null, direttivo),
-      managedBy: "polinetwork",
-    },
+    publishedByDirettivo(
+      event("5f0b8a3e-6c1d-4e2a-9b7f-0d4c3e2a1b90", "Festa di inizio anno", 6, "approved", null, direttivo)
+    ),
     {
       ...event(
         "8a2e4c6d-0f1b-4d3e-a5c7-9e8f7a6b5c4d",

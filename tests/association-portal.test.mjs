@@ -1031,6 +1031,48 @@ void test("a typed name confirms however the keyboard wrote quotes, spaces and c
   assert.equal(sameTypedName("", "Alfa"), false)
 })
 
+void test("the Direttivo's sample event went online without a review, and a retried creation skips the checks", async () => {
+  const { createPortalFixture } = await import("../src/features/association-portal/portal.fake.server.ts")
+  const operatorUser = { sub: "local-operator", name: "Operator", email: "operator@example.org" }
+  const fixture = createPortalFixture(operatorUser, "operator", { samples: true })
+  const { service, events } = fixture
+  const approver = fixture.viewer(operatorUser, ["admin:access", "associations:review"])
+  const festa = (await events.queue(approver)).find((e) => e.content.title === "Festa di inizio anno")
+  assert.deepEqual(
+    festa.transitions.map((t) => [t.from, t.to]),
+    [
+      [null, "draft"],
+      ["draft", "approved"],
+    ]
+  )
+
+  // A retry finds the event it made even though its organizer was suspended in between, as in the backend.
+  const [alfa] = (await service.directory()).sort((a, b) => a.name.localeCompare(b.name))
+  const content = { ...EMPTY_CONTENT, title: "Festa" }
+  const id = randomUUID()
+  assert.deepEqual(await events.createAsPoliNetwork(approver, { id, associationId: alfa.id, content }), {
+    id,
+    replayed: false,
+  })
+  await service.command(approver, {
+    action: "status",
+    id: alfa.id,
+    revision: (await service.get(approver, alfa.id)).revision,
+    status: "suspended",
+    hide: false,
+    reason: "Verifica",
+    commandId: randomUUID(),
+  })
+  assert.deepEqual(await events.createAsPoliNetwork(approver, { id, associationId: alfa.id, content }), {
+    id,
+    replayed: true,
+  })
+  await assert.rejects(
+    events.createAsPoliNetwork(approver, { id: randomUUID(), associationId: alfa.id, content }),
+    /Choose an active association as the organizer/
+  )
+})
+
 /** The text between the parenthesis at `open` and the one closing it, skipping those inside string literals. */
 function argumentsOf(source, open) {
   let depth = 0
@@ -1045,4 +1087,17 @@ function argumentsOf(source, open) {
     else if (c === ")" && --depth === 0) return source.slice(open + 1, i)
   }
   throw new Error(`Unclosed call at ${open}`)
+}
+
+const EMPTY_CONTENT = {
+  title: "",
+  descriptionIt: "",
+  descriptionEn: "",
+  startsAt: null,
+  endsAt: null,
+  online: true,
+  venue: "",
+  link: "",
+  poster: null,
+  coOrganizerIds: [],
 }
