@@ -5,7 +5,7 @@ import { FileButton, FormDialog, FormField } from "@/components/primitives"
 
 import { failureMessage, useRefreshAfter } from "./regulations-hooks"
 import { uploadRegulationVersion } from "./regulations-manage.functions"
-import { type DocumentInfo, MAX_UPLOAD_BYTES } from "./regulations.contract"
+import { type DocumentInfo, MAX_UPLOAD_BYTES } from "./regulations.types"
 
 /** "Carica nuova versione" of an uploaded document (`regulations:manage`): the PDF becomes the version in force. */
 export function UploadVersionDialog({

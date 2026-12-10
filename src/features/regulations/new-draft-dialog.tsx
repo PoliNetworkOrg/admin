@@ -19,8 +19,8 @@ import { createRectification } from "./regulations-draft.functions"
 import { baseLabel, formatDay, isFinalState, todayInRome, versionOrigin } from "./regulations-format"
 import { failureMessage, useLoaded } from "./regulations-hooks"
 import { createDraft } from "./regulations-write.functions"
-import type { Me } from "./regulations.contract"
 import { getRegulationDocument } from "./regulations.functions"
+import type { Me } from "./regulations.types"
 
 export type NewDraftTarget =
   | {

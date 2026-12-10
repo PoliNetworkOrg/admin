@@ -38,8 +38,8 @@ import { todayIso } from "./people-format"
 import { errorMessage } from "./people-hooks"
 import { sendPersonInvites } from "./people-invites.functions"
 import { assignAdmins, createPeople } from "./people-write.functions"
-import type { PersonBulkRow, SentInvites } from "./people.contract"
 import { getCourses } from "./people.functions"
+import type { PersonBulkRow, SentInvites } from "./types"
 
 const SKIP = "skip"
 

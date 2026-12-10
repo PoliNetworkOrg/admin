@@ -19,8 +19,8 @@ import { personName, todayIso } from "./people-format"
 import { errorMessage, useLoaded, useRefreshAfter, useReloadAfterFailure } from "./people-hooks"
 import { type PersonOption, PersonPicker } from "./people-ui"
 import { assignAdmin, endAdminRole, setCapoOfReference } from "./people-write.functions"
-import type { CapoSummary } from "./people.contract"
 import { getAdminsAndCapos } from "./people.functions"
+import type { CapoSummary } from "./types"
 
 const END_REASONS = ["Graduated", "No longer has time", "Left the association", "Removed by HR", "Other"] as const
 type EndReason = (typeof END_REASONS)[number]

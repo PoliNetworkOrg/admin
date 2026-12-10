@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button"
 import { actorName, formatDay, sortedRoleLabels, todayIso } from "@/features/people/people-format"
 import { useDialog, useDialogState } from "@/features/people/people-hooks"
 import { PersonAvatar, Row, RowIcon, Rows, StateBadge } from "@/features/people/people-ui"
-import type { PersonRow } from "@/features/people/people.contract"
+import type { PersonRow } from "@/features/people/types"
 import { formatDateTime } from "@/lib/format"
 
 import { MarkPaidDialog, payableYears, ReceiptDialog, ReviewFeeDialog } from "./fee-dialogs"
@@ -32,9 +32,8 @@ import {
   socioName,
   socioStatus,
 } from "./soci-format"
-import type { Fee, SocioRow } from "./soci.contract"
-import type { SocioDetail } from "./socio-detail"
 import { ChangeNumberDialog, EditSocioDialog } from "./socio-dialogs"
+import type { Fee, SocioDetail, SocioRow } from "./types"
 
 const BACK = { label: "the register", link: { to: "/dashboard/people/soci" } } as const
 

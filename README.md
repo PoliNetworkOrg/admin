@@ -6,9 +6,8 @@ Microsoft 365 has a read-only member directory (`azure:members:read`) and a read
 adds only that new user to Soci, which gives them the Socio role.
 
 **People** keeps one record per volunteer (Overview, Admins, Teams, Linking), plus Telegram › Capo Admin and Account ›
-My area for volunteers themselves, and the Libro Soci (Soci › Register and Fees, and the Socio card in My area). The dashboard talks to typed `people.*` and
-`soci.*` contracts (`src/features/people/people.contract.ts`, documented in `docs/people/contract.md`, and
-`src/features/soci/soci.contract.ts`); agent mode serves sample data from `people.fake.server.ts` and
+My area for volunteers themselves, and the Libro Soci (Soci › Register and Fees, and the Socio card in My area). The dashboard calls the backend's `people.*` and
+`soci.*` procedures with the types of `@polinetwork/backend` (documented in `docs/people/contract.md`); agent mode serves sample data from `people.fake.server.ts` and
 `soci.fake.server.ts`. Census is an unconnected UI mockup with static sample data, to be rebuilt in Phase 3 (#145).
 Permissions: `people:read` (which also opens the mockup), `people:write`, `people:appoint`, `people:link`,
 `people:delete` (deletes records that never became real), `people:self`, which alone
@@ -18,7 +17,7 @@ admits non-admins (soci included) to My area and, by the role on their record, C
 **Regolamenti** edits, approves, publishes and notifies the governance documents (v1: the Raccolta dei Regolamenti
 Interni): a collaborative LaTeX editor (CodeMirror and Yjs over the collab service) with a live PDF preview, comments,
 history, merges between drafts, the approval procedure with "Emana e notifica", the differences view and the
-Segretario's deleghe. It talks to the backend's `regulations.*` contract (`src/features/regulations/regulations.contract.ts`);
+Segretario's deleghe. It calls the backend's `regulations.*` procedures with the types of `@polinetwork/backend`;
 agent mode serves a fake with a local collab server and `xelatex`. Permissions: `regulations:read`, `regulations:write`,
 `regulations:manage`, `regulations:rectify`; a draft assignment or a delega alone admits anyone to Bozze. See
 [`docs/regulations/README.md`](docs/regulations/README.md).
@@ -119,9 +118,8 @@ People's names, and picking one only fills in the text: the credit isn't linked 
 dragged into their public order, sections moved with arrows; a person can move to another section or project from its
 dialog. Reads require `admin:access`; every mutation and its controls require `web:content:write`.
 
-The published `@polinetwork/backend` package predates the projects, so the pages parse the backend's
-`web.acknowledgements.*` responses with `acknowledgements.contract.ts`, a copy of the backend's shapes. In agent mode
-without `AGENT_BACKEND_TOKEN` the page serves an in-memory sample (`acknowledgements.fake.server.ts`).
+The locked `@polinetwork/backend` package supplies the `web.acknowledgements` types. In agent mode without
+`AGENT_BACKEND_TOKEN` the page serves an in-memory sample (`acknowledgements.fake.server.ts`).
 
 ## Production and cutover
 

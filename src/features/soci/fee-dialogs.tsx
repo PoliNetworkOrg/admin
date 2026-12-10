@@ -28,7 +28,7 @@ import { amountMismatch, ReceiptPreview } from "./fee-ui"
 import { feeYearLabel, feeYearOf, formatEuro, pastDeadline, renewalDeadline } from "./soci-fees"
 import { formatMemberNumber, socioName } from "./soci-format"
 import { confirmFee, markFeePaid, rejectFee } from "./soci-write.functions"
-import type { Fee } from "./soci.contract"
+import type { Fee } from "./types"
 
 type DialogProps = { open: boolean; onOpenChange: (open: boolean) => void }
 

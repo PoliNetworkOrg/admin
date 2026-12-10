@@ -20,8 +20,8 @@ import { cn } from "@/lib/utils"
 import { createSnapshot, restoreSnapshot } from "../regulations-editor.functions"
 import { formatDayTime } from "../regulations-format"
 import { failureMessage } from "../regulations-hooks"
-import type { Files, Snapshot } from "../regulations.contract"
 import { getSnapshot, getSnapshots } from "../regulations.functions"
+import type { Files, Snapshot } from "../regulations.types"
 
 /**
  * The draft's history, Google-Docs style: automatic snapshots while people work and at every state change, named

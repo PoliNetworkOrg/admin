@@ -12,12 +12,11 @@ import {
   createPeopleInputSchema,
   endAssignmentInputSchema,
   mergePersonsInputSchema,
-  type NewPersonResult,
   newPersonInputSchema,
   setNoteInputSchema,
-  TEAMS,
   updatePersonInputSchema,
-} from "./people.contract"
+} from "./people.validation"
+import { type NewPersonResult, TEAMS } from "./types"
 
 /**
  * Creates the record, then starts each role it was given, from today in Europe/Rome (the backend's calendar for start

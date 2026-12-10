@@ -24,8 +24,8 @@ import {
 } from "../regulations-editor.functions"
 import { formatDayTime } from "../regulations-format"
 import { failureMessage } from "../regulations-hooks"
-import type { CommentThread } from "../regulations.contract"
 import { getComments } from "../regulations.functions"
+import type { CommentThread } from "../regulations.types"
 
 /** The text selected for a new comment, with its anchor in the file's `Y.Text`. */
 export type PendingAnchor = { file: string; start: string; end: string; quote: string }

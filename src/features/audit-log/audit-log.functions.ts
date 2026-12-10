@@ -1,6 +1,8 @@
 import { createServerFn } from "@tanstack/react-start"
 import { z } from "zod"
 
+import { everyMember } from "@/lib/api/every-member"
+import type { AuditArea, AuditOutcome } from "@/lib/api/types"
 import { parseDateOnly } from "@/lib/date-only"
 import { auditReadMiddleware } from "@/server/auth.middleware"
 
@@ -8,10 +10,22 @@ import { auditReadMiddleware } from "@/server/auth.middleware"
  * The areas to filter by. The backend also takes `me`, whose router changes nothing: self-service changes are recorded
  * under `people.me.*` and `soci.me.*`.
  */
-export const AUDIT_AREAS = ["tg", "wa", "web", "groups", "azure", "esign", "people", "soci", "regulations"] as const
+export const AUDIT_AREAS = everyMember<Exclude<AuditArea, "me">>()([
+  "tg",
+  "wa",
+  "web",
+  "groups",
+  "azure",
+  "esign",
+  "people",
+  "soci",
+  "regulations",
+  "associationPortal",
+  "associationEvents",
+])
 /** The longest search the backend takes. */
 export const SEARCH_MAX = 100
-export const AUDIT_OUTCOMES = ["success", "failure", "denied"] as const
+export const AUDIT_OUTCOMES = everyMember<AuditOutcome>()(["success", "failure", "denied"])
 
 /** A calendar day, `YYYY-MM-DD`. */
 const daySchema = z.string().refine((value) => parseDateOnly(value) !== undefined, "Not a calendar day")

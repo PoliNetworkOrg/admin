@@ -658,7 +658,7 @@ Rules that the templates above don't imply.
 - **Admins**: Groups, Capo Admin of reference, Member and Census never hide; the rest follow the table width. The four
   quick filters scroll sideways on phones.
 - **Teams**: index cards then all members; a Team Lead without `people:read` sees only their team, as the section
-  itself. Team-field columns come from `TEAMS` in `people.contract.ts`.
+  itself. Team-field columns come from `TEAMS` in `src/features/people/types.ts`.
 - **Census**: answer segments become a filter menu on phones. The import wizard skips steps with nothing to settle and
   saves nothing before Confirm. Reminders report sent and skipped counts after sending.
 - **Linking**: segments Not linked, Invites and Recently linked (last 30 days), each with its total. Send invite

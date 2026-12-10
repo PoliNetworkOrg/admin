@@ -15,7 +15,7 @@ registerHooks({
 
 const { CLOSED_INVITE_REASONS, closedInviteCopy, isClosedInviteReason, linkedElsewhereText, peopleReasonOf } =
   await import("../src/features/people/people-reasons.ts")
-const { PEOPLE_REASONS, invitePreviewSchema } = await import("../src/features/people/people.contract.ts")
+const { PEOPLE_REASONS } = await import("../src/features/people/types.ts")
 const { loginNotice } = await import("../src/features/auth/login-errors.ts")
 
 void test("the reason of a People error is read from error.data.reason, and only a known one", () => {
@@ -56,15 +56,11 @@ void test("each dead-link reason has its own copy; set-up ones lead to the dashb
   assert.equal(isClosedInviteReason("invite_used"), true)
 })
 
-void test("an account linked elsewhere is named before the click; an older backend reads as not linked", () => {
+void test("an account linked elsewhere is named before the click", () => {
   assert.equal(
     linkedElsewhereText("Luca Verdi"),
     "Questo account è già collegato alla scheda di Luca Verdi. Usa un altro account o contatta HR se entrambe le schede ti riguardano."
   )
-  const older = { personId: "P-0003", name: "Luca Verdi", expiresOn: "2026-11-01" }
-  assert.deepEqual(invitePreviewSchema.parse(older).account, { linkedTo: null })
-  const linked = { ...older, account: { linkedTo: { id: "P-0001", name: "Mario Rossi" } } }
-  assert.deepEqual(invitePreviewSchema.parse(linked).account.linkedTo, { id: "P-0001", name: "Mario Rossi" })
 })
 
 void test("/login explains each sign-in failure, older codes included", () => {

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { pageSchema } from "../src/features/acknowledgements/acknowledgements.contract.ts"
 import {
   acknowledgementCreditInput,
   acknowledgementProjectInput,
@@ -15,6 +14,7 @@ import {
   updateAcknowledgementProjectInput,
   updateAcknowledgementSectionInput,
 } from "../src/features/acknowledgements/acknowledgements.validation.ts"
+import { ACKNOWLEDGEMENT_ICONS } from "../src/features/acknowledgements/types.ts"
 
 void test("projects need a name, and take an optional English name and link", () => {
   assert.deepEqual(acknowledgementProjectInput.parse({ name: "Auth" }), { name: "Auth" })
@@ -113,24 +113,11 @@ void test("reorders need unique ids", () => {
   assert.equal(reorderAcknowledgementCreditsInput.safeParse({ projectId: 1, ids: [2] }).success, false)
 })
 
-void test("the contract reads the backend's page and refuses unknown icons", () => {
-  const credit = { id: 1, name: "Sara Colombo", tag: "Maintainer", tagEn: null }
-  const page = {
-    projects: [
-      {
-        id: 1,
-        name: "Redesign Sito Web",
-        nameEn: "Website redesign",
-        url: null,
-        credits: [],
-        sections: [{ id: 2, name: "Design", nameEn: "", icon: "palette", credits: [credit] }],
-      },
-    ],
-  }
-  assert.deepEqual(pageSchema.parse(page), page)
-  const rocket = structuredClone(page)
-  rocket.projects[0].sections[0].icon = "rocket"
-  assert.equal(pageSchema.safeParse(rocket).success, false)
+void test("sections take only the backend's icons", () => {
+  const section = { projectId: 1, name: "Design" }
+  for (const icon of ACKNOWLEDGEMENT_ICONS)
+    assert.equal(acknowledgementSectionInput.safeParse({ ...section, icon }).success, true)
+  assert.equal(acknowledgementSectionInput.safeParse({ ...section, icon: "rocket" }).success, false)
 })
 
 void test("acknowledgement errors read in Italian", () => {

@@ -2,7 +2,7 @@ import type { StatusTone } from "@/components/primitives"
 
 /**
  * Static sample data for the People page kept as an unconnected UI mockup: the census. Nothing here comes from or goes
- * to the backend, and none of it is part of the People contract (`people.contract.ts`). Phase 3 (#145) rebuilds it.
+ * to the backend, and none of it is part of the backend's `people.*` types (`types.ts`). Phase 3 (#145) rebuilds it.
  */
 
 type Tone = { label: string; tone: StatusTone }

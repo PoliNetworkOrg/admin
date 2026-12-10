@@ -7,7 +7,7 @@ import {
   type Procedure,
   type StateKey,
   type VersionSummary,
-} from "./regulations.contract"
+} from "./regulations.types"
 
 /**
  * Regolamenti speak Italian: dates as the documents print them ("12/03/2026"), times in Europe/Rome, and the

@@ -1,13 +1,5 @@
-import {
-  BULK_MAX,
-  CAMPUSES,
-  CAMPUS_IDS,
-  type CampusId,
-  type Course,
-  createPersonInputSchema,
-  type Invite,
-  type PersonRow,
-} from "./people.contract"
+import { BULK_MAX, createPersonInputSchema } from "./people.validation"
+import { CAMPUSES, CAMPUS_IDS, type CampusId, type Course, type Invite, type PersonRow } from "./types"
 
 /**
  * People's bulk work (#190): what each selection action applies to, how long the invite emails take, and Add people's

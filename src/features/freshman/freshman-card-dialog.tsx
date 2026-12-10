@@ -16,7 +16,7 @@ import { Input } from "@/components/ui/input"
 import { FreshmanIconPicker } from "./freshman-icon"
 import { updateFreshmanCard } from "./freshman.functions"
 import { updateFreshmanCardInput } from "./freshman.validation"
-import { englishOf, type FreshmanCard, type FreshmanCardErrors, type FreshmanCardInput } from "./types"
+import { type FreshmanCard, type FreshmanCardErrors, type FreshmanCardInput } from "./types"
 
 const FIELDS = ["title", "description", "titleEn", "descriptionEn", "href", "icon"] as const
 
@@ -43,7 +43,8 @@ export function FreshmanCardDialog({
   const initial: Required<FreshmanCardInput> = {
     title: card.title,
     description: card.description,
-    ...englishOf(card),
+    titleEn: card.titleEn,
+    descriptionEn: card.descriptionEn,
     href: card.href,
     icon: card.icon,
   }

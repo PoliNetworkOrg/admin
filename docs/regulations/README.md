@@ -77,8 +77,11 @@ Every section but Bozze also needs `admin:access`, like the rest of the dashboar
 
 ## Backend contract
 
-`src/features/regulations/regulations.contract.ts` is a verbatim copy of the backend's `src/regulations/contract.ts`
-(PoliNetworkOrg/backend#110); `regulations.api.server.ts` maps one method to each procedure and parses every response.
+The types come from the backend's `AppRouter` in `@polinetwork/backend` (`regulations.types.ts` names them for the
+pages); `regulations.api.server.ts` maps one method to each procedure through the typed backend client, and agent
+mode's fake implements the same `RegulationsApi`. `regulations.validation.ts` holds what the server functions and their
+MCP operations accept, each schema checked against the procedure's input at compile time. A procedure added to the
+backend reaches the dashboard after a backend release and an update of the package.
 Procedures: `me.get`, `documents.list|get|sync|create|upload`, `templates.list`, `versions.list|pdf|upload`, `drafts.list|get|files|create|rename|delete|reveal|transition`,
 `assignments.list|set|remove`, `users.search`, `collabTicket`, `compile.status|pdf`, `snapshots.list|get|create|restore`,
 `comments.list|create|reply|resolve|reopen|delete`, `merge.preview|execute`, `diff.get|regenerate|pdf`,

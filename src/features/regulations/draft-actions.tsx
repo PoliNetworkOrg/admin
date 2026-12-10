@@ -21,7 +21,7 @@ import { Input } from "@/components/ui/input"
 
 import { deleteDraft, renameDraft } from "./regulations-draft.functions"
 import { failureMessage, useRefreshAfter } from "./regulations-hooks"
-import type { Draft } from "./regulations.contract"
+import type { Draft } from "./regulations.types"
 
 const TITLE_MAX = 120
 

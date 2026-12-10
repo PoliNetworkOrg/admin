@@ -39,8 +39,8 @@ import { downloadPdf, PdfDialog, usePdfDialog } from "./pdf-dialog"
 import { baseLabel, formatDay, versionOrigin } from "./regulations-format"
 import { failureMessage } from "./regulations-hooks"
 import { DraftKindMark, DraftSecretMark, DraftStateBadge } from "./regulations-ui"
-import type { DocumentInfo, DraftSummary, VersionSummary } from "./regulations.contract"
 import { getVersionPdf } from "./regulations.functions"
+import type { DocumentInfo, DraftSummary, VersionSummary } from "./regulations.types"
 import { UploadVersionDialog } from "./upload-version-dialog"
 
 /** One line under the title for the kinds whose rules differ from the regolamenti's. */

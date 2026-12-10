@@ -38,27 +38,6 @@ import {
   transitionDraftInput,
 } from "@/features/regulations/regulations-write.functions"
 import {
-  commentRefInputSchema,
-  compilePdfInputSchema,
-  createCommentInputSchema,
-  createDelegaInputSchema,
-  createDocumentInputSchema,
-  createSnapshotInputSchema,
-  delegaRefInputSchema,
-  draftRefInputSchema,
-  listDraftsInputSchema,
-  mergeInputSchema,
-  removeAssignmentInputSchema,
-  renameDraftInputSchema,
-  replyCommentInputSchema,
-  setAssignmentInputSchema,
-  snapshotRefInputSchema,
-  uploadDocumentFieldsSchema,
-  uploadVersionFieldsSchema,
-  userSearchInputSchema,
-  applyMergeInputSchema,
-} from "@/features/regulations/regulations.contract"
-import {
   documentRefInput,
   getComments,
   getCompileStatus,
@@ -83,6 +62,27 @@ import {
   searchRegulationUsers,
   versionRefInput,
 } from "@/features/regulations/regulations.functions"
+import {
+  commentRefInputSchema,
+  compilePdfInputSchema,
+  createCommentInputSchema,
+  createDelegaInputSchema,
+  createDocumentInputSchema,
+  createSnapshotInputSchema,
+  delegaRefInputSchema,
+  draftRefInputSchema,
+  listDraftsInputSchema,
+  mergeInputSchema,
+  removeAssignmentInputSchema,
+  renameDraftInputSchema,
+  replyCommentInputSchema,
+  setAssignmentInputSchema,
+  snapshotRefInputSchema,
+  uploadDocumentFieldsSchema,
+  uploadVersionFieldsSchema,
+  userSearchInputSchema,
+  applyMergeInputSchema,
+} from "@/features/regulations/regulations.validation"
 
 import { destructive, type Operation, read, write } from "../operation"
 import { regulationsSourceOperations } from "./regulations-source"

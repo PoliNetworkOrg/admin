@@ -4,7 +4,7 @@ import type { ReactNode } from "react"
 import { IconButton, LanguageTag } from "@/components/primitives"
 
 import { FRESHMAN_ICONS } from "./freshman-icon"
-import { englishOf, type FreshmanCard } from "./types"
+import type { FreshmanCard } from "./types"
 
 type FreshmanCardRowProps = {
   card: FreshmanCard
@@ -31,20 +31,19 @@ export function FreshmanCardRow({
   const Icon = FRESHMAN_ICONS[card.icon]
   // A Telegram slot without a display name has no title once its group is deleted.
   const title = card.title || "Untitled"
-  const english = englishOf(card)
   return (
     <div className="flex items-start gap-3 border-b border-(--pn-line) p-4 last:border-0">
       <Icon aria-hidden className="mt-1 size-5 shrink-0 text-(--pn-fg-muted)" />
       <div className="min-w-0 flex-1">
         <h3 className="text-sm font-medium break-words text-(--pn-fg)">{title}</h3>
         {card.description && <p className="mt-1 text-[13px] text-(--pn-fg-muted)">{card.description}</p>}
-        {(english.titleEn || english.descriptionEn) && (
+        {(card.titleEn || card.descriptionEn) && (
           <p lang="en" className="mt-1 flex items-start gap-1.5 text-[13px] break-words text-(--pn-fg-muted)">
             <LanguageTag lang="en" className="mt-px" />
             <span className="min-w-0">
-              {english.titleEn && <span className="font-medium text-(--pn-fg)">{english.titleEn}</span>}
-              {english.titleEn && english.descriptionEn && " — "}
-              {english.descriptionEn}
+              {card.titleEn && <span className="font-medium text-(--pn-fg)">{card.titleEn}</span>}
+              {card.titleEn && card.descriptionEn && " — "}
+              {card.descriptionEn}
             </span>
           </p>
         )}

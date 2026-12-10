@@ -63,8 +63,8 @@ importers:
         specifier: ^1.2.5
         version: 1.2.5
       '@polinetwork/backend':
-        specifier: ^13.3.0
-        version: 13.3.0(@trpc/server@11.5.1(typescript@7.0.2))(zod@4.3.5)
+        specifier: ^14.4.0
+        version: 14.4.0(@trpc/server@11.5.1(typescript@7.0.2))(zod@4.3.5)
       '@t3-oss/env-core':
         specifier: ^0.13.10
         version: 0.13.11(typescript@7.0.2)(zod@4.3.5)
@@ -1086,8 +1086,8 @@ packages:
     resolution: {integrity: sha512-YT6htikBOBQ00XDxZpRZLZ0anEDo7h9s4+YvjRU0/Ng/cLd0D6SZQ3tsms4g/GDer/z8UKlegC5iptEfyRXJcw==}
     engines: {node: ^12.22.0 || ^14.17.0 || >=16.0.0}
 
-  '@polinetwork/backend@13.3.0':
-    resolution: {integrity: sha512-8vPpy0q2eneOgvYrF5/zwd+veYMzLtu5vGBEfCOCMI5uN3bm6qBRsIVQx1szEKnLGrfv+HVDPRz7RR/ysbh+OA==}
+  '@polinetwork/backend@14.4.0':
+    resolution: {integrity: sha512-2ClISrIKaGPGKXXqNYKFr3ntqvkJTUeZP8jv20dFCSIfVVoR2b9ZhJPAPViH1nqTYpNDI4MaRToYEH5Bv1RWyA==}
     peerDependencies:
       '@polinetwork/auth-kit': ^1.3.0
       '@trpc/server': ^11.5.1
@@ -5221,7 +5221,7 @@ snapshots:
 
   '@oxlint/plugins@1.94.0': {}
 
-  '@polinetwork/backend@13.3.0(@trpc/server@11.5.1(typescript@7.0.2))(zod@4.3.5)':
+  '@polinetwork/backend@14.4.0(@trpc/server@11.5.1(typescript@7.0.2))(zod@4.3.5)':
     dependencies:
       '@trpc/server': 11.5.1(typescript@7.0.2)
       zod: 4.3.5

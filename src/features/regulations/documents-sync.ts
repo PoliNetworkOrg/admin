@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react"
 
-import type { SyncResult } from "./regulations.contract"
+import type { SyncResult } from "./regulations.types"
 
 type DocumentsSync = { running: boolean; result: SyncResult | null }
 

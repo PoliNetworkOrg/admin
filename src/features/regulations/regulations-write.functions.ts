@@ -11,7 +11,7 @@ import {
   removeAssignmentInputSchema,
   setAssignmentInputSchema,
   stateKeySchema,
-} from "./regulations.contract"
+} from "./regulations.validation"
 
 /** Regolamenti writes of the Direttivo (`regulations:write`). */
 

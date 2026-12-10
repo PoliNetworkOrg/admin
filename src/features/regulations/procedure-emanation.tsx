@@ -5,7 +5,7 @@ import { inlineLink, LoadingButton, SectionCard, Spinner, StatusBadge } from "@/
 import { cn } from "@/lib/utils"
 
 import { formatDayTime } from "./regulations-format"
-import type { Emanation } from "./regulations.contract"
+import type { Emanation } from "./regulations.types"
 
 type Step = Emanation["steps"][number]
 

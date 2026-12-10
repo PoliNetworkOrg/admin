@@ -19,8 +19,8 @@ import { cn } from "@/lib/utils"
 import { todayInRome } from "./regulations-format"
 import { failureMessage, useLoaded, useRefreshAfter } from "./regulations-hooks"
 import { createDelega } from "./regulations-rectify.functions"
-import type { DocumentInfo } from "./regulations.contract"
 import { searchRegulationUsers } from "./regulations.functions"
+import type { DocumentInfo } from "./regulations.types"
 
 const ALL = "__all__"
 

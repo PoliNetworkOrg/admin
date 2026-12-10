@@ -19,8 +19,9 @@ import { cn } from "@/lib/utils"
 
 import { failureMessage, useLoaded, useRefreshAfter } from "./regulations-hooks"
 import { createRegulationDocument, uploadRegulationDocument } from "./regulations-manage.functions"
-import { type DocumentStorage, documentKeySchema, MAX_UPLOAD_BYTES } from "./regulations.contract"
 import { getRegulationTemplates } from "./regulations.functions"
+import { type DocumentStorage, MAX_UPLOAD_BYTES } from "./regulations.types"
+import { documentKeySchema } from "./regulations.validation"
 
 type Mode = "template" | "upload"
 

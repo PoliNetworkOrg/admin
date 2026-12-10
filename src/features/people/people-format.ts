@@ -16,7 +16,7 @@ import {
   TEAMS,
   type TeamId,
   type Telegram,
-} from "./people.contract"
+} from "./types"
 
 export function personName(person: { firstName: string; lastName: string }) {
   return `${person.firstName} ${person.lastName}`
