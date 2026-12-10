@@ -1,12 +1,17 @@
 import { getRouteApi, Link, useRouteContext, useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
-import { Activity, CalendarDays, ClipboardList, Globe2, House, UsersRound } from "lucide-react"
+import { Activity, CalendarDays, ChevronDown, ClipboardList, Globe2, House, UsersRound } from "lucide-react"
 import { useRef, useState } from "react"
 
 import {
   FormDialog,
   FormField,
   InlineAlert,
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuSeparator,
+  MenuTrigger,
   RecordHeader,
   SectionHeading,
   SelectField,
@@ -70,6 +75,14 @@ const dateTimeFormat = new Intl.DateTimeFormat("it-IT", {
 })
 
 type Action = Command extends infer T ? (T extends Command ? Omit<T, "id" | "revision" | "commandId"> : never) : never
+/** What the Direttivo's direct changes confirm once done. */
+const directDone: Partial<Record<Action["action"], string>> = {
+  publish: "Scheda pubblicata.",
+  role: "Ruolo cambiato.",
+  add: "Referente aggiunto.",
+  delete: "Associazione eliminata.",
+  restore: "Associazione ripristinata.",
+}
 /**
  * `events`: the association's calendar events, null when the viewer can't read them (an applicant), "unavailable" when
  * they could not be loaded.
@@ -97,10 +110,15 @@ export function PortalDetail({
   const fullRecord = a.operator || !!a.role
   // Fall back from a tab the association doesn't offer (from an old link), like the nav below.
   const availableTab =
-    (selectedTab === "events" && !events) || ((selectedTab === "home" || selectedTab === "members") && !a.registered)
+    (selectedTab === "events" && !events) ||
+    ((selectedTab === "home" || selectedTab === "members") && !a.registered) ||
+    (selectedTab === "home" && a.deletedAt)
       ? undefined
       : selectedTab
-  const tab = !fullRecord ? "requests" : (availableTab ?? (request || !a.registered ? "requests" : "home"))
+  // A deleted association opens on its history, which says why.
+  const tab = !fullRecord
+    ? "requests"
+    : (availableTab ?? (request || !a.registered ? "requests" : a.deletedAt ? "activity" : "home"))
   const focused = tab === "requests" ? a.requests.find((q) => q.id === request) : undefined
   const openRequests = a.requests.filter(isOpenRequest).reverse()
   const closedRequests = a.requests.filter((q) => !isOpenRequest(q)).reverse()
@@ -115,6 +133,8 @@ export function PortalDetail({
     associationEmail: string
     revision: number
     canSend: boolean
+    /** The Direttivo's own change: published at once, `explanation` its note. */
+    direct: boolean
   } | null>(null)
   const profileAttempt = useRef<ProfileSubmission | null>(null)
   // A logo upload in the open edit dialog: saving meanwhile would send the previous logo.
@@ -128,8 +148,21 @@ export function PortalDetail({
     required?: boolean
     revision?: number
     initialRole?: Request["role"]
+    confirmName?: string
     action: (reason: string, role?: Request["role"]) => Action
   } | null>(null)
+  // The Direttivo adds a representative who already has an account, or merges this association into another.
+  const [adding, setAdding] = useState(false)
+  const addAttempt = useRef<{ key: string; id: string } | null>(null)
+  /** The Direttivo's direct publication: a retry of the same profile and note reuses its command ID. */
+  const publishAttempt = useRef<{ key: string; id: string } | null>(null)
+  const [addEmail, setAddEmail] = useState("")
+  const [addRole, setAddRole] = useState<"responsible" | "collaborator">("collaborator")
+  const [addReason, setAddReason] = useState("")
+  const [merging, setMerging] = useState(false)
+  const mergeAttempt = useRef<{ key: string; id: string } | null>(null)
+  const [mergeDestination, setMergeDestination] = useState<string | null>(null)
+  const [mergeReason, setMergeReason] = useState("")
   const [inviting, setInviting] = useState(false)
   const inviteAttempt = useRef<{ key: string; id: string } | null>(null)
   const [submittingDialog, setSubmittingDialog] = useState(false)
@@ -177,7 +210,7 @@ export function PortalDetail({
           ? "Richiesta inviata a PoliNetwork."
           : action.action === "review"
             ? "Decisione registrata."
-            : "Modifica salvata."
+            : (directDone[action.action] ?? "Modifica salvata.")
       )
     }
   }
@@ -208,11 +241,161 @@ export function PortalDetail({
     }
   }
   const destinationOptions = destinations.filter((d) => d.id !== a.id).map((d) => ({ value: d.id, label: d.name }))
+  /** Loads the registry for a destination, then opens its dialog: a redirect's or a merge's. */
+  async function chooseDestination(
+    include: (item: Awaited<ReturnType<typeof registry>>["associations"][number]) => boolean,
+    open: () => void
+  ) {
+    if (lookingUp) return
+    setLookingUp(true)
+    try {
+      setDestinations((await registry()).associations.filter(include))
+      open()
+    } catch (error) {
+      console.error(error)
+      appToast.error("Impossibile caricare il registro")
+    } finally {
+      setLookingUp(false)
+    }
+  }
+  function openMerge() {
+    void chooseDestination(
+      (item) => item.registered && !item.deletedAt && item.status !== "archived",
+      () => {
+        // Each merge starts empty: never the destination or reason of one discarded before.
+        setMergeDestination(null)
+        setMergeReason("")
+        mergeAttempt.current = null
+        setMerging(true)
+      }
+    )
+  }
+  function openAdd() {
+    addAttempt.current = null
+    setAddEmail("")
+    setAddRole("collaborator")
+    setAddReason("")
+    setAdding(true)
+  }
+  function askStatus(next: "active" | "suspended" | "archived", hide: boolean) {
+    setReasonAction(
+      next === "active"
+        ? {
+            title: "Riattiva associazione",
+            description:
+              a.status === "archived"
+                ? "Le rappresentanze terminate restano revocate. La scheda non viene ripubblicata automaticamente."
+                : "I referenti già autorizzati potranno modificare di nuovo la scheda.",
+            action: (reason) => ({ action: "status", status: "active", hide: false, reason }),
+          }
+        : next === "archived"
+          ? {
+              title: "Archivia associazione",
+              description:
+                "Termina tutte le rappresentanze e chiude le richieste di accesso e gli inviti. Conserva lo storico e rimuove la scheda pubblica.",
+              danger: true,
+              action: (reason) => ({ action: "status", status: "archived", hide: true, reason }),
+            }
+          : {
+              title: hide ? "Sospendi e oscura" : "Sospendi la gestione",
+              description: hide
+                ? "Blocca la gestione e rimuove la scheda dal sito."
+                : "I referenti non potranno modificare la scheda. La versione pubblicata resta online.",
+              danger: true,
+              action: (reason) => ({ action: "status", status: "suspended", hide, reason }),
+            }
+    )
+  }
+  const manageable = a.registered && !a.deletedAt && a.status !== "archived"
+  // As for approving a proposed profile, the backend publishes one only for an association that is not suspended.
+  const publishable = manageable && a.status !== "suspended"
+  const management = a.operator && !(a.deletedAt && a.mergedInto) && (
+    <Menu>
+      <MenuTrigger render={<Button variant="outline" />}>
+        Gestione
+        <ChevronDown aria-hidden data-icon="inline-end" className="text-(--pn-fg-muted)" />
+      </MenuTrigger>
+      <MenuContent className="w-64">
+        {a.deletedAt ? (
+          <MenuItem
+            onClick={() =>
+              setReasonAction({
+                title: a.registered ? "Ripristina associazione" : "Ripristina domanda",
+                description: a.registered
+                  ? "Torna nel registro come archiviata: le rappresentanze terminate restano revocate e la scheda non torna sul sito. I suoi eventi tornano visibili."
+                  : "La domanda di registrazione torna com’era: le richieste che l’eliminazione aveva chiuso si riaprono, nello stato in cui erano.",
+                label: "Ripristina",
+                action: (reason) => ({ action: "restore", reason }),
+              })
+            }
+          >
+            {a.registered ? "Ripristina associazione" : "Ripristina domanda"}
+          </MenuItem>
+        ) : (
+          <>
+            {publishable && (
+              <MenuItem onClick={() => editProfile(undefined, true)}>Modifica e pubblica la scheda</MenuItem>
+            )}
+            {manageable && <MenuItem onClick={openAdd}>Aggiungi referente</MenuItem>}
+            {a.registered && (
+              <>
+                <MenuSeparator />
+                {a.status !== "active" && <MenuItem onClick={() => askStatus("active", false)}>Riattiva</MenuItem>}
+                {a.status === "active" && (
+                  <>
+                    <MenuItem onClick={() => askStatus("suspended", false)}>Sospendi gestione</MenuItem>
+                    <MenuItem onClick={() => askStatus("suspended", true)}>Sospendi e oscura</MenuItem>
+                  </>
+                )}
+                {a.published && (
+                  <MenuItem
+                    onClick={() =>
+                      setReasonAction({
+                        title: "Rimuovi dal sito",
+                        description: "Il record e i referenti rimangono nel registro.",
+                        danger: true,
+                        action: (reason) => ({ action: "unpublish", reason }),
+                      })
+                    }
+                  >
+                    Oscura scheda
+                  </MenuItem>
+                )}
+                {a.status !== "archived" && <MenuItem onClick={() => askStatus("archived", true)}>Archivia</MenuItem>}
+                <MenuSeparator />
+                <MenuItem disabled={lookingUp} onClick={openMerge}>
+                  Unisci a un’altra associazione
+                </MenuItem>
+              </>
+            )}
+            <MenuItem
+              variant="destructive"
+              onClick={() =>
+                setReasonAction({
+                  title: a.registered ? "Eliminare l’associazione?" : "Eliminare la domanda?",
+                  description: a.registered
+                    ? "Sparisce dal registro, dal sito e dagli elenchi dei referenti. Le rappresentanze terminano, le richieste aperte si chiudono e i suoi eventi vengono nascosti. Lo storico resta e il Direttivo può ripristinarla dalle associazioni eliminate."
+                    : "La domanda di registrazione si chiude e sparisce dagli elenchi. Lo storico resta e il Direttivo può ripristinarla dalle associazioni eliminate.",
+                  label: a.registered ? "Elimina associazione" : "Elimina domanda",
+                  danger: true,
+                  confirmName: a.name,
+                  action: (reason) => ({ action: "delete", reason }),
+                })
+              }
+            >
+              {a.registered ? "Elimina associazione" : "Elimina domanda"}
+            </MenuItem>
+          </>
+        )}
+      </MenuContent>
+    </Menu>
+  )
   const working = a.requests.find((q) => q.kind === "content" && ["draft", "changes", "submitted"].includes(q.status))
   const publishLabel = a.publishedProfile ? "Proponi modifiche" : "Prepara la scheda da pubblicare"
   const activeMembers = a.members.filter((member) => member.active)
   const responsibleCount = activeMembers.filter((member) => member.role === "responsible").length
-  function editProfile(q?: Request) {
+  /** `direct`: the Direttivo changes the registry's profile and publishes it at once, without a request. */
+  function editProfile(q?: Request, direct = false) {
     const evidence =
       q?.kind === "registration"
         ? readAssociationEmail(q.explanation)
@@ -220,11 +403,12 @@ export function PortalDetail({
     profileAttempt.current = null
     setEdit({
       revision: a.revision,
-      requestId: q?.id ?? null,
-      profile: q?.profile ?? a.profile,
-      explanation: evidence.explanation,
-      associationEmail: evidence.email,
-      canSend: q?.kind === "registration" ? q.by === user.sub : a.canSubmit,
+      requestId: direct ? null : (q?.id ?? null),
+      profile: direct ? a.profile : (q?.profile ?? a.profile),
+      explanation: direct ? "" : evidence.explanation,
+      associationEmail: direct ? "" : evidence.email,
+      canSend: !direct && (q?.kind === "registration" ? q.by === user.sub : a.canSubmit),
+      direct,
     })
   }
   async function saveDraftOnly() {
@@ -257,7 +441,13 @@ export function PortalDetail({
     const links = linkNumbers(edit.profile)
     setSubmittingDialog(true)
     try {
-      if (!edit.canSend || draftOnly) {
+      if (edit.direct) {
+        const action = { action: "publish" as const, profile: payload.profile, note: edit.explanation.trim() }
+        // A publication saved whose answer was lost is confirmed by the same command ID, not refused as stale.
+        const key = JSON.stringify([a.id, edit.revision, action.profile, action.note])
+        if (publishAttempt.current?.key !== key) publishAttempt.current = { key, id: crypto.randomUUID() }
+        await run(action, { links, revision: edit.revision, commandId: publishAttempt.current.id })
+      } else if (!edit.canSend || draftOnly) {
         await run(payload, { links, revision: edit.revision })
       } else {
         const save = parseForm(
@@ -357,8 +547,26 @@ export function PortalDetail({
           <RecordHeader
             title={a.name}
             avatar={a.registered && <AssociationMark name={a.name} logo={a.publishedProfile?.logo ?? null} />}
-            meta={a.registered ? statusLabel[a.role ?? a.status] : "Domanda di registrazione"}
+            meta={
+              a.deletedAt ? "Eliminata" : a.registered ? statusLabel[a.role ?? a.status] : "Domanda di registrazione"
+            }
+            actions={management}
           />
+          {a.deletedAt && (
+            <InlineAlert tone="danger">
+              {a.mergedInto ? (
+                <>
+                  Associazione unita a un’altra il {dateFormat.format(new Date(a.deletedAt))}: referenti ed eventi sono
+                  passati lì.{" "}
+                  <Link to="/dashboard/associations/$id" params={{ id: a.mergedInto }} className="underline">
+                    Apri l’associazione
+                  </Link>
+                </>
+              ) : (
+                `Associazione eliminata il ${dateFormat.format(new Date(a.deletedAt))}. La vede solo il Direttivo, che può ripristinarla da Gestione.`
+              )}
+            </InlineAlert>
+          )}
           {a.unrepresented && a.registered && a.operator && tab === "members" && (
             <InlineAlert tone="warning">
               Nessun responsabile attivo. Invita un referente o esamina una richiesta di accesso.
@@ -367,7 +575,7 @@ export function PortalDetail({
           {a.status === "suspended" && (
             <InlineAlert tone="warning">
               {a.operator
-                ? "La gestione è sospesa. Riattiva l’associazione da Attività prima di approvare richieste."
+                ? "La gestione è sospesa. Riattiva l’associazione da Gestione prima di approvare richieste."
                 : "La gestione è sospesa. Puoi consultare le richieste e contattare PoliNetwork per la riattivazione."}
             </InlineAlert>
           )}
@@ -376,7 +584,7 @@ export function PortalDetail({
               label="Sezioni dell’associazione"
               current={tab}
               tabs={[
-                ...(a.registered ? [{ id: "home", label: "Home", icon: House } as const] : []),
+                ...(a.registered && !a.deletedAt ? [{ id: "home", label: "Home", icon: House } as const] : []),
                 { id: "profile", label: "Scheda pubblica", icon: Globe2 },
                 ...(events ? [{ id: "events", label: "Eventi", icon: CalendarDays } as const] : []),
                 { id: "requests", label: "Richieste", icon: ClipboardList },
@@ -400,7 +608,11 @@ export function PortalDetail({
               <section className="space-y-4">
                 <SectionHeading
                   title="Scheda sul sito"
-                  action={!working && a.canEdit && <Button onClick={() => editProfile()}>{publishLabel}</Button>}
+                  action={
+                    a.operator
+                      ? publishable && <Button onClick={() => editProfile(undefined, true)}>Modifica e pubblica</Button>
+                      : !working && a.canEdit && <Button onClick={() => editProfile()}>{publishLabel}</Button>
+                  }
                 />
                 {a.publishedProfile ? (
                   <ProfilePreview
@@ -748,24 +960,29 @@ export function PortalDetail({
             <section className={panelClass}>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="font-medium">Referenti autorizzati</h2>
-                {a.canManage && a.registered && a.status === "active" && (
-                  <Button
-                    onClick={() => {
-                      // A new invitation starts empty; a failed send keeps its fields, since the dialog stays open.
-                      inviteAttempt.current = null
-                      setEmail("")
-                      setRole("collaborator")
-                      setExplanation("")
-                      setInviting(true)
-                    }}
-                  >
-                    Invita referente
-                  </Button>
-                )}
+                <div className="flex flex-wrap gap-2">
+                  {a.operator && manageable && <Button onClick={openAdd}>Aggiungi referente</Button>}
+                  {a.canManage && a.registered && a.status === "active" && (
+                    <Button
+                      variant={a.operator ? "outline" : "default"}
+                      onClick={() => {
+                        // A new invitation starts empty; a failed send keeps its fields, since the dialog stays open.
+                        inviteAttempt.current = null
+                        setEmail("")
+                        setRole("collaborator")
+                        setExplanation("")
+                        setInviting(true)
+                      }}
+                    >
+                      Invita referente
+                    </Button>
+                  )}
+                </div>
               </div>
               <p className="text-sm text-(--pn-fg-muted)">
-                Ogni nuovo referente accetta con il proprio account; PoliNetwork approva poi il collegamento. I
-                collaboratori preparano le schede, i responsabili le inviano.
+                {a.operator
+                  ? "Il Direttivo aggiunge subito chi ha già un account, oppure invita per email chi deve ancora accedere. Ruoli e revoche cambiano subito. I collaboratori preparano le schede, i responsabili le inviano."
+                  : "Ogni nuovo referente accetta con il proprio account; PoliNetwork approva poi il collegamento. I collaboratori preparano le schede, i responsabili le inviano."}
               </p>
               {activeMembers.map((m) => {
                 const self = m.sub === user.sub
@@ -778,10 +995,13 @@ export function PortalDetail({
                     (q.status === "submitted" || q.status === "changes")
                 )
                 const pending = open.length > 0
-                const canPropose = a.canManage && a.registered && a.status === "active" && !self && !lastResponsible
+                const canPropose =
+                  !a.operator && a.canManage && a.registered && a.status === "active" && !self && !lastResponsible
                 const canChangeRole = canPropose && !pending
                 const canRemove = canPropose && !open.some((q) => q.remove)
                 const nextRole = m.role === "responsible" ? "collaborator" : "responsible"
+                // The Direttivo changes a role at once; the last responsible steps down only once another is named.
+                const canSetRole = a.operator && manageable && !(lastResponsible && nextRole === "collaborator")
                 const changeRoleLabel = nextRole === "collaborator" ? "Rendi collaboratore" : "Rendi responsabile"
                 return (
                   <div
@@ -799,6 +1019,38 @@ export function PortalDetail({
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
+                      {canSetRole && (
+                        <Button
+                          variant="outline"
+                          onClick={() =>
+                            setReasonAction({
+                              title: changeRoleLabel,
+                              description: [
+                                `${m.name} diventa subito ${statusLabel[nextRole].toLowerCase()}.`,
+                                // As in the backend: only a pending change of this person's role is closed.
+                                open.some((q) => q.kind === "membership" && !q.remove) &&
+                                  "La proposta di cambio di ruolo in corso per questa persona viene chiusa.",
+                                open.some((q) => q.remove) && "La richiesta di rimozione in corso resta aperta.",
+                                m.role === "responsible" &&
+                                  a.requests.some(
+                                    (q) =>
+                                      q.kind === "membership" &&
+                                      q.by === m.sub &&
+                                      !q.staffProposal &&
+                                      (q.status === "submitted" || q.status === "changes")
+                                  ) &&
+                                  "Le proposte sui referenti fatte da questa persona e ancora aperte vengono chiuse.",
+                              ]
+                                .filter(Boolean)
+                                .join(" "),
+                              label: "Cambia ruolo",
+                              action: (reason) => ({ action: "role", sub: m.sub, role: nextRole, reason }),
+                            })
+                          }
+                        >
+                          {changeRoleLabel}
+                        </Button>
+                      )}
                       {canChangeRole && (
                         <Button
                           variant="outline"
@@ -934,92 +1186,6 @@ export function PortalDetail({
               )}
             </div>
           )}
-          {tab === "activity" && a.operator && a.registered && (
-            <section className={panelClass}>
-              <h2 className="font-medium">Gestione PoliNetwork</h2>
-              <div className="flex flex-wrap gap-2">
-                {a.status !== "active" && (
-                  <Button
-                    variant="outline"
-                    onClick={() =>
-                      setReasonAction({
-                        title: "Riattiva associazione",
-                        description:
-                          a.status === "archived"
-                            ? "Le rappresentanze terminate restano revocate. La scheda non viene ripubblicata automaticamente."
-                            : "I referenti già autorizzati potranno modificare di nuovo la scheda.",
-                        action: (reason) => ({ action: "status", status: "active", hide: false, reason }),
-                      })
-                    }
-                  >
-                    Riattiva
-                  </Button>
-                )}
-                {a.status === "active" && (
-                  <>
-                    <Button
-                      variant="outline"
-                      onClick={() =>
-                        setReasonAction({
-                          title: "Sospendi la gestione",
-                          description:
-                            "I referenti non potranno modificare la scheda. La versione pubblicata resta online.",
-                          danger: true,
-                          action: (reason) => ({ action: "status", status: "suspended", hide: false, reason }),
-                        })
-                      }
-                    >
-                      Sospendi gestione
-                    </Button>
-                    <Button
-                      variant="outline"
-                      onClick={() =>
-                        setReasonAction({
-                          title: "Sospendi e oscura",
-                          description: "Blocca la gestione e rimuove la scheda dal sito.",
-                          danger: true,
-                          action: (reason) => ({ action: "status", status: "suspended", hide: true, reason }),
-                        })
-                      }
-                    >
-                      Sospendi e oscura
-                    </Button>
-                  </>
-                )}
-                {a.published && (
-                  <Button
-                    variant="ghost"
-                    onClick={() =>
-                      setReasonAction({
-                        title: "Rimuovi dal sito",
-                        description: "Il record e i referenti rimangono nel registro.",
-                        danger: true,
-                        action: (reason) => ({ action: "unpublish", reason }),
-                      })
-                    }
-                  >
-                    Oscura scheda
-                  </Button>
-                )}
-                {a.status !== "archived" && (
-                  <Button
-                    variant="ghost"
-                    onClick={() =>
-                      setReasonAction({
-                        title: "Archivia associazione",
-                        description:
-                          "Termina tutte le rappresentanze e chiude le richieste di accesso e gli inviti. Conserva lo storico e rimuove la scheda pubblica.",
-                        danger: true,
-                        action: (reason) => ({ action: "status", status: "archived", hide: true, reason }),
-                      })
-                    }
-                  >
-                    Archivia
-                  </Button>
-                )}
-              </div>
-            </section>
-          )}
         </div>
         {edit && (
           <FormDialog
@@ -1030,23 +1196,35 @@ export function PortalDetail({
             }}
             title={a.registered ? "Modifica la scheda per il sito" : "Modifica la registrazione"}
             description={
-              a.registered
-                ? edit.canSend
-                  ? "Completa le due descrizioni e la motivazione. Il Direttivo esaminerà la proposta prima di pubblicarla sul sito."
-                  : "Un responsabile potrà inviare a PoliNetwork le modifiche che salvi."
-                : "Invia la registrazione aggiornata a PoliNetwork per la verifica."
+              edit.direct
+                ? working
+                  ? "Le modifiche vanno subito sul sito. C’è una proposta dei referenti in corso: se la approvi dopo, sostituirà questa versione."
+                  : "Le modifiche vanno subito sul sito, senza una richiesta da approvare."
+                : a.registered
+                  ? edit.canSend
+                    ? "Completa le due descrizioni e la motivazione. Il Direttivo esaminerà la proposta prima di pubblicarla sul sito."
+                    : "Un responsabile potrà inviare a PoliNetwork le modifiche che salvi."
+                  : "Invia la registrazione aggiornata a PoliNetwork per la verifica."
             }
             noun="scheda"
             locale="it"
             size="lg"
             dirty
             submitLabel={
-              profileAttempt.current?.saved ? "Riprova l’invio" : edit.canSend ? "Invia a PoliNetwork" : "Salva bozza"
+              edit.direct
+                ? "Salva e pubblica"
+                : profileAttempt.current?.saved
+                  ? "Riprova l’invio"
+                  : edit.canSend
+                    ? "Invia a PoliNetwork"
+                    : "Salva bozza"
             }
             canSubmit={
               !logoUploading &&
               validAssociationEmail(edit.associationEmail) &&
-              (!edit.canSend || readyToSend(edit.profile, edit.explanation, !a.registered))
+              (edit.direct
+                ? !!edit.profile.descriptionIt.trim() && !!edit.profile.descriptionEn.trim()
+                : !edit.canSend || readyToSend(edit.profile, edit.explanation, !a.registered))
             }
             error={draftError ?? undefined}
             footerStart={
@@ -1076,11 +1254,19 @@ export function PortalDetail({
                 onChange={(profile) => setEdit((current) => current && { ...current, profile })}
               />
               <TextField
-                label={a.registered ? "Motivazione per PoliNetwork" : "Il tuo ruolo nell’associazione"}
+                label={
+                  edit.direct
+                    ? "Nota (facoltativa)"
+                    : a.registered
+                      ? "Motivazione per PoliNetwork"
+                      : "Il tuo ruolo nell’associazione"
+                }
                 hint={
-                  a.registered
-                    ? "Spiega cosa cambia nella scheda. La motivazione è richiesta per inviarla e resta privata."
-                    : "Spiega perché puoi rappresentare l’associazione e come verificare il tuo ruolo."
+                  edit.direct
+                    ? "Resta nello storico dell’associazione, visibile al Direttivo."
+                    : a.registered
+                      ? "Spiega cosa cambia nella scheda. La motivazione è richiesta per inviarla e resta privata."
+                      : "Spiega perché puoi rappresentare l’associazione e come verificare il tuo ruolo."
                 }
                 maxLength={4000}
                 value={edit.explanation}
@@ -1182,6 +1368,99 @@ export function PortalDetail({
               <SelectField id="invite-role" value={role} options={roleOptions} onChange={setRole} />
             </FormField>
             <TextField label="Motivazione" value={explanation} onChange={setExplanation} multiline />
+          </fieldset>
+        </FormDialog>
+        <FormDialog
+          open={adding}
+          onOpenChange={setAdding}
+          title="Aggiungi un referente"
+          description="Per chi ha già un account PoliNetwork o Google con cui ha fatto l’accesso: diventa subito referente e riceve un’email. Chi non ha ancora un account va invitato."
+          noun="referente"
+          locale="it"
+          dirty={!!addEmail || !!addReason}
+          submitLabel="Aggiungi referente"
+          canSubmit={!!addEmail.trim() && !!addReason.trim()}
+          onSubmit={async () => {
+            const action = { action: "add" as const, email: addEmail.trim(), role: addRole, reason: addReason }
+            const key = JSON.stringify([a.id, addEmail.trim(), addRole, addReason.trim()])
+            if (addAttempt.current?.key !== key) addAttempt.current = { key, id: crypto.randomUUID() }
+            setSubmittingDialog(true)
+            try {
+              await run(action, { commandId: addAttempt.current.id })
+              setAdding(false)
+            } finally {
+              setSubmittingDialog(false)
+            }
+          }}
+        >
+          <fieldset disabled={submittingDialog} className="flex flex-col gap-4">
+            <TextField
+              label="Email dell’account"
+              value={addEmail}
+              onChange={setAddEmail}
+              type="email"
+              hint="L’indirizzo con cui la persona accede al portale."
+            />
+            <FormField label="Ruolo" htmlFor="add-role">
+              <SelectField id="add-role" value={addRole} options={roleOptions} onChange={setAddRole} />
+            </FormField>
+            <TextField label="Motivazione" value={addReason} onChange={setAddReason} multiline />
+          </fieldset>
+        </FormDialog>
+        <FormDialog
+          open={merging}
+          onOpenChange={setMerging}
+          title="Unisci a un’altra associazione"
+          description={`${a.name} viene eliminata: i suoi referenti e i suoi eventi passano all’associazione che scegli, che tiene la propria scheda. Non si può annullare.`}
+          noun="unione"
+          locale="it"
+          tone="danger"
+          dirty={!!mergeDestination || !!mergeReason}
+          submitLabel="Unisci"
+          canSubmit={
+            !!mergeDestination && destinationOptions.some((d) => d.value === mergeDestination) && !!mergeReason.trim()
+          }
+          onSubmit={async () => {
+            if (!mergeDestination || !destinationOptions.some((d) => d.value === mergeDestination)) return
+            const destinationId = mergeDestination
+            const action = { action: "merge" as const, destinationId, reason: mergeReason }
+            const key = JSON.stringify([a.id, destinationId, mergeReason.trim()])
+            if (mergeAttempt.current?.key !== key) mergeAttempt.current = { key, id: crypto.randomUUID() }
+            setSubmittingDialog(true)
+            try {
+              await review({
+                data: parseForm(commandSchema, {
+                  ...action,
+                  id: a.id,
+                  revision: a.revision,
+                  commandId: mergeAttempt.current.id,
+                }),
+              })
+              // The index, this page and the shell's counts reload first; `reload` warns if they could not.
+              const reloaded = await reload()
+              setMerging(false)
+              // What remains is the destination: its page shows the merged representatives and events.
+              try {
+                await router.navigate({ to: "/dashboard/associations/$id", params: { id: destinationId } })
+              } catch (error) {
+                console.error(error)
+              }
+              if (reloaded) appToast.success("Associazioni unite.")
+            } finally {
+              setSubmittingDialog(false)
+            }
+          }}
+        >
+          <fieldset disabled={submittingDialog} className="flex flex-col gap-4">
+            <FormField label="Associazione che resta" htmlFor="merge-destination">
+              <SelectField
+                id="merge-destination"
+                value={mergeDestination}
+                onChange={setMergeDestination}
+                options={destinationOptions}
+              />
+            </FormField>
+            <TextField label="Motivazione" value={mergeReason} onChange={setMergeReason} multiline />
           </fieldset>
         </FormDialog>
       </PageContent>

@@ -177,7 +177,7 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
     },
     async change(id, operation, options) {
       const record = records.get(id)
-      if (!record) throw new Error("Associazione non trovata.")
+      if (!record) throw new TRPCError({ code: "NOT_FOUND", message: "Association not found" })
       const next = structuredClone(record)
       const mail: Mail[] = []
       const since = new Date(Date.now() - 86_400_000).toISOString()
@@ -208,46 +208,73 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
       for (const message of mail) console.info("[agent] Mail associazioni:", message.subject)
       return result
     },
-    async transfer(from, to, operation) {
+    async transfer(from, to, operation, _actor, moveEvents) {
       const source = records.get(from)
       const destination = records.get(to)
-      if (!source || !destination) throw new Error("Associazione non trovata.")
+      if (!source || !destination) throw new TRPCError({ code: "NOT_FOUND" })
       const sourceCopy = structuredClone(source)
       const destinationCopy = structuredClone(destination)
       const result = operation(sourceCopy, destinationCopy)
       records.set(from, sourceCopy)
       records.set(to, destinationCopy)
+      if (moveEvents) moveEvents(eventStore.moveAssociation(from, to))
       return result
     },
   }
-  const service = createAssociationService(store, dashboardUrl.origin, isFakeUpload)
-  const events = createEventService(
-    memoryEventStore(
-      store,
-      samples
-        ? sampleEvents(id, member, partnerId, new URL("/association-preview/torneo-scacchi.webp", dashboardUrl).href)
-        : []
-    ),
+  // The accounts PoliNetwork Auth would find by address: the signed-in user, the sample people and one who represents
+  // nothing yet (Luca Ferri), for representatives the Direttivo adds directly.
+  const accounts = [
+    { sub: user.sub, name: user.name, email: user.email },
+    { sub: "sample-responsible", name: "Giulia Bianchi", email: "giulia@example.org" },
+    { sub: "sample-collaborator", name: "Sara Conti", email: "sara@example.org" },
+    { sub: "sample-beta", name: "Marco Rossi", email: "marco@example.org" },
+    { sub: "sample-applicant", name: "Elena Verdi", email: "elena@example.org" },
+    { sub: "sample-luca", name: "Luca Ferri", email: "luca@example.org" },
+  ]
+  const findAccount = async (email: string) => {
+    const matches = accounts.filter((account) => account.email.toLowerCase() === email.trim().toLowerCase())
+    if (matches.length > 1)
+      throw new TRPCError({
+        code: "CONFLICT",
+        message: "More than one account uses this address: send an invitation instead",
+      })
+    return matches[0] ?? null
+  }
+  // The merge is saved: what cannot follow is logged, as the backend does.
+  const service = createAssociationService(store, dashboardUrl.origin, isFakeUpload, findAccount, async (...args) => {
+    try {
+      await events.afterMerge(...args)
+    } catch (error) {
+      console.error("[agent] Unione: eventi non aggiornati", error)
+    }
+  })
+  const eventStore = memoryEventStore(
     store,
-    dashboardUrl.origin,
-    isFakeUpload
+    samples
+      ? sampleEvents(id, member, partnerId, new URL("/association-preview/torneo-scacchi.webp", dashboardUrl).href)
+      : []
   )
+  const events = createEventService(eventStore, store, dashboardUrl.origin, isFakeUpload)
   return {
     service,
     events,
+    /** As the backend's: `override` is an operator who also holds `associations:override` (the Master Admin). */
     viewer(user: User, permissions: readonly string[]): Viewer {
-      return {
-        ...user,
-        operator:
-          scenario === "operator" &&
-          permissions.includes("admin:access") &&
-          permissions.includes("associations:review"),
-      }
+      const operator =
+        scenario === "operator" && permissions.includes("admin:access") && permissions.includes("associations:review")
+      return { ...user, operator, override: operator && permissions.includes("associations:override") }
+    },
+    /** For tests: another account at an address that one already uses, as PoliNetwork Auth may have. */
+    addAccount(account: { sub: string; name: string; email: string }) {
+      accounts.push(account)
     },
   }
 }
 
-/** Sample events: Alfa's own in each step of the review, and one of Beta's that Alfa co-organizes. */
+/**
+ * Sample events: Alfa's own in each step of the review, one of Beta's that Alfa co-organizes, and two of the
+ * Direttivo's: PoliNetwork's own, published, and one it prepared for Alfa, waiting for Alfa's confirmation.
+ */
 function sampleEvents(alfa: string, author: C.Member, beta: string, chessPoster: string): CalendarEvent[] {
   const now = Date.now()
   const at = (days: number, hour: number) => {
@@ -256,12 +283,13 @@ function sampleEvents(alfa: string, author: C.Member, beta: string, chessPoster:
     return day.toISOString()
   }
   const created = new Date(now - 3 * 86_400_000).toISOString()
+  const direttivo = { sub: "sample-direttivo", name: "Laura Neri" }
   const event = (
     id: string,
     title: string,
     days: number,
     status: EventStatus,
-    owner = alfa,
+    owner: string | null = alfa,
     by: { sub: string; name: string } = author,
     coOrganizerIds: string[] = [],
     details: Partial<C.EventContent> = {}
@@ -300,6 +328,7 @@ function sampleEvents(alfa: string, author: C.Member, beta: string, chessPoster:
     return {
       id,
       associationId: owner,
+      managedBy: "association",
       status,
       revision: history.length - 1,
       collaborationDecisions: {},
@@ -328,6 +357,22 @@ function sampleEvents(alfa: string, author: C.Member, beta: string, chessPoster:
       })),
     }
   }
+  /** The Direttivo's event with nobody to ask: sending it put it online at once, with no review in between. */
+  const publishedByDirettivo = (e: CalendarEvent): CalendarEvent => ({
+    ...e,
+    managedBy: "polinetwork",
+    revision: 1,
+    transitions: (["draft", "approved"] as const).map((to, index) => ({
+      id: randomUUID(),
+      kind: "transition",
+      from: index === 0 ? null : "draft",
+      to,
+      at: created,
+      actorName: e.createdByName,
+      note: "",
+      internal: false,
+    })),
+  })
   /** An approved event whose venue a responsible changed: the approved version stays online while PoliNetwork reviews it. */
   const changedAfterApproval = (e: CalendarEvent): CalendarEvent => ({
     ...e,
@@ -370,6 +415,21 @@ function sampleEvents(alfa: string, author: C.Member, beta: string, chessPoster:
       { sub: "sample-beta", name: "Marco Rossi" },
       [alfa]
     ),
+    publishedByDirettivo(
+      event("5f0b8a3e-6c1d-4e2a-9b7f-0d4c3e2a1b90", "Festa di inizio anno", 6, "approved", null, direttivo)
+    ),
+    {
+      ...event(
+        "8a2e4c6d-0f1b-4d3e-a5c7-9e8f7a6b5c4d",
+        "Giornata delle associazioni",
+        18,
+        "submitted",
+        alfa,
+        direttivo,
+        [beta]
+      ),
+      managedBy: "polinetwork",
+    },
   ]
 }
 type EventStatus = C.EventStatus
@@ -411,11 +471,16 @@ export function fakePortalEventsApi(user: User, permissions: readonly string[], 
       C.calendarEventListSchema.parse(await events.queue(viewer, status)),
     get: async ({ id }: { id: string }) => C.calendarEventSchema.parse(await events.get(viewer, id)),
     create: async (input: Parameters<typeof events.create>[1]) => ({ id: (await events.create(viewer, input)).id }),
+    createAsPoliNetwork: async (input: Parameters<typeof events.createAsPoliNetwork>[1]) => ({
+      id: (await events.createAsPoliNetwork(viewer, input)).id,
+    }),
     command: async (input: C.EventCommand) => events.command(viewer, input),
     uploadPoster: async (input: FormData) => {
-      // `posterFormSchema` has already checked the form; this only reads the association back out of it.
-      const { id: associationId } = C.refSchema.parse({ id: input.get("associationId") })
-      if (!(await events.canPropose(viewer, associationId))) throw new TRPCError({ code: "FORBIDDEN" })
+      // `posterFormSchema` has already checked the form; this only reads the association back out of it. Without one,
+      // a poster for one of the Direttivo's events.
+      const associationId = input.get("associationId") ? C.refSchema.parse({ id: input.get("associationId") }).id : null
+      const allowed = viewer.operator || (associationId && (await events.canPropose(viewer, associationId)))
+      if (!allowed) throw new TRPCError({ code: "FORBIDDEN" })
       const url = `https://example.org/event-poster-${randomUUID()}.png`
       fakePosters.add(url)
       return { url }

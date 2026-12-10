@@ -1,6 +1,16 @@
 import { getRouteApi, Link, useRouteContext, useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
-import { ArrowRight, Building2, CalendarDays, Check, ClipboardList, Plus, Search, UsersRound } from "lucide-react"
+import {
+  ArrowRight,
+  Building2,
+  CalendarDays,
+  Check,
+  ClipboardList,
+  Plus,
+  Search,
+  Trash2,
+  UsersRound,
+} from "lucide-react"
 import { useCallback, useRef, useState } from "react"
 import type { z } from "zod"
 
@@ -159,6 +169,8 @@ function AccessRequestDialog({
   )
 }
 
+const deletedDate = new Intl.DateTimeFormat("it-IT", { dateStyle: "medium", timeZone: "Europe/Rome" })
+
 export function PortalIndex({
   portal,
   directory,
@@ -248,7 +260,10 @@ export function PortalIndex({
     setCreating(true)
   }
   const matches = (name: string) => name.toLocaleLowerCase("it").includes(query.trim().toLocaleLowerCase("it"))
-  const registry = portal.associations.filter((a) => (portal.operator ? a.registered : a.role))
+  const registry = portal.associations.filter((a) => !a.deletedAt && (portal.operator ? a.registered : a.role))
+  // Only approvers receive deleted associations: kept apart, to restore one or to follow where it was merged.
+  const deleted = portal.associations.filter((a) => a.deletedAt)
+  const nameOf = (id: string | null) => portal.associations.find((a) => a.id === id)?.name
   const open = portal.requests.filter(isOpenRequest)
   const ready = open.filter((r) => r.status === "submitted" && (r.kind !== "membership" || r.accepted))
   const waiting = open.filter((r) => !ready.includes(r))
@@ -288,6 +303,9 @@ export function PortalIndex({
           ? [
               { id: "requests" as const, label: "Richieste", icon: ClipboardList, count: ready.length },
               { id: "registry" as const, label: "Registro", icon: Building2 },
+              ...(deleted.length || view === "deleted"
+                ? [{ id: "deleted" as const, label: "Eliminate", icon: Trash2, count: deleted.length }]
+                : []),
             ]
           : [
               { id: "registry" as const, label: "Associazioni", icon: Building2 },
@@ -452,6 +470,50 @@ export function PortalIndex({
                 )
               )}
             </>
+          )}
+          {view === "deleted" && portal.operator && (
+            <section className="space-y-3">
+              <p className={muted}>
+                Le associazioni eliminate non compaiono altrove: solo il Direttivo le vede, e può ripristinarle da
+                Gestione. Quelle unite a un’altra restano unite.
+              </p>
+              {deleted.filter((a) => matches(a.name)).length ? (
+                <div className="grid gap-4 lg:grid-cols-2">
+                  {deleted
+                    .filter((a) => matches(a.name))
+                    .map((a) => (
+                      <article key={a.id} className={panelClass}>
+                        <div className="min-w-0 space-y-1">
+                          <h3 className="font-semibold break-words">{a.name}</h3>
+                          <p className={muted}>
+                            {a.mergedInto
+                              ? `Unita a ${nameOf(a.mergedInto) ?? "un’altra associazione"}`
+                              : a.registered
+                                ? "Associazione eliminata"
+                                : "Domanda di registrazione eliminata"}
+                            {a.deletedAt && ` · ${deletedDate.format(new Date(a.deletedAt))}`}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 border-t border-(--pn-line) pt-3">
+                          <Link
+                            className={manageLink}
+                            to="/dashboard/associations/$id"
+                            params={{ id: a.mergedInto ?? a.id }}
+                            search={{ tab: a.mergedInto ? "home" : "activity" }}
+                          >
+                            {a.mergedInto ? "Apri l’associazione che resta" : "Apri associazione"}
+                            <ArrowRight data-icon="inline-end" aria-hidden />
+                          </Link>
+                        </div>
+                      </article>
+                    ))}
+                </div>
+              ) : query.trim() ? (
+                noMatch
+              ) : (
+                <EmptyState icon={Trash2} title="Nessuna associazione eliminata" text="Il registro è al completo." />
+              )}
+            </section>
           )}
           {view === "requests" && (
             <section className="space-y-4">

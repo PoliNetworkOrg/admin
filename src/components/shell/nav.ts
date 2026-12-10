@@ -496,7 +496,7 @@ const associations: Service = {
     },
     {
       id: "events",
-      title: "Revisione eventi",
+      title: "Eventi",
       icon: CalendarDays,
       path: "/dashboard/associations/events",
       permission: "associations:review",

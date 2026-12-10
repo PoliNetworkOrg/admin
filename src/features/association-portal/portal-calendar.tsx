@@ -16,9 +16,12 @@ import {
   FormField,
   InlineAlert,
   KeyValueList,
+  RadioCard,
+  RadioCardGroup,
   RecordHeader,
   SectionHeading,
   SegmentedControl,
+  SelectField,
   StatusBadge,
   type DataTableColumn,
   type StatusTone,
@@ -34,7 +37,7 @@ import { formatMoment, romeMoment, romeParts, romeTimeExists } from "./portal-da
 import { EventWebsitePreview } from "./portal-event-preview"
 import { parseForm } from "./portal-form"
 import { PortalMedia } from "./portal-media"
-import { reviewPortalEvent } from "./portal-review.functions"
+import { createPoliNetworkEvent, reviewPortalEvent } from "./portal-review.functions"
 import { panelClass, TextField } from "./portal-ui"
 import {
   type CalendarEvent,
@@ -42,12 +45,13 @@ import {
   eventCommandSchema,
   type EventContent,
   eventContentSchema,
+  eventCreateAsPoliNetworkSchema,
   eventCreateSchema,
   type EventStatus,
   isEventOperatorAction,
   POSTER_MAX_BYTES,
 } from "./portal.contract"
-import { getPortalDirectory } from "./portal.functions"
+import { getPortal, getPortalDirectory } from "./portal.functions"
 
 type Action = EventCommand extends infer T ? (T extends EventCommand ? Omit<T, "id" | "revision"> : never) : never
 type Association = { id: string; name: string }
@@ -69,14 +73,43 @@ const statusTone = {
   cancelled: "neutral",
 } satisfies Record<EventStatus, StatusTone>
 
-/** A confirmation, or a co-organizer added before they were asked (`legacy`), as the backend counts them. */
+/**
+ * A confirmation, a co-organizer added before they were asked (`legacy`) or credited by the Direttivo without asking
+ * (`polinetwork`), as the backend counts them.
+ */
 const consents = (decision: CalendarEvent["coOrganizers"][number]["decision"]) =>
-  decision === "confirmed" || decision === "legacy"
+  decision === "confirmed" || decision === "legacy" || decision === "polinetwork"
+
+/** The Direttivo prepares and sends this event itself: PoliNetwork's own, or one an association organizes. */
+const byDirettivo = (event: CalendarEvent) => event.managedBy === "polinetwork"
+
+type Invitation = CalendarEvent["coOrganizers"][number] & { organizer: boolean }
+/** Every association asked to confirm: the organizer of a Direttivo's event first, then the co-organizers. */
+const invitationsOf = (event: CalendarEvent): Invitation[] => [
+  ...(event.organizerConsent && event.associationId
+    ? [{ id: event.associationId, name: event.associationName, ...event.organizerConsent, organizer: true }]
+    : []),
+  ...event.coOrganizers.map((association) => ({ ...association, organizer: false })),
+]
+
+/**
+ * Whether saving `coOrganizerIds` into the Direttivo's published event names an association that has not answered yet:
+ * the backend then asks only the new ones, and the version online stays until they confirm (`askNew`).
+ */
+const namesNewAssociation = (event: CalendarEvent, coOrganizerIds: string[]) => {
+  const answered = new Set(invitationsOf(event).flatMap(({ id, decision }) => (decision ? [id] : [])))
+  return [...(event.associationId ? [event.associationId] : []), ...coOrganizerIds].some((id) => !answered.has(id))
+}
+
+/** "Alfa", "Alfa e Beta", "Alfa, Beta e Gamma". */
+const names = (list: { name: string }[]) =>
+  new Intl.ListFormat("it", { type: "conjunction" }).format(list.map(({ name }) => name))
 
 const collaborationGate = (event: CalendarEvent) => {
   if (event.status !== "submitted") return null
-  if (event.coOrganizers.some(({ decision }) => decision === "declined")) return "declined"
-  if (event.coOrganizers.some(({ decision }) => !consents(decision))) return "pending"
+  const invitations = invitationsOf(event)
+  if (invitations.some(({ decision }) => decision === "declined")) return "declined"
+  if (invitations.some(({ decision }) => !consents(decision))) return "pending"
   return null
 }
 
@@ -88,6 +121,9 @@ function WorkingStatusBadge({ event }: { event: CalendarEvent }) {
   const gate = collaborationGate(event)
   if (gate === "declined") return <StatusBadge tone="danger">Collaborazione rifiutata</StatusBadge>
   if (gate === "pending") return <StatusBadge tone="warning">In attesa di conferme</StatusBadge>
+  // Nobody approves the Direttivo's own events: they are published.
+  if (event.status === "approved" && event.managedBy === "polinetwork")
+    return <StatusBadge tone="success">Pubblicato</StatusBadge>
   return <StatusBadge tone={statusTone[event.status]}>{eventStatusLabel[event.status]}</StatusBadge>
 }
 
@@ -110,6 +146,8 @@ function CollaborationStatus({ decision }: Pick<CalendarEvent["coOrganizers"][nu
       return <StatusBadge tone="danger">Rifiutata</StatusBadge>
     case "legacy":
       return <StatusBadge tone="neutral">Concordata in precedenza</StatusBadge>
+    case "polinetwork":
+      return <StatusBadge tone="neutral">Inserita da PoliNetwork</StatusBadge>
     default:
       return <StatusBadge tone="warning">In attesa</StatusBadge>
   }
@@ -126,7 +164,7 @@ const eventFeedback = (event: CalendarEvent) =>
 const attentionPriority = { "Rispondi all’invito": 0, "Integra evento": 1, "Apri bozza": 2 }
 
 function eventNextAction(event: CalendarEvent, associationId: string): keyof typeof attentionPriority | null {
-  if (event.coOrganizers.some((association) => association.id === associationId && association.canRespond))
+  if (invitationsOf(event).some((association) => association.id === associationId && association.canRespond))
     return "Rispondi all’invito"
   if (event.associationId !== associationId || !event.canEdit) return null
   if (event.status === "changes_requested") return "Integra evento"
@@ -161,10 +199,12 @@ function CoOrganizerField({
   options,
   value,
   onChange,
+  direttivo = false,
 }: {
   options: Association[]
   value: string[]
   onChange: (value: string[]) => void
+  direttivo?: boolean
 }) {
   const id = useId()
   const [query, setQuery] = useState("")
@@ -177,7 +217,9 @@ function CoOrganizerField({
     <fieldset className="space-y-2" aria-describedby={`${id}-hint`}>
       <legend className="text-sm font-medium">Co-organizzatori (facoltativi)</legend>
       <p id={`${id}-hint`} className="text-sm text-(--pn-fg-muted)">
-        All’invio i loro responsabili ricevono un invito via email. Devono confermare prima della pubblicazione.
+        {direttivo
+          ? "Quando invii gli inviti, i loro responsabili ricevono un’email. L’evento va online appena tutti confermano."
+          : "All’invio i loro responsabili ricevono un invito via email. Devono confermare prima della pubblicazione."}
       </p>
       <div className="space-y-2">
         {options.length > 8 && (
@@ -296,7 +338,11 @@ function useSubmission() {
   return [submitting, submit] as const
 }
 
-/** Creates or edits an event's content. `approved`: saving sends it back to PoliNetwork, so the dialog says so. */
+/**
+ * Creates or edits an event's content. `approved`: saving sends it back to PoliNetwork, so the dialog says so.
+ * `direttivo`: one of the Direttivo's events, which PoliNetwork publishes itself once the associations involved confirm;
+ * `chooseOrganizer` lets it pick PoliNetwork or an association as the organizer when it creates one.
+ */
 function EventDialog({
   title,
   associationId,
@@ -304,22 +350,30 @@ function EventDialog({
   initial,
   known,
   approved = false,
+  direttivo = false,
+  chooseOrganizer = false,
+  asksNew,
   onClose,
   onSave,
 }: {
   title: string
-  associationId: string
+  associationId: string | null
   associationName: string
   initial: EventContent
   /** The co-organizers already chosen, named even if the directory no longer lists them. */
   known: Association[]
   approved?: boolean
+  direttivo?: boolean
+  chooseOrganizer?: boolean
+  /** For the Direttivo's published event: whether saving these co-organizers asks an association not asked yet. */
+  asksNew?: (coOrganizerIds: string[]) => boolean
   onClose: () => void
-  onSave: (content: EventContent) => Promise<void>
+  onSave: (content: EventContent, organizerId: string | null) => Promise<void>
 }) {
   const id = useId()
   const upload = useServerFn(uploadPortalPoster)
   const loadDirectory = useServerFn(getPortalDirectory)
+  const loadIndex = useServerFn(getPortal)
   const [value, setValue] = useState(initial)
   const [start, setStart] = useState(() => romeParts(initial.startsAt))
   const [end, setEnd] = useState(() => romeParts(initial.endsAt))
@@ -328,9 +382,26 @@ function EventDialog({
   const [directory, setDirectory] = useState<Association[] | null>(null)
   const [directoryError, setDirectoryError] = useState(false)
   const [submitting, submission] = useSubmission()
+  const [organizerKind, setOrganizerKind] = useState<"polinetwork" | "association">(
+    associationId ? "association" : "polinetwork"
+  )
+  const [organizerId, setOrganizerId] = useState<string | null>(associationId)
+  const organizer = chooseOrganizer ? (organizerKind === "association" ? organizerId : null) : associationId
+  const organizerName = chooseOrganizer
+    ? organizer
+      ? (directory?.find((d) => d.id === organizer)?.name ?? "")
+      : "PoliNetwork"
+    : associationName
   useEffect(() => {
     let live = true
-    loadDirectory()
+    // The Direttivo may choose any association the backend accepts, registered and active, published or not; the
+    // representatives choose among those on the website.
+    const load = direttivo
+      ? loadIndex().then(({ associations }) =>
+          associations.filter((a) => a.registered && a.status === "active" && !a.deletedAt)
+        )
+      : loadDirectory()
+    load
       .then((list) => {
         if (live) setDirectory(list.map(({ id, name }) => ({ id, name })))
       })
@@ -341,20 +412,22 @@ function EventDialog({
     return () => {
       live = false
     }
-  }, [loadDirectory])
+  }, [direttivo, loadDirectory, loadIndex])
   const set = <K extends keyof EventContent>(key: K, next: EventContent[K]) =>
     setValue((current) => ({ ...current, [key]: next }))
   // A co-organizer the directory no longer lists stays while chosen, to be removed, but is not offered again.
   const kept = known.filter((k) => value.coOrganizerIds.includes(k.id) && !directory?.some((d) => d.id === k.id))
   const options = [...kept, ...(directory ?? [])]
-    .filter((o) => o.id !== associationId)
+    .filter((o) => o.id !== organizer)
     .sort((a, b) => a.name.localeCompare(b.name, "it"))
   const content = {
     ...value,
     startsAt: momentFrom(initial.startsAt, start),
     endsAt: momentFrom(initial.endsAt, end),
   }
+  const askingNew = approved && direttivo && !!asksNew?.(value.coOrganizerIds)
   const dirty =
+    organizer !== associationId ||
     JSON.stringify(value) !== JSON.stringify(initial) ||
     JSON.stringify(start) !== JSON.stringify(romeParts(initial.startsAt)) ||
     JSON.stringify(end) !== JSON.stringify(romeParts(initial.endsAt))
@@ -365,20 +438,35 @@ function EventDialog({
         if (!open) onClose()
       }}
       title={title}
-      description="L’evento compare nel calendario del sito solo dopo l’approvazione di PoliNetwork. Date e ore sono quelle italiane."
+      description={
+        direttivo
+          ? "Prepari la bozza; poi chiedi la conferma alle associazioni coinvolte, oppure la pubblichi subito se non ce ne sono. Date e ore sono quelle italiane."
+          : "L’evento compare nel calendario del sito solo dopo l’approvazione di PoliNetwork. Date e ore sono quelle italiane."
+      }
       noun="evento"
       locale="it"
       size="lg"
       dirty={dirty}
-      canSubmit={!uploading}
+      canSubmit={!uploading && !(chooseOrganizer && organizerKind === "association" && !organizerId)}
       submitLabel={
-        approved ? "Salva e invia a PoliNetwork" : title === "Nuovo evento" ? "Salva bozza" : "Salva modifiche"
+        approved
+          ? direttivo
+            ? askingNew
+              ? "Salva e invia gli inviti"
+              : "Salva e pubblica"
+            : "Salva e invia a PoliNetwork"
+          : title === "Nuovo evento"
+            ? "Salva bozza"
+            : "Salva modifiche"
       }
       notice={
         approved ? (
           <InlineAlert tone="warning">
-            Salvando, le modifiche tornano in revisione: servono una nuova approvazione di PoliNetwork e la conferma di
-            tutti i co-organizzatori selezionati. Fino ad allora sul sito resta la versione approvata.
+            {direttivo
+              ? askingNew
+                ? "Hai aggiunto un’associazione che non ha ancora risposto: salvando, solo le associazioni nuove ricevono un invito via email e le risposte già date restano. Sul sito resta la versione pubblicata finché le nuove associazioni non confermano."
+                : "Salvando, le modifiche vanno subito online, senza nuovi inviti né email."
+              : "Salvando, le modifiche tornano in revisione: servono una nuova approvazione di PoliNetwork e la conferma di tutti i co-organizzatori selezionati. Fino ad allora sul sito resta la versione approvata."}
           </InlineAlert>
         ) : undefined
       }
@@ -386,11 +474,64 @@ function EventDialog({
         submission(() => {
           const invalid = momentError("inizio", start) ?? momentError("fine", end)
           if (invalid) throw new Error(invalid)
-          return onSave(parseForm(eventContentSchema, content))
+          return onSave(parseForm(eventContentSchema, content), organizer)
         })
       }
     >
       <fieldset disabled={submitting} className="contents">
+        {chooseOrganizer && (
+          <div className="space-y-3">
+            <RadioCardGroup
+              label="Chi organizza l’evento"
+              value={organizerKind}
+              onValueChange={(kind) => {
+                setOrganizerKind(kind)
+                // An association cannot co-organize its own event.
+                if (kind === "association" && organizerId)
+                  set(
+                    "coOrganizerIds",
+                    value.coOrganizerIds.filter((id) => id !== organizerId)
+                  )
+              }}
+            >
+              <RadioCard
+                value="polinetwork"
+                label="PoliNetwork"
+                description="Un evento di PoliNetwork. Se aggiungi co-organizzatori, va online dopo la loro conferma."
+              />
+              <RadioCard
+                value="association"
+                label="Un’associazione"
+                description="L’associazione riceve un invito via email e deve confermare l’evento prima che vada online."
+              />
+            </RadioCardGroup>
+            {organizerKind === "association" &&
+              (directoryError ? (
+                <InlineAlert tone="warning">
+                  Non è stato possibile caricare l’elenco delle associazioni: chiudi e riapri per sceglierla.
+                </InlineAlert>
+              ) : (
+                <FormField htmlFor={`${id}-organizer`} label="Associazione organizzatrice">
+                  <SelectField
+                    id={`${id}-organizer`}
+                    value={organizerId}
+                    placeholder={directory ? "Scegli un’associazione" : "Caricamento…"}
+                    disabled={!directory}
+                    options={(directory ?? [])
+                      .toSorted((a, b) => a.name.localeCompare(b.name, "it"))
+                      .map(({ id: value, name: label }) => ({ value, label }))}
+                    onChange={(next) => {
+                      setOrganizerId(next)
+                      set(
+                        "coOrganizerIds",
+                        value.coOrganizerIds.filter((coOrganizer) => coOrganizer !== next)
+                      )
+                    }}
+                  />
+                </FormField>
+              ))}
+          </div>
+        )}
         <TextField label="Titolo" value={value.title} onChange={(v) => set("title", v)} maxLength={200} />
         <TextField
           label="Descrizione italiana"
@@ -468,7 +609,8 @@ function EventDialog({
                 try {
                   if (file.size > POSTER_MAX_BYTES) throw new Error("La locandina non può superare 5 MB")
                   const data = new FormData()
-                  data.set("associationId", associationId)
+                  // The Direttivo's own event has no association: the backend lets approvers upload without one.
+                  if (organizer && !direttivo) data.set("associationId", organizer)
                   data.set("file", file)
                   set("poster", (await upload({ data })).url)
                 } catch (error) {
@@ -496,6 +638,7 @@ function EventDialog({
             options={options}
             value={value.coOrganizerIds}
             onChange={(ids) => set("coOrganizerIds", ids)}
+            direttivo={direttivo}
           />
         )}
         <details className="rounded-lg border border-(--pn-line) bg-(--pn-muted) p-3">
@@ -504,7 +647,7 @@ function EventDialog({
             <EventWebsitePreview
               content={content}
               organizers={[
-                associationName,
+                organizerName || "Associazione da scegliere",
                 ...options
                   .filter((association) => content.coOrganizerIds.includes(association.id))
                   .map(({ name }) => name),
@@ -559,7 +702,9 @@ function EventList({ events, associationId }: { events: CalendarEvent[]; associa
               const invitation = action === "Rispondi all’invito"
               const Icon = invitation ? UsersRound : CalendarDays
               const hint = invitation
-                ? `Invito da ${event.associationName}`
+                ? byDirettivo(event)
+                  ? "Invito dal Direttivo di PoliNetwork"
+                  : `Invito da ${event.associationName}`
                 : event.status === "changes_requested"
                   ? eventFeedback(event)
                   : null
@@ -615,8 +760,18 @@ function EventList({ events, associationId }: { events: CalendarEvent[]; associa
                     <EventStatusBadge event={event} />
                   </div>
                   <EventDateAndPlace content={event.content} />
-                  {event.associationId !== associationId && (
-                    <p className="text-sm wrap-anywhere text-(--pn-fg-muted)">Proposto da {event.associationName}</p>
+                  {byDirettivo(event) ? (
+                    <p className="text-sm wrap-anywhere text-(--pn-fg-muted)">
+                      {event.associationId === associationId
+                        ? "Preparato dal Direttivo di PoliNetwork"
+                        : event.associationId
+                          ? `Organizzato da ${event.associationName} con il Direttivo`
+                          : "Organizzato da PoliNetwork"}
+                    </p>
+                  ) : (
+                    event.associationId !== associationId && (
+                      <p className="text-sm wrap-anywhere text-(--pn-fg-muted)">Proposto da {event.associationName}</p>
+                    )
                   )}
                   <div className="mt-auto flex flex-wrap items-center gap-1">
                     <Link
@@ -697,8 +852,18 @@ export function EventsTab({
           onSave={async (content) => {
             const data = parseForm(eventCreateSchema, { id: creating, associationId, content })
             const { id } = await create({ data })
+            // This association's page and the shell's counts; the event's page loads fresh. A failed reload doesn't
+            // undo the save.
+            let refreshed = true
+            try {
+              await router.invalidate({ sync: true })
+            } catch (error) {
+              console.error(error)
+              refreshed = false
+            }
             setCreating(null)
-            appToast.success("Bozza salvata.")
+            if (refreshed) appToast.success("Bozza salvata.")
+            else appToast.warning("Bozza salvata. Non è stato possibile aggiornare la pagina: ricaricala.")
             await router.navigate({ to: "/dashboard/associations/events/$eventId", params: { eventId: id } })
           }}
         />
@@ -758,10 +923,12 @@ function NoteDialog({
 
 function CommentDialog({
   operator,
+  direttivo,
   onClose,
   onSubmit,
 }: {
   operator: boolean
+  direttivo: boolean
   onClose: () => void
   onSubmit: (note: string, internal: boolean) => Promise<void>
 }) {
@@ -776,9 +943,11 @@ function CommentDialog({
       }}
       title="Commenta l’evento"
       description={
-        operator
-          ? "Il commento è visibile ai referenti dell’associazione. Arriva per email a chi ha creato l’evento e a chi l’ha inviato, salvo le note interne."
-          : "Il commento è visibile a PoliNetwork e agli altri referenti dell’associazione."
+        direttivo
+          ? "Il commento è visibile alle associazioni coinvolte, salvo le note interne. Non viene inviato per email."
+          : operator
+            ? "Il commento è visibile ai referenti dell’associazione. Arriva per email a chi ha creato l’evento e a chi l’ha inviato, salvo le note interne."
+            : "Il commento è visibile a PoliNetwork e agli altri referenti dell’associazione."
       }
       noun="commento"
       locale="it"
@@ -824,14 +993,15 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
   const review = useServerFn(reviewPortalEvent)
   const [dialog, setDialog] = useState<Dialog | null>(null)
   // Approvers come from the queue; co-organizers can't open the owner association, so they go back to their list.
+  const ownerId = e.associationId
   const leave = () =>
     e.operator
       ? router.navigate({ to: "/dashboard/associations/events" })
-      : e.coOrganizer
+      : e.coOrganizer || !ownerId
         ? router.navigate({ to: "/dashboard/associations" })
         : router.navigate({
             to: "/dashboard/associations/$id",
-            params: { id: e.associationId },
+            params: { id: ownerId },
             search: { tab: "events" },
           })
   async function send(action: Action) {
@@ -857,19 +1027,42 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
     appToast.success(done)
   }
   const c = e.content
+  const direttivo = byDirettivo(e)
   const decide = e.operator && e.status === "submitted"
-  const gate = collaborationGate(e)
   const feedback = eventFeedback(e)
   const needsContent = !c.title || !c.descriptionIt || !c.descriptionEn || !c.startsAt || (!c.online && !c.venue)
+  const gate = collaborationGate(e)
+  const invitations = invitationsOf(e)
+  const organizerDecision = e.organizerConsent?.decision ?? null
+  // The Direttivo publishes its own event at once once every association answered (`canPublish`); before then only the
+  // Master Admin can, crediting those that have not answered all the same.
+  const publishNow = e.canPublish && !needsContent && direttivo
+  const unanswered = invitations.filter(({ decision }) => decision === null)
+  const credited = invitations.filter(({ decision }) => decision !== null && decision !== "declined")
+  const leftOut = invitations.filter(({ decision }) => decision === "declined")
+  const publishDescription = [
+    unanswered.length
+      ? `L’evento viene pubblicato subito nel calendario senza la risposta di tutte le associazioni: è una deroga per casi eccezionali, riservata al Master Admin. ${names(unanswered)} ${unanswered.length === 1 ? "non ha ancora risposto e sarà indicata" : "non hanno ancora risposto e saranno indicate"} comunque, come se avessero confermato.`
+      : `L’evento viene pubblicato subito nel calendario, organizzato da ${e.associationName}.`,
+    credited.length
+      ? `${names(credited)} ${credited.length === 1 ? "ha confermato e sarà indicata" : "hanno confermato e saranno indicate"}.`
+      : "",
+    leftOut.length
+      ? `${names(leftOut)} ${leftOut.length === 1 ? "ha rifiutato e non sarà indicata" : "hanno rifiutato e non saranno indicate"}.`
+      : "",
+    "Non inviamo email.",
+  ]
+    .filter(Boolean)
+    .join(" ")
   return (
     <>
       {e.operator ? (
         <PageBar
-          back={{ label: "Revisione eventi", link: { to: "/dashboard/associations/events" } }}
+          back={{ label: "Eventi", link: { to: "/dashboard/associations/events" } }}
           crumb={e.associationName}
           context="Evento"
         />
-      ) : e.coOrganizer ? (
+      ) : e.coOrganizer || !ownerId ? (
         <PageBar
           back={{ label: "Associazioni", link: { to: "/dashboard/associations" } }}
           crumb={e.associationName}
@@ -879,7 +1072,7 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
         <PageBar
           back={{
             label: e.associationName,
-            link: { to: "/dashboard/associations/$id", params: { id: e.associationId }, search: { tab: "events" } },
+            link: { to: "/dashboard/associations/$id", params: { id: ownerId }, search: { tab: "events" } },
           }}
           crumb={e.associationName}
           context="Evento"
@@ -890,7 +1083,11 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
           <RecordHeader
             title={c.title || "Evento senza titolo"}
             badge={<EventStatusBadge event={e} />}
-            meta={`${e.associationName} · proposto da ${e.createdByName}`}
+            meta={
+              direttivo
+                ? `Organizzato da ${e.associationName} · preparato dal Direttivo (${e.createdByName})`
+                : `${e.associationName} · proposto da ${e.createdByName}`
+            }
             actions={
               <>
                 {e.canEdit && (
@@ -905,7 +1102,44 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
                         : "Modifica evento"}
                   </Button>
                 )}
-                {e.canSubmit && !needsContent && (
+                {publishNow && (
+                  <ConfirmDialog
+                    title={unanswered.length ? "Pubblicare senza tutte le risposte?" : "Pubblicare l’evento?"}
+                    description={publishDescription}
+                    confirmLabel={unanswered.length ? "Pubblica comunque" : "Pubblica"}
+                    cancelLabel="Annulla"
+                    tone={unanswered.length ? "danger" : "primary"}
+                    onConfirm={() => run({ action: "publish" }, "Evento pubblicato.")}
+                    trigger={
+                      <Button variant={unanswered.length ? "outline" : "default"}>
+                        {unanswered.length ? "Pubblica senza attendere" : "Pubblica"}
+                      </Button>
+                    }
+                  />
+                )}
+                {e.canSubmit && !needsContent && direttivo && invitations.length > 0 && (
+                  <ConfirmDialog
+                    title="Inviare gli inviti?"
+                    description={[
+                      `Invieremo un’email ai responsabili di ${names(invitations)}. L’evento andrà online appena tutte le associazioni avranno confermato.`,
+                      leftOut.length
+                        ? "Le risposte di prima si azzerano: anche chi aveva rifiutato riceve un nuovo invito."
+                        : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" ")}
+                    confirmLabel="Invia inviti"
+                    cancelLabel="Annulla"
+                    tone="primary"
+                    onConfirm={() => run({ action: "submit" }, "Inviti inviati.")}
+                    trigger={
+                      <Button variant={publishNow && !unanswered.length ? "outline" : "default"}>
+                        Invia gli inviti
+                      </Button>
+                    }
+                  />
+                )}
+                {e.canSubmit && !needsContent && !direttivo && (
                   <ConfirmDialog
                     title={
                       e.coOrganizers.length ? "Inviare la proposta e gli inviti?" : "Inviare l’evento a PoliNetwork?"
@@ -934,9 +1168,11 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
                   <ConfirmDialog
                     title="Ritirare l’evento?"
                     description={[
-                      e.coOrganizers.length
-                        ? "L’evento torna in bozza. Potrai modificarlo e inviare nuovi inviti."
-                        : "L’evento torna in bozza e potrai modificarlo prima di inviarlo di nuovo.",
+                      direttivo && invitations.length
+                        ? "L’evento torna in bozza. Le associazioni che hanno rifiutato restano segnate così, le altre risposte si azzerano: per chiederle di nuovo invia gli inviti."
+                        : invitations.length
+                          ? "L’evento torna in bozza. Potrai modificarlo e inviare nuovi inviti."
+                          : "L’evento torna in bozza e potrai modificarlo prima di inviarlo di nuovo.",
                       e.published ? "Sul sito resta la versione approvata." : "",
                     ]
                       .filter(Boolean)
@@ -955,28 +1191,42 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
           />
           {e.coOrganizer && (e.status === "draft" || e.status === "changes_requested") && (
             <InlineAlert tone="info">
-              {e.associationName} sta aggiornando l’evento. Quando lo invierà di nuovo a PoliNetwork riceverai un nuovo
-              invito a confermare la collaborazione.
+              {direttivo
+                ? "Il Direttivo di PoliNetwork sta aggiornando l’evento. Quando lo invierà di nuovo riceverai un nuovo invito a confermarlo."
+                : `${e.associationName} sta aggiornando l’evento. Quando lo invierà di nuovo a PoliNetwork riceverai un nuovo invito a confermare la collaborazione.`}
             </InlineAlert>
           )}
           {e.published && changingPublished(e) && (
             <InlineAlert tone="info">
-              Sul sito resta la versione approvata il {formatMoment(e.published.approvedAt)} finché PoliNetwork non
-              approva le modifiche.
+              {direttivo
+                ? `Sul sito resta la versione pubblicata il ${formatMoment(e.published.approvedAt)} finché le associazioni coinvolte non confermano le modifiche.`
+                : `Sul sito resta la versione approvata il ${formatMoment(e.published.approvedAt)} finché PoliNetwork non approva le modifiche.`}
             </InlineAlert>
           )}
           {gate === "declined" && e.canWithdraw && (
             <InlineAlert tone="warning">
-              Ritira l’evento per aggiornare i co-organizzatori e inviare una nuova proposta.
+              {direttivo
+                ? organizerDecision === "declined"
+                  ? `${e.associationName} ha rifiutato l’evento: ritiralo per cambiarlo, oppure eliminalo.`
+                  : e.canPublish
+                    ? "Un co-organizzatore ha rifiutato: pubblica l’evento senza di lui, oppure ritiralo per aggiornare gli inviti."
+                    : "Un co-organizzatore ha rifiutato: quando le altre associazioni avranno risposto potrai pubblicare l’evento senza di lui. Oppure ritiralo per aggiornare gli inviti."
+                : "Ritira l’evento per aggiornare i co-organizzatori e inviare una nuova proposta."}
             </InlineAlert>
           )}
           {e.status === "draft" && e.canSubmit && (
             <InlineAlert tone="info">
               {needsContent
                 ? "Per inviare l’evento servono un titolo, le due descrizioni, la data d’inizio e un luogo o l’opzione online."
-                : e.coOrganizers.length
-                  ? "La bozza è pronta. Invia la proposta per chiedere la conferma ai co-organizzatori."
-                  : "La bozza è pronta. Inviala a PoliNetwork per la pubblicazione nel calendario."}
+                : direttivo
+                  ? invitations.length
+                    ? e.canPublish && !unanswered.length
+                      ? "La bozza è pronta e le associazioni coinvolte hanno già risposto: pubblicala, senza chi ha rifiutato, oppure invia di nuovo gli inviti per chiedere a tutte."
+                      : "La bozza è pronta. Invia gli inviti: l’evento andrà online appena tutte le associazioni avranno confermato."
+                    : "La bozza è pronta. Pubblicala per inserirla nel calendario."
+                  : e.coOrganizers.length
+                    ? "La bozza è pronta. Invia la proposta per chiedere la conferma ai co-organizzatori."
+                    : "La bozza è pronta. Inviala a PoliNetwork per la pubblicazione nel calendario."}
             </InlineAlert>
           )}
           {e.status === "changes_requested" && !e.coOrganizer && (e.operator || e.canEdit) && (
@@ -1001,42 +1251,64 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
               L’evento è annullato: finché non è finito, il calendario del sito lo mostra segnato come “Annullato”.
             </InlineAlert>
           )}
-          {e.coOrganizers.length > 0 && (
+          {invitations.length > 0 && (
             <section className={panelClass} aria-labelledby="event-collaboration">
               <h2 id="event-collaboration" className="font-medium">
-                Co-organizzatori
+                {e.organizerConsent ? "Associazioni coinvolte" : "Co-organizzatori"}
               </h2>
               {gate === "pending" && (
-                <p className="text-sm text-(--pn-fg-muted)">Per pubblicare l’evento servono tutte le conferme.</p>
+                <p className="text-sm text-(--pn-fg-muted)">
+                  {direttivo
+                    ? e.canPublish
+                      ? "L’evento va online appena tutte le associazioni confermano. Pubblicarlo prima è una deroga riservata al Master Admin."
+                      : "L’evento va online appena tutte le associazioni confermano."
+                    : "Per pubblicare l’evento servono tutte le conferme."}
+                </p>
               )}
               <ul className="divide-y divide-(--pn-line)">
-                {e.coOrganizers.map(({ id, name, decision, canRespond }) => (
+                {invitations.map(({ id, name, decision, canRespond, organizer }) => (
                   <li key={id} className="flex flex-wrap items-center justify-between gap-3 py-3 last:pb-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-sm font-medium">{name}</span>
-                      {e.status !== "draft" && e.status !== "changes_requested" && (
+                      <span className="text-[13px] text-(--pn-fg-muted)">
+                        {organizer ? "Organizzatrice" : "Co-organizzatrice"}
+                      </span>
+                      {e.status !== "draft" && e.status !== "changes_requested" ? (
                         <CollaborationStatus decision={decision} />
+                      ) : (
+                        // A withdrawn Direttivo's event keeps the refusals until it is sent again.
+                        decision === "declined" && <StatusBadge tone="danger">Ha rifiutato</StatusBadge>
                       )}
                     </div>
                     {canRespond && (
                       <div className="flex flex-wrap gap-2">
                         <ConfirmDialog
-                          title="Confermare la collaborazione?"
-                          description={`${name} sarà indicata come co-organizzatrice se PoliNetwork pubblica l’evento.`}
-                          confirmLabel="Conferma collaborazione"
+                          title={organizer ? "Confermare l’evento?" : "Confermare la collaborazione?"}
+                          description={
+                            organizer
+                              ? `${name} sarà indicata sul sito come organizzatrice. L’evento va online quando tutte le associazioni coinvolte hanno confermato.`
+                              : direttivo
+                                ? `${name} sarà indicata come co-organizzatrice. L’evento va online quando tutte le associazioni coinvolte hanno confermato.`
+                                : `${name} sarà indicata come co-organizzatrice se PoliNetwork pubblica l’evento.`
+                          }
+                          confirmLabel={organizer ? "Conferma evento" : "Conferma collaborazione"}
                           cancelLabel="Torna all’evento"
                           tone="primary"
                           onConfirm={() =>
                             run(
                               { action: "respondCollaboration", associationId: id, accept: true },
-                              "Collaborazione confermata."
+                              organizer ? "Evento confermato." : "Collaborazione confermata."
                             )
                           }
-                          trigger={<Button>Conferma collaborazione</Button>}
+                          trigger={<Button>{organizer ? "Conferma evento" : "Conferma collaborazione"}</Button>}
                         />
                         <ConfirmDialog
-                          title="Rifiutare la collaborazione?"
-                          description={`${e.associationName} riceverà un’email con la risposta.`}
+                          title={organizer ? "Rifiutare l’evento?" : "Rifiutare la collaborazione?"}
+                          description={
+                            direttivo
+                              ? "Il Direttivo di PoliNetwork riceverà un’email con la risposta."
+                              : `${e.associationName} riceverà un’email con la risposta.`
+                          }
                           confirmLabel="Rifiuta invito"
                           cancelLabel="Torna all’evento"
                           onConfirm={() =>
@@ -1100,7 +1372,7 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
               </div>
             </details>
           )}
-          {decide && (
+          {decide && !direttivo && (
             <section className={panelClass} aria-label="Valuta evento">
               <h2 className="font-medium">{e.published ? "Valuta le modifiche" : "Valuta evento"}</h2>
               {gate === "declined" && (
@@ -1308,11 +1580,19 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
           initial={c}
           known={e.coOrganizers}
           approved={e.status === "approved"}
+          direttivo={direttivo}
+          asksNew={(coOrganizerIds) => namesNewAssociation(e, coOrganizerIds)}
           onClose={() => setDialog(null)}
           onSave={async (content) => {
             await run(
               { action: "save", content },
-              e.status === "approved" ? "Evento salvato e inviato a PoliNetwork." : "Evento salvato."
+              e.status !== "approved"
+                ? "Evento salvato."
+                : !direttivo
+                  ? "Evento salvato e inviato a PoliNetwork."
+                  : namesNewAssociation(e, content.coOrganizerIds)
+                    ? "Modifiche salvate: la versione online resta finché le nuove associazioni confermano."
+                    : "Evento salvato e pubblicato."
             )
             setDialog(null)
           }}
@@ -1325,11 +1605,16 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
           onSubmit={async (note) => {
             const action = dialog.action(note)
             if (action.action === "delete") {
-              // The event is gone: there is nothing to reload, so leave the page.
+              // The event is gone: leave its page, then reload the list it returns to and the shell's counts. A failed
+              // reload doesn't undo the deletion.
               await send(action)
-              setDialog(null)
-              appToast.success(dialog.done)
               await leave()
+              try {
+                await router.invalidate({ sync: true })
+              } catch (error) {
+                console.error(error)
+              }
+              appToast.success(dialog.done)
               return
             }
             await run(action, dialog.done)
@@ -1340,6 +1625,7 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
       {dialog?.kind === "comment" && (
         <CommentDialog
           operator={e.operator}
+          direttivo={direttivo}
           onClose={() => setDialog(null)}
           onSubmit={async (note, internal) => {
             await run({ action: "comment", note, internal }, "Commento aggiunto.")
@@ -1364,7 +1650,10 @@ const queueStatuses: (EventStatus | "all")[] = [
 /** Approvers' queue: every association's events in one status (by default those waiting), soonest first. */
 export function EventQueue({ events, status }: { events: CalendarEvent[]; status: EventStatus | "all" }) {
   const router = useRouter()
+  const create = useServerFn(createPoliNetworkEvent)
   const [query, setQuery] = useState("")
+  // A fresh ID per dialog: a retry after an uncertain failure finds the event the first attempt made.
+  const [creating, setCreating] = useState<string | null>(null)
   const rows = events.filter((e) =>
     `${e.content.title} ${e.associationName}`.toLocaleLowerCase("it").includes(query.trim().toLocaleLowerCase("it"))
   )
@@ -1377,7 +1666,9 @@ export function EventQueue({ events, status }: { events: CalendarEvent[]; status
       cell: (e) => (
         <span className="flex flex-col">
           <span className="truncate font-medium">{untitled(e)}</span>
-          <span className="truncate text-xs text-(--pn-fg-muted)">{e.associationName}</span>
+          <span className="truncate text-xs text-(--pn-fg-muted)">
+            {byDirettivo(e) && e.associationId ? `${e.associationName} · dal Direttivo` : e.associationName}
+          </span>
         </span>
       ),
     },
@@ -1400,8 +1691,14 @@ export function EventQueue({ events, status }: { events: CalendarEvent[]; status
   return (
     <>
       <PageBar
-        title="Revisione eventi"
-        description="Valuta le proposte per il calendario del sito."
+        title="Eventi"
+        description="Valuta le proposte delle associazioni e pubblica gli eventi di PoliNetwork."
+        right={
+          <Button className={buttonMotion} onClick={() => setCreating(crypto.randomUUID())}>
+            <Plus data-icon="inline-start" aria-hidden />
+            Nuovo evento
+          </Button>
+        }
         left={
           <Toolbar
             lead={
@@ -1448,13 +1745,45 @@ export function EventQueue({ events, status }: { events: CalendarEvent[]; status
                 events.length
                   ? "Prova con un’altra ricerca."
                   : status === "submitted"
-                    ? "Gli eventi che le associazioni inviano a PoliNetwork compaiono qui."
+                    ? "Gli eventi che le associazioni inviano a PoliNetwork compaiono qui. Con Nuovo evento ne prepari uno di PoliNetwork."
                     : "Scegli un altro stato per vedere gli altri eventi."
               }
             />
           }
         />
       </PageContent>
+      {creating && (
+        <EventDialog
+          title="Nuovo evento"
+          associationId={null}
+          associationName="PoliNetwork"
+          initial={EMPTY_EVENT}
+          known={[]}
+          direttivo
+          chooseOrganizer
+          onClose={() => setCreating(null)}
+          onSave={async (content, organizerId) => {
+            const data = parseForm(eventCreateAsPoliNetworkSchema, {
+              id: creating,
+              associationId: organizerId,
+              content,
+            })
+            const { id } = await create({ data })
+            // The queue and the shell's counts; the event's page loads fresh. A failed reload doesn't undo the save.
+            let refreshed = true
+            try {
+              await router.invalidate({ sync: true })
+            } catch (error) {
+              console.error(error)
+              refreshed = false
+            }
+            setCreating(null)
+            if (refreshed) appToast.success("Bozza salvata.")
+            else appToast.warning("Bozza salvata. Non è stato possibile aggiornare la pagina: ricaricala.")
+            await router.navigate({ to: "/dashboard/associations/events/$eventId", params: { eventId: id } })
+          }}
+        />
+      )}
     </>
   )
 }

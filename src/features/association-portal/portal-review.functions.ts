@@ -2,11 +2,12 @@ import { createServerFn } from "@tanstack/react-start"
 
 import { associationReviewMiddleware } from "@/server/auth.middleware"
 
-import { portalSubmissionError } from "./portal-errors"
+import { PORTAL_COMMAND_FALLBACK, portalSubmissionError } from "./portal-errors"
 import { portalApi, portalEventsApi } from "./portal.api.server"
 import {
   commandSchema,
   eventCommandSchema,
+  eventCreateAsPoliNetworkSchema,
   eventQueueSchema,
   isEventReviewAction,
   isOperatorAction,
@@ -15,9 +16,14 @@ import {
 export const reviewPortalAssociation = createServerFn({ method: "POST" })
   .middleware([associationReviewMiddleware])
   .validator(commandSchema)
-  .handler(({ context, data }) => {
+  .handler(async ({ context, data }) => {
     if (!isOperatorAction(data.action)) throw new Error("Use the association applicant action")
-    return portalApi(context).command(data)
+    try {
+      return await portalApi(context).command(data)
+    } catch (error) {
+      console.error(error)
+      throw new Error(portalSubmissionError(error instanceof Error ? error.message : "", PORTAL_COMMAND_FALLBACK))
+    }
   })
 
 /** Every association's events, optionally in one status, for approvers. */
@@ -40,6 +46,24 @@ export const reviewPortalEvent = createServerFn({ method: "POST" })
         portalSubmissionError(
           error instanceof Error ? error.message : "",
           "Impossibile aggiornare l’evento. Ricarica la pagina e riprova."
+        )
+      )
+    }
+  })
+
+/** The Direttivo's own event, organized by PoliNetwork or by an association. The browser picks the ID, as for drafts. */
+export const createPoliNetworkEvent = createServerFn({ method: "POST" })
+  .middleware([associationReviewMiddleware])
+  .validator(eventCreateAsPoliNetworkSchema)
+  .handler(async ({ context, data }) => {
+    try {
+      return await portalEventsApi(context).createAsPoliNetwork(data)
+    } catch (error) {
+      console.error(error)
+      throw new Error(
+        portalSubmissionError(
+          error instanceof Error ? error.message : "",
+          "Impossibile confermare il salvataggio. Riprova la stessa operazione."
         )
       )
     }

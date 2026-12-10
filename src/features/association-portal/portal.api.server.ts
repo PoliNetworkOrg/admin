@@ -50,6 +50,8 @@ export function portalEventsApi(context: Context) {
       C.calendarEventSchema.parse(await client.query("associationEvents.get", input)),
     create: async (input: z.infer<typeof C.eventCreateSchema>) =>
       C.refSchema.parse(await client.mutation("associationEvents.create", input)),
+    createAsPoliNetwork: async (input: z.infer<typeof C.eventCreateAsPoliNetworkSchema>) =>
+      C.refSchema.parse(await client.mutation("associationEvents.createAsPoliNetwork", input)),
     command: async (input: C.EventCommand) =>
       C.refSchema.parse(await client.mutation("associationEvents.command", input)),
     uploadPoster: async (input: FormData) =>

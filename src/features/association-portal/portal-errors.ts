@@ -12,6 +12,39 @@ const messages = new Map([
   ],
   ["Association not found", "Associazione non trovata."],
   ["Choose a different association", "Scegli un’altra associazione."],
+  ["Reactivate the association first", "Riattiva prima l’associazione."],
+  ["The representative already has this role", "Il referente ha già questo ruolo."],
+  ["Name another responsible first", "Nomina prima un altro responsabile."],
+  [
+    "No account uses this address: send an invitation instead",
+    "Nessun account usa questo indirizzo: invia un invito per email.",
+  ],
+  ["This account already represents the association", "Questo account rappresenta già l’associazione."],
+  [
+    "More than one account uses this address: send an invitation instead",
+    "Più di un account usa questo indirizzo: invia un invito per email.",
+  ],
+  ["The account directory is unavailable", "L’elenco degli account non è disponibile. Riprova tra poco."],
+  ["Only a registered association can be merged", "Si può unire solo un’associazione registrata."],
+  [
+    "Merge into a registered association that is not archived",
+    "Scegli un’associazione registrata e non archiviata in cui unirla.",
+  ],
+  ["Restore the association first", "Ripristina prima l’associazione."],
+  [
+    "An association can have at most 10 representatives. Remove one first.",
+    "Un’associazione può avere al massimo 10 referenti. Rimuovine prima uno.",
+  ],
+  [
+    "An association can have at most 10 representatives. Remove some first.",
+    "Insieme le due associazioni superano i 10 referenti. Rimuovine prima qualcuno.",
+  ],
+  [
+    "An association can have at most 10 representatives.",
+    "L’associazione esistente ha già 10 referenti, tra attivi e in attesa: non può accogliere la richiesta.",
+  ],
+  ["The association is not deleted", "L’associazione non è eliminata."],
+  ["A merged association cannot be restored", "Un’associazione unita a un’altra non si può ripristinare."],
   [
     "Complete both descriptions before submitting the public profile",
     "Completa entrambe le descrizioni prima di inviare la scheda.",
@@ -51,7 +84,6 @@ const messages = new Map([
   ["This request cannot be submitted", "Questa richiesta non può essere inviata."],
   ["This request has no editable profile", "Questa richiesta non ha una scheda modificabile."],
   ["This request is already closed", "Questa richiesta è già chiusa."],
-  ["Too many requests today. Contact PoliNetwork.", "Troppe richieste oggi. Contatta PoliNetwork."],
   ["Withdraw the submitted request before editing", "Ritira la richiesta inviata prima di modificarla."],
   ["You already have an open access request", "Hai già una richiesta di accesso aperta."],
   ["You already represent this association", "Rappresenti già questa associazione."],
@@ -68,7 +100,6 @@ const messages = new Map([
     "Hai raggiunto il limite di bozze o richieste di registrazione aperte. Contatta PoliNetwork.",
   ],
   ["Too many open registration drafts", "Hai raggiunto il limite di bozze di registrazione aperte."],
-  ["Register the association first", "Registra prima l’associazione."],
   [
     "An invitation was recently sent to this address",
     "È già stato inviato un invito a questo indirizzo nelle ultime 24 ore.",
@@ -103,6 +134,13 @@ const messages = new Map([
     "Scegli un PNG o un JPEG valido, fino a 1 MiB e 4 megapixel.",
   ],
   ["Too many logo uploads. Try later.", "Troppi caricamenti del logo. Riprova più tardi."],
+  // Refusals without a message of their own, and a notification that could not be queued (the change is rolled back).
+  ["FORBIDDEN", "Non hai i permessi per questa operazione."],
+  ["NOT_FOUND", "Associazione non trovata."],
+  [
+    "Could not queue the notification",
+    "Impossibile preparare l’email di notifica: la modifica non è stata salvata. Riprova.",
+  ],
   // Calendar events (`src/associations/events.ts`, `events-pg.ts` and `events-router.ts` in the backend).
   ["The event cannot end before it starts", "L’evento non può finire prima di iniziare."],
   ["An event can last at most a month", "Un evento può durare al massimo un mese."],
@@ -127,6 +165,37 @@ const messages = new Map([
   [
     "Choose co-organizers among the other active associations",
     "Scegli i co-organizzatori tra le altre associazioni attive.",
+  ],
+  // The Direttivo's own events.
+  ["Choose an active association as the organizer", "Scegli un’associazione attiva come organizzatrice."],
+  ["The organizing association is no longer active", "L’associazione organizzatrice non è più attiva."],
+  [
+    "The organizing association needs an active responsible",
+    "L’associazione organizzatrice deve avere almeno un responsabile attivo.",
+  ],
+  [
+    "The organizing association declined the event",
+    "L’associazione organizzatrice ha rifiutato l’evento: non può andare online come suo.",
+  ],
+  [
+    "Every association must answer before the event is published",
+    "Tutte le associazioni coinvolte devono rispondere prima che l’evento sia pubblicato.",
+  ],
+  [
+    "Only PoliNetwork publishes its own events directly",
+    "Solo il Direttivo può pubblicare direttamente i propri eventi.",
+  ],
+  [
+    "The Direttivo's own events are not reviewed: publish the event directly",
+    "Gli eventi del Direttivo non passano dalla revisione: pubblicali direttamente.",
+  ],
+  [
+    "The Direttivo's own events are not reviewed: withdraw the event to change it",
+    "Gli eventi del Direttivo non passano dalla revisione: ritira l’evento per modificarlo.",
+  ],
+  [
+    "The Direttivo's own events are not reviewed: withdraw or delete the event",
+    "Gli eventi del Direttivo non passano dalla revisione: ritira o elimina l’evento.",
   ],
   [
     "Add a title and both descriptions before submitting",
@@ -167,7 +236,19 @@ const messages = new Map([
   ["Logo upload is temporarily unavailable", "Il caricamento del logo non è disponibile. Riprova tra poco."],
 ])
 
-/** For responses shown to an applicant. Unknown backend messages may contain implementation details. */
+const translated = new Set(messages.values())
+
+/**
+ * The Italian for a backend refusal, or `fallback` for any other message, which may carry implementation details. A
+ * message a server function already translated passes unchanged, so the browser may translate it again.
+ */
 export function portalSubmissionError(message: string, fallback: string) {
-  return messages.get(message) ?? fallback
+  return messages.get(message) ?? (translated.has(message) ? message : fallback)
 }
+
+/**
+ * For an association command that failed for a reason the backend doesn't name: it may have been applied all the
+ * same, and most commands are sent with a fresh ID, so the next step is to look rather than to repeat it.
+ */
+export const PORTAL_COMMAND_FALLBACK =
+  "Impossibile completare l’operazione. Ricarica la pagina per vedere se è stata applicata."

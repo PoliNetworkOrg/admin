@@ -28,6 +28,13 @@ const eventLabels = new Map([
   ["Association archived", "Associazione archiviata"],
   ["Profile unpublished", "Scheda rimossa dal sito"],
   ["Internal note updated", "Nota interna aggiornata"],
+  ["Profile published by PoliNetwork", "Scheda pubblicata dal Direttivo"],
+  ["Representative role changed", "Ruolo del referente cambiato dal Direttivo"],
+  ["Representative added by PoliNetwork", "Referente aggiunto dal Direttivo"],
+  ["Association merged into another", "Associazione unita a un’altra"],
+  ["Association merged into this one", "Un’altra associazione è stata unita a questa"],
+  ["Association deleted", "Associazione eliminata"],
+  ["Association restored", "Associazione ripristinata"],
 ])
 
 export function eventLabel(action: string) {
