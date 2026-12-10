@@ -4,7 +4,7 @@ import { TRPCError } from "@trpc/server"
 
 import { associationSelfMiddleware } from "@/server/auth.middleware"
 
-import { portalSubmissionError } from "./portal-errors"
+import { PORTAL_COMMAND_FALLBACK, portalSubmissionError } from "./portal-errors"
 import { portalApi } from "./portal.api.server"
 import {
   assertLogoBytes,
@@ -80,14 +80,19 @@ export const createPortalAssociation = createServerFn({ method: "POST" })
 export const changePortalAssociation = createServerFn({ method: "POST" })
   .middleware([associationSelfMiddleware])
   .validator(commandSchema)
-  .handler(({ context, data }) => {
+  .handler(async ({ context, data }) => {
     // An allow-list: any action added to the contract needs an explicit decision before applicants can send it.
     if (!isApplicantAction(data.action)) throw new Error("Use the authorized review action")
     // Leaving goes through "leave", which records it as the representative's own choice. Changing one's own role stays
     // allowed: the backend accepts a responsible handing over the role once another one is active.
     if (data.action === "membership" && data.remove && data.sub === context.session.user.sub)
       throw new Error("Per rimuovere te stesso usa «Rinuncia all’accesso» nella scheda Referenti.")
-    return portalApi(context).command(data)
+    try {
+      return await portalApi(context).command(data)
+    } catch (error) {
+      console.error(error)
+      throw new Error(portalSubmissionError(error instanceof Error ? error.message : "", PORTAL_COMMAND_FALLBACK))
+    }
   })
 export const acceptPortalInvitation = createServerFn({ method: "POST" })
   .middleware([associationSelfMiddleware])

@@ -177,7 +177,7 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
     },
     async change(id, operation, options) {
       const record = records.get(id)
-      if (!record) throw new Error("Associazione non trovata.")
+      if (!record) throw new TRPCError({ code: "NOT_FOUND", message: "Association not found" })
       const next = structuredClone(record)
       const mail: Mail[] = []
       const since = new Date(Date.now() - 86_400_000).toISOString()
@@ -211,7 +211,7 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
     async transfer(from, to, operation, _actor, moveEvents) {
       const source = records.get(from)
       const destination = records.get(to)
-      if (!source || !destination) throw new Error("Associazione non trovata.")
+      if (!source || !destination) throw new TRPCError({ code: "NOT_FOUND" })
       const sourceCopy = structuredClone(source)
       const destinationCopy = structuredClone(destination)
       const result = operation(sourceCopy, destinationCopy)

@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start"
 
 import { associationReviewMiddleware } from "@/server/auth.middleware"
 
-import { portalSubmissionError } from "./portal-errors"
+import { PORTAL_COMMAND_FALLBACK, portalSubmissionError } from "./portal-errors"
 import { portalApi, portalEventsApi } from "./portal.api.server"
 import {
   commandSchema,
@@ -16,9 +16,14 @@ import {
 export const reviewPortalAssociation = createServerFn({ method: "POST" })
   .middleware([associationReviewMiddleware])
   .validator(commandSchema)
-  .handler(({ context, data }) => {
+  .handler(async ({ context, data }) => {
     if (!isOperatorAction(data.action)) throw new Error("Use the association applicant action")
-    return portalApi(context).command(data)
+    try {
+      return await portalApi(context).command(data)
+    } catch (error) {
+      console.error(error)
+      throw new Error(portalSubmissionError(error instanceof Error ? error.message : "", PORTAL_COMMAND_FALLBACK))
+    }
   })
 
 /** Every association's events, optionally in one status, for approvers. */

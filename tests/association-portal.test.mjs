@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
 
-import { portalSubmissionError } from "../src/features/association-portal/portal-errors.ts"
+import { PORTAL_COMMAND_FALLBACK, portalSubmissionError } from "../src/features/association-portal/portal-errors.ts"
 import { eventLabel } from "../src/features/association-portal/portal-events.ts"
 import {
   cleanProfile,
@@ -960,3 +960,79 @@ void test("the portal fixture follows the backend for the Direttivo's direct cha
   assert.deepEqual([restored.deletedAt, restored.status], [null, "archived"])
   assert.equal((await events.get(approver, betaEvents[0].id)).id, betaEvents[0].id)
 })
+
+void test("every refusal the portal fixture shares with the backend has an Italian translation", async () => {
+  // The fixture throws the backend's own messages, so a refusal added to both without a translation fails here.
+  const messages = new Set()
+  for (const file of ["portal.fake-service.server.ts", "portal.fake-events.server.ts", "portal.fake.server.ts"]) {
+    const source = (
+      await readFile(new URL(`../src/features/association-portal/${file}`, import.meta.url), "utf8")
+    ).replaceAll("${MAX_REPRESENTATIVES}", "10")
+    const calls = [...source.matchAll(/(?<!function )\bfail\(|new TRPCError\(/g)].map((m) =>
+      argumentsOf(source, m.index + m[0].length - 1)
+    )
+    for (const call of calls) {
+      const literals = [...call.matchAll(/(["`])((?:(?!\1).)+)\1/g)].map((m) => m[2])
+      // A refusal without a message of its own reads as its code.
+      const named = literals.filter((text) => text.includes(" "))
+      if (named.length) for (const text of named) messages.add(text)
+      else if (call.includes("code:")) messages.add(literals[0])
+    }
+  }
+  assert.ok(messages.size > 90, `only ${messages.size} messages found`)
+  for (const message of messages)
+    assert.notEqual(portalSubmissionError(message, "fallback"), "fallback", `untranslated: ${message}`)
+})
+
+void test("the Direttivo's association commands reach the dashboard in Italian", async () => {
+  const { createPortalFixture } = await import("../src/features/association-portal/portal.fake.server.ts")
+  const operatorUser = { sub: "local-operator", name: "Operator", email: "operator@example.org" }
+  const fixture = createPortalFixture(operatorUser, "operator", { samples: true })
+  const approver = fixture.viewer(operatorUser, ["admin:access", "associations:review"])
+  const [alfa] = await fixture.service.directory()
+  const refused = await fixture.service
+    .command(approver, {
+      action: "merge",
+      id: alfa.id,
+      revision: alfa.revision,
+      destinationId: alfa.id,
+      reason: "Doppione",
+      commandId: randomUUID(),
+    })
+    .then(
+      () => null,
+      (error) => error
+    )
+  assert.equal(refused?.message, "Choose a different association")
+  assert.equal(portalSubmissionError(refused.message, PORTAL_COMMAND_FALLBACK), "Scegli un’altra associazione.")
+  // Translated once on the server, the browser's second pass keeps it; the generic sentence gives way to the caller's.
+  assert.equal(portalSubmissionError("Scegli un’altra associazione.", "Riprova."), "Scegli un’altra associazione.")
+  assert.equal(portalSubmissionError(PORTAL_COMMAND_FALLBACK, "Riprova."), "Riprova.")
+  assert.equal(portalSubmissionError('relation "x" does not exist', PORTAL_COMMAND_FALLBACK), PORTAL_COMMAND_FALLBACK)
+  assert.doesNotMatch(PORTAL_COMMAND_FALLBACK, /stessa operazione/)
+
+  // Every server function that changes something passes the backend's refusal through the translation.
+  for (const file of ["portal.functions.ts", "event.functions.ts", "portal-review.functions.ts"]) {
+    const source = await readFile(new URL(`../src/features/association-portal/${file}`, import.meta.url), "utf8")
+    for (const fn of source.split(/^export const /m).slice(1)) {
+      if (!fn.includes('method: "POST"')) continue
+      assert.match(fn, /portalSubmissionError\(/, `${file}: ${fn.slice(0, fn.indexOf(" "))} shows untranslated errors`)
+    }
+  }
+})
+
+/** The text between the parenthesis at `open` and the one closing it, skipping those inside string literals. */
+function argumentsOf(source, open) {
+  let depth = 0
+  let quote = null
+  for (let i = open; i < source.length; i++) {
+    const c = source[i]
+    if (quote) {
+      if (c === "\\") i++
+      else if (c === quote) quote = null
+    } else if (c === '"' || c === "`") quote = c
+    else if (c === "(") depth++
+    else if (c === ")" && --depth === 0) return source.slice(open + 1, i)
+  }
+  throw new Error(`Unclosed call at ${open}`)
+}
