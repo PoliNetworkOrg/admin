@@ -10,7 +10,8 @@ import { adoptRoles, approveRoles, checkPendingRoles } from "./people-approvals.
 import { actorName, assignmentLabel, formatDay } from "./people-format"
 import { useLoaded, useRefreshAfter } from "./people-hooks"
 import { Row, RowIcon, Rows } from "./people-ui"
-import { type AssignmentIssue, BULK_MAX, type BulkRow, type PersonRow } from "./people.contract"
+import { BULK_MAX } from "./people.validation"
+import { type AssignmentIssue, type BulkRow, type PersonRow } from "./types"
 
 export function RoleReviewRows({ issues, people }: { issues: AssignmentIssue[]; people: PersonRow[] }) {
   return (

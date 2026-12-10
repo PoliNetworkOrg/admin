@@ -3,7 +3,7 @@ import { createServerFn } from "@tanstack/react-start"
 import { peopleTeamWriteMiddleware } from "@/server/auth.middleware"
 
 import { peopleApi } from "./people.api.server"
-import { personIdsInputSchema, personRefInputSchema } from "./people.contract"
+import { personIdsInputSchema, personRefInputSchema } from "./people.validation"
 
 /**
  * Sends an invite to the record's contact email, or a new one replacing the open invite (its link stops working).

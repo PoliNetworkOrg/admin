@@ -41,6 +41,7 @@ import { createPoliNetworkEvent, reviewPortalEvent } from "./portal-review.funct
 import { panelClass, TextField } from "./portal-ui"
 import {
   type CalendarEvent,
+  credits,
   type EventCommand,
   eventCommandSchema,
   type EventContent,
@@ -73,13 +74,6 @@ const statusTone = {
   cancelled: "neutral",
 } satisfies Record<EventStatus, StatusTone>
 
-/**
- * A confirmation, a co-organizer added before they were asked (`legacy`) or credited by the Direttivo without asking
- * (`polinetwork`), as the backend counts them.
- */
-const consents = (decision: CalendarEvent["coOrganizers"][number]["decision"]) =>
-  decision === "confirmed" || decision === "legacy" || decision === "polinetwork"
-
 /** The Direttivo prepares and sends this event itself: PoliNetwork's own, or one an association organizes. */
 const byDirettivo = (event: CalendarEvent) => event.managedBy === "polinetwork"
 
@@ -109,7 +103,7 @@ const collaborationGate = (event: CalendarEvent) => {
   if (event.status !== "submitted") return null
   const invitations = invitationsOf(event)
   if (invitations.some(({ decision }) => decision === "declined")) return "declined"
-  if (invitations.some(({ decision }) => !consents(decision))) return "pending"
+  if (invitations.some(({ decision }) => !credits(decision))) return "pending"
   return null
 }
 

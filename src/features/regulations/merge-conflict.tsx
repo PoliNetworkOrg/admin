@@ -5,7 +5,7 @@ import { fieldControl, Reveal, SegmentedControl } from "@/components/primitives"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 
-import type { MergeConflict } from "./regulations.contract"
+import type { MergeConflict } from "./regulations.types"
 
 export type Choice = { kind: "ours" | "theirs" } | { kind: "custom"; text: string }
 

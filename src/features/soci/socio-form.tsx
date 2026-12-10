@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils"
 import { codiceFiscaleProblem, matchesBirthDate, normalizeCodiceFiscale } from "./codice-fiscale"
 import { birthDateFor } from "./codice-fiscale-birth"
 import { formatMemberNumber, socioName } from "./soci-format"
-import type { SocioDetails, SocioRow } from "./soci.contract"
+import type { SocioDetails, SocioRow } from "./types"
 
 /** What the bookkeeping fields hold while editing: plain strings, empty when unknown. */
 export type DetailsDraft = {

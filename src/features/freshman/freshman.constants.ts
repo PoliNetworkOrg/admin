@@ -1,4 +1,8 @@
-export const FRESHMAN_ICON_NAMES = [
+import { everyMember } from "../../lib/api/every-member.ts"
+import type { FreshmanIcon } from "./types"
+
+/** The backend's card icons, in the picker's order. */
+export const FRESHMAN_ICON_NAMES = everyMember<FreshmanIcon>()([
   "chart",
   "monitor",
   "book",
@@ -13,7 +17,7 @@ export const FRESHMAN_ICON_NAMES = [
   "users",
   "cart",
   "home",
-] as const
+])
 
 export const FRESHMAN_RESOURCE_GROUPS = [
   { id: "featured", title: "In evidenza" },

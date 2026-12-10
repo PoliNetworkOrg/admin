@@ -35,16 +35,12 @@ import {
   updateSocio,
 } from "./soci-write.functions"
 import {
-  type AccountCandidate,
   accountMailSchema,
   admitExistingInputSchema,
   admitInputSchema,
   registerInputSchema,
-  type SocioRecord,
-  type SocioRow,
-  type Unregistered,
   updateInputSchema,
-} from "./soci.contract"
+} from "./soci.validation"
 import {
   type DetailsDraft,
   detailsBlocked,
@@ -56,6 +52,7 @@ import {
   fieldErrors,
   FormSection,
 } from "./socio-form"
+import type { AccountCandidate, SocioRecord, SocioRow, Unregistered } from "./types"
 
 type DialogProps = { open: boolean; onOpenChange: (open: boolean) => void }
 

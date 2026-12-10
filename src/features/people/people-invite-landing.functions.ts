@@ -7,7 +7,8 @@ import { canEnterDashboard, hasPermission } from "@/server/permissions"
 
 import { isClosedInviteReason, peopleReasonOf } from "./people-reasons"
 import { peopleApi } from "./people.api.server"
-import { type InvitePreview, inviteTokenInputSchema, type MyStatus, type PeopleReason } from "./people.contract"
+import { inviteTokenInputSchema } from "./people.validation"
+import { type InvitePreview, type MyStatus, type PeopleReason } from "./types"
 
 /** Who the invite is for, or why the link no longer works: the backend's reason code and its words. */
 export type InviteCheck =

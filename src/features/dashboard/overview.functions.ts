@@ -1,9 +1,7 @@
 import { createServerFn } from "@tanstack/react-start"
 import { TRPCClientError } from "@trpc/client"
-import { z } from "zod"
 
 import { adminMiddleware } from "@/server/auth.middleware"
-import type { BackendClient } from "@/server/backend.server"
 import { hasPermission, type Permission } from "@/server/permissions"
 
 import type { OverviewCount, OverviewCounts } from "./overview-page"
@@ -53,36 +51,6 @@ export type TelegramUserHistory =
   | { status: "ok"; days: UserCreationDay[]; today: string }
   | { status: "forbidden" | "unavailable" | "error" }
 
-const creationDaysSchema = z.array(
-  z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), count: z.number().int().nonnegative() })
-)
-
-const creationHistorySchema = z.union([
-  creationDaysSchema.transform((days) => ({ days, error: null })),
-  z.object({
-    days: creationDaysSchema,
-    error: z.null(),
-  }),
-  z.object({ error: z.string(), days: z.null().optional() }),
-])
-
-/** The users router as the backend serves it since PoliNetworkOrg/backend#68. */
-type UsersWithCreationHistory = BackendClient["tg"]["users"] & {
-  getCreationHistory: { query: () => Promise<z.input<typeof creationHistorySchema>> }
-}
-
-/**
- * Calls `tg.users.getCreationHistory`, which is newer than the pinned `@polinetwork/backend` types, and parses its
- * output here. Call `context.backend.tg.users.getCreationHistory.query()` directly once the package is bumped to the
- * release that includes it. A backend without the procedure answers NOT_FOUND.
- */
-async function creationHistory(backend: BackendClient) {
-  // SAFETY: the tRPC client is a path proxy, so any property is a callable procedure path; the backend validates it
-  // (NOT_FOUND when absent) and the result is parsed below instead of trusted.
-  const users = backend.tg.users as UsersWithCreationHistory
-  return creationHistorySchema.parse(await users.getCreationHistory.query())
-}
-
 /** Today in Europe/Rome as "YYYY-MM-DD", the same calendar the backend groups by. */
 function romeToday() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome" }).format(new Date())
@@ -94,7 +62,7 @@ export const getTelegramUserHistory = createServerFn()
   .handler(async ({ context }): Promise<TelegramUserHistory> => {
     if (!hasPermission(context.permissions, "tg:users:read")) return { status: "forbidden" }
     try {
-      const result = await creationHistory(context.backend)
+      const result = await context.backend.tg.users.getCreationHistory.query()
       if (result.error !== null) throw new Error(result.error)
       return { status: "ok", days: result.days, today: romeToday() }
     } catch (error) {

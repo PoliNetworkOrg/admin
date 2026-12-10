@@ -15,18 +15,16 @@ registerHooks({
   },
 })
 
-const { personDetailSchema, personRowSchema, myAreaSchema } = await import("../src/features/people/people.contract.ts")
 const { hasSocioNumbers, TELEGRAM_TEST } = await import("../src/features/people/people-format.ts")
 const { fakePeopleApi } = await import("../src/features/people/people.fake.server.ts")
 const { fakeSociApi } = await import("../src/features/soci/soci.fake.server.ts")
-const { socioDetailSchema } = await import("../src/features/soci/socio-detail.ts")
 
 const HR = ["admin:access", "people:read", "people:write", "people:self"]
 const DIRETTIVO = [...HR, "soci:read"]
 
 void test("the person page joins the socio through the linked account, only for soci:read", async () => {
   const direttivo = fakePeopleApi({ permissions: DIRETTIVO, personId: "P-0002" })
-  const giulia = personDetailSchema.parse(await direttivo.getPerson("P-0001"))
+  const giulia = await direttivo.getPerson("P-0001")
   assert.equal(giulia.identity?.name, "Giulia Rossi")
   assert.equal(giulia.identity?.nameVerified, true, "a PoliNetwork APS name is verified")
   assert.equal(giulia.identity?.microsoft365Linked, true)
@@ -59,28 +57,19 @@ void test("the person page joins the socio through the linked account, only for 
   assert.equal("socio" in withoutSoci, false, "without soci:read the field is absent, so it says nothing")
 })
 
-void test("the contract takes the backend's answers the fakes never give", async () => {
+void test("without the register, the lists show no member number column", async () => {
   const direttivo = fakePeopleApi({ permissions: DIRETTIVO, personId: "P-0002" })
-  const { socio, ...unreadable } = await direttivo.getPerson("P-0001")
-  assert.ok(socio, "P-0001 is a socio")
-  // soci:read, but the register couldn't be read: `socio` is absent, which the Socio card tells from `null`.
-  assert.equal("socio" in personDetailSchema.parse(unreadable), false)
-  // An older Auth that doesn't tell self-declared names apart: `nameVerified` is absent, and stays unknown.
-  const { nameVerified, ...identity } = unreadable.identity
-  assert.equal(nameVerified, true)
-  assert.equal("nameVerified" in personDetailSchema.parse({ ...unreadable, identity }).identity, false)
-
+  // soci:read, but the register couldn't be read: the backend leaves `socioNumber` out.
   const row = (await direttivo.listPeople()).find((candidate) => candidate.id === "P-0001")
   const { socioNumber, ...withoutNumber } = row
   assert.equal(socioNumber, 1)
-  assert.equal("socioNumber" in personRowSchema.parse(withoutNumber), false)
   assert.equal(hasSocioNumbers([withoutNumber]), false, "no column of dashes when the register can't be read")
   assert.equal(hasSocioNumbers([withoutNumber, row]), true)
 })
 
 void test("the lists add the member number only for soci:read", async () => {
   const direttivo = fakePeopleApi({ permissions: DIRETTIVO, personId: "P-0002" })
-  const rows = (await direttivo.listPeople()).map((row) => personRowSchema.parse(row))
+  const rows = await direttivo.listPeople()
   const byId = new Map(rows.map((row) => [row.id, row]))
   assert.equal(byId.get("P-0001")?.socioNumber, 1)
   assert.equal(byId.get("P-0003")?.socioNumber, 7)
@@ -95,7 +84,7 @@ void test("the lists add the member number only for soci:read", async () => {
 
 void test("the socio page links the People record only for people:read", async () => {
   const withPeople = fakeSociApi({ socio: "none", permissions: ["admin:access", "soci:read", "people:read"] })
-  const giulia = socioDetailSchema.parse(await withPeople.get({ number: 1 }))
+  const giulia = await withPeople.get({ number: 1 })
   assert.equal(giulia.person?.id, "P-0001")
   assert.ok(giulia.person?.roles.some((role) => role.kind === "team" && role.team === "it"))
   assert.ok(
@@ -110,10 +99,10 @@ void test("the socio page links the People record only for people:read", async (
 
 void test("My area says what the signed-in account has set up", async () => {
   const sara = fakePeopleApi({ permissions: ["people:self"], personId: "P-0003" })
-  const area = myAreaSchema.parse(await sara.getMyArea())
+  const area = await sara.getMyArea()
   assert.deepEqual(area.identity, { telegramLinked: true, microsoft365Linked: true, socio: true })
 
-  const none = myAreaSchema.parse(await fakePeopleApi({ permissions: ["people:self"], personId: "none" }).getMyArea())
+  const none = await fakePeopleApi({ permissions: ["people:self"], personId: "none" }).getMyArea()
   assert.equal(none.state, "none")
   assert.deepEqual(none.identity, { telegramLinked: true, microsoft365Linked: false, socio: false })
 
@@ -141,8 +130,8 @@ void test("My area keeps each account's checklist choices, and the first time ev
   const mine = fakePeopleApi({ permissions: ["people:self"], personId: "P-0030" })
   const other = fakePeopleApi({ permissions: ["people:self"], personId: "P-0033" })
   const unset = { notSocio: false, passkeyDismissed: false, doneSince: null }
-  assert.deepEqual(myAreaSchema.parse(await mine.getMyArea()).checklist, unset)
-  assert.deepEqual(myAreaSchema.parse(await other.getMyArea()).checklist, unset)
+  assert.deepEqual((await mine.getMyArea()).checklist, unset)
+  assert.deepEqual((await other.getMyArea()).checklist, unset)
   assert.deepEqual(await mine.updateMyChecklist({ notSocio: true }), { ...unset, notSocio: true })
   const done = await mine.updateMyChecklist({ passkeyDismissed: true, done: true })
   assert.ok(done.doneSince)

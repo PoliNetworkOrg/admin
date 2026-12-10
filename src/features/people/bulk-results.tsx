@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils"
 
 import { sendingTimeText } from "./people-bulk"
 import { getRoleBatch } from "./people-teams.functions"
-import type { BatchRow, BulkStatus } from "./people.contract"
+import type { BatchRow, BulkStatus } from "./types"
 
 /** One row of a bulk preview or result, as the dialogs show it. */
 export type ResultRow = {

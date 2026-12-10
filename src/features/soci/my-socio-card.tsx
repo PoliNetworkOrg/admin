@@ -12,7 +12,7 @@ import { CopyButton, FeeBadge, feeSummary } from "./fee-ui"
 import { CompleteDetailsDialog, UploadReceiptDialog } from "./my-socio-dialogs"
 import { formatEuro, pastDeadline } from "./soci-fees"
 import { END_REASON, formatMemberNumber, socioStatus } from "./soci-format"
-import type { Fee, Me } from "./soci.contract"
+import type { Fee, Me } from "./types"
 
 const FIELD_NAMES = {
   codiceFiscale: "codice fiscale",

@@ -21,7 +21,7 @@ import { teamName, todayIso } from "./people-format"
 import { errorMessage, useLoaded, useRefreshAfter, useReloadAfterFailure } from "./people-hooks"
 import { addTeamMember, endTeamMembership, getTeamCandidates, updateTeamFields } from "./people-teams.functions"
 import { ChoiceChips, type PersonOption, PersonPicker } from "./people-ui"
-import { TEAM_IDS, type TeamFields, teamFields, type TeamId, type TeamRole, type TeamSummary } from "./people.contract"
+import { TEAM_IDS, type TeamFields, teamFields, type TeamId, type TeamRole, type TeamSummary } from "./types"
 
 type Role = TeamRole
 /** Which roles PoliNetwork Auth binds for each team, and whether it already has a Lead. */

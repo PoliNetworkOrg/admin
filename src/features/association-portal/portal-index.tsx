@@ -34,7 +34,7 @@ import {
   PortalTabs,
   TextField,
 } from "./portal-ui"
-import { createSchema, type dashboardSchema, type directorySchema } from "./portal.contract"
+import { createSchema, type Dashboard, type DashboardRequest, type Directory } from "./portal.contract"
 import { createPortalAssociation, changePortalAssociation } from "./portal.functions"
 
 const indexRoute = getRouteApi("/dashboard/associations/")
@@ -49,9 +49,7 @@ const reviewFilters = [
   { value: "closed", label: "Archivio" },
 ] as const
 
-type PortalRequest = z.infer<typeof dashboardSchema>["requests"][number]
-
-function RequestRows({ requests, operator }: { requests: PortalRequest[]; operator: boolean }) {
+function RequestRows({ requests, operator }: { requests: DashboardRequest[]; operator: boolean }) {
   return (
     <ul className="divide-y divide-(--pn-line) overflow-hidden rounded-xl border border-(--pn-line) bg-(--pn-surface)">
       {requests.map((request) => {
@@ -171,13 +169,7 @@ function AccessRequestDialog({
 
 const deletedDate = new Intl.DateTimeFormat("it-IT", { dateStyle: "medium", timeZone: "Europe/Rome" })
 
-export function PortalIndex({
-  portal,
-  directory,
-}: {
-  portal: z.infer<typeof dashboardSchema>
-  directory: z.infer<typeof directorySchema>
-}) {
+export function PortalIndex({ portal, directory }: { portal: Dashboard; directory: Directory }) {
   const router = useRouter()
   const { user } = useRouteContext({ from: "/dashboard" })
   const { view: selectedView } = indexRoute.useSearch()

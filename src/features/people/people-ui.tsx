@@ -31,7 +31,7 @@ import { formatMemberNumber } from "@/features/soci/soci-format"
 import { cn } from "@/lib/utils"
 
 import { assignmentState, courseDetail } from "./people-format"
-import { type Assignment, type Course, type InviteMail, type PersonRow, SCHOOLS } from "./people.contract"
+import { type Assignment, type Course, type InviteMail, type PersonRow, SCHOOLS } from "./types"
 
 /** 32px initials avatar, name and an optional 12px secondary line; muted when the person has no roles left. */
 export function PersonCell({

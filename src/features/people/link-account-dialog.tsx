@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils"
 import { errorMessage, useLoaded, useRefreshAfter, useReloadAfterFailure } from "./people-hooks"
 import { linkPersonAccount, searchPeopleAccounts, unlinkPersonAccount } from "./people-link.functions"
 import { PersonAvatar } from "./people-ui"
-import { UNLINK_REASON } from "./people.contract"
+import { UNLINK_REASON } from "./people.validation"
 
 const LINK_ERROR = "Couldn't link account."
 

@@ -39,6 +39,7 @@ import { parseDocument, type StructureNode } from "../latex-structure"
 import { MembersDialog } from "../members-dialog"
 import { downloadPdf, PdfDialog, usePdfDialog } from "../pdf-dialog"
 import { DraftKindMark, DraftSecretMark, DraftStateBadge } from "../regulations-ui"
+import { getCompileStatus, getDraftFiles, getDraftPdf } from "../regulations.functions"
 import type {
   Assignment,
   CommentThread,
@@ -47,8 +48,7 @@ import type {
   Files,
   Snapshot,
   ValidationIssue,
-} from "../regulations.contract"
-import { getCompileStatus, getDraftFiles, getDraftPdf } from "../regulations.functions"
+} from "../regulations.types"
 import { type CodeEditorHandle, CodeEditor, type EditorMode } from "./code-editor"
 import { type CommentRange, encodePosition, resolveAnchor } from "./comment-marks"
 import { CommentsPanel, type PendingAnchor, useCommentThreads } from "./comments-panel"

@@ -21,8 +21,8 @@ import { PdfDialog, usePdfDialog } from "./pdf-dialog"
 import { formatDayTime } from "./regulations-format"
 import { failureMessage, useRefreshAfter } from "./regulations-hooks"
 import { regenerateDiff } from "./regulations-manage.functions"
-import type { Diff, Draft } from "./regulations.contract"
 import { getDiff, getDiffPdf } from "./regulations.functions"
+import type { Diff, Draft } from "./regulations.types"
 
 const BACK = { label: "bozze", link: { to: "/dashboard/regulations/drafts" } } as const
 const POLL_MS = 2000

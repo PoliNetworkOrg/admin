@@ -5,7 +5,7 @@ import { IconButton, PlatformGlyph } from "@/components/primitives"
 import { cn } from "@/lib/utils"
 
 import { telegramLabel, telegramUrl } from "./people-format"
-import type { Telegram } from "./people.contract"
+import type { Telegram } from "./types"
 
 /** Opens Telegram: a new tab for `t.me`, the app itself for a `tg://` link. */
 export function telegramLinkProps(telegram: NonNullable<Telegram>) {

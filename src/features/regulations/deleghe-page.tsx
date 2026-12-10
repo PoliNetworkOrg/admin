@@ -22,7 +22,7 @@ import { DelegaDialog } from "./delega-dialog"
 import { formatDay } from "./regulations-format"
 import { failureMessage, useRefreshAfter } from "./regulations-hooks"
 import { revokeDelega } from "./regulations-rectify.functions"
-import type { Delega, DocumentInfo } from "./regulations.contract"
+import type { Delega, DocumentInfo } from "./regulations.types"
 
 type Filter = "active" | "all"
 

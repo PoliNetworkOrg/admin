@@ -36,9 +36,9 @@ import {
 } from "./people-format"
 import { useDialog, useDialogState } from "./people-hooks"
 import { ActionMenu, AssignmentBadge, PersonCell } from "./people-ui"
-import { type PersonRow, type TeamId, type TeamRole, type TeamSummary, teamFields } from "./people.contract"
 import { AddToTeamDialog, EditTeamFieldsDialog, EndTeamMembershipDialog, type TeamMemberTarget } from "./team-dialogs"
 import { TelegramAccount } from "./telegram-ui"
+import { type PersonRow, type TeamId, type TeamRole, type TeamSummary, teamFields } from "./types"
 
 /** One person's membership of one team: a table row on the Teams pages. */
 type TeamRow = { person: PersonRow; membership: TeamAssignment }

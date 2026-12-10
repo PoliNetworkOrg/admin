@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { TRPCError } from "@trpc/server"
 
 import { withAssociationEmail } from "./portal-form.ts"
+import type { PortalApi, PortalEventsApi } from "./portal.api.server"
 import * as C from "./portal.contract.ts"
 import { type CalendarEvent, createEventService, memoryEventStore } from "./portal.fake-events.server.ts"
 import {
@@ -444,37 +445,33 @@ function fixtureFor(user: User, scenario: Scenario) {
   return fixture
 }
 
-export function fakePortalApi(user: User, permissions: readonly string[], scenario: Scenario) {
+export function fakePortalApi(user: User, permissions: readonly string[], scenario: Scenario): PortalApi {
   const fixture = fixtureFor(user, scenario)
   const { service } = fixture
   const viewer = fixture.viewer(user, permissions)
   return {
     uploadLogo: async (_input: FormData) => ({ url: FAKE_LOGO }),
-    list: async () => C.dashboardSchema.parse(await service.list(viewer)),
-    directory: async () => C.directorySchema.parse(await service.directory()),
-    get: async ({ id }: { id: string }) => C.detailSchema.parse(await service.get(viewer, id)),
-    create: async (input: Parameters<typeof service.create>[1]) => service.create(viewer, input),
-    command: async (input: C.Command) => service.command(viewer, input),
-    invitation: async ({ token }: { token: string }) => service.invitation(token),
-    accept: async ({ token }: { token: string }) => service.accept(viewer, token),
+    list: () => service.list(viewer),
+    directory: () => service.directory(),
+    get: ({ id }) => service.get(viewer, id),
+    create: (input) => service.create(viewer, input),
+    command: (input) => service.command(viewer, input),
+    invitation: ({ token }) => service.invitation(token),
+    accept: ({ token }) => service.accept(viewer, token),
   }
 }
 
-export function fakePortalEventsApi(user: User, permissions: readonly string[], scenario: Scenario) {
+export function fakePortalEventsApi(user: User, permissions: readonly string[], scenario: Scenario): PortalEventsApi {
   const fixture = fixtureFor(user, scenario)
   const { events } = fixture
   const viewer = fixture.viewer(user, permissions)
   return {
-    list: async ({ associationId }: { associationId: string }) =>
-      C.calendarEventListSchema.parse(await events.list(viewer, associationId)),
-    queue: async ({ status }: { status?: C.EventStatus }) =>
-      C.calendarEventListSchema.parse(await events.queue(viewer, status)),
-    get: async ({ id }: { id: string }) => C.calendarEventSchema.parse(await events.get(viewer, id)),
-    create: async (input: Parameters<typeof events.create>[1]) => ({ id: (await events.create(viewer, input)).id }),
-    createAsPoliNetwork: async (input: Parameters<typeof events.createAsPoliNetwork>[1]) => ({
-      id: (await events.createAsPoliNetwork(viewer, input)).id,
-    }),
-    command: async (input: C.EventCommand) => events.command(viewer, input),
+    list: ({ associationId }) => events.list(viewer, associationId),
+    queue: ({ status }) => events.queue(viewer, status),
+    get: ({ id }) => events.get(viewer, id),
+    create: async (input) => ({ id: (await events.create(viewer, input)).id }),
+    createAsPoliNetwork: async (input) => ({ id: (await events.createAsPoliNetwork(viewer, input)).id }),
+    command: (input) => events.command(viewer, input),
     uploadPoster: async (input: FormData) => {
       // `posterFormSchema` has already checked the form; this only reads the association back out of it. Without one,
       // a poster for one of the Direttivo's events.

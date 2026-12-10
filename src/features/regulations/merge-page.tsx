@@ -19,8 +19,8 @@ import { appToast, PageBar, PageContent } from "@/components/shell"
 import { type Choice, ConflictCard } from "./merge-conflict"
 import { failureMessage } from "./regulations-hooks"
 import { applyMerge } from "./regulations-write.functions"
-import type { Draft, DraftSummary, MergePreview, VersionSummary } from "./regulations.contract"
 import { getMergePreview } from "./regulations.functions"
+import type { Draft, DraftSummary, MergePreview, VersionSummary } from "./regulations.types"
 
 const BACK = { label: "bozze", link: { to: "/dashboard/regulations/drafts" } } as const
 

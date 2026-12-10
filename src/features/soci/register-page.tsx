@@ -22,13 +22,13 @@ import { MonoChip, PersonCell, StateBadge } from "@/features/people/people-ui"
 import { pluralize } from "@/lib/format"
 
 import { END_REASON, FEE_STATUS, formatMemberNumber, MISMATCH, socioName, socioStatus } from "./soci-format"
-import type { FEE_STATUSES, SociList, SocioRecord, SocioRow, Unregistered } from "./soci.contract"
 import { getSocio } from "./soci.functions"
 import { AdmitSocioDialog, EditSocioDialog, RegisterSocioDialog } from "./socio-dialogs"
+import type { FeeStatus, SociList, SocioRecord, SocioRow, Unregistered } from "./types"
 
 type Scope = "active" | "ended" | "all"
 /** This year's fee, or `none` when no fee has been opened for the socio. */
-type FeeFilter = (typeof FEE_STATUSES)[number] | "none"
+type FeeFilter = FeeStatus | "none"
 
 const FEE_FILTERS = ["due", "uploaded", "paid", "exempt", "none"] as const satisfies readonly FeeFilter[]
 

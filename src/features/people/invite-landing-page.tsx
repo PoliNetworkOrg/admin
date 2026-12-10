@@ -22,7 +22,7 @@ import {
 } from "./people-invite-landing.functions"
 import { closedInviteCopy, isClosedInviteReason, linkedElsewhereText } from "./people-reasons"
 import { RefusalText } from "./people-ui"
-import type { PeopleReason } from "./people.contract"
+import type { PeopleReason } from "./types"
 
 export type InviteLandingState =
   | { step: "malformed" }

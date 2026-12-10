@@ -27,8 +27,8 @@ import {
   targetName,
   targetTypeLabel,
 } from "@/features/audit-log/audit-labels"
-import { personIdSchema } from "@/features/people/people.contract"
-import { memberNumberSchema } from "@/features/soci/soci.contract"
+import { personIdSchema } from "@/features/people/people.validation"
+import { memberNumberSchema } from "@/features/soci/soci.validation"
 import type { AuditEvent, AuditJson } from "@/lib/api/types"
 import { formatDateTime } from "@/lib/format"
 import { cn } from "@/lib/utils"

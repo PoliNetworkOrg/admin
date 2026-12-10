@@ -30,8 +30,8 @@ import {
   waitingForAuth,
 } from "./people-format"
 import { InviteMailStatus, PersonCell, TruncatedChip } from "./people-ui"
-import type { AssignmentIssue, Invite, PersonRow, RecentLink } from "./people.contract"
 import { RoleReviewDialog, RoleReviewRows } from "./role-review"
+import type { AssignmentIssue, Invite, PersonRow, RecentLink } from "./types"
 
 export const LINKING_TABS = ["unlinked", "invites", "recent", "approvals"] as const
 type Tab = (typeof LINKING_TABS)[number]

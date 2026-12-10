@@ -4,7 +4,7 @@ import { z } from "zod"
 import { getSessionState } from "@/features/auth/auth.functions"
 import { InviteLandingPage } from "@/features/people/invite-landing-page"
 import { checkPeopleInvite, getPeopleInviteOutcome } from "@/features/people/people-invite-landing.functions"
-import { inviteTokenSchema } from "@/features/people/people.contract"
+import { inviteTokenSchema } from "@/features/people/people.validation"
 import { signInRedirect } from "@/lib/sign-in"
 
 /**

@@ -1,6 +1,6 @@
 import type { StatusTone } from "@/components/primitives"
 
-import type { END_REASONS, FEE_STATUSES, PAYMENT_METHODS, SocioRow } from "./soci.contract"
+import type { AccountState, EndReason, FeeStatus, PaymentMethod, SocioRow } from "./types"
 
 type Tone = { label: string; tone: StatusTone }
 
@@ -29,26 +29,26 @@ export const END_REASON = {
   expelled: "Expelled",
   deceased: "Deceased",
   other: "Other",
-} satisfies Record<(typeof END_REASONS)[number], string>
+} satisfies Record<EndReason, string>
 
 export const ACCOUNT_STATE = {
   active: { label: "Active", tone: "success" },
   pending_deletion: { label: "Pending deletion", tone: "warning" },
   deleted: { label: "Deleted", tone: "neutral" },
-} satisfies Record<SocioRow["accountState"], Tone>
+} satisfies Record<AccountState, Tone>
 
 export const FEE_STATUS = {
   due: { label: "Due", tone: "warning" },
   uploaded: { label: "To review", tone: "brand" },
   paid: { label: "Paid", tone: "success" },
   exempt: { label: "Exempt", tone: "neutral" },
-} satisfies Record<(typeof FEE_STATUSES)[number], Tone>
+} satisfies Record<FeeStatus, Tone>
 
 export const PAYMENT_METHOD = {
   transfer: "Bank transfer",
   admission: "Paid at admission",
   other: "Other",
-} satisfies Record<(typeof PAYMENT_METHODS)[number], string>
+} satisfies Record<PaymentMethod, string>
 
 export const MISMATCH = {
   not_in_soci: "Active, but not in the Soci group",

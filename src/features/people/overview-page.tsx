@@ -48,6 +48,9 @@ import {
 } from "./people-format"
 import { useDialog, useDialogState } from "./people-hooks"
 import { ActionMenu, PersonCell, socioColumn, StateBadge, TruncatedChip } from "./people-ui"
+import { PersonDialog } from "./person-dialog"
+import { SelectionBar } from "./selection-bar"
+import { OpenInTelegramButton, TelegramAccount } from "./telegram-ui"
 import {
   ACCOUNT_STATUSES,
   type AccountStatus,
@@ -61,10 +64,7 @@ import {
   TEAM_IDS,
   type TeamId,
   type TeamSummary,
-} from "./people.contract"
-import { PersonDialog } from "./person-dialog"
-import { SelectionBar } from "./selection-bar"
-import { OpenInTelegramButton, TelegramAccount } from "./telegram-ui"
+} from "./types"
 
 type RoleFilter = "admin" | "capo" | "team" | "none"
 type ChangeFilter = "pending" | "sent" | "refused"

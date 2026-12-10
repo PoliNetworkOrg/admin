@@ -1,4 +1,4 @@
-import type { MyChecklist, MyIdentity } from "./people.contract"
+import type { MyChecklist, MyIdentity } from "./types"
 
 /** How long "Account set up" stays once every item is done. */
 export const DONE_VISIBLE_MS = 3 * 24 * 60 * 60 * 1000

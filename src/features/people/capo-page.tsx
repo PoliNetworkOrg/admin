@@ -17,8 +17,8 @@ import { pluralize } from "@/lib/format"
 
 import { currentAdmin, formatDay, personName, telegramSearchText } from "./people-format"
 import { AssignmentBadge, PersonCell } from "./people-ui"
-import type { CapoArea, PersonRow } from "./people.contract"
 import { OpenInTelegramButton, TelegramAccount } from "./telegram-ui"
+import type { CapoArea, PersonRow } from "./types"
 
 const DEFAULT_SORT: TableSort = { column: "name", direction: "asc" }
 

@@ -13,7 +13,7 @@ import {
   reviewInputSchema,
   setNumberInputSchema,
   updateInputSchema,
-} from "./soci.contract"
+} from "./soci.validation"
 
 /**
  * A new Microsoft 365 account in Soci (licences, `employeeId`, welcome email), then its record. The backend deletes the

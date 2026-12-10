@@ -40,8 +40,8 @@ import { failureMessage, useRefreshAfter } from "./regulations-hooks"
 import { emanateDraft, withdrawApproval } from "./regulations-manage.functions"
 import { DraftKindMark, DraftSecretMark, DraftStateBadge } from "./regulations-ui"
 import { transitionDraft } from "./regulations-write.functions"
-import type { Assignment, DocumentInfo, Draft, Emanation, StateKey } from "./regulations.contract"
 import { getEmanation } from "./regulations.functions"
+import type { Assignment, DocumentInfo, Draft, Emanation, StateKey } from "./regulations.types"
 
 const BACK = { label: "bozze", link: { to: "/dashboard/regulations/drafts" } } as const
 const POLL_MS = 2000

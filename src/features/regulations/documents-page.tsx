@@ -34,7 +34,7 @@ import { NewDocumentDialog } from "./new-document-dialog"
 import { DOCUMENT_KIND_LABELS, formatDay } from "./regulations-format"
 import { failureMessage, useRefreshAfter } from "./regulations-hooks"
 import { createRegulationDocument, syncRegulationDocuments } from "./regulations-manage.functions"
-import { DOCUMENT_KINDS, type DocumentInfo, type DocumentKind, type SyncResult } from "./regulations.contract"
+import { DOCUMENT_KINDS, type DocumentInfo, type DocumentKind, type SyncResult } from "./regulations.types"
 
 /** One line under each section's title: the kinds are easy to confuse. */
 const KIND_DESCRIPTIONS = {

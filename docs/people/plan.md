@@ -11,9 +11,10 @@ prototype for structure and copy only (see decisions: it has visual errors; buil
 
 ```
 src/features/people/
-  people.contract.ts          zod schemas + types from contract.md, team fields, labels
+  types.ts                    the backend types the pages use, team fields, labels
+  people.validation.ts        the server functions' input schemas
   people.fixtures.server.ts   seeded in-memory data (port of buildData() in the prototype)
-  people.api.server.ts        peopleApi(context): the agent-mode fake, else the backend's people.* procedures, parsed
+  people.api.server.ts        peopleApi(context): the agent-mode fake, else the backend's people.* procedures
   people.fake.server.ts       agent-mode implementation of every procedure, with the backend's access rules
   people.functions.ts         read server functions (GET) per page
   people-write.functions.ts   person, admin, linking and account mutations (POST)
@@ -35,9 +36,9 @@ src/routes/dashboard/telegram/capo.tsx
 src/routes/dashboard/account/  me.tsx (My area), index.tsx (Sign-in & security)
 ```
 
-- The backend client type has no `people` router, so `people.api.server.ts` calls the procedures through an untyped
-  client (`createUntypedBackendClient`) and parses every response with the contract's schemas. Nothing else talks to
-  the backend's `people.*` procedures.
+- `people.api.server.ts` calls the procedures through the typed backend client, whose types come from
+  `@polinetwork/backend` (#224; until then it used an untyped client and a hand copy of the contract). Nothing else
+  talks to the backend's `people.*` procedures.
 - Agent mode: `loadAccess` keeps returning every permission. Add a development-only `AGENT_PERMISSIONS` env (comma
   list) and `AGENT_PERSON` (person ID for My area) so restricted views can be previewed; document both in README.
 - Access: `loadAccess` returns `authorized` when the user has `admin:access` **or** `people:self`. The route context

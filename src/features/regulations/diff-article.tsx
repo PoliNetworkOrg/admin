@@ -1,7 +1,7 @@
 import { StatusBadge, type StatusTone } from "@/components/primitives"
 import { cn } from "@/lib/utils"
 
-import type { ArticleChange } from "./regulations.contract"
+import type { ArticleChange } from "./regulations.types"
 
 const KINDS = {
   added: { label: "Nuovo", tone: "success" },

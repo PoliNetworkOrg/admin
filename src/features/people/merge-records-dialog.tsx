@@ -23,7 +23,7 @@ import { errorMessage, useRefreshAfter, useReloadAfterFailure } from "./people-h
 import { peopleReasonOf } from "./people-reasons"
 import { AssignmentBadge, PersonAvatar, RefusalText, Row, Rows, StateBadge } from "./people-ui"
 import { mergePersons } from "./people-write.functions"
-import type { MergedAssignment, MergeFilledField, MergeResult, PersonRow } from "./people.contract"
+import type { MergedAssignment, MergeFilledField, MergeResult, PersonRow } from "./types"
 
 /** The preview keeps the two rows it was made for: a reload after the merge drops the removed one from `people`. */
 type Step = { step: "pick" } | { step: "preview"; result: MergeResult; keep: PersonRow; remove: PersonRow }

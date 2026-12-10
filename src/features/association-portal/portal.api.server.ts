@@ -1,60 +1,61 @@
-import { z } from "zod"
-
 import { env } from "@/env"
-import { createUntypedBackendClient } from "@/server/backend.server"
+import type { ApiInput, ApiOutput } from "@/lib/api/types"
+import { createBackendClient } from "@/server/backend.server"
 import { agentPermissions } from "@/server/permissions"
 
-import * as C from "./portal.contract"
 import { fakePortalApi, fakePortalEventsApi } from "./portal.fake.server"
 
 type Context = {
   session: { accessToken: string | null; user: { sub: string; name: string; email: string } }
   agentMode: boolean
 }
-export function portalApi(context: Context) {
+
+type Procedures<Input, Output> = {
+  [P in keyof Input & keyof Output]: Input[P] extends void
+    ? () => Promise<Output[P]>
+    : (input: Input[P]) => Promise<Output[P]>
+}
+/** The backend's `associationPortal` router, one method per procedure; the agent-mode fake implements the same. */
+export type PortalApi = Omit<
+  Procedures<ApiInput["associationPortal"], ApiOutput["associationPortal"]>,
+  // Unused by the dashboard.
+  "lookup"
+>
+/** The backend's `associationEvents` router. */
+export type PortalEventsApi = Procedures<ApiInput["associationEvents"], ApiOutput["associationEvents"]>
+
+export function portalApi(context: Context): PortalApi {
   if (context.agentMode && !env.AGENT_BACKEND_TOKEN)
     return fakePortalApi(context.session.user, agentPermissions(env.AGENT_PERMISSIONS), env.AGENT_ASSOCIATION_ROLE)
-  const client = createUntypedBackendClient(context.session.accessToken)
+  const portal = createBackendClient(context.session.accessToken).associationPortal
   return {
-    uploadLogo: async (input: FormData) =>
-      z.object({ url: C.httpUrl }).parse(await client.mutation("associationPortal.uploadLogo", input)),
-    list: async () => C.dashboardSchema.parse(await client.query("associationPortal.list")),
-    directory: async () => C.directorySchema.parse(await client.query("associationPortal.directory")),
-    get: async (input: z.infer<typeof C.refSchema>) =>
-      C.detailSchema.parse(await client.query("associationPortal.get", input)),
-    create: async (input: z.infer<typeof C.createSchema>) =>
-      C.refSchema.parse(await client.mutation("associationPortal.create", input)),
-    command: async (input: C.Command) => C.refSchema.parse(await client.mutation("associationPortal.command", input)),
-    invitation: async (input: z.infer<typeof C.inviteSchema>) =>
-      C.invitationSchema.parse(await client.query("associationPortal.invitation", input)),
-    accept: async (input: z.infer<typeof C.inviteSchema>) =>
-      C.refSchema.parse(await client.mutation("associationPortal.accept", input)),
+    uploadLogo: (input) => portal.uploadLogo.mutate(input),
+    list: () => portal.list.query(),
+    directory: () => portal.directory.query(),
+    get: (input) => portal.get.query(input),
+    create: (input) => portal.create.mutate(input),
+    command: (input) => portal.command.mutate(input),
+    invitation: (input) => portal.invitation.query(input),
+    accept: (input) => portal.accept.mutate(input),
   }
 }
 
 /** The backend's `associationEvents` router: calendar events of the associations the viewer represents or approves. */
-export function portalEventsApi(context: Context) {
+export function portalEventsApi(context: Context): PortalEventsApi {
   if (context.agentMode && !env.AGENT_BACKEND_TOKEN)
     return fakePortalEventsApi(
       context.session.user,
       agentPermissions(env.AGENT_PERMISSIONS),
       env.AGENT_ASSOCIATION_ROLE
     )
-  const client = createUntypedBackendClient(context.session.accessToken)
+  const events = createBackendClient(context.session.accessToken).associationEvents
   return {
-    list: async (input: z.infer<typeof C.eventListSchema>) =>
-      C.calendarEventListSchema.parse(await client.query("associationEvents.list", input)),
-    queue: async (input: z.infer<typeof C.eventQueueSchema>) =>
-      C.calendarEventListSchema.parse(await client.query("associationEvents.queue", input)),
-    get: async (input: z.infer<typeof C.refSchema>) =>
-      C.calendarEventSchema.parse(await client.query("associationEvents.get", input)),
-    create: async (input: z.infer<typeof C.eventCreateSchema>) =>
-      C.refSchema.parse(await client.mutation("associationEvents.create", input)),
-    createAsPoliNetwork: async (input: z.infer<typeof C.eventCreateAsPoliNetworkSchema>) =>
-      C.refSchema.parse(await client.mutation("associationEvents.createAsPoliNetwork", input)),
-    command: async (input: C.EventCommand) =>
-      C.refSchema.parse(await client.mutation("associationEvents.command", input)),
-    uploadPoster: async (input: FormData) =>
-      z.object({ url: C.httpUrl }).parse(await client.mutation("associationEvents.uploadPoster", input)),
+    list: (input) => events.list.query(input),
+    queue: (input) => events.queue.query(input),
+    get: (input) => events.get.query(input),
+    create: (input) => events.create.mutate(input),
+    createAsPoliNetwork: (input) => events.createAsPoliNetwork.mutate(input),
+    command: (input) => events.command.mutate(input),
+    uploadPoster: (input) => events.uploadPoster.mutate(input),
   }
 }

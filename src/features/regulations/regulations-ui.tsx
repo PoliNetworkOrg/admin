@@ -3,7 +3,7 @@ import { EyeOff } from "lucide-react"
 import { StatusBadge } from "@/components/primitives"
 
 import { KIND_LABELS, STATE_LABELS, STATE_TONES } from "./regulations-format"
-import type { DraftKind, StateKey } from "./regulations.contract"
+import type { DraftKind, StateKey } from "./regulations.types"
 
 /** A draft's state, in the procedure's words when given. */
 export function DraftStateBadge({ state, label }: { state: StateKey; label?: string }) {

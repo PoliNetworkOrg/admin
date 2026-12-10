@@ -21,9 +21,9 @@ import { MarkPaidDialog, ReviewFeeDialog } from "./fee-dialogs"
 import { amountMismatch, FeeBadge, feeSummary } from "./fee-ui"
 import { feeYearLabel, pastDeadline, renewalDeadline } from "./soci-fees"
 import { FEE_STATUS, formatMemberNumber, socioName } from "./soci-format"
-import type { FEE_STATUSES, FeesList } from "./soci.contract"
+import type { FeeStatus, FeesList } from "./types"
 
-type Status = (typeof FEE_STATUSES)[number]
+type Status = FeeStatus
 type FeeRow = FeesList["fees"][number]
 
 /** Segments in the order fees are worked off: receipts to review first. */
