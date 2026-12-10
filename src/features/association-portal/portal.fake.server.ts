@@ -217,7 +217,7 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
       const result = operation(sourceCopy, destinationCopy)
       records.set(from, sourceCopy)
       records.set(to, destinationCopy)
-      if (moveEvents) eventStore.moveAssociation(from, to)
+      if (moveEvents) moveEvents(eventStore.moveAssociation(from, to))
       return result
     },
   }
@@ -231,9 +231,18 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
     { sub: "sample-applicant", name: "Elena Verdi", email: "elena@example.org" },
     { sub: "sample-luca", name: "Luca Ferri", email: "luca@example.org" },
   ]
-  const findAccount = async (email: string) =>
-    accounts.find((account) => account.email.toLowerCase() === email.trim().toLowerCase()) ?? null
-  const service = createAssociationService(store, dashboardUrl.origin, isFakeUpload, findAccount)
+  const findAccount = async (email: string) => {
+    const matches = accounts.filter((account) => account.email.toLowerCase() === email.trim().toLowerCase())
+    if (matches.length > 1)
+      throw new TRPCError({
+        code: "CONFLICT",
+        message: "More than one account uses this address: send an invitation instead",
+      })
+    return matches[0] ?? null
+  }
+  const service = createAssociationService(store, dashboardUrl.origin, isFakeUpload, findAccount, (...args) =>
+    events.inviteAfterMerge(...args)
+  )
   const eventStore = memoryEventStore(
     store,
     samples
@@ -244,14 +253,15 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
   return {
     service,
     events,
+    /** As the backend's: `override` is an operator who also holds `associations:override` (the Master Admin). */
     viewer(user: User, permissions: readonly string[]): Viewer {
-      return {
-        ...user,
-        operator:
-          scenario === "operator" &&
-          permissions.includes("admin:access") &&
-          permissions.includes("associations:review"),
-      }
+      const operator =
+        scenario === "operator" && permissions.includes("admin:access") && permissions.includes("associations:review")
+      return { ...user, operator, override: operator && permissions.includes("associations:override") }
+    },
+    /** For tests: another account at an address that one already uses, as PoliNetwork Auth may have. */
+    addAccount(account: { sub: string; name: string; email: string }) {
+      accounts.push(account)
     },
   }
 }

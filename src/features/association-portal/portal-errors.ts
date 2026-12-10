@@ -20,6 +20,10 @@ const messages = new Map([
     "Nessun account usa questo indirizzo: invia un invito per email.",
   ],
   ["This account already represents the association", "Questo account rappresenta già l’associazione."],
+  [
+    "More than one account uses this address: send an invitation instead",
+    "Più di un account usa questo indirizzo: invia un invito per email.",
+  ],
   ["The account directory is unavailable", "L’elenco degli account non è disponibile. Riprova tra poco."],
   ["Only a registered association can be merged", "Si può unire solo un’associazione registrata."],
   [
@@ -172,6 +176,10 @@ const messages = new Map([
   [
     "The organizing association declined the event",
     "L’associazione organizzatrice ha rifiutato l’evento: non può andare online come suo.",
+  ],
+  [
+    "Every association must answer before the event is published",
+    "Tutte le associazioni coinvolte devono rispondere prima che l’evento sia pubblicato.",
   ],
   [
     "Only PoliNetwork publishes its own events directly",

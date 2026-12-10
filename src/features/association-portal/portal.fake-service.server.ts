@@ -9,9 +9,11 @@ import type { Command, createSchema, Event, Member, Profile, Request } from "./p
 
 /**
  * Who is calling. `operator` approves (`admin:access` + `associations:review`). A representative needs no permission:
- * the approved representation in the association's record is what lets them act on it, and only on it.
+ * the approved representation in the association's record is what lets them act on it, and only on it. `override`
+ * (an operator with `associations:override`, which only the Master Admin holds) may also publish a Direttivo's event
+ * without the associations' answers, to fix extreme cases.
  */
-export type Viewer = { sub: string; name: string; operator: boolean; email?: string }
+export type Viewer = { sub: string; name: string; operator: boolean; override?: boolean; email?: string }
 export type Invitation = { requestId: string; hash: string; expiresAt: string }
 export type Record = {
   id: string
@@ -32,6 +34,8 @@ export type Record = {
   /** Deleted by the Direttivo (see `retire`): kept, with its history, for approvers only. */
   deletedAt?: string
   deletedReason?: string
+  /** The requests of an unregistered application its deletion closed, with what they were, for `restore`. */
+  deletionClosed?: { id: string; status: Request["status"]; response: string }[]
   /** The association it was merged into, when deleted by a merge. */
   mergedInto?: string
 }
@@ -39,6 +43,11 @@ export type Record = {
 export type Account = { sub: string; name: string; email: string | null }
 /** An email in the outbox; `text` is one paragraph per line, `action` the button (its URL scrubbed once sent). */
 type CommandReceipt = { key: string; fingerprint: string; id: string }
+/**
+ * A calendar event a merge moved to the destination; `invite` when it now waits for the destination's answer, which it
+ * was never asked for: the source's invitation, still unanswered, moved with it.
+ */
+export type MovedEvent = { id: string; invite: boolean }
 export type Mail = {
   id: string
   to: string
@@ -63,7 +72,7 @@ export type Store = {
     to: string,
     operation: (source: Record, destination: Record) => T,
     actor?: string,
-    moveEvents?: boolean
+    moveEvents?: (moved: MovedEvent[]) => void
   ): Promise<T>
   /**
    * Changes one record under its row lock. With `requester`, first takes that account's lock and counts its access and
@@ -237,18 +246,37 @@ function summary(r: Record, v: Viewer) {
 function retire(r: Record, response: string, reason: string, mergedInto?: string) {
   const now = new Date().toISOString()
   for (const member of r.members) member.active = false
+  const closed: NonNullable<Record["deletionClosed"]> = []
   for (const q of r.requests) {
     if (!["draft", "submitted", "changes"].includes(q.status)) continue
+    closed.push({ id: q.id, status: q.status, response: q.response })
     q.status = "withdrawn"
     q.response = response
     q.updatedAt = now
   }
+  if (!r.registered) r.deletionClosed = closed
   r.invitations = []
   r.published = null
   if (r.registered) r.status = "archived"
   r.deletedAt = now
   r.deletedReason = reason
   if (mergedInto) r.mergedInto = mergedInto
+}
+/**
+ * Restores a deleted record. A registered association comes back archived, as deleting left it; an application still
+ * waiting for registration comes back as it was, its requests reopened, since archiving does not apply to it.
+ */
+function unretire(r: Record) {
+  for (const { id, status, response } of r.deletionClosed ?? []) {
+    const q = r.requests.find((q) => q.id === id && q.status === "withdrawn")
+    if (!q) continue
+    q.status = status
+    q.response = response
+    q.updatedAt = new Date().toISOString()
+  }
+  delete r.deletionClosed
+  delete r.deletedAt
+  delete r.deletedReason
 }
 const roleName = (role: Member["role"]) => (role === "responsible" ? "responsabile" : "collaboratore")
 export function present(r: Record, v: Viewer) {
@@ -285,8 +313,10 @@ export function createAssociationService(
   dashboardUrl: string,
   /** Whether a URL is an image uploaded through the portal. */
   isUpload: (url: string) => boolean = () => false,
-  /** The account that uses an address, if exactly one does. */
-  findAccount: (email: string) => Promise<Account | null> = async () => null
+  /** The account that uses an address; more than one is refused. */
+  findAccount: (email: string) => Promise<Account | null> = async () => null,
+  /** After a merge: invites the destination's responsibles to the moved events that now wait for its answer. */
+  afterMerge: (v: Viewer, destinationId: string, eventIds: string[]) => Promise<void> = async () => {}
 ) {
   /**
    * A logo is uploaded through the portal. One already in the record, such as a logo imported from the old website,
@@ -372,7 +402,8 @@ export function createAssociationService(
         operator(v)
         const [from, to] = [c.id.toLowerCase(), c.destinationId.toLowerCase()]
         if (from === to) fail("BAD_REQUEST", "Choose a different association")
-        return store.transfer(
+        let movedEvents: MovedEvent[] = []
+        const merged = await store.transfer(
           from,
           to,
           (source, destination) => {
@@ -393,16 +424,17 @@ export function createAssociationService(
               } else destination.members.push({ ...member })
               moved.add(member.sub)
             }
-            if (destination.members.filter((m) => m.active).length > MAX_REPRESENTATIVES)
-              fail(
-                "CONFLICT",
-                `An association can have at most ${MAX_REPRESENTATIVES} representatives. Remove some first.`
-              )
             closePendingRepresentation(
               destination,
               "Referente aggiunto con l’unione delle associazioni",
               (q) => !!q.targetSub && moved.has(q.targetSub) && (q.kind === "access" || q.membershipSource === "invite")
             )
+            // Those awaiting approval count too, as for any other addition.
+            if (representatives(destination) > MAX_REPRESENTATIVES)
+              fail(
+                "CONFLICT",
+                `An association can have at most ${MAX_REPRESENTATIVES} representatives. Remove some first.`
+              )
             retire(source, `Associazione unita a ${destination.profile.name}`, c.reason, destination.id)
             remember(source, { key, fingerprint: digest, id: destination.id })
             source.revision++
@@ -412,12 +444,22 @@ export function createAssociationService(
             return { id: destination.id, replayed: false }
           },
           v.sub,
-          true
+          (events) => {
+            movedEvents = events
+          }
         )
+        if (merged.replayed) return merged
+        const invites = movedEvents.filter((e) => e.invite).map((e) => e.id)
+        if (invites.length) await afterMerge(v, merged.id, invites)
+        return merged
       }
       let added: Account | null = null
       if (c.action === "add") {
         operator(v)
+        // A retry answers as the first call did, without asking the directory again.
+        const current = await store.get(c.id)
+        const prior = current && replay(current, key, digest)
+        if (prior) return prior
         added = await findAccount(c.email)
         if (!added) fail("NOT_FOUND", "No account uses this address: send an invitation instead")
       }
@@ -484,7 +526,11 @@ export function createAssociationService(
           if (prior) return prior
           if (r.revision !== c.revision) fail("CONFLICT", "The association changed. Reload before continuing.")
           if (r.deletedAt && c.action !== "restore" && c.action !== "note")
-            fail("CONFLICT", "Restore the association first")
+            // Only approvers know that a deleted association exists.
+            fail(
+              v.operator ? "CONFLICT" : "NOT_FOUND",
+              v.operator ? "Restore the association first" : "Association not found"
+            )
           if (requesting && recentRequests >= MAX_DAILY_REQUESTS)
             fail("TOO_MANY_REQUESTS", "Too many requests today. Contact PoliNetwork.")
           // `membership` changes the role of someone already active, so only access requests and invitations add one.
@@ -733,7 +779,9 @@ export function createAssociationService(
           } else if (c.action === "publish") {
             operator(v)
             if (!r.registered) fail("BAD_REQUEST", "Register the association first")
-            if (r.status === "archived") fail("CONFLICT", "Reactivate the association first")
+            // As when approving a proposed profile.
+            if (r.status === "archived" || r.status === "suspended")
+              fail("CONFLICT", "Reactivate the association before approving changes")
             checkLogo(c.profile, r)
             validatePublication(c.profile)
             r.profile = c.profile
@@ -770,11 +818,6 @@ export function createAssociationService(
             if (!r.registered) fail("BAD_REQUEST", "Register the association first")
             if (r.status === "archived") fail("CONFLICT", "Reactivate the association first")
             if (memberOf(r, account.sub)) fail("CONFLICT", "This account already represents the association")
-            if (representatives(r) >= MAX_REPRESENTATIVES)
-              fail(
-                "CONFLICT",
-                `An association can have at most ${MAX_REPRESENTATIVES} representatives. Remove one first.`
-              )
             const former = r.members.find((m) => m.sub === account.sub)
             if (former) {
               former.active = true
@@ -786,6 +829,12 @@ export function createAssociationService(
               "Referente aggiunto dal Direttivo",
               (q) => q.targetSub === account.sub && (q.kind === "access" || q.membershipSource === "invite")
             )
+            // Counted once added: the request or invitation of theirs it closes frees its place.
+            if (representatives(r) > MAX_REPRESENTATIVES)
+              fail(
+                "CONFLICT",
+                `An association can have at most ${MAX_REPRESENTATIVES} representatives. Remove one first.`
+              )
             if (account.email)
               mail.push({
                 id: randomUUID(),
@@ -798,12 +847,8 @@ export function createAssociationService(
                 action: { label: "Apri l’associazione", url: `${dashboardUrl}/dashboard/associations/${r.id}` },
                 recipient: { associationId: r.id, sub: account.sub },
               })
-            event(
-              r,
-              v,
-              "Representative added by PoliNetwork",
-              `${account.name} (${c.email}): ${roleName(c.role)}. ${c.reason}`
-            )
+            // Not the address: the history is every representative's to read.
+            event(r, v, "Representative added by PoliNetwork", `${account.name}: ${roleName(c.role)}. ${c.reason}`)
           } else if (c.action === "delete") {
             operator(v)
             retire(r, "Associazione eliminata", c.reason)
@@ -812,8 +857,7 @@ export function createAssociationService(
             operator(v)
             if (!r.deletedAt) fail("CONFLICT", "The association is not deleted")
             if (r.mergedInto) fail("CONFLICT", "A merged association cannot be restored")
-            delete r.deletedAt
-            delete r.deletedReason
+            unretire(r)
             event(r, v, "Association restored", c.reason)
           }
           remember(r, { key, fingerprint: digest, id: r.id })

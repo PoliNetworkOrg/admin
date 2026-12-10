@@ -880,7 +880,7 @@ void test("the event fixture lets the Direttivo create its own events, asking th
   assert.equal(event.status, "approved")
   assert.equal(event.transitions.at(-1)?.actorName, "PoliNetwork")
 
-  // Or the Direttivo publishes at once: no one is asked, and the associations are credited all the same.
+  // The Direttivo cannot publish before every association answered: only the Master Admin's bypass does, crediting them.
   const direct = randomUUID()
   await events.createAsPoliNetwork(operator, {
     id: direct,
@@ -888,17 +888,25 @@ void test("the event fixture lets the Direttivo create its own events, asking th
     content: { ...content, coOrganizerIds: [partner.id] },
   })
   event = await events.get(operator, direct)
+  assert.equal(event.canPublish, false)
+  await assert.rejects(
+    events.command(operator, { id: direct, revision: event.revision, action: "publish" }),
+    /Every association must answer before the event is published/
+  )
+  const masterAdmin = { ...operator, override: true }
+  event = await events.get(masterAdmin, direct)
   assert.equal(event.canPublish, true)
   await assert.rejects(
     events.command(responsible, { id: direct, revision: event.revision, action: "publish" }),
     /not found/i
   )
-  await events.command(operator, { id: direct, revision: event.revision, action: "publish" })
+  await events.command(masterAdmin, { id: direct, revision: event.revision, action: "publish" })
   event = await events.get(operator, direct)
   assert.deepEqual(
     [event.status, event.canPublish, event.organizerConsent?.decision, event.published?.coOrganizers.map((c) => c.id)],
     ["approved", false, "polinetwork", [partner.id]]
   )
+  assert.equal(event.transitions.at(-1)?.note, "Pubblicato senza attendere la risposta di tutte le associazioni.")
 })
 
 void test("the portal fixture follows the backend for the Direttivo's direct changes, merges and deletions", async () => {
@@ -1100,4 +1108,295 @@ const EMPTY_CONTENT = {
   link: "",
   poster: null,
   coOrganizerIds: [],
+}
+
+void test("a change that names a new association asks only it, and the published version stays", async (t) => {
+  const { createPortalFixture } = await import("../src/features/association-portal/portal.fake.server.ts")
+  const operatorUser = { sub: "local-operator", name: "Operator", email: "operator@example.org" }
+  const { service, events } = createPortalFixture(operatorUser, "operator", { samples: true })
+  const operator = { ...operatorUser, operator: true }
+  const responsible = { sub: "sample-responsible", name: "Giulia Bianchi", operator: false }
+  const beta = { sub: "sample-beta", name: "Marco Rossi", operator: false }
+  const [alfa, partner] = (await service.directory()).sort((a, b) => a.name.localeCompare(b.name))
+  const content = { ...EMPTY_CONTENT, ...COMPLETE_CONTENT }
+  const id = randomUUID()
+  await events.createAsPoliNetwork(operator, { id, associationId: alfa.id, content })
+  let event = await events.get(operator, id)
+  await events.command(operator, { id, revision: event.revision, action: "submit" })
+  event = await events.get(responsible, id)
+  await events.command(responsible, {
+    id,
+    revision: event.revision,
+    action: "respondCollaboration",
+    associationId: alfa.id,
+    accept: true,
+  })
+  event = await events.get(operator, id)
+  assert.equal(event.status, "approved")
+
+  // Changing the venue only: online at once.
+  await events.command(operator, {
+    id,
+    revision: event.revision,
+    action: "save",
+    content: { ...event.content, venue: "Aula 2" },
+  })
+  event = await events.get(operator, id)
+  assert.deepEqual([event.status, event.published?.content.venue], ["approved", "Aula 2"])
+
+  // Naming Beta: only Beta is asked, Alfa's answer stands and the website keeps the version without Beta.
+  const info = t.mock.method(console, "info", () => {})
+  await events.command(operator, {
+    id,
+    revision: event.revision,
+    action: "save",
+    content: { ...event.content, venue: "Aula 3", coOrganizerIds: [partner.id] },
+  })
+  const invitations = info.mock.calls.filter(({ arguments: [label] }) => label === "[agent] Mail eventi:")
+  assert.deepEqual(
+    invitations.map(({ arguments: [, outcome] }) => outcome),
+    ["collaboration-invite"]
+  )
+  info.mock.restore()
+  event = await events.get(operator, id)
+  assert.deepEqual(
+    [event.status, event.organizerConsent?.decision, event.coOrganizers.map((c) => c.decision)],
+    ["submitted", "confirmed", [null]]
+  )
+  assert.deepEqual([event.published?.content.venue, event.published?.content.coOrganizerIds], ["Aula 2", []])
+  event = await events.get(beta, id)
+  await events.command(beta, {
+    id,
+    revision: event.revision,
+    action: "respondCollaboration",
+    associationId: partner.id,
+    accept: true,
+  })
+  event = await events.get(operator, id)
+  assert.deepEqual(
+    [event.status, event.published?.content.venue, event.published?.coOrganizers.map((c) => c.id)],
+    ["approved", "Aula 3", [partner.id]]
+  )
+})
+
+void test("withdrawing a Direttivo's event keeps the refusals, and sending it again asks everyone", async () => {
+  const { createPortalFixture } = await import("../src/features/association-portal/portal.fake.server.ts")
+  const operatorUser = { sub: "local-operator", name: "Operator", email: "operator@example.org" }
+  const { service, events } = createPortalFixture(operatorUser, "operator", { samples: true })
+  const operator = { ...operatorUser, operator: true }
+  const beta = { sub: "sample-beta", name: "Marco Rossi", operator: false }
+  const [alfa, partner] = (await service.directory()).sort((a, b) => a.name.localeCompare(b.name))
+  const id = randomUUID()
+  const content = { ...EMPTY_CONTENT, ...COMPLETE_CONTENT, coOrganizerIds: [partner.id] }
+  await events.createAsPoliNetwork(operator, { id, associationId: alfa.id, content })
+  let event = await events.get(operator, id)
+  await events.command(operator, { id, revision: event.revision, action: "submit" })
+  event = await events.get(beta, id)
+  await events.command(beta, {
+    id,
+    revision: event.revision,
+    action: "respondCollaboration",
+    associationId: partner.id,
+    accept: false,
+  })
+  event = await events.get(operator, id)
+  await events.command(operator, { id, revision: event.revision, action: "withdraw" })
+  event = await events.get(operator, id)
+  assert.deepEqual(
+    [event.status, event.organizerConsent?.decision, event.coOrganizers.map((c) => c.decision), event.canPublish],
+    ["draft", null, ["declined"], false]
+  )
+  await events.command(operator, { id, revision: event.revision, action: "submit" })
+  event = await events.get(operator, id)
+  assert.deepEqual(
+    [event.status, event.organizerConsent?.decision, event.coOrganizers.map((c) => c.decision)],
+    ["submitted", null, [null]]
+  )
+})
+
+void test("a deleted co-organizer leaves the Direttivo's event", async () => {
+  const { createPortalFixture } = await import("../src/features/association-portal/portal.fake.server.ts")
+  const operatorUser = { sub: "local-operator", name: "Operator", email: "operator@example.org" }
+  const fixture = createPortalFixture(operatorUser, "operator", { samples: true })
+  const { service, events } = fixture
+  const approver = fixture.viewer(operatorUser, ["admin:access", "associations:review"])
+  const [, partner] = (await service.directory()).sort((a, b) => a.name.localeCompare(b.name))
+  const id = randomUUID()
+  const content = { ...EMPTY_CONTENT, ...COMPLETE_CONTENT, coOrganizerIds: [partner.id] }
+  await events.createAsPoliNetwork(approver, { id, associationId: null, content })
+  await service.command(approver, {
+    action: "delete",
+    id: partner.id,
+    revision: (await service.get(approver, partner.id)).revision,
+    reason: "Doppione",
+    commandId: randomUUID(),
+  })
+  let event = await events.get(approver, id)
+  assert.deepEqual([event.content.coOrganizerIds, event.coOrganizers], [[], []])
+  // A save that still names it, from a page loaded before the deletion, drops it; with no one to ask, sending publishes.
+  await events.command(approver, { id, revision: event.revision, action: "save", content })
+  event = await events.get(approver, id)
+  assert.equal(event.canPublish, true)
+  await events.command(approver, { id, revision: event.revision, action: "submit" })
+  event = await events.get(approver, id)
+  assert.deepEqual([event.status, event.published?.content.coOrganizerIds], ["approved", []])
+})
+
+void test("restoring a deleted application reopens its request; only approvers learn it was deleted", async () => {
+  const { createPortalFixture } = await import("../src/features/association-portal/portal.fake.server.ts")
+  const applicantUser = { sub: "local-applicant", name: "Applicant", email: "applicant@example.org" }
+  const operatorUser = { sub: "local-operator", name: "Operator", email: "operator@example.org" }
+  const fixture = createPortalFixture(operatorUser, "operator")
+  const { service } = fixture
+  const approver = fixture.viewer(operatorUser, ["admin:access", "associations:review"])
+  const applicant = fixture.viewer(applicantUser, [])
+  const { id } = await service.create(applicant, {
+    profile: { ...PROFILE, name: "Associazione Gamma" },
+    explanation: "Sono il presidente",
+    submit: true,
+    commandId: randomUUID(),
+  })
+  const send = async (viewer, command) =>
+    service.command(viewer, {
+      ...command,
+      id,
+      revision: (await service.get(approver, id)).revision,
+      commandId: randomUUID(),
+    })
+  const [registration] = (await service.get(approver, id)).requests
+  await send(approver, { action: "delete", reason: "Spam?" })
+  assert.equal((await service.get(approver, id)).requests[0].status, "withdrawn")
+  await assert.rejects(send(applicant, { action: "submit", requestId: registration.id }), /Association not found/)
+  await send(approver, { action: "restore", reason: "Non era spam" })
+  const restored = await service.get(approver, id)
+  assert.deepEqual(
+    [restored.deletedAt, restored.status, restored.requests[0].status, restored.requests[0].response],
+    [null, "pending", "submitted", ""]
+  )
+
+  // The Direttivo's profile publication waits for a suspended association to be reactivated.
+  const [alfa] = await service.directory()
+  const current = await service.get(approver, alfa.id)
+  await service.command(approver, {
+    action: "status",
+    id: alfa.id,
+    revision: current.revision,
+    status: "suspended",
+    hide: false,
+    reason: "Verifica",
+    commandId: randomUUID(),
+  })
+  await assert.rejects(
+    service.command(approver, {
+      action: "publish",
+      id: alfa.id,
+      revision: current.revision + 1,
+      profile: current.profile,
+      note: "",
+      commandId: randomUUID(),
+    }),
+    /Reactivate the association before approving changes/
+  )
+})
+
+void test("adding a representative frees the place of their pending request, and keeps the address out", async () => {
+  const { createPortalFixture } = await import("../src/features/association-portal/portal.fake.server.ts")
+  const operatorUser = { sub: "local-operator", name: "Operator", email: "operator@example.org" }
+  const fixture = createPortalFixture(operatorUser, "operator")
+  const { service } = fixture
+  const approver = fixture.viewer(operatorUser, ["admin:access", "associations:review"])
+  const [{ id }] = await service.directory()
+  const revision = async () => (await service.get(approver, id)).revision
+  // One responsible and eight invitations: nine places taken. Luca's access request takes the tenth.
+  for (let n = 1; n <= 8; n++)
+    await service.command(approver, {
+      action: "invite",
+      id,
+      revision: await revision(),
+      email: `invitato${n}@example.org`,
+      role: "collaborator",
+      explanation: "Verificato",
+      commandId: randomUUID(),
+    })
+  const luca = fixture.viewer({ sub: "sample-luca", name: "Luca Ferri", email: "luca@example.org" }, [])
+  await service.command(luca, {
+    action: "access",
+    id,
+    revision: await revision(),
+    explanation: "Sono il tesoriere",
+    commandId: randomUUID(),
+  })
+  const add = { action: "add", id, email: "luca@example.org", role: "collaborator", reason: "Tesoriere" }
+  const commandId = randomUUID()
+  await service.command(approver, { ...add, revision: await revision(), commandId })
+  const added = await service.get(approver, id)
+  assert.ok(added.members.some((m) => m.sub === "sample-luca" && m.active))
+  assert.equal(added.requests.find((q) => q.kind === "access").status, "withdrawn")
+  const history = added.events.at(-1)
+  assert.match(history.detail ?? JSON.stringify(history), /Luca Ferri: collaboratore\. Tesoriere/)
+  assert.doesNotMatch(JSON.stringify(added.events), /luca@example\.org/)
+  // A retry answers as the first call did.
+  assert.deepEqual(await service.command(approver, { ...add, revision: added.revision - 1, commandId }), {
+    id,
+    replayed: true,
+  })
+
+  // An address several accounts use is refused.
+  fixture.addAccount({ sub: "sample-luca-2", name: "Luca Ferri", email: "luca@example.org" })
+  await assert.rejects(
+    service.command(approver, { ...add, revision: await revision(), commandId: randomUUID() }),
+    /More than one account uses this address/
+  )
+})
+
+void test("a merge invites the destination to the events still waiting for the merged association", async (t) => {
+  const { createPortalFixture } = await import("../src/features/association-portal/portal.fake.server.ts")
+  const operatorUser = { sub: "local-operator", name: "Operator", email: "operator@example.org" }
+  const fixture = createPortalFixture(operatorUser, "operator", { samples: true })
+  const { service, events } = fixture
+  const approver = fixture.viewer(operatorUser, ["admin:access", "associations:review"])
+  const [alfa, partner] = (await service.directory()).sort((a, b) => a.name.localeCompare(b.name))
+  const id = randomUUID()
+  await events.createAsPoliNetwork(approver, {
+    id,
+    associationId: partner.id,
+    content: { ...EMPTY_CONTENT, ...COMPLETE_CONTENT },
+  })
+  await events.command(approver, { id, revision: (await events.get(approver, id)).revision, action: "submit" })
+  const info = t.mock.method(console, "info", () => {})
+  await service.command(approver, {
+    action: "merge",
+    id: partner.id,
+    destinationId: alfa.id,
+    revision: (await service.get(approver, partner.id)).revision,
+    reason: "Doppione",
+    commandId: randomUUID(),
+  })
+  const invited = info.mock.calls.filter(({ arguments: [label] }) => label === "[agent] Mail eventi:")
+  info.mock.restore()
+  // Alfa's responsibles, Beta's own among them now that it moved there.
+  assert.deepEqual(
+    invited.map(({ arguments: [, outcome] }) => outcome),
+    ["organizer-invite", "organizer-invite"]
+  )
+  const event = await events.get(approver, id)
+  assert.deepEqual([event.associationId, event.status, event.organizerConsent?.decision], [alfa.id, "submitted", null])
+})
+
+const COMPLETE_CONTENT = {
+  title: "Festa",
+  descriptionIt: "Descrizione",
+  descriptionEn: "Description",
+  startsAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+  online: true,
+}
+
+const PROFILE = {
+  name: "",
+  acronym: "",
+  descriptionIt: "",
+  descriptionEn: "",
+  logo: null,
+  email: "",
+  links: [],
 }
