@@ -21,9 +21,10 @@ export const Route = createFileRoute("/dashboard/associations/$id")({
     if (!parsed.success) throw notFound()
     const association = await getPortalAssociation({ data: parsed.data })
     // Events belong to registered associations, and only their representatives and approvers read them. If they can't
-    // be loaded, only the Eventi tab says so: the rest of the association stays usable.
+    // be loaded, only the Eventi tab says so: the rest of the association stays usable. A deleted association's events
+    // are hidden with it.
     const events =
-      association.registered && (association.role || association.operator)
+      association.registered && !association.deletedAt && (association.role || association.operator)
         ? await getPortalEvents({ data: { associationId: association.id } }).catch((error) => {
             console.error(error)
             return "unavailable" as const

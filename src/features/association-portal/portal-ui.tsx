@@ -556,6 +556,7 @@ export function ReasonDialog({
   initial = "",
   initialRole,
   required = true,
+  confirmName,
   onClose,
   onSubmit,
 }: {
@@ -567,10 +568,13 @@ export function ReasonDialog({
   initialRole?: RepresentationRole
   /** False for confirmations that take no reason (the command ignores the text). */
   required?: boolean
+  /** For an action hard to undo: it runs only once this name is typed exactly. */
+  confirmName?: string
   onClose: () => void
   onSubmit: (reason: string, role?: RepresentationRole) => Promise<void>
 }) {
   const [reason, setReason] = useState(initial)
+  const [typed, setTyped] = useState("")
   const [role, setRole] = useState(initialRole)
   const [submitting, setSubmitting] = useState(false)
   const roleId = useId()
@@ -587,7 +591,7 @@ export function ReasonDialog({
       dirty={reason !== initial || role !== initialRole}
       submitLabel={label}
       tone={danger ? "danger" : undefined}
-      canSubmit={!required || !!reason.trim()}
+      canSubmit={(!required || !!reason.trim()) && (confirmName === undefined || typed.trim() === confirmName.trim())}
       onSubmit={async () => {
         setSubmitting(true)
         try {
@@ -605,6 +609,9 @@ export function ReasonDialog({
           </FormField>
         )}
         {required && <TextField label="Motivazione" value={reason} onChange={setReason} multiline maxLength={4000} />}
+        {confirmName !== undefined && (
+          <TextField label={`Per confermare, scrivi «${confirmName}»`} value={typed} onChange={setTyped} />
+        )}
       </fieldset>
     </FormDialog>
   )

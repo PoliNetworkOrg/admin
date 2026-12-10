@@ -6,7 +6,7 @@ import { PageBar, PageContent } from "@/components/shell"
 import { PortalIndex } from "@/features/association-portal/portal-index"
 import { getPortal, getPortalDirectory } from "@/features/association-portal/portal.functions"
 
-const portalViews = z.enum(["registry", "requests", "directory"])
+const portalViews = z.enum(["registry", "requests", "directory", "deleted"])
 type PortalIndexSearch = { view?: z.infer<typeof portalViews> }
 
 export const Route = createFileRoute("/dashboard/associations/")({

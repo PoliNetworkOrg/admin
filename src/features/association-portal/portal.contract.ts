@@ -80,6 +80,10 @@ export const summarySchema = z.object({
   role: roleSchema.nullable(),
   pending: z.number(),
   unrepresented: z.boolean(),
+  /** Deleted by the Direttivo: only approvers still see it, and may restore it. Null from an older backend. */
+  deletedAt: z.string().nullable().default(null),
+  /** The association it was merged into, for one deleted that way. */
+  mergedInto: z.uuid().nullable().default(null),
 })
 export const detailSchema = summarySchema.extend({
   revision: z.number().int(),
@@ -188,9 +192,35 @@ export const commandSchema = z.discriminatedUnion("action", [
   z.object({ ...base, action: z.literal("note"), note: text }),
   z.object({ ...base, action: z.literal("leave"), reason }),
   z.object({ ...base, action: z.literal("revoke"), sub: z.string().min(1).max(200), reason }),
+  // The Direttivo's direct changes, without a request to approve.
+  /** Saves and publishes the profile at once. */
+  z.object({ ...base, action: z.literal("publish"), profile: profileSchema, note: text }),
+  /** Changes an active representative's role. */
+  z.object({ ...base, action: z.literal("role"), sub: z.string().min(1).max(200), role: roleSchema, reason }),
+  /** Adds the account that uses `email` as a representative at once, without an invitation to accept. */
+  z.object({ ...base, action: z.literal("add"), email: z.email().max(320), role: roleSchema, reason }),
+  /** Merges this association into `destinationId`: representatives and calendar events move there, this one is deleted. */
+  z.object({ ...base, action: z.literal("merge"), destinationId: commandUuid, reason }),
+  /** Deletes the association, keeping its record and history; its events are hidden with it. */
+  z.object({ ...base, action: z.literal("delete"), reason }),
+  /** Brings a deleted association back, archived. */
+  z.object({ ...base, action: z.literal("restore"), reason }),
 ])
 /** Commands only approvers may send (`associations:review`); every other action is an applicant action. */
-export const operatorActions = ["redirect", "review", "status", "unpublish", "note", "revoke"] as const
+export const operatorActions = [
+  "redirect",
+  "review",
+  "status",
+  "unpublish",
+  "note",
+  "revoke",
+  "publish",
+  "role",
+  "add",
+  "merge",
+  "delete",
+  "restore",
+] as const
 export const applicantActions = [
   "save",
   "submit",
@@ -246,15 +276,28 @@ export const eventTransitionSchema = z.object({
 })
 /**
  * A co-organizer's answer for the current submission. `legacy`: added before co-organizers were asked, so it counts as
- * confirmed until the event is sent to PoliNetwork again.
+ * confirmed until the event is sent to PoliNetwork again. `polinetwork`: the Direttivo published its own event without
+ * waiting for this association, which is credited all the same.
  */
-export const eventCollaborationDecision = z.enum(["confirmed", "declined", "legacy"])
+export const eventCollaborationDecision = z.enum(["confirmed", "declined", "legacy", "polinetwork"])
 export type EventCollaborationDecision = z.infer<typeof eventCollaborationDecision>
 
+/** Who prepares and sends an event: the association's representatives, or PoliNetwork's Direttivo. */
+export const eventManager = z.enum(["association", "polinetwork"])
 export const calendarEventSchema = z.object({
   id: z.uuid(),
-  associationId: z.uuid(),
+  /** Null for PoliNetwork's own event, which `associationName` then names "PoliNetwork". */
+  associationId: z.uuid().nullable(),
   associationName: z.string(),
+  managedBy: eventManager.default("association"),
+  /**
+   * For an event the Direttivo prepared for an association: that association's answer, which publication always needs.
+   * Null otherwise.
+   */
+  organizerConsent: z
+    .object({ decision: eventCollaborationDecision.nullable(), canRespond: z.boolean() })
+    .nullable()
+    .default(null),
   coOrganizers: z.array(
     z.object({
       id: z.uuid(),
@@ -284,13 +327,18 @@ export const calendarEventSchema = z.object({
     .nullable()
     .default(null),
   /**
-   * The viewer represents an invited association only. Co-organizers see an event, read-only, once it has been sent to
-   * PoliNetwork for the first time.
+   * The viewer represents an invited association only (a co-organizer, or the organizer of an event the Direttivo
+   * prepared). Invited associations see an event, read-only, once it has been sent for the first time.
    */
   coOrganizer: z.boolean(),
   canEdit: z.boolean(),
   canSubmit: z.boolean(),
   canWithdraw: z.boolean(),
+  /**
+   * The Direttivo publishes its own event at once: no association is asked or emailed, and those that have not answered
+   * are credited (`polinetwork`).
+   */
+  canPublish: z.boolean().default(false),
   canCancel: z.boolean(),
   canDelete: z.boolean(),
   canComment: z.boolean(),
@@ -301,12 +349,20 @@ export const eventListSchema = z.object({ associationId: commandUuid })
 export const eventQueueSchema = z.object({ status: eventStatus.optional() })
 /** The client picks the event's ID, so a retried creation finds the event it already made. */
 export const eventCreateSchema = z.object({ id: commandUuid, associationId: commandUuid, content: eventContentSchema })
+/** The Direttivo's own event: organized by PoliNetwork (`associationId: null`) or by an active association. */
+export const eventCreateAsPoliNetworkSchema = z.object({
+  id: commandUuid,
+  associationId: commandUuid.nullable(),
+  content: eventContentSchema,
+})
 const eventBase = { id: commandUuid, revision: z.number().int().nonnegative() }
 const note = storedText(z.string().trim().max(4000))
 export const eventCommandSchema = z.discriminatedUnion("action", [
   z.object({ ...eventBase, action: z.literal("save"), content: eventContentSchema }),
   z.object({ ...eventBase, action: z.literal("submit") }),
   z.object({ ...eventBase, action: z.literal("withdraw") }),
+  /** The Direttivo's own event, published at once without asking or emailing anyone (`canPublish`). */
+  z.object({ ...eventBase, action: z.literal("publish") }),
   z.object({
     ...eventBase,
     action: z.literal("respondCollaboration"),
@@ -333,7 +389,7 @@ export const eventCommandSchema = z.discriminatedUnion("action", [
  * Event commands only approvers send (`reviewPortalEvent`). Cancel, delete and comment are open to both sides: an
  * operator sends them through the review function too, the only one that may carry an internal note.
  */
-export const eventOperatorActions = ["changes", "approve", "reject"] as const
+export const eventOperatorActions = ["changes", "approve", "reject", "publish"] as const
 export const eventRepresentativeActions = ["save", "submit", "withdraw", "respondCollaboration"] as const
 export const eventSharedActions = ["cancel", "delete", "comment"] as const
 type UncoveredEvent = Exclude<
@@ -356,7 +412,11 @@ export const isEventRepresentativeCommand = (command: { action: string; internal
 /** The poster upload: the association's id and a PNG or JPEG of at most 5 MiB. */
 export const POSTER_MAX_BYTES = 5 * 1024 * 1024
 export const posterFormSchema = z.instanceof(FormData).transform((form, ctx) => {
-  const id = z.uuid().safeParse(form.get("associationId"))
+  // Without an association: a poster for one of the Direttivo's events, which the backend allows only to approvers.
+  const id = z
+    .uuid()
+    .nullable()
+    .safeParse(form.get("associationId") || null)
   const file = form.get("file")
   if (!id.success || !(file instanceof File)) {
     ctx.addIssue({ code: "custom", message: "Richiesta di caricamento non valida" })
@@ -383,6 +443,7 @@ export type Command = z.infer<typeof commandSchema>
 export type Member = z.infer<typeof memberSchema>
 export type Event = z.infer<typeof eventSchema>
 export type EventStatus = z.infer<typeof eventStatus>
+export type EventManager = z.infer<typeof eventManager>
 export type EventContent = z.infer<typeof eventContentSchema>
 export type EventTransition = z.infer<typeof eventTransitionSchema>
 export type EventCommand = z.infer<typeof eventCommandSchema>

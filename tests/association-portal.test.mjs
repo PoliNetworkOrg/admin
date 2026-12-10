@@ -807,3 +807,156 @@ void test("the poster upload is size-limited before its body is read, like the l
   assert.match(source, /uploadPortalPoster\.url/)
   assert.match(source, /withinRequestSize\(request, POSTER_MAX_BYTES \+ 16 \* 1024\)/)
 })
+
+void test("the event fixture lets the Direttivo create its own events, asking the associations involved", async () => {
+  const { createPortalFixture } = await import("../src/features/association-portal/portal.fake.server.ts")
+  const operatorUser = { sub: "local-operator", name: "Operator", email: "operator@example.org" }
+  const { service, events } = createPortalFixture(operatorUser, "operator", { samples: true })
+  const operator = { ...operatorUser, operator: true }
+  const responsible = { sub: "sample-responsible", name: "Giulia Bianchi", operator: false }
+  const beta = { sub: "sample-beta", name: "Marco Rossi", operator: false }
+  const [alfa, partner] = (await service.directory()).sort((a, b) => a.name.localeCompare(b.name))
+  const content = {
+    title: "Festa",
+    descriptionIt: "Descrizione",
+    descriptionEn: "Description",
+    startsAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+    endsAt: null,
+    online: true,
+    venue: "",
+    link: "",
+    poster: null,
+    coOrganizerIds: [],
+  }
+  // PoliNetwork's own: published as soon as it is sent.
+  const own = randomUUID()
+  await assert.rejects(
+    events.createAsPoliNetwork(responsible, { id: own, associationId: null, content }),
+    /PoliNetwork approval/
+  )
+  await events.createAsPoliNetwork(operator, { id: own, associationId: null, content })
+  let event = await events.get(operator, own)
+  assert.deepEqual([event.associationId, event.associationName, event.managedBy], [null, "PoliNetwork", "polinetwork"])
+  await events.command(operator, { id: own, revision: event.revision, action: "submit" })
+  assert.equal((await events.get(operator, own)).status, "approved")
+
+  // Organized by Alfa with Beta: both must confirm, and the last confirmation publishes it.
+  const shared = randomUUID()
+  await events.createAsPoliNetwork(operator, {
+    id: shared,
+    associationId: alfa.id,
+    content: { ...content, coOrganizerIds: [partner.id] },
+  })
+  await assert.rejects(events.get(responsible, shared), /not found/i)
+  event = await events.get(operator, shared)
+  await events.command(operator, { id: shared, revision: event.revision, action: "submit" })
+  event = await events.get(responsible, shared)
+  assert.deepEqual(
+    [event.coOrganizer, event.canEdit, event.organizerConsent],
+    [true, false, { decision: null, canRespond: true }]
+  )
+  await assert.rejects(
+    events.command(operator, { id: shared, revision: event.revision, action: "changes", note: "No" }),
+    /not reviewed/
+  )
+  await events.command(responsible, {
+    id: shared,
+    revision: event.revision,
+    action: "respondCollaboration",
+    associationId: alfa.id,
+    accept: true,
+  })
+  event = await events.get(beta, shared)
+  assert.equal(event.status, "submitted")
+  await events.command(beta, {
+    id: shared,
+    revision: event.revision,
+    action: "respondCollaboration",
+    associationId: partner.id,
+    accept: true,
+  })
+  event = await events.get(operator, shared)
+  assert.equal(event.status, "approved")
+  assert.equal(event.transitions.at(-1)?.actorName, "PoliNetwork")
+
+  // Or the Direttivo publishes at once: no one is asked, and the associations are credited all the same.
+  const direct = randomUUID()
+  await events.createAsPoliNetwork(operator, {
+    id: direct,
+    associationId: alfa.id,
+    content: { ...content, coOrganizerIds: [partner.id] },
+  })
+  event = await events.get(operator, direct)
+  assert.equal(event.canPublish, true)
+  await assert.rejects(
+    events.command(responsible, { id: direct, revision: event.revision, action: "publish" }),
+    /not found/i
+  )
+  await events.command(operator, { id: direct, revision: event.revision, action: "publish" })
+  event = await events.get(operator, direct)
+  assert.deepEqual(
+    [event.status, event.canPublish, event.organizerConsent?.decision, event.published?.coOrganizers.map((c) => c.id)],
+    ["approved", false, "polinetwork", [partner.id]]
+  )
+})
+
+void test("the portal fixture follows the backend for the Direttivo's direct changes, merges and deletions", async () => {
+  const { createPortalFixture } = await import("../src/features/association-portal/portal.fake.server.ts")
+  const operatorUser = { sub: "local-operator", name: "Operator", email: "operator@example.org" }
+  const fixture = createPortalFixture(operatorUser, "operator", { samples: true })
+  const { service, events } = fixture
+  const approver = fixture.viewer(operatorUser, ["admin:access", "associations:review"])
+  const responsible = { sub: "sample-responsible", name: "Giulia Bianchi", operator: false }
+  const [alfa, beta] = (await service.directory()).sort((a, b) => a.name.localeCompare(b.name))
+  const send = async (id, command) =>
+    service.command(approver, {
+      ...command,
+      id,
+      revision: (await service.get(approver, id)).revision,
+      commandId: randomUUID(),
+    })
+
+  // The profile, a role and a new representative change at once.
+  const current = await service.get(approver, alfa.id)
+  await send(alfa.id, { action: "publish", profile: { ...current.profile, acronym: "AL" }, note: "" })
+  assert.equal((await service.get(approver, alfa.id)).publishedProfile?.acronym, "AL")
+  await assert.rejects(
+    send(alfa.id, { action: "role", sub: "sample-responsible", role: "collaborator", reason: "Passaggio" }),
+    /Name another responsible first/
+  )
+  await assert.rejects(
+    send(alfa.id, { action: "add", email: "nobody@example.org", role: "collaborator", reason: "Nuovo" }),
+    /No account uses this address/
+  )
+  await send(alfa.id, { action: "add", email: "luca@example.org", role: "responsible", reason: "Nuovo" })
+  await send(alfa.id, { action: "role", sub: "sample-responsible", role: "collaborator", reason: "Passaggio" })
+  const members = (await service.get(approver, alfa.id)).members.filter((m) => m.active)
+  assert.deepEqual(
+    members.map((m) => [m.name, m.role]),
+    [
+      ["Giulia Bianchi", "collaborator"],
+      ["Sara Conti", "collaborator"],
+      ["Luca Ferri", "responsible"],
+    ]
+  )
+
+  // Merging Beta into Alfa moves its representative and events; Beta is deleted for good.
+  const betaEvents = (await events.list(approver, beta.id)).filter((e) => e.associationId === beta.id)
+  assert.ok(betaEvents.length > 0)
+  await send(beta.id, { action: "merge", destinationId: alfa.id, reason: "Doppione" })
+  const merged = await service.get(approver, beta.id)
+  assert.deepEqual([merged.mergedInto, merged.status, merged.published], [alfa.id, "archived", false])
+  assert.ok((await service.get(approver, alfa.id)).members.some((m) => m.name === "Marco Rossi" && m.active))
+  for (const e of betaEvents) assert.equal((await events.get(approver, e.id)).associationId, alfa.id)
+  await assert.rejects(send(beta.id, { action: "restore", reason: "No" }), /cannot be restored/)
+
+  // Deleting Alfa hides it and its events from everyone but the approvers; restoring brings it back archived.
+  await send(alfa.id, { action: "delete", reason: "Chiusa" })
+  await assert.rejects(service.get(responsible, alfa.id), /not found/i)
+  assert.deepEqual(await service.directory(), [])
+  assert.equal((await events.get(approver, betaEvents[0].id).catch(() => null)) ?? null, null)
+  await send(alfa.id, { action: "restore", reason: "Errore" })
+  const restored = await service.get(approver, alfa.id)
+  assert.deepEqual([restored.deletedAt, restored.status], [null, "archived"])
+  assert.equal((await events.get(approver, betaEvents[0].id)).id, betaEvents[0].id)
+})

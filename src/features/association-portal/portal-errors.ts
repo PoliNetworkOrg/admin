@@ -12,6 +12,31 @@ const messages = new Map([
   ],
   ["Association not found", "Associazione non trovata."],
   ["Choose a different association", "Scegli un’altra associazione."],
+  ["Reactivate the association first", "Riattiva prima l’associazione."],
+  ["The representative already has this role", "Il referente ha già questo ruolo."],
+  ["Name another responsible first", "Nomina prima un altro responsabile."],
+  [
+    "No account uses this address: send an invitation instead",
+    "Nessun account usa questo indirizzo: invia un invito per email.",
+  ],
+  ["This account already represents the association", "Questo account rappresenta già l’associazione."],
+  ["The account directory is unavailable", "L’elenco degli account non è disponibile. Riprova tra poco."],
+  ["Only a registered association can be merged", "Si può unire solo un’associazione registrata."],
+  [
+    "Merge into a registered association that is not archived",
+    "Scegli un’associazione registrata e non archiviata in cui unirla.",
+  ],
+  ["Restore the association first", "Ripristina prima l’associazione."],
+  [
+    "An association can have at most 10 representatives. Remove one first.",
+    "Un’associazione può avere al massimo 10 referenti. Rimuovine prima uno.",
+  ],
+  [
+    "An association can have at most 10 representatives. Remove some first.",
+    "Insieme le due associazioni superano i 10 referenti. Rimuovine prima qualcuno.",
+  ],
+  ["The association is not deleted", "L’associazione non è eliminata."],
+  ["A merged association cannot be restored", "Un’associazione unita a un’altra non si può ripristinare."],
   [
     "Complete both descriptions before submitting the public profile",
     "Completa entrambe le descrizioni prima di inviare la scheda.",
@@ -127,6 +152,33 @@ const messages = new Map([
   [
     "Choose co-organizers among the other active associations",
     "Scegli i co-organizzatori tra le altre associazioni attive.",
+  ],
+  // The Direttivo's own events.
+  ["Choose an active association as the organizer", "Scegli un’associazione attiva come organizzatrice."],
+  ["The organizing association is no longer active", "L’associazione organizzatrice non è più attiva."],
+  [
+    "The organizing association needs an active responsible",
+    "L’associazione organizzatrice deve avere almeno un responsabile attivo.",
+  ],
+  [
+    "The organizing association declined the event",
+    "L’associazione organizzatrice ha rifiutato l’evento: non può andare online come suo.",
+  ],
+  [
+    "Only PoliNetwork publishes its own events directly",
+    "Solo il Direttivo può pubblicare direttamente i propri eventi.",
+  ],
+  [
+    "The Direttivo's own events are not reviewed: publish the event directly",
+    "Gli eventi del Direttivo non passano dalla revisione: pubblicali direttamente.",
+  ],
+  [
+    "The Direttivo's own events are not reviewed: withdraw the event to change it",
+    "Gli eventi del Direttivo non passano dalla revisione: ritira l’evento per modificarlo.",
+  ],
+  [
+    "The Direttivo's own events are not reviewed: withdraw or delete the event",
+    "Gli eventi del Direttivo non passano dalla revisione: ritira o elimina l’evento.",
   ],
   [
     "Add a title and both descriptions before submitting",

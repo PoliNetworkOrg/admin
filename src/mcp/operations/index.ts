@@ -69,6 +69,8 @@ export const MCP_EXCLUDED = {
     "Association calendar events are proposed and reviewed by representatives and the Direttivo in the browser, like the rest of the association portal.",
   "src/features/association-portal/portal-review.functions.ts#reviewPortalEvent":
     "Association calendar events are proposed and reviewed by representatives and the Direttivo in the browser, like the rest of the association portal.",
+  "src/features/association-portal/portal-review.functions.ts#createPoliNetworkEvent":
+    "Association calendar events are proposed and reviewed by representatives and the Direttivo in the browser, like the rest of the association portal.",
   "src/features/auth/auth.functions.ts#getSessionState": "Browser session plumbing; whoami describes the MCP caller.",
   "src/features/auth/auth.functions.ts#getDashboardAccess":
     "Browser session plumbing; whoami describes the MCP caller.",

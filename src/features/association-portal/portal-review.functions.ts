@@ -7,6 +7,7 @@ import { portalApi, portalEventsApi } from "./portal.api.server"
 import {
   commandSchema,
   eventCommandSchema,
+  eventCreateAsPoliNetworkSchema,
   eventQueueSchema,
   isEventReviewAction,
   isOperatorAction,
@@ -40,6 +41,24 @@ export const reviewPortalEvent = createServerFn({ method: "POST" })
         portalSubmissionError(
           error instanceof Error ? error.message : "",
           "Impossibile aggiornare l’evento. Ricarica la pagina e riprova."
+        )
+      )
+    }
+  })
+
+/** The Direttivo's own event, organized by PoliNetwork or by an association. The browser picks the ID, as for drafts. */
+export const createPoliNetworkEvent = createServerFn({ method: "POST" })
+  .middleware([associationReviewMiddleware])
+  .validator(eventCreateAsPoliNetworkSchema)
+  .handler(async ({ context, data }) => {
+    try {
+      return await portalEventsApi(context).createAsPoliNetwork(data)
+    } catch (error) {
+      console.error(error)
+      throw new Error(
+        portalSubmissionError(
+          error instanceof Error ? error.message : "",
+          "Impossibile confermare il salvataggio. Riprova la stessa operazione."
         )
       )
     }

@@ -208,7 +208,7 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
       for (const message of mail) console.info("[agent] Mail associazioni:", message.subject)
       return result
     },
-    async transfer(from, to, operation) {
+    async transfer(from, to, operation, _actor, moveEvents) {
       const source = records.get(from)
       const destination = records.get(to)
       if (!source || !destination) throw new Error("Associazione non trovata.")
@@ -217,21 +217,30 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
       const result = operation(sourceCopy, destinationCopy)
       records.set(from, sourceCopy)
       records.set(to, destinationCopy)
+      if (moveEvents) eventStore.moveAssociation(from, to)
       return result
     },
   }
-  const service = createAssociationService(store, dashboardUrl.origin, isFakeUpload)
-  const events = createEventService(
-    memoryEventStore(
-      store,
-      samples
-        ? sampleEvents(id, member, partnerId, new URL("/association-preview/torneo-scacchi.webp", dashboardUrl).href)
-        : []
-    ),
+  // The accounts PoliNetwork Auth would find by address: the signed-in user, the sample people and one who represents
+  // nothing yet (Luca Ferri), for representatives the Direttivo adds directly.
+  const accounts = [
+    { sub: user.sub, name: user.name, email: user.email },
+    { sub: "sample-responsible", name: "Giulia Bianchi", email: "giulia@example.org" },
+    { sub: "sample-collaborator", name: "Sara Conti", email: "sara@example.org" },
+    { sub: "sample-beta", name: "Marco Rossi", email: "marco@example.org" },
+    { sub: "sample-applicant", name: "Elena Verdi", email: "elena@example.org" },
+    { sub: "sample-luca", name: "Luca Ferri", email: "luca@example.org" },
+  ]
+  const findAccount = async (email: string) =>
+    accounts.find((account) => account.email.toLowerCase() === email.trim().toLowerCase()) ?? null
+  const service = createAssociationService(store, dashboardUrl.origin, isFakeUpload, findAccount)
+  const eventStore = memoryEventStore(
     store,
-    dashboardUrl.origin,
-    isFakeUpload
+    samples
+      ? sampleEvents(id, member, partnerId, new URL("/association-preview/torneo-scacchi.webp", dashboardUrl).href)
+      : []
   )
+  const events = createEventService(eventStore, store, dashboardUrl.origin, isFakeUpload)
   return {
     service,
     events,
@@ -247,7 +256,10 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
   }
 }
 
-/** Sample events: Alfa's own in each step of the review, and one of Beta's that Alfa co-organizes. */
+/**
+ * Sample events: Alfa's own in each step of the review, one of Beta's that Alfa co-organizes, and two of the
+ * Direttivo's: PoliNetwork's own, published, and one it prepared for Alfa, waiting for Alfa's confirmation.
+ */
 function sampleEvents(alfa: string, author: C.Member, beta: string, chessPoster: string): CalendarEvent[] {
   const now = Date.now()
   const at = (days: number, hour: number) => {
@@ -256,12 +268,13 @@ function sampleEvents(alfa: string, author: C.Member, beta: string, chessPoster:
     return day.toISOString()
   }
   const created = new Date(now - 3 * 86_400_000).toISOString()
+  const direttivo = { sub: "sample-direttivo", name: "Laura Neri" }
   const event = (
     id: string,
     title: string,
     days: number,
     status: EventStatus,
-    owner = alfa,
+    owner: string | null = alfa,
     by: { sub: string; name: string } = author,
     coOrganizerIds: string[] = [],
     details: Partial<C.EventContent> = {}
@@ -300,6 +313,7 @@ function sampleEvents(alfa: string, author: C.Member, beta: string, chessPoster:
     return {
       id,
       associationId: owner,
+      managedBy: "association",
       status,
       revision: history.length - 1,
       collaborationDecisions: {},
@@ -370,6 +384,22 @@ function sampleEvents(alfa: string, author: C.Member, beta: string, chessPoster:
       { sub: "sample-beta", name: "Marco Rossi" },
       [alfa]
     ),
+    {
+      ...event("5f0b8a3e-6c1d-4e2a-9b7f-0d4c3e2a1b90", "Festa di inizio anno", 6, "approved", null, direttivo),
+      managedBy: "polinetwork",
+    },
+    {
+      ...event(
+        "8a2e4c6d-0f1b-4d3e-a5c7-9e8f7a6b5c4d",
+        "Giornata delle associazioni",
+        18,
+        "submitted",
+        alfa,
+        direttivo,
+        [beta]
+      ),
+      managedBy: "polinetwork",
+    },
   ]
 }
 type EventStatus = C.EventStatus
@@ -411,11 +441,16 @@ export function fakePortalEventsApi(user: User, permissions: readonly string[], 
       C.calendarEventListSchema.parse(await events.queue(viewer, status)),
     get: async ({ id }: { id: string }) => C.calendarEventSchema.parse(await events.get(viewer, id)),
     create: async (input: Parameters<typeof events.create>[1]) => ({ id: (await events.create(viewer, input)).id }),
+    createAsPoliNetwork: async (input: Parameters<typeof events.createAsPoliNetwork>[1]) => ({
+      id: (await events.createAsPoliNetwork(viewer, input)).id,
+    }),
     command: async (input: C.EventCommand) => events.command(viewer, input),
     uploadPoster: async (input: FormData) => {
-      // `posterFormSchema` has already checked the form; this only reads the association back out of it.
-      const { id: associationId } = C.refSchema.parse({ id: input.get("associationId") })
-      if (!(await events.canPropose(viewer, associationId))) throw new TRPCError({ code: "FORBIDDEN" })
+      // `posterFormSchema` has already checked the form; this only reads the association back out of it. Without one,
+      // a poster for one of the Direttivo's events.
+      const associationId = input.get("associationId") ? C.refSchema.parse({ id: input.get("associationId") }).id : null
+      const allowed = viewer.operator || (associationId && (await events.canPropose(viewer, associationId)))
+      if (!allowed) throw new TRPCError({ code: "FORBIDDEN" })
       const url = `https://example.org/event-poster-${randomUUID()}.png`
       fakePosters.add(url)
       return { url }

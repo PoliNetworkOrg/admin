@@ -441,6 +441,7 @@ test("event handlers integrate protected server-function redirects with the rout
       "changePortalEvent",
       "reviewPortalEvent",
       "uploadPortalPoster",
+      "createPoliNetworkEvent",
     ],
     "src/routes/associations/invite.tsx": ["acceptPortalInvitation"],
     "src/features/soci/socio-dialogs.tsx": [
