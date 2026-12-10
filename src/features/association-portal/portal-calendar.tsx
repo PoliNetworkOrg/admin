@@ -73,9 +73,12 @@ const statusTone = {
   cancelled: "neutral",
 } satisfies Record<EventStatus, StatusTone>
 
-/** A confirmation, or a co-organizer added before they were asked (`legacy`), as the backend counts them. */
+/**
+ * A confirmation, a co-organizer added before they were asked (`legacy`) or credited by the Direttivo without asking
+ * (`polinetwork`), as the backend counts them.
+ */
 const consents = (decision: CalendarEvent["coOrganizers"][number]["decision"]) =>
-  decision === "confirmed" || decision === "legacy"
+  decision === "confirmed" || decision === "legacy" || decision === "polinetwork"
 
 /** The Direttivo prepares and sends this event itself: PoliNetwork's own, or one an association organizes. */
 const byDirettivo = (event: CalendarEvent) => event.managedBy === "polinetwork"
@@ -740,7 +743,9 @@ function EventList({ events, associationId }: { events: CalendarEvent[]; associa
                     <p className="text-sm wrap-anywhere text-(--pn-fg-muted)">
                       {event.associationId === associationId
                         ? "Preparato dal Direttivo di PoliNetwork"
-                        : `Organizzato da ${event.associationName} con il Direttivo`}
+                        : event.associationId
+                          ? `Organizzato da ${event.associationName} con il Direttivo`
+                          : "Organizzato da PoliNetwork"}
                     </p>
                   ) : (
                     event.associationId !== associationId && (
@@ -1530,7 +1535,7 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
               e.status !== "approved"
                 ? "Evento salvato."
                 : direttivo
-                  ? "Evento salvato."
+                  ? "Evento salvato e pubblicato."
                   : "Evento salvato e inviato a PoliNetwork."
             )
             setDialog(null)

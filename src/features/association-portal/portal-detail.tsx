@@ -1019,9 +1019,24 @@ export function PortalDetail({
                           onClick={() =>
                             setReasonAction({
                               title: changeRoleLabel,
-                              description: `${m.name} diventa subito ${statusLabel[nextRole].toLowerCase()}.${
-                                pending ? " La richiesta in corso per questa persona viene chiusa." : ""
-                              }`,
+                              description: [
+                                `${m.name} diventa subito ${statusLabel[nextRole].toLowerCase()}.`,
+                                // As in the backend: only a pending change of this person's role is closed.
+                                open.some((q) => q.kind === "membership" && !q.remove) &&
+                                  "La proposta di cambio di ruolo in corso per questa persona viene chiusa.",
+                                open.some((q) => q.remove) && "La richiesta di rimozione in corso resta aperta.",
+                                m.role === "responsible" &&
+                                  a.requests.some(
+                                    (q) =>
+                                      q.kind === "membership" &&
+                                      q.by === m.sub &&
+                                      !q.staffProposal &&
+                                      (q.status === "submitted" || q.status === "changes")
+                                  ) &&
+                                  "Le proposte sui referenti fatte da questa persona e ancora aperte vengono chiuse.",
+                              ]
+                                .filter(Boolean)
+                                .join(" "),
                               label: "Cambia ruolo",
                               action: (reason) => ({ action: "role", sub: m.sub, role: nextRole, reason }),
                             })
