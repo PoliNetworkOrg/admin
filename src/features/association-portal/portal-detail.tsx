@@ -305,6 +305,8 @@ export function PortalDetail({
     )
   }
   const manageable = a.registered && !a.deletedAt && a.status !== "archived"
+  // As for approving a proposed profile, the backend publishes one only for an association that is not suspended.
+  const publishable = manageable && a.status !== "suspended"
   const management = a.operator && !(a.deletedAt && a.mergedInto) && (
     <Menu>
       <MenuTrigger render={<Button variant="outline" />}>
@@ -316,19 +318,20 @@ export function PortalDetail({
           <MenuItem
             onClick={() =>
               setReasonAction({
-                title: "Ripristina associazione",
-                description:
-                  "Torna nel registro come archiviata: le rappresentanze terminate restano revocate e la scheda non torna sul sito. I suoi eventi tornano visibili.",
+                title: a.registered ? "Ripristina associazione" : "Ripristina domanda",
+                description: a.registered
+                  ? "Torna nel registro come archiviata: le rappresentanze terminate restano revocate e la scheda non torna sul sito. I suoi eventi tornano visibili."
+                  : "La domanda di registrazione torna com’era: le richieste che l’eliminazione aveva chiuso si riaprono, nello stato in cui erano.",
                 label: "Ripristina",
                 action: (reason) => ({ action: "restore", reason }),
               })
             }
           >
-            Ripristina associazione
+            {a.registered ? "Ripristina associazione" : "Ripristina domanda"}
           </MenuItem>
         ) : (
           <>
-            {manageable && (
+            {publishable && (
               <MenuItem onClick={() => editProfile(undefined, true)}>Modifica e pubblica la scheda</MenuItem>
             )}
             {manageable && <MenuItem onClick={openAdd}>Aggiungi referente</MenuItem>}
@@ -604,7 +607,7 @@ export function PortalDetail({
                   title="Scheda sul sito"
                   action={
                     a.operator
-                      ? manageable && <Button onClick={() => editProfile(undefined, true)}>Modifica e pubblica</Button>
+                      ? publishable && <Button onClick={() => editProfile(undefined, true)}>Modifica e pubblica</Button>
                       : !working && a.canEdit && <Button onClick={() => editProfile()}>{publishLabel}</Button>
                   }
                 />
