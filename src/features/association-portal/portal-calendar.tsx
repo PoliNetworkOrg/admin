@@ -51,7 +51,7 @@ import {
   isEventOperatorAction,
   POSTER_MAX_BYTES,
 } from "./portal.contract"
-import { getPortalDirectory } from "./portal.functions"
+import { getPortal, getPortalDirectory } from "./portal.functions"
 
 type Action = EventCommand extends infer T ? (T extends EventCommand ? Omit<T, "id" | "revision"> : never) : never
 type Association = { id: string; name: string }
@@ -354,6 +354,7 @@ function EventDialog({
   const id = useId()
   const upload = useServerFn(uploadPortalPoster)
   const loadDirectory = useServerFn(getPortalDirectory)
+  const loadIndex = useServerFn(getPortal)
   const [value, setValue] = useState(initial)
   const [start, setStart] = useState(() => romeParts(initial.startsAt))
   const [end, setEnd] = useState(() => romeParts(initial.endsAt))
@@ -374,7 +375,14 @@ function EventDialog({
     : associationName
   useEffect(() => {
     let live = true
-    loadDirectory()
+    // The Direttivo may choose any association the backend accepts, registered and active, published or not; the
+    // representatives choose among those on the website.
+    const load = direttivo
+      ? loadIndex().then(({ associations }) =>
+          associations.filter((a) => a.registered && a.status === "active" && !a.deletedAt)
+        )
+      : loadDirectory()
+    load
       .then((list) => {
         if (live) setDirectory(list.map(({ id, name }) => ({ id, name })))
       })
@@ -385,7 +393,7 @@ function EventDialog({
     return () => {
       live = false
     }
-  }, [loadDirectory])
+  }, [direttivo, loadDirectory, loadIndex])
   const set = <K extends keyof EventContent>(key: K, next: EventContent[K]) =>
     setValue((current) => ({ ...current, [key]: next }))
   // A co-organizer the directory no longer lists stays while chosen, to be removed, but is not offered again.
