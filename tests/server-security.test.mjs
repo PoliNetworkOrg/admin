@@ -10,7 +10,7 @@ import { parseGuideForm } from "../src/features/guides/guides.validation.ts"
 import { parseProjectForm, projectSaveErrorMessage } from "../src/features/projects/projects.validation.ts"
 import { isValidWhatsappInviteLink } from "../src/features/whatsapp/whatsapp.validation.ts"
 import { isCsrfExemptPath, isTrustedRequest } from "../src/server/csrf.ts"
-import { isAgentModeEnabled } from "../src/server/permissions.ts"
+import { agentPermissions, isAgentModeEnabled } from "../src/server/permissions.ts"
 import { resolveBackendUrl } from "../src/server/runtime-env.ts"
 
 async function sourceFiles(directory) {
@@ -125,6 +125,15 @@ test("agent mode is limited to development", () => {
   assert.equal(isAgentModeEnabled("test", true), false)
   assert.equal(isAgentModeEnabled("production", true), false)
   assert.equal(isAgentModeEnabled("development", false), false)
+})
+
+test("agent mode leaves out the Master Admin's bypass unless it is listed", () => {
+  assert.equal(agentPermissions(undefined).includes("associations:override"), false)
+  assert.equal(agentPermissions(undefined).includes("associations:review"), true)
+  assert.deepEqual(agentPermissions("admin:access, associations:override, unknown"), [
+    "admin:access",
+    "associations:override",
+  ])
 })
 
 test("only the sign agent's ticket proxy skips the Origin check", async () => {
