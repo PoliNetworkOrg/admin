@@ -1415,6 +1415,8 @@ export function PortalDetail({
                   commandId: mergeAttempt.current.id,
                 }),
               })
+              // The index, this page and the shell's counts reload first; `reload` warns if they could not.
+              const reloaded = await reload()
               setMerging(false)
               // What remains is the destination: its page shows the merged representatives and events.
               try {
@@ -1422,7 +1424,7 @@ export function PortalDetail({
               } catch (error) {
                 console.error(error)
               }
-              appToast.success("Associazioni unite.")
+              if (reloaded) appToast.success("Associazioni unite.")
             } finally {
               setSubmittingDialog(false)
             }

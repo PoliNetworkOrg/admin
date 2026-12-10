@@ -818,6 +818,13 @@ export function EventsTab({
           onSave={async (content) => {
             const data = parseForm(eventCreateSchema, { id: creating, associationId, content })
             const { id } = await create({ data })
+            // This association's page and the shell's counts; the event's page loads fresh. A failed reload doesn't
+            // undo the save.
+            try {
+              await router.invalidate({ sync: true })
+            } catch (error) {
+              console.error(error)
+            }
             setCreating(null)
             appToast.success("Bozza salvata.")
             await router.navigate({ to: "/dashboard/associations/events/$eventId", params: { eventId: id } })
@@ -1688,6 +1695,12 @@ export function EventQueue({ events, status }: { events: CalendarEvent[]; status
               content,
             })
             const { id } = await create({ data })
+            // The queue and the shell's counts; the event's page loads fresh. A failed reload doesn't undo the save.
+            try {
+              await router.invalidate({ sync: true })
+            } catch (error) {
+              console.error(error)
+            }
             setCreating(null)
             appToast.success("Bozza salvata.")
             await router.navigate({ to: "/dashboard/associations/events/$eventId", params: { eventId: id } })
