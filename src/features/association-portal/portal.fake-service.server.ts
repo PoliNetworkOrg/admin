@@ -44,10 +44,11 @@ export type Account = { sub: string; name: string; email: string | null }
 /** An email in the outbox; `text` is one paragraph per line, `action` the button (its URL scrubbed once sent). */
 type CommandReceipt = { key: string; fingerprint: string; id: string }
 /**
- * A calendar event a merge moved to the destination; `invite` when it now waits for the destination's answer, which it
- * was never asked for: the source's invitation, still unanswered, moved with it.
+ * A calendar event a merge moved to the destination. `waiting` when it still waits for answers (`submitted`); `invite`
+ * when it now waits for the destination's answer, which it was never asked for: the source's invitation, still
+ * unanswered, moved with it.
  */
-export type MovedEvent = { id: string; invite: boolean }
+export type MovedEvent = { id: string; invite: boolean; waiting: boolean }
 export type Mail = {
   id: string
   to: string
@@ -315,8 +316,11 @@ export function createAssociationService(
   isUpload: (url: string) => boolean = () => false,
   /** The account that uses an address; more than one is refused. */
   findAccount: (email: string) => Promise<Account | null> = async () => null,
-  /** After a merge: invites the destination's responsibles to the moved events that now wait for its answer. */
-  afterMerge: (v: Viewer, destinationId: string, eventIds: string[]) => Promise<void> = async () => {}
+  /**
+   * After a merge, for the moved events still waiting for answers: invites the destination's responsibles where it now
+   * must answer, and publishes a Direttivo's event the merge completed.
+   */
+  afterMerge: (v: Viewer, destinationId: string, events: MovedEvent[]) => Promise<void> = async () => {}
 ) {
   /**
    * A logo is uploaded through the portal. One already in the record, such as a logo imported from the old website,
@@ -449,8 +453,8 @@ export function createAssociationService(
           }
         )
         if (merged.replayed) return merged
-        const invites = movedEvents.filter((e) => e.invite).map((e) => e.id)
-        if (invites.length) await afterMerge(v, merged.id, invites)
+        const waiting = movedEvents.filter((e) => e.waiting)
+        if (waiting.length) await afterMerge(v, merged.id, waiting)
         return merged
       }
       let added: Account | null = null

@@ -240,9 +240,14 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
       })
     return matches[0] ?? null
   }
-  const service = createAssociationService(store, dashboardUrl.origin, isFakeUpload, findAccount, (...args) =>
-    events.inviteAfterMerge(...args)
-  )
+  // The merge is saved: what cannot follow is logged, as the backend does.
+  const service = createAssociationService(store, dashboardUrl.origin, isFakeUpload, findAccount, async (...args) => {
+    try {
+      await events.afterMerge(...args)
+    } catch (error) {
+      console.error("[agent] Unione: eventi non aggiornati", error)
+    }
+  })
   const eventStore = memoryEventStore(
     store,
     samples

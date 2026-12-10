@@ -1383,6 +1383,95 @@ void test("a merge invites the destination to the events still waiting for the m
   assert.deepEqual([event.associationId, event.status, event.organizerConsent?.decision], [alfa.id, "submitted", null])
 })
 
+void test("a deleted co-organizer is no longer waited for, nor brought back with the published version", async () => {
+  const { createPortalFixture } = await import("../src/features/association-portal/portal.fake.server.ts")
+  const operatorUser = { sub: "local-operator", name: "Operator", email: "operator@example.org" }
+  const fixture = createPortalFixture(operatorUser, "operator", { samples: true })
+  const { service, events } = fixture
+  const approver = fixture.viewer(operatorUser, ["admin:access", "associations:review"])
+  const responsible = { sub: "sample-responsible", name: "Giulia Bianchi", operator: false }
+  const beta = { sub: "sample-beta", name: "Marco Rossi", operator: false }
+  const [alfa, partner] = (await service.directory()).sort((a, b) => a.name.localeCompare(b.name))
+  const answer = async (viewer, id, associationId) =>
+    events.command(viewer, {
+      id,
+      revision: (await events.get(viewer, id)).revision,
+      action: "respondCollaboration",
+      associationId,
+      accept: true,
+    })
+  const content = { ...EMPTY_CONTENT, ...COMPLETE_CONTENT, coOrganizerIds: [alfa.id, partner.id] }
+  const waiting = randomUUID()
+  const published = randomUUID()
+  for (const id of [waiting, published]) {
+    await events.createAsPoliNetwork(approver, { id, associationId: null, content })
+    await events.command(approver, { id, revision: (await events.get(approver, id)).revision, action: "submit" })
+    await answer(responsible, id, alfa.id)
+  }
+  await answer(beta, published, partner.id)
+  assert.equal((await events.get(approver, waiting)).canPublish, false)
+  const remove = async (action) =>
+    service.command(approver, {
+      action,
+      id: partner.id,
+      revision: (await service.get(approver, partner.id)).revision,
+      reason: "Prova",
+      commandId: randomUUID(),
+    })
+  await remove("delete")
+  assert.equal((await events.get(approver, waiting)).canPublish, true)
+  await events.command(approver, {
+    id: published,
+    revision: (await events.get(approver, published)).revision,
+    action: "cancel",
+    note: "Rinviato",
+  })
+  await remove("restore")
+  const cancelled = await events.get(approver, published)
+  assert.deepEqual(
+    [cancelled.content.coOrganizerIds, cancelled.published?.content.coOrganizerIds],
+    [[alfa.id], [alfa.id]]
+  )
+})
+
+void test("a merge that leaves a Direttivo's event with every answer a confirmation publishes it", async () => {
+  const { createPortalFixture } = await import("../src/features/association-portal/portal.fake.server.ts")
+  const operatorUser = { sub: "local-operator", name: "Operator", email: "operator@example.org" }
+  const fixture = createPortalFixture(operatorUser, "operator", { samples: true })
+  const { service, events } = fixture
+  const approver = fixture.viewer(operatorUser, ["admin:access", "associations:review"])
+  const responsible = { sub: "sample-responsible", name: "Giulia Bianchi", operator: false }
+  const [alfa, partner] = (await service.directory()).sort((a, b) => a.name.localeCompare(b.name))
+  const id = randomUUID()
+  const content = { ...EMPTY_CONTENT, ...COMPLETE_CONTENT, coOrganizerIds: [alfa.id, partner.id] }
+  await events.createAsPoliNetwork(approver, { id, associationId: null, content })
+  await events.command(approver, { id, revision: (await events.get(approver, id)).revision, action: "submit" })
+  await events.command(responsible, {
+    id,
+    revision: (await events.get(responsible, id)).revision,
+    action: "respondCollaboration",
+    associationId: alfa.id,
+    accept: true,
+  })
+  const before = await events.get(approver, id)
+  await service.command(approver, {
+    action: "merge",
+    id: partner.id,
+    destinationId: alfa.id,
+    revision: (await service.get(approver, partner.id)).revision,
+    reason: "Doppione",
+    commandId: randomUUID(),
+  })
+  const event = await events.get(approver, id)
+  assert.deepEqual([event.status, event.content.coOrganizerIds], ["approved", [alfa.id]])
+  assert.equal(event.transitions.at(-1)?.actorName, "PoliNetwork")
+  // A change read before the merge is refused as stale instead of writing the old associations back.
+  await assert.rejects(
+    events.command(approver, { id, revision: before.revision, action: "comment", note: "Nota", internal: true }),
+    /changed/
+  )
+})
+
 const COMPLETE_CONTENT = {
   title: "Festa",
   descriptionIt: "Descrizione",

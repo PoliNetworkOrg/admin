@@ -154,6 +154,8 @@ export function PortalDetail({
   // The Direttivo adds a representative who already has an account, or merges this association into another.
   const [adding, setAdding] = useState(false)
   const addAttempt = useRef<{ key: string; id: string } | null>(null)
+  /** The Direttivo's direct publication: a retry of the same profile and note reuses its command ID. */
+  const publishAttempt = useRef<{ key: string; id: string } | null>(null)
   const [addEmail, setAddEmail] = useState("")
   const [addRole, setAddRole] = useState<"responsible" | "collaborator">("collaborator")
   const [addReason, setAddReason] = useState("")
@@ -440,10 +442,11 @@ export function PortalDetail({
     setSubmittingDialog(true)
     try {
       if (edit.direct) {
-        await run(
-          { action: "publish", profile: payload.profile, note: edit.explanation.trim() },
-          { links, revision: edit.revision }
-        )
+        const action = { action: "publish" as const, profile: payload.profile, note: edit.explanation.trim() }
+        // A publication saved whose answer was lost is confirmed by the same command ID, not refused as stale.
+        const key = JSON.stringify([a.id, edit.revision, action.profile, action.note])
+        if (publishAttempt.current?.key !== key) publishAttempt.current = { key, id: crypto.randomUUID() }
+        await run(action, { links, revision: edit.revision, commandId: publishAttempt.current.id })
       } else if (!edit.canSend || draftOnly) {
         await run(payload, { links, revision: edit.revision })
       } else {
