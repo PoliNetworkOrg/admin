@@ -92,6 +92,19 @@ const invitationsOf = (event: CalendarEvent): Invitation[] => [
   ...event.coOrganizers.map((association) => ({ ...association, organizer: false })),
 ]
 
+/**
+ * Whether saving `coOrganizerIds` into the Direttivo's published event names an association that has not answered yet:
+ * the backend then asks only the new ones, and the version online stays until they confirm (`askNew`).
+ */
+const namesNewAssociation = (event: CalendarEvent, coOrganizerIds: string[]) => {
+  const answered = new Set(invitationsOf(event).flatMap(({ id, decision }) => (decision ? [id] : [])))
+  return [...(event.associationId ? [event.associationId] : []), ...coOrganizerIds].some((id) => !answered.has(id))
+}
+
+/** "Alfa", "Alfa e Beta", "Alfa, Beta e Gamma". */
+const names = (list: { name: string }[]) =>
+  new Intl.ListFormat("it", { type: "conjunction" }).format(list.map(({ name }) => name))
+
 const collaborationGate = (event: CalendarEvent) => {
   if (event.status !== "submitted") return null
   const invitations = invitationsOf(event)
@@ -339,6 +352,7 @@ function EventDialog({
   approved = false,
   direttivo = false,
   chooseOrganizer = false,
+  asksNew,
   onClose,
   onSave,
 }: {
@@ -351,6 +365,8 @@ function EventDialog({
   approved?: boolean
   direttivo?: boolean
   chooseOrganizer?: boolean
+  /** For the Direttivo's published event: whether saving these co-organizers asks an association not asked yet. */
+  asksNew?: (coOrganizerIds: string[]) => boolean
   onClose: () => void
   onSave: (content: EventContent, organizerId: string | null) => Promise<void>
 }) {
@@ -409,6 +425,7 @@ function EventDialog({
     startsAt: momentFrom(initial.startsAt, start),
     endsAt: momentFrom(initial.endsAt, end),
   }
+  const askingNew = approved && direttivo && !!asksNew?.(value.coOrganizerIds)
   const dirty =
     organizer !== associationId ||
     JSON.stringify(value) !== JSON.stringify(initial) ||
@@ -423,7 +440,7 @@ function EventDialog({
       title={title}
       description={
         direttivo
-          ? "Prepari la bozza; poi la pubblichi subito o chiedi prima la conferma alle associazioni coinvolte. Date e ore sono quelle italiane."
+          ? "Prepari la bozza; poi chiedi la conferma alle associazioni coinvolte, oppure la pubblichi subito se non ce ne sono. Date e ore sono quelle italiane."
           : "L’evento compare nel calendario del sito solo dopo l’approvazione di PoliNetwork. Date e ore sono quelle italiane."
       }
       noun="evento"
@@ -434,7 +451,9 @@ function EventDialog({
       submitLabel={
         approved
           ? direttivo
-            ? "Salva e pubblica"
+            ? askingNew
+              ? "Salva e invia gli inviti"
+              : "Salva e pubblica"
             : "Salva e invia a PoliNetwork"
           : title === "Nuovo evento"
             ? "Salva bozza"
@@ -444,7 +463,9 @@ function EventDialog({
         approved ? (
           <InlineAlert tone="warning">
             {direttivo
-              ? "Salvando, le modifiche vanno subito online, senza nuovi inviti né email. Un’associazione aggiunta ora è indicata sul sito senza doverlo confermare."
+              ? askingNew
+                ? "Hai aggiunto un’associazione che non ha ancora risposto: salvando, solo le associazioni nuove ricevono un invito via email e le risposte già date restano. Sul sito resta la versione pubblicata finché le nuove associazioni non confermano."
+                : "Salvando, le modifiche vanno subito online, senza nuovi inviti né email."
               : "Salvando, le modifiche tornano in revisione: servono una nuova approvazione di PoliNetwork e la conferma di tutti i co-organizzatori selezionati. Fino ad allora sul sito resta la versione approvata."}
           </InlineAlert>
         ) : undefined
@@ -1009,12 +1030,27 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
   const needsContent = !c.title || !c.descriptionIt || !c.descriptionEn || !c.startsAt || (!c.online && !c.venue)
   const gate = collaborationGate(e)
   const invitations = invitationsOf(e)
-  // The Direttivo publishes its own event at once, unless its organizer declined it.
   const organizerDecision = e.organizerConsent?.decision ?? null
-  const publishNow = e.canPublish && !needsContent && organizerDecision !== "declined"
-  // Who the website names once it is published at once: everyone involved but those that declined.
-  const credited = invitations.filter(({ decision }) => decision !== "declined")
+  // The Direttivo publishes its own event at once once every association answered (`canPublish`); before then only the
+  // Master Admin can, crediting those that have not answered all the same.
+  const publishNow = e.canPublish && !needsContent && direttivo
+  const unanswered = invitations.filter(({ decision }) => decision === null)
+  const credited = invitations.filter(({ decision }) => decision !== null && decision !== "declined")
   const leftOut = invitations.filter(({ decision }) => decision === "declined")
+  const publishDescription = [
+    unanswered.length
+      ? `L’evento compare subito nel calendario del sito senza la risposta di tutte le associazioni: è una deroga per casi eccezionali, riservata al Master Admin. ${names(unanswered)} ${unanswered.length === 1 ? "non ha ancora risposto e sarà indicata" : "non hanno ancora risposto e saranno indicate"} sul sito comunque, come se avessero confermato.`
+      : `L’evento compare subito nel calendario del sito, organizzato da ${e.associationName}.`,
+    credited.length
+      ? `${names(credited)} ${credited.length === 1 ? "ha confermato e sarà indicata" : "hanno confermato e saranno indicate"} sul sito.`
+      : "",
+    leftOut.length
+      ? `${names(leftOut)} ${leftOut.length === 1 ? "ha rifiutato e non sarà indicata" : "hanno rifiutato e non saranno indicate"}.`
+      : "",
+    "Non inviamo email.",
+  ]
+    .filter(Boolean)
+    .join(" ")
   return (
     <>
       {e.operator ? (
@@ -1063,36 +1099,41 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
                         : "Modifica evento"}
                   </Button>
                 )}
-                {publishNow && direttivo && (
+                {publishNow && (
                   <ConfirmDialog
-                    title="Pubblicare l’evento?"
-                    description={[
-                      `L’evento compare subito nel calendario del sito, organizzato da ${e.associationName}.`,
-                      credited.length
-                        ? `Non chiediamo conferme e non inviamo email: ${credited.map(({ name }) => name).join(", ")} ${credited.length === 1 ? "sarà indicata" : "saranno indicate"} sul sito comunque.`
-                        : "",
-                      leftOut.length
-                        ? `${leftOut.map(({ name }) => name).join(", ")} ${leftOut.length === 1 ? "ha rifiutato e non sarà indicata" : "hanno rifiutato e non saranno indicate"}.`
-                        : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" ")}
-                    confirmLabel="Pubblica"
+                    title={unanswered.length ? "Pubblicare senza tutte le risposte?" : "Pubblicare l’evento?"}
+                    description={publishDescription}
+                    confirmLabel={unanswered.length ? "Pubblica comunque" : "Pubblica"}
                     cancelLabel="Annulla"
-                    tone="primary"
+                    tone={unanswered.length ? "danger" : "primary"}
                     onConfirm={() => run({ action: "publish" }, "Evento pubblicato.")}
-                    trigger={<Button>Pubblica</Button>}
+                    trigger={
+                      <Button variant={unanswered.length ? "outline" : "default"}>
+                        {unanswered.length ? "Pubblica senza attendere" : "Pubblica"}
+                      </Button>
+                    }
                   />
                 )}
                 {e.canSubmit && !needsContent && direttivo && invitations.length > 0 && (
                   <ConfirmDialog
                     title="Inviare gli inviti?"
-                    description={`Invieremo un’email ai responsabili di ${invitations.map(({ name }) => name).join(", ")}. L’evento andrà online appena tutte le associazioni avranno confermato, oppure quando lo pubblichi tu.`}
+                    description={[
+                      `Invieremo un’email ai responsabili di ${names(invitations)}. L’evento andrà online appena tutte le associazioni avranno confermato.`,
+                      leftOut.length
+                        ? "Le risposte di prima si azzerano: anche chi aveva rifiutato riceve un nuovo invito."
+                        : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" ")}
                     confirmLabel="Invia inviti"
                     cancelLabel="Annulla"
                     tone="primary"
                     onConfirm={() => run({ action: "submit" }, "Inviti inviati.")}
-                    trigger={<Button variant="outline">Invia gli inviti</Button>}
+                    trigger={
+                      <Button variant={publishNow && !unanswered.length ? "outline" : "default"}>
+                        Invia gli inviti
+                      </Button>
+                    }
                   />
                 )}
                 {e.canSubmit && !needsContent && !direttivo && (
@@ -1124,9 +1165,11 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
                   <ConfirmDialog
                     title="Ritirare l’evento?"
                     description={[
-                      invitations.length
-                        ? "L’evento torna in bozza. Potrai modificarlo e inviare nuovi inviti."
-                        : "L’evento torna in bozza e potrai modificarlo prima di inviarlo di nuovo.",
+                      direttivo && invitations.length
+                        ? "L’evento torna in bozza. Le associazioni che hanno rifiutato restano segnate così, le altre risposte si azzerano: per chiederle di nuovo invia gli inviti."
+                        : invitations.length
+                          ? "L’evento torna in bozza. Potrai modificarlo e inviare nuovi inviti."
+                          : "L’evento torna in bozza e potrai modificarlo prima di inviarlo di nuovo.",
                       e.published ? "Sul sito resta la versione approvata." : "",
                     ]
                       .filter(Boolean)
@@ -1162,7 +1205,9 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
               {direttivo
                 ? organizerDecision === "declined"
                   ? `${e.associationName} ha rifiutato l’evento: ritiralo per cambiarlo, oppure eliminalo.`
-                  : "Un co-organizzatore ha rifiutato: pubblica l’evento senza di lui, oppure ritiralo per aggiornare gli inviti."
+                  : e.canPublish
+                    ? "Un co-organizzatore ha rifiutato: pubblica l’evento senza di lui, oppure ritiralo per aggiornare gli inviti."
+                    : "Un co-organizzatore ha rifiutato: quando le altre associazioni avranno risposto potrai pubblicare l’evento senza di lui. Oppure ritiralo per aggiornare gli inviti."
                 : "Ritira l’evento per aggiornare i co-organizzatori e inviare una nuova proposta."}
             </InlineAlert>
           )}
@@ -1172,7 +1217,9 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
                 ? "Per inviare l’evento servono un titolo, le due descrizioni, la data d’inizio e un luogo o l’opzione online."
                 : direttivo
                   ? invitations.length
-                    ? "La bozza è pronta. Pubblicala subito, senza chiedere conferme né inviare email, oppure invia gli inviti: l’evento andrà online appena tutte le associazioni avranno confermato."
+                    ? e.canPublish && !unanswered.length
+                      ? "La bozza è pronta e le associazioni coinvolte hanno già risposto: pubblicala, senza chi ha rifiutato, oppure invia di nuovo gli inviti per chiedere a tutte."
+                      : "La bozza è pronta. Invia gli inviti: l’evento andrà online appena tutte le associazioni avranno confermato."
                     : "La bozza è pronta. Pubblicala per farla comparire nel calendario del sito."
                   : e.coOrganizers.length
                     ? "La bozza è pronta. Invia la proposta per chiedere la conferma ai co-organizzatori."
@@ -1209,8 +1256,8 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
               {gate === "pending" && (
                 <p className="text-sm text-(--pn-fg-muted)">
                   {direttivo
-                    ? e.operator
-                      ? "L’evento va online appena tutte le associazioni confermano, oppure subito con “Pubblica”."
+                    ? e.canPublish
+                      ? "L’evento va online appena tutte le associazioni confermano. Pubblicarlo prima è una deroga riservata al Master Admin."
                       : "L’evento va online appena tutte le associazioni confermano."
                     : "Per pubblicare l’evento servono tutte le conferme."}
                 </p>
@@ -1223,8 +1270,11 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
                       <span className="text-[13px] text-(--pn-fg-muted)">
                         {organizer ? "Organizzatrice" : "Co-organizzatrice"}
                       </span>
-                      {e.status !== "draft" && e.status !== "changes_requested" && (
+                      {e.status !== "draft" && e.status !== "changes_requested" ? (
                         <CollaborationStatus decision={decision} />
+                      ) : (
+                        // A withdrawn Direttivo's event keeps the refusals until it is sent again.
+                        decision === "declined" && <StatusBadge tone="danger">Ha rifiutato</StatusBadge>
                       )}
                     </div>
                     {canRespond && (
@@ -1528,15 +1578,18 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
           known={e.coOrganizers}
           approved={e.status === "approved"}
           direttivo={direttivo}
+          asksNew={(coOrganizerIds) => namesNewAssociation(e, coOrganizerIds)}
           onClose={() => setDialog(null)}
           onSave={async (content) => {
             await run(
               { action: "save", content },
               e.status !== "approved"
                 ? "Evento salvato."
-                : direttivo
-                  ? "Evento salvato e pubblicato."
-                  : "Evento salvato e inviato a PoliNetwork."
+                : !direttivo
+                  ? "Evento salvato e inviato a PoliNetwork."
+                  : namesNewAssociation(e, content.coOrganizerIds)
+                    ? "Modifiche salvate: la versione online resta finché le nuove associazioni confermano."
+                    : "Evento salvato e pubblicato."
             )
             setDialog(null)
           }}
@@ -1549,11 +1602,16 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
           onSubmit={async (note) => {
             const action = dialog.action(note)
             if (action.action === "delete") {
-              // The event is gone: there is nothing to reload, so leave the page.
+              // The event is gone: leave its page, then reload the list it returns to and the shell's counts. A failed
+              // reload doesn't undo the deletion.
               await send(action)
-              setDialog(null)
-              appToast.success(dialog.done)
               await leave()
+              try {
+                await router.invalidate({ sync: true })
+              } catch (error) {
+                console.error(error)
+              }
+              appToast.success(dialog.done)
               return
             }
             await run(action, dialog.done)
