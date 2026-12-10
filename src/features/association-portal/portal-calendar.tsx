@@ -854,13 +854,16 @@ export function EventsTab({
             const { id } = await create({ data })
             // This association's page and the shell's counts; the event's page loads fresh. A failed reload doesn't
             // undo the save.
+            let refreshed = true
             try {
               await router.invalidate({ sync: true })
             } catch (error) {
               console.error(error)
+              refreshed = false
             }
             setCreating(null)
-            appToast.success("Bozza salvata.")
+            if (refreshed) appToast.success("Bozza salvata.")
+            else appToast.warning("Bozza salvata. Non è stato possibile aggiornare la pagina: ricaricala.")
             await router.navigate({ to: "/dashboard/associations/events/$eventId", params: { eventId: id } })
           }}
         />
@@ -1039,10 +1042,10 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
   const leftOut = invitations.filter(({ decision }) => decision === "declined")
   const publishDescription = [
     unanswered.length
-      ? `L’evento compare subito nel calendario del sito senza la risposta di tutte le associazioni: è una deroga per casi eccezionali, riservata al Master Admin. ${names(unanswered)} ${unanswered.length === 1 ? "non ha ancora risposto e sarà indicata" : "non hanno ancora risposto e saranno indicate"} sul sito comunque, come se avessero confermato.`
-      : `L’evento compare subito nel calendario del sito, organizzato da ${e.associationName}.`,
+      ? `L’evento viene pubblicato subito nel calendario senza la risposta di tutte le associazioni: è una deroga per casi eccezionali, riservata al Master Admin. ${names(unanswered)} ${unanswered.length === 1 ? "non ha ancora risposto e sarà indicata" : "non hanno ancora risposto e saranno indicate"} comunque, come se avessero confermato.`
+      : `L’evento viene pubblicato subito nel calendario, organizzato da ${e.associationName}.`,
     credited.length
-      ? `${names(credited)} ${credited.length === 1 ? "ha confermato e sarà indicata" : "hanno confermato e saranno indicate"} sul sito.`
+      ? `${names(credited)} ${credited.length === 1 ? "ha confermato e sarà indicata" : "hanno confermato e saranno indicate"}.`
       : "",
     leftOut.length
       ? `${names(leftOut)} ${leftOut.length === 1 ? "ha rifiutato e non sarà indicata" : "hanno rifiutato e non saranno indicate"}.`
@@ -1220,7 +1223,7 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
                     ? e.canPublish && !unanswered.length
                       ? "La bozza è pronta e le associazioni coinvolte hanno già risposto: pubblicala, senza chi ha rifiutato, oppure invia di nuovo gli inviti per chiedere a tutte."
                       : "La bozza è pronta. Invia gli inviti: l’evento andrà online appena tutte le associazioni avranno confermato."
-                    : "La bozza è pronta. Pubblicala per farla comparire nel calendario del sito."
+                    : "La bozza è pronta. Pubblicala per inserirla nel calendario."
                   : e.coOrganizers.length
                     ? "La bozza è pronta. Invia la proposta per chiedere la conferma ai co-organizzatori."
                     : "La bozza è pronta. Inviala a PoliNetwork per la pubblicazione nel calendario."}
@@ -1767,13 +1770,16 @@ export function EventQueue({ events, status }: { events: CalendarEvent[]; status
             })
             const { id } = await create({ data })
             // The queue and the shell's counts; the event's page loads fresh. A failed reload doesn't undo the save.
+            let refreshed = true
             try {
               await router.invalidate({ sync: true })
             } catch (error) {
               console.error(error)
+              refreshed = false
             }
             setCreating(null)
-            appToast.success("Bozza salvata.")
+            if (refreshed) appToast.success("Bozza salvata.")
+            else appToast.warning("Bozza salvata. Non è stato possibile aggiornare la pagina: ricaricala.")
             await router.navigate({ to: "/dashboard/associations/events/$eventId", params: { eventId: id } })
           }}
         />
