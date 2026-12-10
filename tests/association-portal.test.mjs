@@ -10,6 +10,7 @@ import {
   linkNumbers,
   parseForm,
   readAssociationEmail,
+  sameTypedName,
   submitProfile,
   withAssociationEmail,
 } from "../src/features/association-portal/portal-form.ts"
@@ -1019,6 +1020,15 @@ void test("the Direttivo's association commands reach the dashboard in Italian",
       assert.match(fn, /portalSubmissionError\(/, `${file}: ${fn.slice(0, fn.indexOf(" "))} shows untranslated errors`)
     }
   }
+})
+
+void test("a typed name confirms however the keyboard wrote quotes, spaces and capitals", () => {
+  assert.equal(sameTypedName("  l'associazione  \u00a0 alfa ", "L’Associazione Alfa"), true)
+  assert.equal(sameTypedName("L`Aula «Magna»", 'l\u2019aula "magna"'), true)
+  assert.equal(sameTypedName("Cafe\u0301", "Café"), true)
+  assert.equal(sameTypedName("ＡＬＦＡ", "Alfa"), true)
+  assert.equal(sameTypedName("Alfa Beta", "AlfaBeta"), false)
+  assert.equal(sameTypedName("", "Alfa"), false)
 })
 
 /** The text between the parenthesis at `open` and the one closing it, skipping those inside string literals. */

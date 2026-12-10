@@ -34,7 +34,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 
-import { validAssociationEmail } from "./portal-form"
+import { sameTypedName, validAssociationEmail } from "./portal-form"
 import { AssociationMark } from "./portal-media"
 import { LOGO_MAX_BYTES, type Profile, type Request } from "./portal.contract"
 import { uploadPortalLogo } from "./portal.functions"
@@ -568,7 +568,7 @@ export function ReasonDialog({
   initialRole?: RepresentationRole
   /** False for confirmations that take no reason (the command ignores the text). */
   required?: boolean
-  /** For an action hard to undo: it runs only once this name is typed exactly. */
+  /** For an action hard to undo: it runs only once this name is typed (`sameTypedName`). */
   confirmName?: string
   onClose: () => void
   onSubmit: (reason: string, role?: RepresentationRole) => Promise<void>
@@ -588,10 +588,10 @@ export function ReasonDialog({
       description={description}
       noun="richiesta"
       locale="it"
-      dirty={reason !== initial || role !== initialRole}
+      dirty={reason !== initial || role !== initialRole || typed !== ""}
       submitLabel={label}
       tone={danger ? "danger" : undefined}
-      canSubmit={(!required || !!reason.trim()) && (confirmName === undefined || typed.trim() === confirmName.trim())}
+      canSubmit={(!required || !!reason.trim()) && (confirmName === undefined || sameTypedName(typed, confirmName))}
       onSubmit={async () => {
         setSubmitting(true)
         try {

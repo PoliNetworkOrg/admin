@@ -44,6 +44,22 @@ export function readAssociationEmail(explanation: string) {
   return { email: "", explanation }
 }
 
+/** A name as typed to confirm it: Unicode-normalized, typographic quotes as ASCII, spaces collapsed, any case. */
+const typedName = (name: string) =>
+  name
+    // Before NFKC, which would split an acute accent (´) into a space and a combining mark.
+    .replace(/[\u2018\u2019\u201A\u201B\u2032\u02B9\u02BB\u02BC\u02BD\u0060\u00B4]/g, "'")
+    .replace(/[\u201C\u201D\u201E\u201F\u2033\u00AB\u00BB]/g, '"')
+    .normalize("NFKC")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLocaleLowerCase("it")
+
+/** Whether `typed` names `name`, however the keyboard wrote its apostrophes, spaces and capitals. */
+export function sameTypedName(typed: string, name: string) {
+  return typedName(typed) === typedName(name)
+}
+
 export type ProfileSubmission = {
   save: Extract<Command, { action: "save" }>
   submitId: string
