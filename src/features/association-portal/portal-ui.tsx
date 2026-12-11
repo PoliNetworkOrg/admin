@@ -125,8 +125,8 @@ const requestTone = {
   withdrawn: "neutral",
 } satisfies Record<Request["status"], StatusTone>
 
-/** One width for every status badge in a list, enough for the longest status. */
-export const listStatusWidth = "w-44"
+/** One width for every status badge in a list, enough for the longest status; on a phone each fits its text. */
+export const listStatusWidth = "sm:w-44"
 
 /** The portal's status badge: no dot, text centered, so badges of one width line up in a list. */
 export function PortalBadge({ className, ...props }: Omit<ComponentProps<typeof StatusBadge>, "dot">) {
@@ -246,7 +246,7 @@ export function AssociationEmailField({ value, onChange }: { value: string; onCh
     <FormField
       label="Email sul dominio dell’associazione (facoltativa)"
       htmlFor={id}
-      hint="Se l’associazione ti ha assegnato un indirizzo, puoi usarlo per aiutare il Direttivo a verificare il tuo ruolo. Resta privato."
+      hint="Se l’associazione ti ha assegnato un indirizzo, puoi usarlo per aiutare PoliNetwork a verificare il tuo ruolo. Resta privato."
       error={invalid ? "Inserisci un indirizzo email valido." : undefined}
     >
       <Input

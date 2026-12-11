@@ -411,7 +411,9 @@ export function PortalDetail({
   const working = a.requests.find((q) => q.kind === "content" && ["draft", "changes", "submitted"].includes(q.status))
   const publishLabel = a.publishedProfile ? "Proponi modifiche" : "Prepara la scheda da pubblicare"
   // Registration and publication are two requests: once the first is sent, the second is suggested as the next step.
-  const registrationSent = a.registered || a.requests.some((q) => q.kind === "registration" && q.status === "submitted")
+  // A registration PoliNetwork asked to complete has been sent too: only one never sent keeps the next step back.
+  const registrationSent =
+    a.registered || a.requests.some((q) => q.kind === "registration" && ["submitted", "changes"].includes(q.status))
   const suggestPublication =
     !a.deletedAt &&
     !a.publishedProfile &&
@@ -611,7 +613,9 @@ export function PortalDetail({
           {created && registrationSent && (
             <p role="status" className="flex items-center gap-2 text-sm font-medium">
               <CircleCheck aria-hidden className="size-4 text-(--pn-success-fg)" />
-              {a.registered ? "Associazione aggiunta al registro." : "Richiesta di registrazione inviata al Direttivo."}
+              {a.registered
+                ? "Associazione aggiunta al registro."
+                : "Richiesta di registrazione inviata a PoliNetwork."}
             </p>
           )}
           {suggestPublication && (
@@ -621,8 +625,8 @@ export function PortalDetail({
                 {a.operator
                   ? "È nel registro interno ma non compare sul sito di PoliNetwork. Completa la scheda con descrizioni, logo e link e pubblicala."
                   : a.registered
-                    ? "È nel registro interno ma non compare sul sito di PoliNetwork. Prepara la scheda con descrizioni, logo e link: il Direttivo la controlla e la pubblica."
-                    : "Intanto puoi preparare la scheda per il sito, con descrizioni, logo e link. È una richiesta separata: il Direttivo la pubblica dopo aver approvato la registrazione."}
+                    ? "È nel registro interno ma non compare sul sito di PoliNetwork. Prepara la scheda con descrizioni, logo e link: PoliNetwork la controlla e la pubblica."
+                    : "Intanto puoi preparare la scheda per il sito, con descrizioni, logo e link. È una richiesta separata: PoliNetwork la pubblica dopo aver approvato la registrazione."}
               </p>
               <div className="flex flex-wrap items-center gap-3">
                 <Button size="lg" onClick={() => (a.operator ? editProfile(undefined, true) : editProfile())}>
@@ -861,7 +865,7 @@ export function PortalDetail({
                         )}
                       {q.response && (
                         <div className="rounded-lg bg-(--pn-muted) p-3 text-sm">
-                          <p className="font-medium">Risposta di PoliNetwork · {q.decidedBy}</p>
+                          <p className="font-medium">Risposta di PoliNetwork{q.decidedBy && ` · ${q.decidedBy}`}</p>
                           <p className="whitespace-pre-wrap">{q.response}</p>
                         </div>
                       )}
@@ -1001,7 +1005,8 @@ export function PortalDetail({
                           )}
                         {/* Only whoever sent it withdraws a request, or for a profile the association's referenti:
                           the Direttivo answers it instead. */}
-                        {["draft", "submitted", "changes"].includes(q.status) &&
+                        {!a.operator &&
+                          ["draft", "submitted", "changes"].includes(q.status) &&
                           (q.kind === "content" ? a.canSubmit && (!!a.role || q.by === user.sub) : q.by === user.sub) &&
                           (q.kind !== "membership" || a.canManage) && (
                             <Button
@@ -1285,8 +1290,8 @@ export function PortalDetail({
                   : !edit.canSend
                     ? "Un responsabile potrà inviare a PoliNetwork le modifiche che salvi."
                     : a.registered
-                      ? "Questi dati compaiono sul sito di PoliNetwork. Servono le descrizioni in italiano e in inglese. Il Direttivo controlla la scheda prima di pubblicarla."
-                      : "Questi dati compaiono sul sito di PoliNetwork. Servono le descrizioni in italiano e in inglese. È una richiesta separata dalla registrazione: il Direttivo pubblica la scheda dopo aver approvato la registrazione."
+                      ? "Questi dati compaiono sul sito di PoliNetwork. Servono le descrizioni in italiano e in inglese. PoliNetwork controlla la scheda prima di pubblicarla."
+                      : "Questi dati compaiono sul sito di PoliNetwork. Servono le descrizioni in italiano e in inglese. È una richiesta separata dalla registrazione: PoliNetwork pubblica la scheda dopo aver approvato la registrazione."
             }
             noun="scheda"
             locale="it"

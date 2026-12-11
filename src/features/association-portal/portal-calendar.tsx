@@ -23,6 +23,7 @@ import {
   SegmentedControl,
   FilterMenu,
   SelectField,
+  TimeField,
   type DataTableColumn,
   type StatusTone,
 } from "@/components/primitives"
@@ -33,7 +34,7 @@ import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
 
 import { changePortalEvent, createPortalEvent, uploadPortalPoster } from "./event.functions"
-import { formatMoment, formatSpan, romeMoment, romeParts, romeTimeExists } from "./portal-dates"
+import { formatMoment, formatMomentWithOffset, formatSpan, romeMoment, romeParts, romeTimeExists } from "./portal-dates"
 import { parseForm } from "./portal-form"
 import { PortalMedia } from "./portal-media"
 import { FieldChange } from "./portal-profile-comparison"
@@ -339,13 +340,7 @@ function MomentFields({
         />
       </FormField>
       <FormField htmlFor={`${id}-time`} label={timeLabel}>
-        <Input
-          id={`${id}-time`}
-          type="time"
-          className={fieldControl}
-          value={value.time}
-          onChange={(e) => onChange({ ...value, time: e.target.value })}
-        />
+        <TimeField id={`${id}-time`} value={value.time} onChange={(time) => onChange({ ...value, time })} locale="it" />
       </FormField>
       {optional && (value.day || value.time) ? (
         <Button variant="outline" onClick={() => onChange({ day: "", time: "" })}>
@@ -737,7 +732,7 @@ function EventList({ events, associationId }: { events: CalendarEvent[]; associa
               const Icon = invitation ? UsersRound : CalendarDays
               const hint = invitation
                 ? byDirettivo(event)
-                  ? "Invito dal Direttivo di PoliNetwork"
+                  ? "Invito da PoliNetwork"
                   : `Invito da ${event.associationName}`
                 : event.status === "changes_requested"
                   ? eventFeedback(event)
@@ -802,9 +797,9 @@ function EventList({ events, associationId }: { events: CalendarEvent[]; associa
                   {byDirettivo(event) ? (
                     <p className="text-sm wrap-anywhere text-(--pn-fg-muted)">
                       {event.associationId === associationId
-                        ? "Preparato dal Direttivo di PoliNetwork"
+                        ? "Preparato da PoliNetwork"
                         : event.associationId
-                          ? `Organizzato da ${event.associationName} con il Direttivo`
+                          ? `Organizzato da ${event.associationName} con PoliNetwork`
                           : "Organizzato da PoliNetwork"}
                     </p>
                   ) : (
@@ -1108,7 +1103,7 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
           <RecordHeader
             title={c.title || "Evento senza titolo"}
             badge={<EventStatusBadge event={e} />}
-            meta={direttivo ? `${e.associationName}, preparato dal Direttivo` : e.associationName}
+            meta={direttivo ? `${e.associationName}, preparato da PoliNetwork` : e.associationName}
             actions={
               <>
                 {e.canEdit && (
@@ -1213,7 +1208,7 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
           {e.coOrganizer && (e.status === "draft" || e.status === "changes_requested") && (
             <InlineAlert tone="info">
               {direttivo
-                ? "Il Direttivo di PoliNetwork sta aggiornando l’evento. Quando lo invierà di nuovo riceverai un nuovo invito a confermarlo."
+                ? "PoliNetwork sta aggiornando l’evento. Quando lo invierà di nuovo riceverai un nuovo invito a confermarlo."
                 : `${e.associationName} sta aggiornando l’evento. Quando lo invierà di nuovo a PoliNetwork riceverai un nuovo invito a confermare la collaborazione.`}
             </InlineAlert>
           )}
@@ -1393,9 +1388,9 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
                 <div className="space-y-1">
                   <h2 id={`answer-${id}`} className="font-medium">
                     {organizer
-                      ? `Il Direttivo ha preparato questo evento a nome di ${name}`
+                      ? `PoliNetwork ha preparato questo evento a nome di ${name}`
                       : direttivo
-                        ? `Il Direttivo invita ${name} come co-organizzatrice`
+                        ? `PoliNetwork invita ${name} come co-organizzatrice`
                         : `${e.associationName} invita ${name} come co-organizzatrice`}
                   </h2>
                   <p className="text-sm text-(--pn-fg-muted)">
@@ -1429,7 +1424,7 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
                     title={organizer ? "Rifiutare l’evento?" : "Rifiutare la collaborazione?"}
                     description={
                       direttivo
-                        ? "Il Direttivo di PoliNetwork riceverà un’email con la risposta."
+                        ? "PoliNetwork riceverà un’email con la risposta."
                         : `${e.associationName} riceverà un’email con la risposta.`
                     }
                     confirmLabel="Rifiuta invito"
@@ -1666,6 +1661,8 @@ function EventDetails({ event: e }: { event: CalendarEvent }) {
   const c = e.content
   const [language, setLanguage] = useState<"it" | "en">("it")
   const description = language === "it" ? c.descriptionIt : c.descriptionEn
+  // Those who declined are not organizers: they stay only in the list of answers.
+  const credited = e.coOrganizers.filter(({ decision }) => decision !== "declined")
   const facts = [
     {
       icon: CalendarDays,
@@ -1739,10 +1736,10 @@ function EventDetails({ event: e }: { event: CalendarEvent }) {
       </div>
       <p className="border-t border-(--pn-line) pt-4 text-[13px] text-(--pn-fg-muted)">
         Organizzato da <span className="text-(--pn-fg)">{e.associationName}</span>
-        {e.coOrganizers.length > 0 && (
+        {credited.length > 0 && (
           <>
             {" "}
-            con <span className="text-(--pn-fg)">{names(e.coOrganizers)}</span>
+            con <span className="text-(--pn-fg)">{names(credited)}</span>
           </>
         )}
         {" · "}proposto da <span className="text-(--pn-fg)">{e.createdByName}</span>
@@ -1756,12 +1753,18 @@ function EventChanges({ event: e }: { event: CalendarEvent }) {
   if (!e.published) return null
   const before = e.published.content
   const after = e.content
-  const when = (iso: string | null) => (iso ? formatMoment(iso) : "")
   const credited = (list: { name: string }[]) => list.map(({ name }) => name).join(", ")
-  const changes = [
+  /** A moment that changed, compared as an instant: two of them can read the same on Rome's clock when it goes back. */
+  const moment = (label: string, from: string | null, to: string | null) => {
+    const changed = (from ? Date.parse(from) : null) !== (to ? Date.parse(to) : null)
+    const same = from && to && formatMoment(from) === formatMoment(to)
+    const show = (iso: string | null) => (iso ? (same ? formatMomentWithOffset(iso) : formatMoment(iso)) : "")
+    return { label, before: show(from), after: show(to), words: true, changed }
+  }
+  const fields: (Parameters<typeof FieldChange>[0] & { changed?: boolean })[] = [
     { label: "Titolo", before: before.title, after: after.title, words: true },
-    { label: "Inizio", before: when(before.startsAt), after: when(after.startsAt), words: true },
-    { label: "Fine", before: when(before.endsAt), after: when(after.endsAt), words: true },
+    moment("Inizio", before.startsAt, after.startsAt),
+    moment("Fine", before.endsAt, after.endsAt),
     { label: "Luogo", before: place(before), after: place(after), words: true },
     { label: "Link", before: before.link, after: after.link },
     {
@@ -1779,30 +1782,64 @@ function EventChanges({ event: e }: { event: CalendarEvent }) {
       language: "en" as const,
     },
     {
-      label: "Locandina",
-      before: before.poster ? "Locandina attuale" : "",
-      after: after.poster
-        ? before.poster && before.poster !== after.poster
-          ? "Nuova locandina"
-          : "Locandina attuale"
-        : "",
-    },
-    {
       label: "Co-organizzatori",
       before: credited(e.published.coOrganizers),
       after: credited(e.coOrganizers.filter(({ decision }) => decision !== "declined")),
     },
-  ].filter((change) => change.before !== change.after)
+  ]
+  const changes = fields.filter(({ changed, before, after }) => changed ?? before !== after)
+  const posterChanged = before.poster !== after.poster
   return (
     <div className="space-y-3">
       <p className="text-sm text-(--pn-fg-muted)">
-        {changes.length
+        {changes.length || posterChanged
           ? "Differenze rispetto all’evento attualmente pubblicato sul sito: in rosso ciò che sparisce, in verde ciò che arriva."
           : "La proposta coincide con l’evento attualmente pubblicato sul sito."}
       </p>
       {changes.map((change) => (
         <FieldChange key={change.label} {...change} />
       ))}
+      {posterChanged && <PosterChange before={before.poster} after={after.poster} title={untitled(e)} />}
+    </div>
+  )
+}
+
+/** A poster added, replaced or removed: the one online next to the proposed one, so both can be looked at. */
+function PosterChange({ before, after, title }: { before: string | null; after: string | null; title: string }) {
+  const side = (url: string | null, heading: string) => (
+    <div className="space-y-2 p-4">
+      <p className="text-xs font-medium text-(--pn-fg-muted)">{heading}</p>
+      {url ? (
+        <PortalMedia
+          url={url}
+          alt={`${heading}: locandina di «${title}»`}
+          label="Mostra locandina"
+          className="aspect-[3/4] w-full max-w-40 rounded-lg"
+          imageClassName="object-contain"
+        />
+      ) : (
+        <p className="text-sm text-(--pn-fg-muted)">Nessuna locandina</p>
+      )}
+    </div>
+  )
+  return (
+    <div className="overflow-hidden rounded-lg border border-(--pn-line)">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-(--pn-line) bg-(--pn-muted) px-4 py-2.5">
+        <h4 className="text-sm font-semibold">Locandina</h4>
+        {before ? (
+          after ? (
+            <PortalBadge tone="brand">Modifica</PortalBadge>
+          ) : (
+            <PortalBadge tone="danger">Rimozione</PortalBadge>
+          )
+        ) : (
+          <PortalBadge tone="success">Aggiunta</PortalBadge>
+        )}
+      </div>
+      <div className="grid divide-(--pn-line) max-sm:divide-y sm:grid-cols-2 sm:divide-x">
+        {side(before, "Sul sito")}
+        {side(after, "Proposta")}
+      </div>
     </div>
   )
 }
@@ -1831,7 +1868,7 @@ export function EventQueue({ events, status }: { events: CalendarEvent[]; status
         <span className="flex flex-col">
           <span className="truncate font-medium">{untitled(e)}</span>
           <span className="truncate text-xs text-(--pn-fg-muted)">
-            {byDirettivo(e) && e.associationId ? `${e.associationName} · dal Direttivo` : e.associationName}
+            {byDirettivo(e) && e.associationId ? `${e.associationName} · da PoliNetwork` : e.associationName}
           </span>
         </span>
       ),

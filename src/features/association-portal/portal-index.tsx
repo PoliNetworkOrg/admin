@@ -183,7 +183,7 @@ function AccessRequestDialog({
         if (!open) onClose()
       }}
       title={`Richiedi accesso a ${name}`}
-      description="Spiega il tuo ruolo. Se il Direttivo approva la richiesta, potrai gestire l’associazione dalla tua area."
+      description="Spiega il tuo ruolo. Se PoliNetwork approva la richiesta, potrai gestire l’associazione dalla tua area."
       noun="richiesta"
       locale="it"
       dirty={!!reason || !!associationEmail}
@@ -316,10 +316,17 @@ export function PortalIndex({
   const registry = portal.associations.filter((a) => !a.deletedAt && (portal.operator ? a.registered : a.role))
   // Only approvers receive deleted associations: kept apart, to restore one or to follow where it was merged.
   const deleted = portal.associations.filter((a) => a.deletedAt)
-  const nameOf = (id: string | null) => portal.associations.find((a) => a.id === id)?.name
-  const logoOf = (id: string) => portal.associations.find((a) => a.id === id)?.logo
+  const byId = new Map(portal.associations.map((a) => [a.id, a]))
+  const nameOf = (id: string | null) => (id ? byId.get(id)?.name : undefined)
+  const logoOf = (id: string) => byId.get(id)?.logo
   const open = portal.requests.filter(isOpenRequest)
-  const ready = open.filter((r) => r.status === "submitted" && (r.kind !== "membership" || r.accepted))
+  // A profile sent with a registration can be approved only once the association is registered: until then it waits.
+  const ready = open.filter(
+    (r) =>
+      r.status === "submitted" &&
+      (r.kind !== "membership" || r.accepted) &&
+      (r.kind !== "content" || byId.get(r.associationId)?.registered !== false)
+  )
   const waiting = open.filter((r) => !ready.includes(r))
   const closed = portal.requests.filter((r) => !isOpenRequest(r))
   const needsAction = open.filter((r) => r.status === "changes" || r.status === "draft")
@@ -401,7 +408,7 @@ export function PortalIndex({
             : view === "directory"
               ? "Cerca un’associazione pubblicata per richiedere l’accesso come referente."
               : view === "requests"
-                ? "Segui le richieste che hai inviato e le eventuali integrazioni chieste dal Direttivo."
+                ? "Segui le richieste che hai inviato e le eventuali integrazioni chieste da PoliNetwork."
                 : registry.length
                   ? "Apri un’associazione per gestirne scheda, eventi e referenti."
                   : undefined
@@ -456,7 +463,7 @@ export function PortalIndex({
                     description={
                       registry.length
                         ? undefined
-                        : "Le associazioni compariranno qui quando il Direttivo ti avrà dato accesso."
+                        : "Le associazioni compariranno qui quando PoliNetwork ti avrà dato accesso."
                     }
                     action={
                       activeRequests.length > 3 && (
@@ -624,9 +631,13 @@ export function PortalIndex({
                             <p className={muted}>
                               {role
                                 ? "Fai parte dei referenti"
-                                : existing
-                                  ? "Hai chiesto di diventare referente"
-                                  : "Non fai ancora parte dei referenti"}
+                                : existing?.kind === "membership"
+                                  ? existing.accepted
+                                    ? "Hai accettato l’invito a diventare referente"
+                                    : "Hai un invito a diventare referente"
+                                  : existing
+                                    ? "Hai chiesto di diventare referente"
+                                    : "Non fai ancora parte dei referenti"}
                             </p>
                           </div>
                           {role ? (
@@ -673,8 +684,8 @@ export function PortalIndex({
                   title={query.trim() ? "Nessuna associazione corrispondente" : "Nessuna associazione pubblicata"}
                   text={
                     query.trim()
-                      ? `Nessun risultato per «${query.trim()}». Se l’associazione manca dal registro, puoi chiederne la registrazione al Direttivo.`
-                      : "Se la tua associazione manca dal registro, puoi chiederne la registrazione al Direttivo."
+                      ? `Nessun risultato per «${query.trim()}». Se l’associazione manca dal registro, puoi chiederne la registrazione a PoliNetwork.`
+                      : "Se la tua associazione manca dal registro, puoi chiederne la registrazione a PoliNetwork."
                   }
                   action={registerFromSearch}
                 />
@@ -698,7 +709,7 @@ export function PortalIndex({
           description={
             portal.operator
               ? "L’associazione entra nel registro interno. Subito dopo potrai preparare e pubblicare la sua scheda sul sito."
-              : "Indica il nome e il tuo ruolo. Il Direttivo verifica la richiesta. Subito dopo l’invio potrai preparare anche la scheda per il sito."
+              : "Indica il nome e il tuo ruolo. PoliNetwork verifica la richiesta. Subito dopo l’invio potrai preparare anche la scheda per il sito."
           }
           noun="associazione"
           locale="it"

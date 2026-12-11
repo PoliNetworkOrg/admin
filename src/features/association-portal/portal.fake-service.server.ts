@@ -296,9 +296,14 @@ const roleName = (role: Member["role"]) => (role === "responsible" ? "responsabi
 export function present(r: Record, v: Viewer) {
   if (!accessible(r, v)) fail("NOT_FOUND", "Association not found")
   const member = !!activeMember(r, v)
-  // A claimant sees their own application, never another claimant's evidence or the private working profile.
+  // A claimant sees their own application, never another claimant's evidence or the private working profile. The
+  // profile they prepared with a registration stays theirs to read once it closes with it, so they know why.
   const requests = r.requests.filter(
-    (q) => v.operator || (q.kind === "content" ? member || applicant(r, v) : q.by === v.sub || q.targetSub === v.sub)
+    (q) =>
+      v.operator ||
+      (q.kind === "content"
+        ? member || applicant(r, v) || (!r.registered && q.by === v.sub)
+        : q.by === v.sub || q.targetSub === v.sub)
   )
   return {
     ...summary(r, v),
@@ -656,7 +661,7 @@ export function createAssociationService(
                 subject: `Invito — ${r.profile.name}`,
                 text: [
                   `Sei stato invitato come referente di ${r.profile.name} sulla dashboard di PoliNetwork.`,
-                  "Accedi con il tuo account Google, o con l'account PoliNetwork se sei socio. Il Direttivo di PoliNetwork approverà poi il collegamento.",
+                  "Accedi con il tuo account Google, o con l'account PoliNetwork se sei socio. PoliNetwork approverà poi il collegamento.",
                   "L'invito scade fra 14 giorni e vale una sola volta.",
                 ].join("\n"),
                 action: { label: "Accetta l'invito", url: `${dashboardUrl}/associations/invite#token=${token}` },
@@ -817,7 +822,7 @@ export function createAssociationService(
             member.role = c.role
             closePendingRepresentation(
               r,
-              "Ruolo cambiato dal Direttivo",
+              "Ruolo cambiato da PoliNetwork",
               (q) => q.kind === "membership" && q.targetSub === member.sub && !q.remove
             )
             if (was === "responsible")
@@ -843,7 +848,7 @@ export function createAssociationService(
             const address = c.email.trim().toLowerCase()
             closePendingRepresentation(
               r,
-              "Referente aggiunto dal Direttivo",
+              "Referente aggiunto da PoliNetwork",
               (q) =>
                 (q.targetSub === account.sub && (q.kind === "access" || q.membershipSource === "invite")) ||
                 (q.membershipSource === "invite" && !q.accepted && q.email.trim().toLowerCase() === address)
@@ -860,7 +865,7 @@ export function createAssociationService(
                 to: account.email,
                 subject: `Ora rappresenti ${r.profile.name}`,
                 text: [
-                  `Il Direttivo di PoliNetwork ti ha aggiunto come ${roleName(c.role)} di ${r.profile.name}.`,
+                  `PoliNetwork ti ha aggiunto come ${roleName(c.role)} di ${r.profile.name}.`,
                   "Puoi già gestire l’associazione dal portale con questo account.",
                 ].join("\n"),
                 action: { label: "Apri l’associazione", url: `${dashboardUrl}/dashboard/associations/${r.id}` },
