@@ -14,10 +14,11 @@ import {
   Twitch,
   Youtube,
 } from "lucide-react"
-import { useEffect, useId, useRef, useState, type ReactNode } from "react"
+import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react"
 
 import {
   buttonMotion,
+  buttonTones,
   CountBadge,
   FileButton,
   FormDialog,
@@ -124,12 +125,20 @@ const requestTone = {
   withdrawn: "neutral",
 } satisfies Record<Request["status"], StatusTone>
 
-export function RequestStatus({ request }: { request: Request }) {
+/** One width for every status badge in a list, enough for the longest status. */
+export const listStatusWidth = "w-44"
+
+/** The portal's status badge: no dot, text centered, so badges of one width line up in a list. */
+export function PortalBadge({ className, ...props }: Omit<ComponentProps<typeof StatusBadge>, "dot">) {
+  return <StatusBadge {...props} dot={false} className={cn("justify-center", className)} />
+}
+
+export function RequestStatus({ request, className }: { request: Request; className?: string }) {
   const waitingForInvite = request.status === "submitted" && request.kind === "membership" && !request.accepted
   return (
-    <StatusBadge tone={waitingForInvite ? "warning" : requestTone[request.status]}>
+    <PortalBadge tone={waitingForInvite ? "warning" : requestTone[request.status]} className={className}>
       {waitingForInvite ? "Invito da accettare" : statusLabel[request.status]}
-    </StatusBadge>
+    </PortalBadge>
   )
 }
 
@@ -426,7 +435,8 @@ export function ProfileFields({
               maxLength={2048}
             />
             <Button
-              variant="ghost"
+              variant="outline"
+              className={buttonTones.dangerOutline}
               onClick={() => onChange({ ...value, links: value.links.filter((_, i) => i !== index) })}
             >
               Rimuovi collegamento {index + 1}

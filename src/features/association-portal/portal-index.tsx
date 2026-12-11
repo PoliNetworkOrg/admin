@@ -10,11 +10,21 @@ import {
   Search,
   Trash2,
   UsersRound,
+  UserPlus,
 } from "lucide-react"
 import { useCallback, useRef, useState } from "react"
 import type { z } from "zod"
 
-import { buttonMotion, Chip, EmptyState, FormDialog, SectionHeading, SegmentedControl } from "@/components/primitives"
+import {
+  buttonMotion,
+  Chip,
+  DataTable,
+  type DataTableColumn,
+  EmptyState,
+  FilterMenu,
+  FormDialog,
+  SectionHeading,
+} from "@/components/primitives"
 import { appToast, PageBar, PageContent, Toolbar } from "@/components/shell"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -50,48 +60,84 @@ const reviewFilters = [
 
 type PortalRequest = z.infer<typeof dashboardSchema>["requests"][number]
 
-function RequestRows({ requests, operator }: { requests: PortalRequest[]; operator: boolean }) {
-  return (
-    <ul className="divide-y divide-(--pn-line) overflow-hidden rounded-xl border border-(--pn-line) bg-(--pn-surface)">
-      {requests.map((request) => {
-        const action =
-          operator && request.status === "submitted" && (request.kind !== "membership" || request.accepted)
-            ? "Valuta richiesta"
-            : !operator && request.status === "draft"
-              ? "Riprendi bozza"
-              : "Apri richiesta"
+const requestDate = new Intl.DateTimeFormat("it-IT", { dateStyle: "medium", timeZone: "Europe/Rome" })
+
+/** Requests as a table: the association (logo first), the request, when it was sent and its status. */
+function RequestTable({
+  requests,
+  operator,
+  logoOf,
+}: {
+  requests: PortalRequest[]
+  operator: boolean
+  logoOf: (associationId: string) => string | null | undefined
+}) {
+  const columns: DataTableColumn<PortalRequest>[] = [
+    {
+      id: "association",
+      label: "Associazione",
+      fill: true,
+      mobile: "main",
+      cell: (request) => (
+        <span className="flex min-w-0 items-center gap-3">
+          <AssociationMark
+            name={request.associationName}
+            logo={logoOf(request.associationId) ?? null}
+            className="size-8 shrink-0 rounded-md"
+          />
+          <span className="truncate font-medium">{request.associationName}</span>
+        </span>
+      ),
+    },
+    {
+      id: "request",
+      label: "Richiesta",
+      mobile: "meta",
+      minWidth: 220,
+      cell: (request) => {
+        const detail = operator
+          ? request.byName
+          : request.status === "changes" && request.response
+            ? request.response
+            : null
         return (
-          <li key={request.id}>
-            <Link
-              to="/dashboard/associations/$id"
-              params={{ id: request.associationId }}
-              search={{ tab: "requests", request: request.id }}
-              aria-label={`${action} · ${requestTitle(request)} · ${request.associationName} · ${request.byName}`}
-              className="group flex flex-col gap-3 px-4 py-4 outline-none hover:bg-(--pn-hover) focus-visible:ring-2 focus-visible:ring-(--pn-focus) focus-visible:ring-inset sm:flex-row sm:items-center sm:justify-between sm:px-5"
-            >
-              <div className="min-w-0 space-y-1">
-                <p className="font-semibold break-words">
-                  {operator ? request.associationName : requestTitle(request)}
-                </p>
-                <p className={muted}>
-                  {operator ? `${requestTitle(request)} · ${request.byName}` : request.associationName}
-                </p>
-                {request.status === "changes" && request.response && !operator && (
-                  <p className="line-clamp-2 text-sm">{request.response}</p>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end sm:gap-4">
-                <RequestStatus request={request} />
-                <span className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-(--pn-line-strong) bg-(--pn-surface) px-2.5 text-sm font-medium group-hover:border-(--pn-hover-line) group-hover:text-(--pn-accent)">
-                  {action}
-                  <ArrowRight className="size-4" aria-hidden />
-                </span>
-              </div>
-            </Link>
-          </li>
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate">{requestTitle(request)}</span>
+            {detail && <span className="truncate text-xs text-(--pn-fg-muted)">{detail}</span>}
+          </span>
         )
-      })}
-    </ul>
+      },
+    },
+    {
+      id: "date",
+      label: "Data",
+      priority: 1,
+      minWidth: 120,
+      // Date and status take only the width they need, the association the rest.
+      className: "w-px whitespace-nowrap",
+      cell: (request) => requestDate.format(new Date(request.createdAt)),
+    },
+    {
+      id: "status",
+      label: "Stato",
+      mobile: "end",
+      minWidth: 180,
+      className: "w-px whitespace-nowrap",
+      cell: (request) => <RequestStatus request={request} className="shell:w-full" />,
+    },
+  ]
+  return (
+    <DataTable
+      label="Richieste"
+      locale="it"
+      columns={columns}
+      rows={requests}
+      getRowId={(request) => request.id}
+      rowHref={(request) => `/dashboard/associations/${request.associationId}?tab=requests&request=${request.id}`}
+      rowLabel={(request) => `${requestTitle(request)} · ${request.associationName}`}
+      // Callers show their own empty state and render the table only with rows.
+      empty={null}
+    />
   )
 }
 
@@ -181,8 +227,12 @@ export function PortalIndex({
   const { user } = useRouteContext({ from: "/dashboard" })
   const { view: selectedView } = indexRoute.useSearch()
   const navigate = indexRoute.useNavigate()
-  const view = selectedView ?? (portal.operator ? "requests" : "registry")
-  const [filter, setFilter] = useState<(typeof reviewFilters)[number]["value"]>("ready")
+  const view =
+    portal.operator && selectedView === "directory"
+      ? "registry"
+      : (selectedView ?? (portal.operator ? "requests" : "registry"))
+  // Null shows every request, those waiting for a decision first.
+  const [filter, setFilter] = useState<(typeof reviewFilters)[number]["value"] | null>(null)
   const create = useServerFn(createPortalAssociation)
   const change = useServerFn(changePortalAssociation)
   const [query, setQuery] = useState("")
@@ -247,7 +297,7 @@ export function PortalIndex({
   }
   function setView(next: typeof view) {
     setQuery("")
-    setFilter("ready")
+    setFilter(null)
     void navigate({ search: { view: next } })
   }
   function searchDirectory() {
@@ -267,6 +317,7 @@ export function PortalIndex({
   // Only approvers receive deleted associations: kept apart, to restore one or to follow where it was merged.
   const deleted = portal.associations.filter((a) => a.deletedAt)
   const nameOf = (id: string | null) => portal.associations.find((a) => a.id === id)?.name
+  const logoOf = (id: string) => portal.associations.find((a) => a.id === id)?.logo
   const open = portal.requests.filter(isOpenRequest)
   const ready = open.filter((r) => r.status === "submitted" && (r.kind !== "membership" || r.accepted))
   const waiting = open.filter((r) => !ready.includes(r))
@@ -274,9 +325,9 @@ export function PortalIndex({
   const needsAction = open.filter((r) => r.status === "changes" || r.status === "draft")
   const activeRequests = [...needsAction, ...open.filter((r) => !needsAction.includes(r))]
   const buckets = { ready, waiting, closed }
-  const requestResults = (portal.operator ? buckets[filter] : [...activeRequests, ...closed]).filter(
-    (r) => matches(r.associationName) || matches(requestTitle(r)) || (portal.operator && matches(r.byName))
-  )
+  const requestResults = (
+    portal.operator ? (filter ? buckets[filter] : [...ready, ...waiting, ...closed]) : [...activeRequests, ...closed]
+  ).filter((r) => matches(r.associationName) || matches(requestTitle(r)) || (portal.operator && matches(r.byName)))
   // The registry search field is rendered for operators only, so only they filter it.
   const visibleAssociations = portal.operator ? registry.filter((a) => matches(a.name)) : registry
   const directoryResults = directory.filter((a) => matches(a.name))
@@ -314,7 +365,10 @@ export function PortalIndex({
               { id: "registry" as const, label: "Associazioni", icon: Building2 },
               { id: "requests" as const, label: "Richieste", icon: ClipboardList, count: open.length },
             ]),
-        ...(showEntryPoints ? [] : [{ id: "directory" as const, label: "Cerca nel registro", icon: Search }]),
+        // The Direttivo has the whole registry and adds representatives itself: the directory is for applicants.
+        ...(showEntryPoints || portal.operator
+          ? []
+          : [{ id: "directory" as const, label: "Trova la tua associazione", icon: Search }]),
       ]}
       renderLink={(id, props) => (
         <Link
@@ -322,7 +376,7 @@ export function PortalIndex({
           search={{ view: id }}
           onClick={() => {
             setQuery("")
-            setFilter("ready")
+            setFilter(null)
           }}
           {...props}
         />
@@ -336,7 +390,7 @@ export function PortalIndex({
           portal.operator
             ? "Registro e richieste"
             : view === "directory"
-              ? "Cerca la tua associazione"
+              ? "Trova la tua associazione"
               : view === "requests"
                 ? "Le mie richieste"
                 : "Le mie associazioni"
@@ -358,10 +412,22 @@ export function PortalIndex({
               {portalViews}
               {(view !== "registry" || portal.operator) && (
                 <Toolbar
+                  filters={
+                    portal.operator && view === "requests" ? (
+                      <FilterMenu<(typeof reviewFilters)[number]["value"]>
+                        label="Stato"
+                        allLabel="Tutte"
+                        value={filter}
+                        onChange={setFilter}
+                        options={reviewFilters.map((item) => ({ ...item, count: buckets[item.value].length }))}
+                      />
+                    ) : undefined
+                  }
                   search={{
                     value: query,
                     onChange: setQuery,
                     inputRef: view === "directory" ? attachDirectorySearch : undefined,
+                    className: "max-w-none",
                     placeholder: view === "requests" ? "Cerca richieste…" : "Cerca per nome…",
                   }}
                 />
@@ -370,7 +436,7 @@ export function PortalIndex({
           )
         }
         right={
-          portal.operator && view === "registry" ? (
+          portal.operator ? (
             <Button className={buttonMotion} onClick={() => startRegistration()}>
               <Plus data-icon="inline-start" aria-hidden />
               Aggiungi al registro
@@ -405,7 +471,7 @@ export function PortalIndex({
                       )
                     }
                   />
-                  <RequestRows requests={activeRequests.slice(0, 3)} operator={false} />
+                  <RequestTable requests={activeRequests.slice(0, 3)} operator={false} logoOf={logoOf} />
                 </section>
               )}
               {registry.length > 0 ? (
@@ -520,18 +586,8 @@ export function PortalIndex({
           )}
           {view === "requests" && (
             <section className="space-y-4">
-              {portal.operator && (
-                <div className="max-w-full overflow-x-auto">
-                  <SegmentedControl
-                    label="Stato delle richieste"
-                    value={filter}
-                    onValueChange={setFilter}
-                    items={reviewFilters.map((item) => ({ ...item, count: buckets[item.value].length }))}
-                  />
-                </div>
-              )}
               {requestResults.length > 0 ? (
-                <RequestRows requests={requestResults} operator={portal.operator} />
+                <RequestTable requests={requestResults} operator={portal.operator} logoOf={logoOf} />
               ) : query.trim() ? (
                 noMatch
               ) : (
@@ -550,7 +606,7 @@ export function PortalIndex({
           {view === "directory" && (
             <div className="space-y-4">
               {directoryResults.length > 0 ? (
-                <ul className="divide-y divide-(--pn-line) rounded-xl border border-(--pn-line) bg-(--pn-surface)">
+                <div className="grid gap-4 lg:grid-cols-2">
                   {directoryResults.map((a) => {
                     const existing = open.find(
                       (r) =>
@@ -560,49 +616,57 @@ export function PortalIndex({
                     )
                     const role = registry.find((own) => own.id === a.id)?.role
                     return (
-                      <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
-                        <div className="flex min-w-0 items-center gap-3">
+                      <article key={a.id} className={panelClass}>
+                        <div className="flex items-start gap-3">
                           <AssociationMark name={a.name} logo={a.logo} className="size-10 rounded-lg" />
-                          <span className="font-semibold break-words">{a.name}</span>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2">
+                          <div className="min-w-0 space-y-1">
+                            <h3 className="font-semibold break-words">{a.name}</h3>
+                            <p className={muted}>
+                              {role
+                                ? "Fai parte dei referenti"
+                                : existing
+                                  ? "Hai chiesto di diventare referente"
+                                  : "Non fai ancora parte dei referenti"}
+                            </p>
+                          </div>
                           {role ? (
-                            <>
-                              <Chip>{statusLabel[role]}</Chip>
-                              <Link
-                                className={outlineLink}
-                                to="/dashboard/associations/$id"
-                                params={{ id: a.id }}
-                                search={{ tab: "home" }}
-                              >
-                                Apri associazione
-                                <ArrowRight data-icon="inline-end" aria-hidden />
-                              </Link>
-                            </>
+                            <Chip className="ml-auto shrink-0">{statusLabel[role]}</Chip>
+                          ) : (
+                            existing && <RequestStatus request={existing} className="ml-auto shrink-0" />
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 border-t border-(--pn-line) pt-3">
+                          {role ? (
+                            <Link
+                              className={manageLink}
+                              to="/dashboard/associations/$id"
+                              params={{ id: a.id }}
+                              search={{ tab: "home" }}
+                            >
+                              Apri associazione
+                              <ArrowRight data-icon="inline-end" aria-hidden />
+                            </Link>
                           ) : existing ? (
-                            <>
-                              <RequestStatus request={existing} />
-                              <Link
-                                className={outlineLink}
-                                to="/dashboard/associations/$id"
-                                params={{ id: a.id }}
-                                search={{ tab: "requests", request: existing.id }}
-                              >
-                                Segui richiesta
-                                <ArrowRight data-icon="inline-end" aria-hidden />
-                              </Link>
-                            </>
+                            <Link
+                              className={manageLink}
+                              to="/dashboard/associations/$id"
+                              params={{ id: a.id }}
+                              search={{ tab: "requests", request: existing.id }}
+                            >
+                              Segui richiesta
+                              <ArrowRight data-icon="inline-end" aria-hidden />
+                            </Link>
                           ) : (
                             <Button variant="outline" className={secondaryAction} onClick={() => setClaim(a)}>
+                              <UserPlus data-icon="inline-start" aria-hidden />
                               Richiedi accesso
-                              <ArrowRight data-icon="inline-end" aria-hidden />
                             </Button>
                           )}
                         </div>
-                      </li>
+                      </article>
                     )
                   })}
-                </ul>
+                </div>
               ) : (
                 <EmptyState
                   icon={Search}

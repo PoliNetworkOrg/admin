@@ -2,6 +2,7 @@ import { getRouteApi, Link, useRouteContext, useRouter } from "@tanstack/react-r
 import { useServerFn } from "@tanstack/react-start"
 import {
   Activity,
+  ArrowLeft,
   CalendarDays,
   ChevronDown,
   CircleCheck,
@@ -13,9 +14,13 @@ import {
 import { useRef, useState } from "react"
 
 import {
+  buttonTones,
+  DataTable,
+  type DataTableColumn,
   FormDialog,
   FormField,
   InlineAlert,
+  KeyValueList,
   Menu,
   MenuContent,
   MenuItem,
@@ -24,7 +29,6 @@ import {
   RecordHeader,
   SectionHeading,
   SelectField,
-  StatusBadge,
 } from "@/components/primitives"
 import { appToast, PageBar, PageContent } from "@/components/shell"
 import { Button } from "@/components/ui/button"
@@ -57,6 +61,8 @@ import {
   ProfileNameFields,
   ProfilePreview,
   ReasonDialog,
+  listStatusWidth,
+  PortalBadge,
   RequestStatus,
   requestTitle,
   roleOptions,
@@ -132,7 +138,7 @@ export function PortalDetail({
   const focused = tab === "requests" ? a.requests.find((q) => q.id === request) : undefined
   const openRequests = a.requests.filter(isOpenRequest).reverse()
   const closedRequests = a.requests.filter((q) => !isOpenRequest(q)).reverse()
-  const listedRequests = focused ? [focused] : [...openRequests, ...closedRequests]
+  const listedRequests = [...openRequests, ...closedRequests]
   function setTab(next: typeof tab) {
     void navigate({ search: { tab: next } })
   }
@@ -665,11 +671,11 @@ export function PortalDetail({
                 {a.publishedProfile ? (
                   <ProfilePreview
                     profile={a.publishedProfile}
-                    badge={<StatusBadge tone="success">Pubblicata</StatusBadge>}
+                    badge={<PortalBadge tone="success">Pubblicata</PortalBadge>}
                   />
                 ) : (
                   <div className={panelClass}>
-                    <StatusBadge tone="neutral">Non pubblicata</StatusBadge>
+                    <PortalBadge tone="neutral">Non pubblicata</PortalBadge>
                     <p className="text-sm text-(--pn-fg-muted)">
                       La scheda sarà visibile dopo l’approvazione di PoliNetwork.
                     </p>
@@ -732,281 +738,293 @@ export function PortalDetail({
             <InlineAlert tone="danger">Impossibile caricare gli eventi. Ricarica la pagina tra poco.</InlineAlert>
           )}
           {tab === "events" && events && events !== "unavailable" && (
-            <EventsTab
-              associationId={a.id}
-              associationName={a.name}
-              events={events}
-              canCreate={!!a.role && a.status === "active"}
-            />
+            <EventsTab associationId={a.id} events={events} canCreate={!!a.role && a.status === "active"} />
           )}
           {tab === "requests" && (
             <div className="space-y-4">
-              {focused && a.requests.length > 1 && (
-                <Button variant="ghost" size="sm" onClick={() => setTab("requests")}>
+              {focused && (
+                <Button variant="outline" size="sm" onClick={() => setTab("requests")}>
+                  <ArrowLeft data-icon="inline-start" aria-hidden />
                   Tutte le richieste dell’associazione
                 </Button>
               )}
-              {!listedRequests.length && <p className="text-sm text-(--pn-fg-muted)">Non ci sono richieste.</p>}
-              {listedRequests.map((q) => {
-                const evidence =
-                  q.kind === "registration" || q.kind === "access"
-                    ? readAssociationEmail(q.explanation)
-                    : { email: "", explanation: q.explanation }
-                const inReview = a.operator && q.status === "submitted"
-                const awaitingAcceptance = (q.kind === "membership" || q.kind === "access") && !q.accepted
-                const canChangeProfile =
-                  q.kind === "content" ? a.canEdit : q.kind === "registration" && q.by === user.sub
-                const showProfile = inReview || focused || (canChangeProfile && isOpenRequest(q))
-                const compareTo = q.kind === "content" && isOpenRequest(q) ? a.publishedProfile : null
-                const changedMember =
-                  q.kind === "membership" && (q.membershipSource === "member" || q.remove) && isOpenRequest(q)
-                    ? a.members.find((member) => member.active && member.sub === q.targetSub)
-                    : undefined
-                // A profile sent with a registration is published only once the association is registered.
-                const unregisteredProfile = q.kind === "content" && !a.registered
-                const approvalBlocked =
-                  a.status === "archived" || a.status === "suspended" || awaitingAcceptance || unregisteredProfile
-                const canSend =
-                  (q.status === "draft" || q.status === "changes") &&
-                  (q.kind === "content" ? a.canSubmit : q.kind === "registration" && q.by === user.sub)
-                return (
-                  <section key={q.id} className={panelClass}>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h2 className="font-semibold">{requestTitle(q)}</h2>
-                      <RequestStatus request={q} />
-                    </div>
-                    <p className="text-sm text-(--pn-fg-muted)">
-                      {q.byName} · {dateFormat.format(new Date(q.createdAt))}
-                    </p>
-                    {!a.operator && q.status === "submitted" && (
-                      <p className="text-sm text-(--pn-fg-muted)">
-                        {awaitingAcceptance
-                          ? "La persona invitata deve accettare con il proprio account prima della verifica di PoliNetwork."
-                          : q.kind === "registration"
-                            ? "PoliNetwork sta verificando l’associazione e il tuo ruolo. Dopo l’approvazione potrai gestire l’associazione."
-                            : q.kind === "access"
-                              ? "PoliNetwork sta verificando il tuo ruolo. Potrai gestire l’associazione quando la richiesta sarà approvata."
-                              : "La richiesta è in attesa di una decisione di PoliNetwork."}
-                      </p>
-                    )}
-                    {!a.operator &&
-                      a.role &&
-                      q.status === "approved" &&
-                      (q.kind === "registration" || q.kind === "access") && (
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                          <p className="text-sm text-(--pn-fg-muted)">
-                            Ora puoi gestire l’associazione con il tuo account.
+              {!a.requests.length && <p className="text-sm text-(--pn-fg-muted)">Non ci sono richieste.</p>}
+              {/* The list is a table: each request opens on its own, with its details and actions. */}
+              {!focused && a.requests.length > 0 && (
+                <AssociationRequestTable associationId={a.id} requests={listedRequests} />
+              )}
+              {focused &&
+                [focused].map((q) => {
+                  const evidence =
+                    q.kind === "registration" || q.kind === "access"
+                      ? readAssociationEmail(q.explanation)
+                      : { email: "", explanation: q.explanation }
+                  const inReview = a.operator && q.status === "submitted"
+                  const awaitingAcceptance = (q.kind === "membership" || q.kind === "access") && !q.accepted
+                  const canChangeProfile =
+                    q.kind === "content" ? a.canEdit : q.kind === "registration" && q.by === user.sub
+                  const showProfile = inReview || focused || (canChangeProfile && isOpenRequest(q))
+                  const compareTo = q.kind === "content" && isOpenRequest(q) ? a.publishedProfile : null
+                  const changedMember =
+                    q.kind === "membership" && (q.membershipSource === "member" || q.remove) && isOpenRequest(q)
+                      ? a.members.find((member) => member.active && member.sub === q.targetSub)
+                      : undefined
+                  // A profile sent with a registration is published only once the association is registered.
+                  const unregisteredProfile = q.kind === "content" && !a.registered
+                  const approvalBlocked =
+                    a.status === "archived" || a.status === "suspended" || awaitingAcceptance || unregisteredProfile
+                  const canSend =
+                    (q.status === "draft" || q.status === "changes") &&
+                    (q.kind === "content" ? a.canSubmit : q.kind === "registration" && q.by === user.sub)
+                  return (
+                    <section key={q.id} className={panelClass}>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h2 className="font-semibold">{requestTitle(q)}</h2>
+                        <RequestStatus request={q} className={listStatusWidth} />
+                      </div>
+                      <KeyValueList
+                        items={[
+                          { key: "Inviata da", value: q.byName },
+                          { key: "Data", value: dateFormat.format(new Date(q.createdAt)) },
+                          ...((q.kind === "membership" || q.kind === "access") &&
+                          (q.targetName || q.email) &&
+                          (q.targetName || q.email) !== q.byName
+                            ? [{ key: "Per", value: q.targetName || q.email }]
+                            : []),
+                          ...((q.kind === "membership" || q.kind === "access") && !q.remove && !changedMember
+                            ? [{ key: "Ruolo richiesto", value: statusLabel[q.role] }]
+                            : []),
+                          ...(evidence.email
+                            ? [{ key: "Email di verifica", value: <span className="break-all">{evidence.email}</span> }]
+                            : []),
+                        ]}
+                      />
+                      {!a.operator && q.status === "submitted" && (
+                        <p className="text-sm text-(--pn-fg-muted)">
+                          {awaitingAcceptance
+                            ? "La persona invitata deve accettare con il proprio account prima della verifica di PoliNetwork."
+                            : q.kind === "registration"
+                              ? "PoliNetwork sta verificando l’associazione e il tuo ruolo. Dopo l’approvazione potrai gestire l’associazione."
+                              : q.kind === "access"
+                                ? "PoliNetwork sta verificando il tuo ruolo. Potrai gestire l’associazione quando la richiesta sarà approvata."
+                                : "La richiesta è in attesa di una decisione di PoliNetwork."}
+                        </p>
+                      )}
+                      {!a.operator &&
+                        a.role &&
+                        q.status === "approved" &&
+                        (q.kind === "registration" || q.kind === "access") && (
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <p className="text-sm text-(--pn-fg-muted)">
+                              Ora puoi gestire l’associazione con il tuo account.
+                            </p>
+                            <Button variant="outline" onClick={() => setTab("profile")}>
+                              Vai alla scheda
+                            </Button>
+                          </div>
+                        )}
+                      {q.profile && showProfile && compareTo && (
+                        <ProfileComparison published={compareTo} proposed={q.profile} />
+                      )}
+                      {evidence.explanation && (
+                        <div className="space-y-1.5">
+                          <p className="text-[13px] font-medium text-(--pn-fg-muted)">Motivazione</p>
+                          <p className="rounded-lg bg-(--pn-muted) p-3 text-sm whitespace-pre-wrap">
+                            {evidence.explanation}
                           </p>
-                          <Button variant="outline" onClick={() => setTab("profile")}>
-                            Vai alla scheda
-                          </Button>
                         </div>
                       )}
-                    {q.profile && showProfile && compareTo && (
-                      <ProfileComparison published={compareTo} proposed={q.profile} />
-                    )}
-                    {evidence.explanation && (
-                      <div className="space-y-1">
-                        <p className="text-sm font-medium">Motivazione della richiesta</p>
-                        <p className="whitespace-pre-wrap text-sm">{evidence.explanation}</p>
-                      </div>
-                    )}
-                    {evidence.email && (
-                      <div className="space-y-1">
-                        <p className="text-sm font-medium">Email indicata per la verifica</p>
-                        <p className="text-sm break-all">{evidence.email}</p>
-                      </div>
-                    )}
-                    {(q.kind === "membership" || q.kind === "access") && (
-                      <p className="text-sm">
-                        {q.targetName || q.email || q.byName}
-                        {!q.remove && !changedMember && ` · Ruolo richiesto: ${statusLabel[q.role]}`}
-                      </p>
-                    )}
-                    {changedMember && (
-                      <dl className="grid gap-3 rounded-lg border border-(--pn-line) bg-(--pn-muted) p-3 text-sm sm:grid-cols-2">
-                        <div>
-                          <dt className="text-xs text-(--pn-fg-muted)">Ruolo attuale</dt>
-                          <dd>{statusLabel[changedMember.role]}</dd>
+                      {changedMember && (
+                        <dl className="grid gap-3 rounded-lg border border-(--pn-line) bg-(--pn-muted) p-3 text-sm sm:grid-cols-2">
+                          <div>
+                            <dt className="text-xs text-(--pn-fg-muted)">Ruolo attuale</dt>
+                            <dd>{statusLabel[changedMember.role]}</dd>
+                          </div>
+                          <div>
+                            <dt className="text-xs text-(--pn-fg-muted)">Ruolo proposto</dt>
+                            <dd className="font-medium">{q.remove ? "Rimozione dell’accesso" : statusLabel[q.role]}</dd>
+                          </div>
+                        </dl>
+                      )}
+                      {q.kind === "membership" && q.targetEmail && (
+                        <p className="text-sm text-(--pn-fg-muted)">
+                          Invito inviato a {q.email} · accettato dall’account {q.targetEmail}
+                        </p>
+                      )}
+                      {q.kind === "membership" &&
+                        q.targetEmail &&
+                        q.targetEmail.toLowerCase() !== q.email.toLowerCase() && (
+                          <InlineAlert tone="warning">
+                            L’invito è stato accettato da un account con un indirizzo diverso da quello invitato.
+                            Verifica l’identità prima di approvare.
+                          </InlineAlert>
+                        )}
+                      {q.response && (
+                        <div className="rounded-lg bg-(--pn-muted) p-3 text-sm">
+                          <p className="font-medium">Risposta di PoliNetwork · {q.decidedBy}</p>
+                          <p className="whitespace-pre-wrap">{q.response}</p>
                         </div>
-                        <div>
-                          <dt className="text-xs text-(--pn-fg-muted)">Ruolo proposto</dt>
-                          <dd className="font-medium">{q.remove ? "Rimozione dell’accesso" : statusLabel[q.role]}</dd>
+                      )}
+                      {q.profile && showProfile && !compareTo && (
+                        <div className="space-y-3 rounded-lg border border-(--pn-line) p-4">
+                          <h3 className="font-semibold">
+                            {q.kind === "registration" ? "Dati della registrazione" : "Scheda proposta"}
+                          </h3>
+                          {q.kind === "content" && isOpenRequest(q) && (
+                            <p className="text-sm text-(--pn-fg-muted)">
+                              Al momento sul sito non c’è una scheda per questa associazione. La proposta sarà la
+                              versione pubblicata se approvata.
+                            </p>
+                          )}
+                          <ProfilePreview profile={q.profile} />
                         </div>
-                      </dl>
-                    )}
-                    {q.kind === "membership" && q.targetEmail && (
-                      <p className="text-sm text-(--pn-fg-muted)">
-                        Invito inviato a {q.email} · accettato dall’account {q.targetEmail}
-                      </p>
-                    )}
-                    {q.kind === "membership" &&
-                      q.targetEmail &&
-                      q.targetEmail.toLowerCase() !== q.email.toLowerCase() && (
+                      )}
+                      {q.profile && !showProfile && (
+                        <Link
+                          to="/dashboard/associations/$id"
+                          params={{ id: a.id }}
+                          search={{ tab: "requests", request: q.id }}
+                          className="text-sm underline"
+                        >
+                          Vedi i dati della richiesta
+                        </Link>
+                      )}
+                      {inReview && approvalBlocked && (
                         <InlineAlert tone="warning">
-                          L’invito è stato accettato da un account con un indirizzo diverso da quello invitato. Verifica
-                          l’identità prima di approvare.
+                          {awaitingAcceptance
+                            ? "Potrai approvare quando la persona invitata avrà accettato."
+                            : unregisteredProfile
+                              ? "Approva prima la registrazione: la scheda si pubblica solo per un’associazione registrata."
+                              : "Riattiva l’associazione prima di approvare."}
                         </InlineAlert>
                       )}
-                    {q.response && (
-                      <div className="rounded-lg bg-(--pn-muted) p-3 text-sm">
-                        <p className="font-medium">Risposta di PoliNetwork · {q.decidedBy}</p>
-                        <p className="whitespace-pre-wrap">{q.response}</p>
-                      </div>
-                    )}
-                    {q.profile && showProfile && !compareTo && (
-                      <div className="space-y-3 rounded-lg border border-(--pn-line) p-4">
-                        <h3 className="font-semibold">
-                          {q.kind === "registration" ? "Dati della registrazione" : "Scheda proposta"}
-                        </h3>
-                        {q.kind === "content" && isOpenRequest(q) && (
-                          <p className="text-sm text-(--pn-fg-muted)">
-                            Al momento sul sito non c’è una scheda per questa associazione. La proposta sarà la versione
-                            pubblicata se approvata.
-                          </p>
-                        )}
-                        <ProfilePreview profile={q.profile} />
-                      </div>
-                    )}
-                    {q.profile && !showProfile && (
-                      <Link
-                        to="/dashboard/associations/$id"
-                        params={{ id: a.id }}
-                        search={{ tab: "requests", request: q.id }}
-                        className="text-sm underline"
-                      >
-                        Vedi i dati della richiesta
-                      </Link>
-                    )}
-                    {inReview && approvalBlocked && (
-                      <InlineAlert tone="warning">
-                        {awaitingAcceptance
-                          ? "Potrai approvare quando la persona invitata avrà accettato."
-                          : unregisteredProfile
-                            ? "Approva prima la registrazione: la scheda si pubblica solo per un’associazione registrata."
-                            : "Riattiva l’associazione prima di approvare."}
-                      </InlineAlert>
-                    )}
-                    {q.redirectId && (
-                      <Link
-                        to="/dashboard/associations/$id"
-                        params={{ id: q.redirectId }}
-                        search={{ tab: "requests" }}
-                        className="text-sm underline"
-                      >
-                        Apri la richiesta sul record esistente
-                      </Link>
-                    )}
-                    {canSend && (
-                      <p className="text-sm text-(--pn-fg-muted)">
-                        {q.kind === "content"
-                          ? "Per inviare la proposta servono entrambe le descrizioni e una motivazione per PoliNetwork."
-                          : "Verifica i dati e spiega il tuo ruolo prima di inviare la registrazione a PoliNetwork."}
-                      </p>
-                    )}
-                    <div className="flex flex-wrap gap-2">
-                      {inReview && (
-                        <>
-                          <Button disabled={approvalBlocked} onClick={() => askReview(q, "approve")}>
-                            {q.kind === "content"
-                              ? "Approva e pubblica"
-                              : q.kind === "registration"
-                                ? "Approva registrazione"
-                                : "Approva richiesta"}
-                          </Button>
-                          <Button variant="outline" onClick={() => askReview(q, "changes")}>
-                            Chiedi integrazioni
-                          </Button>
-                          <Button variant="ghost" onClick={() => askReview(q, "reject")}>
-                            Rifiuta
-                          </Button>
-                        </>
+                      {q.redirectId && (
+                        <Link
+                          to="/dashboard/associations/$id"
+                          params={{ id: q.redirectId }}
+                          search={{ tab: "requests" }}
+                          className="text-sm underline"
+                        >
+                          Apri la richiesta sul record esistente
+                        </Link>
                       )}
-                      {inReview && q.kind === "registration" && (
-                        <Button
-                          variant="ghost"
-                          disabled={lookingUp}
-                          onClick={async () => {
-                            if (lookingUp) return
-                            setLookingUp(true)
-                            try {
-                              setDestinations(
-                                (await registry()).associations.filter(
-                                  (item) => item.registered && item.status === "active"
+                      {canSend && (
+                        <p className="text-sm text-(--pn-fg-muted)">
+                          {q.kind === "content"
+                            ? "Per inviare la proposta servono entrambe le descrizioni e una motivazione per PoliNetwork."
+                            : "Verifica i dati e spiega il tuo ruolo prima di inviare la registrazione a PoliNetwork."}
+                        </p>
+                      )}
+                      <div className="flex flex-wrap gap-2 border-t border-(--pn-line) pt-4 empty:hidden">
+                        {inReview && (
+                          <>
+                            <Button disabled={approvalBlocked} onClick={() => askReview(q, "approve")}>
+                              {q.kind === "content"
+                                ? "Approva e pubblica"
+                                : q.kind === "registration"
+                                  ? "Approva registrazione"
+                                  : "Approva richiesta"}
+                            </Button>
+                            <Button variant="outline" onClick={() => askReview(q, "changes")}>
+                              Chiedi integrazioni
+                            </Button>
+                            <Button
+                              variant="outline"
+                              className={buttonTones.dangerOutline}
+                              onClick={() => askReview(q, "reject")}
+                            >
+                              Rifiuta
+                            </Button>
+                          </>
+                        )}
+                        {inReview && q.kind === "registration" && (
+                          <Button
+                            variant="outline"
+                            disabled={lookingUp}
+                            onClick={async () => {
+                              if (lookingUp) return
+                              setLookingUp(true)
+                              try {
+                                setDestinations(
+                                  (await registry()).associations.filter(
+                                    (item) => item.registered && item.status === "active"
+                                  )
                                 )
-                              )
-                              // Each transfer starts empty: never the destination or reason of one discarded before.
-                              setDestination(null)
-                              setRedirectReason("")
-                              redirectAttempt.current = null
-                              setRedirecting({ id: q.id, revision: a.revision })
-                            } catch (error) {
-                              console.error(error)
-                              appToast.error("Impossibile caricare il registro")
-                            } finally {
-                              setLookingUp(false)
-                            }
-                          }}
-                        >
-                          Collega a un record esistente
-                        </Button>
-                      )}
-                      {canChangeProfile && (q.status === "draft" || q.status === "changes") && (
-                        <Button
-                          variant={
-                            q.status === "changes" || (q.kind === "content" && !a.canSubmit) ? "default" : "outline"
-                          }
-                          onClick={() => editProfile(q)}
-                        >
-                          {q.status === "changes" ? "Modifica per integrare" : "Modifica bozza"}
-                        </Button>
-                      )}
-                      {canSend && submitButton(q)}
-                      {q.status === "changes" &&
-                        !q.profile &&
-                        (q.kind === "membership"
-                          ? (q.by === user.sub && a.canManage) ||
-                            ((q.membershipSource === "invite" || (q.membershipSource === undefined && !!q.email)) &&
-                              q.accepted &&
-                              q.targetSub === user.sub)
-                          : q.by === user.sub) &&
-                        ((q.kind !== "membership" && q.kind !== "access") || a.status === "active" || a.operator) && (
-                          <Button
-                            onClick={() =>
-                              setReasonAction({
-                                title: "Rispondi a PoliNetwork",
-                                label: "Invia risposta",
-                                initial: q.reply ?? "",
-                                action: (reason) => ({ action: "reply", requestId: q.id, explanation: reason }),
-                              })
-                            }
+                                // Each transfer starts empty: never the destination or reason of one discarded before.
+                                setDestination(null)
+                                setRedirectReason("")
+                                redirectAttempt.current = null
+                                setRedirecting({ id: q.id, revision: a.revision })
+                              } catch (error) {
+                                console.error(error)
+                                appToast.error("Impossibile caricare il registro")
+                              } finally {
+                                setLookingUp(false)
+                              }
+                            }}
                           >
-                            Invia le integrazioni
+                            Collega a un record esistente
                           </Button>
                         )}
-                      {["draft", "submitted", "changes"].includes(q.status) &&
-                        (q.kind === "content" ? a.canSubmit : q.by === user.sub || a.operator) &&
-                        (q.kind !== "membership" || a.canManage) && (
+                        {canChangeProfile && (q.status === "draft" || q.status === "changes") && (
                           <Button
-                            variant="ghost"
-                            onClick={() =>
-                              setReasonAction({
-                                title: "Ritira richiesta",
-                                description:
-                                  "Per inviarla di nuovo sarà necessaria una nuova richiesta. Gli inviti collegati non saranno più validi.",
-                                danger: true,
-                                required: false,
-                                action: () => ({ action: "withdraw", requestId: q.id }),
-                              })
+                            variant={
+                              q.status === "changes" || (q.kind === "content" && !a.canSubmit) ? "default" : "outline"
                             }
+                            onClick={() => editProfile(q)}
                           >
-                            Ritira richiesta
+                            {q.status === "changes" ? "Modifica per integrare" : "Modifica bozza"}
                           </Button>
                         )}
-                    </div>
-                  </section>
-                )
-              })}
+                        {canSend && submitButton(q)}
+                        {q.status === "changes" &&
+                          !q.profile &&
+                          (q.kind === "membership"
+                            ? (q.by === user.sub && a.canManage) ||
+                              ((q.membershipSource === "invite" || (q.membershipSource === undefined && !!q.email)) &&
+                                q.accepted &&
+                                q.targetSub === user.sub)
+                            : q.by === user.sub) &&
+                          ((q.kind !== "membership" && q.kind !== "access") || a.status === "active" || a.operator) && (
+                            <Button
+                              onClick={() =>
+                                setReasonAction({
+                                  title: "Rispondi a PoliNetwork",
+                                  label: "Invia risposta",
+                                  initial: q.reply ?? "",
+                                  action: (reason) => ({ action: "reply", requestId: q.id, explanation: reason }),
+                                })
+                              }
+                            >
+                              Invia le integrazioni
+                            </Button>
+                          )}
+                        {/* Only whoever sent it withdraws a request, or for a profile the association's referenti:
+                          the Direttivo answers it instead. */}
+                        {["draft", "submitted", "changes"].includes(q.status) &&
+                          (q.kind === "content" ? a.canSubmit && (!!a.role || q.by === user.sub) : q.by === user.sub) &&
+                          (q.kind !== "membership" || a.canManage) && (
+                            <Button
+                              variant="outline"
+                              className={buttonTones.dangerOutline}
+                              onClick={() =>
+                                setReasonAction({
+                                  title: "Ritira richiesta",
+                                  description:
+                                    "Per inviarla di nuovo sarà necessaria una nuova richiesta. Gli inviti collegati non saranno più validi.",
+                                  danger: true,
+                                  required: false,
+                                  action: () => ({ action: "withdraw", requestId: q.id }),
+                                })
+                              }
+                            >
+                              Ritira richiesta
+                            </Button>
+                          )}
+                      </div>
+                    </section>
+                  )
+                })}
             </div>
           )}
           {tab === "members" && (
@@ -1127,7 +1145,8 @@ export function PortalDetail({
                       )}
                       {canRemove && (
                         <Button
-                          variant="ghost"
+                          variant="outline"
+                          className={buttonTones.dangerOutline}
                           onClick={() =>
                             setReasonAction({
                               title: "Proponi rimozione",
@@ -1149,7 +1168,8 @@ export function PortalDetail({
                       )}
                       {a.operator && !self && (
                         <Button
-                          variant="ghost"
+                          variant="outline"
+                          className={buttonTones.dangerOutline}
                           onClick={() =>
                             setReasonAction({
                               title: "Revoca accesso immediatamente",
@@ -1165,7 +1185,8 @@ export function PortalDetail({
                       )}
                       {self && (
                         <Button
-                          variant="ghost"
+                          variant="outline"
+                          className={buttonTones.dangerOutline}
                           onClick={() =>
                             setReasonAction({
                               title: "Rinuncia all’accesso",
@@ -1223,7 +1244,7 @@ export function PortalDetail({
                         >
                           Usa le note salvate
                         </Button>
-                        <Button variant="ghost" size="sm" onClick={() => setNotesBase(savedNotes)}>
+                        <Button variant="outline" size="sm" onClick={() => setNotesBase(savedNotes)}>
                           Tieni le mie modifiche
                         </Button>
                       </div>
@@ -1296,7 +1317,7 @@ export function PortalDetail({
               !profileAttempt.current?.saved && (
                 <Button
                   type="button"
-                  variant="ghost"
+                  variant="outline"
                   disabled={submittingDialog || logoUploading || !validAssociationEmail(edit.associationEmail)}
                   onClick={() => void saveDraftOnly()}
                 >
@@ -1536,5 +1557,50 @@ export function PortalDetail({
         </FormDialog>
       </PageContent>
     </>
+  )
+}
+
+function AssociationRequestTable({ associationId, requests }: { associationId: string; requests: Request[] }) {
+  const columns: DataTableColumn<Request>[] = [
+    {
+      id: "request",
+      label: "Richiesta",
+      fill: true,
+      mobile: "main",
+      cell: (request) => (
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate font-medium">{requestTitle(request)}</span>
+          <span className="truncate text-xs text-(--pn-fg-muted)">{request.byName}</span>
+        </span>
+      ),
+    },
+    {
+      id: "date",
+      label: "Data",
+      priority: 1,
+      minWidth: 120,
+      className: "w-px whitespace-nowrap",
+      cell: (request) => dateFormat.format(new Date(request.createdAt)),
+    },
+    {
+      id: "status",
+      label: "Stato",
+      mobile: "end",
+      minWidth: 180,
+      className: "w-px whitespace-nowrap",
+      cell: (request) => <RequestStatus request={request} className="shell:w-full" />,
+    },
+  ]
+  return (
+    <DataTable
+      label="Richieste dell’associazione"
+      locale="it"
+      columns={columns}
+      rows={requests}
+      getRowId={(request) => request.id}
+      rowHref={(request) => `/dashboard/associations/${associationId}?tab=requests&request=${request.id}`}
+      rowLabel={(request) => `${requestTitle(request)} · ${request.byName}`}
+      empty={null}
+    />
   )
 }
