@@ -114,7 +114,8 @@ function Invitation() {
             <h1 className="text-2xl font-semibold">Rappresenta {invite.associationName}</h1>
             <p>
               Ruolo proposto: {statusLabel[invite.role]}. Accettando colleghi questa richiesta al tuo account personale.
-              L’accesso sarà concesso solo dopo l’approvazione di PoliNetwork.
+              Se l’invito arriva da un responsabile e usi l’account invitato, l’accesso si attiva subito. Negli altri
+              casi PoliNetwork verifica la richiesta.
             </p>
             <p className="text-sm text-muted-foreground">
               Account: {account}. Scade il {new Date(invite.expiresAt).toLocaleDateString("it-IT")}.

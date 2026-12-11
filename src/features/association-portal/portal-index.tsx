@@ -6,6 +6,7 @@ import {
   CalendarDays,
   Check,
   ClipboardList,
+  Mail,
   Plus,
   Search,
   Trash2,
@@ -23,19 +24,24 @@ import {
   EmptyState,
   FilterMenu,
   FormDialog,
+  RadioCard,
+  RadioCardGroup,
   SectionHeading,
 } from "@/components/primitives"
 import { appToast, PageBar, PageContent, Toolbar } from "@/components/shell"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
+import { accessMessage, mailtoHref, SupportContactsDialog, whatsappHref } from "./portal-contacts"
 import { cleanProfile, linkNumbers, parseForm, validAssociationEmail, withAssociationEmail } from "./portal-form"
 import { AssociationMark } from "./portal-media"
 import {
   AssociationEmailField,
+  awaitsResponsible,
   EMPTY_PROFILE,
   isOpenRequest,
   panelClass,
+  PortalBadge,
   ProfileNameField,
   RequestStatus,
   requestTitle,
@@ -43,7 +49,14 @@ import {
   PortalTabs,
   TextField,
 } from "./portal-ui"
-import { createSchema, type dashboardSchema, type directorySchema } from "./portal.contract"
+import {
+  accessVerificationSchema,
+  type AccessVerification,
+  createSchema,
+  type dashboardSchema,
+  type directorySchema,
+  type SupportContacts,
+} from "./portal.contract"
 import { createPortalAssociation, changePortalAssociation } from "./portal.functions"
 
 const indexRoute = getRouteApi("/dashboard/associations/")
@@ -166,16 +179,38 @@ function AssociationOnboarding({ onSearch }: { onSearch: () => void }) {
 
 function AccessRequestDialog({
   name,
+  accountEmail,
+  canAskResponsible,
+  contacts,
   onClose,
   onSubmit,
 }: {
   name: string
+  accountEmail: string
+  canAskResponsible: boolean
+  contacts: SupportContacts
   onClose: () => void
-  onSubmit: (explanation: string) => Promise<void>
+  onSubmit: (explanation: string, verification: AccessVerification) => Promise<void>
 }) {
   const [reason, setReason] = useState("")
-  const [associationEmail, setAssociationEmail] = useState("")
+  const [choice, setChoice] = useState<string | null>(null)
+  const [email, setEmail] = useState(accountEmail)
+  const [phone, setPhone] = useState("")
   const [submitting, setSubmitting] = useState(false)
+  // The contact details are checked when sending, never while typing.
+  const [attempted, setAttempted] = useState(false)
+  // Writing to PoliNetwork: one choice per contact the Direttivo set.
+  const message = accessMessage(name)
+  const writeTo = [
+    ...contacts.emails.map((to) => ({ key: `write-email:${to}`, channel: "email" as const, to })),
+    ...contacts.whatsapp.map((to) => ({ key: `write-whatsapp:${to}`, channel: "whatsapp" as const, to })),
+  ]
+  const written = writeTo.find((item) => item.key === choice)
+  const verification = accessVerificationSchema.safeParse(
+    written
+      ? { method: "message", channel: written.channel, to: written.to }
+      : { method: choice, email: email.trim(), phone }
+  )
   return (
     <FormDialog
       open
@@ -183,17 +218,27 @@ function AccessRequestDialog({
         if (!open) onClose()
       }}
       title={`Richiedi accesso a ${name}`}
-      description="Spiega il tuo ruolo. Se PoliNetwork approva la richiesta, potrai gestire l’associazione dalla tua area."
+      description="Indica il tuo ruolo e scegli come verificarlo. Puoi seguire la richiesta dal portale."
       noun="richiesta"
       locale="it"
-      dirty={!!reason || !!associationEmail}
+      dirty={!!reason || choice !== null}
       submitLabel="Invia richiesta"
-      canSubmit={!!reason.trim() && validAssociationEmail(associationEmail)}
+      canSubmit={!!reason.trim() && choice !== null}
+      error={
+        attempted && !verification.success
+          ? choice === "phone"
+            ? "Controlla il numero di telefono: da 6 a 15 cifre, con il prefisso se è estero."
+            : "Controlla l’email di contatto."
+          : undefined
+      }
       onSubmit={async () => {
-        const explanation = withAssociationEmail(reason, associationEmail)
+        if (!verification.success) {
+          setAttempted(true)
+          return
+        }
         setSubmitting(true)
         try {
-          await onSubmit(explanation)
+          await onSubmit(reason.trim(), verification.data)
           onClose()
         } finally {
           setSubmitting(false)
@@ -202,13 +247,70 @@ function AccessRequestDialog({
     >
       <fieldset disabled={submitting} className="space-y-4">
         <TextField
-          label="Il tuo ruolo nell’associazione"
+          label="Che ruolo hai nell’associazione?"
+          hint="Se c’è una pagina dell’associazione che indica il tuo ruolo, inserisci il link."
           value={reason}
           onChange={setReason}
           multiline
           maxLength={4000}
         />
-        <AssociationEmailField value={associationEmail} onChange={setAssociationEmail} />
+        <RadioCardGroup label="Come possiamo verificare il tuo ruolo?" value={choice} onValueChange={setChoice}>
+          {/* Offered only when the association has an active responsible who can be asked. */}
+          {canAskResponsible && (
+            <RadioCard
+              value="responsible"
+              label="Fatti riconoscere da un responsabile"
+              description="I responsabili vedranno nel portale il nome, il cognome e l’email del tuo account. Appena uno conferma, l’accesso si attiva."
+              end={
+                <PortalBadge tone="success" className="shrink-0 px-2.5 py-1 text-[13px] font-semibold">
+                  Consigliato
+                </PortalBadge>
+              }
+            />
+          )}
+          {writeTo.map((item) => (
+            <RadioCard
+              key={item.key}
+              value={item.key}
+              label={item.channel === "email" ? `Scrivo a ${item.to}` : `Scrivo su WhatsApp al ${item.to}`}
+              description={
+                item.channel === "email"
+                  ? "Ti prepariamo un’email: scrivi il tuo ruolo e come possiamo verificarlo."
+                  : "Ti prepariamo un messaggio WhatsApp: scrivi il tuo ruolo e come possiamo verificarlo."
+              }
+            />
+          ))}
+          <RadioCard
+            value="email"
+            label="Contattami via email"
+            description="Ti scriviamo all’indirizzo che indichi per verificare il tuo ruolo."
+          />
+          <RadioCard
+            value="phone"
+            label="Contattami al mio numero"
+            description="Ti scriviamo al numero che indichi per verificare il tuo ruolo."
+          />
+        </RadioCardGroup>
+        {/* Outside the radio: a link inside it would navigate without selecting the option. */}
+        {written && (
+          <a
+            className="inline-block text-sm break-all underline"
+            href={
+              written.channel === "email"
+                ? mailtoHref(written.to, message.subject)
+                : whatsappHref(written.to, message.text)
+            }
+            {...(written.channel === "whatsapp" && { target: "_blank", rel: "noreferrer" })}
+          >
+            {written.channel === "email" ? `Apri l’email per ${written.to}` : `Apri WhatsApp per ${written.to}`}
+          </a>
+        )}
+        {choice === "email" && (
+          <TextField label="Email di contatto" type="email" value={email} onChange={setEmail} maxLength={320} />
+        )}
+        {choice === "phone" && (
+          <TextField label="Numero di telefono" type="tel" value={phone} onChange={setPhone} maxLength={40} />
+        )}
       </fieldset>
     </FormDialog>
   )
@@ -219,9 +321,11 @@ const deletedDate = new Intl.DateTimeFormat("it-IT", { dateStyle: "medium", time
 export function PortalIndex({
   portal,
   directory,
+  contacts,
 }: {
   portal: z.infer<typeof dashboardSchema>
   directory: z.infer<typeof directorySchema>
+  contacts: SupportContacts
 }) {
   const router = useRouter()
   const { user } = useRouteContext({ from: "/dashboard" })
@@ -250,6 +354,7 @@ export function PortalIndex({
   const canRegister = !!profile.name.trim() && !!explanation.trim() && validAssociationEmail(associationEmail)
   const [attempt, setAttempt] = useState<z.output<typeof createSchema> | null>(null)
   const [claim, setClaim] = useState<(typeof directory)[number] | null>(null)
+  const [editingContacts, setEditingContacts] = useState(false)
   // "Salva bozza" and "Invia richiesta" share one command ID: only one of them may run at a time.
   const [saving, setSaving] = useState(false)
   async function reload() {
@@ -319,17 +424,23 @@ export function PortalIndex({
   const byId = new Map(portal.associations.map((a) => [a.id, a]))
   const nameOf = (id: string | null) => (id ? byId.get(id)?.name : undefined)
   const logoOf = (id: string) => byId.get(id)?.logo
-  const open = portal.requests.filter(isOpenRequest)
+  // A responsible also receives the access requests they were asked to confirm; once answered, those stay on the
+  // association's page, not among their own requests.
+  const requests = portal.operator
+    ? portal.requests
+    : portal.requests.filter((r) => r.kind !== "access" || r.by === user.sub || r.canConfirmAccess)
+  const open = requests.filter(isOpenRequest)
   // A profile sent with a registration can be approved only once the association is registered: until then it waits.
   const ready = open.filter(
     (r) =>
       r.status === "submitted" &&
       (r.kind !== "membership" || r.accepted) &&
+      !awaitsResponsible(r) &&
       (r.kind !== "content" || byId.get(r.associationId)?.registered !== false)
   )
   const waiting = open.filter((r) => !ready.includes(r))
-  const closed = portal.requests.filter((r) => !isOpenRequest(r))
-  const needsAction = open.filter((r) => r.status === "changes" || r.status === "draft")
+  const closed = requests.filter((r) => !isOpenRequest(r))
+  const needsAction = open.filter((r) => r.status === "changes" || r.status === "draft" || r.canConfirmAccess)
   const activeRequests = [...needsAction, ...open.filter((r) => !needsAction.includes(r))]
   const buckets = { ready, waiting, closed }
   const requestResults = (
@@ -444,10 +555,16 @@ export function PortalIndex({
         }
         right={
           portal.operator ? (
-            <Button className={buttonMotion} onClick={() => startRegistration()}>
-              <Plus data-icon="inline-start" aria-hidden />
-              Aggiungi al registro
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" className={secondaryAction} onClick={() => setEditingContacts(true)}>
+                <Mail data-icon="inline-start" aria-hidden />
+                Recapiti
+              </Button>
+              <Button className={buttonMotion} onClick={() => startRegistration()}>
+                <Plus data-icon="inline-start" aria-hidden />
+                Aggiungi al registro
+              </Button>
+            </div>
           ) : undefined
         }
       />
@@ -765,8 +882,11 @@ export function PortalIndex({
         {claim && (
           <AccessRequestDialog
             name={claim.name}
+            accountEmail={user.email ?? ""}
+            canAskResponsible={claim.canAskResponsible === true}
+            contacts={contacts}
             onClose={() => setClaim(null)}
-            onSubmit={async (explanation) => {
+            onSubmit={async (explanation, verification) => {
               const result = await change({
                 data: {
                   id: claim.id,
@@ -774,6 +894,7 @@ export function PortalIndex({
                   commandId: crypto.randomUUID(),
                   action: "access",
                   explanation,
+                  verification,
                 },
               })
               await reload()
@@ -781,6 +902,7 @@ export function PortalIndex({
             }}
           />
         )}
+        {editingContacts && <SupportContactsDialog contacts={contacts} onClose={() => setEditingContacts(false)} />}
       </PageContent>
     </>
   )

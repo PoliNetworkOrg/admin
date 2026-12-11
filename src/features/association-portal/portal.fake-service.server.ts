@@ -5,7 +5,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { TRPCError } from "@trpc/server"
 import type { z } from "zod"
 
-import type { Command, createSchema, Event, Member, Profile, Request } from "./portal.contract"
+import type { Command, createSchema, Event, Member, Profile, Request, RequesterIdentity } from "./portal.contract"
 
 /**
  * Who is calling. `operator` approves (`admin:access` + `associations:review`). A representative needs no permission:
@@ -13,7 +13,14 @@ import type { Command, createSchema, Event, Member, Profile, Request } from "./p
  * (an operator with `associations:override`, which only the Master Admin holds) may also publish a Direttivo's event
  * without the associations' answers, to fix extreme cases.
  */
-export type Viewer = { sub: string; name: string; operator: boolean; override?: boolean; email?: string }
+export type Viewer = {
+  sub: string
+  name: string
+  operator: boolean
+  override?: boolean
+  email?: string
+  identity?: RequesterIdentity
+}
 export type Invitation = { requestId: string; hash: string; expiresAt: string }
 export type Record = {
   id: string
@@ -58,6 +65,7 @@ export type Mail = {
   invitation?: { associationId: string; requestId: string; hash: string }
   /** Sent only while `sub` still represents the association. */
   recipient?: { associationId: string; sub: string }
+  accessConfirmation?: { associationId: string; requestId: string; sub: string }
 }
 /** What a change may emit besides the record, and the requester's requests in the last day, counted under a lock. */
 export type ChangeEffects = { mail: Mail[]; recentRequests: number; recentInvitation: boolean }
@@ -195,17 +203,40 @@ const accessRole = (r: Record): Request["role"] =>
   r.members.some((m) => m.active && m.role === "responsible") ? "collaborator" : "responsible"
 const responsible = (r: Record, v: Viewer) =>
   v.operator || (r.status === "active" && activeMember(r, v)?.role === "responsible")
+const isActiveResponsible = (r: Record, sub: string) =>
+  r.registered && r.status === "active" && !r.deletedAt && memberOf(r, sub)?.role === "responsible"
+
+/** An access request the association's responsibles are asked to confirm: they see it, and how it ends. */
+const askedToConfirm = (r: Record, q: Request, sub: string) =>
+  isActiveResponsible(r, sub) && q.kind === "access" && q.verification?.method === "responsible" && q.targetSub !== sub
+
+export const canConfirmAccess = (r: Record, q: Request, sub: string) =>
+  askedToConfirm(r, q, sub) && q.status === "submitted" && !q.responsibleResponse
+
+const awaitingResponsible = (r: Record, q: Request) => r.members.some((m) => canConfirmAccess(r, q, m.sub))
+
+function activateRepresentation(r: Record, q: Request, sub: string, name: string) {
+  const member = r.members.find((m) => m.sub === sub)
+  if (member?.active) fail("CONFLICT", "The applicant already has access")
+  if (r.members.filter((m) => m.active).length >= MAX_REPRESENTATIVES)
+    fail("CONFLICT", `An association can have at most ${MAX_REPRESENTATIVES} representatives.`)
+  if (member) Object.assign(member, { name, role: q.role, active: true })
+  else r.members.push({ sub, name, role: q.role, active: true })
+}
+
 const openStatus = (status: Request["status"]) => ["draft", "changes", "submitted"].includes(status)
 /** As in the backend: until the Direttivo decides, the applicant may prepare and send the public profile too. */
 const applicant = (r: Record, v: Viewer) =>
   !r.registered && r.requests.some((q) => q.kind === "registration" && q.by === v.sub && openStatus(q.status))
-function closeApplicantProfile(r: Record, response: string) {
+function closeApplicantProfile(r: Record, v: Viewer, response: string) {
   if (r.registered || r.requests.some((q) => q.kind === "registration" && openStatus(q.status))) return
+  const applicants = new Set(r.requests.flatMap((q) => (q.kind === "registration" && q.targetSub ? [q.by] : [])))
   for (const q of r.requests) {
-    if (q.kind !== "content" || !openStatus(q.status)) continue
+    if (q.kind !== "content" || !openStatus(q.status) || !applicants.has(q.by)) continue
     q.status = "withdrawn"
     q.response = response
     q.updatedAt = new Date().toISOString()
+    event(r, v, "Public profile closed with the registration", "", q.id)
   }
 }
 const operator = (v: Viewer) => {
@@ -222,6 +253,8 @@ function request(v: Viewer, kind: Request["kind"], explanation: string, profile:
     status: "draft",
     by: v.sub,
     byName: v.name,
+    // The person the request would give access to: for a membership proposal, the invitee once they accept.
+    ...(v.identity && (kind === "registration" || kind === "access") && { requesterIdentity: v.identity }),
     explanation,
     response: "",
     profile,
@@ -303,7 +336,7 @@ export function present(r: Record, v: Viewer) {
       v.operator ||
       (q.kind === "content"
         ? member || applicant(r, v) || (!r.registered && q.by === v.sub)
-        : q.by === v.sub || q.targetSub === v.sub)
+        : q.by === v.sub || q.targetSub === v.sub || askedToConfirm(r, q, v.sub))
   )
   return {
     ...summary(r, v),
@@ -314,7 +347,17 @@ export function present(r: Record, v: Viewer) {
         : (r.published ?? { ...r.profile, descriptionIt: "", descriptionEn: "", email: "", links: [], logo: null }),
     publishedProfile: r.published,
     members: v.operator || member ? r.members : [],
-    requests: requests.map((q) => (q.reply ? { ...q, explanation: `${q.explanation}\n\n${q.reply}` } : q)),
+    requests: requests.map((stored) => {
+      const q = awaitingResponsible(r, stored) ? { ...stored, awaitingResponsible: true } : stored
+      const canConfirm = canConfirmAccess(r, q, v.sub)
+      if (!v.operator && q.by !== v.sub && askedToConfirm(r, q, v.sub))
+        return { ...q, explanation: "", reply: undefined, ...(canConfirm && { canConfirmAccess: true }) }
+      return {
+        ...q,
+        ...(q.reply && { explanation: `${q.explanation}\n\n${q.reply}` }),
+        ...(canConfirm && { canConfirmAccess: true }),
+      }
+    }),
     events: r.events.filter(
       (e) =>
         v.operator ||
@@ -338,7 +381,8 @@ export function createAssociationService(
    * After a merge, for the moved events still waiting for answers: invites the destination's responsibles where it now
    * must answer, and publishes a Direttivo's event the merge completed.
    */
-  afterMerge: (v: Viewer, destinationId: string, events: MovedEvent[]) => Promise<void> = async () => {}
+  afterMerge: (v: Viewer, destinationId: string, events: MovedEvent[]) => Promise<void> = async () => {},
+  contact: (sub: string) => Promise<{ email?: string }> = async () => ({})
 ) {
   /**
    * A logo is uploaded through the portal. One already in the record, such as a logo imported from the old website,
@@ -350,6 +394,11 @@ export function createAssociationService(
       r && [r.profile, r.published, ...r.requests.map((q) => q.profile)].some((p) => p?.logo === profile.logo)
     if (!kept) fail("BAD_REQUEST", "Upload the logo through the portal")
   }
+  async function confirmationRecipients(r: Record) {
+    const responsibleMembers = r.members.filter((m) => isActiveResponsible(r, m.sub))
+    return Promise.all(responsibleMembers.map(async ({ sub }) => ({ sub, email: (await contact(sub)).email })))
+  }
+
   return {
     async list(v: Viewer) {
       const records = (await store.list()).filter((r) => accessible(r, v))
@@ -362,10 +411,17 @@ export function createAssociationService(
       }
     },
     async directory() {
-      return (await store.published()).flatMap((r) =>
-        r.status === "active" && r.published
-          ? [{ id: r.id, name: r.published.name, logo: r.published.logo, revision: r.revision }]
-          : []
+      const records = (await store.published()).flatMap((r) =>
+        r.status === "active" && r.published ? [{ record: r, profile: r.published }] : []
+      )
+      return Promise.all(
+        records.map(async ({ record, profile }) => ({
+          id: record.id,
+          name: profile.name,
+          logo: profile.logo,
+          revision: record.revision,
+          ...((await confirmationRecipients(record)).some(({ email }) => email) && { canAskResponsible: true }),
+        }))
       )
     },
     async get(v: Viewer, id: string) {
@@ -416,7 +472,7 @@ export function createAssociationService(
       if (result.replayed) onReplay?.()
       return { id: result.id }
     },
-    async command(v: Viewer, c: Command) {
+    async command(v: Viewer, c: Command, options: { unlistedContact?: boolean } = {}) {
       const { commandId, revision: _, ...payload } = c
       const key = `${v.sub}:${commandId}`
       const digest = fingerprint(payload)
@@ -528,7 +584,7 @@ export function createAssociationService(
             q.decidedBy = v.name
             q.redirectId = destination.id
             source.status = "archived"
-            closeApplicantProfile(source, "Registrazione trasferita")
+            closeApplicantProfile(source, v, "Registrazione trasferita")
             remember(source, { key, fingerprint: digest, id: destination.id })
             source.revision++
             destination.revision++
@@ -540,6 +596,8 @@ export function createAssociationService(
         )
       }
       const requesting = ["access", "invite", "membership"].includes(c.action) && !v.operator
+      const record = c.action === "access" && c.verification?.method === "responsible" ? await store.get(c.id) : null
+      const recipients = record ? await confirmationRecipients(record) : []
       return store.change(
         c.id,
         (r, { mail, recentRequests, recentInvitation }) => {
@@ -548,6 +606,7 @@ export function createAssociationService(
           if ((c.action !== "access" || r.deletedAt) && !accessible(r, v)) fail("NOT_FOUND", "Association not found")
           const prior = replay(r, key, digest)
           if (prior) return prior
+          if (options.unlistedContact) fail("BAD_REQUEST", "Choose one of PoliNetwork's contacts")
           if (r.revision !== c.revision) fail("CONFLICT", "The association changed. Reload before continuing.")
           if (r.deletedAt && c.action !== "restore" && c.action !== "note")
             fail("CONFLICT", "Restore the association first")
@@ -609,6 +668,12 @@ export function createAssociationService(
               if (!["draft", "changes"].includes(q.status)) fail("CONFLICT", "This request cannot be submitted")
               if (!q.explanation.trim()) fail("BAD_REQUEST", "Explain the request before submitting")
               if (q.kind === "content" && q.profile) validatePublication(q.profile)
+              if (
+                q.kind === "content" &&
+                !r.registered &&
+                !r.requests.some((p) => p.kind === "registration" && ["submitted", "changes"].includes(p.status))
+              )
+                fail("CONFLICT", "Send the registration first")
               q.status = "submitted"
             } else {
               if (!["draft", "changes", "submitted"].includes(q.status))
@@ -629,8 +694,67 @@ export function createAssociationService(
             q.targetSub = v.sub
             q.targetName = v.name
             q.accepted = true
+            q.verification = c.verification
+            if (c.verification?.method === "responsible") {
+              const notified = recipients.filter(({ sub, email }) => !!email && canConfirmAccess(r, q, sub))
+              if (!notified.length) fail("CONFLICT", "No responsible is available for confirmation")
+              // As in the backend: the responsibles are written to once a day per applicant.
+              const since = new Date(Date.now() - 86_400_000).toISOString()
+              const askedToday = r.requests.some(
+                (p) =>
+                  p.kind === "access" &&
+                  p.by === v.sub &&
+                  p.verification?.method === "responsible" &&
+                  p.createdAt > since
+              )
+              for (const { sub, email } of askedToday ? [] : notified) {
+                if (!email) continue
+                mail.push({
+                  id: randomUUID(),
+                  to: email,
+                  subject: `Conferma una richiesta per ${r.profile.name}`,
+                  text: `Una persona ha chiesto di diventare referente di ${r.profile.name}. Apri il portale per vedere chi ha inviato la richiesta e rispondere.`,
+                  action: {
+                    label: "Apri la richiesta",
+                    url: `${dashboardUrl}/dashboard/associations/${r.id}?tab=requests&request=${q.id}`,
+                  },
+                  accessConfirmation: { associationId: r.id, requestId: q.id, sub },
+                })
+              }
+            }
             r.requests.push(q)
             event(r, v, "Access requested", "", q.id)
+          } else if (c.action === "confirmAccess") {
+            const q = r.requests.find((item) => item.id === c.requestId)
+            if (!q || !canConfirmAccess(r, q, v.sub))
+              fail("FORBIDDEN", "Only an active responsible can answer this access request")
+            const confirmed = c.decision === "confirm"
+            // As in the backend: a confirmation gives access, a refusal rejects the request.
+            if (confirmed) activateRepresentation(r, q, q.by, q.targetName ?? q.byName)
+            q.status = confirmed ? "approved" : "rejected"
+            q.response = confirmed
+              ? "Un responsabile dell’associazione ha confermato il tuo ruolo. Ora hai accesso."
+              : "Un responsabile dell’associazione non ha confermato il tuo ruolo."
+            q.decidedBy = v.name
+            q.responsibleResponse = confirmed ? "confirmed" : "declined"
+            q.updatedAt = new Date().toISOString()
+            if (q.email)
+              mail.push({
+                id: randomUUID(),
+                to: q.email,
+                subject: `${confirmed ? "Richiesta di accesso confermata" : "Richiesta di accesso non confermata"} — ${r.profile.name}`,
+                text: confirmed
+                  ? q.response
+                  : [q.response, "Se pensi che sia un errore, scrivi a PoliNetwork."].join("\n"),
+                action: confirmed
+                  ? { label: "Apri l’associazione", url: `${dashboardUrl}/dashboard/associations/${r.id}` }
+                  : {
+                      label: "Apri la richiesta",
+                      url: `${dashboardUrl}/dashboard/associations/${r.id}?tab=requests&request=${q.id}`,
+                    },
+                ...(confirmed && { recipient: { associationId: r.id, sub: q.by } }),
+              })
+            event(r, v, confirmed ? "Access confirmed by responsible" : "Access confirmation declined", "", q.id)
           } else if (c.action === "invite" || c.action === "membership") {
             if (!responsible(r, v) || !r.registered || r.status !== "active")
               fail("FORBIDDEN", "Only a responsible or approver can propose representatives for an active association")
@@ -658,11 +782,14 @@ export function createAssociationService(
               mail.push({
                 id: randomUUID(),
                 to: c.email,
-                subject: `Invito — ${r.profile.name}`,
+                subject: `Invito a rappresentare ${r.profile.name}`,
                 text: [
-                  `Sei stato invitato come referente di ${r.profile.name} sulla dashboard di PoliNetwork.`,
-                  "Accedi con il tuo account Google, o con l'account PoliNetwork se sei socio. PoliNetwork approverà poi il collegamento.",
-                  "L'invito scade fra 14 giorni e vale una sola volta.",
+                  `${v.name} ti invita a entrare nel portale come ${c.role === "responsible" ? "responsabile" : "collaboratore"} di ${r.profile.name}.`,
+                  "Se sei socio, accedi con il tuo account PoliNetwork. Puoi usare anche un account Google.",
+                  v.operator
+                    ? "Dopo l’accettazione, PoliNetwork verificherà il collegamento."
+                    : "Se accetti con l’account invitato, potrai ottenere subito l’accesso. Se usi un account diverso, PoliNetwork verificherà la richiesta.",
+                  "L’invito si può usare una sola volta e scade fra 14 giorni.",
                 ].join("\n"),
                 action: { label: "Accetta l'invito", url: `${dashboardUrl}/associations/invite#token=${token}` },
                 invitation: { associationId: r.id, requestId: q.id, hash: hash(token) },
@@ -884,7 +1011,7 @@ export function createAssociationService(
             unretire(r)
             event(r, v, "Association restored", c.reason)
           }
-          closeApplicantProfile(r, "Registrazione chiusa senza approvazione")
+          closeApplicantProfile(r, v, "Registrazione chiusa senza approvazione")
           remember(r, { key, fingerprint: digest, id: r.id })
           r.revision++
           return { id: r.id, replayed: false }
@@ -905,12 +1032,24 @@ export function createAssociationService(
       return { associationName: r.profile.name, role: q.role, expiresAt: i.expiresAt }
     },
     async accept(v: Viewer, token: string) {
-      const r = await store.byInvitation(hash(token))
+      const digest = hash(token)
+      const r = await store.byInvitation(digest)
       if (!r) fail("NOT_FOUND", "Invitation expired or revoked")
+      const invitation = r.invitations.find((i) => i.hash === digest)
+      const request = r.requests.find((q) => q.id === invitation?.requestId)
+      const address = v.email?.toLowerCase()
+      const account =
+        address && request && !request.staffProposal && request.email.toLowerCase() === address
+          ? await findAccount(address).catch((error) => {
+              console.error(error)
+              if (error instanceof TRPCError && ["CONFLICT", "SERVICE_UNAVAILABLE"].includes(error.code)) return null
+              throw error
+            })
+          : null
       return store.change(
         r.id,
         (r) => {
-          const i = r.invitations.find((i) => i.hash === hash(token))
+          const i = r.invitations.find((i) => i.hash === digest)
           const q = r.requests.find((q) => q.id === i?.requestId)
           if (
             !i ||
@@ -930,11 +1069,26 @@ export function createAssociationService(
           r.invitations = r.invitations.filter((candidate) => candidate !== i)
           r.revision++
           q.targetEmail = v.email ?? ""
+          q.requesterIdentity = v.identity
+          const automatic =
+            account?.sub === v.sub &&
+            q.email.toLowerCase() === address &&
+            q.status === "submitted" &&
+            !q.staffProposal &&
+            isActiveResponsible(r, q.by) &&
+            r.members.filter((m) => m.active).length < MAX_REPRESENTATIVES
+          if (automatic) {
+            activateRepresentation(r, q, v.sub, v.name)
+            q.status = "approved"
+            q.response = "Hai accettato l’invito con l’account atteso. Ora hai accesso all’associazione."
+            q.decidedBy = q.byName
+            q.activatedByInvite = true
+          }
           event(
             r,
             v,
-            "Invitation accepted; awaiting PoliNetwork",
-            `Indirizzo invitato: ${q.email}; account che ha accettato: ${v.email ?? "sconosciuto"}`,
+            automatic ? "Invitation accepted; access activated" : "Invitation accepted; awaiting PoliNetwork",
+            "",
             q.id
           )
           return { id: r.id }

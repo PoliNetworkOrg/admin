@@ -15,6 +15,7 @@ import { useRef, useState } from "react"
 
 import {
   buttonTones,
+  ConfirmDialog,
   DataTable,
   type DataTableColumn,
   FormDialog,
@@ -34,6 +35,7 @@ import { appToast, PageBar, PageContent } from "@/components/shell"
 import { Button } from "@/components/ui/button"
 
 import { EventsTab } from "./portal-calendar"
+import { SupportContactsLine } from "./portal-contacts"
 import { portalSubmissionError } from "./portal-errors"
 import { eventLabel } from "./portal-events"
 import {
@@ -54,6 +56,7 @@ import { ProfileComparison } from "./portal-profile-comparison"
 import { reviewPortalAssociation } from "./portal-review.functions"
 import {
   AssociationEmailField,
+  awaitsResponsible,
   isOpenRequest,
   panelClass,
   PortalTabs,
@@ -78,6 +81,7 @@ import {
   type Detail,
   type Profile,
   type Request,
+  type SupportContacts,
 } from "./portal.contract"
 import { changePortalAssociation, getPortal, getPortalAssociation } from "./portal.functions"
 
@@ -96,6 +100,7 @@ const directDone: Partial<Record<Action["action"], string>> = {
   publish: "Scheda pubblicata.",
   role: "Ruolo cambiato.",
   add: "Referente aggiunto.",
+  confirmAccess: "Risposta registrata.",
   delete: "Associazione eliminata.",
   restore: "Associazione ripristinata.",
 }
@@ -106,9 +111,11 @@ const directDone: Partial<Record<Action["action"], string>> = {
 export function PortalDetail({
   association: a,
   events,
+  contacts,
 }: {
   association: Detail
   events: CalendarEvent[] | "unavailable" | null
+  contacts: SupportContacts
 }) {
   const router = useRouter()
   const { user } = useRouteContext({ from: "/dashboard" })
@@ -124,6 +131,9 @@ export function PortalDetail({
   const { tab: selectedTab, request, created } = detailRoute.useSearch()
   const navigate = detailRoute.useNavigate()
   const fullRecord = a.operator || !!a.role
+  // As the backend: the profile of an association not registered yet goes to PoliNetwork with or after its registration.
+  const profileCanFollow =
+    a.registered || a.requests.some((q) => q.kind === "registration" && ["submitted", "changes"].includes(q.status))
   // Fall back from a tab the association doesn't offer (from an old link), like the nav below.
   const availableTab =
     (selectedTab === "events" && !events) ||
@@ -437,7 +447,7 @@ export function PortalDetail({
       // A first profile needs no other reason: the field stays editable.
       explanation: direct ? "" : q || a.publishedProfile ? evidence.explanation : "Prima pubblicazione della scheda.",
       associationEmail: direct ? "" : evidence.email,
-      canSend: !direct && (q?.kind === "registration" ? q.by === user.sub : a.canSubmit),
+      canSend: !direct && (q?.kind === "registration" ? q.by === user.sub : a.canSubmit && profileCanFollow),
       registration: q?.kind === "registration",
       direct,
     })
@@ -765,6 +775,12 @@ export function PortalDetail({
                       : { email: "", explanation: q.explanation }
                   const inReview = a.operator && q.status === "submitted"
                   const awaitingAcceptance = (q.kind === "membership" || q.kind === "access") && !q.accepted
+                  const personName = [q.requesterIdentity?.givenName, q.requesterIdentity?.familyName]
+                    .filter(Boolean)
+                    .join(" ")
+                  const accountEmail = q.kind === "membership" && q.accepted ? q.targetEmail : q.email
+                  const nameProvenance = q.requesterIdentity?.nameVerified
+                  const showIdentity = q.kind === "access" || q.kind === "registration" || !!q.requesterIdentity
                   const canChangeProfile =
                     q.kind === "content" ? a.canEdit : q.kind === "registration" && q.by === user.sub
                   const showProfile = inReview || focused || (canChangeProfile && isOpenRequest(q))
@@ -779,7 +795,9 @@ export function PortalDetail({
                     a.status === "archived" || a.status === "suspended" || awaitingAcceptance || unregisteredProfile
                   const canSend =
                     (q.status === "draft" || q.status === "changes") &&
-                    (q.kind === "content" ? a.canSubmit : q.kind === "registration" && q.by === user.sub)
+                    (q.kind === "content"
+                      ? a.canSubmit && profileCanFollow
+                      : q.kind === "registration" && q.by === user.sub)
                   return (
                     <section key={q.id} className={panelClass}>
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -789,6 +807,40 @@ export function PortalDetail({
                       <KeyValueList
                         items={[
                           { key: "Inviata da", value: q.byName },
+                          ...(showIdentity
+                            ? [
+                                // On a proposal, these describe the invited person, not who sent it.
+                                ...(personName
+                                  ? [
+                                      {
+                                        key: q.kind === "membership" ? "Persona invitata" : "Nome e cognome",
+                                        value: personName,
+                                      },
+                                    ]
+                                  : []),
+                                ...(nameProvenance === undefined
+                                  ? []
+                                  : [{ key: "Nome in Auth", value: nameProvenance ? "Verificato" : "Dichiarato" }]),
+                                {
+                                  key:
+                                    q.kind !== "membership"
+                                      ? "Email dell’account"
+                                      : q.accepted
+                                        ? "Email dell’account che ha accettato"
+                                        : "Email invitata",
+                                  value: accountEmail ? (
+                                    <a
+                                      className="break-all underline"
+                                      href={`mailto:${encodeURIComponent(accountEmail)}`}
+                                    >
+                                      {accountEmail}
+                                    </a>
+                                  ) : (
+                                    "Non disponibile"
+                                  ),
+                                },
+                              ]
+                            : []),
                           { key: "Data", value: dateFormat.format(new Date(q.createdAt)) },
                           ...((q.kind === "membership" || q.kind === "access") &&
                           (q.targetName || q.email) &&
@@ -799,25 +851,82 @@ export function PortalDetail({
                             ? [{ key: "Ruolo richiesto", value: statusLabel[q.role] }]
                             : []),
                           ...(evidence.email
-                            ? [{ key: "Email di verifica", value: <span className="break-all">{evidence.email}</span> }]
+                            ? [
+                                {
+                                  key: "Email dell’associazione dichiarata",
+                                  value: <span className="break-all">{evidence.email}</span>,
+                                },
+                              ]
+                            : []),
+                          ...(q.verification?.method === "email"
+                            ? [
+                                {
+                                  key: "Recapito indicato",
+                                  value: (
+                                    <a
+                                      className="break-all underline"
+                                      href={`mailto:${encodeURIComponent(q.verification.email)}`}
+                                    >
+                                      {q.verification.email}
+                                    </a>
+                                  ),
+                                },
+                              ]
+                            : []),
+                          ...(q.verification?.method === "message"
+                            ? [
+                                {
+                                  key: "Verifica",
+                                  value:
+                                    q.verification.channel === "email" ? (
+                                      <span className="break-all">Email a {q.verification.to}</span>
+                                    ) : (
+                                      `Messaggio WhatsApp al ${q.verification.to}`
+                                    ),
+                                },
+                              ]
+                            : []),
+                          ...(q.verification?.method === "phone"
+                            ? [
+                                {
+                                  key: "Telefono indicato",
+                                  value: (
+                                    <a
+                                      className="break-all underline"
+                                      href={`tel:${q.verification.phone.replace(/[^+\d]/g, "")}`}
+                                    >
+                                      {q.verification.phone}
+                                    </a>
+                                  ),
+                                },
+                              ]
                             : []),
                         ]}
                       />
-                      {!a.operator && q.status === "submitted" && (
+                      {q.canConfirmAccess && (
+                        <p className="text-sm text-(--pn-fg-muted)">
+                          Conferma se conosci la persona e può rappresentare la tua associazione. Con la conferma
+                          ottiene subito l’accesso.
+                        </p>
+                      )}
+                      {/* What happens next, for the applicant: a responsible asked to confirm reads their own line above. */}
+                      {!a.operator && q.status === "submitted" && (q.kind !== "access" || q.by === user.sub) && (
                         <p className="text-sm text-(--pn-fg-muted)">
                           {awaitingAcceptance
                             ? "La persona invitata deve accettare con il proprio account prima della verifica di PoliNetwork."
-                            : q.kind === "registration"
-                              ? "PoliNetwork sta verificando l’associazione e il tuo ruolo. Dopo l’approvazione potrai gestire l’associazione."
-                              : q.kind === "access"
-                                ? "PoliNetwork sta verificando il tuo ruolo. Potrai gestire l’associazione quando la richiesta sarà approvata."
-                                : "La richiesta è in attesa di una decisione di PoliNetwork."}
+                            : awaitsResponsible(q)
+                              ? "La richiesta è in attesa della conferma di un responsabile dell’associazione."
+                              : q.kind === "registration"
+                                ? "PoliNetwork sta verificando l’associazione e il tuo ruolo. Dopo l’approvazione potrai gestire l’associazione."
+                                : q.kind === "access"
+                                  ? "PoliNetwork sta verificando il tuo ruolo. Potrai gestire l’associazione quando la richiesta sarà approvata."
+                                  : "La richiesta è in attesa di una decisione di PoliNetwork."}
                         </p>
                       )}
                       {!a.operator &&
                         a.role &&
                         q.status === "approved" &&
-                        (q.kind === "registration" || q.kind === "access") && (
+                        (q.kind === "registration" || (q.kind === "access" && q.targetSub === user.sub)) && (
                           <div className="flex flex-wrap items-center justify-between gap-3">
                             <p className="text-sm text-(--pn-fg-muted)">
                               Ora puoi gestire l’associazione con il tuo account.
@@ -865,7 +974,14 @@ export function PortalDetail({
                         )}
                       {q.response && (
                         <div className="rounded-lg bg-(--pn-muted) p-3 text-sm">
-                          <p className="font-medium">Risposta di PoliNetwork{q.decidedBy && ` · ${q.decidedBy}`}</p>
+                          <p className="font-medium">
+                            {q.responsibleResponse
+                              ? "Risposta di un responsabile"
+                              : q.activatedByInvite
+                                ? "Accesso attivato con l’invito"
+                                : "Risposta di PoliNetwork"}
+                            {q.decidedBy && ` · ${q.decidedBy}`}
+                          </p>
                           <p className="whitespace-pre-wrap">{q.response}</p>
                         </div>
                       )}
@@ -920,6 +1036,31 @@ export function PortalDetail({
                         </p>
                       )}
                       <div className="flex flex-wrap gap-2 border-t border-(--pn-line) pt-4 empty:hidden">
+                        {q.canConfirmAccess && (
+                          <>
+                            <ConfirmDialog
+                              tone="primary"
+                              title={`Concedere l’accesso a ${q.targetName ?? q.byName}?`}
+                              description="Diventa subito collaboratore dell’associazione e la richiesta si chiude."
+                              confirmLabel="Concedi accesso"
+                              cancelLabel="Annulla"
+                              onConfirm={() => run({ action: "confirmAccess", requestId: q.id, decision: "confirm" })}
+                              trigger={<Button disabled={busy}>Conferma e concedi accesso</Button>}
+                            />
+                            <ConfirmDialog
+                              title={`Respingere la richiesta di ${q.targetName ?? q.byName}?`}
+                              description="La richiesta si chiude come respinta e la persona riceve un’email. Non si può annullare."
+                              confirmLabel="Respingi"
+                              cancelLabel="Annulla"
+                              onConfirm={() => run({ action: "confirmAccess", requestId: q.id, decision: "decline" })}
+                              trigger={
+                                <Button variant="outline" disabled={busy}>
+                                  Non confermare
+                                </Button>
+                              }
+                            />
+                          </>
+                        )}
                         {inReview && (
                           <>
                             <Button disabled={approvalBlocked} onClick={() => askReview(q, "approve")}>
@@ -1027,6 +1168,9 @@ export function PortalDetail({
                             </Button>
                           )}
                       </div>
+                      {q.kind === "access" && q.by === user.sub && isOpenRequest(q) && (
+                        <SupportContactsLine contacts={contacts} associationName={a.profile.name} />
+                      )}
                     </section>
                   )
                 })}
@@ -1058,7 +1202,7 @@ export function PortalDetail({
               <p className="text-sm text-(--pn-fg-muted)">
                 {a.operator
                   ? "Il Direttivo aggiunge subito chi ha già un account, oppure invita per email chi deve ancora accedere. Ruoli e revoche cambiano subito. I collaboratori preparano le schede, i responsabili le inviano."
-                  : "Ogni nuovo referente accetta con il proprio account; PoliNetwork approva poi il collegamento. I collaboratori preparano le schede, i responsabili le inviano."}
+                  : "Chi inviti ottiene subito l’accesso se accetta con l’indirizzo invitato; con un altro account, PoliNetwork verifica il collegamento. I cambi di ruolo e le rimozioni passano da PoliNetwork. I collaboratori preparano le schede, i responsabili le inviano."}
               </p>
               {activeMembers.map((m) => {
                 const self = m.sub === user.sub
@@ -1459,7 +1603,11 @@ export function PortalDetail({
               value={email}
               onChange={setEmail}
               type="email"
-              hint="Serve solo a recapitare l’invito, non sarà pubblicata."
+              hint={
+                a.operator
+                  ? "Serve a recapitare l’invito, non sarà pubblicata."
+                  : "Chi accetta con questo indirizzo ottiene subito l’accesso. Non sarà pubblicata."
+              }
             />
             <FormField label="Ruolo proposto" htmlFor="invite-role">
               <SelectField id="invite-role" value={role} options={roleOptions} onChange={setRole} />

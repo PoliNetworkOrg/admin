@@ -241,13 +241,20 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
     return matches[0] ?? null
   }
   // The merge is saved: what cannot follow is logged, as the backend does.
-  const service = createAssociationService(store, dashboardUrl.origin, isFakeUpload, findAccount, async (...args) => {
-    try {
-      await events.afterMerge(...args)
-    } catch (error) {
-      console.error("[agent] Unione: eventi non aggiornati", error)
-    }
-  })
+  const service = createAssociationService(
+    store,
+    dashboardUrl.origin,
+    isFakeUpload,
+    findAccount,
+    async (...args) => {
+      try {
+        await events.afterMerge(...args)
+      } catch (error) {
+        console.error("[agent] Unione: eventi non aggiornati", error)
+      }
+    },
+    async (sub) => ({ email: accounts.find((account) => account.sub === sub)?.email })
+  )
   const eventStore = memoryEventStore(
     store,
     samples
@@ -444,17 +451,37 @@ function fixtureFor(user: User, scenario: Scenario) {
   return fixture
 }
 
+/** Sample support contacts: in production the Direttivo sets them, and there are none until then. */
+let fakeSupportContacts: C.SupportContacts = { emails: ["direttivo@polinetwork.org"], whatsapp: ["+39 371 799 1893"] }
+const sameNumber = (a: string, b: string) => a.replace(/\D/g, "") === b.replace(/\D/g, "")
+
 export function fakePortalApi(user: User, permissions: readonly string[], scenario: Scenario) {
   const fixture = fixtureFor(user, scenario)
   const { service } = fixture
   const viewer = fixture.viewer(user, permissions)
   return {
+    supportContacts: async () => fakeSupportContacts,
+    setSupportContacts: async (input: C.SupportContacts) => {
+      if (!viewer.operator) throw new TRPCError({ code: "FORBIDDEN" })
+      fakeSupportContacts = C.supportContactsSchema.parse(input)
+      return fakeSupportContacts
+    },
     uploadLogo: async (_input: FormData) => ({ url: FAKE_LOGO }),
     list: async () => C.dashboardSchema.parse(await service.list(viewer)),
     directory: async () => C.directorySchema.parse(await service.directory()),
     get: async ({ id }: { id: string }) => C.detailSchema.parse(await service.get(viewer, id)),
     create: async (input: Parameters<typeof service.create>[1]) => service.create(viewer, input),
-    command: async (input: C.Command) => service.command(viewer, input),
+    command: async (input: C.Command) => {
+      // As the backend's router: only a contact PoliNetwork lists now, checked after replaying a retry.
+      let unlistedContact = false
+      if (input.action === "access" && input.verification?.method === "message") {
+        const { channel, to } = input.verification
+        unlistedContact = !(channel === "email"
+          ? fakeSupportContacts.emails.some((email) => email.toLowerCase() === to.toLowerCase())
+          : fakeSupportContacts.whatsapp.some((number) => sameNumber(number, to)))
+      }
+      return service.command(viewer, input, { unlistedContact })
+    },
     invitation: async ({ token }: { token: string }) => service.invitation(token),
     accept: async ({ token }: { token: string }) => service.accept(viewer, token),
   }

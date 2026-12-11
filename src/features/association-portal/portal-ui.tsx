@@ -133,11 +133,22 @@ export function PortalBadge({ className, ...props }: Omit<ComponentProps<typeof 
   return <StatusBadge {...props} dot={false} className={cn("justify-center", className)} />
 }
 
+/** Waiting for a responsible who can still answer: once none can, the backend leaves it to PoliNetwork. */
+export const awaitsResponsible = (request: Request) => request.status === "submitted" && !!request.awaitingResponsible
+
 export function RequestStatus({ request, className }: { request: Request; className?: string }) {
   const waitingForInvite = request.status === "submitted" && request.kind === "membership" && !request.accepted
+  const waitingForResponsible = awaitsResponsible(request)
   return (
-    <PortalBadge tone={waitingForInvite ? "warning" : requestTone[request.status]} className={className}>
-      {waitingForInvite ? "Invito da accettare" : statusLabel[request.status]}
+    <PortalBadge
+      tone={waitingForInvite || waitingForResponsible ? "warning" : requestTone[request.status]}
+      className={className}
+    >
+      {waitingForResponsible
+        ? "Attende conferma"
+        : waitingForInvite
+          ? "Invito da accettare"
+          : statusLabel[request.status]}
     </PortalBadge>
   )
 }

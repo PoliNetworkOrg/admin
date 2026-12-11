@@ -55,6 +55,16 @@ const ACTIONS = new Map([
   ["web.associations.editAssociation", "Edited association"],
   ["web.associations.editAssociationLinks", "Edited association links"],
   ["web.associations.deleteAssociation", "Deleted association"],
+  ["associationPortal.create", "Registered association"],
+  ["associationPortal.command", "Changed association"],
+  ["associationPortal.accept", "Accepted association invitation"],
+  ["associationPortal.uploadLogo", "Uploaded association logo"],
+  ["associationPortal.setSupportContacts", "Changed association portal contacts"],
+  ["associationEvents.create", "Created association event"],
+  ["associationEvents.createAsPoliNetwork", "Created PoliNetwork event"],
+  ["associationEvents.command", "Changed association event"],
+  ["associationEvents.uploadPoster", "Uploaded event poster"],
+  ["associationEvents.move", "Moved event with a merge"],
   ["web.acknowledgements.projects.create", "Added Ringraziamenti project"],
   ["web.acknowledgements.projects.update", "Edited Ringraziamenti project"],
   ["web.acknowledgements.projects.reorder", "Reordered Ringraziamenti projects"],
@@ -197,6 +207,8 @@ const TARGET_TYPES = new Map([
   ["web.projectResource", "Project resource"],
   ["web.projectResources", "Project resources"],
   ["web.association", "Association"],
+  ["web.association.settings", "Association portal contacts"],
+  ["web.association.event", "Association event"],
   ["web.acknowledgementProject", "Ringraziamenti project"],
   ["web.acknowledgementProjects", "Ringraziamenti projects"],
   ["web.acknowledgementSection", "Ringraziamenti section"],
@@ -242,10 +254,16 @@ function isArea(value: string): value is AuditArea {
   return Object.hasOwn(AREA_LABEL, value)
 }
 
+/** Areas the backend records that the installed `@polinetwork/backend` types don't list yet. */
+const OTHER_AREAS = new Map([
+  ["associationPortal", "Associations"],
+  ["associationEvents", "Association events"],
+])
+
 /** Where the change was made: "Telegram" for `tg.grants.create`. */
 export function areaLabel(action: string) {
   const area = action.split(".")[0] ?? action
-  return isArea(area) ? AREA_LABEL[area] : area
+  return isArea(area) ? AREA_LABEL[area] : (OTHER_AREAS.get(area) ?? area)
 }
 
 export function targetTypeLabel(type: string) {

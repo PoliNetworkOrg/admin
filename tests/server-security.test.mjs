@@ -444,6 +444,7 @@ test("event handlers integrate protected server-function redirects with the rout
     "src/components/telegram/create-grant-dialog.tsx": ["createTelegramGrant", "findTelegramUser"],
     "src/features/association-portal/portal-ui.tsx": ["uploadPortalLogo"],
     "src/features/association-portal/portal-index.tsx": ["createPortalAssociation", "changePortalAssociation"],
+    "src/features/association-portal/portal-contacts.tsx": ["setPortalSupportContacts"],
     "src/features/association-portal/portal-detail.tsx": ["changePortalAssociation", "reviewPortalAssociation"],
     "src/features/association-portal/portal-calendar.tsx": [
       "createPortalEvent",
