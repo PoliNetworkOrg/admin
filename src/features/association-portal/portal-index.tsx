@@ -36,7 +36,7 @@ import {
   EMPTY_PROFILE,
   isOpenRequest,
   panelClass,
-  ProfileNameFields,
+  ProfileNameField,
   RequestStatus,
   requestTitle,
   statusLabel,
@@ -746,7 +746,7 @@ export function PortalIndex({
             </p>
           )}
           <fieldset disabled={saving || !!attempt} className="space-y-4">
-            <ProfileNameFields value={profile} onChange={setProfile} />
+            <ProfileNameField value={profile} onChange={setProfile} />
             <TextField
               label={portal.operator ? "Motivazione per il registro" : "Il tuo ruolo nell’associazione"}
               value={explanation}

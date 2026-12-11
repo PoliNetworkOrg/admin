@@ -265,22 +265,14 @@ export function AssociationEmailField({ value, onChange }: { value: string; onCh
   )
 }
 
-export function ProfileNameFields({ value, onChange }: { value: Profile; onChange: (value: Profile) => void }) {
+export function ProfileNameField({ value, onChange }: { value: Profile; onChange: (value: Profile) => void }) {
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
-      <TextField
-        label="Nome ufficiale"
-        value={value.name}
-        onChange={(name) => onChange({ ...value, name })}
-        maxLength={200}
-      />
-      <TextField
-        label="Acronimo (facoltativo)"
-        value={value.acronym}
-        onChange={(acronym) => onChange({ ...value, acronym })}
-        maxLength={50}
-      />
-    </div>
+    <TextField
+      label="Nome ufficiale"
+      value={value.name}
+      onChange={(name) => onChange({ ...value, name })}
+      maxLength={200}
+    />
   )
 }
 
@@ -319,7 +311,7 @@ export function ProfileFields({
       <p className="text-sm text-(--pn-fg-muted)">
         Questi dati saranno pubblici solo dopo l’approvazione della scheda.
       </p>
-      {includeName && <ProfileNameFields value={value} onChange={onChange} />}
+      {includeName && <ProfileNameField value={value} onChange={onChange} />}
       <TextField
         label="Descrizione italiana"
         value={value.descriptionIt}
@@ -470,7 +462,6 @@ export function ProfilePreview({ profile, badge }: { profile: Profile | null; ba
         <AssociationMark name={profile.name} logo={profile.logo} className="size-16 sm:size-20" reveal />
         <div className="min-w-0 flex-1">
           <h3 className="text-lg font-semibold wrap-anywhere sm:text-xl">{profile.name}</h3>
-          {profile.acronym && <p className="mt-1 text-sm font-medium text-(--pn-fg-muted)">{profile.acronym}</p>}
         </div>
         {badge}
       </header>

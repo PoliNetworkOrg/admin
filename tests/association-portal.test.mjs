@@ -249,9 +249,10 @@ const comparisonProfile = {
   links: [],
 }
 
-void test("the profile comparison identifies changed values, additions and removals", () => {
+void test("the profile comparison identifies visible changes, additions and removals", () => {
   const proposed = {
     ...comparisonProfile,
+    acronym: "AA",
     descriptionIt: "Laboratori per gli studenti.",
     logo: "https://example.org/logo.png",
     email: "",

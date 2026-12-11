@@ -127,7 +127,6 @@ export async function submitProfile(
 
 const fieldLabel = new Map([
   ["name", "Nome ufficiale"],
-  ["acronym", "Acronimo"],
   ["descriptionIt", "Descrizione italiana"],
   ["descriptionEn", "Descrizione inglese"],
   ["email", "Email"],

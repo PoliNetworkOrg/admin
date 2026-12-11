@@ -58,7 +58,7 @@ import {
   panelClass,
   PortalTabs,
   ProfileFields,
-  ProfileNameFields,
+  ProfileNameField,
   ProfilePreview,
   ReasonDialog,
   listStatusWidth,
@@ -1338,7 +1338,7 @@ export function PortalDetail({
             <fieldset disabled={submittingDialog || !!profileAttempt.current?.saved} className="flex flex-col gap-4">
               {edit.registration ? (
                 // The registration asks only for the name: the public profile is a request of its own.
-                <ProfileNameFields
+                <ProfileNameField
                   value={edit.profile}
                   onChange={(profile) => setEdit((current) => current && { ...current, profile })}
                 />
