@@ -195,6 +195,19 @@ const accessRole = (r: Record): Request["role"] =>
   r.members.some((m) => m.active && m.role === "responsible") ? "collaborator" : "responsible"
 const responsible = (r: Record, v: Viewer) =>
   v.operator || (r.status === "active" && activeMember(r, v)?.role === "responsible")
+const openStatus = (status: Request["status"]) => ["draft", "changes", "submitted"].includes(status)
+/** As in the backend: until the Direttivo decides, the applicant may prepare and send the public profile too. */
+const applicant = (r: Record, v: Viewer) =>
+  !r.registered && r.requests.some((q) => q.kind === "registration" && q.by === v.sub && openStatus(q.status))
+function closeApplicantProfile(r: Record, response: string) {
+  if (r.registered || r.requests.some((q) => q.kind === "registration" && openStatus(q.status))) return
+  for (const q of r.requests) {
+    if (q.kind !== "content" || !openStatus(q.status)) continue
+    q.status = "withdrawn"
+    q.response = response
+    q.updatedAt = new Date().toISOString()
+  }
+}
 const operator = (v: Viewer) => {
   if (!v.operator) fail("FORBIDDEN", "PoliNetwork approval is required")
 }
@@ -283,9 +296,14 @@ const roleName = (role: Member["role"]) => (role === "responsible" ? "responsabi
 export function present(r: Record, v: Viewer) {
   if (!accessible(r, v)) fail("NOT_FOUND", "Association not found")
   const member = !!activeMember(r, v)
-  // A claimant sees their own application, never another claimant's evidence or the private working profile.
+  // A claimant sees their own application, never another claimant's evidence or the private working profile. The
+  // profile they prepared with a registration stays theirs to read once it closes with it, so they know why.
   const requests = r.requests.filter(
-    (q) => v.operator || (q.kind === "content" ? member : q.by === v.sub || q.targetSub === v.sub)
+    (q) =>
+      v.operator ||
+      (q.kind === "content"
+        ? member || applicant(r, v) || (!r.registered && q.by === v.sub)
+        : q.by === v.sub || q.targetSub === v.sub)
   )
   return {
     ...summary(r, v),
@@ -303,8 +321,8 @@ export function present(r: Record, v: Viewer) {
         (e.requestId ? requests.some((q) => q.id === e.requestId) : member && e.action !== "Internal note updated")
     ),
     notes: v.operator ? r.notes : null,
-    canEdit: writable(r, v),
-    canSubmit: responsible(r, v),
+    canEdit: writable(r, v) || applicant(r, v),
+    canSubmit: responsible(r, v) || applicant(r, v),
     canManage: responsible(r, v),
     operator: v.operator,
   }
@@ -510,6 +528,7 @@ export function createAssociationService(
             q.decidedBy = v.name
             q.redirectId = destination.id
             source.status = "archived"
+            closeApplicantProfile(source, "Registrazione trasferita")
             remember(source, { key, fingerprint: digest, id: destination.id })
             source.revision++
             destination.revision++
@@ -547,7 +566,7 @@ export function createAssociationService(
               fail("BAD_REQUEST", "This request has no editable profile")
             if (q?.kind === "registration") {
               if (q.by !== v.sub || r.registered) fail("FORBIDDEN", "Only the applicant can edit this request")
-            } else if (!writable(r, v)) fail("FORBIDDEN", "You cannot edit this association")
+            } else if (!writable(r, v) && !applicant(r, v)) fail("FORBIDDEN", "You cannot edit this association")
             if (q && !["draft", "changes"].includes(q.status))
               fail("CONFLICT", "Withdraw the submitted request before editing")
             // Before a new request is added, so that only logos already in the record count as kept.
@@ -562,7 +581,7 @@ export function createAssociationService(
             q.profile = c.profile
             q.explanation = c.explanation
             q.updatedAt = new Date().toISOString()
-            if (!r.registered) r.profile = c.profile
+            if (!r.registered && q.kind === "registration") r.profile = c.profile
             event(r, v, "Draft saved", "", q.id)
           } else if (c.action === "reply") {
             const q = r.requests.find((q) => q.id === c.requestId)
@@ -580,7 +599,7 @@ export function createAssociationService(
           } else if (c.action === "submit" || c.action === "withdraw") {
             const q = r.requests.find((q) => q.id === c.requestId)
             if (!q) fail("NOT_FOUND", "Request not found")
-            if (q.kind === "content" ? !responsible(r, v) : q.by !== v.sub && !v.operator)
+            if (q.kind === "content" ? !responsible(r, v) && !applicant(r, v) : q.by !== v.sub && !v.operator)
               fail("FORBIDDEN", "You cannot submit this request")
             if (q.kind === "membership" && !responsible(r, v))
               fail("FORBIDDEN", "Only an active responsible can manage this proposal")
@@ -642,7 +661,7 @@ export function createAssociationService(
                 subject: `Invito — ${r.profile.name}`,
                 text: [
                   `Sei stato invitato come referente di ${r.profile.name} sulla dashboard di PoliNetwork.`,
-                  "Accedi con il tuo account Google, o con l'account PoliNetwork se sei socio. Il Direttivo di PoliNetwork approverà poi il collegamento.",
+                  "Accedi con il tuo account Google, o con l'account PoliNetwork se sei socio. PoliNetwork approverà poi il collegamento.",
                   "L'invito scade fra 14 giorni e vale una sola volta.",
                 ].join("\n"),
                 action: { label: "Accetta l'invito", url: `${dashboardUrl}/associations/invite#token=${token}` },
@@ -803,7 +822,7 @@ export function createAssociationService(
             member.role = c.role
             closePendingRepresentation(
               r,
-              "Ruolo cambiato dal Direttivo",
+              "Ruolo cambiato da PoliNetwork",
               (q) => q.kind === "membership" && q.targetSub === member.sub && !q.remove
             )
             if (was === "responsible")
@@ -829,7 +848,7 @@ export function createAssociationService(
             const address = c.email.trim().toLowerCase()
             closePendingRepresentation(
               r,
-              "Referente aggiunto dal Direttivo",
+              "Referente aggiunto da PoliNetwork",
               (q) =>
                 (q.targetSub === account.sub && (q.kind === "access" || q.membershipSource === "invite")) ||
                 (q.membershipSource === "invite" && !q.accepted && q.email.trim().toLowerCase() === address)
@@ -846,7 +865,7 @@ export function createAssociationService(
                 to: account.email,
                 subject: `Ora rappresenti ${r.profile.name}`,
                 text: [
-                  `Il Direttivo di PoliNetwork ti ha aggiunto come ${roleName(c.role)} di ${r.profile.name}.`,
+                  `PoliNetwork ti ha aggiunto come ${roleName(c.role)} di ${r.profile.name}.`,
                   "Puoi già gestire l’associazione dal portale con questo account.",
                 ].join("\n"),
                 action: { label: "Apri l’associazione", url: `${dashboardUrl}/dashboard/associations/${r.id}` },
@@ -865,6 +884,7 @@ export function createAssociationService(
             unretire(r)
             event(r, v, "Association restored", c.reason)
           }
+          closeApplicantProfile(r, "Registrazione chiusa senza approvazione")
           remember(r, { key, fingerprint: digest, id: r.id })
           r.revision++
           return { id: r.id, replayed: false }

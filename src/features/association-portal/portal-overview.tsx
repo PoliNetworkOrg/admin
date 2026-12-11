@@ -1,13 +1,13 @@
 import { Link } from "@tanstack/react-router"
 import { ArrowRight, CalendarDays, ClipboardList, Globe2, UsersRound } from "lucide-react"
 
-import { InlineAlert, SectionHeading, StatusBadge } from "@/components/primitives"
+import { InlineAlert, SectionHeading } from "@/components/primitives"
 import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 import { eventsNeedingAttention, EventStatusBadge } from "./portal-calendar"
 import { formatMoment } from "./portal-dates"
-import { isOpenRequest, RequestStatus, requestTitle } from "./portal-ui"
+import { isOpenRequest, listStatusWidth, PortalBadge, RequestStatus, requestTitle } from "./portal-ui"
 import type { CalendarEvent, Detail, Request } from "./portal.contract"
 
 const overviewPanel = "min-w-0 overflow-hidden rounded-xl border border-(--pn-line) bg-(--pn-surface)"
@@ -56,7 +56,7 @@ export function AssociationOverview({
           <span className="block text-sm wrap-anywhere text-(--pn-fg-muted)">{context}</span>
         </span>
         <span className="hidden min-[460px]:block">
-          <EventStatusBadge event={event} />
+          <EventStatusBadge event={event} className={listStatusWidth} />
         </span>
         <ArrowRight className="size-4 shrink-0 text-(--pn-fg-muted) group-hover:text-(--pn-accent)" aria-hidden />
       </Link>
@@ -72,7 +72,7 @@ export function AssociationOverview({
       >
         <ClipboardList className="size-4 shrink-0 text-(--pn-accent)" aria-hidden />
         <span className="min-w-0 flex-1 text-sm font-medium wrap-anywhere">{requestTitle(request)}</span>
-        <RequestStatus request={request} />
+        <RequestStatus request={request} className={listStatusWidth} />
         <ArrowRight className="size-4 shrink-0 text-(--pn-fg-muted) group-hover:text-(--pn-accent)" aria-hidden />
       </Link>
     </li>
@@ -150,9 +150,9 @@ export function AssociationOverview({
             </div>
             <span className="min-w-0 flex-1">
               <span className="mb-1 block text-sm font-semibold">Scheda pubblica</span>
-              <StatusBadge tone={association.publishedProfile ? "success" : "neutral"}>
+              <PortalBadge tone={association.publishedProfile ? "success" : "neutral"}>
                 {association.publishedProfile ? "Pubblicata" : "Non pubblicata"}
-              </StatusBadge>
+              </PortalBadge>
             </span>
             <ArrowRight className="size-4 shrink-0 text-(--pn-fg-muted) group-hover:text-(--pn-accent)" aria-hidden />
           </Link>

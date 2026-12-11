@@ -111,7 +111,7 @@ const messages = new Map([
   ["Only an active responsible can manage this proposal", "Solo un responsabile attivo può gestire questa proposta."],
   [
     "Only a responsible or approver can propose representatives for an active association",
-    "Solo un responsabile o il Direttivo può proporre referenti per un’associazione attiva.",
+    "Solo un responsabile o PoliNetwork può proporre referenti per un’associazione attiva.",
   ],
   ["The proposer is no longer a responsible", "Chi ha fatto la proposta non è più responsabile."],
   [

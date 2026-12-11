@@ -9,12 +9,14 @@ import { refSchema } from "@/features/association-portal/portal.contract"
 import { getPortalAssociation } from "@/features/association-portal/portal.functions"
 
 const portalTabs = z.enum(["home", "profile", "events", "requests", "members", "activity"])
-type PortalDetailSearch = { tab?: z.infer<typeof portalTabs>; request?: string }
+/** `created`: just registered from the list, so the page confirms it before suggesting the next step. */
+type PortalDetailSearch = { tab?: z.infer<typeof portalTabs>; request?: string; created?: boolean }
 
 export const Route = createFileRoute("/dashboard/associations/$id")({
   validateSearch: (search): PortalDetailSearch => ({
     tab: portalTabs.safeParse(search.tab).data,
     request: z.uuid().safeParse(search.request).data,
+    created: z.literal(true).safeParse(search.created).data,
   }),
   loader: async ({ params }) => {
     const parsed = refSchema.safeParse(params)

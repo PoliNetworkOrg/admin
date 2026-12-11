@@ -2,7 +2,6 @@ import type { Profile } from "./portal.contract"
 
 const profileFields = [
   ["name", "Nome ufficiale"],
-  ["acronym", "Acronimo"],
   ["descriptionIt", "Descrizione in italiano"],
   ["descriptionEn", "Descrizione in inglese"],
   ["email", "Email pubblica"],

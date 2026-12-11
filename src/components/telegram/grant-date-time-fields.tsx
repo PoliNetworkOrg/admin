@@ -1,5 +1,5 @@
-import { CalendarIcon, Clock3 } from "lucide-react"
-import { type ReactNode, useMemo, useState } from "react"
+import { CalendarIcon } from "lucide-react"
+import { type ReactNode, useState } from "react"
 
 import {
   buttonMotion,
@@ -8,11 +8,11 @@ import {
   FormField,
   raisedSurface,
   SegmentedControl,
+  TimeField,
 } from "@/components/primitives"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { WheelPicker, WheelPickerColumn } from "@/components/ui/wheel-picker"
 import { formatDate } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
@@ -54,13 +54,12 @@ function clampToMinimum(date: Date, minimum?: Date) {
   return minimum && date < minimum ? new Date(minimum) : date
 }
 
-const HOUR_VALUES = Array.from({ length: 24 }, (_, hour) => pad(hour))
-const MINUTE_VALUES = Array.from({ length: 60 }, (_, minute) => pad(minute))
-
 const pickerButton = cn(
   buttonMotion,
   "h-9 justify-start gap-2 border-(--pn-line-strong) bg-(--pn-surface) px-3 text-sm font-normal text-(--pn-fg) shadow-none pointer-coarse:h-10 pointer-coarse:text-base hover:bg-(--pn-hover) aria-invalid:border-(--pn-danger-solid) [&_svg]:text-(--pn-fg-muted)"
 )
+
+const clockTime = (date: Date) => `${pad(date.getHours())}:${pad(date.getMinutes())}`
 
 type DateTimeInputProps = {
   id: string
@@ -75,13 +74,8 @@ type DateTimeInputProps = {
 function DateTimeInput({ id, label, value, onChange, minimum, invalid, disabled }: DateTimeInputProps) {
   const selected = parseLocalDateTime(value)
   const [dateOpen, setDateOpen] = useState(false)
-  const [timeOpen, setTimeOpen] = useState(false)
-  const [draft, setDraft] = useState(() => clampToMinimum(selected ?? new Date(), minimum))
-
-  function updateTimeOpen(next: boolean) {
-    if (next) setDraft(clampToMinimum(selected ?? new Date(), minimum))
-    setTimeOpen(next)
-  }
+  // The day a time applies to: the chosen one, or today (never before the minimum) until a day is chosen.
+  const day = selected ?? clampToMinimum(new Date(), minimum)
 
   function chooseDate(date: Date | undefined) {
     if (!date) return
@@ -91,37 +85,12 @@ function DateTimeInput({ id, label, value, onChange, minimum, invalid, disabled 
     setDateOpen(false)
   }
 
-  function chooseHour(hour: string) {
-    const next = new Date(draft)
-    next.setHours(Number(hour))
-    setDraft(clampToMinimum(next, minimum))
+  function chooseTime(time: string) {
+    const [hours, minutes] = time.split(":").map(Number)
+    const next = new Date(day)
+    next.setHours(hours, minutes, 0, 0)
+    onChange(localDateTimeValue(clampToMinimum(next, minimum)))
   }
-
-  function chooseMinute(minute: string) {
-    const next = new Date(draft)
-    next.setMinutes(Number(minute))
-    setDraft(clampToMinimum(next, minimum))
-  }
-
-  const hourOptions = useMemo(
-    () =>
-      HOUR_VALUES.map((hour) => {
-        const endOfHour = new Date(draft)
-        endOfHour.setHours(Number(hour), 59, 59, 999)
-        return { value: hour, disabled: Boolean(minimum && sameLocalDay(draft, minimum) && endOfHour < minimum) }
-      }),
-    [draft, minimum]
-  )
-
-  const minuteOptions = useMemo(
-    () =>
-      MINUTE_VALUES.map((minute) => {
-        const candidate = new Date(draft)
-        candidate.setMinutes(Number(minute), 0, 0)
-        return { value: minute, disabled: Boolean(minimum && sameLocalDay(draft, minimum) && candidate < minimum) }
-      }),
-    [draft, minimum]
-  )
 
   const describedBy = invalid ? fieldHintId(id) : undefined
 
@@ -162,59 +131,16 @@ function DateTimeInput({ id, label, value, onChange, minimum, invalid, disabled 
           />
         </PopoverContent>
       </Popover>
-      <Popover open={timeOpen} onOpenChange={updateTimeOpen}>
-        <PopoverTrigger
-          render={
-            <Button
-              type="button"
-              variant="outline"
-              className={pickerButton}
-              aria-label={`${label} time, 24-hour format`}
-              aria-invalid={invalid || undefined}
-              aria-describedby={describedBy}
-              disabled={disabled}
-            />
-          }
-        >
-          <Clock3 aria-hidden data-icon="inline-start" />
-          <span className={cn("font-mono tabular-nums", !selected && "text-(--pn-fg-subtle)")}>
-            {selected ? `${pad(selected.getHours())}:${pad(selected.getMinutes())}` : "--:--"}
-          </span>
-        </PopoverTrigger>
-        <PopoverContent align="end" className={cn(raisedSurface, floatingMotion, "w-44 gap-2 rounded-(--pn-r-4) p-2")}>
-          <p className="px-1 text-xs text-(--pn-fg-muted)">24-hour time</p>
-          <WheelPicker aria-label={`${label} time`} itemHeight={30} visibleCount={3}>
-            <WheelPickerColumn
-              aria-label="Hour"
-              options={hourOptions}
-              value={pad(draft.getHours())}
-              onChange={chooseHour}
-              loop
-            />
-            <span aria-hidden className="flex items-center font-mono text-(--pn-fg-muted)">
-              :
-            </span>
-            <WheelPickerColumn
-              aria-label="Minute"
-              options={minuteOptions}
-              value={pad(draft.getMinutes())}
-              onChange={chooseMinute}
-              loop
-            />
-          </WheelPicker>
-          <Button
-            type="button"
-            size="sm"
-            className={cn(buttonMotion, "w-full")}
-            onClick={() => {
-              onChange(localDateTimeValue(draft))
-              setTimeOpen(false)
-            }}
-          >
-            Done
-          </Button>
-        </PopoverContent>
-      </Popover>
+      <TimeField
+        aria-label={`${label} time, 24-hour format`}
+        value={selected ? clockTime(selected) : ""}
+        onChange={chooseTime}
+        minimum={minimum && sameLocalDay(day, minimum) ? clockTime(minimum) : undefined}
+        invalid={invalid}
+        describedBy={describedBy}
+        disabled={disabled}
+        className={pickerButton}
+      />
     </div>
   )
 }

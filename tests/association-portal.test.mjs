@@ -249,9 +249,10 @@ const comparisonProfile = {
   links: [],
 }
 
-void test("the profile comparison identifies changed values, additions and removals", () => {
+void test("the profile comparison identifies visible changes, additions and removals", () => {
   const proposed = {
     ...comparisonProfile,
+    acronym: "AA",
     descriptionIt: "Laboratori per gli studenti.",
     logo: "https://example.org/logo.png",
     email: "",
@@ -1240,6 +1241,88 @@ void test("a deleted co-organizer leaves the Direttivo's event", async () => {
   await events.command(approver, { id, revision: event.revision, action: "submit" })
   event = await events.get(approver, id)
   assert.deepEqual([event.status, event.published?.content.coOrganizerIds], ["approved", []])
+})
+
+void test("an applicant sends the public profile as a second request, approved after the registration", async () => {
+  const { createPortalFixture } = await import("../src/features/association-portal/portal.fake.server.ts")
+  const applicantUser = { sub: "local-applicant", name: "Applicant", email: "applicant@example.org" }
+  const operatorUser = { sub: "local-operator", name: "Operator", email: "operator@example.org" }
+  const fixture = createPortalFixture(operatorUser, "operator")
+  const { service } = fixture
+  const approver = fixture.viewer(operatorUser, ["admin:access", "associations:review"])
+  const applicant = fixture.viewer(applicantUser, [])
+  const registrationProfile = { ...PROFILE, name: "Associazione Delta", descriptionIt: "", descriptionEn: "" }
+  const { id } = await service.create(applicant, {
+    profile: registrationProfile,
+    explanation: "Sono il presidente",
+    submit: true,
+    commandId: randomUUID(),
+  })
+  const send = async (viewer, command) =>
+    service.command(viewer, {
+      ...command,
+      id,
+      revision: (await service.get(approver, id)).revision,
+      commandId: randomUUID(),
+    })
+  assert.deepEqual(
+    [(await service.get(applicant, id)).canEdit, (await service.get(applicant, id)).canSubmit],
+    [true, true]
+  )
+  const publicProfile = { ...registrationProfile, descriptionIt: "Attività", descriptionEn: "Activities" }
+  await send(applicant, { action: "save", requestId: null, profile: publicProfile, explanation: "Prima pubblicazione" })
+  let detail = await service.get(applicant, id)
+  const [registration, content] = detail.requests
+  assert.deepEqual([registration.kind, content.kind, detail.profile.descriptionIt], ["registration", "content", ""])
+  await send(applicant, { action: "submit", requestId: content.id })
+  await assert.rejects(
+    send(approver, { action: "review", requestId: content.id, decision: "approve", reason: "Ok" }),
+    /Register the association first/
+  )
+  await send(approver, { action: "review", requestId: registration.id, decision: "approve", reason: "Verificata" })
+  assert.equal((await service.get(applicant, id)).published, false)
+  await send(approver, { action: "review", requestId: content.id, decision: "approve", reason: "Ok" })
+  detail = await service.get(applicant, id)
+  assert.deepEqual([detail.publishedProfile?.descriptionEn, detail.role], ["Activities", "responsible"])
+})
+
+void test("an applicant still reads the profile closed with a rejected registration, and why", async () => {
+  const { createPortalFixture } = await import("../src/features/association-portal/portal.fake.server.ts")
+  const applicantUser = { sub: "local-applicant", name: "Applicant", email: "applicant@example.org" }
+  const operatorUser = { sub: "local-operator", name: "Operator", email: "operator@example.org" }
+  const fixture = createPortalFixture(operatorUser, "operator")
+  const { service } = fixture
+  const approver = fixture.viewer(operatorUser, ["admin:access", "associations:review"])
+  const applicant = fixture.viewer(applicantUser, [])
+  const { id } = await service.create(applicant, {
+    profile: { ...PROFILE, name: "Associazione Epsilon" },
+    explanation: "Sono il presidente",
+    submit: true,
+    commandId: randomUUID(),
+  })
+  const send = async (viewer, command) =>
+    service.command(viewer, {
+      ...command,
+      id,
+      revision: (await service.get(approver, id)).revision,
+      commandId: randomUUID(),
+    })
+  const publicProfile = {
+    ...PROFILE,
+    name: "Associazione Epsilon",
+    descriptionIt: "Attività",
+    descriptionEn: "Activities",
+  }
+  await send(applicant, { action: "save", requestId: null, profile: publicProfile, explanation: "Prima pubblicazione" })
+  const [registration, content] = (await service.get(applicant, id)).requests
+  await send(applicant, { action: "submit", requestId: content.id })
+  await send(approver, { action: "review", requestId: registration.id, decision: "reject", reason: "Non verificata" })
+  const detail = await service.get(applicant, id)
+  const closed = detail.requests.find((q) => q.id === content.id)
+  assert.deepEqual(
+    [closed?.status, closed?.response, detail.canEdit],
+    ["withdrawn", "Registrazione chiusa senza approvazione", false]
+  )
 })
 
 void test("restoring a deleted application reopens its request; only approvers learn it was deleted", async () => {

@@ -1,10 +1,8 @@
 import { diffWordsWithSpace } from "diff"
 import type { ReactNode } from "react"
 
-import { StatusBadge } from "@/components/primitives"
-
 import { compareProfiles } from "./portal-profile-changes"
-import { platformLabel, ProfilePreview } from "./portal-ui"
+import { platformLabel, PortalBadge, ProfilePreview } from "./portal-ui"
 import type { Profile } from "./portal.contract"
 
 const absent = <span className="text-sm text-(--pn-fg-muted)">Assente</span>
@@ -28,9 +26,17 @@ function Mark({ before = false, children }: { before?: boolean; children: ReactN
   )
 }
 
-function TextChange({ field, before, after }: ReturnType<typeof compareProfiles>["fields"][number]) {
-  const language = field === "descriptionEn" ? "en" : field === "descriptionIt" ? "it" : undefined
-  const parts = language && before && after ? diffWordsWithSpace(before, after, { maxEditLength: 300 }) : undefined
+type Change = {
+  label: string
+  before: string | null
+  after: string | null
+  /** Mark the changed words rather than the whole value. */
+  words?: boolean
+  language?: "it" | "en"
+}
+
+function TextChange({ before, after, words, language }: Change) {
+  const parts = words && before && after ? diffWordsWithSpace(before, after, { maxEditLength: 300 }) : undefined
   return (
     <div className={sides}>
       <Side heading="Online">
@@ -100,6 +106,27 @@ function ChangedLinks({ links, ordered }: { links: Profile["links"]; ordered: bo
   )
 }
 
+/** One changed field: its name and whether it is added, changed or removed, then what is online next to the proposal. */
+export function FieldChange(change: Change) {
+  return (
+    <div className="overflow-hidden rounded-lg border border-(--pn-line)">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-(--pn-line) bg-(--pn-muted) px-4 py-2.5">
+        <h4 className="text-sm font-semibold">{change.label}</h4>
+        {change.before ? (
+          change.after ? (
+            <PortalBadge tone="brand">Modifica</PortalBadge>
+          ) : (
+            <PortalBadge tone="danger">Rimozione</PortalBadge>
+          )
+        ) : (
+          <PortalBadge tone="success">Aggiunta</PortalBadge>
+        )}
+      </div>
+      <TextChange {...change} />
+    </div>
+  )
+}
+
 export function ProfileComparison({ published, proposed }: { published: Profile; proposed: Profile }) {
   const { fields, links } = compareProfiles(published, proposed)
   return (
@@ -112,31 +139,20 @@ export function ProfileComparison({ published, proposed }: { published: Profile;
             : "La proposta coincide con la scheda attualmente pubblicata sul sito."}
         </p>
       </header>
-      {fields.map((change) => (
-        <div key={change.field} className="overflow-hidden rounded-lg border border-(--pn-line)">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-(--pn-line) bg-(--pn-muted) px-4 py-2.5">
-            <h4 className="text-sm font-semibold">{change.label}</h4>
-            {change.before ? (
-              change.after ? (
-                <StatusBadge tone="brand">Modifica</StatusBadge>
-              ) : (
-                <StatusBadge tone="danger">Rimozione</StatusBadge>
-              )
-            ) : (
-              <StatusBadge tone="success">Aggiunta</StatusBadge>
-            )}
-          </div>
-          <TextChange {...change} />
-        </div>
-      ))}
+      {fields.map(({ field, label, before, after }) => {
+        const language = field === "descriptionEn" ? "en" : field === "descriptionIt" ? "it" : undefined
+        return (
+          <FieldChange key={field} label={label} before={before} after={after} words={!!language} language={language} />
+        )
+      })}
       {links && (
         <div className="overflow-hidden rounded-lg border border-(--pn-line)">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-(--pn-line) bg-(--pn-muted) px-4 py-2.5">
             <h4 className="text-sm font-semibold">Sito e social</h4>
             <div className="flex flex-wrap gap-2">
-              {links.reordered && <StatusBadge tone="brand">Ordine modificato</StatusBadge>}
-              {!!links.removed && <StatusBadge tone="danger">{links.removed} da rimuovere</StatusBadge>}
-              {!!links.added && <StatusBadge tone="success">{links.added} da aggiungere</StatusBadge>}
+              {links.reordered && <PortalBadge tone="brand">Ordine modificato</PortalBadge>}
+              {!!links.removed && <PortalBadge tone="danger">{links.removed} da rimuovere</PortalBadge>}
+              {!!links.added && <PortalBadge tone="success">{links.added} da aggiungere</PortalBadge>}
             </div>
           </div>
           <div className={sides}>

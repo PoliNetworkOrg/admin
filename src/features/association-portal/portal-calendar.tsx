@@ -1,6 +1,6 @@
 import { Link, useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
-import { ArrowRight, CalendarDays, Clock3, MapPin, Plus, UsersRound } from "lucide-react"
+import { ArrowRight, CalendarDays, Clock3, Link2, MapPin, Plus, UsersRound } from "lucide-react"
 import { useEffect, useId, useState } from "react"
 
 import {
@@ -9,20 +9,21 @@ import {
   ConfirmDialog,
   DataTable,
   DateField,
+  buttonTones,
   EmptyState,
   fieldControl,
   FileButton,
   FormDialog,
   FormField,
   InlineAlert,
-  KeyValueList,
   RadioCard,
   RadioCardGroup,
   RecordHeader,
   SectionHeading,
   SegmentedControl,
+  FilterMenu,
   SelectField,
-  StatusBadge,
+  TimeField,
   type DataTableColumn,
   type StatusTone,
 } from "@/components/primitives"
@@ -33,12 +34,12 @@ import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
 
 import { changePortalEvent, createPortalEvent, uploadPortalPoster } from "./event.functions"
-import { formatMoment, romeMoment, romeParts, romeTimeExists } from "./portal-dates"
-import { EventWebsitePreview } from "./portal-event-preview"
+import { formatMoment, formatMomentWithOffset, formatSpan, romeMoment, romeParts, romeTimeExists } from "./portal-dates"
 import { parseForm } from "./portal-form"
 import { PortalMedia } from "./portal-media"
+import { FieldChange } from "./portal-profile-comparison"
 import { createPoliNetworkEvent, reviewPortalEvent } from "./portal-review.functions"
-import { panelClass, TextField } from "./portal-ui"
+import { listStatusWidth, panelClass, PortalBadge, TextField } from "./portal-ui"
 import {
   type CalendarEvent,
   type EventCommand,
@@ -117,39 +118,88 @@ const collaborationGate = (event: CalendarEvent) => {
 const changingPublished = (event: CalendarEvent) =>
   !!event.published && event.status !== "approved" && event.status !== "cancelled"
 
-function WorkingStatusBadge({ event }: { event: CalendarEvent }) {
+function WorkingStatusBadge({ event, className }: { event: CalendarEvent; className?: string }) {
   const gate = collaborationGate(event)
-  if (gate === "declined") return <StatusBadge tone="danger">Collaborazione rifiutata</StatusBadge>
-  if (gate === "pending") return <StatusBadge tone="warning">In attesa di conferme</StatusBadge>
+  if (gate === "declined")
+    return (
+      <PortalBadge tone="danger" className={className}>
+        Collaborazione rifiutata
+      </PortalBadge>
+    )
+  if (gate === "pending")
+    return (
+      <PortalBadge tone="warning" className={className}>
+        In attesa di conferme
+      </PortalBadge>
+    )
   // Nobody approves the Direttivo's own events: they are published.
   if (event.status === "approved" && event.managedBy === "polinetwork")
-    return <StatusBadge tone="success">Pubblicato</StatusBadge>
-  return <StatusBadge tone={statusTone[event.status]}>{eventStatusLabel[event.status]}</StatusBadge>
+    return (
+      <PortalBadge tone="success" className={className}>
+        Pubblicato
+      </PortalBadge>
+    )
+  return (
+    <PortalBadge tone={statusTone[event.status]} className={className}>
+      {eventStatusLabel[event.status]}
+    </PortalBadge>
+  )
 }
 
-/** The status of the version being worked on, and whether an approved one is meanwhile on the website. */
-export function EventStatusBadge({ event }: { event: CalendarEvent }) {
-  if (!changingPublished(event)) return <WorkingStatusBadge event={event} />
-  return (
-    <span className="inline-flex flex-wrap items-center gap-1">
-      <StatusBadge tone="success">Pubblicato</StatusBadge>
-      <WorkingStatusBadge event={event} />
-    </span>
-  )
+/**
+ * One badge per event. A published event being changed is named after its changes ("Modifiche da valutare"): the
+ * approved version stays online meanwhile, which the event page shows as its Versione online.
+ */
+export function EventStatusBadge({ event, className }: { event: CalendarEvent; className?: string }) {
+  if (!changingPublished(event) || collaborationGate(event))
+    return <WorkingStatusBadge event={event} className={className} />
+  if (event.status === "submitted")
+    return (
+      <PortalBadge tone="brand" className={className}>
+        {event.operator ? "Modifiche da valutare" : "Modifiche in revisione"}
+      </PortalBadge>
+    )
+  if (event.status === "draft")
+    return (
+      <PortalBadge tone="neutral" className={className}>
+        Modifiche in bozza
+      </PortalBadge>
+    )
+  return <WorkingStatusBadge event={event} className={className} />
 }
 
 function CollaborationStatus({ decision }: Pick<CalendarEvent["coOrganizers"][number], "decision">) {
   switch (decision) {
     case "confirmed":
-      return <StatusBadge tone="success">Confermata</StatusBadge>
+      return (
+        <PortalBadge className={listStatusWidth} tone="success">
+          Confermata
+        </PortalBadge>
+      )
     case "declined":
-      return <StatusBadge tone="danger">Rifiutata</StatusBadge>
+      return (
+        <PortalBadge className={listStatusWidth} tone="danger">
+          Rifiutata
+        </PortalBadge>
+      )
     case "legacy":
-      return <StatusBadge tone="neutral">Concordata in precedenza</StatusBadge>
+      return (
+        <PortalBadge className={listStatusWidth} tone="neutral">
+          Concordata in precedenza
+        </PortalBadge>
+      )
     case "polinetwork":
-      return <StatusBadge tone="neutral">Inserita da PoliNetwork</StatusBadge>
+      return (
+        <PortalBadge className={listStatusWidth} tone="neutral">
+          Inserita da PoliNetwork
+        </PortalBadge>
+      )
     default:
-      return <StatusBadge tone="warning">In attesa</StatusBadge>
+      return (
+        <PortalBadge className={listStatusWidth} tone="warning">
+          In attesa
+        </PortalBadge>
+      )
   }
 }
 
@@ -290,13 +340,7 @@ function MomentFields({
         />
       </FormField>
       <FormField htmlFor={`${id}-time`} label={timeLabel}>
-        <Input
-          id={`${id}-time`}
-          type="time"
-          className={fieldControl}
-          value={value.time}
-          onChange={(e) => onChange({ ...value, time: e.target.value })}
-        />
+        <TimeField id={`${id}-time`} value={value.time} onChange={(time) => onChange({ ...value, time })} locale="it" />
       </FormField>
       {optional && (value.day || value.time) ? (
         <Button variant="outline" onClick={() => onChange({ day: "", time: "" })}>
@@ -346,7 +390,6 @@ function useSubmission() {
 function EventDialog({
   title,
   associationId,
-  associationName,
   initial,
   known,
   approved = false,
@@ -358,7 +401,6 @@ function EventDialog({
 }: {
   title: string
   associationId: string | null
-  associationName: string
   initial: EventContent
   /** The co-organizers already chosen, named even if the directory no longer lists them. */
   known: Association[]
@@ -387,11 +429,6 @@ function EventDialog({
   )
   const [organizerId, setOrganizerId] = useState<string | null>(associationId)
   const organizer = chooseOrganizer ? (organizerKind === "association" ? organizerId : null) : associationId
-  const organizerName = chooseOrganizer
-    ? organizer
-      ? (directory?.find((d) => d.id === organizer)?.name ?? "")
-      : "PoliNetwork"
-    : associationName
   useEffect(() => {
     let live = true
     // The Direttivo may choose any association the backend accepts, registered and active, published or not; the
@@ -622,7 +659,13 @@ function EventDialog({
               }}
             />
             {value.poster && (
-              <Button variant="ghost" size="sm" disabled={uploading} onClick={() => set("poster", null)}>
+              <Button
+                variant="outline"
+                size="sm"
+                className={buttonTones.dangerOutline}
+                disabled={uploading}
+                onClick={() => set("poster", null)}
+              >
                 Togli locandina
               </Button>
             )}
@@ -641,20 +684,6 @@ function EventDialog({
             direttivo={direttivo}
           />
         )}
-        <details className="rounded-lg border border-(--pn-line) bg-(--pn-muted) p-3">
-          <summary className="cursor-pointer text-sm font-medium">Guarda l’anteprima sul sito</summary>
-          <div className="pt-3">
-            <EventWebsitePreview
-              content={content}
-              organizers={[
-                organizerName || "Associazione da scegliere",
-                ...options
-                  .filter((association) => content.coOrganizerIds.includes(association.id))
-                  .map(({ name }) => name),
-              ]}
-            />
-          </div>
-        </details>
       </fieldset>
     </FormDialog>
   )
@@ -703,7 +732,7 @@ function EventList({ events, associationId }: { events: CalendarEvent[]; associa
               const Icon = invitation ? UsersRound : CalendarDays
               const hint = invitation
                 ? byDirettivo(event)
-                  ? "Invito dal Direttivo di PoliNetwork"
+                  ? "Invito da PoliNetwork"
                   : `Invito da ${event.associationName}`
                 : event.status === "changes_requested"
                   ? eventFeedback(event)
@@ -715,20 +744,25 @@ function EventList({ events, associationId }: { events: CalendarEvent[]; associa
                   </span>
                   <div className="flex min-w-0 flex-1 flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                     <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-sm font-semibold wrap-anywhere">{untitled(event)}</h3>
-                        <EventStatusBadge event={event} />
-                      </div>
+                      <h3 className="text-sm font-semibold wrap-anywhere">{untitled(event)}</h3>
                       {hint && <p className="line-clamp-2 text-sm wrap-anywhere text-(--pn-fg-muted)">{hint}</p>}
                     </div>
-                    <Link
-                      to="/dashboard/associations/events/$eventId"
-                      params={{ eventId: event.id }}
-                      aria-label={`${action} «${untitled(event)}»`}
-                      className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "shrink-0 text-(--pn-accent)")}
-                    >
-                      {action} <ArrowRight data-icon="inline-end" aria-hidden />
-                    </Link>
+                    {/* Badges of one width in their own column, before the action. */}
+                    <div className="flex shrink-0 flex-wrap items-center gap-2 sm:gap-3">
+                      <EventStatusBadge event={event} className={listStatusWidth} />
+                      <Link
+                        to="/dashboard/associations/events/$eventId"
+                        params={{ eventId: event.id }}
+                        aria-label={`${action} «${untitled(event)}»`}
+                        className={cn(
+                          buttonVariants({ variant: "ghost", size: "sm" }),
+                          // One width for every action, so the badges before them line up.
+                          "shrink-0 text-(--pn-accent) sm:w-40 sm:justify-end"
+                        )}
+                      >
+                        {action} <ArrowRight data-icon="inline-end" aria-hidden />
+                      </Link>
+                    </div>
                   </div>
                 </li>
               )
@@ -757,15 +791,15 @@ function EventList({ events, associationId }: { events: CalendarEvent[]; associa
                 <div className="flex min-w-0 flex-1 flex-col items-start gap-3 p-4">
                   <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <h3 className="text-base font-semibold wrap-anywhere">{untitled(event)}</h3>
-                    <EventStatusBadge event={event} />
+                    <EventStatusBadge event={event} className={listStatusWidth} />
                   </div>
                   <EventDateAndPlace content={event.content} />
                   {byDirettivo(event) ? (
                     <p className="text-sm wrap-anywhere text-(--pn-fg-muted)">
                       {event.associationId === associationId
-                        ? "Preparato dal Direttivo di PoliNetwork"
+                        ? "Preparato da PoliNetwork"
                         : event.associationId
-                          ? `Organizzato da ${event.associationName} con il Direttivo`
+                          ? `Organizzato da ${event.associationName} con PoliNetwork`
                           : "Organizzato da PoliNetwork"}
                     </p>
                   ) : (
@@ -782,17 +816,6 @@ function EventList({ events, associationId }: { events: CalendarEvent[]; associa
                     >
                       Apri evento <ArrowRight data-icon="inline-end" aria-hidden />
                     </Link>
-                    {event.content.poster && (
-                      <Link
-                        to="/dashboard/associations/events/$eventId"
-                        params={{ eventId: event.id }}
-                        hash="anteprima-sul-sito"
-                        className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "text-(--pn-accent)")}
-                        aria-label={`Anteprima sul sito di «${untitled(event)}»`}
-                      >
-                        Anteprima sul sito
-                      </Link>
-                    )}
                   </div>
                 </div>
               </li>
@@ -807,12 +830,10 @@ function EventList({ events, associationId }: { events: CalendarEvent[]; associa
 /** The association's events, its own and those it co-organizes, in its Eventi tab. */
 export function EventsTab({
   associationId,
-  associationName,
   events,
   canCreate,
 }: {
   associationId: string
-  associationName: string
   events: CalendarEvent[]
   canCreate: boolean
 }) {
@@ -845,7 +866,6 @@ export function EventsTab({
         <EventDialog
           title="Nuovo evento"
           associationId={associationId}
-          associationName={associationName}
           initial={EMPTY_EVENT}
           known={[]}
           onClose={() => setCreating(null)}
@@ -1083,11 +1103,7 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
           <RecordHeader
             title={c.title || "Evento senza titolo"}
             badge={<EventStatusBadge event={e} />}
-            meta={
-              direttivo
-                ? `Organizzato da ${e.associationName} · preparato dal Direttivo (${e.createdByName})`
-                : `${e.associationName} · proposto da ${e.createdByName}`
-            }
+            meta={direttivo ? `${e.associationName}, preparato da PoliNetwork` : e.associationName}
             actions={
               <>
                 {e.canEdit && (
@@ -1192,7 +1208,7 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
           {e.coOrganizer && (e.status === "draft" || e.status === "changes_requested") && (
             <InlineAlert tone="info">
               {direttivo
-                ? "Il Direttivo di PoliNetwork sta aggiornando l’evento. Quando lo invierà di nuovo riceverai un nuovo invito a confermarlo."
+                ? "PoliNetwork sta aggiornando l’evento. Quando lo invierà di nuovo riceverai un nuovo invito a confermarlo."
                 : `${e.associationName} sta aggiornando l’evento. Quando lo invierà di nuovo a PoliNetwork riceverai un nuovo invito a confermare la collaborazione.`}
             </InlineAlert>
           )}
@@ -1251,130 +1267,10 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
               L’evento è annullato: finché non è finito, il calendario del sito lo mostra segnato come “Annullato”.
             </InlineAlert>
           )}
-          {invitations.length > 0 && (
-            <section className={panelClass} aria-labelledby="event-collaboration">
-              <h2 id="event-collaboration" className="font-medium">
-                {e.organizerConsent ? "Associazioni coinvolte" : "Co-organizzatori"}
-              </h2>
-              {gate === "pending" && (
-                <p className="text-sm text-(--pn-fg-muted)">
-                  {direttivo
-                    ? e.canPublish
-                      ? "L’evento va online appena tutte le associazioni confermano. Pubblicarlo prima è una deroga riservata al Master Admin."
-                      : "L’evento va online appena tutte le associazioni confermano."
-                    : "Per pubblicare l’evento servono tutte le conferme."}
-                </p>
-              )}
-              <ul className="divide-y divide-(--pn-line)">
-                {invitations.map(({ id, name, decision, canRespond, organizer }) => (
-                  <li key={id} className="flex flex-wrap items-center justify-between gap-3 py-3 last:pb-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-medium">{name}</span>
-                      <span className="text-[13px] text-(--pn-fg-muted)">
-                        {organizer ? "Organizzatrice" : "Co-organizzatrice"}
-                      </span>
-                      {e.status !== "draft" && e.status !== "changes_requested" ? (
-                        <CollaborationStatus decision={decision} />
-                      ) : (
-                        // A withdrawn Direttivo's event keeps the refusals until it is sent again.
-                        decision === "declined" && <StatusBadge tone="danger">Ha rifiutato</StatusBadge>
-                      )}
-                    </div>
-                    {canRespond && (
-                      <div className="flex flex-wrap gap-2">
-                        <ConfirmDialog
-                          title={organizer ? "Confermare l’evento?" : "Confermare la collaborazione?"}
-                          description={
-                            organizer
-                              ? `${name} sarà indicata sul sito come organizzatrice. L’evento va online quando tutte le associazioni coinvolte hanno confermato.`
-                              : direttivo
-                                ? `${name} sarà indicata come co-organizzatrice. L’evento va online quando tutte le associazioni coinvolte hanno confermato.`
-                                : `${name} sarà indicata come co-organizzatrice se PoliNetwork pubblica l’evento.`
-                          }
-                          confirmLabel={organizer ? "Conferma evento" : "Conferma collaborazione"}
-                          cancelLabel="Torna all’evento"
-                          tone="primary"
-                          onConfirm={() =>
-                            run(
-                              { action: "respondCollaboration", associationId: id, accept: true },
-                              organizer ? "Evento confermato." : "Collaborazione confermata."
-                            )
-                          }
-                          trigger={<Button>{organizer ? "Conferma evento" : "Conferma collaborazione"}</Button>}
-                        />
-                        <ConfirmDialog
-                          title={organizer ? "Rifiutare l’evento?" : "Rifiutare la collaborazione?"}
-                          description={
-                            direttivo
-                              ? "Il Direttivo di PoliNetwork riceverà un’email con la risposta."
-                              : `${e.associationName} riceverà un’email con la risposta.`
-                          }
-                          confirmLabel="Rifiuta invito"
-                          cancelLabel="Torna all’evento"
-                          onConfirm={() =>
-                            run(
-                              { action: "respondCollaboration", associationId: id, accept: false },
-                              "Invito rifiutato."
-                            )
-                          }
-                          trigger={<Button variant="outline">Rifiuta invito</Button>}
-                        />
-                      </div>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-          <div className="grid items-start gap-5 lg:grid-cols-[3fr_2fr]">
-            <EventWebsitePreview
-              id="anteprima-sul-sito"
-              content={c}
-              cancelled={e.status === "cancelled"}
-              organizers={[
-                e.associationName,
-                // What is online credits only the co-organizers that consented (an override can leave some out).
-                ...(e.published && !changingPublished(e)
-                  ? e.published.coOrganizers
-                  : e.coOrganizers.filter(({ decision }) => decision !== "declined")
-                ).map(({ name }) => name),
-              ]}
-            />
-            <section className={panelClass} aria-label="Dati dell’evento">
-              <h2 className="font-medium">Dati dell’evento</h2>
-              <KeyValueList
-                items={[
-                  { key: "Inizio", value: c.startsAt ? formatMoment(c.startsAt) : "—" },
-                  { key: "Fine", value: c.endsAt ? formatMoment(c.endsAt) : "—" },
-                  { key: "Luogo", value: place(c) || "—" },
-                  {
-                    key: "Link",
-                    value: c.link ? (
-                      <a href={c.link} target="_blank" rel="noreferrer" className="break-all underline">
-                        {c.link}
-                      </a>
-                    ) : (
-                      "—"
-                    ),
-                  },
-                ]}
-              />
-            </section>
-          </div>
-          {e.published && changingPublished(e) && (
-            <details className={panelClass}>
-              <summary className="cursor-pointer font-medium">Versione online</summary>
-              <div className="pt-3">
-                <EventWebsitePreview
-                  content={e.published.content}
-                  organizers={[e.associationName, ...e.published.coOrganizers.map(({ name }) => name)]}
-                />
-              </div>
-            </details>
-          )}
           {decide && !direttivo && (
             <section className={panelClass} aria-label="Valuta evento">
               <h2 className="font-medium">{e.published ? "Valuta le modifiche" : "Valuta evento"}</h2>
+              {e.published && <EventChanges event={e} />}
               {gate === "declined" && (
                 <p className="text-sm text-(--pn-fg-muted)">
                   Un co-organizzatore ha rifiutato: per pubblicarlo con tutti serve una nuova proposta
@@ -1384,7 +1280,7 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
               {gate === "pending" && (
                 <p className="text-sm text-(--pn-fg-muted)">Mancano alcune conferme dei co-organizzatori.</p>
               )}
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2 border-t border-(--pn-line) pt-4">
                 <Button
                   disabled={gate !== null}
                   onClick={() =>
@@ -1442,7 +1338,7 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
                 </Button>
                 <Button
                   variant="outline"
-                  className="text-(--pn-danger-fg)"
+                  className={buttonTones.dangerOutline}
                   onClick={() =>
                     setDialog(
                       e.published
@@ -1475,9 +1371,116 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
               </div>
             </section>
           )}
+          {e.published && changingPublished(e) && !(decide && !direttivo) && (
+            <section className={panelClass} aria-label="Modifiche rispetto alla versione online">
+              <h2 className="font-medium">Modifiche rispetto alla versione online</h2>
+              <EventChanges event={e} />
+            </section>
+          )}
+          {invitations
+            .filter(({ canRespond }) => canRespond)
+            .map(({ id, name, organizer }) => (
+              <section
+                key={id}
+                className={cn(panelClass, "border-(--pn-hover-line) bg-(--pn-accent-soft)")}
+                aria-labelledby={`answer-${id}`}
+              >
+                <div className="space-y-1">
+                  <h2 id={`answer-${id}`} className="font-medium">
+                    {organizer
+                      ? `PoliNetwork ha preparato questo evento a nome di ${name}`
+                      : direttivo
+                        ? `PoliNetwork invita ${name} come co-organizzatrice`
+                        : `${e.associationName} invita ${name} come co-organizzatrice`}
+                  </h2>
+                  <p className="text-sm text-(--pn-fg-muted)">
+                    {organizer
+                      ? `Sul sito ${name} compare come organizzatrice solo se confermi. Controlla i dati qui sotto, poi rispondi.`
+                      : `Sul sito ${name} compare come co-organizzatrice solo se confermi. Controlla i dati qui sotto, poi rispondi.`}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <ConfirmDialog
+                    title={organizer ? "Confermare l’evento?" : "Confermare la collaborazione?"}
+                    description={
+                      organizer
+                        ? `${name} sarà indicata sul sito come organizzatrice. L’evento va online quando tutte le associazioni coinvolte hanno confermato.`
+                        : direttivo
+                          ? `${name} sarà indicata come co-organizzatrice. L’evento va online quando tutte le associazioni coinvolte hanno confermato.`
+                          : `${name} sarà indicata come co-organizzatrice se PoliNetwork pubblica l’evento.`
+                    }
+                    confirmLabel={organizer ? "Conferma evento" : "Conferma collaborazione"}
+                    cancelLabel="Torna all’evento"
+                    tone="primary"
+                    onConfirm={() =>
+                      run(
+                        { action: "respondCollaboration", associationId: id, accept: true },
+                        organizer ? "Evento confermato." : "Collaborazione confermata."
+                      )
+                    }
+                    trigger={<Button>{organizer ? "Conferma evento" : "Conferma collaborazione"}</Button>}
+                  />
+                  <ConfirmDialog
+                    title={organizer ? "Rifiutare l’evento?" : "Rifiutare la collaborazione?"}
+                    description={
+                      direttivo
+                        ? "PoliNetwork riceverà un’email con la risposta."
+                        : `${e.associationName} riceverà un’email con la risposta.`
+                    }
+                    confirmLabel="Rifiuta invito"
+                    cancelLabel="Torna all’evento"
+                    onConfirm={() =>
+                      run({ action: "respondCollaboration", associationId: id, accept: false }, "Invito rifiutato.")
+                    }
+                    trigger={<Button variant="outline">Rifiuta invito</Button>}
+                  />
+                </div>
+              </section>
+            ))}
+          {invitations.length > 0 && (
+            <section className={panelClass} aria-labelledby="event-collaboration">
+              <h2 id="event-collaboration" className="font-medium">
+                {e.organizerConsent ? "Associazioni coinvolte" : "Co-organizzatori"}
+              </h2>
+              {gate === "pending" && (
+                <p className="text-sm text-(--pn-fg-muted)">
+                  {direttivo
+                    ? e.canPublish
+                      ? "L’evento va online appena tutte le associazioni confermano. Pubblicarlo prima è una deroga riservata al Master Admin."
+                      : "L’evento va online appena tutte le associazioni confermano."
+                    : "Per pubblicare l’evento servono tutte le conferme."}
+                </p>
+              )}
+              <ul className="divide-y divide-(--pn-line)">
+                {invitations.map(({ id, name, decision, canRespond, organizer }) => (
+                  <li key={id} className="flex flex-wrap items-center justify-between gap-3 py-3 last:pb-0">
+                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                      <span className="text-sm font-medium">{name}</span>
+                      <span className="text-[13px] text-(--pn-fg-muted)">
+                        {organizer ? "Organizzatrice" : "Co-organizzatrice"}
+                      </span>
+                      {canRespond && <span className="text-[13px] text-(--pn-accent)">Tocca a te rispondere</span>}
+                    </div>
+                    {/* At the row's end, one width for every answer, so they line up. */}
+                    {e.status !== "draft" && e.status !== "changes_requested" ? (
+                      <CollaborationStatus decision={decision} />
+                    ) : (
+                      // A withdrawn Direttivo's event keeps the refusals until it is sent again.
+                      decision === "declined" && (
+                        <PortalBadge tone="danger" className={listStatusWidth}>
+                          Ha rifiutato
+                        </PortalBadge>
+                      )
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          <EventDetails event={e} />
           <section className={panelClass} aria-label="Storico">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="font-medium">Storico e commenti</h2>
+              <h2 className="font-medium">Cronologia e commenti</h2>
               {e.canComment && (
                 <Button variant="outline" onClick={() => setDialog({ kind: "comment" })}>
                   Commenta
@@ -1487,27 +1490,14 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
             <ol className="space-y-3">
               {[...e.transitions].reverse().map((t) => (
                 <li key={t.id} className="border-t border-(--pn-line) pt-3 text-sm">
-                  <p className="font-medium">
-                    {t.kind === "comment"
-                      ? t.internal
-                        ? "Nota interna del Direttivo"
-                        : "Commento"
-                      : t.kind === "collaboration"
-                        ? "Risposta all’invito"
-                        : t.kind === "restored"
-                          ? "Modifiche respinte: resta la versione approvata"
-                          : t.to
-                            ? t.from
-                              ? `${eventStatusLabel[t.from]} → ${eventStatusLabel[t.to]}`
-                              : "Evento creato"
-                            : t.kind === "deleted"
-                              ? "Evento eliminato"
-                              : ""}
-                  </p>
-                  <p className="text-(--pn-fg-muted)">
-                    {t.actorName} · {formatMoment(t.at)}
-                  </p>
-                  {t.note && <p className="whitespace-pre-wrap">{t.note}</p>}
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                    <p className="font-medium">{transitionLabel(t, direttivo)}</p>
+                    <time dateTime={t.at} className="text-[13px] text-(--pn-fg-muted)">
+                      {formatMoment(t.at)}
+                    </time>
+                  </div>
+                  <p className="text-[13px] text-(--pn-fg-muted)">{t.actorName}</p>
+                  {t.note && <p className="mt-2 rounded-lg bg-(--pn-muted) p-3 whitespace-pre-wrap">{t.note}</p>}
                 </li>
               ))}
             </ol>
@@ -1549,7 +1539,7 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
                 {e.canDelete && (
                   <Button
                     variant="outline"
-                    className="text-(--pn-danger-fg)"
+                    className={buttonTones.dangerOutline}
                     onClick={() =>
                       setDialog({
                         kind: "note",
@@ -1576,7 +1566,6 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
         <EventDialog
           title="Modifica l’evento"
           associationId={e.associationId}
-          associationName={e.associationName}
           initial={c}
           known={e.coOrganizers}
           approved={e.status === "approved"}
@@ -1637,26 +1626,254 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
   )
 }
 
-const queueStatuses: (EventStatus | "all")[] = [
-  "submitted",
-  "changes_requested",
-  "approved",
-  "draft",
-  "rejected",
-  "cancelled",
-  "all",
-]
+/** One line of the event's history, in words: what happened, not which statuses it moved between. */
+function transitionLabel(t: CalendarEvent["transitions"][number], direttivo: boolean) {
+  if (t.kind === "comment") return t.internal ? "Nota interna del Direttivo" : "Commento"
+  if (t.kind === "collaboration") return "Risposta all’invito"
+  if (t.kind === "restored") return "Modifiche respinte: resta la versione approvata"
+  if (t.kind === "deleted") return "Evento eliminato"
+  if (!t.from) return "Evento creato"
+  switch (t.to) {
+    case "submitted":
+      if (direttivo) return "Inviti inviati"
+      return t.from === "approved"
+        ? "Modifiche inviate a PoliNetwork"
+        : t.from === "changes_requested"
+          ? "Inviato di nuovo a PoliNetwork"
+          : "Inviato a PoliNetwork"
+    case "approved":
+      return direttivo ? "Pubblicato" : "Approvato e pubblicato"
+    case "changes_requested":
+      return "Modifiche richieste"
+    case "rejected":
+      return "Respinto"
+    case "cancelled":
+      return "Annullato"
+    case "draft":
+      return t.from === "submitted" ? "Ritirato" : "Tornato in bozza"
+    default:
+      return ""
+  }
+}
 
-/** Approvers' queue: every association's events in one status (by default those waiting), soonest first. */
+/** The event's content as it reads: when, where and the link first, then the description in one language at a time. */
+function EventDetails({ event: e }: { event: CalendarEvent }) {
+  const c = e.content
+  const [language, setLanguage] = useState<"it" | "en">("it")
+  const description = language === "it" ? c.descriptionIt : c.descriptionEn
+  // Those who declined are not organizers: they stay only in the list of answers.
+  const credited = e.coOrganizers.filter(({ decision }) => decision !== "declined")
+  const facts = [
+    {
+      icon: CalendarDays,
+      label: "Quando",
+      value: c.startsAt ? formatSpan(c.startsAt, c.endsAt) : "Data da scegliere",
+    },
+    { icon: MapPin, label: "Dove", value: place(c) || "Luogo da scegliere" },
+    {
+      icon: Link2,
+      label: "Link",
+      value: c.link ? (
+        <a href={c.link} target="_blank" rel="noreferrer" className="break-all underline underline-offset-4">
+          {c.link}
+        </a>
+      ) : (
+        "Nessun link"
+      ),
+    },
+  ]
+  return (
+    <section className={panelClass} aria-label="Dati dell’evento">
+      <h2 className="font-medium">Dati dell’evento</h2>
+      <div className={cn("grid gap-5", c.poster && "sm:grid-cols-[minmax(0,1fr)_10rem]")}>
+        <dl className="space-y-3">
+          {facts.map(({ icon: Icon, label, value }) => (
+            <div key={label} className="flex items-start gap-3">
+              <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-(--pn-muted) text-(--pn-fg-muted)">
+                <Icon className="size-4" aria-hidden />
+              </span>
+              <div className="min-w-0">
+                <dt className="text-[13px] text-(--pn-fg-muted)">{label}</dt>
+                <dd className="text-sm font-medium wrap-anywhere">{value}</dd>
+              </div>
+            </div>
+          ))}
+        </dl>
+        {c.poster && (
+          <PortalMedia
+            url={c.poster}
+            alt={`Locandina di «${untitled(e)}»`}
+            label="Mostra locandina"
+            className="aspect-[3/4] w-full rounded-lg"
+            imageClassName="object-contain"
+          />
+        )}
+      </div>
+      <div className="space-y-2 border-t border-(--pn-line) pt-4">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="text-sm font-medium">Descrizione</h3>
+          <SegmentedControl
+            label="Lingua della descrizione"
+            value={language}
+            onValueChange={setLanguage}
+            items={[
+              { value: "it", label: "IT", ariaLabel: "Italiano" },
+              { value: "en", label: "EN", ariaLabel: "Inglese" },
+            ]}
+            className="h-8"
+          />
+        </div>
+        <p
+          lang={language}
+          className={cn(
+            "rounded-lg bg-(--pn-muted) p-3 text-sm leading-6 whitespace-pre-wrap",
+            !description && "text-(--pn-fg-muted)"
+          )}
+        >
+          {description ||
+            (language === "it" ? "Manca la descrizione in italiano." : "Manca la descrizione in inglese.")}
+        </p>
+      </div>
+      <p className="border-t border-(--pn-line) pt-4 text-[13px] text-(--pn-fg-muted)">
+        Organizzato da <span className="text-(--pn-fg)">{e.associationName}</span>
+        {credited.length > 0 && (
+          <>
+            {" "}
+            con <span className="text-(--pn-fg)">{names(credited)}</span>
+          </>
+        )}
+        {" · "}proposto da <span className="text-(--pn-fg)">{e.createdByName}</span>
+      </p>
+    </section>
+  )
+}
+
+/** What a change to a published event would put online, field by field, next to what is online now. */
+function EventChanges({ event: e }: { event: CalendarEvent }) {
+  if (!e.published) return null
+  const before = e.published.content
+  const after = e.content
+  const publishedOrganizers = e.published.coOrganizers
+  const proposedOrganizers = e.coOrganizers.filter(({ decision }) => decision !== "declined")
+  const excludedFrom = (list: Association[], other: Association[]) =>
+    list.filter(({ id }) => !other.some((association) => association.id === id))
+  const removed = excludedFrom(publishedOrganizers, proposedOrganizers)
+  const added = excludedFrom(proposedOrganizers, publishedOrganizers)
+  const credited = (list: Association[], other: Association[]) =>
+    list
+      .map(({ id, name }) => (other.some((association) => association.name === name) ? `${name} (${id})` : name))
+      .join(", ")
+  /** A moment that changed, compared as an instant: two of them can read the same on Rome's clock when it goes back. */
+  const moment = (label: string, from: string | null, to: string | null) => {
+    const changed = (from ? Date.parse(from) : null) !== (to ? Date.parse(to) : null)
+    const same = from && to && formatMoment(from) === formatMoment(to)
+    const show = (iso: string | null) => (iso ? (same ? formatMomentWithOffset(iso) : formatMoment(iso)) : "")
+    return { label, before: show(from), after: show(to), words: true, changed }
+  }
+  const fields: (Parameters<typeof FieldChange>[0] & { changed?: boolean })[] = [
+    { label: "Titolo", before: before.title, after: after.title, words: true },
+    moment("Inizio", before.startsAt, after.startsAt),
+    moment("Fine", before.endsAt, after.endsAt),
+    {
+      label: "Evento online",
+      before: before.online ? "Sì" : "No",
+      after: after.online ? "Sì" : "No",
+      changed: before.online !== after.online,
+    },
+    { label: "Luogo", before: before.venue, after: after.venue, words: true },
+    { label: "Link", before: before.link, after: after.link },
+    {
+      label: "Descrizione in italiano",
+      before: before.descriptionIt,
+      after: after.descriptionIt,
+      words: true,
+      language: "it" as const,
+    },
+    {
+      label: "Descrizione in inglese",
+      before: before.descriptionEn,
+      after: after.descriptionEn,
+      words: true,
+      language: "en" as const,
+    },
+    {
+      label: "Co-organizzatori",
+      before: credited(removed, added),
+      after: credited(added, removed),
+      changed: removed.length > 0 || added.length > 0,
+    },
+  ]
+  const changes = fields.filter(({ changed, before, after }) => changed ?? before !== after)
+  const posterChanged = before.poster !== after.poster
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-(--pn-fg-muted)">
+        {changes.length || posterChanged
+          ? "Differenze rispetto all’evento attualmente pubblicato sul sito: in rosso ciò che sparisce, in verde ciò che arriva."
+          : "La proposta coincide con l’evento attualmente pubblicato sul sito."}
+      </p>
+      {changes.map((change) => (
+        <FieldChange key={change.label} {...change} />
+      ))}
+      {posterChanged && <PosterChange before={before.poster} after={after.poster} title={untitled(e)} />}
+    </div>
+  )
+}
+
+/** A poster added, replaced or removed: the one online next to the proposed one, so both can be looked at. */
+function PosterChange({ before, after, title }: { before: string | null; after: string | null; title: string }) {
+  const side = (url: string | null, heading: string) => (
+    <div className="space-y-2 p-4">
+      <p className="text-xs font-medium text-(--pn-fg-muted)">{heading}</p>
+      {url ? (
+        <PortalMedia
+          url={url}
+          alt={`${heading}: locandina di «${title}»`}
+          label="Mostra locandina"
+          className="aspect-[3/4] w-full max-w-40 rounded-lg"
+          imageClassName="object-contain"
+        />
+      ) : (
+        <p className="text-sm text-(--pn-fg-muted)">Nessuna locandina</p>
+      )}
+    </div>
+  )
+  return (
+    <div className="overflow-hidden rounded-lg border border-(--pn-line)">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-(--pn-line) bg-(--pn-muted) px-4 py-2.5">
+        <h4 className="text-sm font-semibold">Locandina</h4>
+        {before ? (
+          after ? (
+            <PortalBadge tone="brand">Modifica</PortalBadge>
+          ) : (
+            <PortalBadge tone="danger">Rimozione</PortalBadge>
+          )
+        ) : (
+          <PortalBadge tone="success">Aggiunta</PortalBadge>
+        )}
+      </div>
+      <div className="grid divide-(--pn-line) max-sm:divide-y sm:grid-cols-2 sm:divide-x">
+        {side(before, "Sul sito")}
+        {side(after, "Proposta")}
+      </div>
+    </div>
+  )
+}
+
+const queueStatuses: EventStatus[] = ["submitted", "changes_requested", "approved", "draft", "rejected", "cancelled"]
+
+/** Approvers' queue: every association's events (or one status), those waiting for a decision first, soonest first. */
 export function EventQueue({ events, status }: { events: CalendarEvent[]; status: EventStatus | "all" }) {
   const router = useRouter()
   const create = useServerFn(createPoliNetworkEvent)
   const [query, setQuery] = useState("")
   // A fresh ID per dialog: a retry after an uncertain failure finds the event the first attempt made.
   const [creating, setCreating] = useState<string | null>(null)
-  const rows = events.filter((e) =>
-    `${e.content.title} ${e.associationName}`.toLocaleLowerCase("it").includes(query.trim().toLocaleLowerCase("it"))
-  )
+  const rows = events
+    .filter((e) =>
+      `${e.content.title} ${e.associationName}`.toLocaleLowerCase("it").includes(query.trim().toLocaleLowerCase("it"))
+    )
+    .sort((a, b) => Number(b.status === "submitted") - Number(a.status === "submitted"))
   const columns: DataTableColumn<CalendarEvent>[] = [
     {
       id: "title",
@@ -1667,7 +1884,7 @@ export function EventQueue({ events, status }: { events: CalendarEvent[]; status
         <span className="flex flex-col">
           <span className="truncate font-medium">{untitled(e)}</span>
           <span className="truncate text-xs text-(--pn-fg-muted)">
-            {byDirettivo(e) && e.associationId ? `${e.associationName} · dal Direttivo` : e.associationName}
+            {byDirettivo(e) && e.associationId ? `${e.associationName} · da PoliNetwork` : e.associationName}
           </span>
         </span>
       ),
@@ -1677,6 +1894,8 @@ export function EventQueue({ events, status }: { events: CalendarEvent[]; status
       label: "Inizio",
       priority: 1,
       minWidth: 170,
+      // Date and status take only the width they need, the event title the rest.
+      className: "w-px whitespace-nowrap",
       cell: (e) => (e.content.startsAt ? formatMoment(e.content.startsAt) : "—"),
     },
     {
@@ -1686,7 +1905,15 @@ export function EventQueue({ events, status }: { events: CalendarEvent[]; status
       minWidth: 200,
       cell: (e) => <span className="truncate">{place(e.content) || "—"}</span>,
     },
-    { id: "status", label: "Stato", mobile: "end", minWidth: 150, cell: (e) => <EventStatusBadge event={e} /> },
+    {
+      id: "status",
+      label: "Stato",
+      mobile: "end",
+      minWidth: 180,
+      // As wide as the longest status, every badge filling it.
+      className: "w-px whitespace-nowrap",
+      cell: (e) => <EventStatusBadge event={e} className="shell:w-full" />,
+    },
   ]
   return (
     <>
@@ -1701,24 +1928,31 @@ export function EventQueue({ events, status }: { events: CalendarEvent[]; status
         }
         left={
           <Toolbar
-            lead={
-              <SegmentedControl
+            filters={
+              <FilterMenu<EventStatus>
                 label="Stato"
-                value={status}
-                onValueChange={(next) =>
+                allLabel="Tutti"
+                value={status === "all" ? null : status}
+                onChange={(next) =>
                   void router.navigate({
                     to: "/dashboard/associations/events",
-                    search: { status: next },
+                    search: next ? { status: next } : {},
                     replace: true,
                   })
                 }
-                items={queueStatuses.map((value) => ({
+                options={queueStatuses.map((value) => ({
                   value,
-                  label: value === "all" ? "Tutti" : value === "submitted" ? "Da valutare" : eventStatusLabel[value],
+                  label: value === "submitted" ? "Da valutare" : eventStatusLabel[value],
                 }))}
               />
             }
-            search={{ value: query, onChange: setQuery, placeholder: "Cerca per titolo o associazione…" }}
+            // Next to the status menu the search takes the rest of the row.
+            search={{
+              value: query,
+              onChange: setQuery,
+              placeholder: "Cerca per titolo o associazione…",
+              className: "max-w-none",
+            }}
           />
         }
       />
@@ -1756,7 +1990,6 @@ export function EventQueue({ events, status }: { events: CalendarEvent[]; status
         <EventDialog
           title="Nuovo evento"
           associationId={null}
-          associationName="PoliNetwork"
           initial={EMPTY_EVENT}
           known={[]}
           direttivo
