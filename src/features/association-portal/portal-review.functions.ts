@@ -11,6 +11,7 @@ import {
   eventQueueSchema,
   isEventReviewAction,
   isOperatorAction,
+  supportContactsSchema,
 } from "./portal.contract"
 
 export const reviewPortalAssociation = createServerFn({ method: "POST" })
@@ -64,6 +65,24 @@ export const createPoliNetworkEvent = createServerFn({ method: "POST" })
         portalSubmissionError(
           error instanceof Error ? error.message : "",
           "Impossibile confermare il salvataggio. Riprova la stessa operazione."
+        )
+      )
+    }
+  })
+
+/** PoliNetwork's support contacts that applicants see and can write to. */
+export const setPortalSupportContacts = createServerFn({ method: "POST" })
+  .middleware([associationReviewMiddleware])
+  .validator(supportContactsSchema)
+  .handler(async ({ context, data }) => {
+    try {
+      return await portalApi(context).setSupportContacts(data)
+    } catch (error) {
+      console.error(error)
+      throw new Error(
+        portalSubmissionError(
+          error instanceof Error ? error.message : "",
+          "Impossibile salvare i recapiti. Ricarica la pagina e riprova."
         )
       )
     }
