@@ -1753,7 +1753,16 @@ function EventChanges({ event: e }: { event: CalendarEvent }) {
   if (!e.published) return null
   const before = e.published.content
   const after = e.content
-  const credited = (list: { name: string }[]) => list.map(({ name }) => name).join(", ")
+  const publishedOrganizers = e.published.coOrganizers
+  const proposedOrganizers = e.coOrganizers.filter(({ decision }) => decision !== "declined")
+  const excludedFrom = (list: Association[], other: Association[]) =>
+    list.filter(({ id }) => !other.some((association) => association.id === id))
+  const removed = excludedFrom(publishedOrganizers, proposedOrganizers)
+  const added = excludedFrom(proposedOrganizers, publishedOrganizers)
+  const credited = (list: Association[], other: Association[]) =>
+    list
+      .map(({ id, name }) => (other.some((association) => association.name === name) ? `${name} (${id})` : name))
+      .join(", ")
   /** A moment that changed, compared as an instant: two of them can read the same on Rome's clock when it goes back. */
   const moment = (label: string, from: string | null, to: string | null) => {
     const changed = (from ? Date.parse(from) : null) !== (to ? Date.parse(to) : null)
@@ -1765,7 +1774,13 @@ function EventChanges({ event: e }: { event: CalendarEvent }) {
     { label: "Titolo", before: before.title, after: after.title, words: true },
     moment("Inizio", before.startsAt, after.startsAt),
     moment("Fine", before.endsAt, after.endsAt),
-    { label: "Luogo", before: place(before), after: place(after), words: true },
+    {
+      label: "Evento online",
+      before: before.online ? "Sì" : "No",
+      after: after.online ? "Sì" : "No",
+      changed: before.online !== after.online,
+    },
+    { label: "Luogo", before: before.venue, after: after.venue, words: true },
     { label: "Link", before: before.link, after: after.link },
     {
       label: "Descrizione in italiano",
@@ -1783,8 +1798,9 @@ function EventChanges({ event: e }: { event: CalendarEvent }) {
     },
     {
       label: "Co-organizzatori",
-      before: credited(e.published.coOrganizers),
-      after: credited(e.coOrganizers.filter(({ decision }) => decision !== "declined")),
+      before: credited(removed, added),
+      after: credited(added, removed),
+      changed: removed.length > 0 || added.length > 0,
     },
   ]
   const changes = fields.filter(({ changed, before, after }) => changed ?? before !== after)
