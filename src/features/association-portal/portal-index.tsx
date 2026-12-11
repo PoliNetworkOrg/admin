@@ -26,7 +26,6 @@ import {
   EMPTY_PROFILE,
   isOpenRequest,
   panelClass,
-  ProfileFields,
   ProfileNameFields,
   RequestStatus,
   requestTitle,
@@ -237,7 +236,11 @@ export function PortalIndex({
       setAttempt(null)
       await reload()
       setCreating(false)
-      await router.navigate({ to: "/dashboard/associations/$id", params: { id: result.id } })
+      await router.navigate({
+        to: "/dashboard/associations/$id",
+        params: { id: result.id },
+        search: submit ? { created: true } : {},
+      })
     } finally {
       setSaving(false)
     }
@@ -630,8 +633,8 @@ export function PortalIndex({
           title={portal.operator ? "Aggiungi un’associazione al registro" : "Registra un’associazione"}
           description={
             portal.operator
-              ? "L’associazione viene aggiunta al registro senza pubblicare la scheda sul sito."
-              : "Indica il nome e il tuo ruolo. Il Direttivo verifica la richiesta e, se approvata, l’associazione compare in Le mie associazioni."
+              ? "L’associazione entra nel registro interno. Subito dopo potrai preparare e pubblicare la sua scheda sul sito."
+              : "Indica il nome e il tuo ruolo. Il Direttivo verifica la richiesta. Subito dopo l’invio potrai preparare anche la scheda per il sito."
           }
           noun="associazione"
           locale="it"
@@ -682,14 +685,6 @@ export function PortalIndex({
               maxLength={4000}
             />
             {!portal.operator && <AssociationEmailField value={associationEmail} onChange={setAssociationEmail} />}
-            <details className="rounded-lg border border-(--pn-line) px-4 py-3">
-              <summary className="cursor-pointer text-sm font-medium">
-                Dati per la futura scheda pubblica (facoltativi)
-              </summary>
-              <div className="mt-4">
-                <ProfileFields value={profile} onChange={setProfile} includeName={false} />
-              </div>
-            </details>
           </fieldset>
         </FormDialog>
         {claim && (

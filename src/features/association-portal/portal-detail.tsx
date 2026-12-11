@@ -1,6 +1,15 @@
 import { getRouteApi, Link, useRouteContext, useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
-import { Activity, CalendarDays, ChevronDown, ClipboardList, Globe2, House, UsersRound } from "lucide-react"
+import {
+  Activity,
+  CalendarDays,
+  ChevronDown,
+  CircleCheck,
+  ClipboardList,
+  Globe2,
+  House,
+  UsersRound,
+} from "lucide-react"
 import { useRef, useState } from "react"
 
 import {
@@ -45,6 +54,7 @@ import {
   panelClass,
   PortalTabs,
   ProfileFields,
+  ProfileNameFields,
   ProfilePreview,
   ReasonDialog,
   RequestStatus,
@@ -105,7 +115,7 @@ export function PortalDetail({
   const [destination, setDestination] = useState<string | null>(null)
   const [redirectReason, setRedirectReason] = useState("")
   const review = useServerFn(reviewPortalAssociation)
-  const { tab: selectedTab, request } = detailRoute.useSearch()
+  const { tab: selectedTab, request, created } = detailRoute.useSearch()
   const navigate = detailRoute.useNavigate()
   const fullRecord = a.operator || !!a.role
   // Fall back from a tab the association doesn't offer (from an old link), like the nav below.
@@ -133,6 +143,8 @@ export function PortalDetail({
     associationEmail: string
     revision: number
     canSend: boolean
+    /** The registration itself, not the public profile prepared beside it. */
+    registration: boolean
     /** The Direttivo's own change: published at once, `explanation` its note. */
     direct: boolean
   } | null>(null)
@@ -392,6 +404,15 @@ export function PortalDetail({
   )
   const working = a.requests.find((q) => q.kind === "content" && ["draft", "changes", "submitted"].includes(q.status))
   const publishLabel = a.publishedProfile ? "Proponi modifiche" : "Prepara la scheda da pubblicare"
+  // Registration and publication are two requests: once the first is sent, the second is suggested as the next step.
+  const registrationSent = a.registered || a.requests.some((q) => q.kind === "registration" && q.status === "submitted")
+  const suggestPublication =
+    !a.deletedAt &&
+    !a.publishedProfile &&
+    !working &&
+    registrationSent &&
+    (a.operator ? publishable : a.canEdit && (!a.registered || a.status === "active")) &&
+    (tab === "home" || tab === "requests")
   const activeMembers = a.members.filter((member) => member.active)
   const responsibleCount = activeMembers.filter((member) => member.role === "responsible").length
   /** `direct`: the Direttivo changes the registry's profile and publishes it at once, without a request. */
@@ -405,9 +426,11 @@ export function PortalDetail({
       revision: a.revision,
       requestId: direct ? null : (q?.id ?? null),
       profile: direct ? a.profile : (q?.profile ?? a.profile),
-      explanation: direct ? "" : evidence.explanation,
+      // A first profile needs no other reason: the field stays editable.
+      explanation: direct ? "" : q || a.publishedProfile ? evidence.explanation : "Prima pubblicazione della scheda.",
       associationEmail: direct ? "" : evidence.email,
       canSend: !direct && (q?.kind === "registration" ? q.by === user.sub : a.canSubmit),
+      registration: q?.kind === "registration",
       direct,
     })
   }
@@ -579,6 +602,31 @@ export function PortalDetail({
                 : "La gestione è sospesa. Puoi consultare le richieste e contattare PoliNetwork per la riattivazione."}
             </InlineAlert>
           )}
+          {created && registrationSent && (
+            <p role="status" className="flex items-center gap-2 text-sm font-medium">
+              <CircleCheck aria-hidden className="size-4 text-(--pn-success-fg)" />
+              {a.registered ? "Associazione aggiunta al registro." : "Richiesta di registrazione inviata al Direttivo."}
+            </p>
+          )}
+          {suggestPublication && (
+            <section className={panelClass}>
+              <h2 className="font-semibold">Prossimo passo: metti online l’associazione</h2>
+              <p className="text-sm text-(--pn-fg-muted)">
+                {a.operator
+                  ? "È nel registro interno ma non compare sul sito di PoliNetwork. Completa la scheda con descrizioni, logo e link e pubblicala."
+                  : a.registered
+                    ? "È nel registro interno ma non compare sul sito di PoliNetwork. Prepara la scheda con descrizioni, logo e link: il Direttivo la controlla e la pubblica."
+                    : "Intanto puoi preparare la scheda per il sito, con descrizioni, logo e link. È una richiesta separata: il Direttivo la pubblica dopo aver approvato la registrazione."}
+              </p>
+              <div className="flex flex-wrap items-center gap-3">
+                <Button size="lg" onClick={() => (a.operator ? editProfile(undefined, true) : editProfile())}>
+                  <Globe2 data-icon="inline-start" aria-hidden />
+                  {a.operator ? "Prepara e pubblica la scheda" : "Prepara la scheda per il sito"}
+                </Button>
+                <span className="text-sm text-(--pn-fg-muted)">Puoi farlo anche più tardi.</span>
+              </div>
+            </section>
+          )}
           {fullRecord && (
             <PortalTabs
               label="Sezioni dell’associazione"
@@ -714,7 +762,10 @@ export function PortalDetail({
                   q.kind === "membership" && (q.membershipSource === "member" || q.remove) && isOpenRequest(q)
                     ? a.members.find((member) => member.active && member.sub === q.targetSub)
                     : undefined
-                const approvalBlocked = a.status === "archived" || a.status === "suspended" || awaitingAcceptance
+                // A profile sent with a registration is published only once the association is registered.
+                const unregisteredProfile = q.kind === "content" && !a.registered
+                const approvalBlocked =
+                  a.status === "archived" || a.status === "suspended" || awaitingAcceptance || unregisteredProfile
                 const canSend =
                   (q.status === "draft" || q.status === "changes") &&
                   (q.kind === "content" ? a.canSubmit : q.kind === "registration" && q.by === user.sub)
@@ -732,7 +783,7 @@ export function PortalDetail({
                         {awaitingAcceptance
                           ? "La persona invitata deve accettare con il proprio account prima della verifica di PoliNetwork."
                           : q.kind === "registration"
-                            ? "PoliNetwork sta verificando l’associazione e il tuo ruolo. Dopo l’approvazione potrai gestire la scheda."
+                            ? "PoliNetwork sta verificando l’associazione e il tuo ruolo. Dopo l’approvazione potrai gestire l’associazione."
                             : q.kind === "access"
                               ? "PoliNetwork sta verificando il tuo ruolo. Potrai gestire l’associazione quando la richiesta sarà approvata."
                               : "La richiesta è in attesa di una decisione di PoliNetwork."}
@@ -831,7 +882,9 @@ export function PortalDetail({
                       <InlineAlert tone="warning">
                         {awaitingAcceptance
                           ? "Potrai approvare quando la persona invitata avrà accettato."
-                          : "Riattiva l’associazione prima di approvare."}
+                          : unregisteredProfile
+                            ? "Approva prima la registrazione: la scheda si pubblica solo per un’associazione registrata."
+                            : "Riattiva l’associazione prima di approvare."}
                       </InlineAlert>
                     )}
                     {q.redirectId && (
@@ -1194,17 +1247,25 @@ export function PortalDetail({
               // Stays open while "Salva bozza" saves: its completion closes the editor, which must still be this one.
               if (!open && !submittingDialog) closeEditor()
             }}
-            title={a.registered ? "Modifica la scheda per il sito" : "Modifica la registrazione"}
+            title={
+              edit.registration
+                ? "Modifica la registrazione"
+                : a.publishedProfile
+                  ? "Modifica la scheda per il sito"
+                  : "Metti online l’associazione"
+            }
             description={
               edit.direct
                 ? working
                   ? "Le modifiche vanno subito sul sito. C’è una proposta dei referenti in corso: se la approvi dopo, sostituirà questa versione."
                   : "Le modifiche vanno subito sul sito, senza una richiesta da approvare."
-                : a.registered
-                  ? edit.canSend
-                    ? "Completa le due descrizioni e la motivazione. Il Direttivo esaminerà la proposta prima di pubblicarla sul sito."
-                    : "Un responsabile potrà inviare a PoliNetwork le modifiche che salvi."
-                  : "Invia la registrazione aggiornata a PoliNetwork per la verifica."
+                : edit.registration
+                  ? "Invia la registrazione aggiornata a PoliNetwork per la verifica."
+                  : !edit.canSend
+                    ? "Un responsabile potrà inviare a PoliNetwork le modifiche che salvi."
+                    : a.registered
+                      ? "Questi dati compaiono sul sito di PoliNetwork. Servono le descrizioni in italiano e in inglese. Il Direttivo controlla la scheda prima di pubblicarla."
+                      : "Questi dati compaiono sul sito di PoliNetwork. Servono le descrizioni in italiano e in inglese. È una richiesta separata dalla registrazione: il Direttivo pubblica la scheda dopo aver approvato la registrazione."
             }
             noun="scheda"
             locale="it"
@@ -1215,20 +1276,22 @@ export function PortalDetail({
                 ? "Salva e pubblica"
                 : profileAttempt.current?.saved
                   ? "Riprova l’invio"
-                  : edit.canSend
-                    ? "Invia a PoliNetwork"
-                    : "Salva bozza"
+                  : !edit.canSend
+                    ? "Salva bozza"
+                    : edit.registration
+                      ? "Invia a PoliNetwork"
+                      : "Invia per la pubblicazione"
             }
             canSubmit={
               !logoUploading &&
               validAssociationEmail(edit.associationEmail) &&
               (edit.direct
                 ? !!edit.profile.descriptionIt.trim() && !!edit.profile.descriptionEn.trim()
-                : !edit.canSend || readyToSend(edit.profile, edit.explanation, !a.registered))
+                : !edit.canSend || readyToSend(edit.profile, edit.explanation, edit.registration))
             }
             error={draftError ?? undefined}
             footerStart={
-              a.registered &&
+              !edit.registration &&
               edit.canSend &&
               !profileAttempt.current?.saved && (
                 <Button
@@ -1247,33 +1310,41 @@ export function PortalDetail({
             }}
           >
             <fieldset disabled={submittingDialog || !!profileAttempt.current?.saved} className="flex flex-col gap-4">
-              <ProfileFields
-                associationId={a.id}
-                onUploadingChange={setLogoUploading}
-                value={edit.profile}
-                onChange={(profile) => setEdit((current) => current && { ...current, profile })}
-              />
+              {edit.registration ? (
+                // The registration asks only for the name: the public profile is a request of its own.
+                <ProfileNameFields
+                  value={edit.profile}
+                  onChange={(profile) => setEdit((current) => current && { ...current, profile })}
+                />
+              ) : (
+                <ProfileFields
+                  associationId={a.id}
+                  onUploadingChange={setLogoUploading}
+                  value={edit.profile}
+                  onChange={(profile) => setEdit((current) => current && { ...current, profile })}
+                />
+              )}
               <TextField
                 label={
                   edit.direct
                     ? "Nota (facoltativa)"
-                    : a.registered
-                      ? "Motivazione per PoliNetwork"
-                      : "Il tuo ruolo nell’associazione"
+                    : edit.registration
+                      ? "Il tuo ruolo nell’associazione"
+                      : "Motivazione per PoliNetwork"
                 }
                 hint={
                   edit.direct
                     ? "Resta nello storico dell’associazione, visibile al Direttivo."
-                    : a.registered
-                      ? "Spiega cosa cambia nella scheda. La motivazione è richiesta per inviarla e resta privata."
-                      : "Spiega perché puoi rappresentare l’associazione e come verificare il tuo ruolo."
+                    : edit.registration
+                      ? "Spiega perché puoi rappresentare l’associazione e come verificare il tuo ruolo."
+                      : "Spiega cosa cambia nella scheda. La motivazione è richiesta per inviarla e resta privata."
                 }
                 maxLength={4000}
                 value={edit.explanation}
                 onChange={(explanation) => setEdit((current) => current && { ...current, explanation })}
                 multiline
               />
-              {!a.registered && (
+              {edit.registration && (
                 <AssociationEmailField
                   value={edit.associationEmail}
                   onChange={(associationEmail) => setEdit((current) => current && { ...current, associationEmail })}

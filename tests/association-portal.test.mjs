@@ -1242,6 +1242,49 @@ void test("a deleted co-organizer leaves the Direttivo's event", async () => {
   assert.deepEqual([event.status, event.published?.content.coOrganizerIds], ["approved", []])
 })
 
+void test("an applicant sends the public profile as a second request, approved after the registration", async () => {
+  const { createPortalFixture } = await import("../src/features/association-portal/portal.fake.server.ts")
+  const applicantUser = { sub: "local-applicant", name: "Applicant", email: "applicant@example.org" }
+  const operatorUser = { sub: "local-operator", name: "Operator", email: "operator@example.org" }
+  const fixture = createPortalFixture(operatorUser, "operator")
+  const { service } = fixture
+  const approver = fixture.viewer(operatorUser, ["admin:access", "associations:review"])
+  const applicant = fixture.viewer(applicantUser, [])
+  const registrationProfile = { ...PROFILE, name: "Associazione Delta", descriptionIt: "", descriptionEn: "" }
+  const { id } = await service.create(applicant, {
+    profile: registrationProfile,
+    explanation: "Sono il presidente",
+    submit: true,
+    commandId: randomUUID(),
+  })
+  const send = async (viewer, command) =>
+    service.command(viewer, {
+      ...command,
+      id,
+      revision: (await service.get(approver, id)).revision,
+      commandId: randomUUID(),
+    })
+  assert.deepEqual(
+    [(await service.get(applicant, id)).canEdit, (await service.get(applicant, id)).canSubmit],
+    [true, true]
+  )
+  const publicProfile = { ...registrationProfile, descriptionIt: "Attività", descriptionEn: "Activities" }
+  await send(applicant, { action: "save", requestId: null, profile: publicProfile, explanation: "Prima pubblicazione" })
+  let detail = await service.get(applicant, id)
+  const [registration, content] = detail.requests
+  assert.deepEqual([registration.kind, content.kind, detail.profile.descriptionIt], ["registration", "content", ""])
+  await send(applicant, { action: "submit", requestId: content.id })
+  await assert.rejects(
+    send(approver, { action: "review", requestId: content.id, decision: "approve", reason: "Ok" }),
+    /Register the association first/
+  )
+  await send(approver, { action: "review", requestId: registration.id, decision: "approve", reason: "Verificata" })
+  assert.equal((await service.get(applicant, id)).published, false)
+  await send(approver, { action: "review", requestId: content.id, decision: "approve", reason: "Ok" })
+  detail = await service.get(applicant, id)
+  assert.deepEqual([detail.publishedProfile?.descriptionEn, detail.role], ["Activities", "responsible"])
+})
+
 void test("restoring a deleted application reopens its request; only approvers learn it was deleted", async () => {
   const { createPortalFixture } = await import("../src/features/association-portal/portal.fake.server.ts")
   const applicantUser = { sub: "local-applicant", name: "Applicant", email: "applicant@example.org" }

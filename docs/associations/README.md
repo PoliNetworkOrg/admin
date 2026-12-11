@@ -6,7 +6,7 @@ Il referente gestisce un'associazione solo grazie al collegamento approvato a qu
 
 ## Tre decisioni distinte
 
-1. **Registrazione**: la persona propone nome, sigla, informazioni e motivazione privata del proprio ruolo. PoliNetwork verifica e approva l'associazione e il primo responsabile. Una registrazione inserita direttamente da un operatore può rimanere senza referenti.
+1. **Registrazione**: la persona propone nome, sigla e motivazione privata del proprio ruolo. PoliNetwork verifica e approva l'associazione e il primo responsabile. La registrazione non chiede i dati per il sito: dopo l'invio la pagina dell'associazione propone come prossimo passo «Prepara la scheda per il sito», una richiesta di pubblicazione separata che il Direttivo può approvare solo dopo la registrazione. Se la registrazione non viene approvata, la scheda si chiude con lei. Una registrazione inserita direttamente da un operatore può rimanere senza referenti; anche lì il prossimo passo suggerito è preparare e pubblicare la scheda.
 2. **Rappresentanza**: una persona richiede accesso a un'associazione esistente, oppure riceve un invito. L'invito si accetta con un account personale e PoliNetwork approva esattamente quell'account. Nome ed email non assegnano mai automaticamente accesso.
 3. **Pubblicazione**: responsabili e collaboratori preparano una proposta; il responsabile la invia. Solo l'approvazione PoliNetwork cambia la scheda pubblicata. Registrare un'associazione non la pubblica.
 
