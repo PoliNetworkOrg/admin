@@ -35,7 +35,7 @@ import { appToast, PageBar, PageContent } from "@/components/shell"
 import { Button } from "@/components/ui/button"
 
 import { EventsTab } from "./portal-calendar"
-import { SupportContactsLine } from "./portal-contacts"
+import { accessMessage, mailtoHref, SupportContactsLine, whatsappHref } from "./portal-contacts"
 import { portalSubmissionError } from "./portal-errors"
 import { eventLabel } from "./portal-events"
 import {
@@ -878,7 +878,25 @@ export function PortalDetail({
                                 {
                                   key: "Verifica",
                                   value:
-                                    q.verification.channel === "email" ? (
+                                    // The applicant writes from here too, if they closed the request before writing.
+                                    q.by === user.sub && isOpenRequest(q) ? (
+                                      <a
+                                        className="break-all underline"
+                                        href={
+                                          q.verification.channel === "email"
+                                            ? mailtoHref(q.verification.to, accessMessage(a.profile.name).subject)
+                                            : whatsappHref(q.verification.to, accessMessage(a.profile.name).text)
+                                        }
+                                        {...(q.verification.channel === "whatsapp" && {
+                                          target: "_blank",
+                                          rel: "noreferrer",
+                                        })}
+                                      >
+                                        {q.verification.channel === "email"
+                                          ? `Scrivi a ${q.verification.to}`
+                                          : `Scrivi su WhatsApp al ${q.verification.to}`}
+                                      </a>
+                                    ) : q.verification.channel === "email" ? (
                                       <span className="break-all">Email a {q.verification.to}</span>
                                     ) : (
                                       `Messaggio WhatsApp al ${q.verification.to}`
@@ -919,7 +937,9 @@ export function PortalDetail({
                               : q.kind === "registration"
                                 ? "PoliNetwork sta verificando l’associazione e il tuo ruolo. Dopo l’approvazione potrai gestire l’associazione."
                                 : q.kind === "access"
-                                  ? "PoliNetwork sta verificando il tuo ruolo. Potrai gestire l’associazione quando la richiesta sarà approvata."
+                                  ? q.verification?.method === "message"
+                                    ? "PoliNetwork verifica il tuo ruolo quando riceve il tuo messaggio: se non l’hai ancora mandato, usa il link qui sopra."
+                                    : "PoliNetwork sta verificando il tuo ruolo. Potrai gestire l’associazione quando la richiesta sarà approvata."
                                   : "La richiesta è in attesa di una decisione di PoliNetwork."}
                         </p>
                       )}
@@ -1126,9 +1146,8 @@ export function PortalDetail({
                           !q.profile &&
                           (q.kind === "membership"
                             ? (q.by === user.sub && a.canManage) ||
-                              ((q.membershipSource === "invite" || (q.membershipSource === undefined && !!q.email)) &&
-                                q.accepted &&
-                                q.targetSub === user.sub)
+                              // As the backend: only an invitation's invitee answers, never an older request without its source.
+                              (q.membershipSource === "invite" && q.accepted && q.targetSub === user.sub)
                             : q.by === user.sub) &&
                           ((q.kind !== "membership" && q.kind !== "access") || a.status === "active" || a.operator) && (
                             <Button

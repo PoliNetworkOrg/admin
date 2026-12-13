@@ -961,18 +961,20 @@ function CommentDialog({
       onOpenChange={(open) => {
         if (!open) onClose()
       }}
-      title="Commenta l’evento"
+      title={direttivo && !operator ? "Proponi una modifica" : "Commenta l’evento"}
       description={
-        direttivo
-          ? "Il commento è visibile alle associazioni coinvolte, salvo le note interne. Non viene inviato per email."
-          : operator
-            ? "Il commento è visibile ai referenti dell’associazione. Arriva per email a chi ha creato l’evento e a chi l’ha inviato, salvo le note interne."
-            : "Il commento è visibile a PoliNetwork e agli altri referenti dell’associazione."
+        direttivo && !operator
+          ? "Scrivi cosa cambiare: la proposta è visibile al Direttivo e alle associazioni coinvolte, e arriva per email a chi del Direttivo ha creato e inviato l’evento."
+          : direttivo
+            ? "Il commento è visibile alle associazioni coinvolte, salvo le note interne. Non viene inviato per email."
+            : operator
+              ? "Il commento è visibile ai referenti dell’associazione. Arriva per email a chi ha creato l’evento e a chi l’ha inviato, salvo le note interne."
+              : "Il commento è visibile a PoliNetwork e agli altri referenti dell’associazione."
       }
       noun="commento"
       locale="it"
       dirty={!!note}
-      submitLabel="Aggiungi commento"
+      submitLabel={direttivo && !operator ? "Invia proposta" : "Aggiungi commento"}
       canSubmit={!!note.trim()}
       onSubmit={() => submission(() => onSubmit(note, operator && internal))}
     >
@@ -1379,64 +1381,81 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
           )}
           {invitations
             .filter(({ canRespond }) => canRespond)
-            .map(({ id, name, organizer }) => (
-              <section
-                key={id}
-                className={cn(panelClass, "border-(--pn-hover-line) bg-(--pn-accent-soft)")}
-                aria-labelledby={`answer-${id}`}
-              >
-                <div className="space-y-1">
-                  <h2 id={`answer-${id}`} className="font-medium">
-                    {organizer
-                      ? `PoliNetwork ha preparato questo evento a nome di ${name}`
-                      : direttivo
-                        ? `PoliNetwork invita ${name} come co-organizzatrice`
-                        : `${e.associationName} invita ${name} come co-organizzatrice`}
-                  </h2>
-                  <p className="text-sm text-(--pn-fg-muted)">
-                    {organizer
-                      ? `Sul sito ${name} compare come organizzatrice solo se confermi. Controlla i dati qui sotto, poi rispondi.`
-                      : `Sul sito ${name} compare come co-organizzatrice solo se confermi. Controlla i dati qui sotto, poi rispondi.`}
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <ConfirmDialog
-                    title={organizer ? "Confermare l’evento?" : "Confermare la collaborazione?"}
-                    description={
-                      organizer
-                        ? `${name} sarà indicata sul sito come organizzatrice. L’evento va online quando tutte le associazioni coinvolte hanno confermato.`
-                        : direttivo
-                          ? `${name} sarà indicata come co-organizzatrice. L’evento va online quando tutte le associazioni coinvolte hanno confermato.`
-                          : `${name} sarà indicata come co-organizzatrice se PoliNetwork pubblica l’evento.`
-                    }
-                    confirmLabel={organizer ? "Conferma evento" : "Conferma collaborazione"}
-                    cancelLabel="Torna all’evento"
-                    tone="primary"
-                    onConfirm={() =>
-                      run(
-                        { action: "respondCollaboration", associationId: id, accept: true },
-                        organizer ? "Evento confermato." : "Collaborazione confermata."
-                      )
-                    }
-                    trigger={<Button>{organizer ? "Conferma evento" : "Conferma collaborazione"}</Button>}
-                  />
-                  <ConfirmDialog
-                    title={organizer ? "Rifiutare l’evento?" : "Rifiutare la collaborazione?"}
-                    description={
-                      direttivo
-                        ? "PoliNetwork riceverà un’email con la risposta."
-                        : `${e.associationName} riceverà un’email con la risposta.`
-                    }
-                    confirmLabel="Rifiuta invito"
-                    cancelLabel="Torna all’evento"
-                    onConfirm={() =>
-                      run({ action: "respondCollaboration", associationId: id, accept: false }, "Invito rifiutato.")
-                    }
-                    trigger={<Button variant="outline">Rifiuta invito</Button>}
-                  />
-                </div>
-              </section>
-            ))}
+            .map(({ id, name, organizer, decision }) => {
+              // Published by the Master Admin without this association's answer: it can still confirm or decline.
+              const online = decision === "polinetwork"
+              return (
+                <section
+                  key={id}
+                  className={cn(panelClass, "border-(--pn-hover-line) bg-(--pn-accent-soft)")}
+                  aria-labelledby={`answer-${id}`}
+                >
+                  <div className="space-y-1">
+                    <h2 id={`answer-${id}`} className="font-medium">
+                      {online
+                        ? `PoliNetwork ha pubblicato questo evento indicando ${name} senza la vostra risposta`
+                        : organizer
+                          ? `PoliNetwork ha preparato questo evento a nome di ${name}`
+                          : direttivo
+                            ? `PoliNetwork invita ${name} come co-organizzatrice`
+                            : `${e.associationName} invita ${name} come co-organizzatrice`}
+                    </h2>
+                    <p className="text-sm text-(--pn-fg-muted)">
+                      {online
+                        ? `Puoi confermarlo, oppure rifiutarlo: ${name} non sarà più indicata sul sito. Per chiedere una modifica usa «Proponi una modifica» nella cronologia.`
+                        : organizer
+                          ? `Sul sito ${name} compare come organizzatrice solo se confermi. Controlla i dati qui sotto, poi rispondi.`
+                          : `Sul sito ${name} compare come co-organizzatrice solo se confermi. Controlla i dati qui sotto, poi rispondi.`}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <ConfirmDialog
+                      title={organizer ? "Confermare l’evento?" : "Confermare la collaborazione?"}
+                      description={
+                        online
+                          ? `${name} resta indicata sul sito come ${organizer ? "organizzatrice" : "co-organizzatrice"}.`
+                          : organizer
+                            ? `${name} sarà indicata sul sito come organizzatrice. L’evento va online quando tutte le associazioni coinvolte hanno confermato.`
+                            : direttivo
+                              ? `${name} sarà indicata come co-organizzatrice. L’evento va online quando tutte le associazioni coinvolte hanno confermato.`
+                              : `${name} sarà indicata come co-organizzatrice se PoliNetwork pubblica l’evento.`
+                      }
+                      confirmLabel={organizer ? "Conferma evento" : "Conferma collaborazione"}
+                      cancelLabel="Torna all’evento"
+                      tone="primary"
+                      onConfirm={() =>
+                        run(
+                          { action: "respondCollaboration", associationId: id, accept: true },
+                          organizer ? "Evento confermato." : "Collaborazione confermata."
+                        )
+                      }
+                      trigger={<Button>{organizer ? "Conferma evento" : "Conferma collaborazione"}</Button>}
+                    />
+                    <ConfirmDialog
+                      title={organizer ? "Rifiutare l’evento?" : "Rifiutare la collaborazione?"}
+                      description={
+                        online
+                          ? organizer
+                            ? `L’evento resta online a nome di PoliNetwork, senza ${name}. PoliNetwork riceverà un’email con la risposta.`
+                            : `${name} non sarà più indicata sul sito. PoliNetwork riceverà un’email con la risposta.`
+                          : direttivo
+                            ? "PoliNetwork riceverà un’email con la risposta."
+                            : `${e.associationName} riceverà un’email con la risposta.`
+                      }
+                      confirmLabel={online ? "Rifiuta" : "Rifiuta invito"}
+                      cancelLabel="Torna all’evento"
+                      onConfirm={() =>
+                        run(
+                          { action: "respondCollaboration", associationId: id, accept: false },
+                          online ? "Risposta registrata." : "Invito rifiutato."
+                        )
+                      }
+                      trigger={<Button variant="outline">{online ? "Rifiuta" : "Rifiuta invito"}</Button>}
+                    />
+                  </div>
+                </section>
+              )
+            })}
           {invitations.length > 0 && (
             <section className={panelClass} aria-labelledby="event-collaboration">
               <h2 id="event-collaboration" className="font-medium">
@@ -1483,7 +1502,7 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
               <h2 className="font-medium">Cronologia e commenti</h2>
               {e.canComment && (
                 <Button variant="outline" onClick={() => setDialog({ kind: "comment" })}>
-                  Commenta
+                  {direttivo && !e.operator ? "Proponi una modifica" : "Commenta"}
                 </Button>
               )}
             </div>

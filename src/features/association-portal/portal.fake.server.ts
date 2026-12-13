@@ -161,7 +161,13 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
     list: async () => structuredClone([...records.values()]),
     get: async (id) => structuredClone(records.get(id) ?? null),
     byInvitation: async (hash) =>
-      structuredClone([...records.values()].find((r) => r.invitations.some((invite) => invite.hash === hash)) ?? null),
+      structuredClone(
+        [...records.values()].find(
+          (r) =>
+            r.invitations.some((invite) => invite.hash === hash) ||
+            !!r.acceptedInvitations?.some((invite) => invite.hash === hash)
+        ) ?? null
+      ),
     published: async () => structuredClone([...records.values()].filter((r) => r.published)),
     async create(record, commandId, actor) {
       const key = actor + ":" + commandId
@@ -253,7 +259,10 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
         console.error("[agent] Unione: eventi non aggiornati", error)
       }
     },
-    async (sub) => ({ email: accounts.find((account) => account.sub === sub)?.email })
+    async (sub) => {
+      const account = accounts.find((candidate) => candidate.sub === sub)
+      return { email: account?.email, name: account?.name }
+    }
   )
   const eventStore = memoryEventStore(
     store,
@@ -466,7 +475,18 @@ export function fakePortalApi(user: User, permissions: readonly string[], scenar
       fakeSupportContacts = C.supportContactsSchema.parse(input)
       return fakeSupportContacts
     },
-    uploadLogo: async (_input: FormData) => ({ url: FAKE_LOGO }),
+    // As the backend: only someone who can edit the association, or its applicant while the registration is open.
+    uploadLogo: async (input: FormData) => {
+      const record = await service.get(viewer, C.refSchema.parse({ id: input.get("id") }).id)
+      if (
+        !record.canEdit &&
+        !record.requests.some(
+          (q) => q.kind === "registration" && q.by === viewer.sub && ["draft", "changes"].includes(q.status)
+        )
+      )
+        throw new TRPCError({ code: "FORBIDDEN" })
+      return { url: FAKE_LOGO }
+    },
     list: async () => C.dashboardSchema.parse(await service.list(viewer)),
     directory: async () => C.directorySchema.parse(await service.directory()),
     get: async ({ id }: { id: string }) => C.detailSchema.parse(await service.get(viewer, id)),

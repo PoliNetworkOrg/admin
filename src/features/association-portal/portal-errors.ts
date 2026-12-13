@@ -18,6 +18,10 @@ const messages = new Map([
   ["The representative already has this role", "Il referente ha già questo ruolo."],
   ["Name another responsible first", "Nomina prima un altro responsabile."],
   [
+    "Name another responsible before leaving",
+    "Sei l’ultimo responsabile: nomina prima un altro responsabile. Per chiudere l’associazione, scrivi al Direttivo.",
+  ],
+  [
     "No account uses this address: send an invitation instead",
     "Nessun account usa questo indirizzo: invia un invito per email.",
   ],

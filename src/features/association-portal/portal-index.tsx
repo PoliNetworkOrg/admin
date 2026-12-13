@@ -293,6 +293,12 @@ function AccessRequestDialog({
         </RadioCardGroup>
         {/* Outside the radio: a link inside it would navigate without selecting the option. */}
         {written && (
+          <p className="text-sm text-(--pn-fg-muted)">
+            La verifica parte quando PoliNetwork riceve il tuo messaggio: scrivilo dal link qui sotto. Lo trovi anche
+            nella pagina della richiesta.
+          </p>
+        )}
+        {written && (
           <a
             className="inline-block text-sm break-all underline"
             href={
