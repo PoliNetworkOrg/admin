@@ -5,6 +5,7 @@
 const eventLabels = new Map([
   ["Association registered by PoliNetwork", "Associazione registrata da PoliNetwork"],
   ["Registration submitted", "Richiesta di registrazione inviata"],
+  ["Public profile closed with the registration", "Scheda pubblica chiusa con la registrazione"],
   ["Registration draft saved", "Bozza di registrazione salvata"],
   ["Registration redirected", "Registrazione trasferita a un’associazione già nel registro"],
   [

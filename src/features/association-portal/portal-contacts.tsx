@@ -33,9 +33,20 @@ export function SupportContactsDialog({ contacts, onClose }: { contacts: Support
   const save = useServerFn(setPortalSupportContacts)
   const [emails, setEmails] = useState(contacts.emails.join("\n"))
   const [whatsapp, setWhatsapp] = useState(contacts.whatsapp.join("\n"))
-  // Checked when saving, never while typing.
-  const [attempted, setAttempted] = useState(false)
-  const parsed = supportContactsSchema.safeParse({ emails: lines(emails), whatsapp: lines(whatsapp) })
+  const [saving, setSaving] = useState(false)
+  // Checked when saving, then again when leaving a field that was wrong, never while typing.
+  const [errors, setErrors] = useState<{ emails?: string; whatsapp?: string }>({})
+  const check = () => ({
+    emails: supportContactsSchema.shape.emails.safeParse(lines(emails)).success
+      ? undefined
+      : "Email valide, al massimo 5, senza ripetizioni.",
+    whatsapp: supportContactsSchema.shape.whatsapp.safeParse(lines(whatsapp)).success
+      ? undefined
+      : "Al massimo 5 numeri, senza ripetizioni, ciascuno con il prefisso internazionale (+39…).",
+  })
+  const recheck = (field: "emails" | "whatsapp") => {
+    if (errors[field]) setErrors((current) => ({ ...current, [field]: check()[field] }))
+  }
   const dirty = emails !== contacts.emails.join("\n") || whatsapp !== contacts.whatsapp.join("\n")
   return (
     <FormDialog
@@ -50,17 +61,16 @@ export function SupportContactsDialog({ contacts, onClose }: { contacts: Support
       dirty={dirty}
       submitLabel="Salva"
       canSubmit={dirty}
-      error={
-        attempted && !parsed.success
-          ? "Controlla i recapiti: email valide, al massimo 5 per tipo, senza ripetizioni, e i numeri con il prefisso internazionale (+39…)."
-          : undefined
-      }
       onSubmit={async () => {
-        if (!parsed.success) {
-          setAttempted(true)
-          return
+        const found = check()
+        setErrors(found)
+        if (found.emails || found.whatsapp) return
+        setSaving(true)
+        try {
+          await save({ data: { emails: lines(emails), whatsapp: lines(whatsapp) } })
+        } finally {
+          setSaving(false)
         }
-        await save({ data: parsed.data })
         try {
           await router.invalidate({ sync: true })
           appToast.success("Recapiti salvati")
@@ -71,17 +81,29 @@ export function SupportContactsDialog({ contacts, onClose }: { contacts: Support
         onClose()
       }}
     >
-      <div className="space-y-4">
-        <TextField label="Email" hint="Una per riga." value={emails} onChange={setEmails} multiline maxLength={2000} />
+      {/* Locked while saving: an edit made meanwhile would be lost when the dialog closes. */}
+      <fieldset disabled={saving} className="space-y-4">
+        <TextField
+          label="Email"
+          hint="Una per riga."
+          value={emails}
+          onChange={setEmails}
+          onBlur={() => recheck("emails")}
+          error={errors.emails}
+          multiline
+          maxLength={2000}
+        />
         <TextField
           label="Numeri WhatsApp"
           hint="Uno per riga, con il prefisso internazionale, per esempio +39 300 000 0000."
           value={whatsapp}
           onChange={setWhatsapp}
+          onBlur={() => recheck("whatsapp")}
+          error={errors.whatsapp}
           multiline
           maxLength={300}
         />
-      </div>
+      </fieldset>
     </FormDialog>
   )
 }

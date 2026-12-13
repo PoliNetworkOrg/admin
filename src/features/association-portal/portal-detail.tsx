@@ -193,6 +193,13 @@ export function PortalDetail({
   const [mergeReason, setMergeReason] = useState("")
   const [inviting, setInviting] = useState(false)
   const inviteAttempt = useRef<{ key: string; id: string } | null>(null)
+  /** A responsible's answer to an access request: a retry after an uncertain response reuses its command ID. */
+  const confirmAttempt = useRef<{ key: string; id: string } | null>(null)
+  const answerAccess = (requestId: string, decision: "confirm" | "decline") => {
+    const key = `${requestId}:${decision}`
+    if (confirmAttempt.current?.key !== key) confirmAttempt.current = { key, id: crypto.randomUUID() }
+    return run({ action: "confirmAccess", requestId, decision }, { commandId: confirmAttempt.current.id })
+  }
   const [submittingDialog, setSubmittingDialog] = useState(false)
   const [draftError, setDraftError] = useState<string | null>(null)
   const [email, setEmail] = useState("")
@@ -1064,7 +1071,7 @@ export function PortalDetail({
                               description="Diventa subito collaboratore dell’associazione e la richiesta si chiude."
                               confirmLabel="Concedi accesso"
                               cancelLabel="Annulla"
-                              onConfirm={() => run({ action: "confirmAccess", requestId: q.id, decision: "confirm" })}
+                              onConfirm={() => answerAccess(q.id, "confirm")}
                               trigger={<Button disabled={busy}>Conferma e concedi accesso</Button>}
                             />
                             <ConfirmDialog
@@ -1072,7 +1079,7 @@ export function PortalDetail({
                               description="La richiesta si chiude come respinta e la persona riceve un’email. Non si può annullare."
                               confirmLabel="Respingi"
                               cancelLabel="Annulla"
-                              onConfirm={() => run({ action: "confirmAccess", requestId: q.id, decision: "decline" })}
+                              onConfirm={() => answerAccess(q.id, "decline")}
                               trigger={
                                 <Button variant="outline" disabled={busy}>
                                   Non confermare

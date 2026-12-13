@@ -17,10 +17,11 @@ export const Route = createFileRoute("/dashboard/associations/")({
     const [portal, directory, contacts] = await Promise.all([
       getPortal(),
       getPortalDirectory(),
-      // Without them the access dialog only lacks the option to write to PoliNetwork: the page still opens.
+      // Without them the access dialog only lacks the option to write to PoliNetwork: the page still opens. Null, not
+      // empty lists, so that the Direttivo's editor never takes a failed read for no contacts and saves over them.
       getPortalSupportContacts().catch((error) => {
         console.error(error)
-        return { emails: [], whatsapp: [] }
+        return null
       }),
     ])
     return { portal, directory, contacts }

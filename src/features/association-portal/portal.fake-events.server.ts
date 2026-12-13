@@ -189,6 +189,11 @@ const byPoliNetwork = (e: Pick<CalendarEvent, "managedBy">) => e.managedBy === "
  */
 const canAnswer = (e: Pick<CalendarEvent, "status">, decision: EventCollaborationDecision | null | undefined) =>
   e.status !== "cancelled" && (decision === "polinetwork" || (e.status === "submitted" && !decision))
+/** As in the backend: credited on the website by the bypass without an answer, it can answer until cancelled. */
+const creditedWithoutAnswer = (e: CalendarEvent, id: string) =>
+  e.status !== "cancelled" &&
+  e.published?.collaborationDecisions[id] === "polinetwork" &&
+  (id === e.associationId || e.published.content.coOrganizerIds.includes(id))
 /**
  * Invited associations see an event, read-only, once it has been sent: from then on in every status. A first draft
  * stays its author's. The Direttivo's event goes straight to `approved` when it has no one to ask.
@@ -309,7 +314,11 @@ export function createEventService(
     const responsible = writer?.role === "responsible"
     const open = e.status === "draft" || e.status === "changes_requested"
     const manager = managed && v.operator
-    const organizerDecision = managed && owner ? (e.collaborationDecisions[owner.id] ?? null) : null
+    const decisionOf = (id: string) =>
+      e.collaborationDecisions[id] ?? (creditedWithoutAnswer(e, id) ? ("polinetwork" as const) : null)
+    const answerableBy = (r: Record, decision: EventCollaborationDecision | null) =>
+      (canAnswer(e, decision) || creditedWithoutAnswer(e, r.id)) && responsibleFor(r, v.sub)
+    const organizerDecision = managed && owner ? decisionOf(owner.id) : null
     return {
       id: e.id,
       associationId: e.associationId,
@@ -319,21 +328,20 @@ export function createEventService(
         managed && owner
           ? {
               decision: organizerDecision,
-              canRespond: canAnswer(e, organizerDecision) && responsibleFor(owner, v.sub),
+              canRespond: answerableBy(owner, organizerDecision),
             }
           : null,
-      coOrganizers: e.content.coOrganizerIds.flatMap((id) => {
+      // As the backend: those the version being prepared names, then those the website still credits without an answer.
+      coOrganizers: [
+        ...new Set([
+          ...e.content.coOrganizerIds,
+          ...(e.published?.content.coOrganizerIds.filter((id) => creditedWithoutAnswer(e, id)) ?? []),
+        ]),
+      ].flatMap((id) => {
         const r = associations.get(id)
         if (!r) return []
-        const decision = e.collaborationDecisions[id] ?? null
-        return [
-          {
-            id,
-            name: r.profile.name,
-            decision,
-            canRespond: canAnswer(e, decision) && responsibleFor(r, v.sub),
-          },
-        ]
+        const decision = decisionOf(id)
+        return [{ id, name: r.profile.name, decision, canRespond: answerableBy(r, decision) }]
       }),
       status: e.status,
       revision: e.revision,
@@ -771,19 +779,19 @@ export function createEventService(
             break
           case "respondCollaboration": {
             const association = associations.get(c.associationId)
-            if (!association || !invitedIds(e).includes(c.associationId) || !responsibleFor(association, v.sub))
+            const invited = invitedIds(e).includes(c.associationId)
+            const credited = creditedWithoutAnswer(e, c.associationId)
+            if (!association || !(invited || credited) || !responsibleFor(association, v.sub))
               fail("FORBIDDEN", "Only a responsible of the invited association can respond")
-            const before = e.collaborationDecisions[c.associationId] ?? null
-            if (!canAnswer(e, before)) fail("CONFLICT", "The collaboration invitation is no longer open")
-            e.collaborationDecisions[c.associationId] = c.accept ? "confirmed" : "declined"
-            // Published without its answer: the website follows it at once, crediting it or no longer naming it.
-            if (e.published?.collaborationDecisions[c.associationId] === "polinetwork")
+            const before = e.collaborationDecisions[c.associationId] ?? (credited ? "polinetwork" : null)
+            if (!credited && !canAnswer(e, before)) fail("CONFLICT", "The collaboration invitation is no longer open")
+            const decision = c.accept ? "confirmed" : "declined"
+            // As the backend: the version being prepared records it only if it still names the association.
+            if (invited) e.collaborationDecisions[c.associationId] = decision
+            if (credited && e.published)
               e.published = {
                 ...e.published,
-                collaborationDecisions: {
-                  ...e.published.collaborationDecisions,
-                  [c.associationId]: e.collaborationDecisions[c.associationId],
-                },
+                collaborationDecisions: { ...e.published.collaborationDecisions, [c.associationId]: decision },
               }
             const name = association.profile.name
             const organizer = managed && c.associationId === e.associationId

@@ -197,8 +197,8 @@ function AccessRequestDialog({
   const [email, setEmail] = useState(accountEmail)
   const [phone, setPhone] = useState("")
   const [submitting, setSubmitting] = useState(false)
-  // The contact details are checked when sending, never while typing.
-  const [attempted, setAttempted] = useState(false)
+  // The contact detail is checked when sending, then again when leaving the field, never while typing.
+  const [contactError, setContactError] = useState<string | null>(null)
   // Writing to PoliNetwork: one choice per contact the Direttivo set.
   const message = accessMessage(name)
   const writeTo = [
@@ -206,11 +206,19 @@ function AccessRequestDialog({
     ...contacts.whatsapp.map((to) => ({ key: `write-whatsapp:${to}`, channel: "whatsapp" as const, to })),
   ]
   const written = writeTo.find((item) => item.key === choice)
-  const verification = accessVerificationSchema.safeParse(
-    written
-      ? { method: "message", channel: written.channel, to: written.to }
-      : { method: choice, email: email.trim(), phone }
-  )
+  const verify = () =>
+    accessVerificationSchema.safeParse(
+      written
+        ? { method: "message", channel: written.channel, to: written.to }
+        : { method: choice, email: email.trim(), phone }
+    )
+  const contactProblem =
+    choice === "phone"
+      ? "Controlla il numero di telefono: da 6 a 15 cifre, con il prefisso se è estero."
+      : "Controlla l’email di contatto."
+  const recheck = () => {
+    if (contactError) setContactError(verify().success ? null : contactProblem)
+  }
   return (
     <FormDialog
       open
@@ -224,18 +232,13 @@ function AccessRequestDialog({
       dirty={!!reason || choice !== null}
       submitLabel="Invia richiesta"
       canSubmit={!!reason.trim() && choice !== null}
-      error={
-        attempted && !verification.success
-          ? choice === "phone"
-            ? "Controlla il numero di telefono: da 6 a 15 cifre, con il prefisso se è estero."
-            : "Controlla l’email di contatto."
-          : undefined
-      }
       onSubmit={async () => {
+        const verification = verify()
         if (!verification.success) {
-          setAttempted(true)
+          setContactError(contactProblem)
           return
         }
+        setContactError(null)
         setSubmitting(true)
         try {
           await onSubmit(reason.trim(), verification.data)
@@ -254,7 +257,14 @@ function AccessRequestDialog({
           multiline
           maxLength={4000}
         />
-        <RadioCardGroup label="Come possiamo verificare il tuo ruolo?" value={choice} onValueChange={setChoice}>
+        <RadioCardGroup
+          label="Come possiamo verificare il tuo ruolo?"
+          value={choice}
+          onValueChange={(value) => {
+            setChoice(value)
+            setContactError(null)
+          }}
+        >
           {/* Offered only when the association has an active responsible who can be asked. */}
           {canAskResponsible && (
             <RadioCard
@@ -312,10 +322,26 @@ function AccessRequestDialog({
           </a>
         )}
         {choice === "email" && (
-          <TextField label="Email di contatto" type="email" value={email} onChange={setEmail} maxLength={320} />
+          <TextField
+            label="Email di contatto"
+            type="email"
+            value={email}
+            onChange={setEmail}
+            onBlur={recheck}
+            error={contactError ?? undefined}
+            maxLength={320}
+          />
         )}
         {choice === "phone" && (
-          <TextField label="Numero di telefono" type="tel" value={phone} onChange={setPhone} maxLength={40} />
+          <TextField
+            label="Numero di telefono"
+            type="tel"
+            value={phone}
+            onChange={setPhone}
+            onBlur={recheck}
+            error={contactError ?? undefined}
+            maxLength={40}
+          />
         )}
       </fieldset>
     </FormDialog>
@@ -331,7 +357,8 @@ export function PortalIndex({
 }: {
   portal: z.infer<typeof dashboardSchema>
   directory: z.infer<typeof directorySchema>
-  contacts: SupportContacts
+  /** Null when they could not be read: the page opens, but the editor does not, lest it save over them. */
+  contacts: SupportContacts | null
 }) {
   const router = useRouter()
   const { user } = useRouteContext({ from: "/dashboard" })
@@ -562,7 +589,15 @@ export function PortalIndex({
         right={
           portal.operator ? (
             <div className="flex flex-wrap gap-2">
-              <Button variant="outline" className={secondaryAction} onClick={() => setEditingContacts(true)}>
+              <Button
+                variant="outline"
+                className={secondaryAction}
+                onClick={() =>
+                  contacts
+                    ? setEditingContacts(true)
+                    : appToast.error("Impossibile leggere i recapiti salvati. Ricarica la pagina e riprova.")
+                }
+              >
                 <Mail data-icon="inline-start" aria-hidden />
                 Recapiti
               </Button>
@@ -890,7 +925,7 @@ export function PortalIndex({
             name={claim.name}
             accountEmail={user.email ?? ""}
             canAskResponsible={claim.canAskResponsible === true}
-            contacts={contacts}
+            contacts={contacts ?? { emails: [], whatsapp: [] }}
             onClose={() => setClaim(null)}
             onSubmit={async (explanation, verification) => {
               const result = await change({
@@ -908,7 +943,9 @@ export function PortalIndex({
             }}
           />
         )}
-        {editingContacts && <SupportContactsDialog contacts={contacts} onClose={() => setEditingContacts(false)} />}
+        {editingContacts && contacts && (
+          <SupportContactsDialog contacts={contacts} onClose={() => setEditingContacts(false)} />
+        )}
       </PageContent>
     </>
   )
