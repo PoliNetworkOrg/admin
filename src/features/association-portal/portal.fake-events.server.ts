@@ -154,6 +154,7 @@ export type EventOutcome =
   | "organizer-invite"
   | "collaboration-confirmed"
   | "collaboration-declined"
+  | "change-proposal"
 export type EventInvite = { eventId: string; associationId: string; submissionId: string; recipientSub: string }
 type Recipient = { name: string; email: string }
 export type EventNotice = {
@@ -182,6 +183,17 @@ const responsibleFor = (r: Record, sub: string) => r.status === "active" && repr
 const consents = (decision: EventCollaborationDecision | undefined) =>
   decision === "confirmed" || decision === "legacy" || decision === "polinetwork"
 const byPoliNetwork = (e: Pick<CalendarEvent, "managedBy">) => e.managedBy === "polinetwork"
+/**
+ * As in the backend: an invited association answers while the event waits for it, or, once the Master Admin published
+ * the Direttivo's event without its answer (`polinetwork`), at any time until it is cancelled.
+ */
+const canAnswer = (e: Pick<CalendarEvent, "status">, decision: EventCollaborationDecision | null | undefined) =>
+  e.status !== "cancelled" && (decision === "polinetwork" || (e.status === "submitted" && !decision))
+/** As in the backend: credited on the website by the bypass without an answer, it can answer until cancelled. */
+const creditedWithoutAnswer = (e: CalendarEvent, id: string) =>
+  e.status !== "cancelled" &&
+  e.published?.collaborationDecisions[id] === "polinetwork" &&
+  (id === e.associationId || e.published.content.coOrganizerIds.includes(id))
 /**
  * Invited associations see an event, read-only, once it has been sent: from then on in every status. A first draft
  * stays its author's. The Direttivo's event goes straight to `approved` when it has no one to ask.
@@ -302,7 +314,11 @@ export function createEventService(
     const responsible = writer?.role === "responsible"
     const open = e.status === "draft" || e.status === "changes_requested"
     const manager = managed && v.operator
-    const organizerDecision = managed && owner ? (e.collaborationDecisions[owner.id] ?? null) : null
+    const decisionOf = (id: string) =>
+      e.collaborationDecisions[id] ?? (creditedWithoutAnswer(e, id) ? ("polinetwork" as const) : null)
+    const answerableBy = (r: Record, decision: EventCollaborationDecision | null) =>
+      (canAnswer(e, decision) || creditedWithoutAnswer(e, r.id)) && responsibleFor(r, v.sub)
+    const organizerDecision = managed && owner ? decisionOf(owner.id) : null
     return {
       id: e.id,
       associationId: e.associationId,
@@ -312,21 +328,20 @@ export function createEventService(
         managed && owner
           ? {
               decision: organizerDecision,
-              canRespond: e.status === "submitted" && !organizerDecision && responsibleFor(owner, v.sub),
+              canRespond: answerableBy(owner, organizerDecision),
             }
           : null,
-      coOrganizers: e.content.coOrganizerIds.flatMap((id) => {
+      // As the backend: those the version being prepared names, then those the website still credits without an answer.
+      coOrganizers: [
+        ...new Set([
+          ...e.content.coOrganizerIds,
+          ...(e.published?.content.coOrganizerIds.filter((id) => creditedWithoutAnswer(e, id)) ?? []),
+        ]),
+      ].flatMap((id) => {
         const r = associations.get(id)
         if (!r) return []
-        const decision = e.collaborationDecisions[id] ?? null
-        return [
-          {
-            id,
-            name: r.profile.name,
-            decision,
-            canRespond: e.status === "submitted" && !decision && responsibleFor(r, v.sub),
-          },
-        ]
+        const decision = decisionOf(id)
+        return [{ id, name: r.profile.name, decision, canRespond: answerableBy(r, decision) }]
       }),
       status: e.status,
       revision: e.revision,
@@ -358,10 +373,21 @@ export function createEventService(
       // Cancelling takes the published version off the calendar's list, marked as cancelled, even during a review.
       canCancel:
         (e.status === "approved" || (!!e.published && e.status !== "cancelled")) && (responsible || v.operator),
-      canDelete: responsible || v.operator || (e.status === "draft" && e.createdBy === v.sub && !!writer),
-      canComment: !!writer || v.operator,
+      // Its author may delete a draft that never reached the website; a published one, only a responsible.
+      canDelete:
+        responsible || v.operator || (e.status === "draft" && !e.published && e.createdBy === v.sub && !!writer),
+      // The responsibles of the associations a Direttivo's event names propose changes to it with a comment.
+      canComment: !!writer || v.operator || (managed && !!proposerOf(e, associations, v)),
       operator: v.operator,
     }
+  }
+
+  /** The association whose responsible proposes a change to a Direttivo's event: one it names, once it was sent. */
+  function proposerOf(e: CalendarEvent, associations: Map<string, Record>, v: Viewer) {
+    if (!byPoliNetwork(e) || !sharedWithCoOrganizers(e)) return undefined
+    return coOrganizerIdsOf(e)
+      .map((id) => associations.get(id))
+      .find((r): r is Record => !!r && responsibleFor(r, v.sub))
   }
 
   /** The content without the co-organizers that are gone (deleted associations). */
@@ -611,7 +637,7 @@ export function createEventService(
         const managed = byPoliNetwork(e)
         const view = present(e, associations, v)
         if (!view) fail("NOT_FOUND", "Event not found")
-        if (view.coOrganizer && c.action !== "respondCollaboration" && !v.operator)
+        if (view.coOrganizer && c.action !== "respondCollaboration" && c.action !== "comment" && !v.operator)
           fail("FORBIDDEN", "Only the owner association can change the event")
         // Two co-organizers answering at once both succeed; anything else needs the event as the viewer last saw it.
         if (
@@ -753,11 +779,20 @@ export function createEventService(
             break
           case "respondCollaboration": {
             const association = associations.get(c.associationId)
-            if (!association || !invitedIds(e).includes(c.associationId) || !responsibleFor(association, v.sub))
+            const invited = invitedIds(e).includes(c.associationId)
+            const credited = creditedWithoutAnswer(e, c.associationId)
+            if (!association || !(invited || credited) || !responsibleFor(association, v.sub))
               fail("FORBIDDEN", "Only a responsible of the invited association can respond")
-            if (e.status !== "submitted" || e.collaborationDecisions[c.associationId])
-              fail("CONFLICT", "The collaboration invitation is no longer open")
-            e.collaborationDecisions[c.associationId] = c.accept ? "confirmed" : "declined"
+            const before = e.collaborationDecisions[c.associationId] ?? (credited ? "polinetwork" : null)
+            if (!credited && !canAnswer(e, before)) fail("CONFLICT", "The collaboration invitation is no longer open")
+            const decision = c.accept ? "confirmed" : "declined"
+            // As the backend: the version being prepared records it only if it still names the association.
+            if (invited) e.collaborationDecisions[c.associationId] = decision
+            if (credited && e.published)
+              e.published = {
+                ...e.published,
+                collaborationDecisions: { ...e.published.collaborationDecisions, [c.associationId]: decision },
+              }
             const name = association.profile.name
             const organizer = managed && c.associationId === e.associationId
             record(
@@ -775,6 +810,7 @@ export function createEventService(
             mail = notify(e, owner, v, c.accept ? "collaboration-confirmed" : "collaboration-declined", "", name)
             if (
               managed &&
+              e.status === "submitted" &&
               invitedIds(e).every((id) => consents(e.collaborationDecisions[id])) &&
               endOf(e.content) >= Date.now() &&
               (!owner || owner.status === "active")
@@ -853,6 +889,9 @@ export function createEventService(
             if (!view.canComment) fail("FORBIDDEN", "You cannot comment on this event")
             record(null, c.note, v.operator && c.internal)
             if (v.operator && !c.internal && !managed) mail = notify(e, owner, v, "comment", c.note)
+            // An association's proposal reaches the Direttivo members who created and sent the event.
+            if (!v.operator && managed && view.coOrganizer)
+              mail = notify(e, owner, v, "change-proposal", c.note, proposerOf(e, associations, v)?.profile.name)
             break
         }
         e.revision++

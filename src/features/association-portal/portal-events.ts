@@ -5,6 +5,7 @@
 const eventLabels = new Map([
   ["Association registered by PoliNetwork", "Associazione registrata da PoliNetwork"],
   ["Registration submitted", "Richiesta di registrazione inviata"],
+  ["Public profile closed with the registration", "Scheda pubblica chiusa con la registrazione"],
   ["Registration draft saved", "Bozza di registrazione salvata"],
   ["Registration redirected", "Registrazione trasferita a un’associazione già nel registro"],
   [
@@ -19,8 +20,11 @@ const eventLabels = new Map([
   ["Request changes", "Integrazioni richieste"],
   ["Request rejected", "Richiesta respinta"],
   ["Access requested", "Accesso richiesto"],
+  ["Access confirmed by responsible", "Accesso confermato da un responsabile"],
+  ["Access confirmation declined", "Un responsabile non ha confermato l’accesso"],
   ["Representative change requested", "Modifica dei referenti richiesta"],
   ["Invitation accepted; awaiting PoliNetwork", "Invito accettato, in attesa di PoliNetwork"],
+  ["Invitation accepted; access activated", "Invito accettato e accesso attivato"],
   ["Representative left", "Il referente ha lasciato l’associazione"],
   ["Representative revoked", "Referente revocato"],
   ["Association active", "Associazione riattivata"],

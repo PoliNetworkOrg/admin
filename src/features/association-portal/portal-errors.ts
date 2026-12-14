@@ -11,10 +11,16 @@ const messages = new Map([
     "Approva prima un nuovo responsabile; per una rimozione urgente usa la revoca.",
   ],
   ["Association not found", "Associazione non trovata."],
+  ["No responsible is available for confirmation", "Nessun responsabile è raggiungibile. Scegli come contattarti."],
+  ["Only an active responsible can answer this access request", "La richiesta non attende più la tua conferma."],
   ["Choose a different association", "Scegli un’altra associazione."],
   ["Reactivate the association first", "Riattiva prima l’associazione."],
   ["The representative already has this role", "Il referente ha già questo ruolo."],
   ["Name another responsible first", "Nomina prima un altro responsabile."],
+  [
+    "Name another responsible before leaving",
+    "Sei l’ultimo responsabile: nomina prima un altro responsabile. Per chiudere l’associazione, scrivi al Direttivo.",
+  ],
   [
     "No account uses this address: send an invitation instead",
     "Nessun account usa questo indirizzo: invia un invito per email.",
@@ -61,6 +67,7 @@ const messages = new Map([
   ["PoliNetwork approval is required", "Serve l’approvazione di PoliNetwork."],
   ["Reactivate the association before approving changes", "Riattiva l’associazione prima di approvare modifiche."],
   ["Register the association first", "Registra prima l’associazione."],
+  ["Send the registration first", "Invia prima la registrazione: la scheda la segue."],
   ["Reload the request before continuing", "Ricarica la richiesta prima di continuare."],
   ["Representative not found", "Referente non trovato."],
   ["Request not found", "Richiesta non trovata."],
@@ -114,6 +121,10 @@ const messages = new Map([
     "Solo un responsabile o PoliNetwork può proporre referenti per un’associazione attiva.",
   ],
   ["The proposer is no longer a responsible", "Chi ha fatto la proposta non è più responsabile."],
+  [
+    "Choose one of PoliNetwork's contacts",
+    "Questo recapito di PoliNetwork non è più disponibile. Ricarica la pagina e scegline un altro.",
+  ],
   [
     "Use an explicit role change for an existing representative",
     "Proponi un cambio di ruolo per la persona che è già referente.",

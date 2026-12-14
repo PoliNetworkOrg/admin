@@ -161,7 +161,13 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
     list: async () => structuredClone([...records.values()]),
     get: async (id) => structuredClone(records.get(id) ?? null),
     byInvitation: async (hash) =>
-      structuredClone([...records.values()].find((r) => r.invitations.some((invite) => invite.hash === hash)) ?? null),
+      structuredClone(
+        [...records.values()].find(
+          (r) =>
+            r.invitations.some((invite) => invite.hash === hash) ||
+            !!r.acceptedInvitations?.some((invite) => invite.hash === hash)
+        ) ?? null
+      ),
     published: async () => structuredClone([...records.values()].filter((r) => r.published)),
     async create(record, commandId, actor) {
       const key = actor + ":" + commandId
@@ -241,13 +247,23 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
     return matches[0] ?? null
   }
   // The merge is saved: what cannot follow is logged, as the backend does.
-  const service = createAssociationService(store, dashboardUrl.origin, isFakeUpload, findAccount, async (...args) => {
-    try {
-      await events.afterMerge(...args)
-    } catch (error) {
-      console.error("[agent] Unione: eventi non aggiornati", error)
+  const service = createAssociationService(
+    store,
+    dashboardUrl.origin,
+    isFakeUpload,
+    findAccount,
+    async (...args) => {
+      try {
+        await events.afterMerge(...args)
+      } catch (error) {
+        console.error("[agent] Unione: eventi non aggiornati", error)
+      }
+    },
+    async (sub) => {
+      const account = accounts.find((candidate) => candidate.sub === sub)
+      return { email: account?.email, name: account?.name }
     }
-  })
+  )
   const eventStore = memoryEventStore(
     store,
     samples
@@ -444,17 +460,48 @@ function fixtureFor(user: User, scenario: Scenario) {
   return fixture
 }
 
+/** Sample support contacts: in production the Direttivo sets them, and there are none until then. */
+let fakeSupportContacts: C.SupportContacts = { emails: ["direttivo@polinetwork.org"], whatsapp: ["+39 371 799 1893"] }
+const sameNumber = (a: string, b: string) => a.replace(/\D/g, "") === b.replace(/\D/g, "")
+
 export function fakePortalApi(user: User, permissions: readonly string[], scenario: Scenario) {
   const fixture = fixtureFor(user, scenario)
   const { service } = fixture
   const viewer = fixture.viewer(user, permissions)
   return {
-    uploadLogo: async (_input: FormData) => ({ url: FAKE_LOGO }),
+    supportContacts: async () => fakeSupportContacts,
+    setSupportContacts: async (input: C.SupportContacts) => {
+      if (!viewer.operator) throw new TRPCError({ code: "FORBIDDEN" })
+      fakeSupportContacts = C.supportContactsSchema.parse(input)
+      return fakeSupportContacts
+    },
+    // As the backend: only someone who can edit the association, or its applicant while the registration is open.
+    uploadLogo: async (input: FormData) => {
+      const record = await service.get(viewer, C.refSchema.parse({ id: input.get("id") }).id)
+      if (
+        !record.canEdit &&
+        !record.requests.some(
+          (q) => q.kind === "registration" && q.by === viewer.sub && ["draft", "changes"].includes(q.status)
+        )
+      )
+        throw new TRPCError({ code: "FORBIDDEN" })
+      return { url: FAKE_LOGO }
+    },
     list: async () => C.dashboardSchema.parse(await service.list(viewer)),
     directory: async () => C.directorySchema.parse(await service.directory()),
     get: async ({ id }: { id: string }) => C.detailSchema.parse(await service.get(viewer, id)),
     create: async (input: Parameters<typeof service.create>[1]) => service.create(viewer, input),
-    command: async (input: C.Command) => service.command(viewer, input),
+    command: async (input: C.Command) => {
+      // As the backend's router: only a contact PoliNetwork lists now, checked after replaying a retry.
+      let unlistedContact = false
+      if (input.action === "access" && input.verification?.method === "message") {
+        const { channel, to } = input.verification
+        unlistedContact = !(channel === "email"
+          ? fakeSupportContacts.emails.some((email) => email.toLowerCase() === to.toLowerCase())
+          : fakeSupportContacts.whatsapp.some((number) => sameNumber(number, to)))
+      }
+      return service.command(viewer, input, { unlistedContact })
+    },
     invitation: async ({ token }: { token: string }) => service.invitation(token),
     accept: async ({ token }: { token: string }) => service.accept(viewer, token),
   }

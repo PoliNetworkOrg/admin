@@ -37,6 +37,51 @@ export const profileSchema = z.object({
 export const requestStatus = z.enum(["draft", "submitted", "changes", "approved", "rejected", "withdrawn"])
 export const roleSchema = z.enum(["responsible", "collaborator"])
 export const memberSchema = z.object({ sub: z.string(), name: z.string(), role: roleSchema, active: z.boolean() })
+const digitCount = (value: string) => value.replace(/\D/g, "").length
+/** An international number WhatsApp can open (`wa.me/<digits>`): a leading +, then digits and spaces. */
+export const whatsappNumberSchema = z
+  .string()
+  .trim()
+  .max(40)
+  .regex(/^\+[0-9 ]+$/)
+  .refine((value) => digitCount(value) >= 8 && digitCount(value) <= 15)
+/** Where applicants can write to PoliNetwork, set by the Direttivo: none until set. */
+export const supportContactsSchema = z.object({
+  emails: z
+    .array(z.email().max(320))
+    .max(5)
+    .refine((values) => new Set(values.map((value) => value.toLowerCase())).size === values.length),
+  whatsapp: z
+    .array(whatsappNumberSchema)
+    .max(5)
+    .refine((values) => new Set(values.map((value) => value.replace(/\D/g, ""))).size === values.length),
+})
+export type SupportContacts = z.infer<typeof supportContactsSchema>
+export const accessVerificationSchema = z.discriminatedUnion("method", [
+  z.object({ method: z.literal("responsible") }),
+  z.object({ method: z.literal("email"), email: z.email().max(320) }),
+  z.object({
+    method: z.literal("phone"),
+    phone: z
+      .string()
+      .trim()
+      .max(40)
+      .regex(/^\+?[0-9(). -]+$/)
+      .refine((value) => {
+        const digits = digitCount(value)
+        return digits >= 6 && digits <= 15
+      }),
+  }),
+  // The applicant writes to one of PoliNetwork's support contacts, as they were when the request was sent.
+  z.object({ method: z.literal("message"), channel: z.enum(["email", "whatsapp"]), to: z.string().trim().max(320) }),
+])
+export const requesterIdentitySchema = z.object({
+  givenName: z.string().optional(),
+  familyName: z.string().optional(),
+  nameVerified: z.boolean().optional(),
+})
+export type AccessVerification = z.infer<typeof accessVerificationSchema>
+export type RequesterIdentity = z.infer<typeof requesterIdentitySchema>
 export const requestSchema = z.object({
   id: z.uuid(),
   redirectId: z.uuid().nullable().default(null),
@@ -44,6 +89,14 @@ export const requestSchema = z.object({
   status: requestStatus,
   by: z.string(),
   byName: z.string(),
+  requesterIdentity: requesterIdentitySchema.optional(),
+  verification: accessVerificationSchema.optional(),
+  responsibleResponse: z.enum(["confirmed", "declined"]).optional(),
+  /** Still waiting for a responsible's answer, and some responsible can still give it; otherwise it is PoliNetwork's. */
+  awaitingResponsible: z.boolean().optional(),
+  /** Approved by accepting a responsible's invitation with the invited account, without PoliNetwork. */
+  activatedByInvite: z.boolean().optional(),
+  canConfirmAccess: z.boolean().optional(),
   explanation: z.string(),
   response: z.string(),
   reply: z.string().optional(),
@@ -105,7 +158,13 @@ export const dashboardSchema = z.object({
 })
 export const directorySchema = z.array(
   // `logo`: null from a backend that predates it.
-  z.object({ id: z.uuid(), name: z.string(), logo: z.string().nullable().default(null), revision: z.number() })
+  z.object({
+    id: z.uuid(),
+    name: z.string(),
+    logo: z.string().nullable().default(null),
+    revision: z.number(),
+    canAskResponsible: z.boolean().optional(),
+  })
 )
 const commandUuid = z.uuid().transform((id) => id.toLowerCase())
 export const refSchema = z.object({ id: commandUuid })
@@ -162,7 +221,18 @@ export const commandSchema = z.discriminatedUnion("action", [
   z.object({ ...base, action: z.literal("submit"), requestId: commandUuid }),
   z.object({ ...base, action: z.literal("reply"), requestId: commandUuid, explanation: reason }),
   z.object({ ...base, action: z.literal("withdraw"), requestId: commandUuid }),
-  z.object({ ...base, action: z.literal("access"), explanation: reason }),
+  z.object({
+    ...base,
+    action: z.literal("access"),
+    explanation: reason,
+    verification: accessVerificationSchema.optional(),
+  }),
+  z.object({
+    ...base,
+    action: z.literal("confirmAccess"),
+    requestId: commandUuid,
+    decision: z.enum(["confirm", "decline"]),
+  }),
   z.object({ ...base, action: z.literal("invite"), email: z.email().max(320), role: roleSchema, explanation: reason }),
   z.object({
     ...base,
@@ -227,6 +297,7 @@ export const applicantActions = [
   "reply",
   "withdraw",
   "access",
+  "confirmAccess",
   "invite",
   "membership",
   "leave",
@@ -244,12 +315,16 @@ export const invitationSchema = z.object({ associationName: z.string(), role: ro
 // Calendar events, as the backend's `associationEvents` router defines them (`src/associations/contract.ts`). An
 // association proposes them; they reach the website only once PoliNetwork approves them.
 export const eventStatus = z.enum(["draft", "submitted", "changes_requested", "approved", "rejected", "cancelled"])
+/** At most milliseconds, as the backend stores them. */
+const eventTime = z.iso
+  .datetime({ offset: true })
+  .refine((s) => !/\.\d{4,}/.test(s), "Give the time to the millisecond at most")
 export const eventContentSchema = z.object({
   title: storedText(z.string().trim().max(200)),
   descriptionIt: storedText(z.string().trim().max(5000)),
   descriptionEn: storedText(z.string().trim().max(5000)),
-  startsAt: z.iso.datetime({ offset: true }).nullable(),
-  endsAt: z.iso.datetime({ offset: true }).nullable(),
+  startsAt: eventTime.nullable(),
+  endsAt: eventTime.nullable(),
   online: z.boolean(),
   /** Where it takes place, as the association writes it (a room, an address). */
   venue: storedText(z.string().trim().max(300)),

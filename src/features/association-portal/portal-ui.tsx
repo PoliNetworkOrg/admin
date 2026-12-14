@@ -133,11 +133,22 @@ export function PortalBadge({ className, ...props }: Omit<ComponentProps<typeof 
   return <StatusBadge {...props} dot={false} className={cn("justify-center", className)} />
 }
 
+/** Waiting for a responsible who can still answer: once none can, the backend leaves it to PoliNetwork. */
+export const awaitsResponsible = (request: Request) => request.status === "submitted" && !!request.awaitingResponsible
+
 export function RequestStatus({ request, className }: { request: Request; className?: string }) {
   const waitingForInvite = request.status === "submitted" && request.kind === "membership" && !request.accepted
+  const waitingForResponsible = awaitsResponsible(request)
   return (
-    <PortalBadge tone={waitingForInvite ? "warning" : requestTone[request.status]} className={className}>
-      {waitingForInvite ? "Invito da accettare" : statusLabel[request.status]}
+    <PortalBadge
+      tone={waitingForInvite || waitingForResponsible ? "warning" : requestTone[request.status]}
+      className={className}
+    >
+      {waitingForResponsible
+        ? "Attende conferma"
+        : waitingForInvite
+          ? "Invito da accettare"
+          : statusLabel[request.status]}
     </PortalBadge>
   )
 }
@@ -202,6 +213,8 @@ export function TextField({
   hint,
   type = "text",
   maxLength = 20000,
+  error,
+  onBlur,
 }: {
   label: string
   value: string
@@ -210,29 +223,26 @@ export function TextField({
   hint?: string
   type?: string
   maxLength?: number
+  /** Shown in place of the hint, with the field marked invalid. */
+  error?: string
+  onBlur?: () => void
 }) {
   const id = useId()
+  const control = {
+    id,
+    className: fieldControl,
+    value,
+    maxLength,
+    onBlur,
+    "aria-invalid": error ? true : undefined,
+    "aria-describedby": hint || error ? fieldHintId(id) : undefined,
+  }
   return (
-    <FormField htmlFor={id} label={label} hint={hint}>
+    <FormField htmlFor={id} label={label} hint={hint} error={error}>
       {multiline ? (
-        <Textarea
-          id={id}
-          className={fieldControl}
-          value={value}
-          maxLength={maxLength}
-          onChange={(e) => onChange(e.target.value)}
-          aria-describedby={hint ? `${id}-description` : undefined}
-        />
+        <Textarea {...control} onChange={(e) => onChange(e.target.value)} />
       ) : (
-        <Input
-          id={id}
-          type={type}
-          className={fieldControl}
-          value={value}
-          maxLength={maxLength}
-          onChange={(e) => onChange(e.target.value)}
-          aria-describedby={hint ? `${id}-description` : undefined}
-        />
+        <Input {...control} type={type} onChange={(e) => onChange(e.target.value)} />
       )}
     </FormField>
   )
