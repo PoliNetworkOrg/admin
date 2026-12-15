@@ -19,18 +19,14 @@ import { useVisibleServices } from "@/components/shell/use-can"
 import { formatNumber } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
+import type { OverviewCount, OverviewTotals, UsersDefinition } from "./overview-counts"
 import type { TelegramUserHistory } from "./overview.functions"
 import { GROWTH_RANGES, type GrowthRange, growthSeries } from "./user-growth"
 import { UserGrowthChart } from "./user-growth-chart"
 
-/** `null` when its service couldn't be loaded; `undefined` when the user lacks the permission to read it. */
-export type OverviewCount = number | null | undefined
-
-export type OverviewCounts = {
-  telegramGroups: OverviewCount
-  telegramUsers: OverviewCount
-  openReports: OverviewCount
-  activeGrants: OverviewCount
+export type OverviewCounts = OverviewTotals & {
+  /** "stored" only when `DASHBOARD_STORED_USERS` is on and the backend answered `tg.users.storedCount` */
+  usersDefinition: UsersDefinition
 }
 
 export type OverviewPageProps = {
@@ -45,7 +41,9 @@ export type OverviewPageProps = {
 export function DashboardOverviewPage({ counts, userHistory, pending }: OverviewPageProps) {
   const router = useRouter()
   const [retrying, setRetrying] = useState(false)
-  const someFailed = Object.values(counts).some((count) => count === null)
+  const someFailed = [counts.telegramGroups, counts.telegramUsers, counts.openReports, counts.activeGrants].some(
+    (count) => count === null
+  )
 
   async function retry() {
     setRetrying(true)
@@ -125,6 +123,7 @@ function Hero({ counts, userHistory }: Pick<OverviewPageProps, "counts" | "userH
   ]
   const visibleStats = stats.filter((stat) => stat.value !== undefined)
   const hasUsers = counts.telegramUsers !== undefined
+  const usersLabel = counts.usersDefinition === "stored" ? "Stored Telegram users" : "Telegram users"
 
   if (!hasUsers && visibleStats.length === 0) return null
 
@@ -135,8 +134,8 @@ function Hero({ counts, userHistory }: Pick<OverviewPageProps, "counts" | "userH
       className="flex flex-wrap overflow-hidden rounded-[14px] border border-(--pn-line) bg-(--pn-surface)"
     >
       {hasUsers ? (
-        <Suspense fallback={<UsersPanel total={counts.telegramUsers ?? null} history={null} />}>
-          <StreamedUsersPanel total={counts.telegramUsers ?? null} userHistory={userHistory} />
+        <Suspense fallback={<UsersPanel total={counts.telegramUsers ?? null} label={usersLabel} history={null} />}>
+          <StreamedUsersPanel total={counts.telegramUsers ?? null} label={usersLabel} userHistory={userHistory} />
         </Suspense>
       ) : null}
       {visibleStats.length > 0 ? (
@@ -194,16 +193,29 @@ function Hero({ counts, userHistory }: Pick<OverviewPageProps, "counts" | "userH
 
 function StreamedUsersPanel({
   total,
+  label,
   userHistory,
 }: {
   total: number | null
+  label: string
   userHistory: Promise<TelegramUserHistory>
 }) {
-  return <UsersPanel total={total} history={use(userHistory)} />
+  return <UsersPanel total={total} label={label} history={use(userHistory)} />
 }
 
-/** The Telegram users total, its growth over the chosen range and the chart. `history` is null while loading. */
-function UsersPanel({ total, history }: { total: number | null; history: TelegramUserHistory | null }) {
+/**
+ * The Telegram users total, its growth over the chosen range and the chart. `history` is null while loading. `label`
+ * says which total it is: the users the list can read, or every stored one.
+ */
+function UsersPanel({
+  total,
+  label,
+  history,
+}: {
+  total: number | null
+  label: string
+  history: TelegramUserHistory | null
+}) {
   const [range, setRange] = useState<GrowthRange>("1y")
   const ok = history?.status === "ok" ? history : null
   const series = ok ? growthSeries(ok.days, ok.today, range) : null
@@ -222,7 +234,7 @@ function UsersPanel({ total, history }: { total: number | null; history: Telegra
         <div className="flex flex-col gap-1">
           <h2 id="overview-users" className="text-[14px] font-medium text-(--pn-fg-muted)">
             <Link to="/dashboard/telegram/users" className="transition-[color] duration-120 hover:text-(--pn-fg)">
-              Telegram users
+              {label}
             </Link>
           </h2>
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
