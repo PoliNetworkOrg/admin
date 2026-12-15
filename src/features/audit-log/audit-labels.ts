@@ -12,6 +12,8 @@ export const AREA_LABEL = {
   soci: "Soci",
   regulations: "Regolamenti",
   me: "My area",
+  associationPortal: "Associations",
+  associationEvents: "Association events",
 } satisfies Record<AuditArea, string>
 
 export const OUTCOME = {
@@ -254,16 +256,10 @@ function isArea(value: string): value is AuditArea {
   return Object.hasOwn(AREA_LABEL, value)
 }
 
-/** Areas the backend records that the installed `@polinetwork/backend` types don't list yet. */
-const OTHER_AREAS = new Map([
-  ["associationPortal", "Associations"],
-  ["associationEvents", "Association events"],
-])
-
 /** Where the change was made: "Telegram" for `tg.grants.create`. */
 export function areaLabel(action: string) {
   const area = action.split(".")[0] ?? action
-  return isArea(area) ? AREA_LABEL[area] : (OTHER_AREAS.get(area) ?? area)
+  return isArea(area) ? AREA_LABEL[area] : area
 }
 
 export function targetTypeLabel(type: string) {
