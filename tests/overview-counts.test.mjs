@@ -22,7 +22,7 @@ function sources({ permissions = ALL, answers = {}, lists = {} } = {}) {
       calls.count.push(path)
       const answer = answers[path]
       if (answer instanceof Error) throw answer
-      // As the server parses the untyped answer at the boundary.
+      // As the server checks the typed answer at runtime.
       return countSchema.parse(answer).count
     },
     list: {

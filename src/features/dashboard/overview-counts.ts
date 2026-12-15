@@ -10,18 +10,16 @@ import { z } from "zod"
  * - `DASHBOARD_STORED_USERS`: the users total as every stored Telegram user, labelled "Stored Telegram users". It counts
  *   rows the readable list skips (one it can't decrypt), so it is a separate switch.
  *
- * A backend without a count procedure answers NOT_FOUND: that total falls back to its list, so the switches can be on
- * before the backend that adds them is deployed. Any other failure shows the total as unavailable instead of loading a
- * whole list.
+ * The procedures are typed since `@polinetwork/backend` 14.12.0, but the deployed backend can lag the package: one
+ * without a count procedure answers NOT_FOUND, and that total falls back to its list, so the switches can be on before
+ * the backend that adds them is deployed. Any other failure shows the total as unavailable instead of loading a whole
+ * list.
  */
 
 /** `null` when it couldn't be loaded; `undefined` when the user lacks the permission to read it. */
 export type OverviewCount = number | null | undefined
 
-/**
- * The count procedures, not in the published `@polinetwork/backend` types yet: they are called through the untyped
- * client by path and their answer is parsed here. Switch to typed calls once the package includes them.
- */
+/** The count procedures (typed client calls in `overview-counts.server.ts`), by path, and the permission each needs. */
 export const COUNT_PROCEDURES = {
   telegramGroups: { path: "tg.groups.count", permission: "admin:access" },
   telegramUsers: { path: "tg.users.storedCount", permission: "tg:users:read" },
@@ -49,8 +47,8 @@ export type CountSources = {
   /** The current behaviour: each total is the length of its list. */
   list: Record<CountKey, () => Promise<number>>
   /**
-   * A count procedure's total, its answer parsed with `countSchema`. All allowed calls start in the same tick, so the
-   * client batches them.
+   * A count procedure's total, its answer checked with `countSchema` at runtime. All allowed calls start in the same
+   * tick, so the client batches them.
    */
   count: (path: CountPath) => Promise<number>
 }
@@ -58,7 +56,7 @@ export type CountSources = {
 /** A count procedure's answer: `{ count }`, a nonnegative safe integer. */
 export const countSchema = z.object({ count: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER) })
 
-/** The backend answered that it has no such procedure: one released before the count procedures. */
+/** The backend answered that it has no such procedure: a deployment older than the count procedures (before 14.12.0). */
 const missingProcedureSchema = z.object({ data: z.object({ code: z.literal("NOT_FOUND") }) })
 
 function usesCountProcedure(key: CountKey, switches: CountSwitches) {
