@@ -14,6 +14,7 @@ import {
   type FieldId,
   initialValues,
   LAYOUTS,
+  logoMediaType,
   LOGO_SIZES,
   LOGO_SOURCES,
   MAX_ROLES,
@@ -38,7 +39,7 @@ import { ContactFields, type FieldRefs, InfoFields, StyleFields, TemplatePicker 
  * The signature this browser remembers between visits, so coming back to change one detail doesn't mean filling it
  * all in again. It stays on this device; Start over forgets it.
  */
-const STORAGE_KEY = "pn-email-signature:v2"
+const draftKey = (accountId: string) => `pn-email-signature:v3:${accountId}`
 
 const roleSchema = z.object({ title: z.string(), detail: z.string() })
 const storedSchema = z.object({
@@ -61,9 +62,9 @@ const storedSchema = z.object({
   color: z.string(),
 }) satisfies z.ZodType<SignatureValues>
 
-function readStored(): SignatureValues | null {
+function readStored(accountId: string): SignatureValues | null {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY)
+    const raw = window.localStorage.getItem(draftKey(accountId))
     if (raw === null) return null
     const stored = storedSchema.safeParse(JSON.parse(raw))
     return stored.success ? stored.data : null
@@ -73,45 +74,66 @@ function readStored(): SignatureValues | null {
   }
 }
 
-function store(values: SignatureValues | null) {
+function store(accountId: string, values: SignatureValues | null) {
   try {
-    if (values === null) window.localStorage.removeItem(STORAGE_KEY)
-    else window.localStorage.setItem(STORAGE_KEY, JSON.stringify(values))
+    if (values === null) window.localStorage.removeItem(draftKey(accountId))
+    else window.localStorage.setItem(draftKey(accountId), JSON.stringify(values))
   } catch (error) {
     console.error(error)
   }
 }
 
-type LogoState = { status: "idle" | "loading" | "ok" | "error"; ratio: number }
+type LogoState =
+  | { url: null; status: "idle" }
+  | { url: string; status: "loading" | "error" }
+  | { url: string; status: "ok"; ratio: number }
 
-/** Loads the custom logo as a reader's mail client would, for its width-to-height ratio and to say if it fails. */
+/** Verifies the format and measures the actual image using the same download. */
+async function measureLogo(url: string, signal: AbortSignal) {
+  const response = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", signal })
+  if (!response.ok || !response.url.startsWith("https:")) throw new Error("Custom logo could not be fetched over HTTPS")
+  const blob = await response.blob()
+  const type = logoMediaType(new Uint8Array(await blob.slice(0, 8).arrayBuffer()))
+  if (!type) throw new Error("Custom logo is not a PNG or JPEG")
+  const objectUrl = URL.createObjectURL(blob.slice(0, blob.size, type))
+  try {
+    const image = new Image()
+    image.src = objectUrl
+    await image.decode()
+    if (!image.naturalWidth || !image.naturalHeight) throw new Error("Custom logo has no measurable dimensions")
+    return image.naturalWidth / image.naturalHeight
+  } finally {
+    URL.revokeObjectURL(objectUrl)
+  }
+}
+
 function useLogo(values: Pick<SignatureValues, "logo" | "logoUrl">): LogoState {
   const url = values.logo === "custom" && checkLogoUrl(values.logoUrl) === null ? webUrl(values.logoUrl) : null
-  const [state, setState] = useState<LogoState & { url: string | null }>({ status: "idle", ratio: 1, url: null })
+  const pending: LogoState = url === null ? { status: "idle", url } : { status: "loading", url }
+  const [state, setState] = useState<LogoState>(pending)
+  // Invalidate the old result before rendering a preview or handling an export for a different URL.
+  if (state.url !== url) setState(pending)
 
   useEffect(() => {
     if (url === null) return
-    let current = true
-    // Typing an address loads every prefix of it; a short pause loads only the finished one.
-    const timer = window.setTimeout(() => {
-      setState({ status: "loading", ratio: 1, url })
-      const image = new Image()
-      image.onload = () => {
-        if (current) setState({ status: "ok", ratio: image.naturalWidth / image.naturalHeight || 1, url })
+    const controller = new AbortController()
+    const timer = window.setTimeout(async () => {
+      try {
+        const ratio = await measureLogo(url, controller.signal)
+        if (!controller.signal.aborted) setState({ status: "ok", ratio, url })
+      } catch (error) {
+        if (controller.signal.aborted) return
+        console.error(error)
+        setState({ status: "error", url })
       }
-      image.onerror = () => {
-        if (current) setState({ status: "error", ratio: 1, url })
-      }
-      image.src = url
     }, 400)
     return () => {
-      current = false
       window.clearTimeout(timer)
+      controller.abort()
     }
   }, [url])
 
-  if (url === null) return { status: "idle", ratio: 1 }
-  return state.url === url ? state : { status: "loading", ratio: 1 }
+  return state.url === url ? state : pending
 }
 
 /**
@@ -119,7 +141,7 @@ function useLogo(values: Pick<SignatureValues, "logo" | "logoUrl">): LogoState {
  * or a personal one with the person's own logo). Every field is the person's to fill in; nothing is checked against
  * their roles. The name and email start from their account.
  */
-export function SignaturePage({ user }: { user: { name: string; email: string } }) {
+export function SignaturePage({ accountId, user }: { accountId: string; user: { name: string; email: string } }) {
   const [values, setValues] = useState(() => initialValues(user))
   const [errors, setErrors] = useState<SignatureErrors>({})
   const [restored, setRestored] = useState(false)
@@ -140,17 +162,23 @@ export function SignaturePage({ user }: { user: { name: string; email: string } 
 
   // The remembered signature loads after hydration, since the server can't read this browser's storage.
   useEffect(() => {
-    const stored = readStored()
+    const stored = readStored(accountId)
     if (stored) setValues(stored)
     setRestored(true)
-  }, [])
+  }, [accountId])
 
   useEffect(() => {
-    if (restored) store(values)
-  }, [restored, values])
+    if (restored) store(accountId, values)
+  }, [accountId, restored, values])
 
   const logo = useLogo(values)
-  const content = useMemo(() => signatureContent(values, logo.ratio), [values, logo.ratio])
+  const content = useMemo(
+    () =>
+      values.logo === "custom" && logo.status !== "ok"
+        ? signatureContent({ ...values, logo: "none" })
+        : signatureContent(values, logo.status === "ok" ? logo.ratio : undefined),
+    [values, logo]
+  )
   const html = useMemo(() => signatureHtml(content, values.layout), [content, values.layout])
   const plain = useMemo(() => signatureText(content), [content])
 
@@ -179,16 +207,26 @@ export function SignaturePage({ user }: { user: { name: string; email: string } 
     })
   }
 
-  /** Checks every field before anything leaves the page; focuses the first invalid one. */
-  const check = () => {
+  /** Checks fields before export, and requires a verified custom logo for HTML. */
+  const check = (format: "html" | "text") => {
     const found = validate(values)
     setErrors(found)
     const first = fieldOrder(values).find((field) => found[field])
     if (first) {
       showField(first)
       appToast.error("Fix the highlighted field first.")
+      return false
     }
-    return first === undefined
+    if (format === "html" && logo.status === "error") {
+      showField("logoUrl")
+      appToast.error("Use a logo address this browser can verify, or select None.")
+      return false
+    }
+    if (format === "html" && logo.status === "loading") {
+      appToast.error("Wait for the logo to finish loading, then try again.")
+      return false
+    }
+    return true
   }
 
   /** Next checks only the stage being left: the others are checked when they're reached, or before a copy. */
@@ -208,7 +246,7 @@ export function SignaturePage({ user }: { user: { name: string; email: string } 
   }
 
   const copySignature = async () => {
-    if (!check()) return
+    if (!check("html")) return
     try {
       await copyRich(html, plain)
       appToast.success("Signature copied. Paste it into your mail's signature settings.")
@@ -218,8 +256,8 @@ export function SignaturePage({ user }: { user: { name: string; email: string } 
     }
   }
 
-  const copyText = async (value: string, done: string) => {
-    if (!check()) return
+  const copyText = async (format: "html" | "text", value: string, done: string) => {
+    if (!check(format)) return
     try {
       await navigator.clipboard.writeText(value)
       appToast.success(done)
@@ -230,7 +268,7 @@ export function SignaturePage({ user }: { user: { name: string; email: string } 
   }
 
   const download = () => {
-    if (!check()) return
+    if (!check("html")) return
     const file = new Blob([signatureDocument(html, `${content.name} · Email signature`)], { type: "text/html" })
     const url = URL.createObjectURL(file)
     const anchor = document.createElement("a")
@@ -246,7 +284,7 @@ export function SignaturePage({ user }: { user: { name: string; email: string } 
   }
 
   const startOver = () => {
-    store(null)
+    store(accountId, null)
     setValues(initialValues(user))
     setErrors({})
     setStage("you")
@@ -279,7 +317,7 @@ export function SignaturePage({ user }: { user: { name: string; email: string } 
       <PageContent>
         {/*
          * Wide: the preview over the guided path, the template beside both. Narrow: the preview, the template, then
-         * the path. Each stage fits in the window, so moving through them needs no scrolling.
+         * the path. The wide layout keeps the stage height stable.
          */}
         <div className="@container">
           <div className="grid gap-5 @min-[900px]:grid-cols-[minmax(0,1fr)_340px] @min-[1100px]:grid-cols-[minmax(0,1fr)_380px]">
@@ -302,8 +340,8 @@ export function SignaturePage({ user }: { user: { name: string; email: string } 
                   style: <StyleFields {...fieldProps} logoStatus={logo.status} />,
                   install: (
                     <InstallSteps
-                      onCopyHtml={() => void copyText(html, "HTML code copied.")}
-                      onCopyText={() => void copyText(plain, "Plain-text signature copied.")}
+                      onCopyHtml={() => void copyText("html", html, "HTML code copied.")}
+                      onCopyText={() => void copyText("text", plain, "Plain-text signature copied.")}
                       onDownload={download}
                     />
                   ),
@@ -401,12 +439,19 @@ const STEPS: Record<Client, ReactNode[]> = {
     <>Paste it into the box, pick it under Signature defaults, and save the changes at the bottom of the page.</>,
   ],
   outlook: [
-    <>Copy the signature with Copy signature.</>,
     <>
-      New Outlook and Outlook on the web: Settings › Account › <b>Signatures</b> › New signature. Classic Outlook for
-      Windows: File › Options › Mail › <b>Signatures…</b> › New.
+      New Outlook and Outlook on the web: use Copy signature, then open Settings › Account › <b>Signatures</b> › New
+      signature. Paste it, choose your defaults, and save.
     </>,
-    <>Paste it, choose it for new messages and replies, and save.</>,
+    <>
+      Classic Outlook for Windows: use Copy signature and paste it into Word to create the signature as a table. Copy
+      the table from Word, then paste it into File › Options › Mail › <b>Signatures…</b> › New. Choose your defaults and
+      save.
+    </>,
+    <>
+      Send yourself an HTML message and check that the layout and logo are preserved. If they aren’t, use the New
+      Outlook or Outlook on the web steps above and send from that client.
+    </>,
   ],
   apple: [
     <>Copy the signature with Copy signature.</>,
@@ -426,8 +471,8 @@ const STEPS: Record<Client, ReactNode[]> = {
   ],
   phone: [
     <>
-      iPhone and iPad Mail: open this page in Safari on the device, use Copy signature, then paste it in Settings › Apps
-      › Mail › <b>Signature</b>.
+      iPhone and iPad Mail: open this page in Safari, use Copy plain text, then paste it in Settings › Apps › Mail ›{" "}
+      <b>Signature</b> on either device. This signature has no logo or styling.
     </>,
     <>
       The Gmail and Outlook apps take plain text only: use Copy plain text and paste it in the app's signature setting.

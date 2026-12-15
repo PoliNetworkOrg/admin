@@ -346,7 +346,8 @@ function logoHint(status: "idle" | "loading" | "ok" | "error"): ReactNode {
   if (status === "error")
     return (
       <span className="text-(--pn-warning-fg)">
-        This image didn’t load here, so it won’t load in your readers’ mail either. Check that the address is public.
+        This browser couldn’t verify a PNG or JPG at this address. The host may block verification. Try another public
+        HTTPS address or select None.
       </span>
     )
   return "A public https:// link to a PNG or JPG, square or wide. Mail clients can’t show uploaded files or SVG."
@@ -377,7 +378,6 @@ function RolesEditor({
       {values.roles.map((role, index) => {
         const titleId = `role-${index}-title` as const
         const detailId = `role-${index}-detail` as const
-        const error = errors[titleId] ?? errors[detailId]
         return (
           <div key={index} className="flex flex-col gap-1">
             <div className="flex items-start gap-2">
@@ -388,7 +388,8 @@ function RolesEditor({
                   items={template.titles}
                   label={`Role ${index + 1}`}
                   placeholder="Role"
-                  invalid={Boolean(errors[titleId])}
+                  error={errors[titleId]}
+                  errorId={`signature-${titleId}-error`}
                   onChange={(title) => setRole(index, { title })}
                   onBlur={() => onBlur(titleId)}
                 />
@@ -398,7 +399,8 @@ function RolesEditor({
                   items={template.details}
                   label={`Role ${index + 1} detail, like the team`}
                   placeholder="Team or area"
-                  invalid={Boolean(errors[detailId])}
+                  error={errors[detailId]}
+                  errorId={`signature-${detailId}-error`}
                   onChange={(detail) => setRole(index, { detail })}
                   onBlur={() => onBlur(detailId)}
                 />
@@ -412,7 +414,6 @@ function RolesEditor({
                 />
               )}
             </div>
-            {error && <p className="text-xs text-(--pn-danger-fg)">{error}</p>}
           </div>
         )
       })}
@@ -448,7 +449,8 @@ function SuggestField({
   items,
   label,
   placeholder,
-  invalid,
+  error,
+  errorId,
   onChange,
   onBlur,
 }: {
@@ -457,7 +459,8 @@ function SuggestField({
   items: readonly string[]
   label: string
   placeholder: string
-  invalid: boolean
+  error: string | undefined
+  errorId: string
   onChange: (value: string) => void
   onBlur: () => void
 }) {
@@ -468,7 +471,8 @@ function SuggestField({
         ref={inputRef}
         render={<Input className={cn(fieldControl, "h-9")} />}
         aria-label={label}
-        aria-invalid={invalid || undefined}
+        aria-invalid={Boolean(error) || undefined}
+        aria-describedby={error ? errorId : undefined}
         placeholder={placeholder}
         maxLength={LIMITS.role}
         onBlur={onBlur}
@@ -483,6 +487,11 @@ function SuggestField({
           )}
         </ComboboxList>
       </ComboboxContent>
+      {error && (
+        <p id={errorId} className="mt-1 text-xs text-(--pn-danger-fg)">
+          {error}
+        </p>
+      )}
     </Autocomplete>
   )
 }

@@ -252,13 +252,21 @@ export function linkLabel(href: string) {
   return `${url.hostname.replace(/^www\./, "")}${path}`
 }
 
-/** The custom logo's address: HTTPS (clients block other images) and not SVG (Gmail and Outlook don't show it). */
+/** Checks the address only. The page must verify the downloaded image before including it in HTML. */
 export function checkLogoUrl(value: string) {
   const text = value.trim()
   if (text === "") return "Paste the address of your logo, or choose No logo."
   const url = webUrl(text)
-  if (!url || !/^https:/i.test(text)) return "Use a public https:// address of a PNG, JPG or GIF image."
+  if (!url || !/^https:/i.test(text)) return "Use a public https:// address of a PNG or JPG image."
   if (/\.svg(?:[?#]|$)/i.test(new URL(url).pathname)) return "Mail clients don't show SVG: use a PNG or JPG version."
+  return null
+}
+
+/** Identify the supported formats from the downloaded bytes, even when the URL has no extension. */
+export function logoMediaType(bytes: Uint8Array) {
+  const startsWith = (header: number[]) => header.every((byte, index) => bytes[index] === byte)
+  if (startsWith([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return "image/png"
+  if (startsWith([0xff, 0xd8, 0xff])) return "image/jpeg"
   return null
 }
 
@@ -413,7 +421,10 @@ export function signatureContent(values: SignatureValues, logoRatio = 1): Signat
   const eyebrow = values.headline && values.roles[0] && roleText(values.roles[0]) ? (lines.shift() ?? null) : null
   const contacts: Contact[] = []
   const email = values.email.trim()
-  if (EMAIL.test(email)) contacts.push({ kind: "email", label: email, href: `mailto:${email}` })
+  if (EMAIL.test(email)) {
+    const address = email.split("@").map(encodeURIComponent).join("@")
+    contacts.push({ kind: "email", label: email, href: `mailto:${address}` })
+  }
   const phone = values.phone.trim()
   if (phone && checkPhone(phone) === null) contacts.push({ kind: "phone", label: phone, href: phoneHref(phone) })
   const linkedin = linkedinUrl(values.linkedin)
@@ -497,17 +508,18 @@ function table(rows: string, style = "") {
   return `<table cellpadding="0" cellspacing="0" border="0" role="presentation" style="border-collapse:collapse;${style}">${rows}</table>`
 }
 
+function eyebrowRow(content: SignatureContent) {
+  if (!content.eyebrow) return ""
+  return row(
+    `<span style="${text(11, content.colors.accent, { fontWeight: "bold", letterSpacing: "1px", textTransform: "uppercase" })}">${escapeHtml(content.eyebrow)}</span>`
+  )
+}
+
 /** The text column the side and stacked layouts share: eyebrow, name, roles, organization, contacts. */
 function details(content: SignatureContent, contactsInline: boolean) {
   const { accent } = content.colors
   const rows: string[] = []
-  if (content.eyebrow) {
-    rows.push(
-      row(
-        `<span style="${text(11, accent, { fontWeight: "bold", letterSpacing: "1px", textTransform: "uppercase" })}">${escapeHtml(content.eyebrow)}</span>`
-      )
-    )
-  }
+  rows.push(eyebrowRow(content))
   rows.push(row(nameHtml(content, 16), content.eyebrow ? 2 : 0))
   for (const role of content.roles) {
     rows.push(row(`<span style="${text(13, accent, { fontWeight: "bold" })}">${escapeHtml(role)}</span>`, 2))
@@ -525,10 +537,9 @@ function details(content: SignatureContent, contactsInline: boolean) {
 /** Compact: name and roles on one line, the organization and contacts on the next. */
 function compactDetails(content: SignatureContent) {
   const { accent } = content.colors
-  const roles = [content.eyebrow, ...content.roles].filter((role) => role !== null)
   const head =
     nameHtml(content, 14) +
-    roles
+    content.roles
       .map(
         (role) =>
           `${SEPARATOR}<span style="${text(13, accent, { fontWeight: "bold", whiteSpace: "nowrap" })}">${escapeHtml(role)}</span>`
@@ -540,7 +551,9 @@ function compactDetails(content: SignatureContent) {
       : []),
     ...content.contacts.map((contact) => link(contact, accent)),
   ]
-  return table(row(head) + (second.length > 0 ? row(second.join(SEPARATOR), 2) : ""))
+  return table(
+    eyebrowRow(content) + row(head, content.eyebrow ? 2 : 0) + (second.length > 0 ? row(second.join(SEPARATOR), 2) : "")
+  )
 }
 
 /** The logo's height in each layout at medium size, and the widest a wide logo may get. */
@@ -556,7 +569,7 @@ export function logoDimensions(logo: LogoImage, layout: Layout, size: LogoSize) 
   const box = LOGO_BOX[layout]
   const scale = LOGO_SCALE[size]
   let height = Math.round(box.height * scale)
-  let width = Math.round(height * logo.ratio)
+  let width = Math.max(1, Math.round(height * logo.ratio))
   const maxWidth = Math.round(box.maxWidth * scale)
   if (width > maxWidth) {
     width = maxWidth
@@ -593,9 +606,8 @@ export function signatureHtml(content: SignatureContent, layout: Layout) {
 /** The signature for clients that only take plain text (the Gmail and Outlook mobile apps). */
 export function signatureText(content: SignatureContent) {
   const name = content.pronouns ? `${content.name} (${content.pronouns})` : content.name
-  // "LinkedIn" says nothing without its link: plain text shows the profile's address instead.
   const contacts = content.contacts.map((contact) =>
-    contact.kind === "linkedin" ? contact.href.replace(/^https:\/\/www\./, "") : contact.label
+    contact.kind === "email" || contact.kind === "phone" ? contact.label : contact.href
   )
   const lines = [
     ...(content.eyebrow ? [content.eyebrow] : []),

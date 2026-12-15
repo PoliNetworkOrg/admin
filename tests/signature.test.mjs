@@ -3,11 +3,13 @@ import test from "node:test"
 
 import {
   applyTemplate,
+  checkLogoUrl,
   contrastOnWhite,
   initialValues,
   LAYOUTS,
   linkedinUrl,
   logoDimensions,
+  logoMediaType,
   nameColor,
   POLINETWORK_BLUE,
   POLINETWORK_LOGO,
@@ -169,6 +171,24 @@ void test("the content lists the filled-in lines and contacts in order", () => {
   assert.equal(content.logo, POLINETWORK_LOGO)
 })
 
+void test("mailto encodes URI delimiters without changing the visible address", () => {
+  for (const [email, address] of [
+    ["maria?team@example.org", "maria%3Fteam@example.org"],
+    ["maria.rossi@example.org", "maria.rossi@example.org"],
+  ]) {
+    const content = signatureContent(values("team", { email }))
+    assert.deepEqual(content.contacts[0], { kind: "email", label: email, href: `mailto:${address}` })
+  }
+})
+
+void test("plain text shows complete web destinations while HTML keeps shorter labels", () => {
+  const personalLink = "http://www.example.org:8080/team#contact"
+  const content = signatureContent(values("personal", { logo: "none", personalLink }))
+  assert.match(signatureText(content), /http:\/\/www\.example\.org:8080\/team#contact/)
+  assert.ok(signatureHtml(content, "compact").includes(`href="${personalLink}"`))
+  assert.match(signatureHtml(content, "compact"), />example\.org\/team<\/a>/)
+})
+
 void test("the Carica template puts the office above the name", () => {
   const content = signatureContent(
     values("carica", {
@@ -181,6 +201,10 @@ void test("the Carica template puts the office above the name", () => {
   assert.equal(content.eyebrow, "Segretaria")
   assert.deepEqual(content.roles, ["Socia"])
   assert.match(signatureText(content), /^Segretaria\nMaria Rossi\nSocia\nPoliNetwork APS\n/)
+  const compact = signatureHtml({ ...content, logo: null }, "compact")
+  assert.match(compact, /Segretaria<\/span><\/td><\/tr><tr><td[^>]*><span[^>]*>Maria Rossi/)
+  assert.match(compact, /Maria Rossi.*Socia/)
+  assert.equal(compact.match(/Segretaria/g).length, 1)
 })
 
 void test("a personal signature uses its own logo and color, and leaves out what's empty", () => {
@@ -208,11 +232,23 @@ void test("a personal signature uses its own logo and color, and leaves out what
   }
 })
 
+void test("logo format verification uses the image bytes rather than the address", () => {
+  assert.equal(checkLogoUrl("https://example.org/assets?id=brand"), null)
+  assert.equal(checkLogoUrl("https://example.org/logo.png"), null)
+  assert.match(checkLogoUrl("http://example.org/logo.png"), /https/)
+  assert.match(checkLogoUrl("https://example.org/logo.svg"), /SVG/)
+  assert.equal(logoMediaType(Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)), "image/png")
+  assert.equal(logoMediaType(Uint8Array.of(0xff, 0xd8, 0xff, 0xe0)), "image/jpeg")
+  assert.equal(logoMediaType(new TextEncoder().encode("<svg></svg>")), null)
+  assert.equal(logoMediaType(new TextEncoder().encode("GIF89a")), null)
+})
+
 void test("logos keep their proportions: square at the layout's size, wide ones capped in width", () => {
   assert.deepEqual(logoDimensions({ ratio: 1 }, "side", "medium"), { width: 72, height: 72 })
   assert.deepEqual(logoDimensions({ ratio: 1 }, "side", "small"), { width: 54, height: 54 })
   assert.deepEqual(logoDimensions({ ratio: 1 }, "compact", "large"), { width: 45, height: 45 })
   assert.deepEqual(logoDimensions({ ratio: 2 }, "stacked", "medium"), { width: 96, height: 48 })
+  assert.deepEqual(logoDimensions({ ratio: 0.001 }, "side", "medium"), { width: 1, height: 72 })
   assert.deepEqual(logoDimensions({ ratio: 6 }, "side", "medium"), { width: 180, height: 30 })
 })
 

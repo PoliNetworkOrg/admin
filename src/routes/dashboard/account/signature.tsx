@@ -8,5 +8,5 @@ export const Route = createFileRoute("/dashboard/account/signature")({
 
 function SignatureRoute() {
   const { user } = Route.useRouteContext()
-  return <SignaturePage user={user} />
+  return <SignaturePage key={user.sub} accountId={user.sub} user={user} />
 }
