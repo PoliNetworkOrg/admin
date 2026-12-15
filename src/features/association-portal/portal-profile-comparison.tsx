@@ -127,15 +127,15 @@ function SetChange({ label, added, removed }: { label: string; added: string[]; 
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-(--pn-line) bg-(--pn-muted) px-4 py-2.5">
         <h4 className="text-sm font-semibold">{label}</h4>
         <div className="flex flex-wrap gap-2">
-          {!!removed.length && <PortalBadge tone="danger">{removed.length} rimossi</PortalBadge>}
-          {!!added.length && <PortalBadge tone="success">{added.length} aggiunti</PortalBadge>}
+          {!!removed.length && <PortalBadge tone="danger">{removed.length} da rimuovere</PortalBadge>}
+          {!!added.length && <PortalBadge tone="success">{added.length} da aggiungere</PortalBadge>}
         </div>
       </div>
       <div className={sides}>
-        <Side heading="Rimossi">
+        <Side heading="Da rimuovere">
           <NameList names={removed} />
         </Side>
-        <Side heading="Aggiunti">
+        <Side heading="Da aggiungere">
           <NameList names={added} />
         </Side>
       </div>

@@ -1822,8 +1822,47 @@ void test("courses and campuses follow the backend's rules in agent mode, with i
   )
 })
 
+void test("approving a proposed profile in agent mode rechecks its courses against the published one", async () => {
+  const { createPortalFixture } = await import("../src/features/association-portal/portal.fake.server.ts")
+  const operatorUser = { sub: "local-operator", name: "Operator", email: "operator@example.org" }
+  const fixture = createPortalFixture(operatorUser, "operator", { samples: true })
+  const { service } = fixture
+  const approver = fixture.viewer(operatorUser, ["admin:access", "associations:review"])
+  const giulia = fixture.viewer({ sub: "sample-responsible", name: "Giulia Bianchi", email: "giulia@example.org" }, [])
+  const alfa = (await service.list(approver)).associations.find((a) => a.name === "Associazione Alfa")
+  const send = async (viewer, command) =>
+    service.command(viewer, {
+      ...command,
+      id: alfa.id,
+      revision: (await service.get(approver, alfa.id)).revision,
+      commandId: randomUUID(),
+    })
+  const pending = (await service.get(giulia, alfa.id)).requests.find(
+    (q) => q.kind === "content" && q.status === "submitted"
+  )
+  await send(giulia, { action: "withdraw", requestId: pending.id })
+  // 359 is no longer offered: the proposal keeps it while the published profile lists it.
+  const published = (await service.get(approver, alfa.id)).profile
+  await send(giulia, {
+    action: "save",
+    requestId: null,
+    profile: { ...published, courses: [359] },
+    explanation: "Solo Automazione",
+  })
+  const proposal = (await service.get(giulia, alfa.id)).requests.find(
+    (q) => q.kind === "content" && q.status === "draft"
+  )
+  await send(giulia, { action: "submit", requestId: proposal.id })
+  // The Direttivo drops it from the published profile before deciding.
+  await send(approver, { action: "publish", profile: { ...published, courses: [358] }, note: "" })
+  await assert.rejects(
+    send(approver, { action: "review", requestId: proposal.id, decision: "approve", reason: "Ok" }),
+    /Course 359 is no longer offered/
+  )
+})
+
 void test("the directory filters by course and campus, a cross-programme association matching every course", async () => {
-  const { matchesCourseFilters, courseMatches, courseGroups } =
+  const { matchesCourseFilters, courseMatches, courseGroups, courseName } =
     await import("../src/features/association-portal/portal-courses.ts")
   const alfa = { courses: [358], crossProgramme: false, campuses: ["Milano Leonardo"] }
   const beta = { courses: [], crossProgramme: true, campuses: ["Milano Bovisa"] }
@@ -1851,6 +1890,12 @@ void test("the directory filters by course and campus, a cross-programme associa
   assert.equal(courseMatches(informatica, "358"), true)
   assert.equal(courseMatches({ ...informatica, name: "Ingegneria dell’Automazione" }, "automazione"), true)
   assert.equal(courseMatches(informatica, "civile"), false)
+  // Two versions of a degree can share a name: the label keeps the code.
+  const catalogue = { courses: [informatica, { ...informatica, code: 999 }], campuses: [] }
+  assert.deepEqual(
+    [courseName(catalogue, 358), courseName(catalogue, 999), courseName(null, 358)],
+    ["Ingegneria Informatica (358)", "Ingegneria Informatica (999)", "Corso 358"]
+  )
   const architettura = { ...informatica, code: 1, name: "Architettura", school: "auic", level: "master" }
   assert.deepEqual(
     courseGroups([informatica, architettura]).map((g) => g.value),

@@ -49,9 +49,13 @@ export function courseGroups(courses: readonly CatalogueCourse[]) {
   )
 }
 
-/** A course's name from the catalogue, or its code when the catalogue does not list it (or could not be read). */
+/**
+ * A course's name from the catalogue with its code, "Ingegneria Informatica (358)": two versions of a degree can share a
+ * name. Only the code when the catalogue does not list it (or could not be read).
+ */
 export function courseName(catalogue: CourseCatalogue | null, code: number) {
-  return catalogue?.courses.find((c) => c.code === code)?.name ?? `Corso ${code}`
+  const name = catalogue?.courses.find((c) => c.code === code)?.name
+  return name ? `${name} (${code})` : `Corso ${code}`
 }
 
 /** What `after` adds to `before` and what it drops, as sets. */

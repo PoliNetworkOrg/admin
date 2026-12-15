@@ -469,11 +469,14 @@ export function PortalIndex({
   const campusOptions = [...new Set(directory.flatMap((d) => d.campuses))]
     .sort((a, b) => a.localeCompare(b, "it"))
     .map((campus) => ({ value: campus, label: campus }))
-  const courseFiltered = courseFilter !== null || campusFilter !== null
+  // A choice no published profile names any more (another operator changed it) filters nothing, and is not hidden.
+  const course = courseOptions.some((o) => o.value === courseFilter) ? courseFilter : null
+  const campus = campusOptions.some((o) => o.value === campusFilter) ? campusFilter : null
+  const courseFiltered = course !== null || campus !== null
   const matchesCourses = (id: string) => {
     if (!courseFiltered) return true
     const entry = published.get(id)
-    return !!entry && matchesCourseFilters(entry, courseFilter === null ? null : Number(courseFilter), campusFilter)
+    return !!entry && matchesCourseFilters(entry, course === null ? null : Number(course), campus)
   }
   const courseFilters = (courseOptions.length > 0 || campusOptions.length > 0) && (
     <>
@@ -481,7 +484,7 @@ export function PortalIndex({
         <FilterMenu
           label="Corso"
           allLabel="Tutti i corsi"
-          value={courseFilter}
+          value={course}
           onChange={setCourseFilter}
           options={courseOptions}
         />
@@ -490,7 +493,7 @@ export function PortalIndex({
         <FilterMenu
           label="Sede"
           allLabel="Tutte le sedi"
-          value={campusFilter}
+          value={campus}
           onChange={setCampusFilter}
           options={campusOptions}
         />
@@ -533,6 +536,12 @@ export function PortalIndex({
   const onboarding = !portal.operator && !registry.length && !open.length
   const showEntryPoints = view === "registry" && onboarding
   const noMatch = <p className={muted}>Nessun risultato per «{query.trim()}».</p>
+  // The registry and the directory are also filtered by course and campus, with or without a search.
+  const noAssociationMatch = query.trim() ? (
+    noMatch
+  ) : (
+    <p className={muted}>Nessuna associazione per il corso o la sede scelti.</p>
+  )
   function registerFromDirectory() {
     const name = query.trim()
     startRegistration(!directoryResults.length && name.length <= 200 ? name : "")
@@ -693,7 +702,7 @@ export function PortalIndex({
                 <section className="space-y-3">
                   {!portal.operator && <SectionHeading title="Associazioni che gestisci" />}
                   <div className="grid gap-4 lg:grid-cols-2">
-                    {!visibleAssociations.length && noMatch}
+                    {!visibleAssociations.length && noAssociationMatch}
                     {visibleAssociations.map((a) => (
                       <article key={a.id} className={panelClass}>
                         <div className="flex items-start gap-3">
@@ -889,11 +898,17 @@ export function PortalIndex({
               ) : (
                 <EmptyState
                   icon={Search}
-                  title={query.trim() ? "Nessuna associazione corrispondente" : "Nessuna associazione pubblicata"}
+                  title={
+                    query.trim() || courseFiltered
+                      ? "Nessuna associazione corrispondente"
+                      : "Nessuna associazione pubblicata"
+                  }
                   text={
                     query.trim()
                       ? `Nessun risultato per «${query.trim()}». Se l’associazione manca dal registro, puoi chiederne la registrazione a PoliNetwork.`
-                      : "Se la tua associazione manca dal registro, puoi chiederne la registrazione a PoliNetwork."
+                      : courseFiltered
+                        ? "Nessuna associazione per il corso o la sede scelti. Se la tua manca dal registro, puoi chiederne la registrazione a PoliNetwork."
+                        : "Se la tua associazione manca dal registro, puoi chiederne la registrazione a PoliNetwork."
                   }
                   action={registerFromSearch}
                 />

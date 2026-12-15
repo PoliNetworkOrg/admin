@@ -26,7 +26,16 @@ export const getPortalDirectory = createServerFn()
 /** Politecnico's courses and campuses a profile may name. */
 export const getPortalCourses = createServerFn()
   .middleware([associationSelfMiddleware])
-  .handler(({ context }) => portalApi(context).courses())
+  .handler(async ({ context }) => {
+    try {
+      return await portalApi(context).courses()
+    } catch (error) {
+      console.error(error)
+      throw new Error(
+        portalSubmissionError(error instanceof Error ? error.message : "", "Impossibile caricare l’elenco dei corsi.")
+      )
+    }
+  })
 /** Where applicants can write to PoliNetwork, set by the Direttivo. */
 export const getPortalSupportContacts = createServerFn()
   .middleware([associationSelfMiddleware])

@@ -85,7 +85,13 @@ export type Store = {
   get(id: string): Promise<Record | null>
   byInvitation(hash: string): Promise<Record | null>
   published(): Promise<Record[]>
-  create(record: Record, commandId: string, actor: string): Promise<{ id: string; replayed: boolean }>
+  /** `check` runs only for a new registration, once no saved one answers the command, and refuses it by throwing. */
+  create(
+    record: Record,
+    commandId: string,
+    actor: string,
+    check?: () => void
+  ): Promise<{ id: string; replayed: boolean }>
   /** Changes two records; with `moveEvents`, the source's calendar events move to the destination too. */
   transfer<T>(
     from: string,
@@ -139,6 +145,14 @@ const fingerprint = (input: CommandPayload | RegistrationPayload) =>
           )
         : value
     )
+  )
+/** A read whose failure waits for the caller that needs the value: a retry answered by its receipt never does. */
+const settled = <T>(read: Promise<T>): Promise<() => T> =>
+  read.then(
+    (value) => () => value,
+    (error) => () => {
+      throw error
+    }
   )
 function replay(r: Record, key: string, digest: string) {
   const prior = r.commands.find((entry) => entry.key === key)
@@ -543,7 +557,7 @@ export function createAssociationService(
     },
     async create(v: Viewer, input: z.infer<typeof createSchema>, onReplay?: () => void) {
       checkLogo(input.profile)
-      checkProfileCourses(input.profile, await catalogueFor(input.profile), null)
+      const courses = await settled(catalogueFor(input.profile))
       const q = request(v, "registration", input.explanation, input.profile)
       q.status = input.submit ? "submitted" : "draft"
       q.targetSub = v.operator ? null : v.sub
@@ -581,7 +595,8 @@ export function createAssociationService(
       )
       const { commandId, ...registration } = input
       r.creationFingerprint = fingerprint(registration)
-      const result = await store.create(r, commandId, v.sub)
+      // After a saved registration answers its retry: the catalogue may have changed since it was checked.
+      const result = await store.create(r, commandId, v.sub, () => checkProfileCourses(input.profile, courses(), null))
       if (result.replayed) onReplay?.()
       return { id: result.id }
     },
@@ -718,7 +733,14 @@ export function createAssociationService(
       const requesting = ["access", "invite", "membership"].includes(c.action) && !v.operator
       const record = c.action === "access" && c.verification?.method === "responsible" ? await store.get(c.id) : null
       const recipients = record ? await confirmationRecipients(record) : []
-      const courses = await catalogueFor(c.action === "save" || c.action === "publish" ? c.profile : null)
+      // Read before the change, used after its receipt: a saved command's retry answers even if the read fails.
+      const courses = await settled(
+        c.action === "save" || c.action === "publish"
+          ? catalogueFor(c.profile)
+          : c.action === "review" && c.decision === "approve"
+            ? catalogue()
+            : Promise.resolve([])
+      )
       return store.change(
         c.id,
         (r, { mail, recentRequests, recentInvitation }) => {
@@ -751,7 +773,7 @@ export function createAssociationService(
               fail("CONFLICT", "Withdraw the submitted request before editing")
             // Before a new request is added, so that only logos already in the record count as kept.
             checkLogo(c.profile, r)
-            checkProfileCourses(c.profile, courses, r.published)
+            checkProfileCourses(c.profile, courses(), r.published)
             if (!q) {
               if (c.requestId) fail("NOT_FOUND", "Request not found")
               if (r.requests.some((q) => q.kind === "content" && ["draft", "changes", "submitted"].includes(q.status)))
@@ -943,6 +965,8 @@ export function createAssociationService(
                 fail("CONFLICT", "Reactivate the association before approving changes")
               if (q.kind === "content") {
                 if (!r.registered || !q.profile) fail("BAD_REQUEST", "Register the association first")
+                // Against what is published now: a course kept then, and no longer offered, may have left it since.
+                checkProfileCourses(q.profile, namesCourses(q.profile) ? courses() : [], r.published)
                 validatePublication(q.profile)
                 r.profile = q.profile
                 r.published = q.profile
@@ -1061,7 +1085,7 @@ export function createAssociationService(
             if (r.status === "archived" || r.status === "suspended")
               fail("CONFLICT", "Reactivate the association before approving changes")
             checkLogo(c.profile, r)
-            checkProfileCourses(c.profile, courses, r.published)
+            checkProfileCourses(c.profile, courses(), r.published)
             validatePublication(c.profile)
             r.profile = c.profile
             r.published = c.profile

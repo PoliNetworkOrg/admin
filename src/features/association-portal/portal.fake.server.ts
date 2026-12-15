@@ -249,7 +249,7 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
         ) ?? null
       ),
     published: async () => structuredClone([...records.values()].filter((r) => r.published)),
-    async create(record, commandId, actor) {
+    async create(record, commandId, actor, check) {
       const key = actor + ":" + commandId
       const previous = created.get(key)
       if (previous) {
@@ -257,6 +257,7 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
           throw new TRPCError({ code: "CONFLICT", message: "This registration command ID was already used." })
         return { id: previous.id, replayed: true }
       }
+      check?.()
       records.set(record.id, structuredClone(record))
       created.set(key, { id: record.id, fingerprint: record.creationFingerprint })
       return { id: record.id, replayed: false }
