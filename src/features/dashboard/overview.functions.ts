@@ -66,21 +66,12 @@ const creationHistorySchema = z.union([
   z.object({ error: z.string(), days: z.null().optional() }),
 ])
 
-/** The users router as the backend serves it since PoliNetworkOrg/backend#68. */
-type UsersWithCreationHistory = BackendClient["tg"]["users"] & {
-  getCreationHistory: { query: () => Promise<z.input<typeof creationHistorySchema>> }
-}
-
 /**
- * Calls `tg.users.getCreationHistory`, which is newer than the pinned `@polinetwork/backend` types, and parses its
- * output here. Call `context.backend.tg.users.getCreationHistory.query()` directly once the package is bumped to the
- * release that includes it. A backend without the procedure answers NOT_FOUND.
+ * Calls `tg.users.getCreationHistory` and parses its output here, as an older backend answered with the bare array. A
+ * backend without the procedure answers NOT_FOUND.
  */
 async function creationHistory(backend: BackendClient) {
-  // SAFETY: the tRPC client is a path proxy, so any property is a callable procedure path; the backend validates it
-  // (NOT_FOUND when absent) and the result is parsed below instead of trusted.
-  const users = backend.tg.users as UsersWithCreationHistory
-  return creationHistorySchema.parse(await users.getCreationHistory.query())
+  return creationHistorySchema.parse(await backend.tg.users.getCreationHistory.query())
 }
 
 /** Today in Europe/Rome as "YYYY-MM-DD", the same calendar the backend groups by. */
