@@ -33,7 +33,41 @@ export const profileSchema = z.object({
   logo: httpUrl.nullable(),
   email: z.union([z.literal(""), z.email().max(320)]),
   links: z.array(linkSchema).max(30),
+  // Courses and campuses: absent from an older backend's profiles, which then list none.
+  /** Polimi course codes (`polimi_courses.code`), at most 20, no duplicates. Empty when `crossProgramme`. */
+  courses: z
+    .array(z.number().int().positive())
+    .max(20)
+    .refine((values) => new Set(values).size === values.length, "Ogni corso va indicato una volta sola")
+    .default([]),
+  /** True when the association refers to every course ("trasversale"): `courses` must then be empty. */
+  crossProgramme: z.boolean().default(false),
+  /** Campus names exactly as in `polimi_courses.campuses`, at most 6, no duplicates. */
+  campuses: z
+    .array(z.string().min(1).max(64))
+    .max(6)
+    .refine((values) => new Set(values).size === values.length, "Ogni sede va indicata una volta sola")
+    .default([]),
 })
+export const COURSE_LEVELS = ["bachelor", "master", "single-cycle"] as const
+export const COURSE_SCHOOLS = ["auic", "icat", "3i", "design"] as const
+/** A Politecnico course a profile may name, from `associationPortal.courses`. */
+export const catalogueCourseSchema = z.object({
+  code: z.number().int(),
+  name: z.string(),
+  level: z.enum(COURSE_LEVELS),
+  school: z.enum(COURSE_SCHOOLS),
+  campuses: z.array(z.string()),
+  /** False for a course no longer offered: it stays on the profiles that list it, but cannot be chosen again. */
+  active: z.boolean(),
+})
+export type CatalogueCourse = z.infer<typeof catalogueCourseSchema>
+/** The courses a profile may name (and those no longer offered that a visible profile lists), and the campuses. */
+export const courseCatalogueSchema = z.object({
+  courses: z.array(catalogueCourseSchema),
+  campuses: z.array(z.string()),
+})
+export type CourseCatalogue = z.infer<typeof courseCatalogueSchema>
 export const requestStatus = z.enum(["draft", "submitted", "changes", "approved", "rejected", "withdrawn"])
 export const roleSchema = z.enum(["responsible", "collaborator"])
 export const memberSchema = z.object({ sub: z.string(), name: z.string(), role: roleSchema, active: z.boolean() })
@@ -163,6 +197,10 @@ export const directorySchema = z.array(
     name: z.string(),
     logo: z.string().nullable().default(null),
     revision: z.number(),
+    // The published profile's courses and campuses; none from a backend that predates them.
+    courses: z.array(z.number()).default([]),
+    crossProgramme: z.boolean().default(false),
+    campuses: z.array(z.string()).default([]),
     canAskResponsible: z.boolean().optional(),
   })
 )

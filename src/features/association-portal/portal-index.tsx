@@ -33,6 +33,7 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 import { accessMessage, mailtoHref, SupportContactsDialog, whatsappHref } from "./portal-contacts"
+import { courseName, matchesCourseFilters } from "./portal-courses"
 import { cleanProfile, linkNumbers, parseForm, validAssociationEmail, withAssociationEmail } from "./portal-form"
 import { AssociationMark } from "./portal-media"
 import {
@@ -52,6 +53,7 @@ import {
 import {
   accessVerificationSchema,
   type AccessVerification,
+  type CourseCatalogue,
   createSchema,
   type dashboardSchema,
   type directorySchema,
@@ -354,9 +356,12 @@ export function PortalIndex({
   portal,
   directory,
   contacts,
+  catalogue,
 }: {
   portal: z.infer<typeof dashboardSchema>
   directory: z.infer<typeof directorySchema>
+  /** Names the courses the filter offers; null when it could not be read, and they show as codes. */
+  catalogue: CourseCatalogue | null
   /** Null when they could not be read: the page opens, but the editor does not, lest it save over them. */
   contacts: SupportContacts | null
 }) {
@@ -370,6 +375,9 @@ export function PortalIndex({
       : (selectedView ?? (portal.operator ? "requests" : "registry"))
   // Null shows every request, those waiting for a decision first.
   const [filter, setFilter] = useState<(typeof reviewFilters)[number]["value"] | null>(null)
+  // By the published profile's course (its code) and campus, in the directory and the Direttivo's registry.
+  const [courseFilter, setCourseFilter] = useState<string | null>(null)
+  const [campusFilter, setCampusFilter] = useState<string | null>(null)
   const create = useServerFn(createPortalAssociation)
   const change = useServerFn(changePortalAssociation)
   const [query, setQuery] = useState("")
@@ -436,6 +444,8 @@ export function PortalIndex({
   function setView(next: typeof view) {
     setQuery("")
     setFilter(null)
+    setCourseFilter(null)
+    setCampusFilter(null)
     void navigate({ search: { view: next } })
   }
   function searchDirectory() {
@@ -451,6 +461,42 @@ export function PortalIndex({
     setCreating(true)
   }
   const matches = (name: string) => name.toLocaleLowerCase("it").includes(query.trim().toLocaleLowerCase("it"))
+  // Courses and campuses are those of the published profiles: an association not on the website matches no filter.
+  const published = new Map(directory.map((d) => [d.id, d]))
+  const courseOptions = [...new Set(directory.flatMap((d) => d.courses))]
+    .map((code) => ({ value: String(code), label: courseName(catalogue, code) }))
+    .sort((a, b) => a.label.localeCompare(b.label, "it"))
+  const campusOptions = [...new Set(directory.flatMap((d) => d.campuses))]
+    .sort((a, b) => a.localeCompare(b, "it"))
+    .map((campus) => ({ value: campus, label: campus }))
+  const courseFiltered = courseFilter !== null || campusFilter !== null
+  const matchesCourses = (id: string) => {
+    if (!courseFiltered) return true
+    const entry = published.get(id)
+    return !!entry && matchesCourseFilters(entry, courseFilter === null ? null : Number(courseFilter), campusFilter)
+  }
+  const courseFilters = (courseOptions.length > 0 || campusOptions.length > 0) && (
+    <>
+      {courseOptions.length > 0 && (
+        <FilterMenu
+          label="Corso"
+          allLabel="Tutti i corsi"
+          value={courseFilter}
+          onChange={setCourseFilter}
+          options={courseOptions}
+        />
+      )}
+      {campusOptions.length > 0 && (
+        <FilterMenu
+          label="Sede"
+          allLabel="Tutte le sedi"
+          value={campusFilter}
+          onChange={setCampusFilter}
+          options={campusOptions}
+        />
+      )}
+    </>
+  )
   const registry = portal.associations.filter((a) => !a.deletedAt && (portal.operator ? a.registered : a.role))
   // Only approvers receive deleted associations: kept apart, to restore one or to follow where it was merged.
   const deleted = portal.associations.filter((a) => a.deletedAt)
@@ -480,8 +526,10 @@ export function PortalIndex({
     portal.operator ? (filter ? buckets[filter] : [...ready, ...waiting, ...closed]) : [...activeRequests, ...closed]
   ).filter((r) => matches(r.associationName) || matches(requestTitle(r)) || (portal.operator && matches(r.byName)))
   // The registry search field is rendered for operators only, so only they filter it.
-  const visibleAssociations = portal.operator ? registry.filter((a) => matches(a.name)) : registry
-  const directoryResults = directory.filter((a) => matches(a.name))
+  const visibleAssociations = portal.operator
+    ? registry.filter((a) => matches(a.name) && matchesCourses(a.id))
+    : registry
+  const directoryResults = directory.filter((a) => matches(a.name) && matchesCourses(a.id))
   const onboarding = !portal.operator && !registry.length && !open.length
   const showEntryPoints = view === "registry" && onboarding
   const noMatch = <p className={muted}>Nessun risultato per «{query.trim()}».</p>
@@ -564,7 +612,9 @@ export function PortalIndex({
               {(view !== "registry" || portal.operator) && (
                 <Toolbar
                   filters={
-                    portal.operator && view === "requests" ? (
+                    view === "directory" || (view === "registry" && portal.operator) ? (
+                      courseFilters || undefined
+                    ) : portal.operator && view === "requests" ? (
                       <FilterMenu<(typeof reviewFilters)[number]["value"]>
                         label="Stato"
                         allLabel="Tutte"

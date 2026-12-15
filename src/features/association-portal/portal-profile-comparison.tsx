@@ -1,9 +1,10 @@
 import { diffWordsWithSpace } from "diff"
 import type { ReactNode } from "react"
 
+import { courseName } from "./portal-courses"
 import { compareProfiles } from "./portal-profile-changes"
 import { platformLabel, PortalBadge, ProfilePreview } from "./portal-ui"
-import type { Profile } from "./portal.contract"
+import type { CourseCatalogue, Profile } from "./portal.contract"
 
 const absent = <span className="text-sm text-(--pn-fg-muted)">Assente</span>
 
@@ -106,6 +107,42 @@ function ChangedLinks({ links, ordered }: { links: Profile["links"]; ordered: bo
   )
 }
 
+function NameList({ names }: { names: string[] }) {
+  if (!names.length) return <span className="text-sm text-(--pn-fg-muted)">Nessuno</span>
+  return (
+    <ul className="space-y-1 text-sm">
+      {names.map((name) => (
+        <li key={name} className="wrap-anywhere">
+          {name}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** A set that changed (courses, campuses): what the proposal drops next to what it adds. */
+function SetChange({ label, added, removed }: { label: string; added: string[]; removed: string[] }) {
+  return (
+    <div className="overflow-hidden rounded-lg border border-(--pn-line)">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-(--pn-line) bg-(--pn-muted) px-4 py-2.5">
+        <h4 className="text-sm font-semibold">{label}</h4>
+        <div className="flex flex-wrap gap-2">
+          {!!removed.length && <PortalBadge tone="danger">{removed.length} rimossi</PortalBadge>}
+          {!!added.length && <PortalBadge tone="success">{added.length} aggiunti</PortalBadge>}
+        </div>
+      </div>
+      <div className={sides}>
+        <Side heading="Rimossi">
+          <NameList names={removed} />
+        </Side>
+        <Side heading="Aggiunti">
+          <NameList names={added} />
+        </Side>
+      </div>
+    </div>
+  )
+}
+
 /** One changed field: its name and whether it is added, changed or removed, then what is online next to the proposal. */
 export function FieldChange(change: Change) {
   return (
@@ -127,14 +164,24 @@ export function FieldChange(change: Change) {
   )
 }
 
-export function ProfileComparison({ published, proposed }: { published: Profile; proposed: Profile }) {
-  const { fields, links } = compareProfiles(published, proposed)
+export function ProfileComparison({
+  published,
+  proposed,
+  catalogue,
+}: {
+  published: Profile
+  proposed: Profile
+  /** Names the courses; null when it could not be read, and they show as codes. */
+  catalogue: CourseCatalogue | null
+}) {
+  const { fields, links, courses } = compareProfiles(published, proposed)
+  const names = (codes: number[]) => codes.map((code) => courseName(catalogue, code))
   return (
     <div className="space-y-3">
       <header className="space-y-1">
         <h3 className="font-semibold">Modifiche proposte</h3>
         <p className="text-sm text-(--pn-fg-muted)">
-          {fields.length || links
+          {fields.length || links || courses
             ? "Differenze rispetto alla scheda attualmente pubblicata sul sito."
             : "La proposta coincide con la scheda attualmente pubblicata sul sito."}
         </p>
@@ -165,16 +212,33 @@ export function ProfileComparison({ published, proposed }: { published: Profile;
           </div>
         </div>
       )}
+      {courses?.crossProgramme && (
+        <FieldChange
+          label="Trasversale a tutti i corsi"
+          before={courses.crossProgramme.before ? "Sì" : "No"}
+          after={courses.crossProgramme.after ? "Sì" : "No"}
+        />
+      )}
+      {courses?.courses && (
+        <SetChange
+          label="Corsi di studio"
+          added={names(courses.courses.added)}
+          removed={names(courses.courses.removed)}
+        />
+      )}
+      {courses?.campuses && (
+        <SetChange label="Sedi" added={courses.campuses.added} removed={courses.campuses.removed} />
+      )}
       <details className="rounded-lg border border-(--pn-line) px-4 py-3">
         <summary className="cursor-pointer text-sm font-medium">Confronta le schede complete</summary>
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
           <div>
             <h4 className="mb-3 text-sm font-medium text-(--pn-fg-muted)">Scheda pubblicata</h4>
-            <ProfilePreview profile={published} />
+            <ProfilePreview profile={published} catalogue={catalogue} />
           </div>
           <div>
             <h4 className="mb-3 text-sm font-medium text-(--pn-fg-muted)">Scheda proposta</h4>
-            <ProfilePreview profile={proposed} />
+            <ProfilePreview profile={proposed} catalogue={catalogue} />
           </div>
         </div>
       </details>

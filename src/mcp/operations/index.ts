@@ -41,6 +41,8 @@ export const MCP_EXCLUDED = {
     "Association portal self-service: representatives, who usually have no PoliNetwork account, apply and edit in the browser.",
   "src/features/association-portal/portal.functions.ts#getPortalDirectory":
     "Association portal self-service: representatives, who usually have no PoliNetwork account, apply and edit in the browser.",
+  "src/features/association-portal/portal.functions.ts#getPortalCourses":
+    "Association portal self-service: representatives, who usually have no PoliNetwork account, apply and edit in the browser.",
   "src/features/association-portal/portal.functions.ts#getPortalSupportContacts":
     "Association portal self-service: representatives, who usually have no PoliNetwork account, apply and edit in the browser.",
   "src/features/association-portal/portal.functions.ts#getPortalAssociation":

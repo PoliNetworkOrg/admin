@@ -23,6 +23,10 @@ export const getPortal = createServerFn()
 export const getPortalDirectory = createServerFn()
   .middleware([associationSelfMiddleware])
   .handler(({ context }) => portalApi(context).directory())
+/** Politecnico's courses and campuses a profile may name. */
+export const getPortalCourses = createServerFn()
+  .middleware([associationSelfMiddleware])
+  .handler(({ context }) => portalApi(context).courses())
 /** Where applicants can write to PoliNetwork, set by the Direttivo. */
 export const getPortalSupportContacts = createServerFn()
   .middleware([associationSelfMiddleware])

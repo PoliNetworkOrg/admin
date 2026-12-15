@@ -35,9 +35,10 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 
+import { CourseFields, ProfileCourses } from "./portal-course-fields"
 import { sameTypedName, validAssociationEmail } from "./portal-form"
 import { AssociationMark } from "./portal-media"
-import { LOGO_MAX_BYTES, type Profile, type Request } from "./portal.contract"
+import { type CourseCatalogue, LOGO_MAX_BYTES, type Profile, type Request } from "./portal.contract"
 import { uploadPortalLogo } from "./portal.functions"
 
 export type PortalTab<T extends string> = { id: T; label: string; icon: LucideIcon; count?: number }
@@ -93,6 +94,9 @@ export const EMPTY_PROFILE: Profile = {
   email: "",
   logo: null,
   links: [],
+  courses: [],
+  crossProgramme: false,
+  campuses: [],
 }
 export const roleOptions = [
   { value: "responsible", label: "Responsabile" },
@@ -292,11 +296,14 @@ export function ProfileFields({
   associationId,
   includeName = true,
   onUploadingChange,
+  catalogue,
 }: {
   value: Profile
   onChange: (value: Profile) => void
   associationId?: string
   includeName?: boolean
+  /** Politecnico's courses, for "Corsi e sedi"; null when they could not be read. */
+  catalogue: CourseCatalogue | null
   /** While a logo uploads, so the dialog holds Save until the upload settles. */
   onUploadingChange?: (uploading: boolean) => void
 }) {
@@ -455,11 +462,21 @@ export function ProfileFields({
           Aggiungi link
         </Button>
       </div>
+      <CourseFields value={value} onChange={onChange} catalogue={catalogue} />
     </div>
   )
 }
 
-export function ProfilePreview({ profile, badge }: { profile: Profile | null; badge?: ReactNode }) {
+export function ProfilePreview({
+  profile,
+  badge,
+  catalogue,
+}: {
+  profile: Profile | null
+  badge?: ReactNode
+  /** Names the profile's courses; null when it could not be read, and they show as codes. */
+  catalogue: CourseCatalogue | null
+}) {
   const [language, setLanguage] = useState<"it" | "en">("it")
   if (!profile) return <p className="text-sm text-(--pn-fg-muted)">Nessuna versione pubblicata.</p>
   const bilingual = !!profile.descriptionIt && !!profile.descriptionEn
@@ -550,6 +567,7 @@ export function ProfilePreview({ profile, badge }: { profile: Profile | null; ba
           )}
         </div>
       )}
+      <ProfileCourses profile={profile} catalogue={catalogue} />
     </article>
   )
 }

@@ -23,6 +23,77 @@ const isFakeUpload = (url: string) => url === FAKE_LOGO || fakePosters.has(url)
 type Scenario = "operator" | "responsible" | "collaborator" | "none"
 
 /**
+ * A small sample of Politecnico's courses (illustrative codes): every school, the three levels, one course no longer
+ * offered, and the six campuses.
+ */
+export const FAKE_COURSES: C.CatalogueCourse[] = [
+  {
+    code: 358,
+    name: "Ingegneria Informatica",
+    level: "bachelor",
+    school: "3i",
+    campuses: ["Milano Leonardo", "Cremona"],
+    active: true,
+  },
+  {
+    code: 366,
+    name: "Ingegneria Meccanica",
+    level: "bachelor",
+    school: "3i",
+    campuses: ["Milano Bovisa", "Piacenza"],
+    active: true,
+  },
+  {
+    code: 481,
+    name: "Computer Science and Engineering",
+    level: "master",
+    school: "3i",
+    campuses: ["Milano Leonardo"],
+    active: true,
+  },
+  {
+    code: 359,
+    name: "Ingegneria dell’Automazione",
+    level: "bachelor",
+    school: "3i",
+    campuses: ["Milano Leonardo"],
+    active: false,
+  },
+  {
+    code: 1085,
+    name: "Progettazione dell’Architettura",
+    level: "bachelor",
+    school: "auic",
+    campuses: ["Milano Leonardo", "Mantova"],
+    active: true,
+  },
+  {
+    code: 1086,
+    name: "Ingegneria Edile - Architettura",
+    level: "single-cycle",
+    school: "auic",
+    campuses: ["Lecco"],
+    active: true,
+  },
+  {
+    code: 357,
+    name: "Ingegneria Civile",
+    level: "bachelor",
+    school: "icat",
+    campuses: ["Milano Leonardo", "Lecco"],
+    active: true,
+  },
+  {
+    code: 1162,
+    name: "Design della Comunicazione",
+    level: "bachelor",
+    school: "design",
+    campuses: ["Milano Bovisa"],
+    active: true,
+  },
+]
+
+/**
  * `samples` adds what agent mode previews: a second association to choose as co-organizer, and events of both. Tests
  * leave it out to start from the single association.
  */
@@ -49,6 +120,10 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
           { platform: "facebook", label: "Facebook", url: "https://www.facebook.com/" },
         ]
       : [],
+    // A course no longer offered stays on the profile that already lists it.
+    courses: samples ? [358, 359] : [],
+    crossProgramme: false,
+    campuses: samples ? ["Milano Leonardo"] : [],
   }
   const id = samples ? "ad324998-e174-40f9-bf42-a8edb86a5b31" : randomUUID()
   const member =
@@ -90,6 +165,8 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
             ...profile.links.filter((link) => link.platform !== "facebook"),
             { platform: "telegram", label: "Telegram", url: "https://t.me/" },
           ],
+          courses: [358, 481],
+          campuses: ["Milano Leonardo", "Cremona"],
         },
       },
       {
@@ -139,6 +216,9 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
       descriptionEn: "Projects and initiatives for Politecnico students.",
       email: "info@beta.example.org",
       links: [],
+      courses: [],
+      crossProgramme: true,
+      campuses: ["Milano Bovisa"],
     }
     records.set(partnerId, {
       id: partnerId,
@@ -262,7 +342,8 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
     async (sub) => {
       const account = accounts.find((candidate) => candidate.sub === sub)
       return { email: account?.email, name: account?.name }
-    }
+    },
+    async () => structuredClone(FAKE_COURSES)
   )
   const eventStore = memoryEventStore(
     store,
@@ -489,6 +570,7 @@ export function fakePortalApi(user: User, permissions: readonly string[], scenar
     },
     list: async () => C.dashboardSchema.parse(await service.list(viewer)),
     directory: async () => C.directorySchema.parse(await service.directory()),
+    courses: async () => C.courseCatalogueSchema.parse(await service.courses(viewer)),
     get: async ({ id }: { id: string }) => C.detailSchema.parse(await service.get(viewer, id)),
     create: async (input: Parameters<typeof service.create>[1]) => service.create(viewer, input),
     command: async (input: C.Command) => {
