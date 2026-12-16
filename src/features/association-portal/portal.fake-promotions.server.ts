@@ -30,6 +30,9 @@ import type { Record, Viewer } from "./portal.fake-service.server.ts"
 
 const DAY = 86_400_000
 const GAP = PROMOTION_GROUP_GAP_DAYS * DAY
+/** The backend's transition actor for what no one did by hand (backend#243: `system`), and the name pages show. */
+const SYSTEM = "system"
+const SYSTEM_NAME = "PoliNetwork"
 
 /** A promotion as the backend stores it: subjects, not names, and every transition, internal ones included. */
 export type StoredPromotion = {
@@ -506,13 +509,16 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
             )
           )
             fail("BAD_REQUEST", "Give one link for each confirmed group")
+          // In the resolution's order, whatever order the links came in.
           p.published = {
             at: c.at,
-            links: c.links.map(({ resolutionIndex, url }) => ({
-              telegramId: groups[resolutionIndex].telegramId,
-              title: groups[resolutionIndex].title,
-              url,
-            })),
+            links: c.links
+              .toSorted((a, b) => a.resolutionIndex - b.resolutionIndex)
+              .map(({ resolutionIndex, url }) => ({
+                telegramId: groups[resolutionIndex].telegramId,
+                title: groups[resolutionIndex].title,
+                url,
+              })),
           }
           record("published", "", false, { at: c.at })
           break
@@ -557,6 +563,44 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
         )
         .slice(0, 20)
         .map(({ examCode, nameIt, nameEn, courses }) => ({ examCode, nameIt, nameEn, courses: [...courses] }))
+    },
+    /**
+     * Archiving or deleting an association, in the same transaction: the system withdraws every open promotion, which
+     * frees its groups. Restoring the association reopens none of them.
+     */
+    retireAssociation(associationId: string, reason: string) {
+      const now = new Date().toISOString()
+      for (const stored of promotions.values()) {
+        if (stored.associationId !== associationId || !BEFORE_PUBLICATION.includes(stored.status)) continue
+        // A copy replaces the stored promotion, so that a command that read it before is refused as stale.
+        const p = structuredClone(stored)
+        p.transitions.push({
+          id: randomUUID(),
+          kind: "transition",
+          from: p.status,
+          to: "withdrawn",
+          at: now,
+          actorSub: SYSTEM,
+          actorName: SYSTEM_NAME,
+          body: reason,
+          internal: false,
+          data: null,
+        })
+        p.status = "withdrawn"
+        p.revision++
+        p.updatedAt = now
+        promotions.set(p.id, p)
+      }
+    },
+    /** An association merge, in the same transaction: the source's promotions move to the destination as they are. */
+    moveAssociation(from: string, into: string) {
+      for (const stored of promotions.values()) {
+        if (stored.associationId !== from) continue
+        const p = structuredClone(stored)
+        p.associationId = into
+        p.revision++
+        promotions.set(p.id, p)
+      }
     },
     /** For "Da fare": every stored promotion, as the backend's home query reads them. */
     async all() {

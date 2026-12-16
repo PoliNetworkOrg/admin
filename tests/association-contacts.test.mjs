@@ -7,8 +7,11 @@ import {
   compareContacts,
   contactHistoryText,
   contactLimit,
+  contactSavedMessage,
   describeContactChanges,
   openToCollaborations,
+  PUBLIC_RELINKED,
+  relinkText,
   withContact,
   withoutStale,
 } from "../src/features/association-portal/portal-association-contacts.ts"
@@ -260,7 +263,65 @@ void test("the collaboration flag names one of the association's contacts, and o
   assert.deepEqual([(await load()).collaboration.open, (await load()).collaboration.contactId], [true, null])
 })
 
-void test("public contacts are compared by id: added, removed and the fields that changed", () => {
+void test("a published public contact stays the contact for collaborations until the proposal removing it is approved", async () => {
+  const { send, load } = await samples(responsibleUser, "responsible")
+  const approver = { sub: "local-operator", name: "Operator", operator: true }
+  const presidency = (await load()).publishedProfile.contacts.find((c) => c.label === "Presidenza")
+  await send({ action: "collaboration", open: true, contactId: presidency.id })
+  // Removed from the proposal, it is still on the website: still theirs, though no longer among the working contacts.
+  await send({
+    action: "contacts",
+    contacts: withoutStale(associationContacts(await load())).filter((c) => c.id !== presidency.id),
+  })
+  let detail = await load()
+  assert.equal(detail.collaboration.contactId, presidency.id)
+  assert.equal(
+    associationContacts(detail).some((c) => c.id === presidency.id),
+    false
+  )
+  // Rejected, the proposal leaves it where it was.
+  const first = detail.requests.find((q) => q.kind === "content" && q.status === "draft")
+  await send({ action: "submit", requestId: first.id })
+  await send({ action: "review", requestId: first.id, decision: "reject", reason: "No" }, approver)
+  detail = await load()
+  assert.equal(detail.collaboration.contactId, presidency.id)
+  assert.equal(
+    associationContacts(detail).some((c) => c.id === presidency.id),
+    true
+  )
+  // Approved, it leaves the website and the collaborations with it; the association stays open.
+  await send({
+    action: "contacts",
+    contacts: withoutStale(associationContacts(detail)).filter((c) => c.id !== presidency.id),
+  })
+  const second = (await load()).requests.find((q) => q.kind === "content" && q.status === "draft")
+  await send({ action: "submit", requestId: second.id })
+  await send({ action: "review", requestId: second.id, decision: "approve", reason: "Ok" }, approver)
+  detail = await load()
+  assert.deepEqual([detail.collaboration.open, detail.collaboration.contactId], [true, null])
+})
+
+void test("relinking a public contact alone goes into the proposal, which says so", async () => {
+  const { send, load } = await samples(responsibleUser, "responsible")
+  const detail = await load()
+  const presidency = withoutStale(associationContacts(detail)).find((c) => c.label === "Presidenza")
+  const relinked = { ...presidency, linkedSub: responsibleUser.sub }
+  const online = new Set(detail.publishedProfile.contacts.map((c) => c.id))
+  assert.equal(contactSavedMessage(presidency, relinked, online), PUBLIC_RELINKED)
+  assert.match(contactSavedMessage(presidency, { ...relinked, email: "nuova@example.org" }, online), /^Modifica/)
+  assert.equal(contactSavedMessage(presidency, presidency, online), "Contatto salvato.")
+  await send({ action: "contacts", contacts: withContact(withoutStale(associationContacts(detail)), relinked) })
+  const draft = (await load()).requests.find((q) => q.kind === "content" && q.status === "draft")
+  // The proposal differs from the website only by the link: the comparison and the Contatti tab show it.
+  const change = compareContacts(detail.publishedProfile.contacts, draft.profile.contacts)
+  assert.deepEqual([change.added, change.removed, change.changed], [[], [], []])
+  assert.deepEqual(change.relinked, [{ before: presidency, after: relinked }])
+  assert.equal(relinkText(presidency, relinked), "ora collegato a un referente")
+  assert.equal(relinkText(relinked, presidency), "non più collegato a un referente")
+  assert.equal(relinkText(relinked, { linkedSub: "other" }), "collegato a un altro referente")
+})
+
+void test("public contacts are compared by id: added, removed, the fields that changed and the links", () => {
   const presidency = contact({ label: "Presidenza", visibility: "public", function: "presidency" })
   const events = contact({ label: "Eventi", visibility: "public", function: "events" })
   const old = contact({ label: "Vecchio", visibility: "public" })
@@ -269,8 +330,16 @@ void test("public contacts are compared by id: added, removed and the fields tha
   assert.deepEqual(result.added, [events])
   assert.deepEqual(result.removed, [old])
   assert.deepEqual(result.changed, [{ before: presidency, after: changed, fields: ["email", "phone"] }])
-  // The linked representative is not published: changing only it changes nothing on the website.
-  assert.equal(compareContacts([presidency], [{ ...presidency, linkedSub: "someone" }]), null)
+  assert.deepEqual(result.relinked, [{ before: presidency, after: changed }])
+  // The linked representative is not published, but it is in the proposal: changing only it still counts.
+  const relinked = { ...presidency, linkedSub: "someone" }
+  assert.deepEqual(compareContacts([presidency], [relinked]), {
+    added: [],
+    removed: [],
+    changed: [],
+    relinked: [{ before: presidency, after: relinked }],
+  })
+  assert.equal(compareContacts([presidency], [presidency]), null)
 })
 
 void test("the history records labels and visibility only, and reads in Italian", () => {

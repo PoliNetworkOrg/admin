@@ -264,6 +264,8 @@ export function MyAssociationsCard({ data, sub, approver }: { data: MyAssociatio
       )}
       {rows.map((association) => {
         const role = roles.get(association.id)
+        // Only the list says how the account deals with it: a row from its items alone gets no label.
+        const label = !association.own ? null : role ? statusLabel[role] : "Richiesta aperta"
         return (
           <div key={association.id} className="border-t border-(--pn-line)">
             <div className="flex items-center justify-between gap-3 px-4 pt-3 pb-1 sm:px-5">
@@ -274,9 +276,7 @@ export function MyAssociationsCard({ data, sub, approver }: { data: MyAssociatio
               >
                 {association.name}
               </Link>
-              <span className="shrink-0 text-xs text-(--pn-fg-muted)">
-                {role ? statusLabel[role] : "Richiesta aperta"}
-              </span>
+              {label && <span className="shrink-0 text-xs text-(--pn-fg-muted)">{label}</span>}
             </div>
             {association.items.length ? (
               <ul className="divide-y divide-(--pn-line)">

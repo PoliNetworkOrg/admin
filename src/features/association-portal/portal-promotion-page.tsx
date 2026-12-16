@@ -37,6 +37,7 @@ import {
   describeTarget,
   earliestDesiredAt,
   isOverdue,
+  publishedLink,
   PROMOTION_QUEUE_STATUSES,
   PROMOTION_RULES_URL,
   PROMOTION_STATUS_LABEL,
@@ -481,7 +482,7 @@ export function PromotionPage({
                     {confirmed.length > 0 && (
                       <ul className="space-y-0.5 text-[13px] text-(--pn-fg-muted)">
                         {confirmed.map((group) => {
-                          const link = p.published?.links[group.resolutionIndex]
+                          const link = publishedLink(p.published, group)
                           return (
                             <li key={group.resolutionIndex} className="flex flex-wrap items-center gap-x-1.5">
                               <span>
