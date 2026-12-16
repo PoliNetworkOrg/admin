@@ -12,6 +12,7 @@ import {
   formatCredits,
   formatSignedCredits,
   isPeriodStart,
+  loadCreditContext,
   nextPeriod,
   parseCredits,
   periodLabel,
@@ -24,8 +25,10 @@ import {
 } from "../src/features/association-portal/portal-credits.ts"
 import { portalSubmissionError } from "../src/features/association-portal/portal-errors.ts"
 import {
+  CREDIT_REASON_MAX,
   creditAdjustSchema,
   creditRulesSchema,
+  creditSanctionInputSchema,
   promotionCommandSchema,
 } from "../src/features/association-portal/portal.contract.ts"
 import { createPortalFixture, SAMPLE_GROUPS } from "../src/features/association-portal/portal.fake.server.ts"
@@ -519,4 +522,39 @@ void test("every credits refusal reads in Italian", () => {
     "Choose a day every year has",
   ])
     assert.notEqual(portalSubmissionError(message, "fallback"), "fallback", message)
+})
+
+void test("the request form says nothing about credits unless the rules say they are on", async (t) => {
+  t.mock.method(console, "error", () => {})
+  const on = { ...DEFAULT_CREDIT_RULES, enabled: true }
+  const account = { balance: { general: 300, bonus: 0 } }
+  const fails = () => Promise.reject(new Error("No procedure found on path associationCredits.rules"))
+  // A backend without associationCredits yet: credits off, as the pages' loaders read it.
+  assert.deepEqual(await loadCreditContext(fails, () => Promise.resolve(account)), { state: "off" })
+  assert.deepEqual(
+    await loadCreditContext(
+      () => Promise.resolve(DEFAULT_CREDIT_RULES),
+      () => assert.fail("the account is not read while credits are off")
+    ),
+    { state: "off" }
+  )
+  // Only an account that can't be read while credits are on is "unavailable".
+  assert.deepEqual(await loadCreditContext(() => Promise.resolve(on), fails), { state: "unavailable" })
+  assert.deepEqual(
+    await loadCreditContext(
+      () => Promise.resolve(on),
+      () => Promise.resolve(account)
+    ),
+    {
+      state: "ready",
+      rules: on,
+      account,
+    }
+  )
+})
+
+void test("a sanction's reason has the adjustment's limit", () => {
+  const sanction = (reason) => creditSanctionInputSchema.safeParse({ associationId: ALFA, reason }).success
+  assert.equal(sanction("x".repeat(CREDIT_REASON_MAX)), true)
+  assert.equal(sanction("x".repeat(CREDIT_REASON_MAX + 1)), false)
 })

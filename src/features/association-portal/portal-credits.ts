@@ -13,6 +13,38 @@ import type {
   PromotionTarget,
 } from "./portal.contract.ts"
 
+/** What the form and the approval need to price a request: the rules and the association's account. */
+export type CreditContext =
+  | { state: "off" }
+  | { state: "loading" }
+  | { state: "unavailable" }
+  | { state: "ready"; rules: CreditRules; account: CreditAccount }
+
+/**
+ * The form's credit context from the backend. Rules that can't be read count as credits off, as the pages' loaders do
+ * (a backend without credits yet), so the form says nothing about them; "unavailable" is an account that couldn't be
+ * read while the rules say credits are on.
+ */
+export async function loadCreditContext(
+  loadRules: () => Promise<CreditRules>,
+  loadAccount: () => Promise<CreditAccount>
+): Promise<Exclude<CreditContext, { state: "loading" }>> {
+  let rules: CreditRules
+  try {
+    rules = await loadRules()
+  } catch (error) {
+    console.error(error)
+    return { state: "off" }
+  }
+  if (!rules.enabled) return { state: "off" }
+  try {
+    return { state: "ready", rules, account: await loadAccount() }
+  } catch (error) {
+    console.error(error)
+    return { state: "unavailable" }
+  }
+}
+
 /** The rules the backend seeds: RRI reg. 4 art. 7 as approved, off until the Direttivo turns them on. */
 export const DEFAULT_CREDIT_RULES: CreditRules = {
   enabled: false,

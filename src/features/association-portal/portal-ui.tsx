@@ -628,6 +628,7 @@ export function ReasonDialog({
   initialRole,
   required = true,
   confirmName,
+  maxLength = 4000,
   onClose,
   onSubmit,
 }: {
@@ -641,6 +642,8 @@ export function ReasonDialog({
   required?: boolean
   /** For an action hard to undo: it runs only once this name is typed (`sameTypedName`). */
   confirmName?: string
+  /** The longest reason the command accepts. */
+  maxLength?: number
   onClose: () => void
   onSubmit: (reason: string, role?: RepresentationRole) => Promise<void>
 }) {
@@ -679,7 +682,9 @@ export function ReasonDialog({
             <SelectField id={roleId} value={role} options={roleOptions} onChange={setRole} disabled={submitting} />
           </FormField>
         )}
-        {required && <TextField label="Motivazione" value={reason} onChange={setReason} multiline maxLength={4000} />}
+        {required && (
+          <TextField label="Motivazione" value={reason} onChange={setReason} multiline maxLength={maxLength} />
+        )}
         {confirmName !== undefined && (
           <TextField label={`Per confermare, scrivi «${confirmName}»`} value={typed} onChange={setTyped} />
         )}
