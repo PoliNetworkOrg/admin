@@ -33,6 +33,7 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 import { accessMessage, mailtoHref, SupportContactsDialog, whatsappHref } from "./portal-contacts"
+import { courseFilterOptions, type CourseFilter, matchesCourseFilter } from "./portal-courses"
 import { cleanProfile, linkNumbers, parseForm, validAssociationEmail, withAssociationEmail } from "./portal-form"
 import { AssociationMark } from "./portal-media"
 import {
@@ -52,6 +53,7 @@ import {
 import {
   accessVerificationSchema,
   type AccessVerification,
+  type CourseCatalogue,
   createSchema,
   type dashboardSchema,
   type directorySchema,
@@ -349,14 +351,19 @@ function AccessRequestDialog({
 }
 
 const deletedDate = new Intl.DateTimeFormat("it-IT", { dateStyle: "medium", timeZone: "Europe/Rome" })
+const NO_COURSE_FILTER: CourseFilter = { course: null, campus: null }
+const CROSS_FILTER = "cross"
 
 export function PortalIndex({
   portal,
   directory,
   contacts,
+  courses,
 }: {
   portal: z.infer<typeof dashboardSchema>
   directory: z.infer<typeof directorySchema>
+  /** Politecnico's courses, for the course filter's names; null when they could not be read. */
+  courses: CourseCatalogue | null
   /** Null when they could not be read: the page opens, but the editor does not, lest it save over them. */
   contacts: SupportContacts | null
 }) {
@@ -373,6 +380,8 @@ export function PortalIndex({
   const create = useServerFn(createPortalAssociation)
   const change = useServerFn(changePortalAssociation)
   const [query, setQuery] = useState("")
+  // By the published profile's courses and campuses, applied to the list already loaded.
+  const [places, setPlaces] = useState(NO_COURSE_FILTER)
   const focusSearch = useRef(false)
   const attachDirectorySearch = useCallback((input: HTMLInputElement | null) => {
     if (input && focusSearch.current) {
@@ -436,6 +445,7 @@ export function PortalIndex({
   function setView(next: typeof view) {
     setQuery("")
     setFilter(null)
+    setPlaces(NO_COURSE_FILTER)
     void navigate({ search: { view: next } })
   }
   function searchDirectory() {
@@ -479,15 +489,62 @@ export function PortalIndex({
   const requestResults = (
     portal.operator ? (filter ? buckets[filter] : [...ready, ...waiting, ...closed]) : [...activeRequests, ...closed]
   ).filter((r) => matches(r.associationName) || matches(requestTitle(r)) || (portal.operator && matches(r.byName)))
-  // The registry search field is rendered for operators only, so only they filter it.
-  const visibleAssociations = portal.operator ? registry.filter((a) => matches(a.name)) : registry
-  const directoryResults = directory.filter((a) => matches(a.name))
+  // The registry search field is rendered for operators only, so only they filter it. Its courses and campuses are
+  // those of the published profile, which the directory carries.
+  const placesOf = new Map(directory.map((a) => [a.id, a]))
+  const visibleAssociations = portal.operator
+    ? registry.filter((a) => matches(a.name) && matchesCourseFilter(placesOf.get(a.id), places))
+    : registry
+  const directoryResults = directory.filter((a) => matches(a.name) && matchesCourseFilter(a, places))
+  const filtering = !!query.trim() || places.course !== null || places.campus !== null
+  const placeOptions = courseFilterOptions(
+    view === "directory" ? directory : registry.flatMap((a) => placesOf.get(a.id) ?? []),
+    courses
+  )
+  const placeFilters = (view === "directory" || (portal.operator && view === "registry")) && (
+    <>
+      {(placeOptions.courses.length > 0 || placeOptions.cross) && (
+        <FilterMenu<string>
+          label="Corso"
+          allLabel="Tutti i corsi"
+          value={places.course === null ? null : String(places.course)}
+          onChange={(value) =>
+            setPlaces((current) => ({
+              ...current,
+              course: value === null ? null : value === CROSS_FILTER ? CROSS_FILTER : Number(value),
+            }))
+          }
+          options={[
+            ...(placeOptions.cross ? [{ value: CROSS_FILTER, label: "Trasversali a tutti i corsi" }] : []),
+            ...placeOptions.courses.map((course) => ({ value: String(course.code), label: course.label })),
+          ]}
+        />
+      )}
+      {placeOptions.campuses.length > 0 && (
+        <FilterMenu<string>
+          label="Sede"
+          allLabel="Tutte le sedi"
+          value={places.campus}
+          onChange={(campus) => setPlaces((current) => ({ ...current, campus }))}
+          options={placeOptions.campuses.map((campus) => ({ value: campus, label: campus }))}
+        />
+      )}
+    </>
+  )
   const onboarding = !portal.operator && !registry.length && !open.length
   const showEntryPoints = view === "registry" && onboarding
-  const noMatch = <p className={muted}>Nessun risultato per «{query.trim()}».</p>
+  const noMatch = (
+    <p className={muted}>
+      {query.trim() ? `Nessun risultato per «${query.trim()}».` : "Nessuna associazione corrisponde ai filtri."}
+    </p>
+  )
   function registerFromDirectory() {
     const name = query.trim()
     startRegistration(!directoryResults.length && name.length <= 200 ? name : "")
+  }
+  function clearFilters() {
+    setQuery("")
+    setPlaces(NO_COURSE_FILTER)
   }
   const registerFromSearch = !portal.operator && (
     <Button
@@ -528,6 +585,7 @@ export function PortalIndex({
           onClick={() => {
             setQuery("")
             setFilter(null)
+            setPlaces(NO_COURSE_FILTER)
           }}
           {...props}
         />
@@ -572,7 +630,9 @@ export function PortalIndex({
                         onChange={setFilter}
                         options={reviewFilters.map((item) => ({ ...item, count: buckets[item.value].length }))}
                       />
-                    ) : undefined
+                    ) : (
+                      placeFilters || undefined
+                    )
                   }
                   search={{
                     value: query,
@@ -839,13 +899,23 @@ export function PortalIndex({
               ) : (
                 <EmptyState
                   icon={Search}
-                  title={query.trim() ? "Nessuna associazione corrispondente" : "Nessuna associazione pubblicata"}
+                  title={filtering ? "Nessuna associazione corrispondente" : "Nessuna associazione pubblicata"}
                   text={
                     query.trim()
                       ? `Nessun risultato per «${query.trim()}». Se l’associazione manca dal registro, puoi chiederne la registrazione a PoliNetwork.`
-                      : "Se la tua associazione manca dal registro, puoi chiederne la registrazione a PoliNetwork."
+                      : filtering
+                        ? "Nessuna associazione pubblicata corrisponde ai filtri."
+                        : "Se la tua associazione manca dal registro, puoi chiederne la registrazione a PoliNetwork."
                   }
-                  action={registerFromSearch}
+                  action={
+                    filtering && !query.trim() ? (
+                      <Button variant="outline" className={secondaryAction} onClick={clearFilters}>
+                        Togli i filtri
+                      </Button>
+                    ) : (
+                      registerFromSearch
+                    )
+                  }
                 />
               )}
               {directoryResults.length > 0 && !portal.operator && (

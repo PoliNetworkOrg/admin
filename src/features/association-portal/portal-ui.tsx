@@ -35,6 +35,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 
+import { CourseFields, ProfilePlaces } from "./portal-course-fields"
 import { sameTypedName, validAssociationEmail } from "./portal-form"
 import { AssociationMark } from "./portal-media"
 import { LOGO_MAX_BYTES, type Profile, type Request } from "./portal.contract"
@@ -93,6 +94,9 @@ export const EMPTY_PROFILE: Profile = {
   email: "",
   logo: null,
   links: [],
+  courses: [],
+  crossProgramme: false,
+  campuses: [],
 }
 export const roleOptions = [
   { value: "responsible", label: "Responsabile" },
@@ -401,6 +405,7 @@ export function ProfileFields({
           </Button>
         </div>
       )}
+      <CourseFields value={value} onChange={onChange} />
       <div className="space-y-3">
         <h3 className="text-sm font-medium">Sito e social</h3>
         {value.links.map((link, index) => (
@@ -466,6 +471,8 @@ export function ProfilePreview({ profile, badge }: { profile: Profile | null; ba
   const shownLanguage = bilingual ? language : profile.descriptionIt ? "it" : "en"
   const description = shownLanguage === "it" ? profile.descriptionIt : profile.descriptionEn
   const hasContacts = !!profile.email || profile.links.length > 0
+  const hasPlaces = profile.crossProgramme || profile.courses.length > 0 || profile.campuses.length > 0
+  const hasAside = hasContacts || hasPlaces
   return (
     <article className="@container overflow-hidden rounded-xl border border-(--pn-line) bg-(--pn-surface)">
       <header className="flex flex-wrap items-center gap-3 border-b border-(--pn-line) bg-(--pn-muted) p-4 sm:gap-4 sm:p-5">
@@ -475,11 +482,11 @@ export function ProfilePreview({ profile, badge }: { profile: Profile | null; ba
         </div>
         {badge}
       </header>
-      {(description || hasContacts) && (
+      {(description || hasAside) && (
         <div
           className={cn(
             "grid gap-5 p-4 sm:p-5",
-            description && hasContacts && "@min-[640px]:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] @min-[640px]:gap-7"
+            description && hasAside && "@min-[640px]:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] @min-[640px]:gap-7"
           )}
         >
           {description && (
@@ -503,50 +510,55 @@ export function ProfilePreview({ profile, badge }: { profile: Profile | null; ba
               </p>
             </section>
           )}
-          {hasContacts && (
-            <section aria-label="Contatti e social" className="min-w-0 space-y-3">
-              <h4 className="text-sm font-semibold">Contatti e social</h4>
-              <ul className="divide-y divide-(--pn-line) overflow-hidden rounded-lg border border-(--pn-line)">
-                {profile.email && (
-                  <li>
-                    <a href={`mailto:${profile.email}`} className={profileLinkClass}>
-                      <Mail className="size-4 shrink-0 text-(--pn-accent)" aria-hidden />
-                      <span className="min-w-0 flex-1">
-                        <span className="block font-medium">Email</span>
-                        <span className="block text-xs wrap-anywhere text-(--pn-fg-muted)">{profile.email}</span>
-                      </span>
-                    </a>
-                  </li>
-                )}
-                {profile.links.map((link, index) => {
-                  const Icon = platformIcon[link.platform]
-                  const platform = platformLabel[link.platform]
-                  const host = new URL(link.url).hostname.replace(/^www\./, "")
-                  return (
-                    <li key={`${link.platform}-${index}`}>
-                      <a
-                        href={link.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label={`Apri ${link.label} su ${host} in una nuova scheda`}
-                        className={profileLinkClass}
-                      >
-                        <Icon className="size-4 shrink-0 text-(--pn-accent)" aria-hidden />
-                        <span className="min-w-0 flex-1">
-                          <span className="block font-medium wrap-anywhere">{link.label}</span>
-                          <span className="block text-xs wrap-anywhere text-(--pn-fg-muted)">
-                            {link.label.toLocaleLowerCase("it") !== platform.toLocaleLowerCase("it") &&
-                              `${platform} · `}
-                            {host}
+          {hasAside && (
+            <div className="min-w-0 space-y-5">
+              <ProfilePlaces profile={profile} />
+              {hasContacts && (
+                <section aria-label="Contatti e social" className="min-w-0 space-y-3">
+                  <h4 className="text-sm font-semibold">Contatti e social</h4>
+                  <ul className="divide-y divide-(--pn-line) overflow-hidden rounded-lg border border-(--pn-line)">
+                    {profile.email && (
+                      <li>
+                        <a href={`mailto:${profile.email}`} className={profileLinkClass}>
+                          <Mail className="size-4 shrink-0 text-(--pn-accent)" aria-hidden />
+                          <span className="min-w-0 flex-1">
+                            <span className="block font-medium">Email</span>
+                            <span className="block text-xs wrap-anywhere text-(--pn-fg-muted)">{profile.email}</span>
                           </span>
-                        </span>
-                        <ExternalLink className="size-3.5 shrink-0 text-(--pn-fg-muted)" aria-hidden />
-                      </a>
-                    </li>
-                  )
-                })}
-              </ul>
-            </section>
+                        </a>
+                      </li>
+                    )}
+                    {profile.links.map((link, index) => {
+                      const Icon = platformIcon[link.platform]
+                      const platform = platformLabel[link.platform]
+                      const host = new URL(link.url).hostname.replace(/^www\./, "")
+                      return (
+                        <li key={`${link.platform}-${index}`}>
+                          <a
+                            href={link.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            aria-label={`Apri ${link.label} su ${host} in una nuova scheda`}
+                            className={profileLinkClass}
+                          >
+                            <Icon className="size-4 shrink-0 text-(--pn-accent)" aria-hidden />
+                            <span className="min-w-0 flex-1">
+                              <span className="block font-medium wrap-anywhere">{link.label}</span>
+                              <span className="block text-xs wrap-anywhere text-(--pn-fg-muted)">
+                                {link.label.toLocaleLowerCase("it") !== platform.toLocaleLowerCase("it") &&
+                                  `${platform} · `}
+                                {host}
+                              </span>
+                            </span>
+                            <ExternalLink className="size-3.5 shrink-0 text-(--pn-fg-muted)" aria-hidden />
+                          </a>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </section>
+              )}
+            </div>
           )}
         </div>
       )}
