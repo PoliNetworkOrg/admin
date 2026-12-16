@@ -33,6 +33,8 @@ export const PERMISSIONS = [
   "regulations:manage",
   "regulations:rectify",
   "associations:review",
+  // Promotion requests (RRI reg. 4 art. 7 c. 9): the Direttivo, or a commission it delegates to.
+  "associations:promotions:review",
   // Publishing a Direttivo's event before every association answered. No role grants it: only the Master Admin.
   "associations:override",
 ] as const

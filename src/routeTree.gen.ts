@@ -58,6 +58,8 @@ import { Route as DashboardWhatsappGroupsRouteImport } from './routes/dashboard/
 import { Route as ApiEsignAgentSplatRouteImport } from './routes/api/esign/agent/$'
 import { Route as DashboardAssociationsEventsIndexRouteImport } from './routes/dashboard/associations/events/index'
 import { Route as DashboardAssociationsEventsEventIdRouteImport } from './routes/dashboard/associations/events/$eventId'
+import { Route as DashboardAssociationsPromotionsIndexRouteImport } from './routes/dashboard/associations/promotions/index'
+import { Route as DashboardAssociationsPromotionsPromotionIdRouteImport } from './routes/dashboard/associations/promotions/$promotionId'
 import { Route as DashboardEsignRequestsIndexRouteImport } from './routes/dashboard/esign/requests/index'
 import { Route as DashboardEsignRequestsRequestIdRouteImport } from './routes/dashboard/esign/requests/$requestId'
 import { Route as DashboardPeopleCensusIndexRouteImport } from './routes/dashboard/people/census/index'
@@ -334,6 +336,18 @@ const DashboardAssociationsEventsEventIdRoute =
     path: '/associations/events/$eventId',
     getParentRoute: () => DashboardRoute,
   } as any)
+const DashboardAssociationsPromotionsIndexRoute =
+  DashboardAssociationsPromotionsIndexRouteImport.update({
+    id: '/associations/promotions/',
+    path: '/associations/promotions/',
+    getParentRoute: () => DashboardRoute,
+  } as any)
+const DashboardAssociationsPromotionsPromotionIdRoute =
+  DashboardAssociationsPromotionsPromotionIdRouteImport.update({
+    id: '/associations/promotions/$promotionId',
+    path: '/associations/promotions/$promotionId',
+    getParentRoute: () => DashboardRoute,
+  } as any)
 const DashboardEsignRequestsIndexRoute =
   DashboardEsignRequestsIndexRouteImport.update({
     id: '/esign/requests/',
@@ -509,6 +523,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/regulations/': typeof DashboardRegulationsIndexRoute
   '/api/esign/agent/$': typeof ApiEsignAgentSplatRoute
   '/dashboard/associations/events/$eventId': typeof DashboardAssociationsEventsEventIdRoute
+  '/dashboard/associations/promotions/$promotionId': typeof DashboardAssociationsPromotionsPromotionIdRoute
   '/dashboard/esign/requests/$requestId': typeof DashboardEsignRequestsRequestIdRoute
   '/dashboard/people/census/$campaignId': typeof DashboardPeopleCensusCampaignIdRoute
   '/dashboard/people/soci/$number': typeof DashboardPeopleSociNumberRoute
@@ -519,6 +534,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/web/projects/$projectId': typeof DashboardWebProjectsProjectIdRoute
   '/dashboard/web/tags/$tag': typeof DashboardWebTagsTagRoute
   '/dashboard/associations/events/': typeof DashboardAssociationsEventsIndexRoute
+  '/dashboard/associations/promotions/': typeof DashboardAssociationsPromotionsIndexRoute
   '/dashboard/esign/requests/': typeof DashboardEsignRequestsIndexRoute
   '/dashboard/people/census/': typeof DashboardPeopleCensusIndexRoute
   '/dashboard/people/soci/': typeof DashboardPeopleSociIndexRoute
@@ -580,6 +596,7 @@ export interface FileRoutesByTo {
   '/dashboard/regulations': typeof DashboardRegulationsIndexRoute
   '/api/esign/agent/$': typeof ApiEsignAgentSplatRoute
   '/dashboard/associations/events/$eventId': typeof DashboardAssociationsEventsEventIdRoute
+  '/dashboard/associations/promotions/$promotionId': typeof DashboardAssociationsPromotionsPromotionIdRoute
   '/dashboard/esign/requests/$requestId': typeof DashboardEsignRequestsRequestIdRoute
   '/dashboard/people/census/$campaignId': typeof DashboardPeopleCensusCampaignIdRoute
   '/dashboard/people/soci/$number': typeof DashboardPeopleSociNumberRoute
@@ -590,6 +607,7 @@ export interface FileRoutesByTo {
   '/dashboard/web/projects/$projectId': typeof DashboardWebProjectsProjectIdRoute
   '/dashboard/web/tags/$tag': typeof DashboardWebTagsTagRoute
   '/dashboard/associations/events': typeof DashboardAssociationsEventsIndexRoute
+  '/dashboard/associations/promotions': typeof DashboardAssociationsPromotionsIndexRoute
   '/dashboard/esign/requests': typeof DashboardEsignRequestsIndexRoute
   '/dashboard/people/census': typeof DashboardPeopleCensusIndexRoute
   '/dashboard/people/soci': typeof DashboardPeopleSociIndexRoute
@@ -653,6 +671,7 @@ export interface FileRoutesById {
   '/dashboard/regulations/': typeof DashboardRegulationsIndexRoute
   '/api/esign/agent/$': typeof ApiEsignAgentSplatRoute
   '/dashboard/associations/events/$eventId': typeof DashboardAssociationsEventsEventIdRoute
+  '/dashboard/associations/promotions/$promotionId': typeof DashboardAssociationsPromotionsPromotionIdRoute
   '/dashboard/esign/requests/$requestId': typeof DashboardEsignRequestsRequestIdRoute
   '/dashboard/people/census/$campaignId': typeof DashboardPeopleCensusCampaignIdRoute
   '/dashboard/people/soci/$number': typeof DashboardPeopleSociNumberRoute
@@ -663,6 +682,7 @@ export interface FileRoutesById {
   '/dashboard/web/projects/$projectId': typeof DashboardWebProjectsProjectIdRoute
   '/dashboard/web/tags/$tag': typeof DashboardWebTagsTagRoute
   '/dashboard/associations/events/': typeof DashboardAssociationsEventsIndexRoute
+  '/dashboard/associations/promotions/': typeof DashboardAssociationsPromotionsIndexRoute
   '/dashboard/esign/requests/': typeof DashboardEsignRequestsIndexRoute
   '/dashboard/people/census/': typeof DashboardPeopleCensusIndexRoute
   '/dashboard/people/soci/': typeof DashboardPeopleSociIndexRoute
@@ -727,6 +747,7 @@ export interface FileRouteTypes {
     | '/dashboard/regulations/'
     | '/api/esign/agent/$'
     | '/dashboard/associations/events/$eventId'
+    | '/dashboard/associations/promotions/$promotionId'
     | '/dashboard/esign/requests/$requestId'
     | '/dashboard/people/census/$campaignId'
     | '/dashboard/people/soci/$number'
@@ -737,6 +758,7 @@ export interface FileRouteTypes {
     | '/dashboard/web/projects/$projectId'
     | '/dashboard/web/tags/$tag'
     | '/dashboard/associations/events/'
+    | '/dashboard/associations/promotions/'
     | '/dashboard/esign/requests/'
     | '/dashboard/people/census/'
     | '/dashboard/people/soci/'
@@ -798,6 +820,7 @@ export interface FileRouteTypes {
     | '/dashboard/regulations'
     | '/api/esign/agent/$'
     | '/dashboard/associations/events/$eventId'
+    | '/dashboard/associations/promotions/$promotionId'
     | '/dashboard/esign/requests/$requestId'
     | '/dashboard/people/census/$campaignId'
     | '/dashboard/people/soci/$number'
@@ -808,6 +831,7 @@ export interface FileRouteTypes {
     | '/dashboard/web/projects/$projectId'
     | '/dashboard/web/tags/$tag'
     | '/dashboard/associations/events'
+    | '/dashboard/associations/promotions'
     | '/dashboard/esign/requests'
     | '/dashboard/people/census'
     | '/dashboard/people/soci'
@@ -870,6 +894,7 @@ export interface FileRouteTypes {
     | '/dashboard/regulations/'
     | '/api/esign/agent/$'
     | '/dashboard/associations/events/$eventId'
+    | '/dashboard/associations/promotions/$promotionId'
     | '/dashboard/esign/requests/$requestId'
     | '/dashboard/people/census/$campaignId'
     | '/dashboard/people/soci/$number'
@@ -880,6 +905,7 @@ export interface FileRouteTypes {
     | '/dashboard/web/projects/$projectId'
     | '/dashboard/web/tags/$tag'
     | '/dashboard/associations/events/'
+    | '/dashboard/associations/promotions/'
     | '/dashboard/esign/requests/'
     | '/dashboard/people/census/'
     | '/dashboard/people/soci/'
@@ -1254,6 +1280,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardAssociationsEventsEventIdRouteImport
       parentRoute: typeof DashboardRoute
     }
+    '/dashboard/associations/promotions/': {
+      id: '/dashboard/associations/promotions/'
+      path: '/associations/promotions'
+      fullPath: '/dashboard/associations/promotions/'
+      preLoaderRoute: typeof DashboardAssociationsPromotionsIndexRouteImport
+      parentRoute: typeof DashboardRoute
+    }
+    '/dashboard/associations/promotions/$promotionId': {
+      id: '/dashboard/associations/promotions/$promotionId'
+      path: '/associations/promotions/$promotionId'
+      fullPath: '/dashboard/associations/promotions/$promotionId'
+      preLoaderRoute: typeof DashboardAssociationsPromotionsPromotionIdRouteImport
+      parentRoute: typeof DashboardRoute
+    }
     '/dashboard/esign/requests/': {
       id: '/dashboard/esign/requests/'
       path: '/esign/requests'
@@ -1468,6 +1508,7 @@ interface DashboardRouteChildren {
   DashboardPeopleIndexRoute: typeof DashboardPeopleIndexRoute
   DashboardRegulationsIndexRoute: typeof DashboardRegulationsIndexRoute
   DashboardAssociationsEventsEventIdRoute: typeof DashboardAssociationsEventsEventIdRoute
+  DashboardAssociationsPromotionsPromotionIdRoute: typeof DashboardAssociationsPromotionsPromotionIdRoute
   DashboardEsignRequestsRequestIdRoute: typeof DashboardEsignRequestsRequestIdRoute
   DashboardPeopleCensusCampaignIdRoute: typeof DashboardPeopleCensusCampaignIdRoute
   DashboardPeopleSociNumberRoute: typeof DashboardPeopleSociNumberRoute
@@ -1475,6 +1516,7 @@ interface DashboardRouteChildren {
   DashboardRegulationsDocumentsDocumentKeyRoute: typeof DashboardRegulationsDocumentsDocumentKeyRoute
   DashboardTelegramUsersUserIdRoute: typeof DashboardTelegramUsersUserIdRoute
   DashboardAssociationsEventsIndexRoute: typeof DashboardAssociationsEventsIndexRoute
+  DashboardAssociationsPromotionsIndexRoute: typeof DashboardAssociationsPromotionsIndexRoute
   DashboardEsignRequestsIndexRoute: typeof DashboardEsignRequestsIndexRoute
   DashboardPeopleCensusIndexRoute: typeof DashboardPeopleCensusIndexRoute
   DashboardPeopleSociIndexRoute: typeof DashboardPeopleSociIndexRoute
@@ -1518,6 +1560,8 @@ const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardRegulationsIndexRoute: DashboardRegulationsIndexRoute,
   DashboardAssociationsEventsEventIdRoute:
     DashboardAssociationsEventsEventIdRoute,
+  DashboardAssociationsPromotionsPromotionIdRoute:
+    DashboardAssociationsPromotionsPromotionIdRoute,
   DashboardEsignRequestsRequestIdRoute: DashboardEsignRequestsRequestIdRoute,
   DashboardPeopleCensusCampaignIdRoute: DashboardPeopleCensusCampaignIdRoute,
   DashboardPeopleSociNumberRoute: DashboardPeopleSociNumberRoute,
@@ -1526,6 +1570,8 @@ const DashboardRouteChildren: DashboardRouteChildren = {
     DashboardRegulationsDocumentsDocumentKeyRoute,
   DashboardTelegramUsersUserIdRoute: DashboardTelegramUsersUserIdRoute,
   DashboardAssociationsEventsIndexRoute: DashboardAssociationsEventsIndexRoute,
+  DashboardAssociationsPromotionsIndexRoute:
+    DashboardAssociationsPromotionsIndexRoute,
   DashboardEsignRequestsIndexRoute: DashboardEsignRequestsIndexRoute,
   DashboardPeopleCensusIndexRoute: DashboardPeopleCensusIndexRoute,
   DashboardPeopleSociIndexRoute: DashboardPeopleSociIndexRoute,

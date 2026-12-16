@@ -7,6 +7,7 @@ import { labelsOperations } from "./labels"
 import { microsoft365Operations } from "./microsoft365"
 import { overviewOperations } from "./overview"
 import { peopleOperations } from "./people"
+import { promotionsOperations } from "./promotions"
 import { regulationsOperations } from "./regulations"
 import { reportsOperations } from "./reports"
 import { sociOperations } from "./soci"
@@ -26,6 +27,7 @@ export const OPERATIONS: readonly Operation[] = [
   ...websiteOperations,
   ...acknowledgementsOperations,
   ...associationsOperations,
+  ...promotionsOperations,
   ...reportsOperations,
   ...microsoft365Operations,
   ...peopleOperations,

@@ -3,6 +3,7 @@
 
 import { workingProposal } from "./portal-association-contacts.ts"
 import type { CalendarEvent, Home, HomeItem, HomeItemKind, Profile, Request } from "./portal.contract.ts"
+import type { StoredPromotion } from "./portal.fake-promotions.server.ts"
 import { canConfirmAccess, type Record, type Store, type Viewer } from "./portal.fake-service.server.ts"
 
 const DAY = 86_400_000
@@ -19,6 +20,10 @@ export const HOME_URGENCY = {
   "event.changes": "action",
   "event.draft": "todo",
   "event.upcoming": "info",
+  "promotion.changes": "action",
+  "promotion.draft": "todo",
+  "promotion.scheduled": "info",
+  "promotion.published": "info",
 } satisfies { [K in HomeItemKind]: HomeItem["urgency"] }
 const ORDER = { action: 0, todo: 1, info: 2 }
 
@@ -63,6 +68,33 @@ export function eventItems(events: readonly CalendarEvent[], associationId: stri
 }
 
 /**
+ * The promotion items of one association for one of its representatives (backend#243): a request PoliNetwork sent
+ * back, a draft (its author's, or any for a responsible), one scheduled within 7 days, one published in the last 7.
+ */
+export function promotionItems(
+  promotions: readonly StoredPromotion[],
+  associationId: string,
+  viewer: { sub: string; responsible: boolean },
+  now = Date.now()
+) {
+  const items: { kind: HomeItemKind; targetId: string; at: string | null }[] = []
+  for (const p of promotions) {
+    if (p.associationId !== associationId) continue
+    if (p.status === "changes_requested")
+      items.push({ kind: "promotion.changes", targetId: p.id, at: p.content.desiredAt })
+    if (p.status === "draft" && (viewer.responsible || p.authorSub === viewer.sub))
+      items.push({ kind: "promotion.draft", targetId: p.id, at: p.content.desiredAt })
+    const scheduled = p.status === "scheduled" && p.scheduledAt ? Date.parse(p.scheduledAt) : Number.NaN
+    if (scheduled >= now && scheduled - now <= 7 * DAY)
+      items.push({ kind: "promotion.scheduled", targetId: p.id, at: p.scheduledAt })
+    const published = p.status === "published" && p.published ? Date.parse(p.published.at) : Number.NaN
+    if (published <= now && now - published <= 7 * DAY)
+      items.push({ kind: "promotion.published", targetId: p.id, at: p.published?.at ?? null })
+  }
+  return items
+}
+
+/**
  * Urgency, then `at` (undated last), then the association's name: the backend's order. Kind and target break the
  * remaining ties, so the same state always reads the same.
  */
@@ -77,10 +109,15 @@ export function sortHomeItems(items: HomeItem[]) {
   )
 }
 
-export function createHomeService(store: Pick<Store, "list">, events: Events) {
+export function createHomeService(
+  store: Pick<Store, "list">,
+  events: Events,
+  promotions: { all(): Promise<StoredPromotion[]> } = { all: async () => [] }
+) {
   return {
     async home(v: Viewer): Promise<Home> {
       const now = Date.now()
+      const allPromotions = await promotions.all()
       // Archived and deleted associations produce nothing.
       const records = (await store.list()).filter((r) => !r.deletedAt && r.status !== "archived")
       const items: HomeItem[] = []
@@ -123,11 +160,26 @@ export function createHomeService(store: Pick<Store, "list">, events: Events) {
           const contacts = [...(working?.profile ?? r.profile).contacts, ...r.contacts]
           for (const c of contacts) if (c.linkedSub && !memberOf(r, c.linkedSub)) push("contact.stale", c.id, null)
         }
-        if (r.registered)
+        if (r.registered) {
           for (const item of eventItems(await events.list(v, r.id), r.id, now)) push(item.kind, item.targetId, item.at)
+          for (const item of promotionItems(allPromotions, r.id, { sub: v.sub, responsible }, now))
+            push(item.kind, item.targetId, item.at)
+        }
       }
       sortHomeItems(items)
-      if (!v.operator) return { items, counters: null }
+      // Each counter only with the permission that reviews its queue: promotions apart from the rest.
+      const live = new Set(records.map((r) => r.id))
+      const reviewing = allPromotions.filter((p) => live.has(p.associationId))
+      const promotionCounters = v.promotionReviewer
+        ? {
+            promotions: reviewing.filter((p) => p.status === "submitted").length,
+            promotionsToSchedule: reviewing.filter((p) => p.status === "approved").length,
+            promotionsOverdue: reviewing.filter(
+              (p) => p.status === "scheduled" && !!p.scheduledAt && Date.parse(p.scheduledAt) < now
+            ).length,
+          }
+        : null
+      if (!v.operator) return { items, counters: promotionCounters }
       const submitted = records.flatMap((r) =>
         r.requests.filter((q) => q.status === "submitted").map((q) => ({ r, q }))
       )
@@ -145,6 +197,7 @@ export function createHomeService(store: Pick<Store, "list">, events: Events) {
               !r.members.some((m) => canConfirmAccess(r, q, m.sub))
           ).length,
           events: (await events.queue(v, "submitted")).length,
+          ...promotionCounters,
         },
       }
     },

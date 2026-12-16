@@ -14,9 +14,9 @@ import {
 export type LoadedHome = Home | "unavailable"
 
 /** The area an item belongs to, which picks its icon. */
-export type HomeArea = "profile" | "requests" | "contacts" | "events" | "other"
-type DetailTab = "home" | "profile" | "contacts" | "events" | "requests" | "members" | "activity"
-/** Where an item is resolved: a tab of the association's page, or an event's page. */
+export type HomeArea = "profile" | "requests" | "contacts" | "events" | "promotions" | "other"
+type DetailTab = "home" | "profile" | "contacts" | "events" | "promozioni" | "requests" | "members" | "activity"
+/** Where an item is resolved: a tab of the association's page, an event's page or a promotion request's. */
 export type HomeDestination =
   | {
       to: "/dashboard/associations/$id"
@@ -24,6 +24,7 @@ export type HomeDestination =
       search: { tab: DetailTab; request?: string; contact?: string }
     }
   | { to: "/dashboard/associations/events/$eventId"; params: { eventId: string } }
+  | { to: "/dashboard/associations/promotions/$promotionId"; params: { promotionId: string } }
 
 const association = (item: HomeItem, tab: DetailTab, extra: { request?: string; contact?: string } = {}) =>
   ({ to: "/dashboard/associations/$id", params: { id: item.associationId }, search: { tab, ...extra } }) as const
@@ -35,6 +36,12 @@ const event = (item: HomeItem): HomeDestination =>
   item.targetId
     ? { to: "/dashboard/associations/events/$eventId", params: { eventId: item.targetId } }
     : association(item, "events")
+
+/** The promotion request's page; without one, the association's Promozioni tab. */
+const promotion = (item: HomeItem): HomeDestination =>
+  item.targetId
+    ? { to: "/dashboard/associations/promotions/$promotionId", params: { promotionId: item.targetId } }
+    : association(item, "promozioni")
 
 type HomeItemCopy = { area: HomeArea; text: string; destination: (item: HomeItem) => HomeDestination }
 
@@ -97,6 +104,26 @@ export const HOME_ITEMS = {
     area: "events",
     text: "Un vostro evento si avvicina",
     destination: event,
+  },
+  "promotion.changes": {
+    area: "promotions",
+    text: "PoliNetwork ha chiesto modifiche a una richiesta di promozione",
+    destination: promotion,
+  },
+  "promotion.draft": {
+    area: "promotions",
+    text: "Completa e invia la bozza di una promozione",
+    destination: promotion,
+  },
+  "promotion.scheduled": {
+    area: "promotions",
+    text: "Una vostra promozione sarà pubblicata a breve",
+    destination: promotion,
+  },
+  "promotion.published": {
+    area: "promotions",
+    text: "Una vostra promozione è stata pubblicata",
+    destination: promotion,
   },
 } satisfies { [K in HomeItemKind]: HomeItemCopy }
 
@@ -214,11 +241,11 @@ export type CounterLink =
       search: { view: "requests"; filter: "ready"; kind: RequestQueueKind } | { view: "registry" }
     }
   | { to: "/dashboard/associations/events"; search: { status: "submitted" } }
+  | { to: "/dashboard/associations/promotions"; search: { status: "submitted" | "approved" | "scheduled" } }
 
 /**
  * The approvers' counters, in the order the tiles show them. A tile shows only when the backend sends its counter, so
- * the promotions' tiles appear only for `associations:promotions:review` (phase 5). `link` null: this version has no
- * queue page to open yet (promotions, phase 5), so the tile is only a count.
+ * the promotions' tiles appear only for `associations:promotions:review`. `link` null: a tile that is only a count.
  */
 export const COUNTER_TILES: {
   key: keyof HomeCounters
@@ -250,9 +277,25 @@ export const COUNTER_TILES: {
     description: "Eventi da valutare",
     link: { to: "/dashboard/associations/events", search: { status: "submitted" } },
   },
-  { key: "promotions", label: "Promozioni", description: "Promozioni da valutare", link: null },
-  { key: "promotionsToSchedule", label: "Da programmare", description: "Promozioni approvate", link: null },
-  { key: "promotionsOverdue", label: "In ritardo", description: "Promozioni da segnare pubblicate", link: null },
+  {
+    key: "promotions",
+    label: "Promozioni",
+    description: "Promozioni da valutare",
+    link: { to: "/dashboard/associations/promotions", search: { status: "submitted" } },
+  },
+  {
+    key: "promotionsToSchedule",
+    label: "Da programmare",
+    description: "Promozioni approvate",
+    link: { to: "/dashboard/associations/promotions", search: { status: "approved" } },
+  },
+  // The queue's programmed ones: those whose time passed are at the top, by date.
+  {
+    key: "promotionsOverdue",
+    label: "In ritardo",
+    description: "Promozioni da segnare pubblicate",
+    link: { to: "/dashboard/associations/promotions", search: { status: "scheduled" } },
+  },
   {
     key: "handovers",
     label: "Passaggi",

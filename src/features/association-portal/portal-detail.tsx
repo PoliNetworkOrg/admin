@@ -10,6 +10,7 @@ import {
   Globe2,
   House,
   Mail,
+  Megaphone,
   UsersRound,
 } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
@@ -57,6 +58,7 @@ import { eventActions, type LoadedHome } from "./portal-home"
 import { AssociationMark } from "./portal-media"
 import { AssociationOverview } from "./portal-overview"
 import { ProfileComparison } from "./portal-profile-comparison"
+import { PromotionsTab } from "./portal-promotion-page"
 import { reviewPortalAssociation } from "./portal-review.functions"
 import {
   AssociationEmailField,
@@ -84,6 +86,7 @@ import {
   type CalendarEvent,
   type Detail,
   type Profile,
+  type Promotion,
   type Request,
   type SupportContacts,
 } from "./portal.contract"
@@ -110,16 +113,19 @@ const directDone: Partial<Record<Action["action"], string>> = {
 }
 /**
  * `events`: the association's calendar events, null when the viewer can't read them (an applicant), "unavailable" when
- * they could not be loaded. `home`: "Da fare" across the account's associations, which Home and Eventi filter to this one.
+ * they could not be loaded; `promotions`, its promotion requests, the same way. `home`: "Da fare" across the account's
+ * associations, which Home and Eventi filter to this one.
  */
 export function PortalDetail({
   association: a,
   events,
+  promotions,
   home,
   contacts,
 }: {
   association: Detail
   events: CalendarEvent[] | "unavailable" | null
+  promotions: Promotion[] | "unavailable" | null
   home: LoadedHome
   contacts: SupportContacts
 }) {
@@ -143,6 +149,7 @@ export function PortalDetail({
   // Fall back from a tab the association doesn't offer (from an old link), like the nav below.
   const availableTab =
     (selectedTab === "events" && !events) ||
+    (selectedTab === "promozioni" && !promotions) ||
     (selectedTab === "contacts" && !a.registered) ||
     ((selectedTab === "home" || selectedTab === "members") && !a.registered) ||
     (selectedTab === "home" && a.deletedAt)
@@ -681,6 +688,7 @@ export function PortalDetail({
                 { id: "profile", label: "Scheda pubblica", icon: Globe2 },
                 ...(a.registered ? [{ id: "contacts", label: "Contatti", icon: Mail } as const] : []),
                 ...(events ? [{ id: "events", label: "Eventi", icon: CalendarDays } as const] : []),
+                ...(promotions ? [{ id: "promozioni", label: "Promozioni", icon: Megaphone } as const] : []),
                 { id: "requests", label: "Richieste", icon: ClipboardList },
                 ...(a.registered ? [{ id: "members", label: "Referenti", icon: UsersRound } as const] : []),
                 { id: "activity", label: "Attività", icon: Activity },
@@ -809,6 +817,19 @@ export function PortalDetail({
               events={events}
               actions={home === "unavailable" ? new Map() : eventActions(home.items, a.id)}
               canCreate={!!a.role && a.status === "active"}
+            />
+          )}
+          {tab === "promozioni" && promotions === "unavailable" && (
+            <InlineAlert tone="danger">
+              Impossibile caricare le richieste di promozione. Ricarica la pagina tra poco.
+            </InlineAlert>
+          )}
+          {tab === "promozioni" && promotions && promotions !== "unavailable" && (
+            <PromotionsTab
+              associationId={a.id}
+              promotions={promotions}
+              canCreate={!!a.role && a.status === "active"}
+              canSend={a.role === "responsible"}
             />
           )}
           {tab === "requests" && (

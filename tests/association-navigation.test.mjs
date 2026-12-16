@@ -45,10 +45,24 @@ void test("an account without permissions or roles cannot open any other dashboa
   for (const [path, kind] of [
     ["/dashboard/associations/00000000-0000-4000-8000-000000000001", "association-detail"],
     ["/dashboard/associations/events/00000000-0000-4000-8000-000000000002", "association-event"],
+    ["/dashboard/associations/promotions/00000000-0000-4000-8000-000000000003", "association-promotion"],
   ]) {
     assert.equal(matchPath(path).kind, kind, path)
     assert.equal(canOpenPage(matchPath(path), [], noRoles), true, path)
   }
-  // The approvers' queue stays closed.
+  // The approvers' queues stay closed.
   assert.equal(canOpenPage(matchPath("/dashboard/associations/events"), [], noRoles), false)
+  assert.equal(matchPath("/dashboard/associations/promotions").kind, "association-promotions")
+  assert.equal(canOpenPage(matchPath("/dashboard/associations/promotions"), [], noRoles), false)
+  // The promotions queue is the reviewers' own: `associations:review` alone does not open it.
+  const approver = ["admin:access", "associations:review"]
+  assert.equal(canOpenPage(matchPath("/dashboard/associations/promotions"), approver, noRoles), false)
+  assert.equal(
+    canOpenPage(
+      matchPath("/dashboard/associations/promotions"),
+      ["admin:access", "associations:promotions:review"],
+      noRoles
+    ),
+    true
+  )
 })
