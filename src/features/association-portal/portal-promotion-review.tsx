@@ -10,7 +10,7 @@ import { useCourseCatalogue } from "./portal-course-fields"
 import { courseName } from "./portal-courses"
 import { formatMoment, romeMoment, romeParts } from "./portal-dates"
 import { MomentFields, momentError } from "./portal-moment-fields"
-import { conflictText, describeTarget, firstFreeAt, groupsComplete, namesGroups } from "./portal-promotions"
+import { conflictText, describeTarget, groupsComplete, jointFreeAt, namesGroups } from "./portal-promotions"
 import { TextField } from "./portal-ui"
 import {
   httpUrl,
@@ -181,9 +181,12 @@ export function ApproveDialog({
     })
   )
   const [conflicts, setConflicts] = useState<PromotionConflict[] | null>(null)
+  // The first date free in every chosen group together, for "Chiedi modifiche"; null when it couldn't be found.
+  const [free, setFree] = useState<string | null>(null)
   const change = (next: PromotionGroupChoice[]) => {
     setGroups(next)
     setConflicts(null)
+    setFree(null)
   }
   const add = (choice: PromotionGroupChoice) => {
     if (
@@ -196,7 +199,6 @@ export function ApproveDialog({
       return
     change([...groups, choice])
   }
-  const free = conflicts && firstFreeAt(conflicts)
   return (
     <FormDialog
       open
@@ -219,7 +221,7 @@ export function ApproveDialog({
             variant="outline"
             onClick={() =>
               onRequestChanges(
-                `Nei gruppi scelti c’è già una promozione a meno di 15 giorni dalla data desiderata. La prima data libera è ${free ? formatMoment(free) : "fra 15 giorni"}: spostate la data desiderata e inviate di nuovo la richiesta.`
+                `Nei gruppi scelti c’è già una promozione a meno di 15 giorni dalla data desiderata. ${free ? `La prima data libera in tutti i gruppi è ${formatMoment(free)}: spostate` : "Spostate"} la data desiderata e inviate di nuovo la richiesta.`
               )
             }
           >
@@ -230,6 +232,17 @@ export function ApproveDialog({
       onSubmit={async () => {
         const found = await check({ data: { promotionId: p.id, groups, at: p.content.desiredAt } })
         if (found.conflicts.length) {
+          let joint: string | null = null
+          try {
+            joint = await jointFreeAt(
+              found.conflicts,
+              async (at) => (await check({ data: { promotionId: p.id, groups, at } })).conflicts
+            )
+          } catch (error) {
+            // Only the suggestion is lost: the conflicts are shown all the same.
+            console.error(error)
+          }
+          setFree(joint)
           setConflicts(found.conflicts)
           return
         }

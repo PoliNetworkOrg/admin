@@ -295,7 +295,7 @@ export const COUNTER_TILES: {
     description: "Promozioni approvate",
     link: { to: "/dashboard/associations/promotions", search: { status: "approved" } },
   },
-  // The queue's programmed ones: those whose time passed are at the top, by date.
+  // The queue's scheduled ones: those whose time passed (the count) come first, by scheduled time (`sortQueue`).
   {
     key: "promotionsOverdue",
     label: "In ritardo",

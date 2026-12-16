@@ -12,6 +12,7 @@ import {
   PROMOTION_TITLE_MAX,
   type Promotion,
   type PromotionConflict,
+  type PromotionGroupChoice,
   type PromotionLevel,
   type PromotionStatus,
   type PromotionTarget,
@@ -242,24 +243,77 @@ export function promotionTransitionLabel(t: PromotionTransition, format: (iso: s
   }
 }
 
+/**
+ * The message a confirmed group's publication links to: by its Telegram ID, or by name for a channel the bot doesn't
+ * know. Never by position, since `published.links` keeps no `resolutionIndex` and needn't follow the resolution's order.
+ */
+export function publishedLink(
+  published: Promotion["published"],
+  group: Pick<PromotionGroupChoice, "telegramId" | "title">
+) {
+  return (
+    published?.links.find((link) =>
+      group.telegramId === null
+        ? link.telegramId === null && link.title === group.title
+        : link.telegramId === group.telegramId
+    ) ?? null
+  )
+}
+
 /** "Il gruppo X ha già una promozione il …; prima data libera …", for the reviewer before confirming. */
 export const conflictText = (conflict: PromotionConflict, format: (iso: string) => string) =>
   `Il gruppo ${conflict.title} ha già una promozione il ${format(conflict.at)} (${conflict.associationName}); prima data libera ${format(conflict.nextFreeAt)}.`
-/** The latest date the conflicts allow, to suggest in "Chiedi modifiche". */
+/** The latest of the conflicts' own free dates: free for each group alone, not yet for all of them together. */
 export const firstFreeAt = (conflicts: readonly PromotionConflict[]) =>
-  conflicts.reduce<string | null>((latest, c) => (!latest || c.nextFreeAt > latest ? c.nextFreeAt : latest), null)
+  conflicts.reduce<string | null>(
+    (latest, c) => (!latest || Date.parse(c.nextFreeAt) > Date.parse(latest) ? c.nextFreeAt : latest),
+    null
+  )
+/**
+ * The first date free in every chosen group at once, to suggest in "Chiedi modifiche". Each conflict's `nextFreeAt`
+ * reads only its own group, so the latest of them may still be within 15 days of another group's promotion: `recheck`
+ * (`checkPromotionGroups` at that date) asks again until no group clashes. Each answer moves the date forward, so it
+ * ends; null after `attempts` checks, or with no conflicts to start from.
+ */
+export async function jointFreeAt(
+  conflicts: readonly PromotionConflict[],
+  recheck: (at: string) => Promise<readonly PromotionConflict[]>,
+  attempts = 10
+) {
+  let candidate = firstFreeAt(conflicts)
+  for (let attempt = 0; candidate && attempt < attempts; attempt++) {
+    const more = await recheck(candidate)
+    if (!more.length) return candidate
+    const next = firstFreeAt(more)
+    // A backend whose free date doesn't move forward would ask forever.
+    if (!next || Date.parse(next) <= Date.parse(candidate)) return null
+    candidate = next
+  }
+  return null
+}
 
 /** Scheduled but not marked published once its time has passed. */
 export const isOverdue = (p: Pick<Promotion, "status" | "scheduledAt">, now = Date.now()) =>
   p.status === "scheduled" && !!p.scheduledAt && Date.parse(p.scheduledAt) < now
 
-/** The queue's order, as the backend's: submitted first, then by desired date. */
-export function sortQueue<T extends Pick<Promotion, "status" | "content">>(promotions: readonly T[]) {
-  return [...promotions].sort(
-    (a, b) =>
+/**
+ * The queue's order: the backend's (submitted first, then by desired date), except that scheduled promotions whose time
+ * passed come right after the submitted ones, by scheduled time, since they too wait for the reviewer ("In ritardo").
+ */
+export function sortQueue<T extends Pick<Promotion, "status" | "content" | "scheduledAt">>(
+  promotions: readonly T[],
+  now = Date.now()
+) {
+  const late = (p: T) => (isOverdue(p, now) ? Date.parse(p.scheduledAt ?? "") : null)
+  return [...promotions].sort((a, b) => {
+    const [lateA, lateB] = [late(a), late(b)]
+    return (
       Number(b.status === "submitted") - Number(a.status === "submitted") ||
+      Number(lateB !== null) - Number(lateA !== null) ||
+      (lateA !== null && lateB !== null ? lateA - lateB : 0) ||
       a.content.desiredAt.localeCompare(b.content.desiredAt)
-  )
+    )
+  })
 }
 
 /** Whether every target has at least one confirmed destination, and every group target a Telegram group. */
