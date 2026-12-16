@@ -768,6 +768,10 @@ function EventList({
   )
 }
 
+/** "Da fare" could not be read: the invitations and the events to complete are among the others, unmarked. */
+const EVENT_ACTIONS_UNAVAILABLE =
+  "Non è stato possibile caricare le cose da fare: inviti a cui rispondere ed eventi da completare non sono evidenziati. Ricarica la pagina tra poco."
+
 /** The association's events, its own and those it co-organizes, in its Eventi tab. */
 export function EventsTab({
   associationId,
@@ -777,8 +781,11 @@ export function EventsTab({
 }: {
   associationId: string
   events: CalendarEvent[]
-  /** Event ID → what the account is asked to do, from "Da fare" (`eventActions`); empty when it could not be read. */
-  actions: ReadonlyMap<string, string>
+  /**
+   * Event ID → what the account is asked to do, from "Da fare" (`eventActions`); "unavailable" when "Da fare" could not
+   * be read, so the tab says that "Da seguire" is missing instead of listing every event as if nothing waited.
+   */
+  actions: ReadonlyMap<string, string> | "unavailable"
   canCreate: boolean
 }) {
   const router = useRouter()
@@ -805,7 +812,14 @@ export function EventsTab({
           text={canCreate ? "Usa Nuovo evento per preparare la prima proposta." : undefined}
         />
       )}
-      <EventList events={events} associationId={associationId} actions={actions} />
+      {actions === "unavailable" && events.length > 0 && (
+        <InlineAlert tone="danger">{EVENT_ACTIONS_UNAVAILABLE}</InlineAlert>
+      )}
+      <EventList
+        events={events}
+        associationId={associationId}
+        actions={actions === "unavailable" ? new Map() : actions}
+      />
       {creating && (
         <EventDialog
           title="Nuovo evento"

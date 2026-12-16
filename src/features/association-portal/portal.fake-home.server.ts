@@ -145,6 +145,11 @@ export function createHomeService(
           // An applicant prepares the profile beside the registration, until the Direttivo decides.
           if (!r.registered && working?.status === "draft" && working.by === v.sub)
             push("profile.draft", working.id, working.createdAt)
+          // The Direttivo prepares its own events for an association (`managedBy: "polinetwork"`): an operator who can
+          // edit one gets its draft, as whoever can edit an event does. Reminders of upcoming events are representatives'.
+          if (v.operator && r.registered)
+            for (const item of eventItems(await events.list(v, r.id), r.id, now))
+              if (item.kind !== "event.upcoming") push(item.kind, item.targetId, item.at)
           continue
         }
         const responsible = member.role === "responsible"

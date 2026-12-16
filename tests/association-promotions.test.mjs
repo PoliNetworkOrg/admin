@@ -9,9 +9,11 @@ import {
   firstFreeAt,
   groupsComplete,
   isOverdue,
+  jointFreeAt,
   meetsNotice,
   promotableFor,
   promotionFromEvent,
+  publishedLink,
   sortQueue,
   targetFromDraft,
   EMPTY_TARGET,
@@ -101,11 +103,30 @@ void test("agent mode has a promotion in every state, across two associations", 
   const all = await f.promotions.queue(f.reviewer, {})
   assert.deepEqual([...new Set(all.map((p) => p.status))].sort(), [...promotionStatuses].sort())
   assert.equal(new Set(all.map((p) => p.associationId)).size, 2)
-  // Submitted first, then by desired date, as the page sorts them too.
+  // The backend's order: submitted first, then by desired date.
   assert.equal(all[0].status, "submitted")
+  const rest = all.filter((p) => p.status !== "submitted").map((p) => p.content.desiredAt)
+  assert.deepEqual(rest, rest.toSorted())
+})
+
+void test("the queue page puts overdue promotions right after the submitted ones, by scheduled time", () => {
+  const row = (id, status, desired, scheduled = null) => ({
+    id,
+    status,
+    content: { desiredAt: at(desired) },
+    scheduledAt: scheduled === null ? null : at(scheduled),
+  })
+  // X waits for day 20 (not late); Y and Z were due yesterday and two days ago.
+  const rows = [
+    row("x", "scheduled", 5, 20),
+    row("y", "scheduled", 8, -1),
+    row("z", "scheduled", 9, -2),
+    row("s", "submitted", 30),
+    row("a", "approved", 1),
+  ]
   assert.deepEqual(
-    sortQueue(all).map((p) => p.id),
-    all.map((p) => p.id)
+    sortQueue(rows).map((p) => p.id),
+    ["s", "z", "y", "a", "x"]
   )
 })
 
@@ -261,6 +282,122 @@ void test("scheduling re-checks the groups and keeps to the deadline; publicatio
     await refusal(f.promotions.command(f.reviewer, { action: "reject", id: p.id, revision: p.revision, reason: "No" })),
     "This promotion can no longer be rejected"
   )
+})
+
+void test("published links follow their groups by Telegram ID or channel name, whatever order they were sent in", async () => {
+  const f = fixture()
+  const p = await f.promotions.get(f.reviewer, SCHEDULED)
+  const [group, channel] = p.resolution.groups
+  await f.promotions.command(f.reviewer, {
+    action: "markPublished",
+    id: p.id,
+    revision: p.revision,
+    at: at(0),
+    links: [
+      { resolutionIndex: 1, url: "https://t.me/poliassociazioni/7" },
+      { resolutionIndex: 0, url: "https://t.me/c/1234509001/10" },
+    ],
+  })
+  const published = (await f.promotions.get(f.responsible, SCHEDULED)).published
+  assert.equal(publishedLink(published, group).url, "https://t.me/c/1234509001/10")
+  assert.equal(publishedLink(published, channel).url, "https://t.me/poliassociazioni/7")
+  // A backend that keeps the links in another order changes nothing.
+  const reversed = { ...published, links: published.links.toReversed() }
+  assert.equal(publishedLink(reversed, group).url, "https://t.me/c/1234509001/10")
+  assert.equal(publishedLink(reversed, { telegramId: null, title: "Altro canale" }), null)
+})
+
+void test("archiving or deleting an association withdraws its open promotions for good; a merge moves them", async () => {
+  const f = fixture()
+  const send = async (id, command) =>
+    f.service.command(f.approver, {
+      ...command,
+      id,
+      revision: (await f.service.get(f.approver, id)).revision,
+      commandId: randomUUID(),
+    })
+  const before = await f.promotions.list(f.reviewer, ALFA)
+  const open = before.filter((p) =>
+    ["draft", "submitted", "changes_requested", "approved", "scheduled"].includes(p.status)
+  )
+  assert.ok(open.length >= 4)
+  await send(ALFA, { action: "delete", reason: "Chiusa" })
+  await send(ALFA, { action: "restore", reason: "Errore" })
+  const after = await f.promotions.list(f.reviewer, ALFA)
+  for (const p of open) {
+    const now = after.find((candidate) => candidate.id === p.id)
+    assert.equal(now.status, "withdrawn", p.content.title)
+    assert.equal(now.revision, p.revision + 1)
+  }
+  const scheduled = await f.promotions.get(f.reviewer, SCHEDULED)
+  assert.deepEqual(
+    [scheduled.transitions.at(-1).actorName, scheduled.transitions.at(-1).body],
+    ["PoliNetwork", "Associazione eliminata"]
+  )
+  // Published stays published, and still holds its group; the scheduled one's group is free again.
+  assert.equal((await f.promotions.get(f.reviewer, PUBLISHED)).status, "published")
+  const rows = groupRows(await f.promotions.all(), () => "")
+  assert.equal(
+    rows.some((row) => row.promotionId === SCHEDULED),
+    false
+  )
+  assert.equal(
+    rows.some((row) => row.promotionId === PUBLISHED),
+    true
+  )
+
+  // Beta merged into Alfa: its promotions move with their state.
+  const g = fixture()
+  const beta = (await g.promotions.queue(g.reviewer, {})).filter((p) => p.associationId !== ALFA)
+  assert.ok(beta.length > 0)
+  await g.service.command(g.approver, {
+    action: "merge",
+    id: beta[0].associationId,
+    destinationId: ALFA,
+    reason: "Doppione",
+    revision: (await g.service.get(g.approver, beta[0].associationId)).revision,
+    commandId: randomUUID(),
+  })
+  for (const p of beta) {
+    const moved = await g.promotions.get(g.reviewer, p.id)
+    assert.deepEqual([moved.associationId, moved.status], [ALFA, p.status])
+  }
+})
+
+void test("the first date free in every chosen group asks again until no group clashes", async () => {
+  const t = Date.parse("2027-01-10T18:00:00Z")
+  const iso = (days) => new Date(t + days * DAY).toISOString()
+  const A = -1001
+  const B = -1002
+  const row = (promotionId, telegramId, days) => ({
+    promotionId,
+    telegramId,
+    title: String(telegramId),
+    associationName: "Alfa",
+    at: iso(days),
+  })
+  // Group A has promotions at T+1 and T+35, group B one at T+10.
+  const rows = [row("a1", A, 1), row("a2", A, 35), row("b1", B, 10)]
+  const targets = [
+    { kind: "courseAll", courseCode: 531 },
+    { kind: "courseAll", courseCode: 532 },
+  ]
+  const groups = [
+    { targetIndex: 0, telegramId: A, title: "A" },
+    { targetIndex: 1, telegramId: B, title: "B" },
+  ]
+  const recheck = async (when) => groupConflicts(rows, targets, groups, when, "new")
+  const conflicts = await recheck(iso(0))
+  // Each group alone: A is free from T+16, B from T+25; but T+25 is 10 days from A's T+35.
+  assert.deepEqual(
+    conflicts.map((c) => c.nextFreeAt),
+    [iso(25), iso(16)]
+  )
+  assert.equal(firstFreeAt(conflicts), iso(25))
+  assert.equal((await recheck(iso(25))).length, 1)
+  assert.equal(await jointFreeAt(conflicts, recheck), iso(50))
+  assert.equal((await recheck(iso(50))).length, 0)
+  assert.equal(await jointFreeAt([], recheck), null)
 })
 
 void test("a withdrawn or rejected promotion frees its groups; the first free time skips every clash", () => {

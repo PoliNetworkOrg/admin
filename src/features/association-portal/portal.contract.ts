@@ -855,7 +855,9 @@ export const creditOpenPeriodResultSchema = z.object({
   bonus: z.number().int(),
   sanctioned: z.number().int(),
 })
-const creditReason = storedText(z.string().trim().min(1).max(1000))
+/** The longest reason of an adjustment or a sanction. */
+export const CREDIT_REASON_MAX = 1000
+const creditReason = storedText(z.string().trim().min(1).max(CREDIT_REASON_MAX))
 export const creditAdjustSchema = z.object({
   associationId: commandUuid,
   bucket: creditBucket,

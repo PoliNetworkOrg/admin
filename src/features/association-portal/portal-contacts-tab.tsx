@@ -25,7 +25,8 @@ import {
   type ContactRow,
   contactFunctionLabel,
   contactLimit,
-  isPublicContact,
+  contactRemovedMessage,
+  contactSavedMessage,
   STALE_CONTACT_HINT,
   visibilityLabel,
   withContact,
@@ -36,27 +37,7 @@ import { ContactDialog } from "./portal-contact-dialog"
 import { panelClass, PortalBadge } from "./portal-ui"
 import type { Contact, Detail } from "./portal.contract"
 
-const PUBLIC_ADDED = "Contatto aggiunto alla proposta di scheda: sarà pubblicato dopo l’approvazione"
-const PUBLIC_CHANGED = "Modifica aggiunta alla proposta di scheda: sarà pubblicata dopo l’approvazione"
-const PUBLIC_REMOVED = "Rimozione aggiunta alla proposta di scheda: il contatto resta sul sito fino all’approvazione"
-const PROPOSAL_REMOVED = "Contatto tolto dalla proposta di scheda."
 const NO_CONTACT = "none"
-
-/**
- * What saving `next` in place of `previous` confirms: a public contact goes into the profile proposal. `online`: the
- * public contacts on the website.
- */
-function savedMessage(previous: Contact | undefined, next: Contact, online: ReadonlySet<string>) {
-  if (isPublicContact(next)) return previous ? PUBLIC_CHANGED : PUBLIC_ADDED
-  // Made non-public: it leaves the proposal, while the website keeps it until the proposal is approved.
-  if (previous && isPublicContact(previous)) return removedMessage(previous, online)
-  return previous ? "Contatto salvato." : "Contatto aggiunto."
-}
-
-/** What removing a public contact from the proposal confirms: one on the website stays there until the approval. */
-function removedMessage(contact: Contact, online: ReadonlySet<string>) {
-  return online.has(contact.id) ? PUBLIC_REMOVED : PROPOSAL_REMOVED
-}
 
 /**
  * The Contatti tab: the association's contacts by function and its collaboration flag. `editable`: the viewer may
@@ -89,7 +70,11 @@ export function ContactsTab({
     : null
   const online = new Set((a.publishedProfile?.contacts ?? []).map((c) => c.id))
   const unpublished = new Set(
-    [...(pending?.added ?? []), ...(pending?.changed ?? []).map((c) => c.after)].map((c) => c.id)
+    [
+      ...(pending?.added ?? []),
+      ...(pending?.changed ?? []).map((c) => c.after),
+      ...(pending?.relinked ?? []).map((c) => c.after),
+    ].map((c) => c.id)
   )
   const [editing, setEditing] = useState<{ contact: Contact | null } | null>(null)
   const [removing, setRemoving] = useState<ContactRow | null>(null)
@@ -256,7 +241,7 @@ export function ContactsTab({
           onClose={() => setEditing(null)}
           onSave={async (contact) => {
             const previous = contacts.find((c) => c.id === contact.id)
-            await onSaveContacts(withContact(contacts, contact), savedMessage(previous, contact, online))
+            await onSaveContacts(withContact(contacts, contact), contactSavedMessage(previous, contact, online))
             setEditing(null)
           }}
         />
@@ -274,7 +259,9 @@ export function ContactsTab({
               : "Il contatto esce dalla proposta di scheda."
             : "Il contatto non sarà più visibile. Lo storico ne conserva l’etichetta.",
           removing && a.collaboration.contactId === removing.id
-            ? "È il contatto per le collaborazioni: non lo sarà più."
+            ? removing.visibility === "public" && online.has(removing.id)
+              ? "È il contatto per le collaborazioni: lo resta finché PoliNetwork non approva la proposta."
+              : "È il contatto per le collaborazioni: non lo sarà più."
             : "",
         ]
           .filter(Boolean)
@@ -285,7 +272,7 @@ export function ContactsTab({
           if (!removing) return
           await onSaveContacts(
             contacts.filter((c) => c.id !== removing.id),
-            removing.visibility === "public" ? removedMessage(removing, online) : "Contatto eliminato."
+            removing.visibility === "public" ? contactRemovedMessage(removing, online) : "Contatto eliminato."
           )
           setRemoving(null)
         }}
@@ -314,6 +301,9 @@ function CollaborationPanel({
   const selectId = useId()
   const { open, contactId } = a.collaboration
   const chosen = contacts.find((c) => c.id === contactId)
+  // A public contact on the website, removed in the proposal, stays the contact for collaborations until the approval.
+  const leaving = chosen ? undefined : a.publishedProfile?.contacts.find((c) => c.id === contactId)
+  const current = chosen ?? leaving
   async function save(nextOpen: boolean, nextContact: string | null) {
     if (saving) return
     setSaving(true)
@@ -353,9 +343,11 @@ function CollaborationPanel({
         htmlFor={selectId}
         label="Contatto per le collaborazioni"
         hint={
-          chosen?.visibility === "polinetwork"
-            ? "Questo contatto lo vede solo PoliNetwork: le altre associazioni vedranno solo che siete aperte a collaborazioni."
-            : "Le altre associazioni lo vedono se la sua visibilità lo permette."
+          leaving
+            ? "Questo contatto esce dal sito con la proposta di scheda: resta il contatto per le collaborazioni finché PoliNetwork non la approva."
+            : current?.visibility === "polinetwork"
+              ? "Questo contatto lo vede solo PoliNetwork: le altre associazioni vedranno solo che siete aperte a collaborazioni."
+              : "Le altre associazioni lo vedono se la sua visibilità lo permette."
         }
       >
         <SelectField
@@ -365,6 +357,17 @@ function CollaborationPanel({
           options={[
             { value: NO_CONTACT, label: "Nessuno" },
             ...contacts.map((c) => ({ value: c.id, label: `${c.label} · ${c.email}` })),
+            // The select always shows what is chosen, even a contact no longer among the rows.
+            ...(contactId && !chosen
+              ? [
+                  {
+                    value: contactId,
+                    label: leaving
+                      ? `${leaving.label} · ${leaving.email} (in uscita con la proposta)`
+                      : "Contatto non più disponibile",
+                  },
+                ]
+              : []),
           ]}
           onChange={(next) => void save(open, next === NO_CONTACT ? null : next)}
         />

@@ -108,6 +108,21 @@ export function matchesCourseFilter(entry: Placed | undefined, filter: CourseFil
 }
 
 /**
+ * A name search with the course and campus filters on top: `byName` is what the name alone matches, `results` what the
+ * filters then keep. When `results` is empty but `byName` is not, the filters hide the association searched for: it
+ * is in the registry, so the index must not say it is missing.
+ */
+export function searchByNameAndPlace<T>(
+  entries: readonly T[],
+  named: (entry: T) => boolean,
+  placed: (entry: T) => Placed | undefined,
+  filter: CourseFilter
+) {
+  const byName = entries.filter(named)
+  return { byName, results: byName.filter((entry) => matchesCourseFilter(placed(entry), filter)) }
+}
+
+/**
  * The filter options from the associations listed: the courses they name, in the catalogue's order (a course the
  * catalogue does not list last, by code), and the catalogue's campuses with any other one they name.
  */

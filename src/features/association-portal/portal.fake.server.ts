@@ -382,6 +382,16 @@ export function createPortalFixture(
   // Delta's second responsible, who can carry on once the account completes the handover and leaves.
   const delta = records.get(DELTA_ID)
   if (samples && homeSamples && handoverSamples && delta) delta.members.push({ ...DELTA_SUCCESSOR, active: true })
+  /**
+   * As the backend, in the transaction that archives or deletes an association: its open promotions are withdrawn, and
+   * a restore reopens none. A merge moves them to the destination instead.
+   */
+  function afterChange(before: Record, after: Record) {
+    const open = (r: Record) => !r.deletedAt && r.status !== "archived"
+    if (after.mergedInto && !before.mergedInto) promotions.moveAssociation(after.id, after.mergedInto)
+    else if (open(before) && !open(after))
+      promotions.retireAssociation(after.id, after.deletedAt ? "Associazione eliminata" : "Associazione archiviata")
+  }
   const store: Store = {
     list: async () => structuredClone([...records.values()]),
     get: async (id) => structuredClone(records.get(id) ?? null),
@@ -437,6 +447,7 @@ export function createPortalFixture(
         )
       const result = operation(next, { mail, recentRequests, recentInvitation })
       records.set(id, next)
+      afterChange(record, next)
       for (const message of mail) console.info("[agent] Mail associazioni:", message.subject)
       return result
     },
@@ -449,6 +460,8 @@ export function createPortalFixture(
       const result = operation(sourceCopy, destinationCopy)
       records.set(from, sourceCopy)
       records.set(to, destinationCopy)
+      afterChange(source, sourceCopy)
+      afterChange(destination, destinationCopy)
       if (moveEvents) moveEvents(eventStore.moveAssociation(from, to))
       return result
     },

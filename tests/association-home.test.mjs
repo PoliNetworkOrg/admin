@@ -200,6 +200,18 @@ void test("My area lists each association, those waiting on the account first", 
       ["Alfa", 0],
     ]
   )
+  // Delta comes from its item alone: no role or request to label it with.
+  assert.deepEqual(
+    rows.map((row) => [row.name, row.own]),
+    [
+      ["Zeta", true],
+      ["Beta", true],
+      ["Delta", false],
+      ["Alfa", true],
+    ]
+  )
+  // The list unread: every row from the items, none labelled «Richiesta aperta».
+  assert.ok(associationsWithItems([], [item()]).every((row) => !row.own))
 })
 
 void test("dates read relative to now, in Italian", () => {
@@ -373,4 +385,21 @@ void test("the event items port the former eventsNeedingAttention case by case",
       kinds,
       JSON.stringify({ status: e.status, associationId: e.associationId })
     )
+})
+
+void test("agent mode: an operator gets the Direttivo's draft for an association, as its Eventi tab's «Da seguire»", async () => {
+  const { load, fixture } = home("operator", OPERATOR)
+  const operator = fixture.viewer(user, OPERATOR)
+  // «Giornata delle associazioni»: the Direttivo's event for Alfa, sent to the associations, then withdrawn to change it.
+  const id = "8a2e4c6d-0f1b-4d3e-a5c7-9e8f7a6b5c4d"
+  const event = await fixture.events.get(operator, id)
+  assert.equal(event.managedBy, "polinetwork")
+  await fixture.events.command(operator, { id, revision: event.revision, action: "withdraw" })
+  assert.equal((await fixture.events.get(operator, id)).canEdit, true)
+  const { items } = await load()
+  assert.deepEqual(
+    items.map((i) => [i.kind, i.associationId, i.targetId]),
+    [["event.draft", ALFA, id]]
+  )
+  assert.deepEqual([...eventActions(items, ALFA)], [[id, "Apri bozza"]])
 })

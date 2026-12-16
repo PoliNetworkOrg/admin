@@ -891,7 +891,7 @@ export function PortalDetail({
             <EventsTab
               associationId={a.id}
               events={events}
-              actions={home === "unavailable" ? new Map() : eventActions(home.items, a.id)}
+              actions={home === "unavailable" ? "unavailable" : eventActions(home.items, a.id)}
               canCreate={!!a.role && a.status === "active"}
             />
           )}

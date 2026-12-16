@@ -39,6 +39,7 @@ import { PROMOTION_RULES_URL } from "./portal-promotions"
 import { panelClass, PortalBadge, ReasonDialog, TextField } from "./portal-ui"
 import {
   CREDIT_MAX,
+  CREDIT_REASON_MAX,
   type CreditBucket,
   creditBuckets,
   type CreditOpenPeriodResult,
@@ -190,11 +191,11 @@ function RulesSection({ rules }: { rules: CreditRules }) {
         open={toggling}
         onOpenChange={setToggling}
         title={rules.enabled ? "Disattivare i crediti?" : "Attivare i crediti?"}
-        description={
+        description={`${
           rules.enabled
             ? "Da subito le promozioni non costano nulla e non si controlla il saldo. I movimenti registrati restano, e le richieste già approvate non vengono ricalcolate."
             : "Da subito i referenti vedono il saldo e il costo stimato, non possono inviare richieste oltre il saldo, e ogni approvazione addebita i crediti. Le richieste già approvate non vengono addebitate. Poi apri il semestre per assegnare i crediti."
-        }
+        }${dirty ? " Vale con le regole salvate: le modifiche non ancora salvate restano nel modulo, da salvare a parte." : ""}`}
         confirmLabel={rules.enabled ? "Disattiva" : "Attiva i crediti"}
         cancelLabel="Annulla"
         tone={rules.enabled ? "danger" : "primary"}
@@ -346,8 +347,8 @@ function RulesSection({ rules }: { rules: CreditRules }) {
           canSubmit={diff.changes.length > 0}
           onSubmit={async () => {
             await save({ data: diff.next })
-            setDiff(null)
             await reload(router, "Regole salvate.")
+            setDiff(null)
           }}
         >
           {diff.changes.length === 0 ? (
@@ -510,8 +511,8 @@ function AdjustDialog({ association, onClose }: { association: Association; onCl
       onSubmit={async () => {
         if (parsed === null || parsed === 0) throw new Error("Scrivi un importo diverso da zero, ad esempio +1 o -0,5.")
         await adjust({ data: { associationId: association.associationId, bucket, amount: parsed, reason } })
-        onClose()
         await reload(router, "Rettifica registrata.")
+        onClose()
       }}
     >
       <FormField htmlFor={`${id}-bucket`} label="Crediti">
@@ -533,7 +534,7 @@ function AdjustDialog({ association, onClose }: { association: Association; onCl
               : undefined
         }
       />
-      <TextField label="Motivazione" value={reason} onChange={setReason} multiline maxLength={1000} />
+      <TextField label="Motivazione" value={reason} onChange={setReason} multiline maxLength={CREDIT_REASON_MAX} />
     </FormDialog>
   )
 }
@@ -632,6 +633,7 @@ function AssociationsSection({ overview, rules }: { overview: CreditOverview; ru
           label="Sanziona"
           danger
           confirmName={sanctioning.name}
+          maxLength={CREDIT_REASON_MAX}
           onClose={() => setSanctioning(null)}
           onSubmit={async (reason) => {
             await sanction({ data: { associationId: sanctioning.associationId, reason } })
@@ -662,8 +664,8 @@ export function CreditsPage({ overview, rules }: { overview: CreditOverview; rul
               attivale e apri il semestre.
             </InlineAlert>
           )}
-          {/* A new version of the rules resets the form to it. */}
-          <RulesSection key={JSON.stringify(rules)} rules={rules} />
+          {/* New rules reset the form to them; turning credits on or off keeps the edits not yet saved. */}
+          <RulesSection key={JSON.stringify({ ...rules, enabled: null })} rules={rules} />
           <SemesterSection overview={overview} rules={rules} />
           <AssociationsSection overview={overview} rules={rules} />
         </div>

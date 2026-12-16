@@ -14,10 +14,12 @@ import {
   breakdownNotes,
   CREDIT_ENTRY_LABEL,
   CREDIT_RULES_CITATION,
+  type CreditContext,
   creditsText,
   formatCredits,
   formatDay,
   formatSignedCredits,
+  loadCreditContext,
   periodLabel,
   periodsFrom,
   promotionCost,
@@ -235,13 +237,6 @@ export function CreditsTab({ account, rules }: { account: CreditAccount | "unava
   )
 }
 
-/** What the form and the approval need to price a request: the rules and the association's account. */
-export type CreditContext =
-  | { state: "off" }
-  | { state: "loading" }
-  | { state: "unavailable" }
-  | { state: "ready"; rules: CreditRules; account: CreditAccount }
-
 /** The rules and the account of `associationId`, read when the form opens or the association changes. */
 export function useCreditContext(associationId: string): CreditContext {
   const loadRules = useServerFn(getCreditRules)
@@ -250,20 +245,9 @@ export function useCreditContext(associationId: string): CreditContext {
   useEffect(() => {
     let current = true
     setContext({ state: "loading" })
-    void (async () => {
-      try {
-        const rules = await loadRules()
-        if (!rules.enabled) {
-          if (current) setContext({ state: "off" })
-          return
-        }
-        const account = await loadAccount({ data: { associationId } })
-        if (current) setContext({ state: "ready", rules, account })
-      } catch (error) {
-        console.error(error)
-        if (current) setContext({ state: "unavailable" })
-      }
-    })()
+    void loadCreditContext(loadRules, () => loadAccount({ data: { associationId } })).then((loaded) => {
+      if (current) setContext(loaded)
+    })
     return () => {
       current = false
     }
@@ -345,8 +329,8 @@ export function CostEstimate({
   rows: readonly { target: PromotionTarget | null; label: string }[]
   examCourses: (examCode: string) => readonly number[]
 }) {
-  if (context.state === "off") return null
-  if (context.state === "loading") return <p className="text-sm text-(--pn-fg-muted)">Calcolo del costo in crediti…</p>
+  // Nothing until the rules say credits are on, so a form with credits off never shows a line about them.
+  if (context.state === "off" || context.state === "loading") return null
   if (context.state === "unavailable")
     return (
       <InlineAlert tone="neutral">

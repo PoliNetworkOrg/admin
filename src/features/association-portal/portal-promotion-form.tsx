@@ -446,9 +446,21 @@ export function PromotionDialog({
   async function send() {
     if (overBalance) throw new Error("Il costo stimato supera i crediti disponibili: togli qualche destinatario.")
     await persist(content(true))
-    await change({
-      data: parseForm(promotionCommandSchema, { action: "submit", id: promotionId, revision: await revision() }),
-    })
+    try {
+      await change({
+        data: parseForm(promotionCommandSchema, { action: "submit", id: promotionId, revision: await revision() }),
+      })
+    } catch (error) {
+      console.error(error)
+      // The save went through: the page behind reloads, so it lists the new draft or holds its new revision, and the
+      // dialog stays open with the refusal.
+      try {
+        await router.invalidate({ sync: true })
+      } catch (reloadError) {
+        console.error(reloadError)
+      }
+      throw error
+    }
     await finish("Richiesta inviata a PoliNetwork.")
   }
   async function saveDraft() {
