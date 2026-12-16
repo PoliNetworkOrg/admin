@@ -141,17 +141,23 @@ export function homeGroups(items: readonly HomeItem[], expanded: boolean) {
 /**
  * Each association the account deals with and its items, for My area's «Le tue associazioni»: those with something
  * that waits on the account first, then those with unfinished work, then the rest, each by name. `associations` are the
- * account's own (represented, or with a request of theirs open); an item about another one still gets its row.
+ * account's own (represented, or with a request of theirs open); an item about another one still gets its row, with
+ * `own` false: nothing says how the account deals with it (the list may not have loaded).
  */
 export function associationsWithItems(
   associations: readonly { id: string; name: string }[],
   items: readonly HomeItem[]
 ) {
-  const rows = new Map<string, { id: string; name: string; items: HomeItem[] }>(
-    associations.map((a) => [a.id, { id: a.id, name: a.name, items: [] }])
+  const rows = new Map<string, { id: string; name: string; own: boolean; items: HomeItem[] }>(
+    associations.map((a) => [a.id, { id: a.id, name: a.name, own: true, items: [] }])
   )
   for (const item of items) {
-    const row = rows.get(item.associationId) ?? { id: item.associationId, name: item.associationName, items: [] }
+    const row = rows.get(item.associationId) ?? {
+      id: item.associationId,
+      name: item.associationName,
+      own: false,
+      items: [],
+    }
     row.items.push(item)
     rows.set(item.associationId, row)
   }
