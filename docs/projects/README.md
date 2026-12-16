@@ -28,18 +28,28 @@ Richieste (`/dashboard/projects/requests`) elenca richieste di gestione, nuovi p
 - **Nuovo progetto**: anteprima della scheda, verifica e messaggio. «Approva» chiede l’indirizzo definitivo: resta quello proposto, se c’è, altrimenti viene ricavato dal titolo; «Rifiuta» chiede una motivazione; «Duplicato di…» sceglie il progetto già esistente, chiude la proposta e apre al suo posto una richiesta di gestione di quel progetto con la stessa verifica (a meno che la persona non ne sia già responsabile o non l’abbia già chiesta).
 - **Modifica**: il confronto campo per campo tra la versione da cui è partita la proposta e quella proposta, con i link aggiunti, tolti, modificati o riordinati. Se nel frattempo il progetto è cambiato online (per esempio da Web › Projects), il confronto lo segnala con «Il progetto è cambiato dopo l’invio» e indica quali campi l’approvazione sovrascriverebbe. L’approvazione applica solo i campi che la proposta cambia: le modifiche dirette agli altri campi restano. I link alle risorse contano come un unico campo.
 
+## Home
+
+Ognuno trova ciò che riguarda i propri progetti separato da quello che riguarda le associazioni, e solo se ne ha:
+
+- **I tuoi progetti**, in My area (Account › My area) o, per chi non ha My area come quasi tutti i responsabili dei progetti, in Account › Sign-in & security: le prime tre cose da fare, i progetti che la persona gestisce con lo stato della loro proposta di modifica (online, in bozza, in revisione, da correggere) e, per l’IT Lead, quante richieste di gestione, nuovi progetti e modifiche aspettano una decisione, ognuna con il link a Richieste già filtrato. Chi non gestisce, non ha chiesto né revisiona progetti non vede la scheda.
+- **Da fare**, in cima a Progetti: tutte le cose da fare sui propri progetti e sulle proprie richieste, le più urgenti prima (una proposta rimandata indietro, poi le bozze da finire, poi ciò che aspetta l’IT Lead e le richieste rifiutate negli ultimi 30 giorni), e le richieste che aspettano l’IT Lead.
+- **Home del progetto**, la prima scheda della pagina di un progetto per i suoi responsabili e per l’IT Lead (poi Scheda, Owner e, per i responsabili, Richieste con la proposta aperta): cosa seguire su quel progetto, il link alla pagina pubblica, lo stato della proposta e i responsabili.
+
+Ogni voce è una frase in italiano che porta dove si risolve (`project-home.ts`); un tipo di voce che la dashboard non conosce ancora compare con una frase generica invece di sparire. Se le voci non si caricano, la pagina lo dice: non mostra mai «Al momento è tutto in ordine» al loro posto.
+
 ## Anteprima locale
 
 `AGENT_PROJECT_ROLE` sceglie il ruolo dell’account di prova in agent mode:
 
-| Valore               | Cosa si vede                                                                                                                                                                 |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `reviewer` (default) | L’IT Lead con `projects:review`: in Richieste le richieste di gestione, un nuovo progetto («Orari PoliMi») e una modifica di Polimappe inviata prima di una modifica diretta |
-| `owner`              | Responsabile di PoliNetwork Bot, con una proposta di modifica rifiutata e tornata in bozza                                                                                   |
-| `none`               | Una richiesta di gestione di Polimappe in attesa                                                                                                                             |
+| Valore               | Cosa si vede                                                                                                                                                                                                                                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `reviewer` (default) | L’IT Lead con `projects:review`: in Richieste le richieste di gestione, un nuovo progetto («Orari PoliMi») e una modifica di Polimappe inviata prima di una modifica diretta; con `AGENT_PERMISSIONS=admin:access,projects:review` la scheda I tuoi progetti mostra i contatori |
+| `owner`              | Responsabile di PoliNetwork Bot, con una proposta di modifica rifiutata e tornata in bozza e un nuovo progetto non ancora inviato: la scheda I tuoi progetti, Da fare e la Home del progetto                                                                                    |
+| `none`               | Una richiesta di gestione di Polimappe in attesa (la scheda I tuoi progetti scompare quando la si ritira)                                                                                                                                                                       |
 
 Gli ultimi due vanno usati con `AGENT_PERMISSIONS=none`. Il finto backend (`project-portal.fake.server.ts`) applica le stesse regole e gli stessi errori del backend; il logo caricato è sostituito dall’icona della dashboard.
 
 ## Rilascio
 
-Prima il backend con la migrazione `0078_project_portal` (PoliNetworkOrg/backend#269) e le proposte (PoliNetworkOrg/backend#270), poi la dashboard (PoliNetworkOrg/admin#251 e questa). Il permesso `projects:review` si crea a mano in PoliNetwork Auth e si assegna al ruolo dell’IT Lead, che ha già `admin:access`.
+Prima il backend con la migrazione `0078_project_portal` (PoliNetworkOrg/backend#269), le proposte (PoliNetworkOrg/backend#270) e la Home (PoliNetworkOrg/backend#272), poi la dashboard (PoliNetworkOrg/admin#251, PoliNetworkOrg/admin#252 e la Home). Il permesso `projects:review` si crea a mano in PoliNetwork Auth e si assegna al ruolo dell’IT Lead, che ha già `admin:access`.
