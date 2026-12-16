@@ -229,6 +229,15 @@ const workingProfile = (r: Record) => workingProposal(r.requests)?.profile ?? r.
 /** Every contact: the working profile's public ones, then the others. */
 const allContacts = (r: Record): Contact[] => [...workingProfile(r).contacts, ...r.contacts]
 /**
+ * The contact for collaborations, once removed everywhere, is no longer theirs to point to. A public contact on the
+ * website stays theirs until the proposal that removes it is approved (or the Direttivo publishes without it).
+ */
+function dropRemovedCollaborationContact(r: Record) {
+  const { contactId } = r.collaboration
+  if (contactId && ![...allContacts(r), ...(r.published?.contacts ?? [])].some((x) => x.id === contactId))
+    r.collaboration = { ...r.collaboration, contactId: null, updatedAt: new Date().toISOString() }
+}
+/**
  * As the backend's `staleContacts`, which it recomputes on every membership change: a contact linked to someone who no
  * longer represents the association. Derived here, which gives the same answer.
  */
@@ -1173,10 +1182,6 @@ export function createAssociationService(
               }
             }
             r.contacts = hidden
-            // The contact for collaborations, once removed everywhere, is no longer theirs to point to.
-            const kept = [...c.contacts, ...(r.published?.contacts ?? [])]
-            if (r.collaboration.contactId && !kept.some((x) => x.id === r.collaboration.contactId))
-              r.collaboration = { ...r.collaboration, contactId: null, updatedAt: new Date().toISOString() }
             // Labels and visibility only: never names, phone numbers or addresses.
             event(r, v, "contacts.saved", JSON.stringify(describeContactChanges(before, c.contacts)), requestId)
           } else if (c.action === "collaboration") {
@@ -1276,6 +1281,8 @@ export function createAssociationService(
             event(r, v, "Association restored", c.reason)
           }
           closeApplicantProfile(r, v, "Registrazione chiusa senza approvazione")
+          // After any command: one that removes a contact, approves, rejects or withdraws a proposal, or publishes.
+          dropRemovedCollaborationContact(r)
           remember(r, { key, fingerprint: digest, id: r.id })
           r.revision++
           return { id: r.id, replayed: false }
