@@ -62,20 +62,22 @@ export function ProjectContactsDialog({
         const found = check()
         setErrors(found)
         if (found.emails || found.whatsapp) return
+        // Locked until the dialog closes, reload included: an edit made meanwhile would be lost. A failed save keeps
+        // the dialog open (the error propagates to FormDialog) and unlocks the fields.
         setSaving(true)
         try {
           await save({ data: { emails: lines(emails), whatsapp: lines(whatsapp) } })
+          try {
+            await router.invalidate({ sync: true })
+            appToast.success("Recapiti salvati.")
+          } catch (error) {
+            console.error(error)
+            appToast.warning("Recapiti salvati. Non è stato possibile aggiornare la pagina: ricaricala.")
+          }
+          onClose()
         } finally {
           setSaving(false)
         }
-        try {
-          await router.invalidate({ sync: true })
-          appToast.success("Recapiti salvati.")
-        } catch (error) {
-          console.error(error)
-          appToast.warning("Recapiti salvati. Non è stato possibile aggiornare la pagina: ricaricala.")
-        }
-        onClose()
       }}
     >
       {/* Locked while saving: an edit made meanwhile would be lost when the dialog closes. */}
