@@ -15,6 +15,7 @@ import {
   SectionHeading,
 } from "@/components/primitives"
 import { PageBar, PageContent } from "@/components/shell"
+import { type LoadedProjectHome, MyProjectsCard } from "@/features/project-portal/project-home-ui"
 import { MySocioCards } from "@/features/soci/my-socio-card"
 import { formatMemberNumber } from "@/features/soci/soci-format"
 import type { Me } from "@/features/soci/soci.contract"
@@ -42,16 +43,19 @@ export type MySocio = Me | null | "error"
 type MyAreaPageProps = {
   area: MyArea
   socio: MySocio
+  /** Progetti's Home, for «I tuoi progetti»: shown only to accounts it has something for. */
+  projects: LoadedProjectHome
   /** From `me.access`, for the checklist's Telegram item. */
   telegramId: string | null
   links: IdpLinks
 }
 
 /**
- * Account › My area: the setup checklist, what the signed-in person's People record says, and their Socio card when
- * their Microsoft 365 account is a socio's. A socio without a People record sees only the checklist and the Socio card.
+ * Account › My area: the setup checklist, what the signed-in person's People record says, their Socio card when their
+ * Microsoft 365 account is a socio's, and «I tuoi progetti» when they own, request or review projects. A socio without a
+ * People record sees only the checklist, the Socio card and their projects.
  */
-export function MyAreaPage({ area, socio, telegramId, links }: MyAreaPageProps) {
+export function MyAreaPage({ area, socio, projects, telegramId, links }: MyAreaPageProps) {
   const checklist = (
     <SetupChecklist
       linkedRecord={area.state === "linked"}
@@ -63,11 +67,11 @@ export function MyAreaPage({ area, socio, telegramId, links }: MyAreaPageProps) 
   )
   if (area.state === "none")
     return socio === null ? (
-      <NoRecordView checklist={checklist} />
+      <NoRecordView checklist={checklist} projects={projects} />
     ) : (
-      <SocioOnlyView socio={socio} checklist={checklist} />
+      <SocioOnlyView socio={socio} checklist={checklist} projects={projects} />
     )
-  return <LinkedView area={area} socio={socio} checklist={checklist} links={links} />
+  return <LinkedView area={area} socio={socio} checklist={checklist} projects={projects} links={links} />
 }
 
 function SocioSection({ socio }: { socio: Exclude<MySocio, null> }) {
@@ -80,7 +84,15 @@ function SocioSection({ socio }: { socio: Exclude<MySocio, null> }) {
   return <MySocioCards me={socio} />
 }
 
-function SocioOnlyView({ socio, checklist }: { socio: Exclude<MySocio, null>; checklist: ReactNode }) {
+function SocioOnlyView({
+  socio,
+  checklist,
+  projects,
+}: {
+  socio: Exclude<MySocio, null>
+  checklist: ReactNode
+  projects: LoadedProjectHome
+}) {
   return (
     <>
       <PageBar
@@ -97,19 +109,21 @@ function SocioOnlyView({ socio, checklist }: { socio: Exclude<MySocio, null>; ch
         <div className="flex flex-col gap-6">
           {checklist}
           <SocioSection socio={socio} />
+          <MyProjectsCard home={projects} />
         </div>
       </PageContent>
     </>
   )
 }
 
-function NoRecordView({ checklist }: { checklist: ReactNode }) {
+function NoRecordView({ checklist, projects }: { checklist: ReactNode; projects: LoadedProjectHome }) {
   return (
     <>
       <PageBar width="settings" />
       <PageContent width="settings">
         <div className="flex flex-col gap-6">
           {checklist}
+          <MyProjectsCard home={projects} />
           <EmptyState
             icon={UserRound}
             title="You're not on the volunteer lists"
@@ -125,11 +139,13 @@ function LinkedView({
   area,
   socio,
   checklist,
+  projects,
   links,
 }: {
   area: Linked
   socio: MySocio
   checklist: ReactNode
+  projects: LoadedProjectHome
   links: IdpLinks
 }) {
   const { person, contacts, roster } = area
@@ -206,6 +222,7 @@ function LinkedView({
         <div className="flex flex-col gap-6">
           {checklist}
           {socio === null ? null : <SocioSection socio={socio} />}
+          <MyProjectsCard home={projects} />
 
           <div className="grid items-start gap-4 min-[1100px]:grid-cols-2">
             <div className="flex min-w-0 flex-col gap-4">

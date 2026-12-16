@@ -25,6 +25,13 @@ export const getProjectDirectory = createServerFn()
 export const getMyProjects = createServerFn()
   .middleware([projectSelfMiddleware])
   .handler(({ context }) => projectPortalApi(context).mine())
+/**
+ * The viewer's Home: their projects with their open proposal, what to follow on their requests and proposals, and for
+ * the IT Lead alone the requests waiting, by kind.
+ */
+export const getProjectHome = createServerFn()
+  .middleware([projectSelfMiddleware])
+  .handler(({ context }) => projectPortalApi(context).home())
 /** One project; null when it doesn't exist (any more). Owners and the IT Lead also read its owners. */
 export const getPortalProject = createServerFn()
   .middleware([projectSelfMiddleware])

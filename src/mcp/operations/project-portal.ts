@@ -17,6 +17,7 @@ import {
   claimProject,
   getMyProjectRequest,
   getMyProjects,
+  getProjectHome,
   getPortalProject,
   getProjectDirectory,
   getProjectSupportContacts,
@@ -56,6 +57,11 @@ export const projectPortalOperations = [
     guard: "projectSelfMiddleware",
     description:
       "The projects the caller manages (source: how they became an owner; since) and their requests, newest first, each with its status (draft, submitted, approved, rejected, withdrawn, closed), message, verification and the IT Lead's decisionReason.",
+  }),
+  read("projects.home", getProjectHome, {
+    guard: "projectSelfMiddleware",
+    description:
+      "What the caller should follow in the portal. items, most urgent first (urgency action, todo, info), each { kind, projectId, requestId, requestKind, title, at }: request.submitted and request.rejected (the caller's claim or new project, waiting or rejected in the last 30 days), creation.draft (a new project not sent), change.draft, change.submitted and change.rejected (the open proposal of a project the caller owns; rejected means sent back, a draft again with the IT Lead's reason); other kinds may appear. projects: the projects the caller owns, each with its open proposal (change.state draft, submitted or rejected; null if none). counters: requests waiting for the IT Lead by kind (claims, creations, changes), only for the IT Lead, null otherwise.",
   }),
   read("projects.get", getPortalProject, {
     guard: "projectSelfMiddleware",

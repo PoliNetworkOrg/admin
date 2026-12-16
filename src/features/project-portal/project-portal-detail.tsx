@@ -1,6 +1,6 @@
-import { Link, useRouteContext, useRouter } from "@tanstack/react-router"
+import { getRouteApi, Link, useRouteContext, useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
-import { ExternalLink, Globe, Link2, Pencil, Send, UserPlus } from "lucide-react"
+import { ClipboardList, ExternalLink, Globe, House, Link2, Pencil, Send, UserPlus, UsersRound } from "lucide-react"
 import { useState } from "react"
 import type { z } from "zod"
 
@@ -18,10 +18,13 @@ import { appToast, PageBar, PageContent, useCan } from "@/components/shell"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
+import { type PortalTab, PortalTabs } from "../association-portal/portal-ui"
 import { projectWebsiteUrl } from "../projects/projects.validation"
 import { ClaimDialog } from "./project-claim-dialog"
 import { ProjectComparison } from "./project-comparison"
 import { publishedContent } from "./project-content"
+import type { ProjectTab } from "./project-home"
+import { type LoadedProjectHome, ProjectHomeTab } from "./project-home-ui"
 import { ManagedOwnersCard, OwnersCard } from "./project-owners-card"
 import { isStaleError } from "./project-portal-errors"
 import {
@@ -36,6 +39,7 @@ import {
 } from "./project-portal-ui"
 import type {
   MyProjectRequest,
+  ProjectChangeState,
   ProjectDetail,
   ProjectRequestDetail,
   ProjectSupportContacts,
@@ -43,12 +47,14 @@ import type {
 } from "./project-portal.contract"
 import { submitProjectRequest } from "./project-portal.functions"
 
+const detailRoute = getRouteApi("/dashboard/projects/$projectId/")
 const linkClass =
   "inline-flex max-w-full items-center gap-1 text-(--pn-accent) hover:text-(--pn-accent-hover) hover:underline"
 
 /**
- * `/dashboard/projects/$projectId`: a project as the website publishes it, read-only. Its owners see the others and can
- * leave; anyone else can ask to manage it. The IT Lead manages the owners from here.
+ * `/dashboard/projects/$projectId`: a project as the website publishes it, read-only. Its owners and the IT Lead open
+ * it on its Home, with the tabs Scheda, Owner and, for owners, Richieste (its open proposal); anyone else reads the
+ * Scheda and can ask to manage it. The IT Lead manages the owners from here.
  */
 export function ProjectPortalDetail({
   project,
@@ -56,6 +62,7 @@ export function ProjectPortalDetail({
   change,
   contacts,
   owners,
+  home,
 }: {
   project: ProjectDetail
   /** The viewer's claim waiting for the IT Lead, if any. */
@@ -65,11 +72,36 @@ export function ProjectPortalDetail({
   contacts: ProjectSupportContacts
   /** The IT Lead's list, with addresses: undefined for everyone else, null when it could not be read. */
   owners: z.infer<typeof reviewOwnerSchema>[] | null | undefined
+  /** For owners: their Home, whose items about this project its Home lists. Null for everyone else. */
+  home: LoadedProjectHome | null
 }) {
   const { user } = useRouteContext({ from: "/dashboard" })
   const canReview = useCan("projects:review")
+  const { tab: selected } = detailRoute.useSearch()
   const [claiming, setClaiming] = useState(false)
   const canClaim = !project.mine && !project.openClaim
+  const managed = canReview && owners !== undefined
+  // Owners and the IT Lead read the project by tabs, opening on its Home; anyone else only its Scheda.
+  const tabs: PortalTab<ProjectTab>[] = [
+    { id: "home", label: "Home", icon: House },
+    { id: "profile", label: "Scheda", icon: Globe },
+    { id: "owners", label: "Owner", icon: UsersRound },
+    ...(project.mine ? [{ id: "requests" as const, label: "Richieste", icon: ClipboardList }] : []),
+  ]
+  const tabbed = project.mine || managed
+  const tab: ProjectTab = !tabbed ? "profile" : (tabs.find((candidate) => candidate.id === selected)?.id ?? "home")
+  const changeState: ProjectChangeState | null = !project.openChange
+    ? null
+    : project.openChange.status === "submitted"
+      ? "submitted"
+      : change?.decisionReason
+        ? "rejected"
+        : "draft"
+  const ownersCard = managed ? (
+    <ManagedOwnersCard project={project} owners={owners} viewerSub={user.sub} mine={project.mine} />
+  ) : (
+    project.mine && project.owners && <OwnersCard project={project} owners={project.owners} viewerSub={user.sub} />
+  )
   return (
     <>
       <PageBar
@@ -126,9 +158,39 @@ export function ProjectPortalDetail({
             }
           />
 
-          {project.mine && project.openChange && <ProposalCard project={project} change={change} />}
+          {tabbed && (
+            <PortalTabs
+              label="Sezioni del progetto"
+              current={tab}
+              tabs={tabs}
+              renderLink={(id, props) => (
+                <Link
+                  to="/dashboard/projects/$projectId"
+                  params={{ projectId: String(project.id) }}
+                  search={{ tab: id }}
+                  {...props}
+                />
+              )}
+            />
+          )}
 
-          {request && (
+          {tab === "home" && (
+            <ProjectHomeTab project={project} home={project.mine ? home : null} changeState={changeState} />
+          )}
+
+          {tab === "requests" &&
+            (project.openChange ? (
+              <ProposalCard project={project} change={change} />
+            ) : (
+              <SectionCard title="Proposta di modifica">
+                <SectionEmpty
+                  title="Nessuna proposta in corso"
+                  hint="Con «Modifica» prepari una nuova versione della scheda: il sito cambia solo quando l’IT Lead la approva."
+                />
+              </SectionCard>
+            ))}
+
+          {(tab === "home" || tab === "profile") && request && (
             <SectionCard
               title="La tua richiesta"
               action={<RequestStatusBadge status={request.status} />}
@@ -157,56 +219,55 @@ export function ProjectPortalDetail({
             </SectionCard>
           )}
 
-          <SectionCard title="Descrizione">
-            <div className="space-y-4">
-              <div className="space-y-1.5">
-                <p className="text-[13px] font-medium text-(--pn-fg-muted)">Italiano</p>
-                <p className="text-sm whitespace-pre-wrap">{project.descriptionIt || "—"}</p>
+          {tab === "profile" && (
+            <SectionCard title="Descrizione">
+              <div className="space-y-4">
+                <div className="space-y-1.5">
+                  <p className="text-[13px] font-medium text-(--pn-fg-muted)">Italiano</p>
+                  <p className="text-sm whitespace-pre-wrap">{project.descriptionIt || "—"}</p>
+                </div>
+                <div className="space-y-1.5">
+                  <p className="text-[13px] font-medium text-(--pn-fg-muted)">Inglese</p>
+                  <p className="text-sm whitespace-pre-wrap" lang="en">
+                    {project.descriptionEn || "—"}
+                  </p>
+                </div>
               </div>
-              <div className="space-y-1.5">
-                <p className="text-[13px] font-medium text-(--pn-fg-muted)">Inglese</p>
-                <p className="text-sm whitespace-pre-wrap" lang="en">
-                  {project.descriptionEn || "—"}
-                </p>
-              </div>
-            </div>
-          </SectionCard>
-
-          <SectionCard title="Link e download" count={project.resources.length} padding="flush">
-            {project.resources.length ? (
-              <ul aria-label={`Link di ${project.title}`}>
-                {project.resources.map((resource) => (
-                  <li
-                    key={resource.id}
-                    className="flex min-h-14 items-center gap-3 border-b border-(--pn-line) px-4 py-2 last:border-b-0"
-                  >
-                    <Link2 aria-hidden className="size-4 shrink-0 text-(--pn-fg-muted)" />
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium">
-                        {resourceKindLabel[resource.kind]}
-                        {resource.labelIt && ` · ${resource.labelIt}`}
-                      </p>
-                      <a href={resource.url} target="_blank" rel="noreferrer" className={`${linkClass} text-xs`}>
-                        <span className="truncate">{resource.url}</span>
-                      </a>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <SectionEmpty
-                title="Nessun link"
-                hint={project.link ? "Il sito mostra il link principale del progetto." : undefined}
-              />
-            )}
-          </SectionCard>
-
-          {canReview && owners !== undefined ? (
-            <ManagedOwnersCard project={project} owners={owners} viewerSub={user.sub} mine={project.mine} />
-          ) : (
-            project.mine &&
-            project.owners && <OwnersCard project={project} owners={project.owners} viewerSub={user.sub} />
+            </SectionCard>
           )}
+
+          {tab === "profile" && (
+            <SectionCard title="Link e download" count={project.resources.length} padding="flush">
+              {project.resources.length ? (
+                <ul aria-label={`Link di ${project.title}`}>
+                  {project.resources.map((resource) => (
+                    <li
+                      key={resource.id}
+                      className="flex min-h-14 items-center gap-3 border-b border-(--pn-line) px-4 py-2 last:border-b-0"
+                    >
+                      <Link2 aria-hidden className="size-4 shrink-0 text-(--pn-fg-muted)" />
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium">
+                          {resourceKindLabel[resource.kind]}
+                          {resource.labelIt && ` · ${resource.labelIt}`}
+                        </p>
+                        <a href={resource.url} target="_blank" rel="noreferrer" className={`${linkClass} text-xs`}>
+                          <span className="truncate">{resource.url}</span>
+                        </a>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <SectionEmpty
+                  title="Nessun link"
+                  hint={project.link ? "Il sito mostra il link principale del progetto." : undefined}
+                />
+              )}
+            </SectionCard>
+          )}
+
+          {tab === "owners" && ownersCard}
         </div>
       </PageContent>
       {claiming && (

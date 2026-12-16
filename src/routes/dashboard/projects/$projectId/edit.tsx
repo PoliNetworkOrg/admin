@@ -13,7 +13,11 @@ export const Route = createFileRoute("/dashboard/projects/$projectId/edit")({
     if (!parsed.success) throw notFound()
     const project = await getPortalProject({ data: parsed.data })
     if (!project) throw notFound()
-    const back = redirect({ to: "/dashboard/projects/$projectId", params: { projectId: params.projectId } })
+    const back = redirect({
+      to: "/dashboard/projects/$projectId",
+      params: { projectId: params.projectId },
+      search: { tab: "requests" },
+    })
     // Only owners propose changes; one sent to the IT Lead is withdrawn from the project's page before editing.
     if (!project.mine) throw back
     const change = project.openChange ? await getMyProjectRequest({ data: { id: project.openChange.id } }) : null
