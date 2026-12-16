@@ -10,6 +10,7 @@ import {
   courseName,
   courseOptionLabel,
   matchesCourseFilter,
+  searchByNameAndPlace,
   withKeptCourses,
 } from "../src/features/association-portal/portal-courses.ts"
 import { PORTAL_COMMAND_FALLBACK, portalSubmissionError } from "../src/features/association-portal/portal-errors.ts"
@@ -154,6 +155,30 @@ void test("the index filters by course and campus; cross-programme associations 
   ])
   assert.equal(options.cross, true)
   assert.deepEqual(options.campuses, ["Lecco", "Milano Bovisa", "Milano Leonardo"])
+})
+
+void test("a name search keeps apart what the name matches from what the course and campus filters keep", () => {
+  const entries = [
+    { name: "Associazione Alfa", courses: [531], crossProgramme: false, campuses: ["Milano Leonardo", "Cremona"] },
+    { name: "Associazione Beta", courses: [], crossProgramme: true, campuses: ["Milano Bovisa"] },
+  ]
+  const search = (query, filter) => {
+    const { byName, results } = searchByNameAndPlace(
+      entries,
+      (entry) => entry.name.toLowerCase().includes(query),
+      (entry) => entry,
+      filter
+    )
+    return { byName: byName.map((entry) => entry.name), results: results.map((entry) => entry.name) }
+  }
+  // Beta exists: the campus filter hides it, so the index must not offer to register it again.
+  assert.deepEqual(search("beta", { course: null, campus: "Cremona" }), { byName: ["Associazione Beta"], results: [] })
+  assert.deepEqual(search("beta", { course: 1021, campus: null }), {
+    byName: ["Associazione Beta"],
+    results: ["Associazione Beta"],
+  })
+  assert.deepEqual(search("gamma", { course: null, campus: "Cremona" }), { byName: [], results: [] })
+  assert.deepEqual(search("", { course: null, campus: null }).results, ["Associazione Alfa", "Associazione Beta"])
 })
 
 const responsibleUser = { sub: "local-responsible", name: "Responsabile", email: "responsible@example.org" }

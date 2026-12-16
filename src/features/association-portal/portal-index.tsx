@@ -33,7 +33,7 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 import { accessMessage, mailtoHref, SupportContactsDialog, whatsappHref } from "./portal-contacts"
-import { courseFilterOptions, type CourseFilter, matchesCourseFilter } from "./portal-courses"
+import { courseFilterOptions, type CourseFilter, searchByNameAndPlace } from "./portal-courses"
 import { cleanProfile, linkNumbers, parseForm, validAssociationEmail, withAssociationEmail } from "./portal-form"
 import { AssociationMark } from "./portal-media"
 import {
@@ -492,10 +492,24 @@ export function PortalIndex({
   // The registry search field is rendered for operators only, so only they filter it. Its courses and campuses are
   // those of the published profile, which the directory carries.
   const placesOf = new Map(directory.map((a) => [a.id, a]))
-  const visibleAssociations = portal.operator
-    ? registry.filter((a) => matches(a.name) && matchesCourseFilter(placesOf.get(a.id), places))
-    : registry
-  const directoryResults = directory.filter((a) => matches(a.name) && matchesCourseFilter(a, places))
+  const registrySearch = searchByNameAndPlace(
+    registry,
+    (a) => matches(a.name),
+    (a) => placesOf.get(a.id),
+    places
+  )
+  const visibleAssociations = portal.operator ? registrySearch.results : registry
+  // A name the course or campus filters hide is in the registry all the same: the directory says so, and does not
+  // offer to register it again.
+  const directorySearch = searchByNameAndPlace(
+    directory,
+    (a) => matches(a.name),
+    (a) => a,
+    places
+  )
+  const directoryResults = directorySearch.results
+  const hiddenByPlaces = (search: { byName: unknown[]; results: unknown[] }) =>
+    !!query.trim() && !search.results.length && search.byName.length > 0
   const filtering = !!query.trim() || places.course !== null || places.campus !== null
   const placeOptions = courseFilterOptions(
     view === "directory" ? directory : registry.flatMap((a) => placesOf.get(a.id) ?? []),
@@ -533,14 +547,19 @@ export function PortalIndex({
   )
   const onboarding = !portal.operator && !registry.length && !open.length
   const showEntryPoints = view === "registry" && onboarding
+  const hiddenMatch = `Ci sono associazioni che corrispondono a «${query.trim()}», ma non al corso o alla sede scelti.`
   const noMatch = (
     <p className={muted}>
-      {query.trim() ? `Nessun risultato per «${query.trim()}».` : "Nessuna associazione corrisponde ai filtri."}
+      {view === "registry" && hiddenByPlaces(registrySearch)
+        ? hiddenMatch
+        : query.trim()
+          ? `Nessun risultato per «${query.trim()}».`
+          : "Nessuna associazione corrisponde ai filtri."}
     </p>
   )
   function registerFromDirectory() {
     const name = query.trim()
-    startRegistration(!directoryResults.length && name.length <= 200 ? name : "")
+    startRegistration(!directorySearch.byName.length && name.length <= 200 ? name : "")
   }
   function clearFilters() {
     setQuery("")
@@ -901,14 +920,21 @@ export function PortalIndex({
                   icon={Search}
                   title={filtering ? "Nessuna associazione corrispondente" : "Nessuna associazione pubblicata"}
                   text={
-                    query.trim()
-                      ? `Nessun risultato per «${query.trim()}». Se l’associazione manca dal registro, puoi chiederne la registrazione a PoliNetwork.`
-                      : filtering
-                        ? "Nessuna associazione pubblicata corrisponde ai filtri."
-                        : "Se la tua associazione manca dal registro, puoi chiederne la registrazione a PoliNetwork."
+                    hiddenByPlaces(directorySearch)
+                      ? hiddenMatch
+                      : query.trim()
+                        ? `Nessun risultato per «${query.trim()}». Se l’associazione manca dal registro, puoi chiederne la registrazione a PoliNetwork.`
+                        : filtering
+                          ? "Nessuna associazione pubblicata corrisponde ai filtri."
+                          : "Se la tua associazione manca dal registro, puoi chiederne la registrazione a PoliNetwork."
                   }
                   action={
-                    filtering && !query.trim() ? (
+                    hiddenByPlaces(directorySearch) ? (
+                      // Keeps the name: the associations the filters hid appear.
+                      <Button variant="outline" className={secondaryAction} onClick={() => setPlaces(NO_COURSE_FILTER)}>
+                        Togli i filtri
+                      </Button>
+                    ) : filtering && !query.trim() ? (
                       <Button variant="outline" className={secondaryAction} onClick={clearFilters}>
                         Togli i filtri
                       </Button>
