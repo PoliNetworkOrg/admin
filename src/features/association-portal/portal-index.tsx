@@ -598,8 +598,8 @@ export function PortalIndex({
   const showEntryPoints = view === "registry" && onboarding
   const hiddenMatch =
     collaborating || (view === "registry" && handover)
-    ? `Ci sono associazioni che corrispondono a «${query.trim()}», ma non ai filtri scelti.`
-    : `Ci sono associazioni che corrispondono a «${query.trim()}», ma non al corso o alla sede scelti.`
+      ? `Ci sono associazioni che corrispondono a «${query.trim()}», ma non ai filtri scelti.`
+      : `Ci sono associazioni che corrispondono a «${query.trim()}», ma non al corso o alla sede scelti.`
   const noMatch = (
     <p className={muted}>
       {view === "registry" && hiddenByPlaces(registrySearch)

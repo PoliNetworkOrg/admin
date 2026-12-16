@@ -1335,53 +1335,51 @@ export function createAssociationService(
           } else if (
             c.action === "handoverConfirm" ||
             c.action === "handoverComplete" ||
-            (c.action === "handoverCancel" && !v.operator)
+            c.action === "handoverCancel"
           ) {
             const h = r.handover
             if (!h) fail("CONFLICT", "No handover is in progress")
-            if (h.outgoingSub !== v.sub || !activeMember(r, v))
-              fail("FORBIDDEN", "Only the outgoing responsible can continue the handover")
-            if (c.action === "handoverCancel") {
+            // By role, as backend#246 states it: the outgoing responsible, even one who also approves for the
+            // Direttivo, cancels their own handover without a reason; another operator closes it with one.
+            const outgoing = h.outgoingSub === v.sub && !!activeMember(r, v)
+            if (c.action === "handoverCancel" && !outgoing && v.operator) {
+              if (!c.reason.trim()) fail("BAD_REQUEST", "Give a reason for closing the handover")
+              r.handover = null
+              event(r, v, "handover.cancelled", JSON.stringify({ byOperator: true, reason: c.reason.trim() }))
+            } else if (!outgoing) fail("FORBIDDEN", "Only the outgoing responsible can continue the handover")
+            else if (c.action === "handoverCancel") {
               r.handover = null
               event(r, v, "handover.cancelled", JSON.stringify({ byOperator: false }))
-            } else {
-              if (r.status !== "active") fail("FORBIDDEN", "You cannot edit this association")
-              if (c.action === "handoverConfirm") {
-                if (c.step === "contacts") {
-                  const personal = allContacts(r)
-                    .filter((x) => isPersonalContact(x, h.outgoingSub))
-                    .map((x) => ({ ...x, stale: isStale(r, x) }))
-                  const refused = contactsRefusal(personal, c.contactIds)
-                  if (refused) fail("CONFLICT", refused)
-                  h.contactsConfirmedAt = new Date().toISOString()
-                } else h.openItemsReviewedAt = new Date().toISOString()
-                event(r, v, "handover.confirmed", JSON.stringify({ step: c.step }))
-              } else {
-                const refused = completeRefusal(h, r.members)
+            } else if (c.action === "handoverConfirm") {
+              // Neither step depends on the association's status (only starting does): `openItems` is always allowed.
+              if (c.step === "contacts") {
+                const personal = allContacts(r)
+                  .filter((x) => isPersonalContact(x, h.outgoingSub))
+                  .map((x) => ({ ...x, stale: isStale(r, x) }))
+                const refused = contactsRefusal(personal, c.contactIds)
                 if (refused) fail("CONFLICT", refused)
-                r.handover = null
-                event(r, v, "handover.completed", JSON.stringify({ leave: c.leave }))
-                // Exactly `leave`, in the same change: their pending requests close, their contacts go stale.
-                if (c.leave) leaveAssociation(r, v, "Passaggio di consegne completato")
-                // `association-update` to the other active responsibles.
-                for (const { sub, email } of recipients)
-                  if (email && sub !== v.sub && isActiveResponsible(r, sub))
-                    mail.push({
-                      id: randomUUID(),
-                      to: email,
-                      subject: `${r.profile.name}: passaggio di consegne completato`,
-                      text: `${v.name} ha completato il passaggio di consegne.`,
-                      action: { label: "Apri l’associazione", url: `${dashboardUrl}/dashboard/associations/${r.id}` },
-                      recipient: { associationId: r.id, sub },
-                    })
-              }
+                h.contactsConfirmedAt = new Date().toISOString()
+              } else h.openItemsReviewedAt = new Date().toISOString()
+              event(r, v, "handover.confirmed", JSON.stringify({ step: c.step }))
+            } else {
+              const refused = completeRefusal(h, r.members)
+              if (refused) fail("CONFLICT", refused)
+              r.handover = null
+              event(r, v, "handover.completed", JSON.stringify({ leave: c.leave }))
+              // Exactly `leave`, in the same change: their pending requests close, their contacts go stale.
+              if (c.leave) leaveAssociation(r, v, "Passaggio di consegne completato")
+              // `association-update` to the other active responsibles.
+              for (const { sub, email } of recipients)
+                if (email && sub !== v.sub && isActiveResponsible(r, sub))
+                  mail.push({
+                    id: randomUUID(),
+                    to: email,
+                    subject: `${r.profile.name}: passaggio di consegne completato`,
+                    text: `${v.name} ha completato il passaggio di consegne.`,
+                    action: { label: "Apri l’associazione", url: `${dashboardUrl}/dashboard/associations/${r.id}` },
+                    recipient: { associationId: r.id, sub },
+                  })
             }
-          } else if (c.action === "handoverCancel") {
-            // An operator closes a stuck handover, with a reason.
-            if (!r.handover) fail("CONFLICT", "No handover is in progress")
-            if (!c.reason.trim()) fail("BAD_REQUEST", "Give a reason for closing the handover")
-            r.handover = null
-            event(r, v, "handover.cancelled", JSON.stringify({ byOperator: true, reason: c.reason.trim() }))
           } else if (c.action === "delete") {
             operator(v)
             retire(r, "Associazione eliminata", c.reason)

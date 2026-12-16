@@ -121,6 +121,97 @@ function betaHandover(): Pick<Record, "handover" | "events"> {
   }
 }
 
+const ETA_ID = "f4a6c8e0-2b3d-4f5a-8c7e-9d1b3a5c7e62"
+const ETA_FORMER = { sub: "sample-eta-former", name: "Marta Greco" }
+const ETA_SUCCESSOR = { sub: "sample-eta-successor", name: "Luca Ferri", email: "luca.ferri@example.org" }
+/**
+ * As `operator`, Eta: the account is its only responsible, so one preview runs the whole handover. A successor's
+ * invitation, already accepted, waits for the Direttivo, which the same account approves from Richieste; Tesoreria is
+ * linked to a former collaborator, to fix before confirming the contacts.
+ */
+function etaHandoverSample(user: User, base: C.Profile): Record {
+  const profile: C.Profile = {
+    ...base,
+    name: "Associazione Eta",
+    acronym: "ETA",
+    logo: null,
+    email: "info@eta.example.org",
+    links: [],
+    courses: [],
+    crossProgramme: true,
+    campuses: [],
+    contacts: [
+      {
+        id: "a5b7c9d1-3e4f-4a6b-8c0d-2e4f6a8b0c73",
+        function: "presidency",
+        label: "Presidenza",
+        email: "presidenza@eta.example.org",
+        name: "",
+        phone: "",
+        visibility: "public",
+        linkedSub: user.sub,
+      },
+    ],
+  }
+  const at = new Date(Date.now() - 3 * 86_400_000).toISOString()
+  return {
+    id: ETA_ID,
+    legacyId: null,
+    revision: 1,
+    creator: user.sub,
+    registered: true,
+    status: "active",
+    profile,
+    published: profile,
+    members: [
+      { sub: user.sub, name: user.name, role: "responsible", active: true },
+      { ...ETA_FORMER, role: "collaborator", active: false },
+    ],
+    requests: [
+      {
+        id: "b6c8d0e2-4f5a-4b7c-9d1e-3f5a7b9c1d84",
+        redirectId: null,
+        kind: "membership",
+        status: "submitted",
+        by: user.sub,
+        byName: user.name,
+        explanation: "Mi succede come responsabile.",
+        response: "",
+        membershipSource: "invite",
+        staffProposal: false,
+        profile: null,
+        targetSub: ETA_SUCCESSOR.sub,
+        targetName: ETA_SUCCESSOR.name,
+        targetEmail: ETA_SUCCESSOR.email,
+        role: "responsible",
+        email: ETA_SUCCESSOR.email,
+        remove: false,
+        accepted: true,
+        createdAt: at,
+        updatedAt: at,
+        decidedBy: null,
+      },
+    ],
+    events: [],
+    invitations: [],
+    notes: "",
+    commands: [],
+    contacts: [
+      {
+        id: "c7d9e1f3-5a6b-4c8d-8e2f-4a6b8c0d2e95",
+        function: "other",
+        label: "Tesoreria",
+        email: "tesoreria@eta.example.org",
+        name: ETA_FORMER.name,
+        phone: "",
+        visibility: "polinetwork",
+        linkedSub: ETA_FORMER.sub,
+      },
+    ],
+    collaboration: { open: false, contactId: null, updatedAt: null },
+  }
+}
+
 /**
  * `samples` adds what agent mode previews: a second association to choose as co-organizer, and events of both. Tests
  * leave it out to start from the single association.
@@ -146,8 +237,9 @@ export function createPortalFixture(
     credits?: boolean
     /**
      * With `samples`, what previews the guided handover (backend#246): Alfa gains a contact linked to a former
-     * collaborator, Beta has a handover in progress (Marco Rossi's), and with `homeSamples` Delta has a second
-     * responsible, so that its handover can be completed. Agent mode's.
+     * collaborator, Beta has a handover in progress (Marco Rossi's), with `homeSamples` Delta has a second
+     * responsible, so that its handover can be completed, and as `operator` the account is Eta's only responsible,
+     * with a successor's accepted invitation to approve (`etaHandoverSample`). Agent mode's.
      */
     handoverSamples?: boolean
   } = {}
@@ -382,6 +474,7 @@ export function createPortalFixture(
   // Delta's second responsible, who can carry on once the account completes the handover and leaves.
   const delta = records.get(DELTA_ID)
   if (samples && homeSamples && handoverSamples && delta) delta.members.push({ ...DELTA_SUCCESSOR, active: true })
+  if (samples && handoverSamples && scenario === "operator") records.set(ETA_ID, etaHandoverSample(user, profile))
   /**
    * As the backend, in the transaction that archives or deletes an association: its open promotions are withdrawn, and
    * a restore reopens none. A merge moves them to the destination instead.

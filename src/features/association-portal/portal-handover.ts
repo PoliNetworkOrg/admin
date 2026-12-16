@@ -4,7 +4,7 @@
 import { z } from "zod"
 
 import type { ContactRow } from "./portal-association-contacts.ts"
-import type { Detail, HandoverChecklist } from "./portal.contract.ts"
+import type { Contact, Detail, HandoverChecklist, Member } from "./portal.contract.ts"
 
 /**
  * What the viewer sees of the handover on Referenti: `start` the button (an active responsible, none in progress),
@@ -38,13 +38,48 @@ export function handoverProgress(a: Pick<Detail, "handover" | "handoverChecklist
 }
 
 /**
- * The personal contacts the checklist names, as the Contatti tab lists them (with `stale`), in its order. An ID the
- * page doesn't know is left out: the backend refuses the confirmation then, and the page reloads.
+ * A personal contact the checklist names, as the page can show it: `listed` is one the Contatti tab lists (with
+ * `stale`), which Modifica and Rimuovi change; `published` one only the published profile still carries (a public
+ * contact the open proposal drops, on the website until PoliNetwork decides), shown without commands; `unknown` one the
+ * page can't show at all, a placeholder row.
  */
-export function personalContactRows(rows: readonly ContactRow[], checklist: HandoverChecklist | null) {
-  const byId = new Map(rows.map((row) => [row.id, row]))
-  return (checklist?.personalContacts ?? []).flatMap((id) => byId.get(id) ?? [])
+export type PersonalContact =
+  | { id: string; source: "listed" | "published"; contact: ContactRow }
+  | { id: string; source: "unknown" }
+
+/**
+ * Every personal contact the checklist names, in its order: none is left out, since the confirmation sends the IDs the
+ * backend reported (`handoverContactIds`), and a contact the page dropped would block the step with a refusal no reload
+ * can fix.
+ */
+export function personalContactRows(
+  rows: readonly ContactRow[],
+  checklist: Pick<HandoverChecklist, "personalContacts"> | null,
+  { published = [], members = [] }: { published?: readonly Contact[]; members?: readonly Member[] } = {}
+): PersonalContact[] {
+  const listed = new Map(rows.map((row) => [row.id, row]))
+  const onWebsite = new Map(published.map((c) => [c.id, c]))
+  // The backend flags only the contacts it lists: one on the website alone is stale as it would be, linked to someone
+  // who no longer represents the association.
+  const represents = (sub: string) => members.some((m) => m.active && m.sub === sub)
+  return (checklist?.personalContacts ?? []).map((id): PersonalContact => {
+    const row = listed.get(id)
+    if (row) return { id, source: "listed", contact: row }
+    const contact = onWebsite.get(id)
+    return contact
+      ? {
+          id,
+          source: "published",
+          contact: { ...contact, stale: !!contact.linkedSub && !represents(contact.linkedSub) },
+        }
+      : { id, source: "unknown" }
+  })
 }
+
+/** What "Ho controllato i contatti" sends: the IDs the backend listed, every one of them shown. */
+export const handoverContactIds = (checklist: Pick<HandoverChecklist, "personalContacts"> | null) => [
+  ...(checklist?.personalContacts ?? []),
+]
 
 export const SUCCESSOR_KIND_LABEL = {
   invitation: "Invito",

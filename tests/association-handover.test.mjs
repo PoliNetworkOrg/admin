@@ -5,6 +5,7 @@ import test from "node:test"
 import { PORTAL_COMMAND_FALLBACK, portalSubmissionError } from "../src/features/association-portal/portal-errors.ts"
 import { eventDetail, eventLabel } from "../src/features/association-portal/portal-events.ts"
 import {
+  handoverContactIds,
   handoverHistoryText,
   handoverProgress,
   handoverView,
@@ -36,6 +37,7 @@ import { eventActionLabel } from "../src/features/audit-log/audit-labels.ts"
 const ALFA = "ad324998-e174-40f9-bf42-a8edb86a5b31"
 const BETA = "911846f9-c589-4b6c-9892-ffdeaafcfc7f"
 const DELTA = "e8f2a6b0-7c1d-4e5f-9a9b-2c6d0e8f4a55"
+const ETA = "f4a6c8e0-2b3d-4f5a-8c7e-9d1b3a5c7e62"
 const TREASURY = "e2a8c4f6-1b3d-4e5f-8a7b-9c0d1e2f3a46"
 const user = { sub: "local-responsible", name: "Giorgia Neri", email: "giorgia@example.org" }
 const approver = { sub: "local-operator", name: "Operator", operator: true }
@@ -128,10 +130,22 @@ void test("the steps' state, the personal contacts and the open work's links com
     { id: "1", label: "A", stale: false },
     { id: "2", label: "B", stale: true },
   ]
+  // Every contact the checklist names is shown, so that the confirmation can send exactly the backend's list: one only
+  // the published profile carries, read-only, and one the page can't show at all, as a placeholder.
+  const checklist = { personalContacts: ["2", "missing", "web", "1"] }
+  const published = [{ id: "web", label: "Sul sito", linkedSub: "gone", visibility: "public" }]
+  const personal = personalContactRows(rows, checklist, { published, members: [{ sub: "here", active: true }] })
   assert.deepEqual(
-    personalContactRows(rows, { personalContacts: ["2", "missing", "1"] }).map((r) => r.label),
-    ["B", "A"]
+    personal.map((p) => [p.id, p.source, p.contact?.label, p.contact?.stale]),
+    [
+      ["2", "listed", "B", true],
+      ["missing", "unknown", undefined, undefined],
+      ["web", "published", "Sul sito", true],
+      ["1", "listed", "A", false],
+    ]
   )
+  assert.deepEqual(handoverContactIds(checklist), ["2", "missing", "web", "1"])
+  assert.deepEqual(handoverContactIds(null), [])
   const links = openItemLinks(ALFA, {
     openItems: {
       profileRequests: [{ id: "p", title: "", status: "draft" }],
@@ -418,6 +432,92 @@ void test("the Direttivo sees Beta's handover, closes it with a reason, and the 
   const plain = createPortalFixture(user, "responsible", { samples: true, handoverSamples: true })
   const rows = (await plain.service.list(plain.viewer(user, []))).associations
   assert.ok(rows.every((a) => a.handoverOngoing === false))
+})
+
+void test("a suspended association's handover still moves: the steps and Complete check no status, as leave", async () => {
+  const { send, load, me } = register("responsible", { homeSamples: true })
+  await send({ action: "handoverStart" }, me, DELTA)
+  await send({ action: "status", status: "suspended", hide: false, reason: "Verifica" }, approver, DELTA)
+  await send({ action: "handoverConfirm", step: "openItems" }, me, DELTA)
+  await send(
+    {
+      action: "handoverConfirm",
+      step: "contacts",
+      contactIds: handoverContactIds((await load(me, DELTA)).handoverChecklist),
+    },
+    me,
+    DELTA
+  )
+  await send({ action: "handoverComplete", leave: true }, me, DELTA)
+  const after = await load(approver, DELTA)
+  assert.equal(after.handover, null)
+  assert.equal(after.members.find((m) => m.sub === user.sub).active, false)
+})
+
+void test("as operator, Eta runs the whole handover in one preview, and its outgoing responsible cancels without a reason", async () => {
+  const operatorUser = { sub: "local-operator", name: "Operator", email: "operator@example.org" }
+  const fixture = createPortalFixture(operatorUser, "operator", { samples: true, handoverSamples: true })
+  const viewer = fixture.viewer(operatorUser, ["admin:access", "associations:review"])
+  const load = () => fixture.service.get(viewer, ETA)
+  const send = async (command) =>
+    fixture.service.command(viewer, { id: ETA, revision: (await load()).revision, commandId: randomUUID(), ...command })
+  let detail = await load()
+  assert.equal(detail.role, "responsible")
+  assert.equal(handoverView(detail, operatorUser.sub), "start")
+
+  // An operator who is the outgoing responsible cancels their own handover as its responsible: no reason, not "by
+  // PoliNetwork".
+  await send({ action: "handoverStart" })
+  assert.equal(handoverView(await load(), operatorUser.sub), "outgoing")
+  await send({ action: "handoverCancel", reason: "" })
+  detail = await load()
+  assert.equal(detail.handover, null)
+  assert.equal(eventDetail("handover.cancelled", detail.events.at(-1).detail), "Annullato dal responsabile uscente")
+
+  // Start, invite a successor, approve the accepted invitation as operator, fix the stale contact, confirm, complete.
+  await send({ action: "handoverStart" })
+  await send({ action: "invite", email: "nuova@example.org", role: "responsible", explanation: "Mi succede" })
+  detail = await load()
+  assert.equal(detail.handoverChecklist.successorReady, false)
+  assert.deepEqual(
+    detail.handoverChecklist.pendingSuccessors.map((p) => [p.kind, p.name, p.accepted]),
+    [
+      ["invitation", "Luca Ferri", true],
+      ["invitation", "nuova@example.org", false],
+    ]
+  )
+  const accepted = detail.handoverChecklist.pendingSuccessors[0]
+  await send({ action: "review", requestId: accepted.requestId, decision: "approve", reason: "Ok" })
+  detail = await load()
+  assert.equal(detail.handoverChecklist.successorReady, true)
+  const ids = handoverContactIds(detail.handoverChecklist)
+  assert.equal(
+    portalSubmissionError(await refusal(send({ action: "handoverConfirm", step: "contacts", contactIds: ids })), ""),
+    "Alcuni contatti sono collegati a chi non è più referente: aggiornali o rimuovili, poi conferma."
+  )
+  await send({
+    action: "contacts",
+    contacts: detail.contacts.filter((c) => !c.stale).map(({ stale: _stale, ...c }) => c),
+  })
+  await send({
+    action: "handoverConfirm",
+    step: "contacts",
+    contactIds: handoverContactIds((await load()).handoverChecklist),
+  })
+  await send({ action: "handoverConfirm", step: "openItems" })
+  await send({ action: "handoverComplete", leave: false })
+  assert.equal((await load()).role, "responsible")
+  await send({ action: "handoverStart" })
+  await send({
+    action: "handoverConfirm",
+    step: "contacts",
+    contactIds: handoverContactIds((await load()).handoverChecklist),
+  })
+  await send({ action: "handoverConfirm", step: "openItems" })
+  await send({ action: "handoverComplete", leave: true })
+  detail = await load()
+  assert.equal(detail.role, null)
+  assert.equal(detail.members.find((m) => m.sub === "sample-eta-successor").role, "responsible")
 })
 
 void test("Home: the outgoing responsible's item opens Referenti; the counter opens the registry's handovers", async () => {

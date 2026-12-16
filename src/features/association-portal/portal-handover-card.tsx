@@ -25,9 +25,11 @@ import {
 } from "./portal-association-contacts"
 import { ContactDialog } from "./portal-contact-dialog"
 import {
+  handoverContactIds,
   handoverProgress,
   openItemLinks,
   outgoingName,
+  type PersonalContact,
   personalContactRows,
   SUCCESSOR_KIND_LABEL,
   successorStatus,
@@ -148,10 +150,32 @@ export function HandoverCard({
   const progress = handoverProgress(a)
   const rows = associationContacts(a)
   const contacts = withoutStale(rows)
-  const personal = personalContactRows(rows, checklist)
-  const stale = personal.filter((c) => c.stale)
+  const personal = personalContactRows(rows, checklist, {
+    published: a.publishedProfile?.contacts ?? [],
+    members: a.members,
+  })
+  const stale = personal.filter((p) => p.source !== "unknown" && p.contact.stale)
+  const proposal = workingProposal(a.requests)
   // While PoliNetwork reviews the profile proposal, its public contacts stay as they are.
-  const publicLocked = workingProposal(a.requests)?.status === "submitted"
+  const publicLocked = proposal?.status === "submitted"
+  /** Why a contact can't be changed from here now, or null when Modifica and Rimuovi apply. */
+  const lockedBecause = (p: PersonalContact): "unknown" | "published" | "proposal" | "suspended" | null => {
+    if (p.source === "unknown") return "unknown"
+    if (p.source === "published") return "published"
+    if (!a.canEdit) return "suspended"
+    return publicLocked && p.contact.visibility === "public" ? "proposal" : null
+  }
+  const blocked = new Set(stale.map(lockedBecause).filter((reason) => reason !== null))
+  const proposalLink = proposal && (
+    <Link
+      to="/dashboard/associations/$id"
+      params={{ id: a.id }}
+      search={{ tab: "profile", request: proposal.id }}
+      className="underline"
+    >
+      Apri la proposta di scheda
+    </Link>
+  )
   const successors = a.members.filter((m) => m.active && m.role === "responsible" && m.sub !== h.outgoingSub)
   const openItems = openItemLinks(a.id, checklist)
   const missing = [
@@ -233,44 +257,89 @@ export function HandoverCard({
           </p>
           {personal.length ? (
             <ul className="divide-y divide-(--pn-line) rounded-lg border border-(--pn-line)">
-              {personal.map((c) => (
-                <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5">
-                  <div className="min-w-0 space-y-0.5">
-                    <p className="flex flex-wrap items-center gap-2 text-sm">
-                      <span className="font-medium wrap-anywhere">{c.label}</span>
-                      <span className="text-(--pn-fg-muted)">· {contactFunctionLabel[c.function]}</span>
-                      {c.stale && <PortalBadge tone="warning">Da aggiornare</PortalBadge>}
-                    </p>
-                    <p className="text-xs wrap-anywhere text-(--pn-fg-muted)">
-                      {[c.email, c.name, c.phone, visibilityLabel[c.visibility]].filter(Boolean).join(" · ")}
-                    </p>
-                    {c.stale && <p className="text-xs text-(--pn-fg-muted)">{STALE_CONTACT_HINT}.</p>}
-                  </div>
-                  {!(publicLocked && c.visibility === "public") && (
-                    <RowActions>
-                      <IconButton
-                        icon={Pencil}
-                        label="Modifica"
-                        ariaLabel={`Modifica ${c.label}`}
-                        onClick={() => setEditing(withoutStale([c])[0])}
-                      />
-                      <IconButton
-                        icon={Trash2}
-                        tone="danger"
-                        label="Rimuovi"
-                        ariaLabel={`Rimuovi ${c.label}`}
-                        onClick={() => setRemoving(withoutStale([c])[0])}
-                      />
-                    </RowActions>
-                  )}
-                </li>
-              ))}
+              {personal.map((p) => {
+                const locked = lockedBecause(p)
+                if (p.source === "unknown")
+                  return (
+                    <li key={p.id} className="space-y-0.5 px-3 py-2.5">
+                      <p className="flex flex-wrap items-center gap-2 text-sm">
+                        <span className="font-medium">Contatto non disponibile</span>
+                        <PortalBadge tone="warning">Non in Contatti</PortalBadge>
+                      </p>
+                      <p className="text-xs text-(--pn-fg-muted)">
+                        PoliNetwork lo conta tra i tuoi contatti personali, ma questa pagina non lo mostra: ricaricala,
+                        e se resta chiedi a PoliNetwork di controllarlo. Confermando, lo dai per controllato.
+                      </p>
+                    </li>
+                  )
+                const c = p.contact
+                return (
+                  <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5">
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="flex flex-wrap items-center gap-2 text-sm">
+                        <span className="font-medium wrap-anywhere">{c.label}</span>
+                        <span className="text-(--pn-fg-muted)">· {contactFunctionLabel[c.function]}</span>
+                        {c.stale && <PortalBadge tone="warning">Da aggiornare</PortalBadge>}
+                      </p>
+                      <p className="text-xs wrap-anywhere text-(--pn-fg-muted)">
+                        {[c.email, c.name, c.phone, visibilityLabel[c.visibility]].filter(Boolean).join(" · ")}
+                      </p>
+                      {c.stale && <p className="text-xs text-(--pn-fg-muted)">{STALE_CONTACT_HINT}.</p>}
+                      {locked === "published" && (
+                        <p className="text-xs text-(--pn-fg-muted)">
+                          Ancora sul sito: la proposta di scheda in corso lo toglie, e sparisce quando PoliNetwork la
+                          approva.
+                        </p>
+                      )}
+                      {locked === "proposal" && (
+                        <p className="text-xs text-(--pn-fg-muted)">
+                          È nella proposta di scheda che PoliNetwork sta valutando: potrai modificarlo dopo la
+                          decisione, o ritirando la proposta.
+                        </p>
+                      )}
+                      {locked === "suspended" && (
+                        <p className="text-xs text-(--pn-fg-muted)">
+                          Con la gestione dell’associazione sospesa i contatti non si modificano.
+                        </p>
+                      )}
+                    </div>
+                    {!locked && (
+                      <RowActions>
+                        <IconButton
+                          icon={Pencil}
+                          label="Modifica"
+                          ariaLabel={`Modifica ${c.label}`}
+                          onClick={() => setEditing(withoutStale([c])[0])}
+                        />
+                        <IconButton
+                          icon={Trash2}
+                          tone="danger"
+                          label="Rimuovi"
+                          ariaLabel={`Rimuovi ${c.label}`}
+                          onClick={() => setRemoving(withoutStale([c])[0])}
+                        />
+                      </RowActions>
+                    )}
+                  </li>
+                )
+              })}
             </ul>
           ) : (
             <p className="text-sm">Nessun contatto personale.</p>
           )}
           {stale.length > 0 && !progress.contacts && (
-            <InlineAlert tone="warning">Aggiorna o rimuovi i contatti «Da aggiornare» prima di confermare.</InlineAlert>
+            <InlineAlert tone="warning">
+              Aggiorna o rimuovi i contatti «Da aggiornare» prima di confermare.
+              {(blocked.has("proposal") || blocked.has("published")) && (
+                <>
+                  {" "}
+                  Alcuni sono nella proposta di scheda: si sbloccano quando PoliNetwork decide, o se ritiri la proposta.{" "}
+                  {proposalLink}
+                </>
+              )}
+              {blocked.has("suspended") &&
+                " Con la gestione sospesa non si modificano: PoliNetwork deve prima riattivare l’associazione."}
+            </InlineAlert>
           )}
           {error?.step === "contacts" && <InlineAlert tone="danger">{error.message}</InlineAlert>}
           {progress.contacts && h.contactsConfirmedAt ? (
@@ -280,7 +349,7 @@ export function HandoverCard({
               <Button
                 variant="outline"
                 disabled={busy || stale.length > 0}
-                onClick={() => void confirm({ step: "contacts", contactIds: personal.map((c) => c.id) })}
+                onClick={() => void confirm({ step: "contacts", contactIds: handoverContactIds(checklist) })}
               >
                 Ho controllato i contatti
               </Button>
