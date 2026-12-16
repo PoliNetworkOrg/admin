@@ -20,8 +20,13 @@ import {
 const requestsRoute = getRouteApi("/dashboard/projects/requests/")
 /** Drafts are their requester's own: the queue never lists them. */
 const QUEUE_STATUSES = PROJECT_REQUEST_STATUSES.filter((status) => status !== "draft")
+/** The project a request is about: a new project's proposed title, else the project's own. */
+const projectOf = (request: ProjectReviewItem) =>
+  request.kind === "creation"
+    ? (request.proposedTitle ?? "Nuovo progetto")
+    : (request.projectTitle ?? request.proposedTitle ?? "Progetto eliminato")
 
-/** The IT Lead's queue: claims (and, from phase 4, new projects and proposals), those waiting first. */
+/** The IT Lead's queue: claims, new projects and proposed changes, those waiting first. */
 export function ProjectRequestsPage({
   requests,
   contacts,
@@ -38,7 +43,7 @@ export function ProjectRequestsPage({
   const needle = query.trim().toLocaleLowerCase("it")
   const rows = requests.filter(
     (request) =>
-      (request.projectTitle ?? "").toLocaleLowerCase("it").includes(needle) ||
+      projectOf(request).toLocaleLowerCase("it").includes(needle) ||
       request.requester.name.toLocaleLowerCase("it").includes(needle)
   )
   const waiting = requests.filter((request) => request.status === "submitted").length
@@ -48,7 +53,7 @@ export function ProjectRequestsPage({
       label: "Progetto",
       fill: true,
       mobile: "main",
-      cell: (request) => <span className="truncate font-medium">{request.projectTitle ?? "Progetto eliminato"}</span>,
+      cell: (request) => <span className="truncate font-medium">{projectOf(request)}</span>,
     },
     {
       id: "request",
@@ -86,7 +91,7 @@ export function ProjectRequestsPage({
         description={
           waiting
             ? `${waiting === 1 ? "1 richiesta attende" : `${waiting} richieste attendono`} una decisione.`
-            : "Valuta chi chiede di gestire un progetto della community."
+            : "Valuta chi chiede di gestire un progetto, i nuovi progetti e le modifiche proposte dagli owner."
         }
         left={
           <Toolbar
@@ -142,9 +147,7 @@ export function ProjectRequestsPage({
             rows={rows}
             getRowId={(request) => request.id}
             rowHref={(request) => `/dashboard/projects/requests/${request.id}`}
-            rowLabel={(request) =>
-              `${requestKindLabel[request.kind]} · ${request.projectTitle ?? request.requester.name}`
-            }
+            rowLabel={(request) => `${requestKindLabel[request.kind]} · ${projectOf(request)}`}
             empty={null}
           />
         ) : needle ? (
@@ -156,7 +159,7 @@ export function ProjectRequestsPage({
             text={
               kind || status
                 ? "Nessuna richiesta corrisponde ai filtri."
-                : "Le richieste per gestire un progetto compariranno qui."
+                : "Le richieste di gestione, i nuovi progetti e le modifiche proposte compariranno qui."
             }
           />
         )}

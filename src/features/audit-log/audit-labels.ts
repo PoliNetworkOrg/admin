@@ -53,7 +53,7 @@ const ACTIONS = new Map([
   ["web.projects.editProjectResource", "Edited project resource"],
   ["web.projects.reorderProjectResources", "Reordered project resources"],
   ["web.projects.deleteProjectResource", "Deleted project resource"],
-  // The Progetti portal (`web.projectPortal`): claims, owners and the projects' Recapiti.
+  // The Progetti portal (`web.projectPortal`): claims, new projects, change proposals, owners and the Recapiti.
   ["web.projectPortal.claim", "Asked to manage project"],
   ["web.projectPortal.withdraw", "Withdrew project request"],
   ["web.projectPortal.leave", "Left project"],
@@ -63,6 +63,13 @@ const ACTIONS = new Map([
   ["web.projectPortal.owners.add", "Added project owner"],
   ["web.projectPortal.owners.remove", "Removed project owner"],
   ["web.projectPortal.close", "Closed project request"],
+  ["web.projectPortal.saveCreation", "Saved new project proposal"],
+  ["web.projectPortal.saveChange", "Saved project change proposal"],
+  ["web.projectPortal.submit", "Sent project proposal"],
+  ["web.projectPortal.uploadLogo", "Uploaded project proposal logo"],
+  ["web.projectPortal.review.markDuplicate", "Marked new project as duplicate"],
+  ["web.projectPortal.project.create", "Published new project"],
+  ["web.projectPortal.project.update", "Published project changes"],
   ["web.associations.addAssociation", "Added association"],
   ["web.associations.editAssociation", "Edited association"],
   ["web.associations.editAssociationLinks", "Edited association links"],

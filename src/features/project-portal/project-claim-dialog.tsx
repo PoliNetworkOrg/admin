@@ -2,14 +2,14 @@ import { useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
 import { useState } from "react"
 
-import { FormDialog, RadioCard, RadioCardGroup } from "@/components/primitives"
+import { FormDialog } from "@/components/primitives"
 import { appToast } from "@/components/shell"
 
-import { mailtoHref, whatsappHref } from "../association-portal/portal-contacts"
 import { TextField } from "../association-portal/portal-ui"
-import { claimMessage, muted } from "./project-portal-ui"
-import { type ProjectSupportContacts, projectVerificationSchema } from "./project-portal.contract"
+import { claimMessage } from "./project-portal-ui"
+import type { ProjectSupportContacts } from "./project-portal.contract"
 import { claimProject } from "./project-portal.functions"
+import { VerificationFields, verificationOf, verificationState } from "./project-verification"
 
 /** The backend's limit for a claim's motivation. */
 const MESSAGE_MAX_LENGTH = 1000
@@ -32,32 +32,12 @@ export function ClaimDialog({
   const router = useRouter()
   const claim = useServerFn(claimProject)
   const [reason, setReason] = useState("")
-  const [choice, setChoice] = useState<string | null>(null)
-  const [email, setEmail] = useState(accountEmail)
-  const [phone, setPhone] = useState("")
+  const [verifying, setVerifying] = useState(() => verificationState(null, contacts, accountEmail))
   const [submitting, setSubmitting] = useState(false)
   // The contact detail is checked when sending, then again when leaving the field, never while typing.
   const [contactError, setContactError] = useState<string | null>(null)
-  const message = claimMessage(project.title)
-  const writeTo = [
-    ...contacts.emails.map((to) => ({ key: `write-email:${to}`, channel: "email" as const, to })),
-    ...contacts.whatsapp.map((to) => ({ key: `write-whatsapp:${to}`, channel: "whatsapp" as const, to })),
-  ]
-  const written = writeTo.find((item) => item.key === choice)
-  const verify = () =>
-    projectVerificationSchema.safeParse(
-      written
-        ? { method: "message", channel: written.channel, to: written.to }
-        : choice === "email"
-          ? { method: "email", email: email.trim() }
-          : { method: "phone", phone }
-    )
-  const contactProblem =
-    choice === "phone"
-      ? "Controlla il numero di telefono: da 6 a 15 cifre, con il prefisso se è estero."
-      : "Controlla l’email di contatto."
   const recheck = () => {
-    if (contactError) setContactError(verify().success ? null : contactProblem)
+    if (contactError) setContactError(verificationOf(verifying, contacts).problem)
   }
   return (
     <FormDialog
@@ -73,19 +53,19 @@ export function ClaimDialog({
       }
       noun="richiesta"
       locale="it"
-      dirty={!!reason || choice !== null}
+      dirty={!!reason || verifying.choice !== null}
       submitLabel="Invia richiesta"
-      canSubmit={!!reason.trim() && choice !== null}
+      canSubmit={!!reason.trim() && verifying.choice !== null}
       onSubmit={async () => {
-        const verification = verify()
-        if (!verification.success) {
-          setContactError(contactProblem)
+        const { verification, problem } = verificationOf(verifying, contacts)
+        if (!verification) {
+          setContactError(problem)
           return
         }
         setContactError(null)
         setSubmitting(true)
         try {
-          await claim({ data: { projectId: project.id, message: reason.trim(), verification: verification.data } })
+          await claim({ data: { projectId: project.id, message: reason.trim(), verification } })
         } finally {
           setSubmitting(false)
         }
@@ -108,79 +88,17 @@ export function ClaimDialog({
           multiline
           maxLength={MESSAGE_MAX_LENGTH}
         />
-        <RadioCardGroup
-          label="Come possiamo verificarlo?"
-          value={choice}
-          onValueChange={(value) => {
-            setChoice(value)
-            setContactError(null)
+        <VerificationFields
+          state={verifying}
+          onChange={(next) => {
+            if (next.choice !== verifying.choice) setContactError(null)
+            setVerifying(next)
           }}
-        >
-          {writeTo.map((item) => (
-            <RadioCard
-              key={item.key}
-              value={item.key}
-              label={item.channel === "email" ? `Scrivo a ${item.to}` : `Scrivo su WhatsApp al ${item.to}`}
-              description={
-                item.channel === "email"
-                  ? "Ti prepariamo un’email: scrivi chi sei e come possiamo verificare che il progetto è tuo."
-                  : "Ti prepariamo un messaggio WhatsApp: scrivi chi sei e come possiamo verificare che il progetto è tuo."
-              }
-            />
-          ))}
-          <RadioCard
-            value="email"
-            label="Contattami via email"
-            description="Ti scriviamo all’indirizzo che indichi per verificare la richiesta."
-          />
-          <RadioCard
-            value="phone"
-            label="Contattami al mio numero"
-            description="Ti scriviamo al numero che indichi per verificare la richiesta."
-          />
-        </RadioCardGroup>
-        {/* Outside the radio: a link inside it would navigate without selecting the option. */}
-        {written && (
-          <>
-            <p className={muted}>
-              La verifica parte quando PoliNetwork riceve il tuo messaggio: scrivilo dal link qui sotto. Lo trovi anche
-              nella pagina del progetto.
-            </p>
-            <a
-              className="inline-block text-sm break-all underline"
-              href={
-                written.channel === "email"
-                  ? mailtoHref(written.to, message.subject)
-                  : whatsappHref(written.to, message.text)
-              }
-              {...(written.channel === "whatsapp" && { target: "_blank", rel: "noreferrer" })}
-            >
-              {written.channel === "email" ? `Apri l’email per ${written.to}` : `Apri WhatsApp per ${written.to}`}
-            </a>
-          </>
-        )}
-        {choice === "email" && (
-          <TextField
-            label="Email di contatto"
-            type="email"
-            value={email}
-            onChange={setEmail}
-            onBlur={recheck}
-            error={contactError ?? undefined}
-            maxLength={320}
-          />
-        )}
-        {choice === "phone" && (
-          <TextField
-            label="Numero di telefono"
-            type="tel"
-            value={phone}
-            onChange={setPhone}
-            onBlur={recheck}
-            error={contactError ?? undefined}
-            maxLength={40}
-          />
-        )}
+          contacts={contacts}
+          message={claimMessage(project.title)}
+          error={contactError}
+          onBlur={recheck}
+        />
       </fieldset>
     </FormDialog>
   )

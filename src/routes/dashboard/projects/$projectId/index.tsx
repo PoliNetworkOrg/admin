@@ -12,7 +12,7 @@ import {
 import { getProjectOwners } from "@/features/project-portal/project-review.functions"
 import { hasPermission } from "@/server/permissions"
 
-export const Route = createFileRoute("/dashboard/projects/$projectId")({
+export const Route = createFileRoute("/dashboard/projects/$projectId/")({
   loader: async ({ params, context }) => {
     const parsed = projectRefSchema.safeParse({ projectId: Number(params.projectId) })
     if (!parsed.success) throw notFound()
@@ -34,14 +34,20 @@ export const Route = createFileRoute("/dashboard/projects/$projectId")({
         : undefined,
     ])
     if (!project) throw notFound()
-    // The viewer's claim waiting for the IT Lead, with how they chose to be verified. Only that panel needs it.
-    const request = project.openClaim
-      ? await getMyProjectRequest({ data: { id: project.openClaim.id } }).catch((error) => {
-          console.error(error)
-          return null
-        })
-      : null
-    return { project, request, contacts, owners }
+    // The viewer's claim waiting for the IT Lead, with how they chose to be verified, and for owners the project's open
+    // proposal with what it changes. Only their panels need them.
+    const optional = (id: string | undefined) =>
+      id
+        ? getMyProjectRequest({ data: { id } }).catch((error) => {
+            console.error(error)
+            return null
+          })
+        : null
+    const [request, change] = await Promise.all([
+      optional(project.openClaim?.id),
+      optional(project.mine ? project.openChange?.id : undefined),
+    ])
+    return { project, request, change, contacts, owners }
   },
   pendingComponent: () => (
     <>

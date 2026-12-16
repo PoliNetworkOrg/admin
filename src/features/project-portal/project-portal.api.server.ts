@@ -29,7 +29,7 @@ export function projectPortalApi(context: Context) {
     get: async (input: z.infer<typeof C.projectRefSchema>) =>
       C.projectDetailSchema.parse(await client.query("web.projectPortal.get", input)),
     request: async (input: z.infer<typeof C.requestRefSchema>) =>
-      C.myRequestSchema.parse(await client.query("web.projectPortal.request", input)),
+      C.requestDetailSchema.parse(await client.query("web.projectPortal.request", input)),
     supportContacts: async () =>
       C.projectSupportContactsSchema.parse(await client.query("web.projectPortal.supportContacts")),
     claim: async (input: z.infer<typeof C.claimSchema>) =>
@@ -38,6 +38,15 @@ export function projectPortalApi(context: Context) {
       C.requestResultSchema.parse(await client.mutation("web.projectPortal.withdraw", input)),
     leave: async (input: z.infer<typeof C.projectRefSchema>) =>
       projectResult.parse(await client.mutation("web.projectPortal.leave", input)),
+    saveCreation: async (input: z.input<typeof C.saveCreationSchema>) =>
+      C.requestDetailSchema.parse(await client.mutation("web.projectPortal.saveCreation", input)),
+    saveChange: async (input: z.input<typeof C.saveChangeSchema>) =>
+      C.requestDetailSchema.parse(await client.mutation("web.projectPortal.saveChange", input)),
+    submit: async (input: z.input<typeof C.submitSchema>) =>
+      C.requestResultSchema.parse(await client.mutation("web.projectPortal.submit", input)),
+    /** FormData `{ requestId, file }`: the backend checks the image and saves it in the draft at once. */
+    uploadLogo: async (input: FormData) =>
+      C.uploadLogoResultSchema.parse(await client.mutation("web.projectPortal.uploadLogo", input)),
     reviewList: async (input: z.infer<typeof C.reviewFilterSchema>) =>
       C.reviewListSchema.parse(await client.query("web.projectPortal.review.list", input)),
     reviewGet: async (input: z.infer<typeof C.requestRefSchema>) =>
@@ -46,6 +55,8 @@ export function projectPortalApi(context: Context) {
       C.requestResultSchema.parse(await client.mutation("web.projectPortal.review.approve", input)),
     reject: async (input: z.infer<typeof C.rejectSchema>) =>
       C.requestResultSchema.parse(await client.mutation("web.projectPortal.review.reject", input)),
+    markDuplicate: async (input: z.infer<typeof C.markDuplicateSchema>) =>
+      C.markDuplicateResultSchema.parse(await client.mutation("web.projectPortal.review.markDuplicate", input)),
     pendingCount: async () => count.parse(await client.query("web.projectPortal.review.pendingCount")),
     setSupportContacts: async (input: C.ProjectSupportContacts) =>
       C.projectSupportContactsSchema.parse(await client.mutation("web.projectPortal.review.setSupportContacts", input)),

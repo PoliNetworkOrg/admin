@@ -463,9 +463,20 @@ test("event handlers integrate protected server-function redirects with the rout
     "src/routes/associations/invite.tsx": ["acceptPortalInvitation"],
     "src/features/project-portal/project-portal-ui.tsx": ["withdrawProjectRequest"],
     "src/features/project-portal/project-claim-dialog.tsx": ["claimProject"],
+    "src/features/project-portal/project-proposal-pages.tsx": [
+      "saveProjectCreation",
+      "saveProjectChange",
+      "submitProjectRequest",
+      "uploadProjectLogo",
+    ],
+    "src/features/project-portal/project-portal-detail.tsx": ["submitProjectRequest"],
     "src/features/project-portal/project-owners-card.tsx": ["leaveProject", "addProjectOwner", "removeProjectOwner"],
     "src/features/project-portal/project-contacts.tsx": ["setProjectSupportContacts"],
-    "src/features/project-portal/project-request-page.tsx": ["approveProjectRequest", "rejectProjectRequest"],
+    "src/features/project-portal/project-request-page.tsx": [
+      "approveProjectRequest",
+      "rejectProjectRequest",
+      "markProjectDuplicate",
+    ],
     "src/features/soci/socio-dialogs.tsx": [
       "admitSocio",
       "findSociAccount",

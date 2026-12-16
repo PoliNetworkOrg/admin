@@ -78,7 +78,7 @@ export const MCP_EXCLUDED = {
   "src/features/association-portal/portal-review.functions.ts#createPoliNetworkEvent":
     "Association calendar events are proposed and reviewed by representatives and the Direttivo in the browser, like the rest of the association portal.",
   "src/features/project-portal/project-review.functions.ts#approveProjectRequest":
-    "Approving a claim makes its requester an owner once the IT Lead has verified them through the channel they chose: a person's decision, made in the dashboard.",
+    "Approving makes a claim's or a new project's requester an owner once the IT Lead has verified them through the channel they chose, and puts a new project or a change online: a person's decision, made in the dashboard after reading the comparison.",
   "src/features/project-portal/project-review.functions.ts#addProjectOwner":
     "Adding an owner gives an account the project at once, on the IT Lead's own check of who uses the address: a person's decision, made in the dashboard.",
   "src/features/auth/auth.functions.ts#getSessionState": "Browser session plumbing; whoami describes the MCP caller.",

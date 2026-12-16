@@ -1,37 +1,47 @@
-import { useRouteContext } from "@tanstack/react-router"
-import { ExternalLink, Globe, Link2, UserPlus } from "lucide-react"
+import { Link, useRouteContext, useRouter } from "@tanstack/react-router"
+import { useServerFn } from "@tanstack/react-start"
+import { ExternalLink, Globe, Link2, Pencil, Send, UserPlus } from "lucide-react"
 import { useState } from "react"
 import type { z } from "zod"
 
 import {
   buttonMotion,
+  ConfirmDialog,
+  InlineAlert,
   KeyValueList,
   RecordHeader,
   SectionCard,
   SectionEmpty,
   StatusBadge,
 } from "@/components/primitives"
-import { PageBar, PageContent, useCan } from "@/components/shell"
-import { Button } from "@/components/ui/button"
+import { appToast, PageBar, PageContent, useCan } from "@/components/shell"
+import { Button, buttonVariants } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
 
-import { PROJECT_RESOURCE_KIND_LABELS } from "../projects/projects.constants"
 import { projectWebsiteUrl } from "../projects/projects.validation"
 import { ClaimDialog } from "./project-claim-dialog"
+import { ProjectComparison } from "./project-comparison"
+import { publishedContent } from "./project-content"
 import { ManagedOwnersCard, OwnersCard } from "./project-owners-card"
+import { isStaleError } from "./project-portal-errors"
 import {
   formatDate,
   muted,
   ProjectMark,
   RequestStatusBadge,
+  resourceKindLabel,
+  StaleNotice,
   verificationItems,
   WithdrawRequestButton,
 } from "./project-portal-ui"
 import type {
   MyProjectRequest,
   ProjectDetail,
+  ProjectRequestDetail,
   ProjectSupportContacts,
   reviewOwnerSchema,
 } from "./project-portal.contract"
+import { submitProjectRequest } from "./project-portal.functions"
 
 const linkClass =
   "inline-flex max-w-full items-center gap-1 text-(--pn-accent) hover:text-(--pn-accent-hover) hover:underline"
@@ -43,12 +53,15 @@ const linkClass =
 export function ProjectPortalDetail({
   project,
   request,
+  change,
   contacts,
   owners,
 }: {
   project: ProjectDetail
   /** The viewer's claim waiting for the IT Lead, if any. */
   request: MyProjectRequest | null
+  /** For owners: the project's open proposal, null when there is none or it could not be read. */
+  change: ProjectRequestDetail | null
   contacts: ProjectSupportContacts
   /** The IT Lead's list, with addresses: undefined for everyone else, null when it could not be read. */
   owners: z.infer<typeof reviewOwnerSchema>[] | null | undefined
@@ -100,9 +113,20 @@ export function ProjectPortalDetail({
                   <UserPlus data-icon="inline-start" aria-hidden />
                   Gestisci questo progetto
                 </Button>
+              ) : project.mine && !project.openChange ? (
+                <Link
+                  className={cn(buttonVariants(), buttonMotion)}
+                  to="/dashboard/projects/$projectId/edit"
+                  params={{ projectId: String(project.id) }}
+                >
+                  <Pencil data-icon="inline-start" aria-hidden />
+                  Modifica
+                </Link>
               ) : undefined
             }
           />
+
+          {project.mine && project.openChange && <ProposalCard project={project} change={change} />}
 
           {request && (
             <SectionCard
@@ -159,7 +183,7 @@ export function ProjectPortalDetail({
                     <Link2 aria-hidden className="size-4 shrink-0 text-(--pn-fg-muted)" />
                     <div className="min-w-0">
                       <p className="text-sm font-medium">
-                        {PROJECT_RESOURCE_KIND_LABELS[resource.kind]}
+                        {resourceKindLabel[resource.kind]}
                         {resource.labelIt && ` · ${resource.labelIt}`}
                       </p>
                       <a href={resource.url} target="_blank" rel="noreferrer" className={`${linkClass} text-xs`}>
@@ -194,5 +218,94 @@ export function ProjectPortalDetail({
         />
       )}
     </>
+  )
+}
+
+/**
+ * The project's open proposal, which its owners share: what it changes against the website, the IT Lead's reason when
+ * it came back rejected, and «Modifica», «Invia per la revisione», «Ritira».
+ */
+function ProposalCard({ project, change }: { project: ProjectDetail; change: ProjectRequestDetail | null }) {
+  const router = useRouter()
+  const submit = useServerFn(submitProjectRequest)
+  const [sending, setSending] = useState(false)
+  const [stale, setStale] = useState(false)
+  const reload = () => router.invalidate({ sync: true })
+  if (!change?.content)
+    return (
+      <SectionCard title="Proposta di modifica">
+        <InlineAlert tone="warning">Non è stato possibile leggere la proposta. Ricarica la pagina.</InlineAlert>
+      </SectionCard>
+    )
+  const draft = change.status === "draft"
+  return (
+    <SectionCard
+      title="Proposta di modifica"
+      action={<RequestStatusBadge status={change.status} />}
+      footer={
+        <div className="flex flex-wrap justify-end gap-2">
+          <WithdrawRequestButton request={change} projectTitle={project.title} variant={draft ? "ghost" : "outline"} />
+          {draft && (
+            <>
+              <Link
+                className={cn(buttonVariants({ variant: "outline" }), buttonMotion)}
+                to="/dashboard/projects/$projectId/edit"
+                params={{ projectId: String(project.id) }}
+              >
+                <Pencil data-icon="inline-start" aria-hidden />
+                Modifica
+              </Link>
+              <Button className={buttonMotion} onClick={() => setSending(true)}>
+                <Send data-icon="inline-start" aria-hidden />
+                Invia per la revisione
+              </Button>
+            </>
+          )}
+        </div>
+      }
+    >
+      <div className="space-y-4">
+        {stale && <StaleNotice onReload={reload} />}
+        {draft && change.decisionReason && (
+          <InlineAlert tone="warning">
+            <p className="font-medium">L’IT Lead ha rifiutato la proposta</p>
+            <p className="whitespace-pre-wrap">{change.decisionReason}</p>
+            <p>Correggila e inviala di nuovo, oppure scartala.</p>
+          </InlineAlert>
+        )}
+        <p className={muted}>
+          {draft
+            ? `Bozza salvata il ${formatDate(change.updatedAt)}: gli owner la vedono e la modificano insieme. Il sito cambia solo quando l’IT Lead la approva.`
+            : `Inviata il ${formatDate(change.submittedAt ?? change.updatedAt)}: l’IT Lead la sta valutando. Fino ad allora il sito mostra la versione pubblicata; ritirala per modificarla.`}
+        </p>
+        <ProjectComparison before={publishedContent(project)} after={change.content} heading="Cosa cambia" />
+      </div>
+      <ConfirmDialog
+        open={sending}
+        onOpenChange={setSending}
+        tone="primary"
+        title="Inviare la proposta?"
+        description="L’IT Lead confronta le modifiche con la versione online e decide. Finché non decide puoi ritirarla."
+        confirmLabel="Invia per la revisione"
+        cancelLabel="Annulla"
+        onConfirm={async () => {
+          try {
+            await submit({ data: { id: change.id, revision: change.revision } })
+          } catch (error) {
+            if (!isStaleError(error)) throw error
+            console.error(error)
+            setStale(true)
+            return
+          }
+          try {
+            await reload()
+            appToast.success("Proposta inviata all’IT Lead.")
+          } catch (error) {
+            console.error(error)
+            appToast.warning("Proposta inviata. Non è stato possibile aggiornare la pagina: ricaricala.")
+          }
+        }}
+      />
+    </SectionCard>
   )
 }

@@ -41,7 +41,7 @@ import { Route as DashboardPeopleAdminsRouteImport } from './routes/dashboard/pe
 import { Route as DashboardPeopleFeesRouteImport } from './routes/dashboard/people/fees'
 import { Route as DashboardPeopleLinkingRouteImport } from './routes/dashboard/people/linking'
 import { Route as DashboardProjectsIndexRouteImport } from './routes/dashboard/projects/index'
-import { Route as DashboardProjectsProjectIdRouteImport } from './routes/dashboard/projects/$projectId'
+import { Route as DashboardProjectsNewRouteImport } from './routes/dashboard/projects/new'
 import { Route as DashboardRegulationsIndexRouteImport } from './routes/dashboard/regulations/index'
 import { Route as DashboardRegulationsDelegheRouteImport } from './routes/dashboard/regulations/deleghe'
 import { Route as DashboardReportsGroupLinksRouteImport } from './routes/dashboard/reports/group-links'
@@ -68,6 +68,8 @@ import { Route as DashboardPeopleSociIndexRouteImport } from './routes/dashboard
 import { Route as DashboardPeopleSociNumberRouteImport } from './routes/dashboard/people/soci/$number'
 import { Route as DashboardPeopleTeamsIndexRouteImport } from './routes/dashboard/people/teams/index'
 import { Route as DashboardPeopleTeamsTeamIdRouteImport } from './routes/dashboard/people/teams/$teamId'
+import { Route as DashboardProjectsProjectIdIndexRouteImport } from './routes/dashboard/projects/$projectId/index'
+import { Route as DashboardProjectsProjectIdEditRouteImport } from './routes/dashboard/projects/$projectId/edit'
 import { Route as DashboardProjectsRequestsIndexRouteImport } from './routes/dashboard/projects/requests/index'
 import { Route as DashboardProjectsRequestsRequestIdRouteImport } from './routes/dashboard/projects/requests/$requestId'
 import { Route as DashboardRegulationsDocumentsDocumentKeyRouteImport } from './routes/dashboard/regulations/documents/$documentKey'
@@ -245,12 +247,11 @@ const DashboardProjectsIndexRoute = DashboardProjectsIndexRouteImport.update({
   path: '/projects/',
   getParentRoute: () => DashboardRoute,
 } as any)
-const DashboardProjectsProjectIdRoute =
-  DashboardProjectsProjectIdRouteImport.update({
-    id: '/projects/$projectId',
-    path: '/projects/$projectId',
-    getParentRoute: () => DashboardRoute,
-  } as any)
+const DashboardProjectsNewRoute = DashboardProjectsNewRouteImport.update({
+  id: '/projects/new',
+  path: '/projects/new',
+  getParentRoute: () => DashboardRoute,
+} as any)
 const DashboardRegulationsIndexRoute =
   DashboardRegulationsIndexRouteImport.update({
     id: '/regulations/',
@@ -397,6 +398,18 @@ const DashboardPeopleTeamsTeamIdRoute =
     path: '/people/teams/$teamId',
     getParentRoute: () => DashboardRoute,
   } as any)
+const DashboardProjectsProjectIdIndexRoute =
+  DashboardProjectsProjectIdIndexRouteImport.update({
+    id: '/projects/$projectId/',
+    path: '/projects/$projectId/',
+    getParentRoute: () => DashboardRoute,
+  } as any)
+const DashboardProjectsProjectIdEditRoute =
+  DashboardProjectsProjectIdEditRouteImport.update({
+    id: '/projects/$projectId/edit',
+    path: '/projects/$projectId/edit',
+    getParentRoute: () => DashboardRoute,
+  } as any)
 const DashboardProjectsRequestsIndexRoute =
   DashboardProjectsRequestsIndexRouteImport.update({
     id: '/projects/requests/',
@@ -514,7 +527,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/people/admins': typeof DashboardPeopleAdminsRoute
   '/dashboard/people/fees': typeof DashboardPeopleFeesRoute
   '/dashboard/people/linking': typeof DashboardPeopleLinkingRoute
-  '/dashboard/projects/$projectId': typeof DashboardProjectsProjectIdRoute
+  '/dashboard/projects/new': typeof DashboardProjectsNewRoute
   '/dashboard/regulations/deleghe': typeof DashboardRegulationsDelegheRoute
   '/dashboard/reports/group-links': typeof DashboardReportsGroupLinksRoute
   '/dashboard/reports/resolved': typeof DashboardReportsResolvedRoute
@@ -542,6 +555,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/people/census/$campaignId': typeof DashboardPeopleCensusCampaignIdRoute
   '/dashboard/people/soci/$number': typeof DashboardPeopleSociNumberRoute
   '/dashboard/people/teams/$teamId': typeof DashboardPeopleTeamsTeamIdRoute
+  '/dashboard/projects/$projectId/edit': typeof DashboardProjectsProjectIdEditRoute
   '/dashboard/projects/requests/$requestId': typeof DashboardProjectsRequestsRequestIdRoute
   '/dashboard/regulations/documents/$documentKey': typeof DashboardRegulationsDocumentsDocumentKeyRoute
   '/dashboard/telegram/users/$userId': typeof DashboardTelegramUsersUserIdRoute
@@ -553,6 +567,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/people/census/': typeof DashboardPeopleCensusIndexRoute
   '/dashboard/people/soci/': typeof DashboardPeopleSociIndexRoute
   '/dashboard/people/teams/': typeof DashboardPeopleTeamsIndexRoute
+  '/dashboard/projects/$projectId/': typeof DashboardProjectsProjectIdIndexRoute
   '/dashboard/projects/requests/': typeof DashboardProjectsRequestsIndexRoute
   '/dashboard/regulations/drafts/': typeof DashboardRegulationsDraftsIndexRoute
   '/dashboard/telegram/users/': typeof DashboardTelegramUsersIndexRoute
@@ -589,7 +604,7 @@ export interface FileRoutesByTo {
   '/dashboard/people/admins': typeof DashboardPeopleAdminsRoute
   '/dashboard/people/fees': typeof DashboardPeopleFeesRoute
   '/dashboard/people/linking': typeof DashboardPeopleLinkingRoute
-  '/dashboard/projects/$projectId': typeof DashboardProjectsProjectIdRoute
+  '/dashboard/projects/new': typeof DashboardProjectsNewRoute
   '/dashboard/regulations/deleghe': typeof DashboardRegulationsDelegheRoute
   '/dashboard/reports/group-links': typeof DashboardReportsGroupLinksRoute
   '/dashboard/reports/resolved': typeof DashboardReportsResolvedRoute
@@ -617,6 +632,7 @@ export interface FileRoutesByTo {
   '/dashboard/people/census/$campaignId': typeof DashboardPeopleCensusCampaignIdRoute
   '/dashboard/people/soci/$number': typeof DashboardPeopleSociNumberRoute
   '/dashboard/people/teams/$teamId': typeof DashboardPeopleTeamsTeamIdRoute
+  '/dashboard/projects/$projectId/edit': typeof DashboardProjectsProjectIdEditRoute
   '/dashboard/projects/requests/$requestId': typeof DashboardProjectsRequestsRequestIdRoute
   '/dashboard/regulations/documents/$documentKey': typeof DashboardRegulationsDocumentsDocumentKeyRoute
   '/dashboard/telegram/users/$userId': typeof DashboardTelegramUsersUserIdRoute
@@ -628,6 +644,7 @@ export interface FileRoutesByTo {
   '/dashboard/people/census': typeof DashboardPeopleCensusIndexRoute
   '/dashboard/people/soci': typeof DashboardPeopleSociIndexRoute
   '/dashboard/people/teams': typeof DashboardPeopleTeamsIndexRoute
+  '/dashboard/projects/$projectId': typeof DashboardProjectsProjectIdIndexRoute
   '/dashboard/projects/requests': typeof DashboardProjectsRequestsIndexRoute
   '/dashboard/regulations/drafts': typeof DashboardRegulationsDraftsIndexRoute
   '/dashboard/telegram/users': typeof DashboardTelegramUsersIndexRoute
@@ -666,7 +683,7 @@ export interface FileRoutesById {
   '/dashboard/people/admins': typeof DashboardPeopleAdminsRoute
   '/dashboard/people/fees': typeof DashboardPeopleFeesRoute
   '/dashboard/people/linking': typeof DashboardPeopleLinkingRoute
-  '/dashboard/projects/$projectId': typeof DashboardProjectsProjectIdRoute
+  '/dashboard/projects/new': typeof DashboardProjectsNewRoute
   '/dashboard/regulations/deleghe': typeof DashboardRegulationsDelegheRoute
   '/dashboard/reports/group-links': typeof DashboardReportsGroupLinksRoute
   '/dashboard/reports/resolved': typeof DashboardReportsResolvedRoute
@@ -694,6 +711,7 @@ export interface FileRoutesById {
   '/dashboard/people/census/$campaignId': typeof DashboardPeopleCensusCampaignIdRoute
   '/dashboard/people/soci/$number': typeof DashboardPeopleSociNumberRoute
   '/dashboard/people/teams/$teamId': typeof DashboardPeopleTeamsTeamIdRoute
+  '/dashboard/projects/$projectId/edit': typeof DashboardProjectsProjectIdEditRoute
   '/dashboard/projects/requests/$requestId': typeof DashboardProjectsRequestsRequestIdRoute
   '/dashboard/regulations/documents/$documentKey': typeof DashboardRegulationsDocumentsDocumentKeyRoute
   '/dashboard/telegram/users/$userId': typeof DashboardTelegramUsersUserIdRoute
@@ -705,6 +723,7 @@ export interface FileRoutesById {
   '/dashboard/people/census/': typeof DashboardPeopleCensusIndexRoute
   '/dashboard/people/soci/': typeof DashboardPeopleSociIndexRoute
   '/dashboard/people/teams/': typeof DashboardPeopleTeamsIndexRoute
+  '/dashboard/projects/$projectId/': typeof DashboardProjectsProjectIdIndexRoute
   '/dashboard/projects/requests/': typeof DashboardProjectsRequestsIndexRoute
   '/dashboard/regulations/drafts/': typeof DashboardRegulationsDraftsIndexRoute
   '/dashboard/telegram/users/': typeof DashboardTelegramUsersIndexRoute
@@ -744,7 +763,7 @@ export interface FileRouteTypes {
     | '/dashboard/people/admins'
     | '/dashboard/people/fees'
     | '/dashboard/people/linking'
-    | '/dashboard/projects/$projectId'
+    | '/dashboard/projects/new'
     | '/dashboard/regulations/deleghe'
     | '/dashboard/reports/group-links'
     | '/dashboard/reports/resolved'
@@ -772,6 +791,7 @@ export interface FileRouteTypes {
     | '/dashboard/people/census/$campaignId'
     | '/dashboard/people/soci/$number'
     | '/dashboard/people/teams/$teamId'
+    | '/dashboard/projects/$projectId/edit'
     | '/dashboard/projects/requests/$requestId'
     | '/dashboard/regulations/documents/$documentKey'
     | '/dashboard/telegram/users/$userId'
@@ -783,6 +803,7 @@ export interface FileRouteTypes {
     | '/dashboard/people/census/'
     | '/dashboard/people/soci/'
     | '/dashboard/people/teams/'
+    | '/dashboard/projects/$projectId/'
     | '/dashboard/projects/requests/'
     | '/dashboard/regulations/drafts/'
     | '/dashboard/telegram/users/'
@@ -819,7 +840,7 @@ export interface FileRouteTypes {
     | '/dashboard/people/admins'
     | '/dashboard/people/fees'
     | '/dashboard/people/linking'
-    | '/dashboard/projects/$projectId'
+    | '/dashboard/projects/new'
     | '/dashboard/regulations/deleghe'
     | '/dashboard/reports/group-links'
     | '/dashboard/reports/resolved'
@@ -847,6 +868,7 @@ export interface FileRouteTypes {
     | '/dashboard/people/census/$campaignId'
     | '/dashboard/people/soci/$number'
     | '/dashboard/people/teams/$teamId'
+    | '/dashboard/projects/$projectId/edit'
     | '/dashboard/projects/requests/$requestId'
     | '/dashboard/regulations/documents/$documentKey'
     | '/dashboard/telegram/users/$userId'
@@ -858,6 +880,7 @@ export interface FileRouteTypes {
     | '/dashboard/people/census'
     | '/dashboard/people/soci'
     | '/dashboard/people/teams'
+    | '/dashboard/projects/$projectId'
     | '/dashboard/projects/requests'
     | '/dashboard/regulations/drafts'
     | '/dashboard/telegram/users'
@@ -895,7 +918,7 @@ export interface FileRouteTypes {
     | '/dashboard/people/admins'
     | '/dashboard/people/fees'
     | '/dashboard/people/linking'
-    | '/dashboard/projects/$projectId'
+    | '/dashboard/projects/new'
     | '/dashboard/regulations/deleghe'
     | '/dashboard/reports/group-links'
     | '/dashboard/reports/resolved'
@@ -923,6 +946,7 @@ export interface FileRouteTypes {
     | '/dashboard/people/census/$campaignId'
     | '/dashboard/people/soci/$number'
     | '/dashboard/people/teams/$teamId'
+    | '/dashboard/projects/$projectId/edit'
     | '/dashboard/projects/requests/$requestId'
     | '/dashboard/regulations/documents/$documentKey'
     | '/dashboard/telegram/users/$userId'
@@ -934,6 +958,7 @@ export interface FileRouteTypes {
     | '/dashboard/people/census/'
     | '/dashboard/people/soci/'
     | '/dashboard/people/teams/'
+    | '/dashboard/projects/$projectId/'
     | '/dashboard/projects/requests/'
     | '/dashboard/regulations/drafts/'
     | '/dashboard/telegram/users/'
@@ -1186,11 +1211,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardProjectsIndexRouteImport
       parentRoute: typeof DashboardRoute
     }
-    '/dashboard/projects/$projectId': {
-      id: '/dashboard/projects/$projectId'
-      path: '/projects/$projectId'
-      fullPath: '/dashboard/projects/$projectId'
-      preLoaderRoute: typeof DashboardProjectsProjectIdRouteImport
+    '/dashboard/projects/new': {
+      id: '/dashboard/projects/new'
+      path: '/projects/new'
+      fullPath: '/dashboard/projects/new'
+      preLoaderRoute: typeof DashboardProjectsNewRouteImport
       parentRoute: typeof DashboardRoute
     }
     '/dashboard/regulations/': {
@@ -1375,6 +1400,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardPeopleTeamsTeamIdRouteImport
       parentRoute: typeof DashboardRoute
     }
+    '/dashboard/projects/$projectId/': {
+      id: '/dashboard/projects/$projectId/'
+      path: '/projects/$projectId'
+      fullPath: '/dashboard/projects/$projectId/'
+      preLoaderRoute: typeof DashboardProjectsProjectIdIndexRouteImport
+      parentRoute: typeof DashboardRoute
+    }
+    '/dashboard/projects/$projectId/edit': {
+      id: '/dashboard/projects/$projectId/edit'
+      path: '/projects/$projectId/edit'
+      fullPath: '/dashboard/projects/$projectId/edit'
+      preLoaderRoute: typeof DashboardProjectsProjectIdEditRouteImport
+      parentRoute: typeof DashboardRoute
+    }
     '/dashboard/projects/requests/': {
       id: '/dashboard/projects/requests/'
       path: '/projects/requests'
@@ -1534,7 +1573,7 @@ interface DashboardRouteChildren {
   DashboardPeopleAdminsRoute: typeof DashboardPeopleAdminsRoute
   DashboardPeopleFeesRoute: typeof DashboardPeopleFeesRoute
   DashboardPeopleLinkingRoute: typeof DashboardPeopleLinkingRoute
-  DashboardProjectsProjectIdRoute: typeof DashboardProjectsProjectIdRoute
+  DashboardProjectsNewRoute: typeof DashboardProjectsNewRoute
   DashboardRegulationsDelegheRoute: typeof DashboardRegulationsDelegheRoute
   DashboardReportsGroupLinksRoute: typeof DashboardReportsGroupLinksRoute
   DashboardReportsResolvedRoute: typeof DashboardReportsResolvedRoute
@@ -1553,6 +1592,7 @@ interface DashboardRouteChildren {
   DashboardPeopleCensusCampaignIdRoute: typeof DashboardPeopleCensusCampaignIdRoute
   DashboardPeopleSociNumberRoute: typeof DashboardPeopleSociNumberRoute
   DashboardPeopleTeamsTeamIdRoute: typeof DashboardPeopleTeamsTeamIdRoute
+  DashboardProjectsProjectIdEditRoute: typeof DashboardProjectsProjectIdEditRoute
   DashboardProjectsRequestsRequestIdRoute: typeof DashboardProjectsRequestsRequestIdRoute
   DashboardRegulationsDocumentsDocumentKeyRoute: typeof DashboardRegulationsDocumentsDocumentKeyRoute
   DashboardTelegramUsersUserIdRoute: typeof DashboardTelegramUsersUserIdRoute
@@ -1561,6 +1601,7 @@ interface DashboardRouteChildren {
   DashboardPeopleCensusIndexRoute: typeof DashboardPeopleCensusIndexRoute
   DashboardPeopleSociIndexRoute: typeof DashboardPeopleSociIndexRoute
   DashboardPeopleTeamsIndexRoute: typeof DashboardPeopleTeamsIndexRoute
+  DashboardProjectsProjectIdIndexRoute: typeof DashboardProjectsProjectIdIndexRoute
   DashboardProjectsRequestsIndexRoute: typeof DashboardProjectsRequestsIndexRoute
   DashboardRegulationsDraftsIndexRoute: typeof DashboardRegulationsDraftsIndexRoute
   DashboardTelegramUsersIndexRoute: typeof DashboardTelegramUsersIndexRoute
@@ -1587,7 +1628,7 @@ const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardPeopleAdminsRoute: DashboardPeopleAdminsRoute,
   DashboardPeopleFeesRoute: DashboardPeopleFeesRoute,
   DashboardPeopleLinkingRoute: DashboardPeopleLinkingRoute,
-  DashboardProjectsProjectIdRoute: DashboardProjectsProjectIdRoute,
+  DashboardProjectsNewRoute: DashboardProjectsNewRoute,
   DashboardRegulationsDelegheRoute: DashboardRegulationsDelegheRoute,
   DashboardReportsGroupLinksRoute: DashboardReportsGroupLinksRoute,
   DashboardReportsResolvedRoute: DashboardReportsResolvedRoute,
@@ -1607,6 +1648,7 @@ const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardPeopleCensusCampaignIdRoute: DashboardPeopleCensusCampaignIdRoute,
   DashboardPeopleSociNumberRoute: DashboardPeopleSociNumberRoute,
   DashboardPeopleTeamsTeamIdRoute: DashboardPeopleTeamsTeamIdRoute,
+  DashboardProjectsProjectIdEditRoute: DashboardProjectsProjectIdEditRoute,
   DashboardProjectsRequestsRequestIdRoute:
     DashboardProjectsRequestsRequestIdRoute,
   DashboardRegulationsDocumentsDocumentKeyRoute:
@@ -1617,6 +1659,7 @@ const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardPeopleCensusIndexRoute: DashboardPeopleCensusIndexRoute,
   DashboardPeopleSociIndexRoute: DashboardPeopleSociIndexRoute,
   DashboardPeopleTeamsIndexRoute: DashboardPeopleTeamsIndexRoute,
+  DashboardProjectsProjectIdIndexRoute: DashboardProjectsProjectIdIndexRoute,
   DashboardProjectsRequestsIndexRoute: DashboardProjectsRequestsIndexRoute,
   DashboardRegulationsDraftsIndexRoute: DashboardRegulationsDraftsIndexRoute,
   DashboardTelegramUsersIndexRoute: DashboardTelegramUsersIndexRoute,

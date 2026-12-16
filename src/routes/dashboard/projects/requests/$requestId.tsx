@@ -3,6 +3,7 @@ import { createFileRoute, notFound } from "@tanstack/react-router"
 import { RecordSkeleton } from "@/components/primitives"
 import { PageBar, PageContent } from "@/components/shell"
 import { requestRefSchema } from "@/features/project-portal/project-portal.contract"
+import { getProjectDirectory } from "@/features/project-portal/project-portal.functions"
 import { ProjectRequestPage } from "@/features/project-portal/project-request-page"
 import { getProjectRequest } from "@/features/project-portal/project-review.functions"
 
@@ -12,7 +13,15 @@ export const Route = createFileRoute("/dashboard/projects/requests/$requestId")(
     if (!parsed.success) throw notFound()
     const request = await getProjectRequest({ data: parsed.data })
     if (!request) throw notFound()
-    return request
+    // A new project waiting for a decision may be a duplicate of a published one: the dialog lists them.
+    const directory =
+      request.kind === "creation" && request.status === "submitted"
+        ? await getProjectDirectory().catch((error) => {
+            console.error(error)
+            return null
+          })
+        : null
+    return { request, directory }
   },
   pendingComponent: () => (
     <>
@@ -25,6 +34,6 @@ export const Route = createFileRoute("/dashboard/projects/requests/$requestId")(
   component: Page,
 })
 function Page() {
-  const request = Route.useLoaderData()
-  return <ProjectRequestPage key={request.id} request={request} />
+  const { request, directory } = Route.useLoaderData()
+  return <ProjectRequestPage key={request.id} request={request} directory={directory} />
 }
