@@ -26,6 +26,8 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { cn } from "@/lib/utils"
 
 import { useCourseCatalogue } from "./portal-course-fields"
+import { affordability, refundable } from "./portal-credits"
+import { PromotionCostPanel } from "./portal-credits-ui"
 import { formatMoment } from "./portal-dates"
 import { parseForm } from "./portal-form"
 import { PortalMedia } from "./portal-media"
@@ -36,6 +38,7 @@ import {
   earliestDesiredAt,
   isOverdue,
   PROMOTION_QUEUE_STATUSES,
+  PROMOTION_RULES_URL,
   PROMOTION_STATUS_LABEL,
   PROMOTION_STATUS_TONE,
   promotionTransitionLabel,
@@ -43,6 +46,8 @@ import {
 } from "./portal-promotions"
 import { listStatusWidth, panelClass, PortalBadge, ReasonDialog, TextField } from "./portal-ui"
 import {
+  type CreditAccount,
+  type CreditRules,
   type Promotion,
   promotionCommandSchema,
   type PromotionCommand,
@@ -51,9 +56,6 @@ import {
 } from "./portal.contract"
 import { reviewPortalPromotion } from "./promotion-review.functions"
 import { changePortalPromotion } from "./promotion.functions"
-
-/** RRI reg. 4 (Regole di condotta generale), whose art. 7 sets the rules for promotions. */
-export const PROMOTION_RULES_URL = "https://polinetwork.org/documenti/view/regolamento-per-gli-utenti"
 
 type Action = PromotionCommand extends infer T
   ? T extends PromotionCommand
@@ -269,11 +271,32 @@ const reasonDialogs = {
   },
 } as const
 
+/** Whether rejecting or withdrawing gives the debited credits back: only while their semester is the last opened. */
+function refundSentence(p: Promotion, account: CreditAccount | null) {
+  const final = p.cost?.final
+  if (!final || final.amount === 0 || !["approved", "scheduled"].includes(p.status)) return ""
+  if (!account) return " I crediti addebitati verranno restituiti se il loro semestre non è finito."
+  return refundable(final.period, account)
+    ? " I crediti addebitati verranno restituiti."
+    : " I crediti addebitati non verranno restituiti: il semestre è finito."
+}
+
+/** The timeline's note on the credits of a rejection or a withdrawal after approval. */
+const creditsNote = { returned: "crediti restituiti", notReturned: "crediti non restituiti: il semestre era finito" }
+
 /**
- * One promotion request: the message as it will be posted, its targets in words, the confirmed groups, the schedule
- * and the links once published, the timeline and the actions the state and the viewer's role allow.
+ * One promotion request: the message as it will be posted, its targets in words, the confirmed groups, the cost while
+ * credits are on, the schedule and the links once published, the timeline and the actions the state and the viewer's
+ * role allow. `credits`: the rules and the association's account while credits are on (the account null when it could
+ * not be read); null when they're off.
  */
-export function PromotionPage({ promotion: p }: { promotion: Promotion }) {
+export function PromotionPage({
+  promotion: p,
+  credits,
+}: {
+  promotion: Promotion
+  credits: { rules: CreditRules; account: CreditAccount | null } | null
+}) {
   const router = useRouter()
   const catalogue = useCourseCatalogue()
   const change = useServerFn(changePortalPromotion)
@@ -309,6 +332,9 @@ export function PromotionPage({ promotion: p }: { promotion: Promotion }) {
         ? p.transitions.findLast((t) => t.kind === "transition" && t.to === "rejected")?.body
         : undefined
   const decide = p.reviewer && p.status === "submitted"
+  // As in the form: a request over the balance stays a draft (the backend refuses it anyway).
+  const overBalance =
+    p.canSubmit && !!p.cost && !!credits?.account && affordability(p.cost.breakdown, credits.account).over
   const programme = p.reviewer && (p.status === "approved" || p.status === "scheduled")
   return (
     <>
@@ -358,7 +384,7 @@ export function PromotionPage({ promotion: p }: { promotion: Promotion }) {
                         p.status === "changes_requested" ? "Richiesta inviata di nuovo." : "Richiesta inviata."
                       )
                     }
-                    trigger={<Button>Invia a PoliNetwork</Button>}
+                    trigger={<Button disabled={overBalance}>Invia a PoliNetwork</Button>}
                   />
                 )}
                 {decide && (
@@ -388,6 +414,12 @@ export function PromotionPage({ promotion: p }: { promotion: Promotion }) {
               </>
             }
           />
+          {overBalance && (
+            <InlineAlert tone="warning">
+              Il costo stimato supera i crediti disponibili, contando quelli già previsti per le richieste inviate: la
+              richiesta non si può inviare. Togli qualche destinatario o aspetta il prossimo semestre.
+            </InlineAlert>
+          )}
           {p.canEdit && !p.canSubmit && (
             <InlineAlert tone="info">Solo un responsabile può inviare la richiesta a PoliNetwork.</InlineAlert>
           )}
@@ -475,7 +507,13 @@ export function PromotionPage({ promotion: p }: { promotion: Promotion }) {
               </p>
             )}
           </section>
-          {/* Phase 6 (PoliNetworkOrg/admin#240) adds the cost preview here, beside the targets it prices. */}
+          {p.cost && (
+            <PromotionCostPanel
+              cost={p.cost}
+              targets={c.targets}
+              percent={credits?.rules.ownCourseMultiplierPercent ?? null}
+            />
+          )}
           <section className={panelClass} aria-labelledby="promotion-dates">
             <h2 id="promotion-dates" className="font-medium">
               Date
@@ -531,6 +569,7 @@ export function PromotionPage({ promotion: p }: { promotion: Promotion }) {
                   <div className="flex flex-wrap items-baseline justify-between gap-x-3">
                     <p className="font-medium">
                       {promotionTransitionLabel(t, formatMoment)}
+                      {t.data?.credits ? ` · ${creditsNote[t.data.credits]}` : ""}
                       {t.to === "changes_requested" && t.body ? `: ${t.body}` : ""}
                     </p>
                     <time dateTime={t.at} className="text-[13px] text-(--pn-fg-muted)">
@@ -598,7 +637,11 @@ export function PromotionPage({ promotion: p }: { promotion: Promotion }) {
       {dialog?.kind === "reason" && (
         <ReasonDialog
           title={reasonDialogs[dialog.action].title}
-          description={reasonDialogs[dialog.action].description}
+          description={
+            dialog.action === "requestChanges"
+              ? reasonDialogs[dialog.action].description
+              : `${reasonDialogs[dialog.action].description}${refundSentence(p, credits?.account ?? null)}`
+          }
           label={reasonDialogs[dialog.action].label}
           danger={reasonDialogs[dialog.action].danger}
           initial={dialog.initial}
@@ -616,8 +659,11 @@ export function PromotionPage({ promotion: p }: { promotion: Promotion }) {
       {dialog?.kind === "approve" && (
         <ApproveDialog
           promotion={p}
+          credits={credits}
           onClose={() => setDialog(null)}
-          onApprove={(chosen) => run({ action: "approve", groups: chosen }, "Promozione approvata.")}
+          onApprove={(chosen, otherPrices) =>
+            run({ action: "approve", groups: chosen, otherPrices }, "Promozione approvata.")
+          }
           onRequestChanges={(reason) => setDialog({ kind: "reason", action: "requestChanges", initial: reason })}
         />
       )}

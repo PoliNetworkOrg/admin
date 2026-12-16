@@ -2,6 +2,7 @@ import {
   CalendarDays,
   BookOpen,
   CircleCheck,
+  Coins,
   CircleQuestionMark,
   ClipboardList,
   Cloud,
@@ -129,6 +130,7 @@ export type PageMatch =
   | { kind: "association-event"; eventId: string }
   | { kind: "association-promotions" }
   | { kind: "association-promotion"; promotionId: string }
+  | { kind: "association-credits" }
   | { kind: "account" }
   | { kind: "account-me" }
   | { kind: "people-overview" }
@@ -511,6 +513,13 @@ const associations: Service = {
       path: "/dashboard/associations/promotions",
       permission: "associations:promotions:review",
     },
+    {
+      id: "credits",
+      title: "Crediti",
+      icon: Coins,
+      path: "/dashboard/associations/credits",
+      permission: "associations:credits:manage",
+    },
   ],
 }
 
@@ -640,6 +649,7 @@ export function matchPath(pathname: string): PageMatch {
     return third === undefined
       ? { kind: "association-promotions" }
       : { kind: "association-promotion", promotionId: third }
+  if (head === "associations" && second === "credits" && third === undefined) return { kind: "association-credits" }
   if (head === "associations" && third === undefined)
     return second ? { kind: "association-detail", id: second } : { kind: "association-portal" }
   if (head === "account" && second === undefined) return { kind: "account" }
@@ -750,6 +760,7 @@ export function serviceFor(match: PageMatch): Service {
     case "association-event":
     case "association-promotions":
     case "association-promotion":
+    case "association-credits":
       return associations
     case "overview":
     case "not-found":
@@ -831,6 +842,8 @@ export function sectionFor(match: PageMatch): Section | null {
       return section(associations, "events")
     case "association-promotions":
       return section(associations, "promotions")
+    case "association-credits":
+      return section(associations, "credits")
     case "overview":
     case "not-found":
       return null

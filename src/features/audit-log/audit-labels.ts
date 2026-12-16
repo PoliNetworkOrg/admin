@@ -72,6 +72,10 @@ const ACTIONS = new Map([
   ["associationPromotions.create", "Created promotion request"],
   ["associationPromotions.command", "Changed promotion request"],
   ["associationPromotions.uploadPoster", "Uploaded promotion poster"],
+  ["associationCredits.saveRules", "Saved credit rules"],
+  ["associationCredits.openPeriod", "Opened credit semester"],
+  ["associationCredits.adjust", "Adjusted association credits"],
+  ["associationCredits.sanction", "Sanctioned association credits"],
   ["web.acknowledgements.projects.create", "Added Ringraziamenti project"],
   ["web.acknowledgements.projects.update", "Edited Ringraziamenti project"],
   ["web.acknowledgements.projects.reorder", "Reordered Ringraziamenti projects"],
@@ -217,6 +221,9 @@ const TARGET_TYPES = new Map([
   ["web.association.settings", "Association portal contacts"],
   ["web.association.event", "Association event"],
   ["web.association.promotion", "Promotion request"],
+  ["web.association.credits", "Association credits"],
+  ["web.association.creditRules", "Credit rules"],
+  ["web.association.creditPeriod", "Credit semester"],
   ["web.acknowledgementProject", "Ringraziamenti project"],
   ["web.acknowledgementProjects", "Ringraziamenti projects"],
   ["web.acknowledgementSection", "Ringraziamenti section"],
@@ -298,9 +305,12 @@ function isArea(value: string): value is AuditArea {
 
 /**
  * Areas the backend records before the installed backend types list them (`AuditArea`): promotion requests
- * (backend#243). Move each into `AREA_LABEL` once the types include it.
+ * (backend#243) and promotion credits (backend#245). Move each into `AREA_LABEL` once the types include it.
  */
-const NEWER_AREA_LABEL = new Map([["associationPromotions", "Association promotions"]])
+const NEWER_AREA_LABEL = new Map([
+  ["associationPromotions", "Association promotions"],
+  ["associationCredits", "Association credits"],
+])
 
 /** Where the change was made: "Telegram" for `tg.grants.create`. */
 export function areaLabel(action: string) {

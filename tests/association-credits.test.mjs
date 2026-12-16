@@ -1,0 +1,522 @@
+import assert from "node:assert/strict"
+import { randomUUID } from "node:crypto"
+import test from "node:test"
+
+import {
+  affordability,
+  breakdownNotes,
+  bucketTotals,
+  creditsText,
+  currentPeriod,
+  DEFAULT_CREDIT_RULES,
+  formatCredits,
+  formatSignedCredits,
+  isPeriodStart,
+  nextPeriod,
+  parseCredits,
+  periodLabel,
+  periodOf,
+  periodsFrom,
+  previousPeriod,
+  promotionCost,
+  refundable,
+  rulesChanges,
+} from "../src/features/association-portal/portal-credits.ts"
+import { portalSubmissionError } from "../src/features/association-portal/portal-errors.ts"
+import {
+  creditAdjustSchema,
+  creditRulesSchema,
+  promotionCommandSchema,
+} from "../src/features/association-portal/portal.contract.ts"
+import { createPortalFixture, SAMPLE_GROUPS } from "../src/features/association-portal/portal.fake.server.ts"
+
+const DAY = 86_400_000
+const ALFA = "ad324998-e174-40f9-bf42-a8edb86a5b31"
+const PRICED = "3f6b1c2d-8e4a-4b5c-9d7e-1a2b3c4d5e09"
+const FONDINF = -1001234554322
+const operatorUser = { sub: "local-operator", name: "Laura Neri", email: "laura@example.org" }
+const giulia = { sub: "sample-responsible", name: "Giulia Bianchi" }
+const marco = { sub: "sample-beta", name: "Marco Rossi" }
+
+/** Agent mode's samples with credits on: Alfa has a bonus course (531), Beta is sanctioned. */
+function fixture({ credits = true } = {}) {
+  const f = createPortalFixture(operatorUser, "operator", { samples: true, credits })
+  return {
+    ...f,
+    manager: f.viewer(operatorUser, ["admin:access", "associations:credits:manage"]),
+    reviewer: f.viewer(operatorUser, ["admin:access", "associations:promotions:review"]),
+    approver: f.viewer(operatorUser, ["admin:access", "associations:review"]),
+    responsible: f.viewer(giulia, []),
+    outsider: f.viewer(marco, []),
+  }
+}
+const refusal = (promise) =>
+  promise.then(
+    () => assert.fail("expected a refusal"),
+    (error) => error.message
+  )
+const at = (days) => new Date(Date.now() + days * DAY).toISOString()
+const content = (targets) => ({
+  title: "Serata di giochi",
+  text: "Vi aspettiamo in aula studio.",
+  link: null,
+  poster: null,
+  targets,
+  desiredAt: at(10),
+  deadlineAt: null,
+  noteForReviewers: "",
+})
+const byText = (a, b) => String(a).localeCompare(String(b))
+/** A copy made in this context, for deepEqual against objects built elsewhere. */
+const plain = (value) => JSON.parse(JSON.stringify(value))
+
+// Shared fixtures: the rules agent mode seeds (bonus for 531), Alfa's published courses, and the exams' tracks.
+const RULES = { ...DEFAULT_CREDIT_RULES, enabled: true, bonus: { amount: 100, courseCodes: [531] } }
+const COURSES = [531, 481]
+const EXAMS = { "054322": [531], "052500": [514, 507] }
+const examCourses = (code) => EXAMS[code] ?? []
+const costOf = (targets, extra = {}) =>
+  promotionCost(targets, { rules: RULES, courses: COURSES, examCourses, bonusBalance: 100, ...extra })
+
+/** One target alone: amount, multiplied, bucket. */
+const COST_CASES = [
+  ["PoliAssociazioni is free", { kind: "poliassociazioni" }, [0, false, "general"]],
+  [
+    "a level's general groups, one in the estimate",
+    { kind: "levelGeneral", level: "bachelor" },
+    [200, false, "general"],
+  ],
+  ["all of another course's groups", { kind: "courseAll", courseCode: 542 }, [300, false, "general"]],
+  [
+    "all of its own bonus course's groups: half price, more than the bonus",
+    { kind: "courseAll", courseCode: 531 },
+    [150, true, "general"],
+  ],
+  [
+    "its own bonus course's channel: half price, from the bonus",
+    { kind: "courseBroadcast", courseCode: 531 },
+    [50, true, "bonus"],
+  ],
+  ["another course's channel", { kind: "courseBroadcast", courseCode: 1021 }, [100, false, "general"]],
+  [
+    "an exam in its course's tracks, no course named",
+    { kind: "examGroup", examCode: "054322", courseCode: null },
+    [25, true, "bonus"],
+  ],
+  ["an exam outside its courses", { kind: "examGroup", examCode: "052500", courseCode: null }, [50, false, "general"]],
+  [
+    "an exam narrowed to its own course without the bonus",
+    { kind: "examGroup", examCode: "052500", courseCode: 481 },
+    [25, true, "general"],
+  ],
+  ["anything else is unpriced", { kind: "other", description: "Bacheca del DEIB" }, [null, false, "general"]],
+]
+
+void test("amounts are hundredths that read and parse the Italian way", () => {
+  assert.equal(formatCredits(150), "1,5")
+  assert.equal(formatCredits(300), "3")
+  assert.equal(formatCredits(25), "0,25")
+  assert.equal(formatCredits(-50), "−0,5")
+  assert.equal(formatSignedCredits(300), "+3")
+  assert.equal(formatSignedCredits(-50), "−0,5")
+  assert.equal(creditsText(100), "1 credito")
+  assert.equal(creditsText(150), "1,5 crediti")
+  assert.equal(creditsText(0), "0 crediti")
+  for (const [text, value] of [
+    ["1,5", 150],
+    ["1.5", 150],
+    ["+2", 200],
+    ["-0,25", -25],
+    ["−0,5", -50],
+    [" 3 ", 300],
+    ["1,555", null],
+    ["uno", null],
+    ["", null],
+  ])
+    assert.equal(parseCredits(text), value, text)
+})
+
+void test("semesters are named by their first day in Rome, from the rules' starts", () => {
+  const rules = DEFAULT_CREDIT_RULES
+  assert.equal(periodOf(rules, "2027-01-31"), "2026-09-01")
+  assert.equal(periodOf(rules, "2027-02-01"), "2027-02-01")
+  assert.equal(periodOf(rules, "2027-08-31"), "2027-02-01")
+  assert.equal(periodOf(rules, "2027-09-01"), "2027-09-01")
+  assert.equal(nextPeriod(rules, "2026-09-01"), "2027-02-01")
+  assert.equal(nextPeriod(rules, "2027-02-01"), "2027-09-01")
+  assert.equal(previousPeriod(rules, "2027-02-01"), "2026-09-01")
+  assert.equal(previousPeriod(rules, "2026-09-01"), "2026-02-01")
+  assert.deepEqual(periodsFrom(rules, "2026-09-01", 3), ["2026-09-01", "2027-02-01", "2027-09-01"])
+  assert.equal(isPeriodStart(rules, "2027-02-01"), true)
+  assert.equal(isPeriodStart(rules, "2027-02-02"), false)
+  // 31 January, 23:30 UTC is already 1 February in Rome.
+  assert.equal(currentPeriod(rules, Date.UTC(2027, 0, 31, 23, 30)), "2027-02-01")
+  assert.equal(currentPeriod(rules, Date.UTC(2027, 0, 31, 22, 30)), "2026-09-01")
+  assert.equal(periodLabel("2027-02-01"), "Semestre dal 1 febbraio 2027")
+})
+
+void test("each target kind costs as the rules say, with the own-course discount and the bonus", () => {
+  for (const [name, target, [amount, multiplied, bucket]] of COST_CASES) {
+    const cost = costOf([target])
+    assert.deepEqual(cost.breakdown, [{ targetIndex: 0, amount, multiplied, bucket }], name)
+    assert.equal(cost.estimate, amount ?? 0, name)
+    assert.equal(cost.unpriced, amount === null, name)
+  }
+  // The bonus goes to the targets in order, each whole or not at all.
+  const channel = { kind: "courseBroadcast", courseCode: 531 }
+  const exam = { kind: "examGroup", examCode: "054322", courseCode: null }
+  assert.deepEqual(
+    costOf([channel, channel, exam]).breakdown.map((b) => b.bucket),
+    ["bonus", "bonus", "general"]
+  )
+  assert.deepEqual(
+    costOf([channel, exam], { bonusBalance: 60 }).breakdown.map((b) => b.bucket),
+    ["bonus", "general"]
+  )
+  // A course with the bonus that the association doesn't list: no discount, no bonus.
+  assert.deepEqual(costOf([channel], { courses: [] }).breakdown[0], {
+    targetIndex: 0,
+    amount: 100,
+    multiplied: false,
+    bucket: "general",
+  })
+  // At approval: the confirmed groups and the reviewer's price.
+  const final = costOf([{ kind: "levelGeneral", level: "bachelor" }, exam, { kind: "other", description: "Bacheca" }], {
+    groupCount: (index) => [2, 3, 1][index],
+    otherPrices: new Map([[2, 120]]),
+    bonusBalance: 0,
+  })
+  assert.deepEqual(
+    final.breakdown.map((b) => b.amount),
+    [400, 75, 120]
+  )
+  assert.deepEqual([final.estimate, final.unpriced], [595, false])
+  assert.deepEqual(bucketTotals(final.breakdown), { general: 595, bonus: 0 })
+})
+
+void test("the fake charges what the form estimates, for every target kind", async () => {
+  const f = fixture()
+  for (const [name, target] of COST_CASES) {
+    // 481 is no longer offered: a new request can't name it.
+    if (target.courseCode === 481) continue
+    const id = randomUUID()
+    await f.promotions.create(f.responsible, { id, associationId: ALFA, content: content([target]) })
+    const p = await f.promotions.get(f.responsible, id)
+    assert.deepEqual(plain(p.cost), plain({ ...costOf([target]), final: null }), name)
+  }
+})
+
+void test("sending is refused over the balance, less what the submitted requests expect to use", async () => {
+  const f = fixture()
+  const account = await f.credits.account(f.responsible, ALFA)
+  // 3 granted, 1,5 for the Torneo di Go, 1 back by hand; 1,5 + 0,25 expected by the two submitted requests.
+  assert.deepEqual(plain(account.balance), { general: 250, bonus: 100 })
+  assert.equal(account.expected, 175)
+  assert.deepEqual(plain(account.courses), [531, 481])
+  assert.equal(account.period, previousPeriod(RULES, currentPeriod(RULES)))
+  assert.deepEqual(account.entries.map((e) => e.kind).sort(byText), ["adjustment", "bonus", "debit", "grant"])
+  assert.equal(affordability(costOf([{ kind: "courseBroadcast", courseCode: 1021 }]).breakdown, account).over, true)
+  assert.deepEqual(
+    plain(affordability(costOf([{ kind: "examGroup", examCode: "052500", courseCode: null }]).breakdown, account)),
+    {
+      over: false,
+      available: 75,
+      after: { general: 25, bonus: 100 },
+    }
+  )
+
+  const send = async (targets) => {
+    const id = randomUUID()
+    await f.promotions.create(f.responsible, { id, associationId: ALFA, content: content(targets) })
+    const p = await f.promotions.get(f.responsible, id)
+    return f.promotions.command(f.responsible, { action: "submit", id, revision: p.revision })
+  }
+  assert.equal(
+    await refusal(send([{ kind: "courseBroadcast", courseCode: 1021 }])),
+    "Not enough credits for this request"
+  )
+  await send([{ kind: "examGroup", examCode: "052500", courseCode: null }])
+  // The bonus pays for its own course's channel, whatever the general credits.
+  await send([{ kind: "courseBroadcast", courseCode: 531 }])
+  assert.equal((await f.credits.account(f.responsible, ALFA)).expected, 275)
+})
+
+void test("approval prices every other target, debits both buckets, and a rejection gives them back", async () => {
+  const f = fixture()
+  let p = await f.promotions.get(f.reviewer, PRICED)
+  assert.deepEqual(plain(p.cost), {
+    estimate: 25,
+    unpriced: true,
+    breakdown: [
+      { targetIndex: 0, amount: 25, multiplied: true, bucket: "bonus" },
+      { targetIndex: 1, amount: null, multiplied: false, bucket: "general" },
+    ],
+    final: null,
+  })
+  const groups = [
+    { targetIndex: 0, telegramId: FONDINF, title: "Fondamenti di Informatica" },
+    { targetIndex: 1, telegramId: null, title: "Bacheca degli annunci del DEIB" },
+  ]
+  assert.ok(SAMPLE_GROUPS.some((g) => g.telegramId === FONDINF))
+  const approve = (otherPrices) =>
+    f.promotions.command(f.reviewer, { action: "approve", id: PRICED, revision: p.revision, groups, otherPrices })
+  assert.equal(await refusal(approve([])), 'Give a price for every "other" target')
+  assert.equal(await refusal(approve([{ targetIndex: 0, amount: 50 }])), 'Only "other" targets take a price')
+  assert.equal(await refusal(approve([{ targetIndex: 1, amount: 300 }])), "Not enough credits")
+  // Refused approvals changed nothing.
+  assert.deepEqual(plain((await f.credits.account(f.responsible, ALFA)).balance), { general: 250, bonus: 100 })
+  await approve([{ targetIndex: 1, amount: 100 }])
+
+  p = await f.promotions.get(f.responsible, PRICED)
+  assert.equal(p.status, "approved")
+  assert.equal(p.cost.final.amount, 125)
+  let account = await f.credits.account(f.responsible, ALFA)
+  assert.deepEqual(plain(account.balance), { general: 150, bonus: 75 })
+  assert.equal(refundable(p.cost.final.period, account), true)
+  const debits = account.entries.filter((e) => e.promotionId === PRICED)
+  assert.deepEqual(debits.map((e) => [e.kind, e.bucket, e.amount, e.promotionTitle]).sort(byText), [
+    ["debit", "bonus", -25, "Ripetizioni di Fondamenti di Informatica"],
+    ["debit", "general", -100, "Ripetizioni di Fondamenti di Informatica"],
+  ])
+
+  await f.promotions.command(f.reviewer, { action: "reject", id: PRICED, revision: p.revision, reason: "Fuori tema" })
+  p = await f.promotions.get(f.reviewer, PRICED)
+  assert.equal(p.transitions.at(-1).data.credits, "returned")
+  account = await f.credits.account(f.responsible, ALFA)
+  assert.deepEqual(plain(account.balance), { general: 250, bonus: 100 })
+  const reversals = account.entries.filter((e) => e.kind === "reversal")
+  assert.equal(reversals.length, 2)
+  assert.ok(reversals.every((r) => debits.some((d) => d.id === r.reversesId && d.amount === -r.amount)))
+})
+
+void test("after the next semester opens, rejecting an approved request returns nothing", async () => {
+  const f = fixture()
+  const p = await f.promotions.get(f.reviewer, PRICED)
+  await f.promotions.command(f.reviewer, {
+    action: "approve",
+    id: PRICED,
+    revision: p.revision,
+    groups: [
+      { targetIndex: 0, telegramId: FONDINF, title: "Fondamenti di Informatica" },
+      { targetIndex: 1, telegramId: null, title: "Bacheca" },
+    ],
+    otherPrices: [{ targetIndex: 1, amount: 0 }],
+  })
+  await f.credits.openPeriod(f.manager, { period: currentPeriod(RULES), dryRun: false })
+  const approved = await f.promotions.get(f.responsible, PRICED)
+  assert.equal(refundable(approved.cost.final.period, await f.credits.account(f.responsible, ALFA)), false)
+  await f.promotions.command(f.responsible, { action: "withdraw", id: PRICED, revision: approved.revision })
+  const withdrawn = await f.promotions.get(f.responsible, PRICED)
+  assert.equal(withdrawn.transitions.at(-1).data.credits, "notReturned")
+  const account = await f.credits.account(f.responsible, ALFA)
+  assert.equal(account.entries.filter((e) => e.kind === "reversal").length, 0)
+  // This semester's grant and bonus, the old leftovers expired.
+  assert.deepEqual(plain(account.balance), { general: 300, bonus: 100 })
+})
+
+void test("opening a semester: a dry run counts, the run expires and grants, and a second run has nothing to do", async () => {
+  const f = fixture()
+  const current = currentPeriod(RULES)
+  let overview = await f.credits.overview(f.manager)
+  assert.deepEqual([overview.current, overview.open], [current, false])
+  const registered = overview.associations.length
+  assert.ok(registered >= 2)
+  const beta = overview.associations.find((a) => a.sanctionedUntil)
+  assert.ok(beta, "Beta is sanctioned")
+  assert.equal(beta.general, 0)
+
+  const dry = await f.credits.openPeriod(f.manager, { period: current, dryRun: true })
+  assert.deepEqual(plain(dry), {
+    period: current,
+    dryRun: true,
+    alreadyOpen: false,
+    granted: registered - 1,
+    bonus: 1,
+    sanctioned: 1,
+  })
+  assert.equal((await f.credits.overview(f.manager)).open, false)
+  await f.credits.openPeriod(f.manager, { period: current, dryRun: false })
+  overview = await f.credits.overview(f.manager)
+  assert.equal(overview.open, true)
+  assert.equal(overview.periods[0].openedByName, "Laura Neri")
+  const alfa = overview.associations.find((a) => a.associationId === ALFA)
+  assert.deepEqual([alfa.general, alfa.bonus, alfa.lastGrant], [300, 100, current])
+  assert.equal(overview.associations.find((a) => a.associationId === beta.associationId).general, 0)
+  const entries = (await f.credits.account(f.manager, ALFA)).entries.filter((e) => e.period === current)
+  assert.deepEqual(entries.map((e) => [e.kind, e.bucket, e.amount]).sort(byText), [
+    ["bonus", "bonus", 100],
+    ["expiry", "bonus", -100],
+    ["expiry", "general", -250],
+    ["grant", "general", 300],
+  ])
+
+  const again = await f.credits.openPeriod(f.manager, { period: current, dryRun: true })
+  assert.deepEqual([again.alreadyOpen, again.granted, again.bonus, again.sanctioned], [true, 0, 0, 1])
+  await f.credits.openPeriod(f.manager, { period: current, dryRun: false })
+  assert.equal((await f.credits.account(f.manager, ALFA)).entries.length, entries.length + 4)
+
+  for (const [period, message] of [
+    [previousPeriod(RULES, current), "A later semester is already open"],
+    [nextPeriod(RULES, current), "This semester has not started yet"],
+    [`${current.slice(0, 4)}-03-15`, "Choose the first day of a semester in the rules"],
+  ])
+    assert.equal(await refusal(f.credits.openPeriod(f.manager, { period, dryRun: true })), message)
+  const off = fixture({ credits: false })
+  assert.equal(
+    await refusal(off.credits.openPeriod(off.manager, { period: current, dryRun: true })),
+    "Turn credits on before opening a semester"
+  )
+})
+
+void test("only credit managers see the overview, save the rules, adjust and sanction; reasons stay on the ledger", async () => {
+  const f = fixture()
+  for (const viewer of [f.reviewer, f.approver, f.responsible])
+    for (const call of [
+      () => f.credits.overview(viewer),
+      () => f.credits.saveRules(viewer, RULES),
+      () => f.credits.openPeriod(viewer, { period: currentPeriod(RULES), dryRun: true }),
+      () => f.credits.adjust(viewer, { associationId: ALFA, bucket: "general", amount: 100, reason: "Regalo" }),
+      () => f.credits.sanction(viewer, { associationId: ALFA, reason: "Spam" }),
+    ])
+      assert.equal(await refusal(call()), "Credit management permission is required")
+  // The balance: Alfa's representatives and PoliNetwork's roles, never another association's.
+  assert.equal(await refusal(f.credits.account(f.outsider, ALFA)), "Association not found")
+  for (const viewer of [f.reviewer, f.approver, f.manager]) await f.credits.account(viewer, ALFA)
+
+  assert.equal(
+    await refusal(f.credits.saveRules(f.manager, { ...RULES, bonus: { amount: 100, courseCodes: [999999] } })),
+    "Unknown course 999999"
+  )
+  await f.credits.saveRules(f.manager, { ...RULES, semesterGrant: 400 })
+  assert.equal((await f.credits.rules()).semesterGrant, 400)
+
+  assert.equal(
+    await refusal(
+      f.credits.adjust(f.manager, { associationId: ALFA, bucket: "bonus", amount: -200, reason: "Errore" })
+    ),
+    "A balance cannot go below zero"
+  )
+  await f.credits.adjust(f.manager, { associationId: ALFA, bucket: "bonus", amount: -50, reason: "Bonus in eccesso" })
+  let account = await f.credits.account(f.responsible, ALFA)
+  assert.equal(account.balance.bonus, 50)
+  assert.equal(account.entries[0].reason, "Bonus in eccesso")
+
+  await f.credits.sanction(f.manager, { associationId: ALFA, reason: "Promozione fuori dal portale" })
+  account = await f.credits.account(f.responsible, ALFA)
+  assert.deepEqual(plain(account.balance), { general: 0, bonus: 0 })
+  assert.deepEqual(
+    [account.sanction.fromPeriod, account.sanction.periods, account.sanction.reason],
+    [nextPeriod(RULES, account.period), 2, "Promozione fuori dal portale"]
+  )
+  const overview = await f.credits.overview(f.manager)
+  assert.equal(
+    overview.associations.find((a) => a.associationId === ALFA).sanctionedUntil,
+    periodsFrom(RULES, account.sanction.fromPeriod, 2).at(-1)
+  )
+})
+
+void test("with credits off nothing costs, nothing is checked and nothing is debited", async () => {
+  const f = fixture({ credits: false })
+  const id = randomUUID()
+  await f.promotions.create(f.responsible, {
+    id,
+    associationId: ALFA,
+    content: content([
+      { kind: "courseAll", courseCode: 542 },
+      { kind: "levelGeneral", level: "master" },
+    ]),
+  })
+  let p = await f.promotions.get(f.responsible, id)
+  assert.equal(p.cost, null)
+  await f.promotions.command(f.responsible, { action: "submit", id, revision: p.revision })
+  p = await f.promotions.get(f.reviewer, PRICED)
+  assert.equal(p.cost, null)
+  const before = (await f.credits.account(f.responsible, ALFA)).entries.length
+  await f.promotions.command(f.reviewer, {
+    action: "approve",
+    id: PRICED,
+    revision: p.revision,
+    groups: [
+      { targetIndex: 0, telegramId: FONDINF, title: "Fondamenti di Informatica" },
+      { targetIndex: 1, telegramId: null, title: "Bacheca" },
+    ],
+    otherPrices: [],
+  })
+  assert.equal((await f.credits.account(f.responsible, ALFA)).entries.length, before)
+})
+
+void test("the form's notes, the rules' diff and the contract's checks", () => {
+  assert.deepEqual(breakdownNotes({ targetIndex: 0, amount: 25, multiplied: true, bucket: "bonus" }, 50), [
+    "metà prezzo: corso dell’associazione",
+    "dai crediti bonus",
+  ])
+  assert.deepEqual(breakdownNotes({ targetIndex: 0, amount: 70, multiplied: true, bucket: "general" }, 70), [
+    "70%: corso dell’associazione",
+  ])
+  const catalogue = {
+    courses: [
+      { code: 531, name: "Ingegneria Informatica", level: "bachelor", school: "3I", campuses: [], active: true },
+    ],
+    campuses: [],
+  }
+  assert.deepEqual(
+    rulesChanges(
+      DEFAULT_CREDIT_RULES,
+      { ...DEFAULT_CREDIT_RULES, enabled: true, bonus: { amount: 100, courseCodes: [531] } },
+      catalogue
+    ),
+    [
+      { label: "Crediti attivi", before: "no", after: "sì" },
+      { label: "Corsi con il bonus", before: "nessuno", after: "Ingegneria Informatica" },
+    ]
+  )
+  assert.deepEqual(rulesChanges(DEFAULT_CREDIT_RULES, DEFAULT_CREDIT_RULES, catalogue), [])
+  assert.equal(creditRulesSchema.safeParse(DEFAULT_CREDIT_RULES).success, true)
+  const sameStarts = {
+    ...DEFAULT_CREDIT_RULES,
+    semesterStarts: [
+      { month: 9, day: 1 },
+      { month: 9, day: 1 },
+    ],
+  }
+  assert.equal(creditRulesSchema.safeParse(sameStarts).error.issues[0].message, "Semester starts must be different")
+  const leapDay = {
+    ...DEFAULT_CREDIT_RULES,
+    semesterStarts: [
+      { month: 2, day: 29 },
+      { month: 9, day: 1 },
+    ],
+  }
+  assert.equal(creditRulesSchema.safeParse(leapDay).error.issues[0].message, "Choose a day every year has")
+  const adjustment = { associationId: ALFA, bucket: "general", amount: 0, reason: "Errore" }
+  assert.equal(creditAdjustSchema.safeParse(adjustment).error.issues[0].message, "Give an amount")
+  assert.equal(creditAdjustSchema.safeParse({ ...adjustment, amount: 50, reason: "" }).success, false)
+  // Approving without credits sends no prices.
+  const approve = promotionCommandSchema.parse({
+    action: "approve",
+    id: ALFA,
+    revision: 1,
+    groups: [{ targetIndex: 0, telegramId: null, title: "PoliAssociazioni" }],
+  })
+  assert.deepEqual(plain(approve.otherPrices), [])
+})
+
+void test("every credits refusal reads in Italian", () => {
+  for (const message of [
+    "Not enough credits for this request",
+    "Not enough credits",
+    'Give a price for every "other" target',
+    'Only "other" targets take a price',
+    "Credit management permission is required",
+    "Only registered associations have credits",
+    "A balance cannot go below zero",
+    "Turn credits on before opening a semester",
+    "Choose the first day of a semester in the rules",
+    "This semester has not started yet",
+    "A later semester is already open",
+    "Semester starts must be different",
+    "Give an amount",
+    "Choose a day every year has",
+  ])
+    assert.notEqual(portalSubmissionError(message, "fallback"), "fallback", message)
+})

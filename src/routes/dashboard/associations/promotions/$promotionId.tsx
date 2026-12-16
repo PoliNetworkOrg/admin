@@ -2,6 +2,7 @@ import { createFileRoute, notFound } from "@tanstack/react-router"
 
 import { RecordSkeleton } from "@/components/primitives"
 import { PageBar, PageContent } from "@/components/shell"
+import { getCreditAccount, getCreditRules } from "@/features/association-portal/credit.functions"
 import { CourseCatalogueProvider } from "@/features/association-portal/portal-course-fields"
 import { PromotionPage } from "@/features/association-portal/portal-promotion-page"
 import { refSchema } from "@/features/association-portal/portal.contract"
@@ -13,14 +14,26 @@ export const Route = createFileRoute("/dashboard/associations/promotions/$promot
     const parsed = refSchema.safeParse({ id: params.promotionId })
     if (!parsed.success) throw notFound()
     // Without the courses the targets name their codes, and the editor leaves them as they are.
-    const [promotion, courses] = await Promise.all([
+    const [promotion, courses, rules] = await Promise.all([
       getPortalPromotion({ data: parsed.data }),
       getPortalCourses().catch((error) => {
         console.error(error)
         return null
       }),
+      // Without the rules the page shows no prices, as with credits off; the backend still checks them.
+      getCreditRules().catch((error) => {
+        console.error(error)
+        return null
+      }),
     ])
-    return { promotion, courses }
+    // The association's balance, for the approval and for whether a rejection gives the credits back.
+    const account = rules?.enabled
+      ? await getCreditAccount({ data: { associationId: promotion.associationId } }).catch((error) => {
+          console.error(error)
+          return null
+        })
+      : null
+    return { promotion, courses, credits: rules?.enabled ? { rules, account } : null }
   },
   pendingComponent: () => (
     <>
@@ -33,10 +46,10 @@ export const Route = createFileRoute("/dashboard/associations/promotions/$promot
   component: Page,
 })
 function Page() {
-  const { promotion, courses } = Route.useLoaderData()
+  const { promotion, courses, credits } = Route.useLoaderData()
   return (
     <CourseCatalogueProvider value={courses}>
-      <PromotionPage key={promotion.id} promotion={promotion} />
+      <PromotionPage key={promotion.id} promotion={promotion} credits={credits} />
     </CourseCatalogueProvider>
   )
 }

@@ -20,6 +20,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 
 import {
   campusOptions,
+  COURSES_DISCOUNT_HINT,
   COURSES_HINT,
   courseDetail,
   courseGroups,
@@ -29,6 +30,7 @@ import {
   LEVEL_LABEL,
   withKeptCourses,
 } from "./portal-courses"
+import { useCreditsEnabled } from "./portal-credits-context"
 import { type CatalogueCourse, type CourseCatalogue, MAX_PROFILE_COURSES, type Profile } from "./portal.contract"
 
 /**
@@ -161,6 +163,7 @@ export function CoursePicker({
  */
 export function CourseFields({ value, onChange }: { value: Profile; onChange: (value: Profile) => void }) {
   const catalogue = useCourseCatalogue()
+  const credits = useCreditsEnabled()
   const id = useId()
   const [confirming, setConfirming] = useState(false)
   const setCross = (crossProgramme: boolean) =>
@@ -168,8 +171,10 @@ export function CourseFields({ value, onChange }: { value: Profile; onChange: (v
   return (
     <fieldset className="space-y-4 rounded-lg border border-(--pn-line) p-3">
       <legend className="px-1 text-sm font-medium">Corsi e sedi</legend>
-      {/* COURSES_DISCOUNT_HINT joins this once promotion credits exist (PoliNetworkOrg/admin#240). */}
-      <p className="text-xs text-(--pn-fg-muted)">{COURSES_HINT}</p>
+      {/* The course discount (RRI reg. 4 art. 7 c. 6) only while promotion credits are on. */}
+      <p className="text-xs text-(--pn-fg-muted)">
+        {credits ? `${COURSES_HINT} ${COURSES_DISCOUNT_HINT}` : COURSES_HINT}
+      </p>
       {catalogue ? (
         <>
           <label className="flex items-start gap-2.5 text-[14px]">
