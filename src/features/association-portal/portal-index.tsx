@@ -383,7 +383,7 @@ export function PortalIndex({
   const router = useRouter()
   const { user } = useRouteContext({ from: "/dashboard" })
   // The request queue's filters live in the URL, so the counters of "Da fare" can link to them.
-  const { view: selectedView, filter = null, kind = null } = indexRoute.useSearch()
+  const { view: selectedView, filter = null, kind = null, handover = false } = indexRoute.useSearch()
   const navigate = indexRoute.useNavigate()
   const view =
     portal.operator && selectedView === "directory"
@@ -394,6 +394,9 @@ export function PortalIndex({
     void navigate({ search: (search) => ({ ...search, filter: next ?? undefined }), replace: true })
   const setKind = (next: RequestQueueKind | null) =>
     void navigate({ search: (search) => ({ ...search, kind: next ?? undefined }), replace: true })
+  // Only the registry's associations with a handover in progress (`?handover=true`, the counter's link).
+  const setHandover = (next: boolean) =>
+    void navigate({ search: (search) => ({ ...search, handover: next || undefined }), replace: true })
   const create = useServerFn(createPortalAssociation)
   const change = useServerFn(changePortalAssociation)
   const [query, setQuery] = useState("")
@@ -521,7 +524,8 @@ export function PortalIndex({
         (a) =>
           matches(a.name) &&
           matchesCourseFilter(placesOf.get(a.id), places) &&
-          (!collaborating || openToCollaborations(placesOf.get(a.id)))
+          (!collaborating || openToCollaborations(placesOf.get(a.id))) &&
+          (!handover || a.handoverOngoing)
       )
     : registry
   const directoryResults = directory.filter(
@@ -561,6 +565,9 @@ export function PortalIndex({
         />
       )}
       <ToggleFilter label="Solo aperte a collaborazioni" pressed={collaborating} onPressedChange={setCollaborating} />
+      {portal.operator && view === "registry" && (
+        <ToggleFilter label="Solo passaggi in corso" pressed={handover} onPressedChange={setHandover} />
+      )}
     </>
   )
   const onboarding = !portal.operator && !registry.length && !open.length
@@ -772,6 +779,11 @@ export function PortalIndex({
                               {a.published ? "Scheda pubblicata sul sito" : "Scheda non pubblicata sul sito"}
                             </p>
                             {a.unrepresented && portal.operator && <p className={muted}>Nessun responsabile attivo</p>}
+                            {a.handoverOngoing && (
+                              <PortalBadge tone="warning" className="mt-1">
+                                Passaggio in corso
+                              </PortalBadge>
+                            )}
                           </div>
                           <Chip className="ml-auto shrink-0">{statusLabel[a.role ?? a.status]}</Chip>
                         </div>

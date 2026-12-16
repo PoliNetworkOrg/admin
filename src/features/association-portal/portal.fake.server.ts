@@ -81,6 +81,46 @@ function group(telegramId: number, title: string, tag: string, labels: string[])
   return { telegramId, title, tag, labels }
 }
 
+/** A collaborator who left Alfa, still linked to its treasury contact: the handover asks to update it. */
+const ALFA_FORMER = { sub: "sample-former-alfa", name: "Andrea Colombo" }
+const ALFA_TREASURY: C.Contact = {
+  id: "e2a8c4f6-1b3d-4e5f-8a7b-9c0d1e2f3a46",
+  function: "other",
+  label: "Tesoreria",
+  email: "tesoreria@associazione.example.org",
+  name: ALFA_FORMER.name,
+  phone: "",
+  visibility: "polinetwork",
+  linkedSub: ALFA_FORMER.sub,
+}
+const DELTA_ID = "e8f2a6b0-7c1d-4e5f-9a9b-2c6d0e8f4a55"
+const DELTA_SUCCESSOR = { sub: "sample-delta-successor", name: "Elisa Fontana", role: "responsible" as const }
+/** Beta's handover in progress, with its history. */
+function betaHandover(): Pick<Record, "handover" | "events"> {
+  const startedAt = new Date(Date.now() - 12 * 86_400_000).toISOString()
+  const confirmedAt = new Date(Date.now() - 11 * 86_400_000).toISOString()
+  const entry = (action: string, at: string, detail = "") => ({
+    id: randomUUID(),
+    at,
+    actor: "Marco Rossi",
+    action,
+    detail,
+  })
+  return {
+    handover: {
+      id: "c3d5e7f9-2a4b-4c6d-8e0f-1a3b5c7d9e21",
+      outgoingSub: "sample-beta",
+      startedAt,
+      contactsConfirmedAt: confirmedAt,
+      openItemsReviewedAt: null,
+    },
+    events: [
+      entry("handover.started", startedAt),
+      entry("handover.confirmed", confirmedAt, JSON.stringify({ step: "contacts" })),
+    ],
+  }
+}
+
 /**
  * `samples` adds what agent mode previews: a second association to choose as co-organizer, and events of both. Tests
  * leave it out to start from the single association.
@@ -93,6 +133,7 @@ export function createPortalFixture(
     homeSamples = false,
     catalogue = SAMPLE_CATALOGUE,
     credits = false,
+    handoverSamples = false,
   }: {
     samples?: boolean
     /** With `samples`, the associations that give "Da fare" every kind of item (`homeSampleRecords`): agent mode's. */
@@ -103,6 +144,12 @@ export function createPortalFixture(
      * seeds them. With `samples`, last semester's ledger is there either way (`sampleCredits`).
      */
     credits?: boolean
+    /**
+     * With `samples`, what previews the guided handover (backend#246): Alfa gains a contact linked to a former
+     * collaborator, Beta has a handover in progress (Marco Rossi's), and with `homeSamples` Delta has a second
+     * responsible, so that its handover can be completed. Agent mode's.
+     */
+    handoverSamples?: boolean
   } = {}
 ) {
   const dashboardUrl = new URL("http://localhost")
@@ -254,14 +301,18 @@ export function createPortalFixture(
     profile,
     published: profile,
     members: samples
-      ? [member, { sub: "sample-collaborator", name: "Sara Conti", role: "collaborator", active: true }]
+      ? [
+          member,
+          { sub: "sample-collaborator", name: "Sara Conti", role: "collaborator", active: true },
+          ...(handoverSamples ? [{ ...ALFA_FORMER, role: "collaborator" as const, active: false }] : []),
+        ]
       : [member],
     requests: sampleRequests,
     events: [],
     invitations: [],
     notes: "",
     commands: [],
-    contacts: samples ? alfaContacts : [],
+    contacts: samples ? [...alfaContacts, ...(handoverSamples ? [ALFA_TREASURY] : [])] : [],
     collaboration: { open: false, contactId: null, updatedAt: null },
   })
   const partnerId = "911846f9-c589-4b6c-9892-ffdeaafcfc7f"
@@ -320,11 +371,17 @@ export function createPortalFixture(
         },
       ],
       collaboration: { open: true, contactId: betaCollaborations, updatedAt: new Date().toISOString() },
+      // Marco Rossi started handing Beta over twelve days ago and stopped after reviewing the contacts: the Direttivo
+      // sees it in progress and can close it.
+      ...(handoverSamples && betaHandover()),
     })
   }
   // Every "Da fare" kind has a sample (`homeSampleRecords`).
   if (samples && homeSamples)
     for (const record of homeSampleRecords(user, scenario, profile)) records.set(record.id, record)
+  // Delta's second responsible, who can carry on once the account completes the handover and leaves.
+  const delta = records.get(DELTA_ID)
+  if (samples && homeSamples && handoverSamples && delta) delta.members.push({ ...DELTA_SUCCESSOR, active: true })
   const store: Store = {
     list: async () => structuredClone([...records.values()]),
     get: async (id) => structuredClone(records.get(id) ?? null),
@@ -405,6 +462,7 @@ export function createPortalFixture(
     { sub: "sample-beta", name: "Marco Rossi", email: "marco@example.org" },
     { sub: "sample-applicant", name: "Elena Verdi", email: "elena@example.org" },
     { sub: "sample-luca", name: "Luca Ferri", email: "luca@example.org" },
+    { ...DELTA_SUCCESSOR, email: "elisa@example.org" },
   ]
   const findAccount = async (email: string) => {
     const matches = accounts.filter((account) => account.email.toLowerCase() === email.trim().toLowerCase())
@@ -432,7 +490,18 @@ export function createPortalFixture(
       const account = accounts.find((candidate) => candidate.sub === sub)
       return { email: account?.email, name: account?.name }
     },
-    async () => structuredClone(catalogue)
+    async () => structuredClone(catalogue),
+    // The handover's open work: the association's own events and its promotion requests, as the viewer reads them.
+    async (viewer, associationId) => ({
+      events: (await events.list(viewer, associationId))
+        .filter((e) => e.associationId === associationId)
+        .map((e) => ({ id: e.id, title: e.content.title, status: e.status })),
+      promotions: (await promotions.list(viewer, associationId)).map((p) => ({
+        id: p.id,
+        title: p.content.title,
+        status: p.status,
+      })),
+    })
   )
   const chessPoster = new URL("/association-preview/torneo-scacchi.webp", dashboardUrl).href
   const eventStore = memoryEventStore(store, samples ? sampleEvents(id, member, partnerId, chessPoster) : [])
@@ -990,6 +1059,7 @@ function fixtureFor(user: User, scenario: Scenario) {
     fixture = createPortalFixture(user, scenario, {
       samples: true,
       homeSamples: true,
+      handoverSamples: true,
       // As `AGENT_CREDITS` says (`src/env.ts`): on unless it's `off`.
       credits: process.env.AGENT_CREDITS !== "off",
     })

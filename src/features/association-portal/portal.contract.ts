@@ -204,6 +204,8 @@ export const summarySchema = z.object({
   deletedAt: z.string().nullable().default(null),
   /** The association it was merged into, for one deleted that way. */
   mergedInto: z.uuid().nullable().default(null),
+  /** For approvers (backend#246): a handover is in progress. False from a backend that predates it. */
+  handoverOngoing: z.boolean().default(false),
 })
 /**
  * Whether the association is open to collaborations, and the contact other associations write to (any visibility). A
@@ -215,6 +217,50 @@ export const collaborationSchema = z.object({
   updatedAt: z.string().nullable().default(null),
 })
 export const CLOSED_COLLABORATION = { open: false, contactId: null, updatedAt: null }
+// The guided handover (backend#246): an outgoing responsible hands the association over in three steps, a successor, the
+// personal contacts reviewed and the open work checked. It never changes a representation by itself.
+/** The steps `handoverConfirm` records. */
+export const handoverSteps = ["contacts", "openItems"] as const
+export const handoverSchema = z.object({
+  id: z.uuid(),
+  /** The responsible who started it, the only one who confirms, completes or cancels it (besides the Direttivo). */
+  outgoingSub: z.string(),
+  startedAt: z.string(),
+  contactsConfirmedAt: z.string().nullable(),
+  openItemsReviewedAt: z.string().nullable(),
+})
+/** A contact the checklist names: its ID, or the contact sent whole, which `detail.contacts` describes anyway. */
+const checklistContact = z.union([z.uuid(), z.object({ id: z.uuid() }).transform((c) => c.id)])
+const openItem = <S extends z.ZodType>(status: S) => z.object({ id: z.uuid(), title: z.string().default(""), status })
+/**
+ * For the outgoing responsible only, computed on read. `pendingSuccessors`: the open invitations, access requests and
+ * role changes that would make someone responsible. `personalContacts`: those linked to them or with a name or phone.
+ * `openItems`: the association's open profile requests, events not over (draft, submitted, changes) and promotions not
+ * published.
+ */
+export const handoverChecklistSchema = z.object({
+  successorReady: z.boolean(),
+  pendingSuccessors: z
+    .array(
+      z.object({
+        requestId: z.uuid(),
+        kind: z.enum(["invitation", "access", "role"]),
+        name: z.string(),
+        status: requestStatus,
+        /** An invitation the invitee accepted, waiting for PoliNetwork. */
+        accepted: z.boolean().default(false),
+      })
+    )
+    .default([]),
+  personalContacts: z.array(checklistContact).default([]),
+  openItems: z
+    .object({
+      profileRequests: z.array(openItem(requestStatus)).default([]),
+      events: z.array(openItem(z.string())).default([]),
+      promotions: z.array(openItem(z.string())).default([]),
+    })
+    .default({ profileRequests: [], events: [], promotions: [] }),
+})
 export const detailSchema = summarySchema.extend({
   revision: z.number().int(),
   profile: profileSchema,
@@ -225,6 +271,10 @@ export const detailSchema = summarySchema.extend({
    */
   contacts: z.array(contactSchema.extend({ stale: z.boolean().default(false) })).default([]),
   collaboration: collaborationSchema.default(CLOSED_COLLABORATION),
+  /** The handover in progress, for the association's representatives and the Direttivo; null otherwise. */
+  handover: handoverSchema.nullable().default(null),
+  /** Only for the outgoing responsible, while their handover is in progress. */
+  handoverChecklist: handoverChecklistSchema.nullable().default(null),
   members: z.array(memberSchema),
   requests: z.array(requestSchema),
   events: z.array(eventSchema),
@@ -392,6 +442,26 @@ export const commandSchema = z.discriminatedUnion("action", [
   z.object({ ...base, action: z.literal("delete"), reason }),
   /** Brings a deleted association back, archived. */
   z.object({ ...base, action: z.literal("restore"), reason }),
+  // The handover (backend#246): an active responsible starts it; only they confirm its steps and complete it.
+  z.object({ ...base, action: z.literal("handoverStart") }),
+  /** `contacts` sends the personal contacts it showed, which must all still be current; `openItems` records the review. */
+  z.object({
+    ...base,
+    action: z.literal("handoverConfirm"),
+    step: z.enum(handoverSteps),
+    contactIds: z
+      .array(commandUuid)
+      .max(MAX_PUBLIC_CONTACTS + MAX_OTHER_CONTACTS)
+      .default([]),
+  }),
+  /** Needs another active responsible and both steps; `leave` then runs the `leave` path in the same change. */
+  z.object({ ...base, action: z.literal("handoverComplete"), leave: z.boolean() }),
+  /** By the outgoing responsible, or by an operator with a reason (through `reviewPortalAssociation`). */
+  z.object({
+    ...base,
+    action: z.literal("handoverCancel"),
+    reason: storedText(z.string().trim().max(4000)).default(""),
+  }),
 ])
 /** Commands only approvers may send (`associations:review`); every other action is an applicant action. */
 export const operatorActions = [
@@ -421,7 +491,16 @@ export const applicantActions = [
   // The backend lets operators send these too: they go through the same function.
   "contacts",
   "collaboration",
+  "handoverStart",
+  "handoverConfirm",
+  "handoverComplete",
+  "handoverCancel",
 ] as const
+/**
+ * Applicant actions an operator sends too, through `reviewPortalAssociation` (`associations:review`): closing a stuck
+ * handover, with a reason.
+ */
+export const sharedReviewActions = ["handoverCancel"] as const
 type Uncovered = Exclude<Command["action"], (typeof operatorActions)[number] | (typeof applicantActions)[number]>
 // Compile error if `commandSchema` gains an action that is in neither list.
 export const actionsCovered: [Uncovered] extends [never] ? true : never = true
@@ -429,6 +508,9 @@ const operatorSet = new Set<string>(operatorActions)
 const applicantSet = new Set<string>(applicantActions)
 export const isOperatorAction = (action: string) => operatorSet.has(action)
 export const isApplicantAction = (action: string) => applicantSet.has(action)
+const reviewSet = new Set<string>([...operatorActions, ...sharedReviewActions])
+/** What `reviewPortalAssociation` accepts: the operator actions, and the applicant actions operators share. */
+export const isReviewAction = (action: string) => reviewSet.has(action)
 export const invitationFlowSchema = z.object({ invite: z.uuid() })
 export const inviteSchema = z.object({ token: z.string().min(32).max(128) })
 export const invitationSchema = z.object({ associationName: z.string(), role: roleSchema, expiresAt: z.string() })
@@ -1049,6 +1131,7 @@ export const homeItemKinds = [
   "promotion.draft",
   "promotion.scheduled",
   "promotion.published",
+  "handover.ongoing",
 ] as const
 export const homeItemKind = z.enum(homeItemKinds)
 export type HomeItemKind = z.infer<typeof homeItemKind>
@@ -1107,6 +1190,9 @@ export type PublicContact = z.infer<typeof publicContactSchema>
 export type ContactFunction = z.infer<typeof contactFunction>
 export type ContactVisibility = z.infer<typeof contactVisibility>
 export type Collaboration = z.infer<typeof collaborationSchema>
+export type Handover = z.infer<typeof handoverSchema>
+export type HandoverChecklist = z.infer<typeof handoverChecklistSchema>
+export type HandoverStep = (typeof handoverSteps)[number]
 export type DirectoryEntry = z.infer<typeof directorySchema>[number]
 export type Dashboard = z.infer<typeof dashboardSchema>
 export type Request = z.infer<typeof requestSchema>

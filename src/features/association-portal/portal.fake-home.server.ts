@@ -24,6 +24,7 @@ export const HOME_URGENCY = {
   "promotion.draft": "todo",
   "promotion.scheduled": "info",
   "promotion.published": "info",
+  "handover.ongoing": "todo",
 } satisfies { [K in HomeItemKind]: HomeItem["urgency"] }
 const ORDER = { action: 0, todo: 1, info: 2 }
 
@@ -155,6 +156,9 @@ export function createHomeService(
           else if (working.by === v.sub) push("profile.draft", working.id, working.createdAt)
         }
         if (responsible && r.registered && !r.published && !working) push("profile.unpublished", null, null)
+        // The outgoing responsible's own handover, until they complete or cancel it (backend#246).
+        if (r.handover?.outgoingSub === v.sub && responsible)
+          push("handover.ongoing", r.handover.id, r.handover.startedAt)
         for (const q of r.requests) if (canConfirmAccess(r, q, v.sub)) push("access.toConfirm", q.id, q.createdAt)
         if (responsible) {
           const contacts = [...(working?.profile ?? r.profile).contacts, ...r.contacts]
@@ -197,6 +201,7 @@ export function createHomeService(
               !r.members.some((m) => canConfirmAccess(r, q, m.sub))
           ).length,
           events: (await events.queue(v, "submitted")).length,
+          handovers: records.filter((r) => r.handover).length,
           ...promotionCounters,
         },
       }

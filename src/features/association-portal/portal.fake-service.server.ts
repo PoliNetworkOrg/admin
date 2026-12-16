@@ -13,6 +13,7 @@ import {
   type Contact,
   type createSchema,
   type Event,
+  type Handover,
   MAX_OTHER_CONTACTS,
   MAX_PUBLIC_CONTACTS,
   type Member,
@@ -20,6 +21,15 @@ import {
   type Request,
   type RequesterIdentity,
 } from "./portal.contract.ts"
+import {
+  completeRefusal,
+  contactsRefusal,
+  handoverChecklist,
+  handoverEnded,
+  isPersonalContact,
+  NO_OPEN_WORK,
+  type OpenWork,
+} from "./portal.fake-handover.server.ts"
 
 /**
  * Who is calling. `operator` approves (`admin:access` + `associations:review`). A representative needs no permission:
@@ -68,6 +78,8 @@ export type Record = {
   /** Contacts visible to other associations or to PoliNetwork only; public ones live in the profile. */
   contacts: Contact[]
   collaboration: Collaboration
+  /** The handover in progress (backend#246), at most one; none on a record that predates it. */
+  handover?: Handover | null
 }
 /** An account PoliNetwork Auth knows, found by its address for a representative the Direttivo adds directly. */
 export type Account = { sub: string; name: string; email: string | null }
@@ -385,7 +397,31 @@ function summary(r: Record, v: Viewer) {
     unrepresented: !r.members.some((m) => m.active && m.role === "responsible"),
     deletedAt: r.deletedAt ?? null,
     mergedInto: r.mergedInto ?? null,
+    handoverOngoing: v.operator && !!r.handover,
   }
+}
+/**
+ * As the backend: a handover closes by itself, with a history entry, once its outgoing responsible stops being one or
+ * the association is archived, deleted or merged away.
+ */
+function settleHandover(r: Record, v: Viewer) {
+  if (!r.handover || !handoverEnded(r, r.handover)) return
+  r.handover = null
+  event(r, v, "handover.cancelled", JSON.stringify({ byOperator: false, automatic: true }))
+}
+/** `leave`, for the viewer: ends their representation and withdraws their pending requests. */
+function leaveAssociation(r: Record, v: Viewer, reason: string) {
+  const member = r.members.find((m) => m.sub === v.sub && m.active)
+  if (!member) fail("NOT_FOUND", "Active representative not found")
+  // As the backend: the last responsible names another before leaving.
+  if (
+    member.role === "responsible" &&
+    !r.members.some((m) => m.active && m.role === "responsible" && m.sub !== member.sub)
+  )
+    fail("CONFLICT", "Name another responsible before leaving")
+  member.active = false
+  endRepresentation(r, member.sub)
+  event(r, v, "Representative left", reason)
 }
 /** Deletes a record without erasing it: what archiving does, and its open requests close too. */
 function retire(r: Record, response: string, reason: string, mergedInto?: string) {
@@ -424,7 +460,8 @@ function unretire(r: Record) {
   delete r.deletedReason
 }
 const roleName = (role: Member["role"]) => (role === "responsible" ? "responsabile" : "collaboratore")
-export function present(r: Record, v: Viewer) {
+/** `work`: the association's events and promotion requests, for the outgoing responsible's checklist. */
+export function present(r: Record, v: Viewer, work: OpenWork = NO_OPEN_WORK) {
   if (!accessible(r, v)) fail("NOT_FOUND", "Association not found")
   const member = !!activeMember(r, v)
   // A claimant sees their own application, never another claimant's evidence or the private working profile. The
@@ -457,6 +494,11 @@ export function present(r: Record, v: Viewer) {
     publishedProfile: r.published,
     contacts: v.operator || member ? allContacts(r).map((c) => ({ ...c, stale: isStale(r, c) })) : [],
     collaboration: v.operator || member ? r.collaboration : { ...r.collaboration, contactId: null },
+    handover: (v.operator || member) && r.handover ? r.handover : null,
+    handoverChecklist:
+      member && r.handover?.outgoingSub === v.sub
+        ? handoverChecklist(r.handover, r.members, r.requests, allContacts(r), work)
+        : null,
     members: v.operator || member ? r.members : [],
     requests: requests.map((stored) => {
       const q = awaitingResponsible(r, stored) ? { ...stored, awaitingResponsible: true } : stored
@@ -495,7 +537,9 @@ export function createAssociationService(
   afterMerge: (v: Viewer, destinationId: string, events: MovedEvent[]) => Promise<void> = async () => {},
   contact: (sub: string) => Promise<{ email?: string; name?: string }> = async () => ({}),
   /** Politecnico's courses, which profiles name by code (`polimi_courses`). */
-  catalogue: CourseCatalogue = async () => []
+  catalogue: CourseCatalogue = async () => [],
+  /** The association's events and promotion requests as `v` sees them, for the handover's open work. */
+  openWork: (v: Viewer, associationId: string) => Promise<OpenWork> = async () => NO_OPEN_WORK
 ) {
   /** The catalogue, read only for a profile that names courses or campuses. */
   const catalogueFor = async (p: Profile | null) => (p && namesCourses(p) ? catalogue() : [])
@@ -609,7 +653,8 @@ export function createAssociationService(
       const r = await store.get(id)
       if (!r) return fail("NOT_FOUND", "Association not found")
       const [named] = await withCurrentNames([r])
-      return present(named, v)
+      const outgoing = !!r.handover && r.handover.outgoingSub === v.sub && !!activeMember(r, v)
+      return present(named, v, outgoing ? await openWork(v, r.id) : NO_OPEN_WORK)
     },
     async create(v: Viewer, input: z.infer<typeof createSchema>, onReplay?: () => void) {
       checkLogo(input.profile)
@@ -702,6 +747,7 @@ export function createAssociationService(
                 `An association can have at most ${MAX_REPRESENTATIVES} representatives. Remove some first.`
               )
             retire(source, `Associazione unita a ${destination.profile.name}`, c.reason, destination.id)
+            settleHandover(source, v)
             remember(source, { key, fingerprint: digest, id: destination.id })
             source.revision++
             destination.revision++
@@ -789,7 +835,12 @@ export function createAssociationService(
         )
       }
       const requesting = ["access", "invite", "membership"].includes(c.action) && !v.operator
-      const record = c.action === "access" && c.verification?.method === "responsible" ? await store.get(c.id) : null
+      // Read before the change, as the mail needs their addresses: the responsibles asked to confirm an access request,
+      // or told that a handover was completed.
+      const record =
+        (c.action === "access" && c.verification?.method === "responsible") || c.action === "handoverComplete"
+          ? await store.get(c.id)
+          : null
       const recipients = record ? await confirmationRecipients(record) : []
       // Read before the change, as the backend does: an approval only for a proposed profile naming courses or campuses.
       const courses =
@@ -1124,20 +1175,15 @@ export function createAssociationService(
             operator(v)
             r.notes = c.note
             event(r, v, "Internal note updated")
-          } else if (c.action === "leave" || c.action === "revoke") {
-            if (c.action === "revoke") operator(v)
-            const member = r.members.find((m) => m.sub === (c.action === "leave" ? v.sub : c.sub) && m.active)
+          } else if (c.action === "leave") {
+            leaveAssociation(r, v, c.reason)
+          } else if (c.action === "revoke") {
+            operator(v)
+            const member = r.members.find((m) => m.sub === c.sub && m.active)
             if (!member) fail("NOT_FOUND", "Active representative not found")
-            // As the backend: the last responsible names another before leaving.
-            if (
-              c.action === "leave" &&
-              member.role === "responsible" &&
-              !r.members.some((m) => m.active && m.role === "responsible" && m.sub !== member.sub)
-            )
-              fail("CONFLICT", "Name another responsible before leaving")
             member.active = false
             endRepresentation(r, member.sub)
-            event(r, v, c.action === "leave" ? "Representative left" : "Representative revoked", c.reason)
+            event(r, v, "Representative revoked", c.reason)
           } else if (c.action === "contacts") {
             // As `save`, and only while the association is active: never a suspended, archived or deleted one.
             if (!r.registered || r.status !== "active" || !writable(r, v))
@@ -1268,6 +1314,69 @@ export function createAssociationService(
               })
             // Not the address: the history is every representative's to read.
             event(r, v, "Representative added by PoliNetwork", `${account.name}: ${roleName(c.role)}. ${c.reason}`)
+          } else if (c.action === "handoverStart") {
+            if (!r.registered || !activeMember(r, v) || activeMember(r, v)?.role !== "responsible")
+              fail("FORBIDDEN", "Only an active responsible can start a handover")
+            if (r.status !== "active") fail("CONFLICT", "Reactivate the association before starting a handover")
+            if (r.handover) fail("CONFLICT", "A handover is already in progress")
+            r.handover = {
+              id: randomUUID(),
+              outgoingSub: v.sub,
+              startedAt: new Date().toISOString(),
+              contactsConfirmedAt: null,
+              openItemsReviewedAt: null,
+            }
+            event(r, v, "handover.started")
+          } else if (
+            c.action === "handoverConfirm" ||
+            c.action === "handoverComplete" ||
+            (c.action === "handoverCancel" && !v.operator)
+          ) {
+            const h = r.handover
+            if (!h) fail("CONFLICT", "No handover is in progress")
+            if (h.outgoingSub !== v.sub || !activeMember(r, v))
+              fail("FORBIDDEN", "Only the outgoing responsible can continue the handover")
+            if (c.action === "handoverCancel") {
+              r.handover = null
+              event(r, v, "handover.cancelled", JSON.stringify({ byOperator: false }))
+            } else {
+              if (r.status !== "active") fail("FORBIDDEN", "You cannot edit this association")
+              if (c.action === "handoverConfirm") {
+                if (c.step === "contacts") {
+                  const personal = allContacts(r)
+                    .filter((x) => isPersonalContact(x, h.outgoingSub))
+                    .map((x) => ({ ...x, stale: isStale(r, x) }))
+                  const refused = contactsRefusal(personal, c.contactIds)
+                  if (refused) fail("CONFLICT", refused)
+                  h.contactsConfirmedAt = new Date().toISOString()
+                } else h.openItemsReviewedAt = new Date().toISOString()
+                event(r, v, "handover.confirmed", JSON.stringify({ step: c.step }))
+              } else {
+                const refused = completeRefusal(h, r.members)
+                if (refused) fail("CONFLICT", refused)
+                r.handover = null
+                event(r, v, "handover.completed", JSON.stringify({ leave: c.leave }))
+                // Exactly `leave`, in the same change: their pending requests close, their contacts go stale.
+                if (c.leave) leaveAssociation(r, v, "Passaggio di consegne completato")
+                // `association-update` to the other active responsibles.
+                for (const { sub, email } of recipients)
+                  if (email && sub !== v.sub && isActiveResponsible(r, sub))
+                    mail.push({
+                      id: randomUUID(),
+                      to: email,
+                      subject: `${r.profile.name}: passaggio di consegne completato`,
+                      text: `${v.name} ha completato il passaggio di consegne.`,
+                      action: { label: "Apri l’associazione", url: `${dashboardUrl}/dashboard/associations/${r.id}` },
+                      recipient: { associationId: r.id, sub },
+                    })
+              }
+            }
+          } else if (c.action === "handoverCancel") {
+            // An operator closes a stuck handover, with a reason.
+            if (!r.handover) fail("CONFLICT", "No handover is in progress")
+            if (!c.reason.trim()) fail("BAD_REQUEST", "Give a reason for closing the handover")
+            r.handover = null
+            event(r, v, "handover.cancelled", JSON.stringify({ byOperator: true, reason: c.reason.trim() }))
           } else if (c.action === "delete") {
             operator(v)
             retire(r, "Associazione eliminata", c.reason)
@@ -1280,6 +1389,7 @@ export function createAssociationService(
             event(r, v, "Association restored", c.reason)
           }
           closeApplicantProfile(r, v, "Registrazione chiusa senza approvazione")
+          settleHandover(r, v)
           remember(r, { key, fingerprint: digest, id: r.id })
           r.revision++
           return { id: r.id, replayed: false }
