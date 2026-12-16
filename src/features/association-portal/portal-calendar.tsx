@@ -211,26 +211,6 @@ const eventFeedback = (event: CalendarEvent) =>
     (transition) => transition.kind === "transition" && transition.to === event.status && !transition.internal
   )?.note
 
-const attentionPriority = { "Rispondi all’invito": 0, "Integra evento": 1, "Apri bozza": 2 }
-
-function eventNextAction(event: CalendarEvent, associationId: string): keyof typeof attentionPriority | null {
-  if (invitationsOf(event).some((association) => association.id === associationId && association.canRespond))
-    return "Rispondi all’invito"
-  if (event.associationId !== associationId || !event.canEdit) return null
-  if (event.status === "changes_requested") return "Integra evento"
-  if (event.status === "draft") return "Apri bozza"
-  return null
-}
-
-export function eventsNeedingAttention(events: CalendarEvent[], associationId: string) {
-  return events
-    .flatMap((event) => {
-      const action = eventNextAction(event, associationId)
-      return action ? [{ event, action }] : []
-    })
-    .sort((a, b) => attentionPriority[a.action] - attentionPriority[b.action])
-}
-
 export const EMPTY_EVENT: EventContent = {
   title: "",
   descriptionIt: "",
@@ -717,8 +697,24 @@ function EventDateAndPlace({ content }: { content: EventContent }) {
   )
 }
 
-function EventList({ events, associationId }: { events: CalendarEvent[]; associationId: string }) {
-  const actionable = eventsNeedingAttention(events, associationId)
+/**
+ * `actions`: the events that wait on the account, from its "Da fare" (`eventActions`), in their order: they come first,
+ * under "Da seguire", each with its action.
+ */
+function EventList({
+  events,
+  associationId,
+  actions,
+}: {
+  events: CalendarEvent[]
+  associationId: string
+  actions: ReadonlyMap<string, string>
+}) {
+  const byId = new Map(events.map((event) => [event.id, event]))
+  const actionable = [...actions].flatMap(([id, action]) => {
+    const event = byId.get(id)
+    return event ? [{ event, action }] : []
+  })
   const attentionIds = new Set(actionable.map(({ event }) => event.id))
   const otherEvents = events.filter((event) => !attentionIds.has(event.id))
   return (
@@ -831,10 +827,13 @@ function EventList({ events, associationId }: { events: CalendarEvent[]; associa
 export function EventsTab({
   associationId,
   events,
+  actions,
   canCreate,
 }: {
   associationId: string
   events: CalendarEvent[]
+  /** Event ID → what the account is asked to do, from "Da fare" (`eventActions`); empty when it could not be read. */
+  actions: ReadonlyMap<string, string>
   canCreate: boolean
 }) {
   const router = useRouter()
@@ -861,7 +860,7 @@ export function EventsTab({
           text={canCreate ? "Usa Nuovo evento per preparare la prima proposta." : undefined}
         />
       )}
-      <EventList events={events} associationId={associationId} />
+      <EventList events={events} associationId={associationId} actions={actions} />
       {creating && (
         <EventDialog
           title="Nuovo evento"

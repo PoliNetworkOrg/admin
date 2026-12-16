@@ -11,6 +11,7 @@ import {
   Send,
   Tags,
 } from "lucide-react"
+import type { ReactNode } from "react"
 
 import azureLogo from "@/assets/svg/azure.svg"
 import telegramLogo from "@/assets/svg/telegram.svg"
@@ -30,16 +31,25 @@ type AccountPageProps = {
   permissions: readonly string[]
   /** PoliNetwork Auth's account page (profile, passkeys, sessions) and its `/link`, which links Telegram and comes back. */
   links: IdpLinks
+  /**
+   * «Le tue associazioni» (`MyAssociationsCard`), for an account without My area (`people:self`) to show it in: most
+   * representatives hold no permission. Null otherwise; the card itself renders nothing without associations.
+   */
+  associations: ReactNode
 }
 
-/** Account: the IdP profile, the linked Telegram account, dashboard permissions, AI agents, sign out. */
-export function AccountPage({ user, permissions, links }: AccountPageProps) {
+/**
+ * Account: «Le tue associazioni» for an account without My area, the IdP profile, the linked Telegram account, dashboard
+ * permissions, AI agents, sign out.
+ */
+export function AccountPage({ user, permissions, links, associations }: AccountPageProps) {
   return (
     <>
       <PageBar width="settings" />
       <PageContent width="settings">
         <div className="flex flex-col gap-12">
           <div className="flex flex-col gap-6">
+            {associations}
             <ProfileCard user={user} accountUrl={links.accountUrl} />
             <TelegramCard
               telegramId={user.telegramId}

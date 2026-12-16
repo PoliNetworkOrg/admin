@@ -5,8 +5,10 @@ import { InlineAlert, SectionHeading } from "@/components/primitives"
 import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
-import { eventsNeedingAttention, EventStatusBadge } from "./portal-calendar"
+import { EventStatusBadge } from "./portal-calendar"
 import { formatMoment } from "./portal-dates"
+import { itemsFor, type LoadedHome } from "./portal-home"
+import { HOME_UNAVAILABLE, HomeItemList } from "./portal-home-ui"
 import { isOpenRequest, listStatusWidth, PortalBadge, RequestStatus, requestTitle } from "./portal-ui"
 import type { CalendarEvent, Detail, Request } from "./portal.contract"
 
@@ -15,20 +17,29 @@ const overviewRow =
   "group flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-(--pn-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--pn-accent) sm:px-5"
 const shortcut = cn(buttonVariants({ variant: "ghost", size: "sm" }), "shrink-0 text-(--pn-accent)")
 
-/** `events`: "unavailable" when they could not be loaded, so Home never reports that nothing needs attention. */
+/**
+ * `home`: "Da fare" across the account's associations, of which "Da seguire" shows this one's, as the panel of
+ * Associazioni does; "unavailable" when it could not be loaded, so Home never reports that nothing needs attention.
+ * `events`: "unavailable" likewise, for "Prossimi eventi".
+ */
 export function AssociationOverview({
   association,
   events: loaded,
+  home,
 }: {
   association: Detail
   events: CalendarEvent[] | "unavailable"
+  home: LoadedHome
 }) {
   const params = { id: association.id }
   const unavailable = loaded === "unavailable"
   const events = unavailable ? [] : loaded
-  const actionEvents = eventsNeedingAttention(events, association.id)
+  const homeUnavailable = home === "unavailable"
+  const items = homeUnavailable ? [] : itemsFor(home.items, association.id)
+  // The open requests no item already points to: for the Direttivo, those to evaluate; for the others, those waiting.
+  const pointed = new Set(items.flatMap((item) => (item.targetId ? [item.targetId] : [])))
   const requests = association.requests
-    .filter(isOpenRequest)
+    .filter((request) => isOpenRequest(request) && !pointed.has(request.id))
     .reverse()
     .sort((a, b) => Number(a.status !== "changes") - Number(b.status !== "changes"))
   // What the website shows: the approved version, which stays online while a change awaits review.
@@ -42,9 +53,9 @@ export function AssociationOverview({
   const active = association.members.filter((member) => member.active)
   const responsible = active.filter((member) => member.role === "responsible").length
 
-  const eventsAlert = unavailable && (
+  const homeAlert = homeUnavailable && (
     <div className="border-t border-(--pn-line) px-4 py-3 sm:px-5">
-      <InlineAlert tone="danger">Impossibile caricare gli eventi. Ricarica la pagina tra poco.</InlineAlert>
+      <InlineAlert tone="danger">{HOME_UNAVAILABLE}</InlineAlert>
     </div>
   )
   const eventRow = (event: CalendarEvent, context: string, title = event.content.title) => (
@@ -100,23 +111,15 @@ export function AssociationOverview({
                 )
               }
             />
-            {eventsAlert}
-            {actionEvents.length || requests.length ? (
+            {homeAlert}
+            {items.length > 0 && <HomeItemList items={items} showAssociation={false} />}
+            {requests.length > 0 && (
               <ul className="divide-y divide-(--pn-line) border-t border-(--pn-line)">
-                {actionEvents.slice(0, 3).map(({ event, action }) => eventRow(event, action))}
                 {requests.slice(0, 3).map(requestRow)}
               </ul>
-            ) : (
-              !unavailable && (
-                <p className="px-4 pb-5 text-sm text-(--pn-fg-muted) sm:px-5">Al momento è tutto in ordine.</p>
-              )
             )}
-            {actionEvents.length > 3 && (
-              <div className="border-t border-(--pn-line) px-4 py-2 sm:px-5">
-                <Link to="/dashboard/associations/$id" params={params} search={{ tab: "events" }} className={shortcut}>
-                  Vedi tutti gli eventi da seguire
-                </Link>
-              </div>
+            {!items.length && !requests.length && !homeUnavailable && (
+              <p className="px-4 pb-5 text-sm text-(--pn-fg-muted) sm:px-5">Niente da fare: tutto in ordine</p>
             )}
           </section>
           <section className={overviewPanel} aria-labelledby="association-upcoming">

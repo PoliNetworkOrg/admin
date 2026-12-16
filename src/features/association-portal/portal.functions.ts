@@ -20,6 +20,13 @@ import {
 export const getPortal = createServerFn()
   .middleware([associationSelfMiddleware])
   .handler(({ context }) => portalApi(context).list())
+/**
+ * "Da fare" across every association the account deals with, and the approvers' queue counters. The backend computes
+ * it from current state and scopes it to the viewer: a representative of A never learns anything about B.
+ */
+export const getPortalHome = createServerFn()
+  .middleware([associationSelfMiddleware])
+  .handler(({ context }) => portalApi(context).home())
 export const getPortalDirectory = createServerFn()
   .middleware([associationSelfMiddleware])
   .handler(({ context }) => portalApi(context).directory())

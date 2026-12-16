@@ -38,6 +38,8 @@ import { accessMessage, mailtoHref, SupportContactsDialog, whatsappHref } from "
 import { courseFilterOptions, type CourseFilter, matchesCourseFilter } from "./portal-courses"
 import { DirectoryContacts } from "./portal-directory-contacts"
 import { cleanProfile, linkNumbers, parseForm, validAssociationEmail, withAssociationEmail } from "./portal-form"
+import { inRequestQueue, type LoadedHome, type RequestQueueKind, type reviewFilters } from "./portal-home"
+import { HomePanel } from "./portal-home-ui"
 import { AssociationMark } from "./portal-media"
 import {
   AssociationEmailField,
@@ -70,11 +72,16 @@ const secondaryAction = `${buttonMotion} border-(--pn-line-strong) bg-(--pn-surf
 const outlineLink = cn(buttonVariants({ variant: "outline" }), secondaryAction)
 const manageLink = cn(outlineLink, "border-(--pn-hover-line) bg-(--pn-accent-soft) text-(--pn-accent)")
 const associationIcon = "size-10 shrink-0 rounded-lg bg-(--pn-accent-soft) p-2.5 text-(--pn-accent)"
-const reviewFilters = [
+const reviewFilterOptions: { value: (typeof reviewFilters)[number]; label: string }[] = [
   { value: "ready", label: "Da valutare" },
   { value: "waiting", label: "In attesa" },
   { value: "closed", label: "Archivio" },
-] as const
+]
+const requestKindOptions: { value: RequestQueueKind; label: string }[] = [
+  { value: "registration", label: "Registrazioni" },
+  { value: "access", label: "Accessi e referenti" },
+  { value: "content", label: "Schede" },
+]
 
 type PortalRequest = z.infer<typeof dashboardSchema>["requests"][number]
 
@@ -360,11 +367,14 @@ const CROSS_FILTER = "cross"
 export function PortalIndex({
   portal,
   directory,
+  home,
   contacts,
   courses,
 }: {
   portal: z.infer<typeof dashboardSchema>
   directory: z.infer<typeof directorySchema>
+  /** "Da fare" and the approvers' counters; "unavailable" when they could not be read. */
+  home: LoadedHome
   /** Politecnico's courses, for the course filter's names; null when they could not be read. */
   courses: CourseCatalogue | null
   /** Null when they could not be read: the page opens, but the editor does not, lest it save over them. */
@@ -372,14 +382,18 @@ export function PortalIndex({
 }) {
   const router = useRouter()
   const { user } = useRouteContext({ from: "/dashboard" })
-  const { view: selectedView } = indexRoute.useSearch()
+  // The request queue's filters live in the URL, so the counters of "Da fare" can link to them.
+  const { view: selectedView, filter = null, kind = null } = indexRoute.useSearch()
   const navigate = indexRoute.useNavigate()
   const view =
     portal.operator && selectedView === "directory"
       ? "registry"
       : (selectedView ?? (portal.operator ? "requests" : "registry"))
   // Null shows every request, those waiting for a decision first.
-  const [filter, setFilter] = useState<(typeof reviewFilters)[number]["value"] | null>(null)
+  const setFilter = (next: (typeof reviewFilters)[number] | null) =>
+    void navigate({ search: (search) => ({ ...search, filter: next ?? undefined }), replace: true })
+  const setKind = (next: RequestQueueKind | null) =>
+    void navigate({ search: (search) => ({ ...search, kind: next ?? undefined }), replace: true })
   const create = useServerFn(createPortalAssociation)
   const change = useServerFn(changePortalAssociation)
   const [query, setQuery] = useState("")
@@ -449,7 +463,6 @@ export function PortalIndex({
   }
   function setView(next: typeof view) {
     setQuery("")
-    setFilter(null)
     setPlaces(NO_COURSE_FILTER)
     setCollaborating(false)
     void navigate({ search: { view: next } })
@@ -491,9 +504,14 @@ export function PortalIndex({
   const closed = requests.filter((r) => !isOpenRequest(r))
   const needsAction = open.filter((r) => r.status === "changes" || r.status === "draft" || r.canConfirmAccess)
   const activeRequests = [...needsAction, ...open.filter((r) => !needsAction.includes(r))]
-  const buckets = { ready, waiting, closed }
+  const ofKind = (list: PortalRequest[]) => (kind ? list.filter((r) => inRequestQueue(kind, r)) : list)
+  const buckets = { ready: ofKind(ready), waiting: ofKind(waiting), closed: ofKind(closed) }
   const requestResults = (
-    portal.operator ? (filter ? buckets[filter] : [...ready, ...waiting, ...closed]) : [...activeRequests, ...closed]
+    portal.operator
+      ? filter
+        ? buckets[filter]
+        : [...buckets.ready, ...buckets.waiting, ...buckets.closed]
+      : [...activeRequests, ...closed]
   ).filter((r) => matches(r.associationName) || matches(requestTitle(r)) || (portal.operator && matches(r.byName)))
   // The registry search field is rendered for operators only, so only they filter it. Its courses and campuses are
   // those of the published profile, which the directory carries.
@@ -546,6 +564,10 @@ export function PortalIndex({
     </>
   )
   const onboarding = !portal.operator && !registry.length && !open.length
+  // "Da fare" on the account's own lists, once it deals with an association: not over the directory, nor for someone
+  // who is only looking for theirs.
+  const showHome =
+    (view === "registry" || view === "requests") && (!onboarding || (home !== "unavailable" && home.items.length > 0))
   const showEntryPoints = view === "registry" && onboarding
   const noMatch = (
     <p className={muted}>
@@ -606,7 +628,6 @@ export function PortalIndex({
           search={{ view: id }}
           onClick={() => {
             setQuery("")
-            setFilter(null)
             setPlaces(NO_COURSE_FILTER)
             setCollaborating(false)
           }}
@@ -650,13 +671,22 @@ export function PortalIndex({
                 <Toolbar
                   filters={
                     portal.operator && view === "requests" ? (
-                      <FilterMenu<(typeof reviewFilters)[number]["value"]>
-                        label="Stato"
-                        allLabel="Tutte"
-                        value={filter}
-                        onChange={setFilter}
-                        options={reviewFilters.map((item) => ({ ...item, count: buckets[item.value].length }))}
-                      />
+                      <>
+                        <FilterMenu<(typeof reviewFilters)[number]>
+                          label="Stato"
+                          allLabel="Tutte"
+                          value={filter}
+                          onChange={setFilter}
+                          options={reviewFilterOptions.map((item) => ({ ...item, count: buckets[item.value].length }))}
+                        />
+                        <FilterMenu<RequestQueueKind>
+                          label="Tipo"
+                          allLabel="Tutti i tipi"
+                          value={kind}
+                          onChange={setKind}
+                          options={requestKindOptions}
+                        />
+                      </>
                     ) : (
                       placeFilters || undefined
                     )
@@ -698,6 +728,7 @@ export function PortalIndex({
       />
       <PageContent width="wide">
         <div className="space-y-6">
+          {showHome && <HomePanel home={home} />}
           {view === "registry" && (
             <>
               {onboarding && <AssociationOnboarding onSearch={searchDirectory} />}
