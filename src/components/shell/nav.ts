@@ -31,6 +31,7 @@ import {
   MessagesSquare,
   MonitorDown,
   PenLine,
+  Rocket,
   ScrollText,
   Send,
   ShieldCheck,
@@ -54,6 +55,7 @@ export type DashboardPath = Extract<keyof FileRoutesByTo, `/dashboard${string}`>
 export type ServiceId =
   | "overview"
   | "associations"
+  | "projects"
   | "people"
   | "telegram"
   | "whatsapp"
@@ -126,6 +128,10 @@ export type PageMatch =
   | { kind: "association-detail"; id: string }
   | { kind: "association-events" }
   | { kind: "association-event"; eventId: string }
+  | { kind: "projects-portal" }
+  | { kind: "projects-project"; projectId: number }
+  | { kind: "projects-requests" }
+  | { kind: "projects-request"; requestId: string }
   | { kind: "account" }
   | { kind: "account-me" }
   | { kind: "people-overview" }
@@ -504,6 +510,31 @@ const associations: Service = {
   ],
 }
 
+const projects: Service = {
+  id: "projects",
+  title: "Progetti",
+  short: "Progetti",
+  // Not Web › Projects' FolderKanban: the portal is where owners manage their own projects.
+  icon: Rocket,
+  path: "/dashboard/projects",
+  sections: [
+    {
+      id: "portal",
+      title: "Portale progetti",
+      icon: Rocket,
+      path: "/dashboard/projects",
+      selfService: true,
+    },
+    {
+      id: "requests",
+      title: "Richieste",
+      icon: Inbox,
+      path: "/dashboard/projects/requests",
+      permission: "projects:review",
+    },
+  ],
+}
+
 const reports: Service = {
   id: "reports",
   title: "Reports",
@@ -551,6 +582,7 @@ const audit: Service = {
 export const services: Service[] = [
   overview,
   associations,
+  projects,
   people,
   telegram,
   whatsapp,
@@ -628,6 +660,15 @@ export function matchPath(pathname: string): PageMatch {
     return third === undefined ? { kind: "association-events" } : { kind: "association-event", eventId: third }
   if (head === "associations" && third === undefined)
     return second ? { kind: "association-detail", id: second } : { kind: "association-portal" }
+  if (head === "projects" && rest.length === 0) {
+    if (second === undefined) return { kind: "projects-portal" }
+    if (second === "requests" && third === undefined) return { kind: "projects-requests" }
+    if (second === "requests" && third !== undefined && /^[0-9a-f-]{36}$/i.test(third))
+      return { kind: "projects-request", requestId: third }
+    if (/^[1-9]\d{0,9}$/.test(second) && third === undefined)
+      return { kind: "projects-project", projectId: Number(second) }
+    return { kind: "not-found" }
+  }
   if (head === "account" && second === undefined) return { kind: "account" }
   if (head === "account" && second === "me" && third === undefined && rest.length === 0) return { kind: "account-me" }
 
@@ -735,6 +776,11 @@ export function serviceFor(match: PageMatch): Service {
     case "association-events":
     case "association-event":
       return associations
+    case "projects-portal":
+    case "projects-project":
+    case "projects-requests":
+    case "projects-request":
+      return projects
     case "overview":
     case "not-found":
       return overview
@@ -811,6 +857,12 @@ export function sectionFor(match: PageMatch): Section | null {
       return section(associations, "portal")
     case "association-events":
       return section(associations, "events")
+    case "projects-portal":
+    case "projects-project":
+      return section(projects, "portal")
+    case "projects-requests":
+    case "projects-request":
+      return section(projects, "requests")
     case "overview":
     case "not-found":
       return null
@@ -906,6 +958,8 @@ export function isDeepPage(match: PageMatch): boolean {
   return (
     match.kind === "association-detail" ||
     match.kind === "association-event" ||
+    match.kind === "projects-project" ||
+    match.kind === "projects-request" ||
     match.kind === "telegram-user" ||
     match.kind === "web-category" ||
     match.kind === "web-tag" ||
@@ -935,13 +989,15 @@ export function documentTitle(match: PageMatch): string {
 
 /**
  * Counts that mark a service or one of its sections: open reports, documents waiting for the user's signature,
- * transfer receipts waiting for review in this fee year, and People roles waiting for approval.
+ * transfer receipts waiting for review in this fee year, People roles waiting for approval, and Progetti requests waiting
+ * for the IT Lead.
  */
 export type PendingCounts = {
   reports: Promise<number | null>
   signatures: Promise<number | null>
   fees: Promise<number | null>
   approvals: Promise<number | null>
+  projectRequests: Promise<number | null>
 }
 
 const NO_COUNT: Promise<number | null> = Promise.resolve(null)
@@ -966,5 +1022,6 @@ export function sectionPending(
   if (serviceId === "esign" && sectionId === "inbox") return pending.signatures
   if (serviceId === "people" && sectionId === "fees") return pending.fees
   if (serviceId === "people" && sectionId === "linking") return pending.approvals
+  if (serviceId === "projects" && sectionId === "requests") return pending.projectRequests
   return NO_COUNT
 }
