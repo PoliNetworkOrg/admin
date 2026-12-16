@@ -41,6 +41,7 @@ import type {
   MyProjectRequest,
   ProjectChangeState,
   ProjectDetail,
+  ProjectInvite,
   ProjectRequestDetail,
   ProjectSupportContacts,
   reviewOwnerSchema,
@@ -63,6 +64,7 @@ export function ProjectPortalDetail({
   contacts,
   owners,
   home,
+  invites,
 }: {
   project: ProjectDetail
   /** The viewer's claim waiting for the IT Lead, if any. */
@@ -74,6 +76,8 @@ export function ProjectPortalDetail({
   owners: z.infer<typeof reviewOwnerSchema>[] | null | undefined
   /** For owners: their Home, whose items about this project its Home lists. Null for everyone else. */
   home: LoadedProjectHome | null
+  /** For owners and the IT Lead: the open invitations. Undefined for everyone else, null when they could not be read. */
+  invites: ProjectInvite[] | null | undefined
 }) {
   const { user } = useRouteContext({ from: "/dashboard" })
   const canReview = useCan("projects:review")
@@ -98,9 +102,18 @@ export function ProjectPortalDetail({
         ? "rejected"
         : "draft"
   const ownersCard = managed ? (
-    <ManagedOwnersCard project={project} owners={owners} viewerSub={user.sub} mine={project.mine} />
+    <ManagedOwnersCard
+      project={project}
+      owners={owners}
+      invites={invites ?? null}
+      viewerSub={user.sub}
+      mine={project.mine}
+    />
   ) : (
-    project.mine && project.owners && <OwnersCard project={project} owners={project.owners} viewerSub={user.sub} />
+    project.mine &&
+    project.owners && (
+      <OwnersCard project={project} owners={project.owners} invites={invites ?? null} viewerSub={user.sub} />
+    )
   )
   return (
     <>

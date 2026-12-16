@@ -1,6 +1,7 @@
 import { z } from "zod"
 
 import {
+  MAX_DAILY_PROJECT_INVITES,
   MAX_OPEN_CREATIONS,
   MAX_PROJECT_OWNERS,
   type ProjectPortalReason,
@@ -11,7 +12,7 @@ import {
 export const PROJECT_PORTAL_ERRORS = {
   ALREADY_OWNER: "Questo account gestisce già il progetto.",
   CLAIM_OPEN: "C’è già una richiesta per gestire questo progetto in attesa dell’IT Lead.",
-  OWNER_LIMIT: `Un progetto può avere al massimo ${MAX_PROJECT_OWNERS} owner. Rimuovine prima uno.`,
+  OWNER_LIMIT: `Un progetto può avere al massimo ${MAX_PROJECT_OWNERS} owner, contando gli inviti in attesa. Rimuovine uno o revoca un invito.`,
   REQUEST_DECIDED: "La richiesta è già stata decisa, ritirata o chiusa. Ricarica la pagina.",
   STALE_REVISION: "La richiesta è cambiata nel frattempo. Ricarica la pagina e riprova.",
   NOT_OWNER: "Questo account non gestisce il progetto.",
@@ -28,6 +29,9 @@ export const PROJECT_PORTAL_ERRORS = {
   MESSAGE_REQUIRED: "Scrivi un messaggio per l’IT Lead.",
   NO_CHANGES: "La proposta non cambia nulla di quello che mostra il sito.",
   OPEN_REQUEST_LIMIT: `Puoi avere al massimo ${MAX_OPEN_CREATIONS} nuovi progetti aperti, tra bozze e proposte in attesa.`,
+  INVITE_NOT_FOUND: "L’invito è scaduto, è stato revocato o è già stato usato.",
+  INVITE_OPEN: "Questo indirizzo ha già un invito in attesa per il progetto.",
+  INVITE_LIMIT: `Troppi inviti: un indirizzo si invita al massimo una volta al giorno, e ogni account ne invia al massimo ${MAX_DAILY_PROJECT_INVITES} al giorno. Riprova domani.`,
 } satisfies Record<ProjectPortalReason, string>
 
 const reasoned = z.object({ data: z.object({ reason: projectPortalReasonSchema }) })
