@@ -122,6 +122,7 @@ export function CoursePicker({
         <ComboboxInput
           id={id}
           listLabel="corsi"
+          triggerLabel="Mostra corsi"
           placeholder={full ? `Al massimo ${max} corsi` : "Cerca per nome o codice…"}
           disabled={disabled || full}
           aria-describedby={fieldHintId(id)}
