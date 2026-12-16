@@ -1,0 +1,322 @@
+import assert from "node:assert/strict"
+import { randomUUID } from "node:crypto"
+import test from "node:test"
+
+import {
+  associationContacts,
+  compareContacts,
+  contactHistoryText,
+  contactLimit,
+  describeContactChanges,
+  openToCollaborations,
+  withContact,
+  withoutStale,
+} from "../src/features/association-portal/portal-association-contacts.ts"
+import { PORTAL_COMMAND_FALLBACK, portalSubmissionError } from "../src/features/association-portal/portal-errors.ts"
+import { eventDetail, eventLabel } from "../src/features/association-portal/portal-events.ts"
+import {
+  commandSchema,
+  detailSchema,
+  directorySchema,
+  isApplicantAction,
+  isOperatorAction,
+} from "../src/features/association-portal/portal.contract.ts"
+import { createPortalFixture } from "../src/features/association-portal/portal.fake.server.ts"
+import { eventActionLabel } from "../src/features/audit-log/audit-labels.ts"
+
+const responsibleUser = { sub: "local-responsible", name: "Responsabile", email: "responsible@example.org" }
+const operatorUser = { sub: "local-operator", name: "Operator", email: "operator@example.org" }
+const OPERATOR = ["admin:access", "associations:review"]
+const refusal = (promise) =>
+  promise.then(
+    () => null,
+    (error) => error.message
+  )
+const contact = (fields) => ({
+  id: randomUUID(),
+  function: "other",
+  label: "Contatto",
+  email: "contatto@example.org",
+  name: "",
+  phone: "",
+  visibility: "associations",
+  linkedSub: null,
+  ...fields,
+})
+const labels = (contacts) => contacts.map((c) => c.label).sort()
+
+/** Alfa and Beta as the agent-mode samples have them, with helpers to read and change Alfa as `viewer`. */
+async function samples(user, scenario, permissions = []) {
+  const fixture = createPortalFixture(user, scenario, { samples: true })
+  const viewer = fixture.viewer(user, permissions)
+  const { service } = fixture
+  const all = await service.directory(fixture.viewer(operatorUser, OPERATOR))
+  const alfa = all.find((a) => a.name === "Associazione Alfa").id
+  const beta = all.find((a) => a.name === "Associazione Beta").id
+  const load = (as = viewer, id = alfa) => service.get(as, id)
+  const send = async (command, as = viewer, id = alfa) =>
+    service.command(as, { id, revision: (await load(as, id)).revision, commandId: randomUUID(), ...command })
+  return { fixture, viewer, service, alfa, beta, load, send }
+}
+
+void test("a backend that predates contacts still parses: none, closed to collaborations", () => {
+  const [entry] = directorySchema.parse([{ id: "ad324998-e174-40f9-bf42-a8edb86a5b31", name: "Alfa", revision: 1 }])
+  assert.deepEqual([entry.contacts, entry.collaboration], [[], { open: false, contactId: null }])
+  const collaboration = detailSchema.shape.collaboration.parse(undefined)
+  assert.deepEqual(collaboration, { open: false, contactId: null, updatedAt: null })
+  assert.deepEqual(detailSchema.shape.contacts.parse(undefined), [])
+})
+
+void test("the directory's collaboration contact is read from its id, or from the contact sent whole", () => {
+  const id = "5b1f1c7e-2f6a-4d0c-9e3b-0a7c1d2e3f41"
+  const base = { id: "ad324998-e174-40f9-bf42-a8edb86a5b31", name: "Alfa", revision: 1 }
+  const parse = (collaboration) => directorySchema.parse([{ ...base, collaboration }])[0].collaboration
+  assert.deepEqual(parse({ open: true, contactId: id }), { open: true, contactId: id })
+  assert.deepEqual(parse({ open: true, contact: { id, label: "Collaborazioni" } }), { open: true, contactId: id })
+  assert.deepEqual(parse({ open: true, contact: null }), { open: true, contactId: null })
+})
+
+void test("contacts and collaboration are applicant commands, which operators send through the same function", () => {
+  for (const action of ["contacts", "collaboration"]) {
+    assert.equal(isApplicantAction(action), true)
+    assert.equal(isOperatorAction(action), false)
+  }
+  const base = { id: randomUUID(), revision: 1, commandId: randomUUID() }
+  assert.equal(commandSchema.safeParse({ ...base, action: "contacts", contacts: [contact({})] }).success, true)
+  assert.equal(
+    commandSchema.safeParse({ ...base, action: "contacts", contacts: [contact({ label: "x".repeat(81) })] }).success,
+    false
+  )
+  assert.equal(commandSchema.safeParse({ ...base, action: "collaboration", open: true, contactId: null }).success, true)
+})
+
+void test("the directory shows each viewer exactly the contacts its visibility allows", async () => {
+  const applicant = { sub: "applicant", name: "Applicant", email: "applicant@example.org" }
+  const views = {
+    none: await samples(applicant, "none"),
+    collaborator: await samples(responsibleUser, "collaborator"),
+    responsible: await samples(responsibleUser, "responsible"),
+    operator: await samples(operatorUser, "operator", OPERATOR),
+  }
+  const seen = {}
+  for (const [scenario, { service, viewer }] of Object.entries(views)) {
+    const directory = await service.directory(viewer)
+    seen[scenario] = Object.fromEntries(directory.map((a) => [a.name, a]))
+  }
+  // Signed in, representing nothing: only the published public contacts.
+  assert.deepEqual(labels(seen.none["Associazione Alfa"].contacts), ["Presidenza"])
+  assert.deepEqual(labels(seen.none["Associazione Beta"].contacts), ["Presidenza"])
+  // A representative of Alfa: everything of Alfa, Beta's public and "Altre associazioni" ones, never "Solo PoliNetwork".
+  for (const scenario of ["collaborator", "responsible"]) {
+    assert.deepEqual(labels(seen[scenario]["Associazione Alfa"].contacts), [
+      "Comunicazione",
+      "Presidenza",
+      "Ufficio eventi",
+    ])
+    assert.deepEqual(labels(seen[scenario]["Associazione Beta"].contacts), ["Collaborazioni", "Presidenza"])
+  }
+  // The Direttivo: everything.
+  assert.deepEqual(labels(seen.operator["Associazione Beta"].contacts), ["Collaborazioni", "Presidenza", "Tesoreria"])
+  // Beta is open to collaborations for everyone; its contact only for those who may see it.
+  assert.equal(seen.none["Associazione Beta"].collaboration.open, true)
+  assert.equal(seen.none["Associazione Beta"].collaboration.contactId, null)
+  const betaContact = seen.collaborator["Associazione Beta"].collaboration.contactId
+  assert.equal(
+    seen.collaborator["Associazione Beta"].contacts.find((c) => c.id === betaContact)?.label,
+    "Collaborazioni"
+  )
+  // The directory never names the representative a contact is linked to.
+  assert.equal(
+    seen.operator["Associazione Alfa"].contacts.some((c) => c.linkedSub),
+    false
+  )
+  const parsed = directorySchema.parse(Object.values(seen.collaborator))
+  assert.equal(parsed.filter(openToCollaborations).length, 1)
+})
+
+void test("a representative of a suspended association sees only public contacts of the others", async () => {
+  const { service, viewer, send, beta } = await samples(responsibleUser, "responsible")
+  // Suspending Alfa takes the "Altre associazioni" contacts of Beta away from its representatives.
+  const approver = { sub: "local-operator", name: "Operator", operator: true }
+  await send({ action: "status", status: "suspended", hide: false, reason: "Verifica" }, approver)
+  const directory = await service.directory(viewer)
+  assert.deepEqual(labels(directory.find((a) => a.id === beta).contacts), ["Presidenza"])
+})
+
+void test("public contacts go into the profile proposal, the others are saved at once", async () => {
+  const { send, load } = await samples(responsibleUser, "responsible")
+  const before = await load()
+  assert.equal(before.requests.filter((q) => q.kind === "content").length, 0)
+  const current = withoutStale(associationContacts(before))
+  // A non-public contact: saved at once, no proposal.
+  const office = contact({ label: "Segreteria", visibility: "polinetwork", name: "Mario", phone: "+39 02 1234" })
+  await send({ action: "contacts", contacts: withContact(current, office) })
+  let detail = await load()
+  assert.equal(detail.requests.filter((q) => q.kind === "content").length, 0)
+  assert.equal(
+    detail.contacts.some((c) => c.label === "Segreteria"),
+    true
+  )
+  // A public one: into a new profile draft; the website keeps the published contacts until approval.
+  const events = contact({ label: "Eventi", visibility: "public" })
+  await send({ action: "contacts", contacts: withContact(withoutStale(associationContacts(detail)), events) })
+  detail = await load()
+  const draft = detail.requests.find((q) => q.kind === "content" && q.status === "draft")
+  assert.deepEqual(labels(draft.profile.contacts), ["Eventi", "Presidenza"])
+  assert.deepEqual(labels(detail.publishedProfile.contacts), ["Presidenza"])
+  assert.deepEqual(labels(associationContacts(detail)), [
+    "Comunicazione",
+    "Eventi",
+    "Presidenza",
+    "Segreteria",
+    "Ufficio eventi",
+  ])
+  // The history names labels and visibility, never names, phones or addresses.
+  const saved = detail.events.filter((e) => e.action === "contacts.saved")
+  assert.equal(saved.length, 2)
+  for (const e of saved) assert.doesNotMatch(e.detail, /Mario|1234|@/)
+  assert.equal(eventDetail("contacts.saved", saved[0].detail), "Aggiunti: Segreteria (Solo PoliNetwork)")
+  assert.equal(eventLabel("contacts.saved"), "Contatti aggiornati")
+  // Sent and approved, the proposal publishes it.
+  await send({ action: "submit", requestId: draft.id })
+  // While it is under review, public contacts can't change.
+  assert.equal(
+    await refusal(
+      send({
+        action: "contacts",
+        contacts: withoutStale(associationContacts(await load())).filter((c) => c.label !== "Eventi"),
+      })
+    ),
+    "Withdraw the submitted request before editing"
+  )
+  const approver = { sub: "local-operator", name: "Operator", operator: true }
+  await send({ action: "review", requestId: draft.id, decision: "approve", reason: "Ok" }, approver)
+  assert.deepEqual(labels((await load()).publishedProfile.contacts), ["Eventi", "Presidenza"])
+})
+
+void test("a contact linked to a representative who stops representing is flagged until it is relinked", async () => {
+  const { send, load } = await samples(responsibleUser, "responsible")
+  const approver = { sub: "local-operator", name: "Operator", operator: true }
+  let detail = await load()
+  assert.equal(detail.contacts.find((c) => c.label === "Comunicazione").stale, false)
+  // Linking to someone who doesn't represent the association is refused.
+  const outsider = withContact(
+    withoutStale(associationContacts(detail)),
+    contact({ label: "Esterno", linkedSub: "sample-beta", visibility: "polinetwork" })
+  )
+  const refused = await refusal(send({ action: "contacts", contacts: outsider }))
+  assert.equal(refused, "Contact linked to someone who doesn't represent the association")
+  assert.notEqual(portalSubmissionError(refused, PORTAL_COMMAND_FALLBACK), PORTAL_COMMAND_FALLBACK)
+  // The Direttivo revokes Sara Conti: the responsible sees her contact "Da aggiornare".
+  await send({ action: "revoke", sub: "sample-collaborator", reason: "Non fa più parte del direttivo" }, approver)
+  detail = await load()
+  assert.equal(detail.contacts.find((c) => c.label === "Comunicazione").stale, true)
+  // Saving the list as it is keeps the stale link, and the flag.
+  await send({ action: "contacts", contacts: withoutStale(associationContacts(detail)) })
+  detail = await load()
+  assert.equal(detail.contacts.find((c) => c.label === "Comunicazione").stale, true)
+  // Relinking it to an active representative clears the flag.
+  const relinked = withoutStale(associationContacts(detail)).map((c) =>
+    c.label === "Comunicazione" ? { ...c, linkedSub: responsibleUser.sub } : c
+  )
+  await send({ action: "contacts", contacts: relinked })
+  assert.equal((await load()).contacts.find((c) => c.label === "Comunicazione").stale, false)
+})
+
+void test("contacts are read-only once the association is suspended, and only its people may change them", async () => {
+  const { send, load } = await samples(responsibleUser, "responsible")
+  const outsider = { sub: "sample-beta", name: "Marco Rossi", operator: false }
+  assert.equal(await refusal(send({ action: "contacts", contacts: [] }, outsider)), "Association not found")
+  const approver = { sub: "local-operator", name: "Operator", operator: true }
+  await send({ action: "status", status: "suspended", hide: false, reason: "Verifica" }, approver)
+  assert.equal(
+    await refusal(send({ action: "contacts", contacts: withoutStale(associationContacts(await load())) })),
+    "You cannot edit this association"
+  )
+})
+
+void test("the collaboration flag names one of the association's contacts, and only representatives change it", async () => {
+  const { send, load, service, viewer, alfa } = await samples(responsibleUser, "responsible")
+  assert.equal(
+    await refusal(send({ action: "collaboration", open: true, contactId: randomUUID() })),
+    "Choose one of the association's contacts"
+  )
+  const office = (await load()).contacts.find((c) => c.label === "Ufficio eventi")
+  await send({ action: "collaboration", open: true, contactId: office.id })
+  assert.deepEqual([(await load()).collaboration.open, (await load()).collaboration.contactId], [true, office.id])
+  const entry = (await service.directory(viewer)).find((a) => a.id === alfa)
+  assert.deepEqual(entry.collaboration, { open: true, contactId: office.id })
+  // The Direttivo reads it, but only representatives change it.
+  const approver = { sub: "local-operator", name: "Operator", operator: true }
+  assert.equal(
+    await refusal(send({ action: "collaboration", open: false, contactId: null }, approver)),
+    "You cannot edit this association"
+  )
+  // Deleting the contact for collaborations leaves the association open, without one.
+  await send({
+    action: "contacts",
+    contacts: withoutStale(associationContacts(await load())).filter((c) => c.id !== office.id),
+  })
+  assert.deepEqual([(await load()).collaboration.open, (await load()).collaboration.contactId], [true, null])
+})
+
+void test("public contacts are compared by id: added, removed and the fields that changed", () => {
+  const presidency = contact({ label: "Presidenza", visibility: "public", function: "presidency" })
+  const events = contact({ label: "Eventi", visibility: "public", function: "events" })
+  const old = contact({ label: "Vecchio", visibility: "public" })
+  const changed = { ...presidency, email: "nuova@example.org", phone: "+39 1", linkedSub: "someone" }
+  const result = compareContacts([presidency, old], [changed, events])
+  assert.deepEqual(result.added, [events])
+  assert.deepEqual(result.removed, [old])
+  assert.deepEqual(result.changed, [{ before: presidency, after: changed, fields: ["email", "phone"] }])
+  // The linked representative is not published: changing only it changes nothing on the website.
+  assert.equal(compareContacts([presidency], [{ ...presidency, linkedSub: "someone" }]), null)
+})
+
+void test("the history records labels and visibility only, and reads in Italian", () => {
+  const a = contact({ label: "A", name: "Mario Rossi", phone: "+39 333", email: "mario@example.org" })
+  const b = contact({ label: "B", visibility: "public" })
+  const history = describeContactChanges([a], [{ ...a, phone: "+39 444" }, b])
+  assert.deepEqual(history, {
+    added: [{ label: "B", visibility: "public" }],
+    removed: [],
+    changed: [{ label: "A", visibility: "associations" }],
+  })
+  assert.doesNotMatch(JSON.stringify(history), /Mario|333|444|@/)
+  assert.equal(
+    contactHistoryText(JSON.stringify(history)),
+    "Aggiunti: B (Pubblico). Modificati: A (Altre associazioni)"
+  )
+  assert.equal(contactHistoryText("Testo libero"), "Testo libero")
+  assert.equal(contactHistoryText("{not json"), "{not json")
+})
+
+void test("at most 10 public contacts and 20 others", () => {
+  const publics = Array.from({ length: 10 }, () => contact({ visibility: "public" }))
+  assert.match(contactLimit(publics, "public"), /10 contatti pubblici/)
+  assert.equal(contactLimit(publics, "public", publics[0].id), null)
+  assert.equal(contactLimit(publics, "associations"), null)
+  const others = Array.from({ length: 20 }, () => contact({ visibility: "polinetwork" }))
+  assert.match(contactLimit(others, "associations"), /20 contatti non pubblici/)
+  for (const message of [
+    "An association can have at most 10 public contacts",
+    "An association can have at most 20 non-public contacts",
+    "List each contact once",
+  ])
+    assert.notEqual(portalSubmissionError(message, "fallback"), "fallback", message)
+})
+
+void test("the audit log names the contacts and collaboration commands", () => {
+  const event = (action, input) => ({ action, input })
+  assert.equal(
+    eventActionLabel(event("associationPortal.command", { action: "contacts" })),
+    "Changed association contacts"
+  )
+  assert.equal(
+    eventActionLabel(event("associationPortal.command", { action: "collaboration" })),
+    "Changed association collaborations"
+  )
+  assert.equal(eventActionLabel(event("associationPortal.command", { action: "save" })), "Changed association")
+  assert.equal(eventActionLabel(event("associationPortal.command", null)), "Changed association")
+  assert.equal(eventActionLabel(event("tg.grants.create", { action: "contacts" })), "Created grant")
+})

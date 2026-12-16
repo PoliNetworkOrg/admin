@@ -1,11 +1,17 @@
 import { diffWordsWithSpace } from "diff"
 import type { ReactNode } from "react"
 
+import {
+  compareContacts,
+  contactFieldLabel,
+  contactFunctionLabel,
+  PERSONAL_FIELDS,
+} from "./portal-association-contacts"
 import { useCourseCatalogue } from "./portal-course-fields"
 import { courseName } from "./portal-courses"
 import { compareProfiles } from "./portal-profile-changes"
 import { platformLabel, PortalBadge, ProfilePreview } from "./portal-ui"
-import type { Profile } from "./portal.contract"
+import type { Profile, PublicContact } from "./portal.contract"
 
 const absent = <span className="text-sm text-(--pn-fg-muted)">Assente</span>
 
@@ -162,9 +168,97 @@ function SetChange({ label, added, removed }: { label: string; added: string[]; 
   )
 }
 
-export function ProfileComparison({ published, proposed }: { published: Profile; proposed: Profile }) {
+/** A contact as the comparison names it: label, function and address, with name and phone only for `personal`. */
+function ContactSummary({ contact: c, personal }: { contact: PublicContact; personal: boolean }) {
+  return (
+    <>
+      <p className="font-medium wrap-anywhere">
+        {c.label} · {contactFunctionLabel[c.function]}
+      </p>
+      <p className="wrap-anywhere text-(--pn-fg-muted)">
+        {[c.email, ...(personal ? [c.name, c.phone] : [])].filter(Boolean).join(" · ")}
+      </p>
+    </>
+  )
+}
+
+/**
+ * Public contacts, matched by `id`: those added and removed side by side, then each changed one field by field. Names
+ * and phone numbers only for `personal`, the viewers who already see them (the association's representatives and the
+ * Direttivo); for anyone else a change to them reads as such, without the values.
+ */
+function ContactsChange({
+  change,
+  personal,
+}: {
+  change: NonNullable<ReturnType<typeof compareContacts>>
+  personal: boolean
+}) {
+  const list = (contacts: PublicContact[], before = false) =>
+    contacts.length ? (
+      <ul className="space-y-2 text-sm">
+        {contacts.map((c) => (
+          <li key={c.id}>
+            <Mark before={before}>
+              <ContactSummary contact={c} personal={personal} />
+            </Mark>
+          </li>
+        ))}
+      </ul>
+    ) : (
+      <span className="text-sm text-(--pn-fg-muted)">Nessuno</span>
+    )
+  return (
+    <div className="space-y-3">
+      {(change.added.length > 0 || change.removed.length > 0) && (
+        <div className="overflow-hidden rounded-lg border border-(--pn-line)">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-(--pn-line) bg-(--pn-muted) px-4 py-2.5">
+            <h4 className="text-sm font-semibold">Contatti pubblici</h4>
+            <div className="flex flex-wrap gap-2">
+              {!!change.removed.length && <PortalBadge tone="danger">{change.removed.length} da rimuovere</PortalBadge>}
+              {!!change.added.length && <PortalBadge tone="success">{change.added.length} da aggiungere</PortalBadge>}
+            </div>
+          </div>
+          <div className={sides}>
+            <Side heading="Rimossi">{list(change.removed, true)}</Side>
+            <Side heading="Aggiunti">{list(change.added)}</Side>
+          </div>
+        </div>
+      )}
+      {change.changed.map(({ before, after, fields }) => {
+        const shown = personal ? fields : fields.filter((field) => !PERSONAL_FIELDS.includes(field))
+        return (
+          <div key={after.id} className="space-y-2">
+            {shown.map((field) => (
+              <FieldChange
+                key={field}
+                label={`Contatto «${after.label}» · ${contactFieldLabel[field]}`}
+                before={field === "function" ? contactFunctionLabel[before.function] : before[field] || null}
+                after={field === "function" ? contactFunctionLabel[after.function] : after[field] || null}
+              />
+            ))}
+            {shown.length < fields.length && (
+              <p className="text-sm text-(--pn-fg-muted)">Contatto «{after.label}»: nome o telefono modificati.</p>
+            )}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+/** `personal`: the viewer already sees contacts' names and phone numbers (the association's representatives, the Direttivo). */
+export function ProfileComparison({
+  published,
+  proposed,
+  personal = false,
+}: {
+  published: Profile
+  proposed: Profile
+  personal?: boolean
+}) {
   const catalogue = useCourseCatalogue()
-  const { fields, links, courses, crossProgramme, campuses } = compareProfiles(published, proposed)
+  const { fields, links, courses, crossProgramme, campuses, contacts } = compareProfiles(published, proposed)
   // "Trasversale" reads as one more entry among the courses: added or removed with them.
   const courseChange = (courses || crossProgramme) && {
     added: [
@@ -176,7 +270,7 @@ export function ProfileComparison({ published, proposed }: { published: Profile;
       ...(courses?.removed ?? []).map((code) => courseName(catalogue, code)),
     ],
   }
-  const changed = fields.length || links || courseChange || campuses
+  const changed = fields.length || links || courseChange || campuses || contacts
   return (
     <div className="space-y-3">
       <header className="space-y-1">
@@ -215,6 +309,7 @@ export function ProfileComparison({ published, proposed }: { published: Profile;
       )}
       {courseChange && <SetChange label="Corsi di studio" {...courseChange} />}
       {campuses && <SetChange label="Sedi" {...campuses} />}
+      {contacts && <ContactsChange change={contacts} personal={personal} />}
       <details className="rounded-lg border border-(--pn-line) px-4 py-3">
         <summary className="cursor-pointer text-sm font-medium">Confronta le schede complete</summary>
         <div className="mt-4 grid gap-4 lg:grid-cols-2">

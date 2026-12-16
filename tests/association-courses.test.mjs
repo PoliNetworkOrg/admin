@@ -36,7 +36,13 @@ const PROFILE = {
 }
 
 void test("a backend that predates courses and campuses still parses, with none", () => {
-  assert.deepEqual(profileSchema.parse(PROFILE), { ...PROFILE, courses: [], crossProgramme: false, campuses: [] })
+  assert.deepEqual(profileSchema.parse(PROFILE), {
+    ...PROFILE,
+    courses: [],
+    crossProgramme: false,
+    campuses: [],
+    contacts: [],
+  })
   const [entry] = directorySchema.parse([
     { id: "ad324998-e174-40f9-bf42-a8edb86a5b31", name: "Alfa", logo: null, revision: 1 },
   ])

@@ -5,16 +5,21 @@ import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { TRPCError } from "@trpc/server"
 import type { z } from "zod"
 
-import type {
-  CatalogueCourse,
-  Command,
-  createSchema,
-  Event,
-  Member,
-  Profile,
-  Request,
-  RequesterIdentity,
-} from "./portal.contract"
+import { describeContactChanges, isPublicContact, workingProposal } from "./portal-association-contacts.ts"
+import {
+  type CatalogueCourse,
+  type Collaboration,
+  type Command,
+  type Contact,
+  type createSchema,
+  type Event,
+  MAX_OTHER_CONTACTS,
+  MAX_PUBLIC_CONTACTS,
+  type Member,
+  type Profile,
+  type Request,
+  type RequesterIdentity,
+} from "./portal.contract.ts"
 
 /**
  * Who is calling. `operator` approves (`admin:access` + `associations:review`). A representative needs no permission:
@@ -56,6 +61,9 @@ export type Record = {
   acceptedInvitations?: (Invitation & { sub: string })[]
   /** The association it was merged into, when deleted by a merge. */
   mergedInto?: string
+  /** Contacts visible to other associations or to PoliNetwork only; public ones live in the profile. */
+  contacts: Contact[]
+  collaboration: Collaboration
 }
 /** An account PoliNetwork Auth knows, found by its address for a representative the Direttivo adds directly. */
 export type Account = { sub: string; name: string; email: string | null }
@@ -153,11 +161,12 @@ const fingerprint = <T>(input: T) =>
 function profileFingerprint(input: CommandPayload | RegistrationPayload) {
   const profile = "profile" in input ? input.profile : null
   if (!profile) return fingerprint(input)
-  const { courses, crossProgramme, campuses, ...rest } = profile
+  const { courses, crossProgramme, campuses, contacts, ...rest } = profile
   const fingerprinted: Partial<Profile> = rest
   if (courses.length) fingerprinted.courses = courses
   if (crossProgramme) fingerprinted.crossProgramme = crossProgramme
   if (campuses.length) fingerprinted.campuses = campuses
+  if (contacts.length) fingerprinted.contacts = contacts
   return fingerprint({ ...input, profile: fingerprinted })
 }
 /** Politecnico's courses (`polimi_courses`), every one: active or no longer offered. */
@@ -215,6 +224,18 @@ const memberOf = (r: Record, sub: string | null) => r.members.find((m) => m.sub 
  */
 const activeMember = (r: Record, v: Viewer) => (r.status !== "archived" ? memberOf(r, v.sub) : undefined)
 const awaitingDecision = (q: Request) => q.status === "submitted" || q.status === "changes"
+/** The profile as it is being worked on: the open proposal's, else the registry's. */
+const workingProfile = (r: Record) => workingProposal(r.requests)?.profile ?? r.profile
+/** Every contact: the working profile's public ones, then the others. */
+const allContacts = (r: Record): Contact[] => [...workingProfile(r).contacts, ...r.contacts]
+/**
+ * As the backend's `staleContacts`, which it recomputes on every membership change: a contact linked to someone who no
+ * longer represents the association. Derived here, which gives the same answer.
+ */
+const isStale = (r: Record, c: Contact) => !!c.linkedSub && !memberOf(r, c.linkedSub)
+/** Representatives of an active association see the contacts other associations share with associations. */
+const representsActive = (records: Record[], v: Viewer) =>
+  records.some((r) => r.registered && r.status === "active" && !r.deletedAt && !!memberOf(r, v.sub))
 
 export const isRepresentationRequest = (q: Request) => q.kind === "access" || q.kind === "membership"
 
@@ -427,8 +448,11 @@ export function present(r: Record, v: Viewer) {
             courses: [],
             crossProgramme: false,
             campuses: [],
+            contacts: [],
           }),
     publishedProfile: r.published,
+    contacts: v.operator || member ? allContacts(r).map((c) => ({ ...c, stale: isStale(r, c) })) : [],
+    collaboration: v.operator || member ? r.collaboration : { ...r.collaboration, contactId: null },
     members: v.operator || member ? r.members : [],
     requests: requests.map((stored) => {
       const q = awaitingResponsible(r, stored) ? { ...stored, awaitingResponsible: true } : stored
@@ -523,24 +547,40 @@ export function createAssociationService(
         ),
       }
     },
-    async directory() {
-      return (await store.published()).flatMap((r) =>
-        r.status === "active" && r.published
-          ? [
-              {
-                id: r.id,
-                name: r.published.name,
-                logo: r.published.logo,
-                revision: r.revision,
-                courses: r.published.courses,
-                crossProgramme: r.published.crossProgramme,
-                campuses: r.published.campuses,
-                // As the backend: every responsible has an address, checked when the request is sent.
-                ...(r.members.some((m) => isActiveResponsible(r, m.sub)) && { canAskResponsible: true }),
-              },
-            ]
-          : []
-      )
+    /**
+     * The published associations, with the contacts this viewer may see: public ones of the published profile for any
+     * signed-in account; `associations` ones too for a representative of an active association; every one for the
+     * association's own representatives and the Direttivo. Without a viewer, an account that represents nothing.
+     */
+    async directory(v: Viewer = { sub: "", name: "", operator: false }) {
+      const records = await store.list()
+      const representative = representsActive(records, v)
+      return records.flatMap((r) => {
+        if (r.status !== "active" || !r.published) return []
+        const own = v.operator || !!activeMember(r, v)
+        const contacts = [
+          ...r.published.contacts,
+          ...r.contacts.filter((c) => own || (representative && c.visibility === "associations")),
+        ]
+        const { open, contactId } = r.collaboration
+        return [
+          {
+            id: r.id,
+            name: r.published.name,
+            logo: r.published.logo,
+            revision: r.revision,
+            courses: r.published.courses,
+            crossProgramme: r.published.crossProgramme,
+            campuses: r.published.campuses,
+            // As the backend: every responsible has an address, checked when the request is sent.
+            ...(r.members.some((m) => isActiveResponsible(r, m.sub)) && { canAskResponsible: true }),
+            // Never the representative a contact is linked to.
+            contacts: contacts.map((c) => ({ ...c, linkedSub: undefined })),
+            // The contact only when the viewer may see it.
+            collaboration: { open, contactId: open && contacts.some((c) => c.id === contactId) ? contactId : null },
+          },
+        ]
+      })
     },
     /**
      * The courses a profile may name: those still offered, and those no longer offered that a profile the viewer can see
@@ -590,6 +630,8 @@ export function createAssociationService(
         invitations: [],
         notes: "",
         commands: [],
+        contacts: [],
+        collaboration: { open: false, contactId: null, updatedAt: null },
       }
       if (v.operator && input.submit) {
         r.registered = true
@@ -1092,6 +1134,58 @@ export function createAssociationService(
             member.active = false
             endRepresentation(r, member.sub)
             event(r, v, c.action === "leave" ? "Representative left" : "Representative revoked", c.reason)
+          } else if (c.action === "contacts") {
+            // As `save`, and only while the association is active: never a suspended, archived or deleted one.
+            if (!r.registered || r.status !== "active" || !writable(r, v))
+              fail("FORBIDDEN", "You cannot edit this association")
+            if (new Set(c.contacts.map((x) => x.id)).size !== c.contacts.length)
+              fail("BAD_REQUEST", "List each contact once")
+            const shown = c.contacts.filter(isPublicContact)
+            const hidden = c.contacts.filter((x) => !isPublicContact(x))
+            if (shown.length > MAX_PUBLIC_CONTACTS)
+              fail("BAD_REQUEST", `An association can have at most ${MAX_PUBLIC_CONTACTS} public contacts`)
+            if (hidden.length > MAX_OTHER_CONTACTS)
+              fail("BAD_REQUEST", `An association can have at most ${MAX_OTHER_CONTACTS} non-public contacts`)
+            const before = allContacts(r)
+            // A link must be to an active representative when it is made: one that went stale may stay as it is.
+            for (const x of c.contacts) {
+              const previous = before.find((p) => p.id === x.id)
+              if (x.linkedSub && x.linkedSub !== previous?.linkedSub && !memberOf(r, x.linkedSub))
+                fail("BAD_REQUEST", "Contact linked to someone who doesn't represent the association")
+            }
+            const proposal = workingProposal(r.requests)
+            const working = workingProfile(r)
+            let requestId: string | undefined
+            if (JSON.stringify(working.contacts) !== JSON.stringify(shown)) {
+              // Public contacts go into the working profile, exactly as `save` writes it.
+              if (proposal?.status === "submitted") fail("CONFLICT", "Withdraw the submitted request before editing")
+              if (proposal) {
+                proposal.profile = { ...working, contacts: shown }
+                proposal.updatedAt = new Date().toISOString()
+                requestId = proposal.id
+              } else {
+                const q = request(v, "content", "Aggiornamento dei contatti pubblici.", {
+                  ...r.profile,
+                  contacts: shown,
+                })
+                r.requests.push(q)
+                requestId = q.id
+              }
+            }
+            r.contacts = hidden
+            // The contact for collaborations, once removed everywhere, is no longer theirs to point to.
+            const kept = [...c.contacts, ...(r.published?.contacts ?? [])]
+            if (r.collaboration.contactId && !kept.some((x) => x.id === r.collaboration.contactId))
+              r.collaboration = { ...r.collaboration, contactId: null, updatedAt: new Date().toISOString() }
+            // Labels and visibility only: never names, phone numbers or addresses.
+            event(r, v, "contacts.saved", JSON.stringify(describeContactChanges(before, c.contacts)), requestId)
+          } else if (c.action === "collaboration") {
+            if (!r.registered || r.status !== "active" || !activeMember(r, v))
+              fail("FORBIDDEN", "You cannot edit this association")
+            if (c.contactId && ![...allContacts(r), ...(r.published?.contacts ?? [])].some((x) => x.id === c.contactId))
+              fail("BAD_REQUEST", "Choose one of the association's contacts")
+            r.collaboration = { open: c.open, contactId: c.contactId, updatedAt: new Date().toISOString() }
+            event(r, v, c.open ? "Open to collaborations" : "Closed to collaborations")
           } else if (c.action === "publish") {
             operator(v)
             if (!r.registered) fail("BAD_REQUEST", "Register the association first")

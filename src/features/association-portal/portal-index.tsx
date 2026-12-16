@@ -27,13 +27,16 @@ import {
   RadioCard,
   RadioCardGroup,
   SectionHeading,
+  ToggleFilter,
 } from "@/components/primitives"
 import { appToast, PageBar, PageContent, Toolbar } from "@/components/shell"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
+import { openToCollaborations } from "./portal-association-contacts"
 import { accessMessage, mailtoHref, SupportContactsDialog, whatsappHref } from "./portal-contacts"
 import { courseFilterOptions, type CourseFilter, matchesCourseFilter } from "./portal-courses"
+import { DirectoryContacts } from "./portal-directory-contacts"
 import { cleanProfile, linkNumbers, parseForm, validAssociationEmail, withAssociationEmail } from "./portal-form"
 import { AssociationMark } from "./portal-media"
 import {
@@ -382,6 +385,8 @@ export function PortalIndex({
   const [query, setQuery] = useState("")
   // By the published profile's courses and campuses, applied to the list already loaded.
   const [places, setPlaces] = useState(NO_COURSE_FILTER)
+  // "Solo aperte a collaborazioni": by the flag the directory carries.
+  const [collaborating, setCollaborating] = useState(false)
   const focusSearch = useRef(false)
   const attachDirectorySearch = useCallback((input: HTMLInputElement | null) => {
     if (input && focusSearch.current) {
@@ -446,6 +451,7 @@ export function PortalIndex({
     setQuery("")
     setFilter(null)
     setPlaces(NO_COURSE_FILTER)
+    setCollaborating(false)
     void navigate({ search: { view: next } })
   }
   function searchDirectory() {
@@ -493,10 +499,17 @@ export function PortalIndex({
   // those of the published profile, which the directory carries.
   const placesOf = new Map(directory.map((a) => [a.id, a]))
   const visibleAssociations = portal.operator
-    ? registry.filter((a) => matches(a.name) && matchesCourseFilter(placesOf.get(a.id), places))
+    ? registry.filter(
+        (a) =>
+          matches(a.name) &&
+          matchesCourseFilter(placesOf.get(a.id), places) &&
+          (!collaborating || openToCollaborations(placesOf.get(a.id)))
+      )
     : registry
-  const directoryResults = directory.filter((a) => matches(a.name) && matchesCourseFilter(a, places))
-  const filtering = !!query.trim() || places.course !== null || places.campus !== null
+  const directoryResults = directory.filter(
+    (a) => matches(a.name) && matchesCourseFilter(a, places) && (!collaborating || openToCollaborations(a))
+  )
+  const filtering = !!query.trim() || places.course !== null || places.campus !== null || collaborating
   const placeOptions = courseFilterOptions(
     view === "directory" ? directory : registry.flatMap((a) => placesOf.get(a.id) ?? []),
     courses
@@ -529,6 +542,7 @@ export function PortalIndex({
           options={placeOptions.campuses.map((campus) => ({ value: campus, label: campus }))}
         />
       )}
+      <ToggleFilter label="Solo aperte a collaborazioni" pressed={collaborating} onPressedChange={setCollaborating} />
     </>
   )
   const onboarding = !portal.operator && !registry.length && !open.length
@@ -545,6 +559,7 @@ export function PortalIndex({
   function clearFilters() {
     setQuery("")
     setPlaces(NO_COURSE_FILTER)
+    setCollaborating(false)
   }
   const registerFromSearch = !portal.operator && (
     <Button
@@ -573,10 +588,17 @@ export function PortalIndex({
               { id: "registry" as const, label: "Associazioni", icon: Building2 },
               { id: "requests" as const, label: "Richieste", icon: ClipboardList, count: open.length },
             ]),
-        // The Direttivo has the whole registry and adds representatives itself: the directory is for applicants.
+        // The Direttivo has the whole registry and adds representatives itself: the directory is for applicants, and
+        // for representatives the list of the other associations, with the contacts they share with them.
         ...(showEntryPoints || portal.operator
           ? []
-          : [{ id: "directory" as const, label: "Trova la tua associazione", icon: Search }]),
+          : [
+              {
+                id: "directory" as const,
+                label: registry.length ? "Elenco associazioni" : "Trova la tua associazione",
+                icon: Search,
+              },
+            ]),
       ]}
       renderLink={(id, props) => (
         <Link
@@ -586,6 +608,7 @@ export function PortalIndex({
             setQuery("")
             setFilter(null)
             setPlaces(NO_COURSE_FILTER)
+            setCollaborating(false)
           }}
           {...props}
         />
@@ -599,7 +622,9 @@ export function PortalIndex({
           portal.operator
             ? "Registro e richieste"
             : view === "directory"
-              ? "Trova la tua associazione"
+              ? registry.length
+                ? "Elenco associazioni"
+                : "Trova la tua associazione"
               : view === "requests"
                 ? "Le mie richieste"
                 : "Le mie associazioni"
@@ -608,7 +633,9 @@ export function PortalIndex({
           portal.operator
             ? "Valuta registrazioni, accessi e proposte per il sito."
             : view === "directory"
-              ? "Cerca un’associazione pubblicata per richiedere l’accesso come referente."
+              ? registry.length
+                ? "Le associazioni pubblicate, con i contatti che condividono con te. Puoi anche richiedere l’accesso come referente."
+                : "Cerca un’associazione pubblicata per richiedere l’accesso come referente."
               : view === "requests"
                 ? "Segui le richieste che hai inviato e le eventuali integrazioni chieste da PoliNetwork."
                 : registry.length
@@ -717,6 +744,7 @@ export function PortalIndex({
                           </div>
                           <Chip className="ml-auto shrink-0">{statusLabel[a.role ?? a.status]}</Chip>
                         </div>
+                        {portal.operator && <DirectoryContacts entry={placesOf.get(a.id)} />}
                         <div className="flex flex-wrap items-center gap-2 border-t border-(--pn-line) pt-3">
                           <Link
                             className={manageLink}
@@ -864,6 +892,7 @@ export function PortalIndex({
                             existing && <RequestStatus request={existing} className="ml-auto shrink-0" />
                           )}
                         </div>
+                        <DirectoryContacts entry={a} />
                         <div className="flex flex-wrap items-center gap-2 border-t border-(--pn-line) pt-3">
                           {role ? (
                             <Link
