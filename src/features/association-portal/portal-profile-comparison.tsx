@@ -4,6 +4,7 @@ import type { ReactNode } from "react"
 import {
   compareContacts,
   contactFieldLabel,
+  relinkText,
   contactFunctionLabel,
   PERSONAL_FIELDS,
 } from "./portal-association-contacts"
@@ -253,6 +254,11 @@ function ContactsChange({
           </div>
         )
       })}
+      {change.relinked.map(({ before, after }) => (
+        <p key={`linked-${after.id}`} className="text-sm text-(--pn-fg-muted)">
+          Contatto «{after.label}»: {relinkText(before, after)}. Il collegamento non compare sul sito.
+        </p>
+      ))}
     </div>
   )
 }
