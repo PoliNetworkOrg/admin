@@ -23,10 +23,41 @@ const isFakeUpload = (url: string) => url === FAKE_LOGO || fakePosters.has(url)
 type Scenario = "operator" | "responsible" | "collaborator" | "none"
 
 /**
+ * A small sample of Politecnico's courses (`polimi_courses`) across the four schools and three levels, every campus
+ * among the courses still offered. Computer Science and Engineering's older version (481) is no longer offered: Alfa
+ * still lists it, so it can be removed but never chosen again.
+ */
+export const SAMPLE_CATALOGUE: C.CatalogueCourse[] = [
+  course(1031, "Progettazione dell'Architettura", "bachelor", "auic", ["Milano Leonardo", "Mantova", "Piacenza"]),
+  course(1033, "Ingegneria Edile - Architettura", "single-cycle", "auic", ["Lecco"]),
+  course(507, "Ingegneria Civile", "bachelor", "icat", ["Milano Leonardo"]),
+  course(512, "Ingegneria Civile - Civil Engineering", "master", "icat", ["Milano Leonardo"]),
+  course(514, "Ingegneria Aerospaziale", "bachelor", "3i", ["Milano Bovisa"]),
+  course(531, "Ingegneria Informatica", "bachelor", "3i", ["Milano Leonardo", "Cremona"]),
+  course(542, "Computer Science and Engineering", "master", "3i", ["Milano Leonardo"]),
+  course(481, "Computer Science and Engineering - Ingegneria Informatica", "master", "3i", ["Milano Leonardo"], false),
+  course(1021, "Design della Comunicazione", "bachelor", "design", ["Milano Bovisa"]),
+]
+function course(
+  code: number,
+  name: string,
+  level: C.CatalogueCourse["level"],
+  school: C.CatalogueCourse["school"],
+  campuses: string[],
+  active = true
+): C.CatalogueCourse {
+  return { code, name, level, school, campuses, active }
+}
+
+/**
  * `samples` adds what agent mode previews: a second association to choose as co-organizer, and events of both. Tests
  * leave it out to start from the single association.
  */
-export function createPortalFixture(user: User, scenario: Scenario, { samples = false } = {}) {
+export function createPortalFixture(
+  user: User,
+  scenario: Scenario,
+  { samples = false, catalogue = SAMPLE_CATALOGUE }: { samples?: boolean; catalogue?: C.CatalogueCourse[] } = {}
+) {
   const dashboardUrl = new URL("http://localhost")
   dashboardUrl.port = process.env.PORT ?? "3001"
   const records = new Map<string, Record>()
@@ -49,6 +80,10 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
           { platform: "facebook", label: "Facebook", url: "https://www.facebook.com/" },
         ]
       : [],
+    // Two courses, one of them no longer offered, and one campus.
+    courses: samples ? [531, 481] : [],
+    crossProgramme: false,
+    campuses: samples ? ["Milano Leonardo"] : [],
   }
   const id = samples ? "ad324998-e174-40f9-bf42-a8edb86a5b31" : randomUUID()
   const member =
@@ -90,6 +125,9 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
             ...profile.links.filter((link) => link.platform !== "facebook"),
             { platform: "telegram", label: "Telegram", url: "https://t.me/" },
           ],
+          // Drops the course no longer offered, adds the master's degree and a campus.
+          courses: [531, 542],
+          campuses: ["Milano Leonardo", "Cremona"],
         },
       },
       {
@@ -139,6 +177,9 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
       descriptionEn: "Projects and initiatives for Politecnico students.",
       email: "info@beta.example.org",
       links: [],
+      courses: [],
+      crossProgramme: true,
+      campuses: ["Milano Bovisa", "Milano Leonardo"],
     }
     records.set(partnerId, {
       id: partnerId,
@@ -169,7 +210,7 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
         ) ?? null
       ),
     published: async () => structuredClone([...records.values()].filter((r) => r.published)),
-    async create(record, commandId, actor) {
+    async create(record, commandId, actor, check) {
       const key = actor + ":" + commandId
       const previous = created.get(key)
       if (previous) {
@@ -177,6 +218,7 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
           throw new TRPCError({ code: "CONFLICT", message: "This registration command ID was already used." })
         return { id: previous.id, replayed: true }
       }
+      check?.()
       records.set(record.id, structuredClone(record))
       created.set(key, { id: record.id, fingerprint: record.creationFingerprint })
       return { id: record.id, replayed: false }
@@ -262,7 +304,8 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
     async (sub) => {
       const account = accounts.find((candidate) => candidate.sub === sub)
       return { email: account?.email, name: account?.name }
-    }
+    },
+    async () => structuredClone(catalogue)
   )
   const eventStore = memoryEventStore(
     store,
@@ -489,6 +532,7 @@ export function fakePortalApi(user: User, permissions: readonly string[], scenar
     },
     list: async () => C.dashboardSchema.parse(await service.list(viewer)),
     directory: async () => C.directorySchema.parse(await service.directory()),
+    courses: async () => C.courseCatalogueSchema.parse(await service.courses(viewer)),
     get: async ({ id }: { id: string }) => C.detailSchema.parse(await service.get(viewer, id)),
     create: async (input: Parameters<typeof service.create>[1]) => service.create(viewer, input),
     command: async (input: C.Command) => {

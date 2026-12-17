@@ -25,6 +25,8 @@ export const linkSchema = z.object({
   label: storedText(z.string().trim().min(1).max(100)),
   url: httpUrl,
 })
+export const MAX_PROFILE_COURSES = 20
+export const MAX_PROFILE_CAMPUSES = 6
 export const profileSchema = z.object({
   name: storedText(z.string().trim().min(1).max(200)),
   acronym: storedText(z.string().trim().max(50)),
@@ -33,7 +35,44 @@ export const profileSchema = z.object({
   logo: httpUrl.nullable(),
   email: z.union([z.literal(""), z.email().max(320)]),
   links: z.array(linkSchema).max(30),
+  // Courses and campuses (backend#240): defaults, so that a backend that predates them still parses.
+  /** Polimi course codes (`polimi_courses.code`), at most 20, no duplicates. Empty when `crossProgramme`. */
+  courses: z
+    .array(z.number().int().positive())
+    .max(MAX_PROFILE_COURSES)
+    .refine((values) => new Set(values).size === values.length, "List each course once")
+    .default([]),
+  /** True when the association refers to every course: `courses` must then be empty. */
+  crossProgramme: z.boolean().default(false),
+  /** Campus names exactly as in `polimi_courses.campuses`, at most 6, no duplicates. */
+  campuses: z
+    .array(z.string().min(1).max(64))
+    .max(MAX_PROFILE_CAMPUSES)
+    .refine((values) => new Set(values).size === values.length, "List each campus once")
+    .default([]),
 })
+export const COURSE_LEVELS = ["bachelor", "master", "single-cycle"] as const
+export const SCHOOL_IDS = ["auic", "icat", "3i", "design"] as const
+/** A Politecnico course, as the profile editor offers it (`associationPortal.courses`). */
+export const catalogueCourseSchema = z.object({
+  code: z.number().int(),
+  name: z.string(),
+  level: z.enum(COURSE_LEVELS),
+  school: z.enum(SCHOOL_IDS),
+  campuses: z.array(z.string()),
+  /** False for a course no longer offered: it stays on the profiles that list it, but cannot be chosen again. */
+  active: z.boolean(),
+})
+/**
+ * `associationPortal.courses`: the courses still offered and those no longer offered that a profile the viewer can see
+ * lists, by school, level and name; the campuses are those of the courses still offered.
+ */
+export const courseCatalogueSchema = z.object({
+  courses: z.array(catalogueCourseSchema),
+  campuses: z.array(z.string()),
+})
+export type CatalogueCourse = z.infer<typeof catalogueCourseSchema>
+export type CourseCatalogue = z.infer<typeof courseCatalogueSchema>
 export const requestStatus = z.enum(["draft", "submitted", "changes", "approved", "rejected", "withdrawn"])
 export const roleSchema = z.enum(["responsible", "collaborator"])
 export const memberSchema = z.object({ sub: z.string(), name: z.string(), role: roleSchema, active: z.boolean() })
@@ -163,6 +202,10 @@ export const directorySchema = z.array(
     name: z.string(),
     logo: z.string().nullable().default(null),
     revision: z.number(),
+    // The published profile's courses and campuses; none from a backend that predates them.
+    courses: z.array(z.number()).default([]),
+    crossProgramme: z.boolean().default(false),
+    campuses: z.array(z.string()).default([]),
     canAskResponsible: z.boolean().optional(),
   })
 )
@@ -512,6 +555,7 @@ export const posterFormSchema = z.instanceof(FormData).transform((form, ctx) => 
   return form
 })
 export type Profile = z.infer<typeof profileSchema>
+export type DirectoryEntry = z.infer<typeof directorySchema>[number]
 export type Request = z.infer<typeof requestSchema>
 export type Detail = z.infer<typeof detailSchema>
 export type Command = z.infer<typeof commandSchema>
