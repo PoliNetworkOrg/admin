@@ -102,6 +102,9 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
   dashboardUrl.port = process.env.PORT ?? "3001"
   const records = new Map<string, Record>()
   const created = new Map<string, { id: string; fingerprint?: string }>()
+  // A registration's command key while its checks run: a concurrent attempt with the same key waits for it, as the
+  // backend's transaction would, instead of committing a second registration.
+  const creating = new Map<string, Promise<void>>()
   const profile: C.Profile = {
     name: "Associazione Alfa",
     acronym: "ALFA",
@@ -251,16 +254,24 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
     published: async () => structuredClone([...records.values()].filter((r) => r.published)),
     async create(record, commandId, actor, check) {
       const key = actor + ":" + commandId
+      for (let running = creating.get(key); running; running = creating.get(key)) await running
       const previous = created.get(key)
       if (previous) {
         if (previous.fingerprint !== record.creationFingerprint)
           throw new TRPCError({ code: "CONFLICT", message: "This registration command ID was already used." })
         return { id: previous.id, replayed: true }
       }
-      await check?.()
-      records.set(record.id, structuredClone(record))
-      created.set(key, { id: record.id, fingerprint: record.creationFingerprint })
-      return { id: record.id, replayed: false }
+      let release = () => {}
+      creating.set(key, new Promise<void>((resolve) => (release = resolve)))
+      try {
+        await check?.()
+        records.set(record.id, structuredClone(record))
+        created.set(key, { id: record.id, fingerprint: record.creationFingerprint })
+        return { id: record.id, replayed: false }
+      } finally {
+        creating.delete(key)
+        release()
+      }
     },
     async change(id, operation, options) {
       const record = records.get(id)

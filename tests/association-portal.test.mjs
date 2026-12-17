@@ -1266,6 +1266,28 @@ void test("a deleted co-organizer leaves the Direttivo's event", async () => {
   assert.deepEqual([event.status, event.published?.content.coOrganizerIds], ["approved", []])
 })
 
+void test("two overlapping registrations with one command ID make a single association", async () => {
+  const { createPortalFixture } = await import("../src/features/association-portal/portal.fake.server.ts")
+  const applicantUser = { sub: "local-applicant", name: "Applicant", email: "applicant@example.org" }
+  const operatorUser = { sub: "local-operator", name: "Operator", email: "operator@example.org" }
+  const fixture = createPortalFixture(operatorUser, "operator")
+  const { service } = fixture
+  const approver = fixture.viewer(operatorUser, ["admin:access", "associations:review"])
+  const applicant = fixture.viewer(applicantUser, [])
+  const named = async () =>
+    (await service.list(approver)).associations.filter((a) => a.name === "Associazione Epsilon").length
+  const input = {
+    profile: { ...PROFILE, name: "Associazione Epsilon" },
+    explanation: "Sono il presidente",
+    submit: true,
+    commandId: randomUUID(),
+  }
+  const [first, second] = await Promise.all([service.create(applicant, input), service.create(applicant, input)])
+  assert.equal(first.id, second.id)
+  assert.equal(await named(), 1)
+  assert.equal((await service.create(applicant, input)).id, first.id)
+})
+
 void test("an applicant sends the public profile as a second request, approved after the registration", async () => {
   const { createPortalFixture } = await import("../src/features/association-portal/portal.fake.server.ts")
   const applicantUser = { sub: "local-applicant", name: "Applicant", email: "applicant@example.org" }
