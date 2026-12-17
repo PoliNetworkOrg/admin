@@ -1,18 +1,25 @@
 import { createFileRoute, notFound } from "@tanstack/react-router"
+import { z } from "zod"
 
 import { RecordSkeleton } from "@/components/primitives"
 import { PageBar, PageContent } from "@/components/shell"
+import { PROJECT_TABS, type ProjectTab } from "@/features/project-portal/project-home"
 import { ProjectPortalDetail } from "@/features/project-portal/project-portal-detail"
 import { projectRefSchema } from "@/features/project-portal/project-portal.contract"
 import {
   getMyProjectRequest,
   getPortalProject,
+  getProjectHome,
   getProjectSupportContacts,
 } from "@/features/project-portal/project-portal.functions"
 import { getProjectOwners } from "@/features/project-portal/project-review.functions"
 import { hasPermission } from "@/server/permissions"
 
+const tabs = z.enum(PROJECT_TABS)
+type ProjectSearch = { tab?: ProjectTab }
+
 export const Route = createFileRoute("/dashboard/projects/$projectId/")({
+  validateSearch: (search): ProjectSearch => ({ tab: tabs.safeParse(search.tab).data }),
   loader: async ({ params, context }) => {
     const parsed = projectRefSchema.safeParse({ projectId: Number(params.projectId) })
     if (!parsed.success) throw notFound()
@@ -35,7 +42,7 @@ export const Route = createFileRoute("/dashboard/projects/$projectId/")({
     ])
     if (!project) throw notFound()
     // The viewer's claim waiting for the IT Lead, with how they chose to be verified, and for owners the project's open
-    // proposal with what it changes. Only their panels need them.
+    // proposal with what it changes and their Home's items. Only their panels need them, and each says when it failed.
     const optional = (id: string | undefined) =>
       id
         ? getMyProjectRequest({ data: { id } }).catch((error) => {
@@ -43,11 +50,17 @@ export const Route = createFileRoute("/dashboard/projects/$projectId/")({
             return null
           })
         : null
-    const [request, change] = await Promise.all([
+    const [request, change, home] = await Promise.all([
       optional(project.openClaim?.id),
       optional(project.mine ? project.openChange?.id : undefined),
+      project.mine
+        ? getProjectHome().catch((error) => {
+            console.error(error)
+            return "error" as const
+          })
+        : null,
     ])
-    return { project, request, change, contacts, owners }
+    return { project, request, change, contacts, owners, home }
   },
   pendingComponent: () => (
     <>

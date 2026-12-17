@@ -418,3 +418,117 @@ void test("the comparison tells added, removed, relabelled and moved links apart
   assert.equal(slugError("2048"), "Usa almeno una lettera: un indirizzo di sole cifre è un vecchio numero di progetto.")
   assert.equal(slugError(""), null)
 })
+
+void test("every Home kind has an Italian sentence and a destination; an unknown kind is kept, with a generic one", async () => {
+  const { projectHomeEntry } = await import("../src/features/project-portal/project-home.ts")
+  const { PROJECT_HOME_ITEM_KINDS, homeSchema } =
+    await import("../src/features/project-portal/project-portal.contract.ts")
+  const item = (kind, fields = {}) => ({
+    kind,
+    projectId: 7,
+    requestId: "00000000-0000-4000-8000-000000000001",
+    requestKind: kind.startsWith("change.") ? "change" : "claim",
+    title: "Polimappe",
+    at: "2026-12-01T10:00:00.000Z",
+    urgency: "info",
+    ...fields,
+  })
+  const generic = projectHomeEntry(item("invite.pending")).sentence
+  const destinations = ["/dashboard/projects/$projectId", "/dashboard/projects/new", "/dashboard/projects"]
+  for (const kind of PROJECT_HOME_ITEM_KINDS) {
+    const variants = kind.startsWith("request.")
+      ? [item(kind), item(kind, { requestKind: "creation", projectId: null })]
+      : [item(kind, kind === "creation.draft" ? { requestKind: "creation", projectId: null } : {})]
+    for (const variant of variants) {
+      const entry = projectHomeEntry(variant)
+      assert.notEqual(entry.sentence, generic, `${kind}: generic sentence`)
+      assert.match(entry.sentence, /«Polimappe»/, kind)
+      assert.match(entry.sentence, /\.$/, kind)
+      assert.ok(entry.when, kind)
+      assert.ok(destinations.includes(entry.destination.to), `${kind}: no destination`)
+      // Nothing about a project nobody can open, nor a sentence without a title.
+      const untitled = projectHomeEntry({ ...variant, title: null, projectId: null })
+      assert.doesNotMatch(untitled.sentence, /«|null|undefined/, kind)
+      if (untitled.destination.to === "/dashboard/projects/$projectId") assert.fail(`${kind}: a project without id`)
+    }
+  }
+  // A proposal opens its project's Richieste; a draft new project its editor.
+  assert.deepEqual(projectHomeEntry(item("change.rejected")).destination.search, { tab: "requests" })
+  assert.equal(
+    projectHomeEntry(item("creation.draft", { requestKind: "creation" })).destination.to,
+    "/dashboard/projects/new"
+  )
+
+  // A kind the backend ships before this dashboard knows it is parsed, kept and given the generic sentence.
+  const home = homeSchema.parse({ items: [item("invite.pending")], projects: [], counters: null })
+  assert.equal(home.items[0].kind, "invite.pending")
+  assert.match(generic, /«Polimappe»/)
+  assert.equal(
+    projectHomeEntry({ ...home.items[0], title: null, projectId: null }).destination.to,
+    "/dashboard/projects"
+  )
+})
+
+void test("the fake's Home follows the backend: the viewer's items by urgency, proposals shared, counters for the IT Lead", async () => {
+  const owner = await fixture("owner")
+  const me = owner.viewer(preview, [])
+  const home = owner.service.home(me)
+  // The owner preview: its proposal sent back first (action), then its new project's draft (todo).
+  assert.deepEqual(
+    home.items.map((item) => [item.kind, item.urgency]),
+    [
+      ["change.rejected", "action"],
+      ["creation.draft", "todo"],
+    ]
+  )
+  assert.deepEqual(
+    home.projects.map((project) => [project.title, project.change?.state ?? null]),
+    [["PoliNetwork Bot", "rejected"]]
+  )
+  assert.equal(home.counters, null)
+  // Every owner shares the proposal; sent, it waits for the IT Lead.
+  const change = owner.service.request(me, home.projects[0].change.id)
+  const content = { ...change.content, title: "PoliNetwork Bot 2" }
+  const saved = owner.service.saveChange(me, { projectId: 1, content, revision: change.revision })
+  owner.service.submit(me, { id: saved.id, revision: saved.revision })
+  const colleague = owner.service.home({ sub: "sample-owner", reviewer: false })
+  assert.ok(colleague.items.some((item) => item.kind === "change.submitted" && item.projectId === 1))
+  assert.ok(colleague.items.some((item) => item.kind === "change.submitted" && item.projectId === 2))
+  assert.equal(owner.service.home(me).projects[0].change.state, "submitted")
+
+  // A new account follows its own claim, and never anyone else's.
+  const none = await fixture("none")
+  const newcomer = none.viewer(preview, [])
+  const own = none.service.home(newcomer)
+  assert.deepEqual(
+    own.items.map((item) => [item.kind, item.requestKind, item.title]),
+    [["request.submitted", "claim", "Polimappe"]]
+  )
+  assert.deepEqual(own.projects, [])
+  // Rejected, the claim stays on the Home until the account claims the project again.
+  const claim = own.items[0]
+  const revision = none.service.mine(newcomer).requests.find((request) => request.id === claim.requestId).revision
+  none.service.review.reject(lead, { id: claim.requestId, revision, reason: "Non risulta tra gli sviluppatori." })
+  assert.deepEqual(
+    none.service.home(newcomer).items.map((item) => item.kind),
+    ["request.rejected"]
+  )
+  none.service.claim(newcomer, {
+    projectId: 2,
+    message: "Ecco il repository.",
+    verification: { method: "email", email: preview.email },
+  })
+  assert.deepEqual(
+    none.service.home(newcomer).items.map((item) => item.kind),
+    ["request.submitted"]
+  )
+
+  // Counters only for the IT Lead, with both permissions.
+  const reviewer = await fixture("reviewer")
+  assert.equal(reviewer.service.home(reviewer.viewer(preview, ["admin:access"])).counters, null)
+  assert.deepEqual(reviewer.service.home(reviewer.viewer(preview, itLead)).counters, {
+    claims: 1,
+    creations: 1,
+    changes: 1,
+  })
+})

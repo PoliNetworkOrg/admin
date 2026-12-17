@@ -8,6 +8,7 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 import { PortalTabs } from "../association-portal/portal-ui"
+import { type LoadedProjectHome, ProjectTodoPanel } from "./project-home-ui"
 import {
   formatDate,
   muted,
@@ -49,8 +50,19 @@ function standing(project: ProjectDirectory[number]) {
   return project.hasOwners ? "Ha già degli owner" : "Nessuno lo gestisce ancora"
 }
 
-/** `/dashboard/projects`: the viewer's projects, their requests and every published project. Never the category. */
-export function ProjectPortalIndex({ directory, mine }: { directory: ProjectDirectory; mine: ProjectMine }) {
+/**
+ * `/dashboard/projects`: «Da fare» across the viewer's projects and requests, then their projects, their requests and
+ * every published project. Never the category.
+ */
+export function ProjectPortalIndex({
+  directory,
+  mine,
+  home,
+}: {
+  directory: ProjectDirectory
+  mine: ProjectMine
+  home: LoadedProjectHome
+}) {
   const { view: selected } = indexRoute.useSearch()
   const navigate = indexRoute.useNavigate()
   const openRequests = mine.requests.filter((request) => request.status === "submitted" || request.status === "draft")
@@ -122,6 +134,7 @@ export function ProjectPortalIndex({ directory, mine }: { directory: ProjectDire
         }
       />
       <PageContent width="wide">
+        <ProjectTodoPanel home={home} className="mb-6" />
         {view === "mine" &&
           (mine.projects.length ? (
             <div className="grid gap-4 lg:grid-cols-2">
