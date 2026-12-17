@@ -273,6 +273,11 @@ const portalCommand = z.object({ action: z.string() })
 const PORTAL_COMMANDS = new Map([
   ["contacts", "Changed association contacts"],
   ["collaboration", "Changed association collaborations"],
+  // The guided handover (backend#246).
+  ["handoverStart", "Started association handover"],
+  ["handoverConfirm", "Confirmed association handover step"],
+  ["handoverComplete", "Completed association handover"],
+  ["handoverCancel", "Closed association handover"],
 ])
 
 /** `associationPromotions.command` likewise records its command in `action` (backend#243): each has its own name. */

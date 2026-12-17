@@ -56,6 +56,8 @@ import {
   validAssociationEmail,
   withAssociationEmail,
 } from "./portal-form"
+import { handoverView } from "./portal-handover"
+import { HandoverCard, HandoverNotice, HandoverStartButton } from "./portal-handover-card"
 import { eventActions, type LoadedHome } from "./portal-home"
 import { AssociationMark } from "./portal-media"
 import { AssociationOverview } from "./portal-overview"
@@ -83,6 +85,7 @@ import {
 import {
   commandSchema,
   isOperatorAction,
+  isReviewAction,
   saveProfileSchema,
   type Command,
   type CalendarEvent,
@@ -114,6 +117,10 @@ const directDone: Partial<Record<Action["action"], string>> = {
   confirmAccess: "Risposta registrata.",
   delete: "Associazione eliminata.",
   restore: "Associazione ripristinata.",
+  handoverStart: "Passaggio di consegne avviato.",
+  handoverConfirm: "Passo confermato.",
+  handoverComplete: "Passaggio di consegne completato.",
+  handoverCancel: "Passaggio di consegne chiuso.",
 }
 /**
  * `events`: the association's calendar events, null when the viewer can't read them (an applicant), "unavailable" when
@@ -263,8 +270,7 @@ export function PortalDetail({
       },
       links
     )
-    if (isOperatorAction(action.action)) await review({ data: command })
-    else await change({ data: command })
+    await send(command)
     if (await reload()) {
       appToast.success(
         done ??
@@ -275,6 +281,15 @@ export function PortalDetail({
               : (directDone[action.action] ?? "Modifica salvata."))
       )
     }
+  }
+  /**
+   * An operator action goes through `reviewPortalAssociation`, and so does an applicant action the Direttivo shares
+   * (closing a stuck handover) when the viewer isn't acting as the association's representative.
+   */
+  function send(command: Command) {
+    return isOperatorAction(command.action) || (a.operator && !a.role && isReviewAction(command.action))
+      ? review({ data: command })
+      : change({ data: command })
   }
   async function reload() {
     try {
@@ -399,6 +414,21 @@ export function PortalDetail({
               <MenuItem onClick={() => editProfile(undefined, true)}>Modifica e pubblica la scheda</MenuItem>
             )}
             {manageable && <MenuItem onClick={openAdd}>Aggiungi referente</MenuItem>}
+            {a.handover && (
+              <MenuItem
+                onClick={() =>
+                  setReasonAction({
+                    title: "Chiudi il passaggio di consegne",
+                    description:
+                      "Per un passaggio fermo: si chiude senza cambiare ruoli né referenti, e chi l’ha avviato potrà avviarne uno nuovo. Il motivo resta nello storico dell’associazione.",
+                    label: "Chiudi il passaggio",
+                    action: (reason) => ({ action: "handoverCancel", reason }),
+                  })
+                }
+              >
+                Chiudi il passaggio di consegne
+              </MenuItem>
+            )}
             {a.registered && (
               <>
                 <MenuSeparator />
@@ -472,6 +502,42 @@ export function PortalDetail({
     (a.operator ? publishable : a.canEdit && (!a.registered || a.status === "active")) &&
     (tab === "home" || tab === "requests")
   const activeMembers = a.members.filter((member) => member.active)
+  const handover = handoverView(a, user.sub)
+  /** A new invitation starts empty, `role` preset; a failed send keeps its fields, since the dialog stays open. */
+  function openInvite(nextRole: "responsible" | "collaborator", reason = "") {
+    inviteAttempt.current = null
+    setEmail("")
+    setRole(nextRole)
+    setExplanation(reason)
+    setInviting(true)
+  }
+  /**
+   * Completes the handover. Leaving ends the viewer's representation, so the page lands back on Associazioni, which
+   * reloads; staying reloads this page.
+   */
+  async function completeHandover(leave: boolean) {
+    if (!leave) return run({ action: "handoverComplete", leave }, { done: "Passaggio di consegne completato." })
+    await send(
+      parseForm(commandSchema, {
+        action: "handoverComplete",
+        leave,
+        id: a.id,
+        revision: a.revision,
+        commandId: crypto.randomUUID(),
+      })
+    )
+    try {
+      await router.navigate({ to: "/dashboard/associations" })
+      await router.invalidate({ sync: true })
+    } catch (error) {
+      console.error(error)
+      appToast.warning(
+        "Il passaggio è completato, ma la pagina non si è aggiornata. Ricaricala senza ripetere l’operazione."
+      )
+      return
+    }
+    appToast.success(`Passaggio di consegne completato: non rappresenti più ${a.name}.`)
+  }
   const responsibleCount = activeMembers.filter((member) => member.role === "responsible").length
   /** `direct`: the Direttivo changes the registry's profile and publishes it at once, without a request. */
   function editProfile(q?: Request, direct = false) {
@@ -628,6 +694,7 @@ export function PortalDetail({
           <RecordHeader
             title={a.name}
             avatar={a.registered && <AssociationMark name={a.name} logo={a.publishedProfile?.logo ?? null} />}
+            badge={a.operator && a.handover && <PortalBadge tone="warning">Passaggio in corso</PortalBadge>}
             meta={
               a.deletedAt ? "Eliminata" : a.registered ? statusLabel[a.role ?? a.status] : "Domanda di registrazione"
             }
@@ -1287,24 +1354,35 @@ export function PortalDetail({
                 })}
             </div>
           )}
+          {tab === "members" && handover === "outgoing" && (
+            <HandoverCard
+              association={a}
+              onInvite={() => openInvite("responsible", "Passaggio di consegne: nuovo responsabile dell’associazione.")}
+              onSaveContacts={(contacts, done) => run({ action: "contacts", contacts }, { done })}
+              onConfirm={(step) =>
+                run(
+                  { action: "handoverConfirm", contactIds: [], ...step },
+                  { done: step.step === "contacts" ? "Contatti personali confermati." : "Lavori aperti confermati." }
+                )
+              }
+              onComplete={completeHandover}
+              onCancel={() =>
+                run({ action: "handoverCancel", reason: "" }, { done: "Passaggio di consegne annullato." })
+              }
+            />
+          )}
+          {tab === "members" && (handover === "responsible" || handover === "operator") && (
+            <HandoverNotice association={a} operator={handover === "operator"} />
+          )}
           {tab === "members" && (
             <section className={panelClass}>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="font-medium">Referenti autorizzati</h2>
                 <div className="flex flex-wrap gap-2">
+                  {handover === "start" && <HandoverStartButton onStart={() => run({ action: "handoverStart" })} />}
                   {a.operator && manageable && <Button onClick={openAdd}>Aggiungi referente</Button>}
                   {a.canManage && a.registered && a.status === "active" && (
-                    <Button
-                      variant={a.operator ? "outline" : "default"}
-                      onClick={() => {
-                        // A new invitation starts empty; a failed send keeps its fields, since the dialog stays open.
-                        inviteAttempt.current = null
-                        setEmail("")
-                        setRole("collaborator")
-                        setExplanation("")
-                        setInviting(true)
-                      }}
-                    >
+                    <Button variant={a.operator ? "outline" : "default"} onClick={() => openInvite("collaborator")}>
                       Invita referente
                     </Button>
                   )}

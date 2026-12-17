@@ -224,7 +224,16 @@ void test("dates read relative to now, in Italian", () => {
 })
 
 void test("agent mode: a responsible gets every kind, sorted as the backend sorts", async () => {
-  const { load } = home("responsible")
+  const { load, fixture } = home("responsible")
+  // The handover's item, once the account starts handing Alfa over.
+  const viewer = fixture.viewer(user, [])
+  const alfa = await fixture.service.get(viewer, ALFA)
+  await fixture.service.command(viewer, {
+    id: ALFA,
+    revision: alfa.revision,
+    commandId: randomUUID(),
+    action: "handoverStart",
+  })
   const { items, counters } = await load()
   assert.equal(counters, null)
   assert.deepEqual([...new Set(items.map((i) => i.kind))].sort(), [...homeItemKinds].sort())
@@ -276,8 +285,8 @@ void test("agent mode: approvers get the counters, each as its queue's «Da valu
   const { load, fixture } = home("operator", OPERATOR)
   const result = await load()
   assert.deepEqual(result.items, [])
-  assert.deepEqual(Object.keys(result.counters).sort(), ["access", "events", "profiles", "registrations"])
-  assert.deepEqual(result.counters, { profiles: 1, registrations: 0, access: 1, events: 4 })
+  assert.deepEqual(Object.keys(result.counters).sort(), ["access", "events", "handovers", "profiles", "registrations"])
+  assert.deepEqual(result.counters, { profiles: 1, registrations: 0, access: 1, events: 4, handovers: 0 })
   // Without `associations:review`, no counters.
   assert.equal((await load(fixture.viewer(user, ["admin:access"]))).counters, null)
 })

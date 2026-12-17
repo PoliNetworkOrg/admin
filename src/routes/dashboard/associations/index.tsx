@@ -16,12 +16,14 @@ import {
 const portalViews = z.enum(["registry", "requests", "directory", "deleted"])
 /**
  * `filter` and `kind`: the Direttivo's request queue, filtered by state and by type, as the counters of "Da fare" link
- * to it (`?view=requests&filter=ready&kind=access`).
+ * to it (`?view=requests&filter=ready&kind=access`). `handover`: the registry's associations with a handover in
+ * progress, as its counter links to them (`?view=registry&handover=true`).
  */
 type PortalIndexSearch = {
   view?: z.infer<typeof portalViews>
   filter?: (typeof reviewFilters)[number]
   kind?: (typeof requestQueueKinds)[number]
+  handover?: true
 }
 
 export const Route = createFileRoute("/dashboard/associations/")({
@@ -29,6 +31,7 @@ export const Route = createFileRoute("/dashboard/associations/")({
     view: portalViews.safeParse(search.view).data,
     filter: z.enum(reviewFilters).safeParse(search.filter).data,
     kind: z.enum(requestQueueKinds).safeParse(search.kind).data,
+    handover: z.literal(true).safeParse(search.handover).data,
   }),
   loader: async () => {
     const [portal, directory, home, contacts, courses] = await Promise.all([
