@@ -18,6 +18,7 @@ export const GUARDS = {
   // Any signed-in account: the association portal's self-service reads. The backend scopes what each one returns.
   associationSelfMiddleware: () => true,
   associationPromotionReviewMiddleware: adminWith("associations:promotions:review"),
+  associationCreditsManageMiddleware: adminWith("associations:credits:manage"),
   adminMiddleware: admin,
   peopleSelfMiddleware: (permissions: readonly string[]) => hasPermission(permissions, "people:self"),
   peopleReadMiddleware: adminWith("people:read"),

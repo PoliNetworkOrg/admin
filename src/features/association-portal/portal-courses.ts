@@ -16,8 +16,8 @@ export const SCHOOL_LABEL = {
 } satisfies Record<CatalogueCourse["school"], string>
 
 /**
- * The help under "Corsi e sedi". Only its first sentence shows for now: the second, about the course discount on
- * promotion credits (RRI reg. 4 art. 7 c. 6), shows once credits exist (PoliNetworkOrg/admin#240).
+ * The help under "Corsi e sedi". The second sentence, about the course discount on promotion credits (RRI reg. 4 art. 7
+ * c. 6), shows only while credits are on.
  */
 export const COURSES_HINT = "Facoltativo."
 export const COURSES_DISCOUNT_HINT = "Il corso indicato dà diritto alla metà prezzo sulle promozioni nei suoi gruppi."

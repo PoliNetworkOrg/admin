@@ -2,8 +2,10 @@ import { randomUUID } from "node:crypto"
 
 import { TRPCError } from "@trpc/server"
 
+import { currentPeriod, DEFAULT_CREDIT_RULES, previousPeriod } from "./portal-credits.ts"
 import { withAssociationEmail } from "./portal-form.ts"
 import * as C from "./portal.contract.ts"
+import { createCreditService, type CreditSeed } from "./portal.fake-credits.server.ts"
 import { type CalendarEvent, createEventService, memoryEventStore } from "./portal.fake-events.server.ts"
 import { createHomeService, homeSampleRecords } from "./portal.fake-home.server.ts"
 import { createPromotionService, type SampleExam, type StoredPromotion } from "./portal.fake-promotions.server.ts"
@@ -90,11 +92,17 @@ export function createPortalFixture(
     samples = false,
     homeSamples = false,
     catalogue = SAMPLE_CATALOGUE,
+    credits = false,
   }: {
     samples?: boolean
     /** With `samples`, the associations that give "Da fare" every kind of item (`homeSampleRecords`): agent mode's. */
     homeSamples?: boolean
     catalogue?: C.CatalogueCourse[]
+    /**
+     * Promotion credits on (backend#245): agent mode's default, `AGENT_CREDITS=off` leaves them off as the backend
+     * seeds them. With `samples`, last semester's ledger is there either way (`sampleCredits`).
+     */
+    credits?: boolean
   } = {}
 ) {
   const dashboardUrl = new URL("http://localhost")
@@ -442,6 +450,18 @@ export function createPortalFixture(
   const chessPoster = new URL("/association-preview/torneo-scacchi.webp", dashboardUrl).href
   const eventStore = memoryEventStore(store, samples ? sampleEvents(id, member, partnerId, chessPoster) : [])
   const events = createEventService(eventStore, store, dashboardUrl.origin, isFakeUpload)
+  const creditRules = { ...DEFAULT_CREDIT_RULES, enabled: credits }
+  const creditService = createCreditService(
+    {
+      registry: store,
+      catalogue: async () => structuredClone(catalogue),
+      exams: SAMPLE_EXAMS,
+      promotions: () => promotions.all(),
+    },
+    samples
+      ? sampleCredits(creditRules, [...records.values()], id, partnerId)
+      : { rules: { ...creditRules, bonus: { ...creditRules.bonus } } }
+  )
   const promotions = createPromotionService(
     {
       registry: store,
@@ -450,6 +470,7 @@ export function createPortalFixture(
       groups: SAMPLE_GROUPS,
       event: (eventId) => eventStore.event(eventId),
       isUpload: isFakeUpload,
+      credits: creditService,
     },
     samples ? samplePromotions(id, member, partnerId, chessPoster) : []
   )
@@ -457,6 +478,7 @@ export function createPortalFixture(
     service,
     events,
     promotions,
+    credits: creditService,
     home: createHomeService(store, events, promotions),
     /**
      * As the backend's: `override` is an operator who also holds `associations:override` (the Master Admin);
@@ -470,6 +492,7 @@ export function createPortalFixture(
         operator,
         override: operator && permissions.includes("associations:override"),
         promotionReviewer: admin && permissions.includes("associations:promotions:review"),
+        creditsManager: admin && permissions.includes("associations:credits:manage"),
       }
     },
     /** For tests: another account at an address that one already uses, as PoliNetwork Auth may have. */
@@ -815,6 +838,25 @@ function samplePromotions(alfa: string, author: C.Member, beta: string, chessPos
         ["published", "", { data: { at: at(-3) } }],
       ]
     ),
+    // With credits on: an exam group of Informatica, Alfa's course with the bonus (half price, from the bonus credits),
+    // and an "other" target the reviewer prices when approving.
+    promotion(
+      "3f6b1c2d-8e4a-4b5c-9d7e-1a2b3c4d5e09",
+      alfa,
+      author,
+      "submitted",
+      {
+        title: "Ripetizioni di Fondamenti di Informatica",
+        targets: [
+          { kind: "examGroup", examCode: "054322", courseCode: null },
+          { kind: "other", description: "Bacheca degli annunci del DEIB" },
+        ],
+        // 16 days before Beta's hackathon in the same exam group: approving it meets the 15-day rule.
+        desiredAt: at(4),
+      },
+      {},
+      sent
+    ),
     promotion(
       "3f6b1c2d-8e4a-4b5c-9d7e-1a2b3c4d5e06",
       beta,
@@ -868,11 +910,102 @@ function samplePromotions(alfa: string, author: C.Member, beta: string, chessPos
   ]
 }
 
+/**
+ * Last semester's ledger: the Direttivo opened it (this one isn't open yet, so the Crediti page can open it), every
+ * registered association got its 3 credits, Alfa also the bonus for Ingegneria Informatica (a bonus course here) and a
+ * debit for its published promotion ("Torneo di Go": all the groups of its own course, half price) and a credit back by
+ * hand (Rettifica), and Beta was then sanctioned, so this semester and the next give it nothing. Alfa has 2,5 credits
+ * and its submitted requests expect 1,75: the draft for a course's broadcast channel (1 credit) is over its balance.
+ */
+function sampleCredits(rules: C.CreditRules, records: Record[], alfa: string, beta: string): CreditSeed {
+  const sampleRules: C.CreditRules = { ...rules, bonus: { ...rules.bonus, courseCodes: [531] } }
+  const period = previousPeriod(sampleRules, currentPeriod(sampleRules))
+  const opened = `${period}T08:00:00.000Z`
+  const direttivo = "sample-direttivo"
+  const entry = (
+    associationId: string,
+    fields: Pick<C.CreditEntry, "kind" | "bucket" | "amount"> & Partial<C.CreditEntry>
+  ): NonNullable<CreditSeed["entries"]>[number] => ({
+    id: randomUUID(),
+    associationId,
+    actorSub: direttivo,
+    period,
+    at: opened,
+    promotionId: null,
+    promotionTitle: null,
+    reversesId: null,
+    reason: null,
+    ...fields,
+  })
+  const registered = records.filter((r) => r.registered && r.status !== "archived" && !r.deletedAt)
+  const published = "3f6b1c2d-8e4a-4b5c-9d7e-1a2b3c4d5e05"
+  const sanctionedAt = new Date(Date.now() - 20 * 86_400_000).toISOString()
+  const sanctionReason =
+    "Messaggio promozionale pubblicato in un gruppo di PoliNetwork senza passare dal portale (RRI, reg. 4 art. 7 c. 10)."
+  return {
+    rules: sampleRules,
+    periods: [{ period, openedAt: opened, openedBySub: direttivo, openedByName: "Laura Neri" }],
+    entries: [
+      ...registered.map((r) => entry(r.id, { kind: "grant", bucket: "general", amount: sampleRules.semesterGrant })),
+      entry(alfa, { kind: "bonus", bucket: "bonus", amount: sampleRules.bonus.amount }),
+      entry(alfa, {
+        kind: "debit",
+        bucket: "general",
+        amount: -150,
+        promotionId: published,
+        promotionTitle: "Torneo di Go",
+        at: new Date(Date.now() - 6 * 86_400_000).toISOString(),
+      }),
+      entry(alfa, {
+        kind: "adjustment",
+        bucket: "general",
+        amount: 100,
+        reason: "Il Torneo di Go è uscito con due giorni di ritardo per un nostro errore: restituiamo un credito.",
+        at: new Date(Date.now() - 4 * 86_400_000).toISOString(),
+      }),
+      ...(records.some((r) => r.id === beta)
+        ? [
+            entry(beta, {
+              kind: "sanction",
+              bucket: "general",
+              amount: -sampleRules.semesterGrant,
+              reason: sanctionReason,
+              at: sanctionedAt,
+            }),
+          ]
+        : []),
+    ],
+    sanctions: records.some((r) => r.id === beta)
+      ? [
+          {
+            associationId: beta,
+            fromPeriod: currentPeriod(sampleRules),
+            periods: sampleRules.sanctionSemesters,
+            reason: sanctionReason,
+            actorSub: direttivo,
+            at: sanctionedAt,
+          },
+        ]
+      : [],
+    finals: [
+      [
+        published,
+        { amount: 150, period, breakdown: [{ targetIndex: 0, amount: 150, multiplied: true, bucket: "general" }] },
+      ],
+    ],
+  }
+}
+
 const fixtures = new Map<string, ReturnType<typeof createPortalFixture>>()
 function fixtureFor(user: User, scenario: Scenario) {
   let fixture = fixtures.get(scenario)
   if (!fixture) {
-    fixture = createPortalFixture(user, scenario, { samples: true, homeSamples: true })
+    fixture = createPortalFixture(user, scenario, {
+      samples: true,
+      homeSamples: true,
+      // As `AGENT_CREDITS` says (`src/env.ts`): on unless it's `off`.
+      credits: process.env.AGENT_CREDITS !== "off",
+    })
     fixtures.set(scenario, fixture)
   }
   return fixture
@@ -910,7 +1043,12 @@ export function fakePortalApi(user: User, permissions: readonly string[], scenar
     home: async () => C.homeSchema.parse(await fixture.home.home(viewer)),
     courses: async () => C.courseCatalogueSchema.parse(await service.courses(viewer)),
     get: async ({ id }: { id: string }) => C.detailSchema.parse(await service.get(viewer, id)),
-    create: async (input: Parameters<typeof service.create>[1]) => service.create(viewer, input),
+    create: async (input: Parameters<typeof service.create>[1]) => {
+      const created = await service.create(viewer, input)
+      // A registration the Direttivo makes directly is approved at once: its grant, if the semester is open.
+      await fixture.credits.afterRegistration(created.id, viewer.sub)
+      return created
+    },
     command: async (input: C.Command) => {
       // As the backend's router: only a contact PoliNetwork lists now, checked after replaying a retry.
       let unlistedContact = false
@@ -920,7 +1058,10 @@ export function fakePortalApi(user: User, permissions: readonly string[], scenar
           ? fakeSupportContacts.emails.some((email) => email.toLowerCase() === to.toLowerCase())
           : fakeSupportContacts.whatsapp.some((number) => sameNumber(number, to)))
       }
-      return service.command(viewer, input, { unlistedContact })
+      const result = await service.command(viewer, input, { unlistedContact })
+      // Approving a registration mid-semester, with credits on and the semester open, grants its credits (backend#245).
+      await fixture.credits.afterRegistration(input.id, viewer.sub)
+      return result
     },
     invitation: async ({ token }: { token: string }) => service.invitation(token),
     accept: async ({ token }: { token: string }) => service.accept(viewer, token),
@@ -980,5 +1121,22 @@ export function fakePortalPromotionsApi(user: User, permissions: readonly string
       fakePosters.add(url)
       return { url }
     },
+  }
+}
+
+export function fakePortalCreditsApi(user: User, permissions: readonly string[], scenario: Scenario) {
+  const fixture = fixtureFor(user, scenario)
+  const { credits } = fixture
+  const viewer = fixture.viewer(user, permissions)
+  return {
+    rules: async () => C.creditRulesSchema.parse(await credits.rules()),
+    account: async ({ associationId }: { associationId: string }) =>
+      C.creditAccountSchema.parse(await credits.account(viewer, associationId)),
+    overview: async () => C.creditOverviewSchema.parse(await credits.overview(viewer)),
+    saveRules: async (input: C.CreditRules) => C.creditRulesSchema.parse(await credits.saveRules(viewer, input)),
+    openPeriod: async (input: { period: string; dryRun: boolean }) =>
+      C.creditOpenPeriodResultSchema.parse(await credits.openPeriod(viewer, input)),
+    adjust: async (input: Parameters<typeof credits.adjust>[1]) => credits.adjust(viewer, input),
+    sanction: async (input: Parameters<typeof credits.sanction>[1]) => credits.sanction(viewer, input),
   }
 }

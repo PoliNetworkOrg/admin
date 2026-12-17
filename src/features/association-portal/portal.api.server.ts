@@ -5,7 +5,7 @@ import { createUntypedBackendClient } from "@/server/backend.server"
 import { agentPermissions } from "@/server/permissions"
 
 import * as C from "./portal.contract"
-import { fakePortalApi, fakePortalEventsApi, fakePortalPromotionsApi } from "./portal.fake.server"
+import { fakePortalApi, fakePortalCreditsApi, fakePortalEventsApi, fakePortalPromotionsApi } from "./portal.fake.server"
 
 type Context = {
   session: { accessToken: string | null; user: { sub: string; name: string; email: string } }
@@ -95,5 +95,38 @@ export function portalPromotionsApi(context: Context) {
       C.promotionExamListSchema.parse(await client.query("associationPromotions.searchExams", input)),
     uploadPoster: async (input: FormData) =>
       z.object({ url: C.httpUrl }).parse(await client.mutation("associationPromotions.uploadPoster", input)),
+  }
+}
+
+/**
+ * The backend's `associationCredits` router (backend#245): the credit rules, an association's account, and the credit
+ * managers' overview, semesters, adjustments and sanctions.
+ */
+export function portalCreditsApi(context: Context) {
+  if (context.agentMode && !env.AGENT_BACKEND_TOKEN)
+    return fakePortalCreditsApi(
+      context.session.user,
+      agentPermissions(env.AGENT_PERMISSIONS),
+      env.AGENT_ASSOCIATION_ROLE
+    )
+  const client = createUntypedBackendClient(context.session.accessToken)
+  return {
+    rules: async () => C.creditRulesSchema.parse(await client.query("associationCredits.rules")),
+    account: async (input: z.infer<typeof C.creditAccountInputSchema>) =>
+      C.creditAccountSchema.parse(await client.query("associationCredits.account", input)),
+    overview: async () => C.creditOverviewSchema.parse(await client.query("associationCredits.overview")),
+    saveRules: async (input: C.CreditRules) =>
+      C.creditRulesSchema.parse(await client.mutation("associationCredits.saveRules", input)),
+    openPeriod: async (input: z.infer<typeof C.creditOpenPeriodSchema>) =>
+      C.creditOpenPeriodResultSchema.parse(await client.mutation("associationCredits.openPeriod", input)),
+    // The backend's answer is not read: the pages reload what the command changed.
+    adjust: async (input: z.infer<typeof C.creditAdjustSchema>) => {
+      await client.mutation("associationCredits.adjust", input)
+      return { associationId: input.associationId }
+    },
+    sanction: async (input: z.infer<typeof C.creditSanctionInputSchema>) => {
+      await client.mutation("associationCredits.sanction", input)
+      return { associationId: input.associationId }
+    },
   }
 }

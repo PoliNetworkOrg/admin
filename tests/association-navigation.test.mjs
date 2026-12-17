@@ -66,3 +66,14 @@ void test("an account without permissions or roles cannot open any other dashboa
     true
   )
 })
+
+void test("Associazioni › Crediti opens only for the credit managers", async () => {
+  const { canOpenPage, matchPath } = await nav()
+  const page = matchPath("/dashboard/associations/credits")
+  // Not an association id: the page has its own kind, and its own permission.
+  assert.equal(page.kind, "association-credits")
+  assert.equal(canOpenPage(page, [], noRoles), false)
+  assert.equal(canOpenPage(page, ["admin:access", "associations:review"], noRoles), false)
+  assert.equal(canOpenPage(page, ["admin:access", "associations:promotions:review"], noRoles), false)
+  assert.equal(canOpenPage(page, ["admin:access", "associations:credits:manage"], noRoles), true)
+})

@@ -23,6 +23,9 @@ import {
 const DAY = 86_400_000
 const HOUR = 3_600_000
 
+/** RRI reg. 4 (Regole di condotta generale), whose art. 7 sets the rules for promotions and their credits. */
+export const PROMOTION_RULES_URL = "https://polinetwork.org/documenti/view/regolamento-per-gli-utenti"
+
 export const PROMOTION_STATUS_LABEL = {
   draft: "Bozza",
   submitted: "Inviata",

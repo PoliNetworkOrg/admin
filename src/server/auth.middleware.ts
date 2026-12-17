@@ -381,3 +381,14 @@ export const associationPromotionReviewMiddleware = createMiddleware({ type: "fu
     requirePermission(context.permissions, "associations:promotions:review")
     return next()
   })
+
+/**
+ * Association portal: manage promotion credits (RRI reg. 4 art. 7): the rules, the semesters' grants, adjustments and
+ * sanctions. The Direttivo; the backend checks the permission again on every call.
+ */
+export const associationCreditsManageMiddleware = createMiddleware({ type: "function" })
+  .middleware([adminMiddleware])
+  .server(({ next, context }) => {
+    requirePermission(context.permissions, "associations:credits:manage")
+    return next()
+  })

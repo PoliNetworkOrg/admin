@@ -18,11 +18,13 @@ import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
 
 import { CoursePicker, useCourseCatalogue } from "./portal-course-fields"
+import { CostEstimate, creditEstimate, useCreditContext, useExamCourses } from "./portal-credits-ui"
 import { romeParts } from "./portal-dates"
 import { parseForm } from "./portal-form"
 import { PortalMedia } from "./portal-media"
 import { MomentFields, momentError, momentFrom } from "./portal-moment-fields"
 import {
+  describeTarget,
   EMPTY_TARGET,
   meetsNotice,
   PROMOTION_LEVEL_LABEL,
@@ -83,7 +85,8 @@ function ExamSearch({
 }: {
   courseCode: number | null
   value: { examCode: string; examName: string }
-  onChange: (exam: { examCode: string; examName: string }) => void
+  /** `courses`: those whose tracks list the exam, for the cost estimate's course discount. */
+  onChange: (exam: { examCode: string; examName: string; courses?: number[] }) => void
 }) {
   const id = useId()
   const search = useServerFn(searchPromotionExams)
@@ -161,7 +164,7 @@ function ExamSearch({
                 <button
                   type="button"
                   className="flex w-full flex-col items-start rounded-md px-2 py-1.5 text-left text-sm hover:bg-(--pn-hover)"
-                  onClick={() => onChange({ examCode: exam.examCode, examName: exam.nameIt })}
+                  onClick={() => onChange({ examCode: exam.examCode, examName: exam.nameIt, courses: exam.courses })}
                 >
                   <span className="wrap-anywhere">{exam.nameIt}</span>
                   <span className="text-xs text-(--pn-fg-muted)">
@@ -183,11 +186,13 @@ function TargetRow({
   value,
   onChange,
   onRemove,
+  onExamCourses,
 }: {
   number: number
   value: TargetDraft
   onChange: (value: TargetDraft) => void
   onRemove: () => void
+  onExamCourses: (examCode: string, courses: number[]) => void
 }) {
   const id = useId()
   const catalogue = useCourseCatalogue()
@@ -245,7 +250,10 @@ function TargetRow({
           <ExamSearch
             courseCode={value.courseCode}
             value={value}
-            onChange={(exam) => onChange({ ...value, ...exam })}
+            onChange={({ courses, ...exam }) => {
+              if (courses) onExamCourses(exam.examCode, courses)
+              onChange({ ...value, ...exam })
+            }}
           />
         </>
       )}
@@ -266,7 +274,8 @@ function TargetRow({
  * The request form, new or saved. The promotion's ID exists from when the form opens (`id`), so a retry after an
  * uncertain failure finds the request already made. `canSend`: the viewer is a responsible, who may send it to
  * PoliNetwork; anyone else saves it as a draft. `associations`: those the viewer may ask for, when more than one (from
- * an event). `cut`: the text was cut to the limit when prefilled. Room for phase 6's cost preview: under Destinatari.
+ * an event). `cut`: the text was cut to the limit when prefilled. While credits are on, Destinatari ends with the cost
+ * estimate, and a responsible can't send a request it exceeds (`CostEstimate`).
  */
 export function PromotionDialog({
   id: promotionId,
@@ -313,6 +322,22 @@ export function PromotionDialog({
   // Each row with a key of its own, so that removing one keeps the others' searches as they are.
   const [rows, setRows] = useState(() => initialTargets.map((draft) => ({ key: crypto.randomUUID(), draft })))
   const targets = rows.map((row) => row.draft)
+  const catalogue = useCourseCatalogue()
+  const credit = useCreditContext(associationId)
+  // Each row's target once complete, in words, for the estimate.
+  const examNames = new Map(targets.filter((t) => t.examName).map((t) => [t.examCode, t.examName]))
+  const priced = targets.map((draft, index) => {
+    const { target } = targetFromDraft(draft, index + 1)
+    return {
+      target,
+      label: `${index + 1}. ${target ? describeTarget(target, catalogue, examNames) : "Destinatario da completare"}`,
+    }
+  })
+  const exams = useExamCourses(
+    priced.map((row) => row.target),
+    credit.state === "ready"
+  )
+  const overBalance = canSend && credit.state === "ready" && creditEstimate(credit, priced, exams.examCourses).fit.over
   const [desired, setDesired] = useState(() => romeParts(initial.desiredAt))
   const [deadline, setDeadline] = useState(() => romeParts(initial.deadlineAt))
   const [uploading, setUploading] = useState(false)
@@ -419,6 +444,7 @@ export function PromotionDialog({
       })
   }
   async function send() {
+    if (overBalance) throw new Error("Il costo stimato supera i crediti disponibili: togli qualche destinatario.")
     await persist(content(true))
     try {
       await change({
@@ -453,7 +479,7 @@ export function PromotionDialog({
       locale="it"
       size="lg"
       dirty={dirty}
-      canSubmit={!uploading && !savingDraft && !tooLong}
+      canSubmit={!uploading && !savingDraft && !tooLong && !overBalance}
       submitLabel={canSend ? "Invia a PoliNetwork" : "Salva bozza"}
       error={draftError ?? undefined}
       footerStart={
@@ -481,11 +507,21 @@ export function PromotionDialog({
         )
       }
       notice={
-        cut ? (
-          <InlineAlert tone="warning">
-            La descrizione dell’evento superava il limite del messaggio ed è stata accorciata: rileggi il testo prima di
-            inviarlo.
-          </InlineAlert>
+        cut || overBalance ? (
+          <div className="space-y-2">
+            {cut && (
+              <InlineAlert tone="warning">
+                La descrizione dell’evento superava il limite del messaggio ed è stata accorciata: rileggi il testo
+                prima di inviarlo.
+              </InlineAlert>
+            )}
+            {overBalance && (
+              <InlineAlert tone="warning">
+                Il costo stimato supera i crediti disponibili, quindi la richiesta non si può inviare: vedi il costo
+                sotto Destinatari. Puoi salvarla come bozza.
+              </InlineAlert>
+            )}
+          </div>
         ) : undefined
       }
       onSubmit={async () => {
@@ -613,6 +649,7 @@ export function PromotionDialog({
                   setRows(rows.map((other) => (other.key === row.key ? { ...other, draft } : other)))
                 }
                 onRemove={() => setRows(rows.filter((other) => other.key !== row.key))}
+                onExamCourses={exams.remember}
               />
             ))}
           </ul>
@@ -624,6 +661,7 @@ export function PromotionDialog({
             <Plus data-icon="inline-start" aria-hidden />
             Aggiungi destinatario
           </Button>
+          <CostEstimate context={credit} rows={priced} examCourses={exams.examCourses} />
         </fieldset>
         <MomentFields label="Data desiderata" timeLabel="Ora (Italia)" value={desired} onChange={setDesired} />
         <p className="-mt-2 text-sm text-(--pn-fg-muted)">
