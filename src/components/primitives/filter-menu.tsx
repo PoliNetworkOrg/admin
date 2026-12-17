@@ -8,9 +8,10 @@ import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTr
 import { buttonMotion } from "./motion"
 
 /** The 40px outline look shared by toolbar filters. */
-const toolbarControl =
+export const toolbarControl =
   "h-10 shrink-0 rounded-[9px] border-(--pn-line-strong) bg-(--pn-surface) text-[14px] font-medium text-(--pn-fg)"
-const activeControl = "border-[color-mix(in_oklab,var(--pn-accent)_40%,transparent)]"
+/** A toolbar filter that is set. */
+export const activeControl = "border-[color-mix(in_oklab,var(--pn-accent)_40%,transparent)]"
 
 export type FilterOption<T extends string> = { value: T; label: string; count?: number }
 

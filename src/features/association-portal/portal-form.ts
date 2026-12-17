@@ -145,6 +145,8 @@ const fieldLabel = new Map([
   ["link", "Link"],
   ["poster", "Locandina"],
   ["coOrganizerIds", "Co-organizzatori"],
+  ["courses", "Corsi di studio"],
+  ["campuses", "Sedi"],
 ])
 
 /**

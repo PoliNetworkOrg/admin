@@ -78,6 +78,7 @@ import {
   saveProfileSchema,
   type Command,
   type CalendarEvent,
+  type CourseCatalogue,
   type Detail,
   type Profile,
   type Request,
@@ -112,10 +113,13 @@ export function PortalDetail({
   association: a,
   events,
   contacts,
+  catalogue,
 }: {
   association: Detail
   events: CalendarEvent[] | "unavailable" | null
   contacts: SupportContacts
+  /** Politecnico's courses, naming the profile's; null when they could not be read. */
+  catalogue: CourseCatalogue | null
 }) {
   const router = useRouter()
   const { user } = useRouteContext({ from: "/dashboard" })
@@ -691,6 +695,7 @@ export function PortalDetail({
                 />
                 {a.publishedProfile ? (
                   <ProfilePreview
+                    catalogue={catalogue}
                     profile={a.publishedProfile}
                     badge={<PortalBadge tone="success">Pubblicata</PortalBadge>}
                   />
@@ -704,7 +709,7 @@ export function PortalDetail({
                       <details className="border-t border-(--pn-line) pt-3">
                         <summary className="cursor-pointer text-sm font-medium">Dati interni del registro</summary>
                         <div className="pt-3">
-                          <ProfilePreview profile={a.profile} />
+                          <ProfilePreview catalogue={catalogue} profile={a.profile} />
                         </div>
                       </details>
                     )}
@@ -747,7 +752,7 @@ export function PortalDetail({
                     <details className="border-t border-(--pn-line) pt-3">
                       <summary className="cursor-pointer text-sm font-medium">Vedi anteprima della proposta</summary>
                       <div className="pt-3">
-                        <ProfilePreview profile={working.profile} />
+                        <ProfilePreview catalogue={catalogue} profile={working.profile} />
                       </div>
                     </details>
                   )}
@@ -964,7 +969,7 @@ export function PortalDetail({
                           </div>
                         )}
                       {q.profile && showProfile && compareTo && (
-                        <ProfileComparison published={compareTo} proposed={q.profile} />
+                        <ProfileComparison catalogue={catalogue} published={compareTo} proposed={q.profile} />
                       )}
                       {evidence.explanation && (
                         <div className="space-y-1.5">
@@ -1023,7 +1028,7 @@ export function PortalDetail({
                               versione pubblicata se approvata.
                             </p>
                           )}
-                          <ProfilePreview profile={q.profile} />
+                          <ProfilePreview catalogue={catalogue} profile={q.profile} />
                         </div>
                       )}
                       {q.profile && !showProfile && (
@@ -1514,6 +1519,7 @@ export function PortalDetail({
                 />
               ) : (
                 <ProfileFields
+                  catalogue={catalogue}
                   associationId={a.id}
                   onUploadingChange={setLogoUploading}
                   value={edit.profile}
