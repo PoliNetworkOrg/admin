@@ -33,7 +33,8 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 import { accessMessage, mailtoHref, SupportContactsDialog, whatsappHref } from "./portal-contacts"
-import { courseName, matchesCourseFilters } from "./portal-courses"
+import { CourseFilter } from "./portal-course-fields"
+import { courseFilterChoices, courseName, matchesCourseFilters } from "./portal-courses"
 import { cleanProfile, linkNumbers, parseForm, validAssociationEmail, withAssociationEmail } from "./portal-form"
 import { AssociationMark } from "./portal-media"
 import {
@@ -376,7 +377,7 @@ export function PortalIndex({
   // Null shows every request, those waiting for a decision first.
   const [filter, setFilter] = useState<(typeof reviewFilters)[number]["value"] | null>(null)
   // By the published profile's course (its code) and campus, in the directory and the Direttivo's registry.
-  const [courseFilter, setCourseFilter] = useState<string | null>(null)
+  const [courseFilter, setCourseFilter] = useState<number | null>(null)
   const [campusFilter, setCampusFilter] = useState<string | null>(null)
   const create = useServerFn(createPortalAssociation)
   const change = useServerFn(changePortalAssociation)
@@ -461,34 +462,46 @@ export function PortalIndex({
     setCreating(true)
   }
   const matches = (name: string) => name.toLocaleLowerCase("it").includes(query.trim().toLocaleLowerCase("it"))
-  // Courses and campuses are those of the published profiles: an association not on the website matches no filter.
+  // The filters offer every course still offered and every campus, and those no longer offered that a published profile
+  // still names; they match the published profiles, so an association not on the website matches none.
   const published = new Map(directory.map((d) => [d.id, d]))
-  const courseOptions = [...new Set(directory.flatMap((d) => d.courses))]
-    .map((code) => ({ value: String(code), label: courseName(catalogue, code) }))
-    .sort((a, b) => a.label.localeCompare(b.label, "it"))
-  const campusOptions = [...new Set(directory.flatMap((d) => d.campuses))]
+  const named = new Set(directory.flatMap((d) => d.courses))
+  const filterCourses = catalogue ? courseFilterChoices(catalogue, named) : null
+  // Without the catalogue, only the courses the published profiles name, by code.
+  const courseOptions = filterCourses
+    ? []
+    : [...named]
+        .map((code) => ({ value: String(code), label: courseName(catalogue, code) }))
+        .sort((a, b) => a.label.localeCompare(b.label, "it"))
+  const campusOptions = [...new Set([...(catalogue?.campuses ?? []), ...directory.flatMap((d) => d.campuses)])]
     .sort((a, b) => a.localeCompare(b, "it"))
     .map((campus) => ({ value: campus, label: campus }))
-  // A choice no published profile names any more (another operator changed it) filters nothing, and is not hidden.
-  const course = courseOptions.some((o) => o.value === courseFilter) ? courseFilter : null
+  // A choice no longer offered (another operator changed a profile) filters nothing, and is not hidden.
+  const course =
+    courseFilter !== null && (filterCourses?.some((c) => c.code === courseFilter) ?? named.has(courseFilter))
+      ? courseFilter
+      : null
   const campus = campusOptions.some((o) => o.value === campusFilter) ? campusFilter : null
   const courseFiltered = course !== null || campus !== null
   const matchesCourses = (id: string) => {
     if (!courseFiltered) return true
     const entry = published.get(id)
-    return !!entry && matchesCourseFilters(entry, course === null ? null : Number(course), campus)
+    return !!entry && matchesCourseFilters(entry, course, campus)
   }
-  const courseFilters = (courseOptions.length > 0 || campusOptions.length > 0) && (
+  const offersCourses = filterCourses ? filterCourses.length > 0 : courseOptions.length > 0
+  const courseFilters = (offersCourses || campusOptions.length > 0) && (
     <>
-      {courseOptions.length > 0 && (
-        <FilterMenu
-          label="Corso"
-          allLabel="Tutti i corsi"
-          value={course}
-          onChange={setCourseFilter}
-          options={courseOptions}
-        />
-      )}
+      {filterCourses
+        ? offersCourses && <CourseFilter courses={filterCourses} value={course} onChange={setCourseFilter} />
+        : offersCourses && (
+            <FilterMenu
+              label="Corso"
+              allLabel="Tutti i corsi"
+              value={course === null ? null : String(course)}
+              onChange={(code) => setCourseFilter(code === null ? null : Number(code))}
+              options={courseOptions}
+            />
+          )}
       {campusOptions.length > 0 && (
         <FilterMenu
           label="Sede"
@@ -532,7 +545,14 @@ export function PortalIndex({
   const visibleAssociations = portal.operator
     ? registry.filter((a) => matches(a.name) && matchesCourses(a.id))
     : registry
-  const directoryResults = directory.filter((a) => matches(a.name) && matchesCourses(a.id))
+  const nameResults = directory.filter((a) => matches(a.name))
+  const directoryResults = nameResults.filter((a) => matchesCourses(a.id))
+  // Associations the search finds that the course and campus filters hide: clearing the filters shows them.
+  const hiddenByFilters = directoryResults.length === 0 && nameResults.length > 0
+  function clearCourseFilters() {
+    setCourseFilter(null)
+    setCampusFilter(null)
+  }
   const onboarding = !portal.operator && !registry.length && !open.length
   const showEntryPoints = view === "registry" && onboarding
   const noMatch = <p className={muted}>Nessun risultato per «{query.trim()}».</p>
@@ -542,14 +562,15 @@ export function PortalIndex({
   ) : (
     <p className={muted}>Nessuna associazione per il corso o la sede scelti.</p>
   )
+  // Whether the name is already in the directory is decided on the whole directory, whatever the filters hide.
   function registerFromDirectory() {
     const name = query.trim()
-    startRegistration(!directoryResults.length && name.length <= 200 ? name : "")
+    startRegistration(!nameResults.length && name.length <= 200 ? name : "")
   }
   const registerFromSearch = !portal.operator && (
     <Button
-      variant={directoryResults.length ? "outline" : "default"}
-      className={directoryResults.length ? secondaryAction : buttonMotion}
+      variant={nameResults.length ? "outline" : "default"}
+      className={nameResults.length ? secondaryAction : buttonMotion}
       onClick={registerFromDirectory}
     >
       <Plus data-icon="inline-start" aria-hidden />
@@ -904,13 +925,23 @@ export function PortalIndex({
                       : "Nessuna associazione pubblicata"
                   }
                   text={
-                    query.trim()
-                      ? `Nessun risultato per «${query.trim()}». Se l’associazione manca dal registro, puoi chiederne la registrazione a PoliNetwork.`
-                      : courseFiltered
-                        ? "Nessuna associazione per il corso o la sede scelti. Se la tua manca dal registro, puoi chiederne la registrazione a PoliNetwork."
+                    hiddenByFilters
+                      ? query.trim()
+                        ? `Nessun risultato per «${query.trim()}» con il corso o la sede scelti: azzera i filtri per vedere le associazioni con questo nome.`
+                        : "Nessuna associazione per il corso o la sede scelti."
+                      : query.trim()
+                        ? `Nessun risultato per «${query.trim()}». Se l’associazione manca dal registro, puoi chiederne la registrazione a PoliNetwork.`
                         : "Se la tua associazione manca dal registro, puoi chiederne la registrazione a PoliNetwork."
                   }
-                  action={registerFromSearch}
+                  action={
+                    hiddenByFilters ? (
+                      <Button className={buttonMotion} onClick={clearCourseFilters}>
+                        Azzera i filtri
+                      </Button>
+                    ) : (
+                      registerFromSearch
+                    )
+                  }
                 />
               )}
               {directoryResults.length > 0 && !portal.operator && (

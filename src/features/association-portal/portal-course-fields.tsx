@@ -1,8 +1,10 @@
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox"
-import { X } from "lucide-react"
+import { ChevronDown, X } from "lucide-react"
 import { useId, useState } from "react"
 
 import {
+  activeControl,
+  buttonMotion,
   Chip,
   checkboxControl,
   Combobox,
@@ -13,7 +15,9 @@ import {
   ConfirmDialog,
   fieldControl,
   fieldHintId,
+  toolbarControl,
 } from "@/components/primitives"
+import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
@@ -243,5 +247,104 @@ export function ProfileCourses({ profile, catalogue }: { profile: Profile; catal
         )}
       </dl>
     </section>
+  )
+}
+
+/**
+ * The toolbar's "Corso" filter: a button like the other filters, whose list is searched by name or code, grouped as in
+ * the profile editor. "Tutti i corsi" clears it.
+ */
+export function CourseFilter({
+  courses,
+  value,
+  onChange,
+}: {
+  courses: readonly CatalogueCourse[]
+  value: number | null
+  onChange: (value: number | null) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState("")
+  const selected = courses.find((c) => c.code === value) ?? null
+  return (
+    <Combobox
+      items={courseGroups(courses)}
+      value={selected}
+      onValueChange={(course: CatalogueCourse | null) => onChange(course?.code ?? null)}
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next)
+        if (!next) setQuery("")
+      }}
+      inputValue={query}
+      onInputValueChange={setQuery}
+      itemToStringLabel={(item: CatalogueCourse) => item.name}
+      itemToStringValue={(item: CatalogueCourse) => String(item.code)}
+      isItemEqualToValue={(item: CatalogueCourse, current: CatalogueCourse) => item.code === current.code}
+      filter={(item: CatalogueCourse, search: string) => courseMatches(item, search)}
+      autoHighlight
+    >
+      <ComboboxPrimitive.Trigger
+        render={
+          <Button
+            variant="outline"
+            className={cn(buttonMotion, toolbarControl, "max-w-72 gap-1.5 px-3", selected && activeControl)}
+          />
+        }
+      >
+        <span>Corso</span>
+        {selected && (
+          <span title={`${selected.name} (${selected.code})`} className="truncate text-(--pn-accent)">
+            {selected.name}
+          </span>
+        )}
+        <ChevronDown aria-hidden strokeWidth={1.75} className="size-4 shrink-0 text-(--pn-fg-muted)" />
+      </ComboboxPrimitive.Trigger>
+      <ComboboxContent className="w-80">
+        <div className="border-b border-(--pn-line) p-1">
+          <ComboboxPrimitive.Input
+            render={<Input className={cn(fieldControl, "h-9")} />}
+            aria-label="Cerca un corso"
+            placeholder="Cerca per nome o codice…"
+            autoComplete="off"
+          />
+          {selected && (
+            <button
+              type="button"
+              onClick={() => {
+                onChange(null)
+                setOpen(false)
+              }}
+              className="mt-1 flex min-h-9 w-full items-center rounded-(--pn-r-2) px-2 text-left text-[13px] text-(--pn-fg) hover:bg-(--pn-hover)"
+            >
+              Tutti i corsi
+            </button>
+          )}
+        </div>
+        <ComboboxEmpty>Nessun corso corrisponde</ComboboxEmpty>
+        <ComboboxList>
+          {(group: { value: string; items: CatalogueCourse[] }) => (
+            <ComboboxPrimitive.Group key={group.value} items={group.items}>
+              <ComboboxPrimitive.GroupLabel className="px-2 pt-2 pb-1 text-xs font-medium text-(--pn-fg-muted)">
+                {group.value}
+              </ComboboxPrimitive.GroupLabel>
+              <ComboboxPrimitive.Collection>
+                {(item: CatalogueCourse) => (
+                  <ComboboxItem key={item.code} value={item} className="py-1.5">
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate">{item.name}</span>
+                      <span className="text-xs text-(--pn-fg-muted)">
+                        {courseDetail(item)}
+                        {!item.active && " · Non più attivo"}
+                      </span>
+                    </span>
+                  </ComboboxItem>
+                )}
+              </ComboboxPrimitive.Collection>
+            </ComboboxPrimitive.Group>
+          )}
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
   )
 }

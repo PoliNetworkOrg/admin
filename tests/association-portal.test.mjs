@@ -1861,6 +1861,27 @@ void test("approving a proposed profile in agent mode rechecks its courses again
   )
 })
 
+void test("the course filter offers every course still offered, and those no longer offered a profile names", async () => {
+  const { courseFilterChoices } = await import("../src/features/association-portal/portal-courses.ts")
+  const course = (code, active) => ({
+    code,
+    name: `Corso ${code}`,
+    level: "bachelor",
+    school: "3i",
+    campuses: [],
+    active,
+  })
+  const catalogue = {
+    courses: [course(358, true), course(366, true), course(900, false), course(901, false)],
+    campuses: [],
+  }
+  // 366 is named by no profile, yet a cross-programme association matches it.
+  assert.deepEqual(
+    courseFilterChoices(catalogue, new Set([358, 900])).map((c) => c.code),
+    [358, 366, 900]
+  )
+})
+
 void test("the directory filters by course and campus, a cross-programme association matching every course", async () => {
   const { matchesCourseFilters, courseMatches, courseGroups, courseName } =
     await import("../src/features/association-portal/portal-courses.ts")

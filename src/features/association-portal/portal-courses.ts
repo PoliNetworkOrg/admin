@@ -58,6 +58,14 @@ export function courseName(catalogue: CourseCatalogue | null, code: number) {
   return name ? `${name} (${code})` : `Corso ${code}`
 }
 
+/**
+ * The courses the "Corso" filter offers: every course still offered, whether or not a published profile names it (a
+ * cross-programme association matches them all), and those no longer offered that a published profile still names.
+ */
+export function courseFilterChoices(catalogue: CourseCatalogue, named: ReadonlySet<number>) {
+  return catalogue.courses.filter((c) => c.active || named.has(c.code))
+}
+
 /** What `after` adds to `before` and what it drops, as sets. */
 export function setChanges<T>(before: readonly T[], after: readonly T[]) {
   return {

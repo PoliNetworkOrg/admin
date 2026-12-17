@@ -257,7 +257,7 @@ export function createPortalFixture(user: User, scenario: Scenario, { samples = 
           throw new TRPCError({ code: "CONFLICT", message: "This registration command ID was already used." })
         return { id: previous.id, replayed: true }
       }
-      check?.()
+      await check?.()
       records.set(record.id, structuredClone(record))
       created.set(key, { id: record.id, fingerprint: record.creationFingerprint })
       return { id: record.id, replayed: false }
