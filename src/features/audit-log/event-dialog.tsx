@@ -19,7 +19,7 @@ import { useCan } from "@/components/shell"
 import { Dialog, DialogDescription, DialogOverlay, DialogPortal, DialogTitle } from "@/components/ui/dialog"
 import { actorFilter, type AuditFilters, targetFilter } from "@/features/audit-log/audit-filters"
 import {
-  actionLabel,
+  eventActionLabel,
   actorName,
   actorVia,
   areaLabel,
@@ -256,7 +256,7 @@ export function AuditEventDialog({ event, onClose }: AuditEventDialogProps) {
         <DialogOverlay className={scrimClasses} />
         <DialogPrimitive.Popup className={cn(dialogPanel, dialogMotion, "max-w-[720px]")}>
           <header className="relative flex shrink-0 flex-col gap-1.5 px-5 pt-5 pr-14">
-            <DialogTitle className={dialogTitleText}>{loaded ? actionLabel(loaded.action) : "Event"}</DialogTitle>
+            <DialogTitle className={dialogTitleText}>{loaded ? eventActionLabel(loaded) : "Event"}</DialogTitle>
             <DialogDescription className={dialogDescriptionText}>
               {loaded ? `${areaLabel(loaded.action)} · ${formatDateTime(loaded.createdAt)}` : "Loading the event…"}
             </DialogDescription>

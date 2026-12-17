@@ -23,7 +23,7 @@ import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { type AuditFilters, auditQuery, isFiltered } from "@/features/audit-log/audit-filters"
 import {
-  actionLabel,
+  eventActionLabel,
   actorName,
   AREA_LABEL,
   areaLabel,
@@ -48,7 +48,7 @@ const columns: DataTableColumn<AuditEvent>[] = [
     mobile: "inline",
     cell: (event) => (
       <span className="flex min-w-0 flex-col">
-        <span className="truncate">{actionLabel(event.action)}</span>
+        <span className="truncate">{eventActionLabel(event)}</span>
         <span className="truncate text-xs leading-4 font-normal text-(--pn-fg-muted)">{areaLabel(event.action)}</span>
       </span>
     ),
@@ -304,7 +304,7 @@ export function AuditLogPage({ page, filters, eventId }: AuditLogPageProps) {
             rows={events}
             getRowId={(event) => event.id}
             onRowClick={openEvent}
-            rowLabel={(event) => `${actionLabel(event.action)} ${targetName(event) ?? ""}`.trim()}
+            rowLabel={(event) => `${eventActionLabel(event)} ${targetName(event) ?? ""}`.trim()}
             rowHref={eventHref}
             selectedRowId={eventId}
             empty={

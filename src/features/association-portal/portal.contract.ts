@@ -27,6 +27,32 @@ export const linkSchema = z.object({
 })
 export const MAX_PROFILE_COURSES = 20
 export const MAX_PROFILE_CAMPUSES = 6
+// Association contacts by function (backend#241), each with a visibility. Not to be confused with Recapiti
+// (`supportContactsSchema`), PoliNetwork's own contacts for applicants.
+export const contactFunction = z.enum(["presidency", "events", "collaborations", "communication", "other"])
+/**
+ * `public`: on the website, in the profile, reviewed with it. `associations`: also the representatives of every active
+ * association, in the portal directory. `polinetwork`: only the association's own representatives and the Direttivo.
+ */
+export const contactVisibility = z.enum(["public", "associations", "polinetwork"])
+export const contactSchema = z.object({
+  /** Chosen by the client, stable across edits. */
+  id: z.uuid(),
+  function: contactFunction,
+  label: storedText(z.string().trim().min(1).max(80)),
+  email: z.email().max(320),
+  // Personal data, optional: never in the history or the audit.
+  name: storedText(z.string().trim().max(120)).default(""),
+  /** Free text: digits, spaces, + ( ) -, which the contact dialog checks. */
+  phone: storedText(z.string().trim().max(32)).default(""),
+  visibility: contactVisibility,
+  /** The representative the contact refers to: an active one when saved, flagged `stale` once they stop representing. */
+  linkedSub: z.string().min(1).max(200).nullable().default(null),
+})
+/** A contact in the profile: the public ones, published with it. */
+export const publicContactSchema = contactSchema.extend({ visibility: z.literal("public") })
+export const MAX_PUBLIC_CONTACTS = 10
+export const MAX_OTHER_CONTACTS = 20
 export const profileSchema = z.object({
   name: storedText(z.string().trim().min(1).max(200)),
   acronym: storedText(z.string().trim().max(50)),
@@ -50,6 +76,8 @@ export const profileSchema = z.object({
     .max(MAX_PROFILE_CAMPUSES)
     .refine((values) => new Set(values).size === values.length, "List each campus once")
     .default([]),
+  /** Public contacts (backend#241), at most 10: none from a backend that predates them. */
+  contacts: z.array(publicContactSchema).max(MAX_PUBLIC_CONTACTS).default([]),
 })
 export const COURSE_LEVELS = ["bachelor", "master", "single-cycle"] as const
 export const SCHOOL_IDS = ["auic", "icat", "3i", "design"] as const
@@ -177,10 +205,26 @@ export const summarySchema = z.object({
   /** The association it was merged into, for one deleted that way. */
   mergedInto: z.uuid().nullable().default(null),
 })
+/**
+ * Whether the association is open to collaborations, and the contact other associations write to (any visibility). A
+ * backend that predates it answers closed.
+ */
+export const collaborationSchema = z.object({
+  open: z.boolean(),
+  contactId: z.uuid().nullable(),
+  updatedAt: z.string().nullable().default(null),
+})
+export const CLOSED_COLLABORATION = { open: false, contactId: null, updatedAt: null }
 export const detailSchema = summarySchema.extend({
   revision: z.number().int(),
   profile: profileSchema,
   publishedProfile: profileSchema.nullable(),
+  /**
+   * For the association's representatives and the Direttivo, empty for anyone else: its contacts, public ones as in the
+   * working profile, each `stale` once its linked representative stopped representing the association.
+   */
+  contacts: z.array(contactSchema.extend({ stale: z.boolean().default(false) })).default([]),
+  collaboration: collaborationSchema.default(CLOSED_COLLABORATION),
   members: z.array(memberSchema),
   requests: z.array(requestSchema),
   events: z.array(eventSchema),
@@ -195,6 +239,10 @@ export const dashboardSchema = z.object({
   associations: z.array(summarySchema),
   requests: z.array(requestSchema.extend({ associationId: z.uuid(), associationName: z.string() })),
 })
+/** A contact as the directory lists it: what the viewer may see, the visibility when the backend names it. */
+const directoryContactSchema = contactSchema
+  .omit({ linkedSub: true })
+  .extend({ visibility: contactVisibility.optional() })
 export const directorySchema = z.array(
   // `logo`: null from a backend that predates it.
   z.object({
@@ -207,6 +255,21 @@ export const directorySchema = z.array(
     crossProgramme: z.boolean().default(false),
     campuses: z.array(z.string()).default([]),
     canAskResponsible: z.boolean().optional(),
+    /**
+     * Only the contacts this viewer may see, as the backend filters them: public ones of the published profile for
+     * everyone, `associations` ones too for a representative of an active association, all of them for its own
+     * representatives and the Direttivo. None from a backend that predates them.
+     */
+    contacts: z.array(directoryContactSchema).default([]),
+    /** `contactId` only when that contact is among `contacts`; also read from a `contact` the backend may send whole. */
+    collaboration: z
+      .object({
+        open: z.boolean(),
+        contactId: z.uuid().nullable().optional(),
+        contact: z.object({ id: z.uuid() }).nullable().optional(),
+      })
+      .transform(({ open, contactId, contact }) => ({ open, contactId: contactId ?? contact?.id ?? null }))
+      .default({ open: false, contactId: null }),
   })
 )
 const commandUuid = z.uuid().transform((id) => id.toLowerCase())
@@ -304,6 +367,17 @@ export const commandSchema = z.discriminatedUnion("action", [
   z.object({ ...base, action: z.literal("unpublish"), reason }),
   z.object({ ...base, action: z.literal("note"), note: text }),
   z.object({ ...base, action: z.literal("leave"), reason }),
+  /**
+   * Replaces the association's contacts: non-public ones are saved at once, public ones go into the working profile
+   * (creating the profile draft if there is none), to be published once that proposal is approved.
+   */
+  z.object({
+    ...base,
+    action: z.literal("contacts"),
+    contacts: z.array(contactSchema).max(MAX_PUBLIC_CONTACTS + MAX_OTHER_CONTACTS),
+  }),
+  /** Open or closed to collaborations, and the contact to write to: saved at once. */
+  z.object({ ...base, action: z.literal("collaboration"), open: z.boolean(), contactId: commandUuid.nullable() }),
   z.object({ ...base, action: z.literal("revoke"), sub: z.string().min(1).max(200), reason }),
   // The Direttivo's direct changes, without a request to approve.
   /** Saves and publishes the profile at once. */
@@ -344,6 +418,9 @@ export const applicantActions = [
   "invite",
   "membership",
   "leave",
+  // The backend lets operators send these too: they go through the same function.
+  "contacts",
+  "collaboration",
 ] as const
 type Uncovered = Exclude<Command["action"], (typeof operatorActions)[number] | (typeof applicantActions)[number]>
 // Compile error if `commandSchema` gains an action that is in neither list.
@@ -555,6 +632,11 @@ export const posterFormSchema = z.instanceof(FormData).transform((form, ctx) => 
   return form
 })
 export type Profile = z.infer<typeof profileSchema>
+export type Contact = z.infer<typeof contactSchema>
+export type PublicContact = z.infer<typeof publicContactSchema>
+export type ContactFunction = z.infer<typeof contactFunction>
+export type ContactVisibility = z.infer<typeof contactVisibility>
+export type Collaboration = z.infer<typeof collaborationSchema>
 export type DirectoryEntry = z.infer<typeof directorySchema>[number]
 export type Request = z.infer<typeof requestSchema>
 export type Detail = z.infer<typeof detailSchema>

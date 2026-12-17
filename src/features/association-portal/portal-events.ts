@@ -1,3 +1,5 @@
+import { contactHistoryText } from "./portal-association-contacts.ts"
+
 /**
  * The backend records history events with fixed English labels (`service.ts` in the backend's associations module).
  * The portal is in Italian, so known labels are translated here; an unknown one is shown as is rather than hidden.
@@ -39,8 +41,17 @@ const eventLabels = new Map([
   ["Association merged into this one", "Un’altra associazione è stata unita a questa"],
   ["Association deleted", "Associazione eliminata"],
   ["Association restored", "Associazione ripristinata"],
+  // Contacts and collaborations (backend#241): the history names contacts by label and visibility only.
+  ["contacts.saved", "Contatti aggiornati"],
+  ["Open to collaborations", "Associazione aperta a collaborazioni"],
+  ["Closed to collaborations", "Collaborazioni chiuse"],
 ])
 
 export function eventLabel(action: string) {
   return eventLabels.get(action) ?? action
+}
+
+/** An event's detail as the history shows it: a contacts change in Italian, any other as recorded. */
+export function eventDetail(action: string, detail: string) {
+  return action === "contacts.saved" ? contactHistoryText(detail) : detail
 }
