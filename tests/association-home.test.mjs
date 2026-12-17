@@ -1,0 +1,385 @@
+import assert from "node:assert/strict"
+import { randomUUID } from "node:crypto"
+import test from "node:test"
+
+import {
+  associationsWithItems,
+  counterTiles,
+  eventActions,
+  GENERIC_HOME_ITEM,
+  HOME_ITEMS,
+  HOME_PREVIEW,
+  homeGroups,
+  homeItemCopy,
+  inRequestQueue,
+  itemsFor,
+  relativeDate,
+} from "../src/features/association-portal/portal-home.ts"
+import { homeItemKinds, homeSchema } from "../src/features/association-portal/portal.contract.ts"
+import { eventItems, sortHomeItems } from "../src/features/association-portal/portal.fake-home.server.ts"
+import { createPortalFixture } from "../src/features/association-portal/portal.fake.server.ts"
+
+const ALFA = "ad324998-e174-40f9-bf42-a8edb86a5b31"
+const BETA = "911846f9-c589-4b6c-9892-ffdeaafcfc7f"
+const DETAIL_TABS = ["home", "profile", "contacts", "events", "requests", "members", "activity"]
+const OPERATOR = ["admin:access", "associations:review"]
+const user = { sub: "local-user", name: "Utente", email: "utente@example.org" }
+const approver = { sub: "local-operator", name: "Operator", operator: true }
+
+const item = (fields = {}) => ({
+  kind: "profile.changes",
+  associationId: ALFA,
+  associationName: "Associazione Alfa",
+  targetId: randomUUID(),
+  urgency: "action",
+  at: null,
+  ...fields,
+})
+
+/** Agent mode's register for `scenario`, with the samples that give "Da fare" every kind. */
+function home(scenario, permissions = []) {
+  const fixture = createPortalFixture(user, scenario, { samples: true, homeSamples: true })
+  return { fixture, load: (as = fixture.viewer(user, permissions)) => fixture.home.home(as) }
+}
+
+void test("every kind has a sentence and leads where it is resolved", () => {
+  assert.deepEqual(Object.keys(HOME_ITEMS).sort(), [...homeItemKinds].sort())
+  for (const kind of homeItemKinds) {
+    const copy = HOME_ITEMS[kind]
+    assert.ok(copy.text.trim().length > 10, kind)
+    assert.notEqual(copy.text, GENERIC_HOME_ITEM.text, kind)
+    const target = item({ kind })
+    const to = copy.destination(target)
+    if (to.to === "/dashboard/associations/events/$eventId") assert.equal(to.params.eventId, target.targetId, kind)
+    else {
+      assert.equal(to.to, "/dashboard/associations/$id", kind)
+      assert.equal(to.params.id, ALFA, kind)
+      assert.ok(DETAIL_TABS.includes(to.search.tab), kind)
+    }
+  }
+  const target = item()
+  // The proposal on Scheda pubblica, a contact highlighted in Contatti, the event's own page.
+  assert.deepEqual(HOME_ITEMS["profile.changes"].destination(target).search, {
+    tab: "profile",
+    request: target.targetId,
+  })
+  assert.deepEqual(HOME_ITEMS["contact.stale"].destination(target).search, {
+    tab: "contacts",
+    contact: target.targetId,
+  })
+  assert.deepEqual(HOME_ITEMS["access.toConfirm"].destination(target).search, {
+    tab: "requests",
+    request: target.targetId,
+  })
+  assert.deepEqual(HOME_ITEMS["event.toAnswer"].destination(target), {
+    to: "/dashboard/associations/events/$eventId",
+    params: { eventId: target.targetId },
+  })
+  // Without a target, the tab itself.
+  assert.deepEqual(HOME_ITEMS["profile.unpublished"].destination(item({ targetId: null })).search, { tab: "profile" })
+  assert.deepEqual(HOME_ITEMS["event.draft"].destination(item({ targetId: null })).search, { tab: "events" })
+})
+
+void test("a kind or an urgency from a newer backend is kept and shown generically, never thrown", () => {
+  const parsed = homeSchema.parse({
+    items: [item({ kind: "promotion.changes", urgency: "urgent", targetId: undefined })],
+  })
+  assert.equal(parsed.items.length, 1)
+  assert.equal(parsed.items[0].kind, "promotion.changes")
+  assert.equal(parsed.items[0].urgency, "info")
+  assert.equal(parsed.items[0].targetId, null)
+  assert.equal(parsed.counters, null)
+  const copy = homeItemCopy(parsed.items[0])
+  assert.equal(copy, GENERIC_HOME_ITEM)
+  assert.deepEqual(copy.destination(parsed.items[0]).search, { tab: "home" })
+  assert.equal(homeItemCopy(item()).text, HOME_ITEMS["profile.changes"].text)
+})
+
+void test("the panel groups by urgency and shows the first eight until expanded", () => {
+  const items = [
+    ...Array.from({ length: 6 }, () => item()),
+    ...Array.from({ length: 3 }, () => item({ kind: "event.draft", urgency: "todo" })),
+    item({ kind: "event.upcoming", urgency: "info" }),
+  ]
+  const collapsed = homeGroups(items, false)
+  assert.deepEqual(
+    collapsed.map((group) => [group.title, group.items.length]),
+    [
+      ["Ti aspettano", 6],
+      ["Da completare", 2],
+    ]
+  )
+  assert.equal(collapsed.flatMap((group) => group.items).length, HOME_PREVIEW)
+  assert.deepEqual(
+    homeGroups(items, true).map((group) => [group.title, group.items.length]),
+    [
+      ["Ti aspettano", 6],
+      ["Da completare", 3],
+      ["Promemoria", 1],
+    ]
+  )
+  assert.deepEqual(homeGroups([], false), [])
+})
+
+void test("a counter tile shows only with its counter, linking to its queue filtered", () => {
+  assert.deepEqual(counterTiles(null), [])
+  const tiles = counterTiles({ profiles: 2, registrations: 0, access: 1, events: 3 })
+  assert.deepEqual(
+    tiles.map((tile) => tile.label),
+    ["Schede", "Registrazioni", "Accessi", "Eventi"]
+  )
+  assert.deepEqual(tiles.find((tile) => tile.key === "access").link, {
+    to: "/dashboard/associations",
+    search: { view: "requests", filter: "ready", kind: "access" },
+  })
+  assert.deepEqual(tiles.find((tile) => tile.key === "events").link, {
+    to: "/dashboard/associations/events",
+    search: { status: "submitted" },
+  })
+  // Promotions (phase 5) only for `associations:promotions:review`, which is when the backend sends them.
+  assert.equal(
+    tiles.some((tile) => tile.key.startsWith("promotions")),
+    false
+  )
+  assert.deepEqual(
+    counterTiles({ profiles: 0, promotions: 4, promotionsToSchedule: 1, promotionsOverdue: 0 }).map(
+      (tile) => tile.label
+    ),
+    ["Schede", "Promozioni", "Da programmare", "In ritardo"]
+  )
+})
+
+void test("the request queue's types: access counts representatives' requests too", () => {
+  assert.equal(inRequestQueue("access", { kind: "membership" }), true)
+  assert.equal(inRequestQueue("access", { kind: "access" }), true)
+  assert.equal(inRequestQueue("access", { kind: "content" }), false)
+  assert.equal(inRequestQueue("content", { kind: "content" }), true)
+  assert.equal(inRequestQueue("registration", { kind: "access" }), false)
+})
+
+void test("the Eventi tab takes its actions from the items: one per event, invitations first", () => {
+  const invited = randomUUID()
+  const draft = randomUUID()
+  const items = [
+    item({ kind: "event.upcoming", targetId: invited, urgency: "info" }),
+    item({ kind: "event.draft", targetId: draft, urgency: "todo" }),
+    item({ kind: "event.toAnswer", targetId: invited }),
+    item({ kind: "event.changes", targetId: randomUUID(), associationId: BETA }),
+  ]
+  assert.deepEqual(
+    [...eventActions(items, ALFA)],
+    [
+      [invited, "Rispondi all’invito"],
+      [draft, "Apri bozza"],
+    ]
+  )
+  assert.equal(itemsFor(items, BETA).length, 1)
+})
+
+void test("My area lists each association, those waiting on the account first", () => {
+  const rows = associationsWithItems(
+    [
+      { id: "a", name: "Zeta" },
+      { id: "b", name: "Beta" },
+      { id: "c", name: "Alfa" },
+    ],
+    [
+      item({ associationId: "a", associationName: "Zeta" }),
+      item({ associationId: "b", associationName: "Beta", urgency: "todo" }),
+      item({ associationId: "d", associationName: "Delta", urgency: "info" }),
+    ]
+  )
+  assert.deepEqual(
+    rows.map((row) => [row.name, row.items.length]),
+    [
+      ["Zeta", 1],
+      ["Beta", 1],
+      ["Delta", 1],
+      ["Alfa", 0],
+    ]
+  )
+  // Delta comes from its item alone: no role or request to label it with.
+  assert.deepEqual(
+    rows.map((row) => [row.name, row.own]),
+    [
+      ["Zeta", true],
+      ["Beta", true],
+      ["Delta", false],
+      ["Alfa", true],
+    ]
+  )
+  // The list unread: every row from the items, none labelled «Richiesta aperta».
+  assert.ok(associationsWithItems([], [item()]).every((row) => !row.own))
+})
+
+void test("dates read relative to now, in Italian", () => {
+  const now = Date.parse("2026-12-16T12:00:00Z")
+  assert.equal(relativeDate(null, now), null)
+  assert.equal(relativeDate("not a date", now), null)
+  assert.equal(relativeDate("2026-12-19T12:00:00Z", now), "tra 3 giorni")
+  assert.equal(relativeDate("2026-12-15T12:00:00Z", now), "ieri")
+  assert.equal(relativeDate("2026-12-16T09:00:00Z", now), "3 ore fa")
+})
+
+void test("agent mode: a responsible gets every kind, sorted as the backend sorts", async () => {
+  const { load } = home("responsible")
+  const { items, counters } = await load()
+  assert.equal(counters, null)
+  assert.deepEqual([...new Set(items.map((i) => i.kind))].sort(), [...homeItemKinds].sort())
+  const order = { action: 0, todo: 1, info: 2 }
+  for (let index = 1; index < items.length; index++) {
+    const [a, b] = [items[index - 1], items[index]]
+    assert.ok(order[a.urgency] <= order[b.urgency], `${a.kind} before ${b.kind}`)
+    if (a.urgency === b.urgency && a.at && b.at) assert.ok(a.at <= b.at, `${a.kind} before ${b.kind}`)
+  }
+  assert.deepEqual(sortHomeItems([...items].reverse()), items)
+  // Every item parses, and each targets something the account can open.
+  assert.equal(homeSchema.parse({ items, counters }).items.length, items.length)
+  const stale = items.find((i) => i.kind === "contact.stale")
+  assert.equal(stale.associationName, "Associazione Gamma")
+  assert.equal(stale.targetId, "d7e1f5a9-6b0c-4d4e-8f8a-1b5c9d7e3f44")
+})
+
+void test("agent mode: a collaborator sees only what collaborators act on", async () => {
+  const { items } = await home("collaborator").load()
+  assert.deepEqual([...new Set(items.map((i) => i.kind))].sort(), ["event.changes", "event.draft", "event.upcoming"])
+  assert.ok(items.every((i) => i.associationId === ALFA))
+})
+
+void test("agent mode: an applicant with a registration sent back sees request.changes", async () => {
+  const { items, counters } = await home("none").load()
+  assert.equal(counters, null)
+  assert.deepEqual(
+    items.map((i) => [i.kind, i.associationName]),
+    [
+      ["request.changes", "Associazione Zeta"],
+      ["profile.draft", "Associazione Zeta"],
+    ]
+  )
+  // Without the sample, nothing at all.
+  const plain = createPortalFixture(user, "none", { samples: true })
+  assert.deepEqual(await plain.home.home(plain.viewer(user, [])), { items: [], counters: null })
+})
+
+void test("agent mode: approvers get the counters, each as its queue's «Da valutare»", async () => {
+  const { load, fixture } = home("operator", OPERATOR)
+  const result = await load()
+  assert.deepEqual(result.items, [])
+  assert.deepEqual(Object.keys(result.counters).sort(), ["access", "events", "profiles", "registrations"])
+  assert.deepEqual(result.counters, { profiles: 1, registrations: 0, access: 1, events: 4 })
+  // Without `associations:review`, no counters.
+  assert.equal((await load(fixture.viewer(user, ["admin:access"]))).counters, null)
+})
+
+void test("agent mode: a suspended association keeps only what someone waits on; an archived one nothing", async () => {
+  const { fixture, load } = home("responsible")
+  const gamma = "a4b8c2d6-3e7f-4a1b-9c5d-8e2f6a4b0c11"
+  const delta = "e8f2a6b0-7c1d-4e5f-9a9b-2c6d0e8f4a55"
+  const epsilon = "0b4c8d2e-9f3a-4b7c-9d1e-4f8a2b0c6d77"
+  const status = async (id, next) =>
+    fixture.service.command(approver, {
+      id,
+      revision: (await fixture.service.get(approver, id)).revision,
+      commandId: randomUUID(),
+      action: "status",
+      status: next,
+      hide: false,
+      reason: "Verifica",
+    })
+  const before = await load()
+  assert.deepEqual(
+    itemsFor(before.items, delta).map((i) => i.kind),
+    ["profile.toSubmit"]
+  )
+  assert.deepEqual(
+    itemsFor(before.items, epsilon).map((i) => i.kind),
+    ["profile.unpublished"]
+  )
+  await status(gamma, "suspended")
+  await status(delta, "suspended")
+  await status(epsilon, "archived")
+  const { items } = await load()
+  // Gamma's proposal sent back and its stale contact still wait on the responsible; nobody can confirm access there.
+  assert.deepEqual(
+    itemsFor(items, gamma)
+      .map((i) => i.kind)
+      .sort(),
+    ["contact.stale", "profile.changes"]
+  )
+  assert.deepEqual(itemsFor(items, delta), [])
+  assert.deepEqual(itemsFor(items, epsilon), [])
+})
+
+void test("a representative never gets items about an association they don't deal with", async () => {
+  const { items } = await home("responsible").load()
+  assert.equal(
+    items.some((i) => i.associationId === BETA),
+    false
+  )
+})
+
+void test("the event items port the former eventsNeedingAttention case by case", () => {
+  const now = Date.parse("2026-12-16T12:00:00Z")
+  const day = 86_400_000
+  const at = (days) => new Date(now + days * day).toISOString()
+  const event = (fields) => ({
+    id: randomUUID(),
+    associationId: ALFA,
+    organizerConsent: null,
+    coOrganizers: [],
+    status: "draft",
+    canEdit: true,
+    published: null,
+    content: { startsAt: at(10) },
+    ...fields,
+  })
+  const published = (days, coOrganizers = []) => ({ content: { startsAt: at(days) }, coOrganizers })
+  const cases = [
+    // An invitation to answer, as co-organizer or as the organizer of a Direttivo's event: whatever its status.
+    [
+      event({ associationId: BETA, status: "submitted", coOrganizers: [{ id: ALFA, canRespond: true }] }),
+      ["event.toAnswer"],
+    ],
+    [event({ organizerConsent: { decision: null, canRespond: true }, status: "submitted" }), ["event.toAnswer"]],
+    // Answered, or not for this account to answer: nothing.
+    [event({ associationId: BETA, status: "submitted", coOrganizers: [{ id: ALFA, canRespond: false }] }), []],
+    // Its own event sent back, or a draft, if the account can edit it.
+    [event({ status: "changes_requested" }), ["event.changes"]],
+    [event({ status: "draft" }), ["event.draft"]],
+    [event({ status: "draft", canEdit: false }), []],
+    [event({ status: "submitted" }), []],
+    // Someone else's event, even editable, is not this association's to integrate.
+    [event({ associationId: BETA, status: "changes_requested" }), []],
+    // Published in the next 7 days, its own or co-organized; not later, not past, not cancelled.
+    [event({ status: "approved", canEdit: false, published: published(3) }), ["event.upcoming"]],
+    [event({ associationId: BETA, status: "approved", published: published(3, [{ id: ALFA }]) }), ["event.upcoming"]],
+    [event({ status: "approved", published: published(8) }), []],
+    [event({ status: "approved", published: published(-1) }), []],
+    [event({ status: "cancelled", published: published(3) }), []],
+    // A change in review keeps the approved version online: both.
+    [event({ status: "changes_requested", published: published(2) }), ["event.changes", "event.upcoming"]],
+  ]
+  for (const [e, kinds] of cases)
+    assert.deepEqual(
+      eventItems([e], ALFA, now).map((i) => i.kind),
+      kinds,
+      JSON.stringify({ status: e.status, associationId: e.associationId })
+    )
+})
+
+void test("agent mode: an operator gets the Direttivo's draft for an association, as its Eventi tab's «Da seguire»", async () => {
+  const { load, fixture } = home("operator", OPERATOR)
+  const operator = fixture.viewer(user, OPERATOR)
+  // «Giornata delle associazioni»: the Direttivo's event for Alfa, sent to the associations, then withdrawn to change it.
+  const id = "8a2e4c6d-0f1b-4d3e-a5c7-9e8f7a6b5c4d"
+  const event = await fixture.events.get(operator, id)
+  assert.equal(event.managedBy, "polinetwork")
+  await fixture.events.command(operator, { id, revision: event.revision, action: "withdraw" })
+  assert.equal((await fixture.events.get(operator, id)).canEdit, true)
+  const { items } = await load()
+  assert.deepEqual(
+    items.map((i) => [i.kind, i.associationId, i.targetId]),
+    [["event.draft", ALFA, id]]
+  )
+  assert.deepEqual([...eventActions(items, ALFA)], [[id, "Apri bozza"]])
+})

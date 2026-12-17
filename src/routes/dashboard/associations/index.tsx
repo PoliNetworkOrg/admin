@@ -3,25 +3,42 @@ import { z } from "zod"
 
 import { CardsSkeleton } from "@/components/primitives"
 import { PageBar, PageContent } from "@/components/shell"
+import { requestQueueKinds, reviewFilters } from "@/features/association-portal/portal-home"
 import { PortalIndex } from "@/features/association-portal/portal-index"
 import {
   getPortal,
   getPortalCourses,
   getPortalDirectory,
+  getPortalHome,
   getPortalSupportContacts,
 } from "@/features/association-portal/portal.functions"
 
 const portalViews = z.enum(["registry", "requests", "directory", "deleted"])
-type PortalIndexSearch = { view?: z.infer<typeof portalViews> }
+/**
+ * `filter` and `kind`: the Direttivo's request queue, filtered by state and by type, as the counters of "Da fare" link
+ * to it (`?view=requests&filter=ready&kind=access`).
+ */
+type PortalIndexSearch = {
+  view?: z.infer<typeof portalViews>
+  filter?: (typeof reviewFilters)[number]
+  kind?: (typeof requestQueueKinds)[number]
+}
 
 export const Route = createFileRoute("/dashboard/associations/")({
   validateSearch: (search): PortalIndexSearch => ({
     view: portalViews.safeParse(search.view).data,
+    filter: z.enum(reviewFilters).safeParse(search.filter).data,
+    kind: z.enum(requestQueueKinds).safeParse(search.kind).data,
   }),
   loader: async () => {
-    const [portal, directory, contacts, courses] = await Promise.all([
+    const [portal, directory, home, contacts, courses] = await Promise.all([
       getPortal(),
       getPortalDirectory(),
+      // "Da fare": without it the page still opens, and says so instead of "tutto in ordine".
+      getPortalHome().catch((error) => {
+        console.error(error)
+        return "unavailable" as const
+      }),
       // Without them the access dialog only lacks the option to write to PoliNetwork: the page still opens. Null, not
       // empty lists, so that the Direttivo's editor never takes a failed read for no contacts and saves over them.
       getPortalSupportContacts().catch((error) => {
@@ -34,7 +51,7 @@ export const Route = createFileRoute("/dashboard/associations/")({
         return null
       }),
     ])
-    return { portal, directory, contacts, courses }
+    return { portal, directory, home, contacts, courses }
   },
   pendingComponent: () => (
     <>

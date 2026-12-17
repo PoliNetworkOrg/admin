@@ -12,7 +12,7 @@ import {
   Mail,
   UsersRound,
 } from "lucide-react"
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import {
   buttonTones,
@@ -34,6 +34,7 @@ import {
 } from "@/components/primitives"
 import { appToast, PageBar, PageContent } from "@/components/shell"
 import { Button } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
 
 import { EventsTab } from "./portal-calendar"
 import { accessMessage, mailtoHref, SupportContactsLine, whatsappHref } from "./portal-contacts"
@@ -52,6 +53,7 @@ import {
   validAssociationEmail,
   withAssociationEmail,
 } from "./portal-form"
+import { eventActions, type LoadedHome } from "./portal-home"
 import { AssociationMark } from "./portal-media"
 import { AssociationOverview } from "./portal-overview"
 import { ProfileComparison } from "./portal-profile-comparison"
@@ -108,15 +110,17 @@ const directDone: Partial<Record<Action["action"], string>> = {
 }
 /**
  * `events`: the association's calendar events, null when the viewer can't read them (an applicant), "unavailable" when
- * they could not be loaded.
+ * they could not be loaded. `home`: "Da fare" across the account's associations, which Home and Eventi filter to this one.
  */
 export function PortalDetail({
   association: a,
   events,
+  home,
   contacts,
 }: {
   association: Detail
   events: CalendarEvent[] | "unavailable" | null
+  home: LoadedHome
   contacts: SupportContacts
 }) {
   const router = useRouter()
@@ -434,6 +438,12 @@ export function PortalDetail({
     </Menu>
   )
   const working = a.requests.find((q) => q.kind === "content" && ["draft", "changes", "submitted"].includes(q.status))
+  // A link to the proposal on Scheda pubblica (`?tab=profile&request=`, from "Da fare") opens on it, marked.
+  const proposalFocused = tab === "profile" && !!working && request === working.id
+  const proposalRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (proposalFocused) proposalRef.current?.scrollIntoView({ block: "nearest" })
+  }, [proposalFocused])
   const publishLabel = a.publishedProfile ? "Proponi modifiche" : "Prepara la scheda da pubblicare"
   // Registration and publication are two requests: once the first is sent, the second is suggested as the next step.
   // A registration PoliNetwork asked to complete has been sent too: only one never sent keeps the next step back.
@@ -686,7 +696,7 @@ export function PortalDetail({
               )}
             />
           )}
-          {tab === "home" && a.registered && <AssociationOverview association={a} events={events ?? []} />}
+          {tab === "home" && a.registered && <AssociationOverview association={a} events={events ?? []} home={home} />}
           {tab === "profile" && (
             <div className="space-y-5">
               <section className="space-y-4">
@@ -721,7 +731,10 @@ export function PortalDetail({
                 )}
               </section>
               {working && (
-                <section className={panelClass}>
+                <section
+                  ref={proposalRef}
+                  className={cn(panelClass, proposalFocused && "border-(--pn-accent) bg-(--pn-accent-soft)")}
+                >
                   <SectionHeading title="Proposta di aggiornamento" action={<RequestStatus request={working} />} />
                   {working.response && working.status === "changes" && (
                     <InlineAlert tone="warning">
@@ -791,7 +804,12 @@ export function PortalDetail({
             <InlineAlert tone="danger">Impossibile caricare gli eventi. Ricarica la pagina tra poco.</InlineAlert>
           )}
           {tab === "events" && events && events !== "unavailable" && (
-            <EventsTab associationId={a.id} events={events} canCreate={!!a.role && a.status === "active"} />
+            <EventsTab
+              associationId={a.id}
+              events={events}
+              actions={home === "unavailable" ? "unavailable" : eventActions(home.items, a.id)}
+              canCreate={!!a.role && a.status === "active"}
+            />
           )}
           {tab === "requests" && (
             <div className="space-y-4">

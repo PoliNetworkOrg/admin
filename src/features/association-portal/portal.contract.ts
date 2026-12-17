@@ -631,6 +631,75 @@ export const posterFormSchema = z.instanceof(FormData).transform((form, ctx) => 
   }
   return form
 })
+
+/**
+ * What "Da fare" can say (backend#242, `associationPortal.home`). Later phases add their own kinds (promotions,
+ * handover) backend-first: `homeItemSchema` keeps a kind this version doesn't know, which the page shows generically.
+ */
+export const homeItemKinds = [
+  "profile.changes",
+  "profile.draft",
+  "profile.toSubmit",
+  "profile.unpublished",
+  "access.toConfirm",
+  "request.changes",
+  "contact.stale",
+  "event.toAnswer",
+  "event.changes",
+  "event.draft",
+  "event.upcoming",
+] as const
+export const homeItemKind = z.enum(homeItemKinds)
+export type HomeItemKind = z.infer<typeof homeItemKind>
+/** "action": someone waits on this account. "todo": unfinished work. "info": no action needed. */
+export const homeUrgencies = ["action", "todo", "info"] as const
+export type HomeUrgency = (typeof homeUrgencies)[number]
+const isHomeUrgency = (value: string): value is HomeUrgency => homeUrgencies.some((urgency) => urgency === value)
+const homeCount = z.number().int().nonnegative()
+export const homeItemSchema = z.object({
+  // A known kind, or any other from a newer backend: kept, never dropped, never a parse error.
+  kind: z.union([homeItemKind, z.string().min(1).max(100)]),
+  associationId: z.uuid(),
+  associationName: z.string(),
+  /** The request, event, promotion or contact the item is about, when there is one. */
+  targetId: z.string().nullable().default(null),
+  // An urgency a newer backend adds reads as a reminder, the least pressing.
+  urgency: z.string().transform((urgency): HomeUrgency => (isHomeUrgency(urgency) ? urgency : "info")),
+  /** When it matters: an event's start, a promotion's desired date, a request's submission. */
+  at: z.string().nullable().default(null),
+})
+/**
+ * `associationPortal.home`: what needs the viewer's attention across every association they deal with, computed from
+ * current state on every call (never stored), sorted by urgency, then `at`, then name. `counters` only for approvers,
+ * each only with the permission that reviews its queue: a counter that is absent has no tile.
+ */
+export const homeSchema = z.object({
+  items: z.array(homeItemSchema),
+  counters: z
+    .object({
+      /** Submitted profile proposals (`associations:review`). */
+      profiles: homeCount.optional(),
+      /** Submitted registrations (`associations:review`). */
+      registrations: homeCount.optional(),
+      /** Access and representative requests waiting for the Direttivo (`associations:review`). */
+      access: homeCount.optional(),
+      /** Events submitted for review (`associations:review`). */
+      events: homeCount.optional(),
+      /** Ongoing handovers, from phase 7 (`associations:review`). */
+      handovers: homeCount.optional(),
+      /** Submitted promotions, from phase 5 (`associations:promotions:review`). */
+      promotions: homeCount.optional(),
+      /** Approved promotions not scheduled yet (`associations:promotions:review`). */
+      promotionsToSchedule: homeCount.optional(),
+      /** Scheduled promotions whose time passed without being marked published (`associations:promotions:review`). */
+      promotionsOverdue: homeCount.optional(),
+    })
+    .nullable()
+    .default(null),
+})
+export type HomeItem = z.infer<typeof homeItemSchema>
+export type Home = z.infer<typeof homeSchema>
+export type HomeCounters = NonNullable<Home["counters"]>
 export type Profile = z.infer<typeof profileSchema>
 export type Contact = z.infer<typeof contactSchema>
 export type PublicContact = z.infer<typeof publicContactSchema>
@@ -638,6 +707,7 @@ export type ContactFunction = z.infer<typeof contactFunction>
 export type ContactVisibility = z.infer<typeof contactVisibility>
 export type Collaboration = z.infer<typeof collaborationSchema>
 export type DirectoryEntry = z.infer<typeof directorySchema>[number]
+export type Dashboard = z.infer<typeof dashboardSchema>
 export type Request = z.infer<typeof requestSchema>
 export type Detail = z.infer<typeof detailSchema>
 export type Command = z.infer<typeof commandSchema>

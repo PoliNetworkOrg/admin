@@ -1,0 +1,272 @@
+// "Da fare" (backend#242, `associationPortal.home`): what each item says and where it is resolved, in one map, like
+// the refusals in `portal-errors.ts`. The backend decides which items exist; this only words and links them.
+
+import {
+  type Home,
+  type HomeCounters,
+  type HomeItem,
+  type HomeItemKind,
+  homeItemKinds,
+  type HomeUrgency,
+} from "./portal.contract.ts"
+
+/** The Home as a page loaded it: "unavailable" when it could not be read, so no page says that nothing needs doing. */
+export type LoadedHome = Home | "unavailable"
+
+/** The area an item belongs to, which picks its icon. */
+export type HomeArea = "profile" | "requests" | "contacts" | "events" | "other"
+type DetailTab = "home" | "profile" | "contacts" | "events" | "requests" | "members" | "activity"
+/** Where an item is resolved: a tab of the association's page, or an event's page. */
+export type HomeDestination =
+  | {
+      to: "/dashboard/associations/$id"
+      params: { id: string }
+      search: { tab: DetailTab; request?: string; contact?: string }
+    }
+  | { to: "/dashboard/associations/events/$eventId"; params: { eventId: string } }
+
+const association = (item: HomeItem, tab: DetailTab, extra: { request?: string; contact?: string } = {}) =>
+  ({ to: "/dashboard/associations/$id", params: { id: item.associationId }, search: { tab, ...extra } }) as const
+/** The association's tab with the request open, or the tab itself when the backend names none. */
+const withRequest = (item: HomeItem, tab: DetailTab) =>
+  association(item, tab, item.targetId ? { request: item.targetId } : {})
+/** The event's page; without an event, the association's Eventi tab. */
+const event = (item: HomeItem): HomeDestination =>
+  item.targetId
+    ? { to: "/dashboard/associations/events/$eventId", params: { eventId: item.targetId } }
+    : association(item, "events")
+
+type HomeItemCopy = { area: HomeArea; text: string; destination: (item: HomeItem) => HomeDestination }
+
+/**
+ * Every kind this version knows: a sentence (the association's name is shown beside it) and where it is resolved.
+ * `tests/association-home.test.mjs` checks that each `HomeItemKind` has both.
+ */
+export const HOME_ITEMS = {
+  "profile.changes": {
+    area: "profile",
+    text: "PoliNetwork ha chiesto modifiche alla proposta di scheda",
+    destination: (item) => withRequest(item, "profile"),
+  },
+  "profile.draft": {
+    area: "profile",
+    text: "Completa la tua bozza della scheda pubblica",
+    destination: (item) => withRequest(item, "profile"),
+  },
+  "profile.toSubmit": {
+    area: "profile",
+    text: "La proposta di scheda è pronta: inviala a PoliNetwork",
+    destination: (item) => withRequest(item, "profile"),
+  },
+  "profile.unpublished": {
+    area: "profile",
+    text: "La scheda non è sul sito: preparala e inviala a PoliNetwork",
+    destination: (item) => association(item, "profile"),
+  },
+  "access.toConfirm": {
+    area: "requests",
+    text: "Una richiesta di accesso aspetta la tua conferma",
+    destination: (item) => withRequest(item, "requests"),
+  },
+  "request.changes": {
+    area: "requests",
+    text: "PoliNetwork ha chiesto integrazioni alla tua richiesta",
+    destination: (item) => withRequest(item, "requests"),
+  },
+  "contact.stale": {
+    area: "contacts",
+    text: "Un contatto è collegato a chi non è più referente: aggiornalo",
+    destination: (item) => association(item, "contacts", item.targetId ? { contact: item.targetId } : {}),
+  },
+  "event.toAnswer": {
+    area: "events",
+    text: "Un evento aspetta la vostra risposta all’invito",
+    destination: event,
+  },
+  "event.changes": {
+    area: "events",
+    text: "PoliNetwork ha chiesto modifiche a un evento",
+    destination: event,
+  },
+  "event.draft": {
+    area: "events",
+    text: "Completa e invia la bozza di un evento",
+    destination: event,
+  },
+  "event.upcoming": {
+    area: "events",
+    text: "Un vostro evento si avvicina",
+    destination: event,
+  },
+} satisfies { [K in HomeItemKind]: HomeItemCopy }
+
+/** A kind from a newer backend: shown, never dropped, and opened on the association's Home. */
+export const GENERIC_HOME_ITEM: HomeItemCopy = {
+  area: "other",
+  text: "C’è qualcosa da controllare",
+  destination: (item) => association(item, "home"),
+}
+
+const known = new Set<string>(homeItemKinds)
+export const isHomeItemKind = (kind: string): kind is HomeItemKind => known.has(kind)
+export const homeItemCopy = (item: HomeItem): HomeItemCopy =>
+  isHomeItemKind(item.kind) ? HOME_ITEMS[item.kind] : GENERIC_HOME_ITEM
+export const homeItemKey = (item: HomeItem) => `${item.kind}:${item.associationId}:${item.targetId ?? ""}`
+
+/** The groups of the "Da fare" panel, most urgent first. */
+export const HOME_GROUPS: { urgency: HomeUrgency; title: string }[] = [
+  { urgency: "action", title: "Ti aspettano" },
+  { urgency: "todo", title: "Da completare" },
+  { urgency: "info", title: "Promemoria" },
+]
+/** How many items the panel shows before "Mostra tutto". */
+export const HOME_PREVIEW = 8
+
+/** One association's items, in the backend's order: its Home shows the same items as the panel. */
+export const itemsFor = (items: readonly HomeItem[], associationId: string) =>
+  items.filter((item) => item.associationId === associationId)
+
+/**
+ * The panel's groups, most urgent first, without the empty ones. Collapsed, only the first `HOME_PREVIEW` items in the
+ * backend's order (urgency, then date, then name), so the groups never reorder what the backend sorted.
+ */
+export function homeGroups(items: readonly HomeItem[], expanded: boolean) {
+  const shown = expanded ? items : items.slice(0, HOME_PREVIEW)
+  return HOME_GROUPS.flatMap((group) => {
+    const grouped = shown.filter((item) => item.urgency === group.urgency)
+    return grouped.length ? [{ ...group, items: grouped }] : []
+  })
+}
+
+/**
+ * Each association the account deals with and its items, for My area's «Le tue associazioni»: those with something
+ * that waits on the account first, then those with unfinished work, then the rest, each by name. `associations` are the
+ * account's own (represented, or with a request of theirs open); an item about another one still gets its row, with
+ * `own` false: nothing says how the account deals with it (the list may not have loaded).
+ */
+export function associationsWithItems(
+  associations: readonly { id: string; name: string }[],
+  items: readonly HomeItem[]
+) {
+  const rows = new Map<string, { id: string; name: string; own: boolean; items: HomeItem[] }>(
+    associations.map((a) => [a.id, { id: a.id, name: a.name, own: true, items: [] }])
+  )
+  for (const item of items) {
+    const row = rows.get(item.associationId) ?? {
+      id: item.associationId,
+      name: item.associationName,
+      own: false,
+      items: [],
+    }
+    row.items.push(item)
+    rows.set(item.associationId, row)
+  }
+  const rank = (row: { items: HomeItem[] }) =>
+    Math.min(...row.items.map((item) => HOME_GROUPS.findIndex((group) => group.urgency === item.urgency)), 3)
+  return [...rows.values()].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, "it"))
+}
+
+/** Event kinds the Eventi tab lists under "Da seguire", with the action each one asks for, in this order. */
+export const EVENT_ACTIONS = {
+  "event.toAnswer": "Rispondi all’invito",
+  "event.changes": "Integra evento",
+  "event.draft": "Apri bozza",
+} as const satisfies Partial<Record<HomeItemKind, string>>
+type EventActionKind = keyof typeof EVENT_ACTIONS
+const eventActionOrder: EventActionKind[] = ["event.toAnswer", "event.changes", "event.draft"]
+
+/**
+ * The association's events that wait on the account, from its Home items: event ID → the action, invitations first,
+ * then events to integrate, then drafts. One action per event, the most pressing.
+ */
+export function eventActions(items: readonly HomeItem[], associationId: string) {
+  const actions = new Map<string, (typeof EVENT_ACTIONS)[EventActionKind]>()
+  for (const kind of eventActionOrder)
+    for (const item of itemsFor(items, associationId))
+      if (item.kind === kind && item.targetId && !actions.has(item.targetId))
+        actions.set(item.targetId, EVENT_ACTIONS[kind])
+  return actions
+}
+
+const MINUTE = 60_000
+const HOUR = 60 * MINUTE
+const DAY = 24 * HOUR
+const relative = new Intl.RelativeTimeFormat("it", { numeric: "auto" })
+/** "tra 3 giorni", "ieri", "2 settimane fa": when an item matters, from `at`. Null without a valid date. */
+export function relativeDate(at: string | null, now = Date.now()) {
+  const time = at ? Date.parse(at) : Number.NaN
+  if (Number.isNaN(time)) return null
+  const diff = time - now
+  const abs = Math.abs(diff)
+  if (abs < HOUR) return relative.format(Math.round(diff / MINUTE), "minute")
+  if (abs < DAY) return relative.format(Math.round(diff / HOUR), "hour")
+  if (abs < 14 * DAY) return relative.format(Math.round(diff / DAY), "day")
+  if (abs < 60 * DAY) return relative.format(Math.round(diff / (7 * DAY)), "week")
+  if (abs < 365 * DAY) return relative.format(Math.round(diff / (30 * DAY)), "month")
+  return relative.format(Math.round(diff / (365 * DAY)), "year")
+}
+
+/** The Direttivo's request queue by state (`?filter=`): ready for a decision, waiting for someone else, closed. */
+export const reviewFilters = ["ready", "waiting", "closed"] as const
+/** The request queue by type (`?kind=`): registrations, access and representatives, profile proposals. */
+export const requestQueueKinds = ["registration", "access", "content"] as const
+export type RequestQueueKind = (typeof requestQueueKinds)[number]
+/** Access and representative requests (invitations, role changes, removals) are one queue, as their counter. */
+export const inRequestQueue = (kind: RequestQueueKind, request: { kind: string }) =>
+  kind === "access" ? request.kind === "access" || request.kind === "membership" : request.kind === kind
+export type CounterLink =
+  | {
+      to: "/dashboard/associations"
+      search: { view: "requests"; filter: "ready"; kind: RequestQueueKind } | { view: "registry" }
+    }
+  | { to: "/dashboard/associations/events"; search: { status: "submitted" } }
+
+/**
+ * The approvers' counters, in the order the tiles show them. A tile shows only when the backend sends its counter, so
+ * the promotions' tiles appear only for `associations:promotions:review` (phase 5). `link` null: this version has no
+ * queue page to open yet (promotions, phase 5), so the tile is only a count.
+ */
+export const COUNTER_TILES: {
+  key: keyof HomeCounters
+  label: string
+  description: string
+  link: CounterLink | null
+}[] = [
+  {
+    key: "profiles",
+    label: "Schede",
+    description: "Proposte di scheda da valutare",
+    link: { to: "/dashboard/associations", search: { view: "requests", filter: "ready", kind: "content" } },
+  },
+  {
+    key: "registrations",
+    label: "Registrazioni",
+    description: "Registrazioni da valutare",
+    link: { to: "/dashboard/associations", search: { view: "requests", filter: "ready", kind: "registration" } },
+  },
+  {
+    key: "access",
+    label: "Accessi",
+    description: "Accessi e referenti da valutare",
+    link: { to: "/dashboard/associations", search: { view: "requests", filter: "ready", kind: "access" } },
+  },
+  {
+    key: "events",
+    label: "Eventi",
+    description: "Eventi da valutare",
+    link: { to: "/dashboard/associations/events", search: { status: "submitted" } },
+  },
+  { key: "promotions", label: "Promozioni", description: "Promozioni da valutare", link: null },
+  { key: "promotionsToSchedule", label: "Da programmare", description: "Promozioni approvate", link: null },
+  { key: "promotionsOverdue", label: "In ritardo", description: "Promozioni da segnare pubblicate", link: null },
+  {
+    key: "handovers",
+    label: "Passaggi",
+    description: "Passaggi di consegne in corso",
+    link: { to: "/dashboard/associations", search: { view: "registry" } },
+  },
+]
+
+/** The tiles of the counters the backend sent, in order. */
+export const counterTiles = (counters: HomeCounters | null) =>
+  counters ? COUNTER_TILES.filter((tile) => counters[tile.key] !== undefined) : []

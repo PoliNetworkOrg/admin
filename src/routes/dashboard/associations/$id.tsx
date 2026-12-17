@@ -10,6 +10,7 @@ import { refSchema } from "@/features/association-portal/portal.contract"
 import {
   getPortalAssociation,
   getPortalCourses,
+  getPortalHome,
   getPortalSupportContacts,
 } from "@/features/association-portal/portal.functions"
 
@@ -32,7 +33,7 @@ export const Route = createFileRoute("/dashboard/associations/$id")({
     if (!parsed.success) throw notFound()
     // The contacts only add the support line to an access request: without them the page still opens.
     // Without the courses the profile shows their codes, and the editor leaves them as they are.
-    const [association, contacts, courses] = await Promise.all([
+    const [association, contacts, courses, home] = await Promise.all([
       getPortalAssociation({ data: parsed.data }),
       getPortalSupportContacts().catch((error) => {
         console.error(error)
@@ -41,6 +42,12 @@ export const Route = createFileRoute("/dashboard/associations/$id")({
       getPortalCourses().catch((error) => {
         console.error(error)
         return null
+      }),
+      // "Da fare" filtered to this association, for Home and the Eventi tab's "Da seguire". Without it the page still
+      // opens, and Home says so instead of "tutto in ordine".
+      getPortalHome().catch((error) => {
+        console.error(error)
+        return "unavailable" as const
       }),
     ])
     // Events belong to registered associations, and only their representatives and approvers read them. If they can't
@@ -53,7 +60,7 @@ export const Route = createFileRoute("/dashboard/associations/$id")({
             return "unavailable" as const
           })
         : null
-    return { association, events, contacts, courses }
+    return { association, events, contacts, courses, home }
   },
   pendingComponent: () => (
     <>
@@ -66,10 +73,10 @@ export const Route = createFileRoute("/dashboard/associations/$id")({
   component: Page,
 })
 function Page() {
-  const { association, events, contacts, courses } = Route.useLoaderData()
+  const { association, events, contacts, courses, home } = Route.useLoaderData()
   return (
     <CourseCatalogueProvider value={courses}>
-      <PortalDetail key={association.id} association={association} events={events} contacts={contacts} />
+      <PortalDetail key={association.id} association={association} events={events} home={home} contacts={contacts} />
     </CourseCatalogueProvider>
   )
 }
