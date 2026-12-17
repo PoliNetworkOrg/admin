@@ -1,0 +1,589 @@
+// Agent mode only: a copy of the backend's promotion requests (backend#243, `associationPromotions`), so the fake portal
+// applies the same states, permissions, revisions, 15-day rule and refusals. Keep it in sync with the backend, like the
+// event copy in `portal.fake-events.server.ts`. Notifications are only logged.
+
+import { randomUUID } from "node:crypto"
+import { isDeepStrictEqual } from "node:util"
+
+import { TRPCError } from "@trpc/server"
+
+import {
+  type CatalogueCourse,
+  PROMOTION_CAPTION_MAX,
+  PROMOTION_GROUP_GAP_DAYS,
+  PROMOTION_GROUP_KINDS,
+  PROMOTION_MIN_NOTICE_DAYS,
+  type Promotion,
+  type PromotionCommand,
+  type PromotionConflict,
+  type PromotionContent,
+  type PromotionExam,
+  type PromotionGroup,
+  type PromotionGroupChoice,
+  type PromotionQueueFilter,
+  type PromotionStatus,
+  type PromotionTarget,
+  type PromotionTransition,
+} from "./portal.contract.ts"
+import type { Record, Viewer } from "./portal.fake-service.server.ts"
+
+const DAY = 86_400_000
+const GAP = PROMOTION_GROUP_GAP_DAYS * DAY
+/** The backend's transition actor for what no one did by hand (backend#243: `system`), and the name pages show. */
+const SYSTEM = "system"
+const SYSTEM_NAME = "PoliNetwork"
+
+/** A promotion as the backend stores it: subjects, not names, and every transition, internal ones included. */
+export type StoredPromotion = {
+  id: string
+  associationId: string
+  eventId: string | null
+  authorSub: string
+  authorName: string
+  submittedBySub: string | null
+  status: PromotionStatus
+  revision: number
+  content: PromotionContent
+  resolution: { groups: PromotionGroupChoice[] } | null
+  scheduledAt: string | null
+  published: Promotion["published"]
+  createdAt: string
+  updatedAt: string
+  transitions: (PromotionTransition & { actorSub: string })[]
+}
+
+/** A Polimi exam of the current academic year, with the courses whose tracks include it (`polimi_track_exams`). */
+export type SampleExam = PromotionExam & { courses: number[] }
+
+/** What the 15-day rule reads: one row per confirmed Telegram group of an approved, scheduled or published promotion. */
+export type GroupRow = { promotionId: string; telegramId: number; title: string; associationName: string; at: string }
+
+/** The calendar event a promotion may come from, as the event store keeps it. */
+type SourceEvent = {
+  associationId: string | null
+  status: string
+  content: { poster: string | null }
+  published: {
+    content: { poster: string | null; coOrganizerIds: string[] }
+    collaborationDecisions: { [associationId: string]: string | undefined }
+  } | null
+}
+
+function fail(code: "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "BAD_REQUEST", message: string): never {
+  throw new TRPCError({ code, message })
+}
+
+const groupKinds = new Set<string>(PROMOTION_GROUP_KINDS)
+export const isGroupTarget = (target: PromotionTarget) => groupKinds.has(target.kind)
+/** Still open: withdraw is possible from every one of these, reject from the last three. */
+const BEFORE_PUBLICATION: PromotionStatus[] = ["draft", "submitted", "changes_requested", "approved", "scheduled"]
+const EDITABLE: PromotionStatus[] = ["draft", "changes_requested"]
+const HOLDS_GROUPS: PromotionStatus[] = ["approved", "scheduled", "published"]
+
+/** When a promotion is (or was) in its groups: published, else scheduled, else desired. */
+export const effectiveAt = (p: Pick<StoredPromotion, "published" | "scheduledAt" | "content">) =>
+  p.published?.at ?? p.scheduledAt ?? p.content.desiredAt
+
+/** The rows of `web_association_promotion_group`: the confirmed groups of every promotion that holds them. */
+export function groupRows(promotions: readonly StoredPromotion[], associationName: (id: string) => string) {
+  const rows: GroupRow[] = []
+  for (const p of promotions) {
+    if (!HOLDS_GROUPS.includes(p.status) || !p.resolution) continue
+    const seen = new Set<number>()
+    for (const choice of p.resolution.groups) {
+      const target = p.content.targets[choice.targetIndex]
+      if (!target || !isGroupTarget(target) || choice.telegramId === null || seen.has(choice.telegramId)) continue
+      seen.add(choice.telegramId)
+      rows.push({
+        promotionId: p.id,
+        telegramId: choice.telegramId,
+        title: choice.title,
+        associationName: associationName(p.associationId),
+        at: effectiveAt(p),
+      })
+    }
+  }
+  return rows
+}
+
+/** The first time at or after `at` that is at least 15 days from every one of `others`. */
+export function nextFreeAt(others: readonly number[], at: number) {
+  let candidate = at
+  for (;;) {
+    const clash = others.find((other) => Math.abs(other - candidate) < GAP)
+    if (clash === undefined) return candidate
+    candidate = clash + GAP
+  }
+}
+
+/**
+ * The 15-day rule (RRI c. 8): for each confirmed group of `targets` (group kinds only, never channels or "other"), every
+ * other promotion in that group less than 15 days from `at`, with the first free time. `promotionId`'s own rows never
+ * count, so rescheduling a promotion never clashes with itself.
+ */
+export function groupConflicts(
+  rows: readonly GroupRow[],
+  targets: readonly PromotionTarget[],
+  groups: readonly PromotionGroupChoice[],
+  at: string,
+  promotionId: string
+): PromotionConflict[] {
+  const time = Date.parse(at)
+  const requested = new Map<number, string>()
+  for (const choice of groups) {
+    const target = targets[choice.targetIndex]
+    if (target && isGroupTarget(target) && choice.telegramId !== null) requested.set(choice.telegramId, choice.title)
+  }
+  const conflicts: PromotionConflict[] = []
+  for (const telegramId of [...requested.keys()].sort((a, b) => a - b)) {
+    const others = rows.filter((row) => row.telegramId === telegramId && row.promotionId !== promotionId)
+    const free = new Date(
+      nextFreeAt(
+        others.map((row) => Date.parse(row.at)),
+        time
+      )
+    ).toISOString()
+    for (const row of others)
+      if (Math.abs(Date.parse(row.at) - time) < GAP)
+        conflicts.push({
+          telegramId,
+          title: row.title,
+          promotionId: row.promotionId,
+          associationName: row.associationName,
+          at: row.at,
+          nextFreeAt: free,
+        })
+  }
+  return conflicts.sort((a, b) => a.telegramId - b.telegramId || a.at.localeCompare(b.at))
+}
+
+/** An approved representation of an association that is neither archived nor deleted. */
+const represents = (r: Record, sub: string) =>
+  r.status !== "archived" && !r.deletedAt ? r.members.find((m) => m.sub === sub && m.active) : undefined
+
+export type PromotionDependencies = {
+  registry: { get(id: string): Promise<Record | null>; list(): Promise<Record[]> }
+  catalogue: () => Promise<CatalogueCourse[]>
+  exams: readonly SampleExam[]
+  groups: readonly PromotionGroup[]
+  /** The calendar event, as stored, for a promotion made from one. */
+  event: (id: string) => Promise<SourceEvent | null>
+  /** Whether a URL is an image uploaded through the portal. */
+  isUpload: (url: string) => boolean
+}
+
+export function createPromotionService(deps: PromotionDependencies, seed: StoredPromotion[] = []) {
+  const promotions = new Map(seed.map((p) => [p.id, p]))
+  const reviewer = (v: Viewer) => !!v.promotionReviewer
+  const byId = async () => new Map((await deps.registry.list()).map((r) => [r.id, r]))
+  const nameOf = (associations: Map<string, Record>) => (id: string) => associations.get(id)?.profile.name ?? ""
+
+  function present(p: StoredPromotion, r: Record, v: Viewer): Promotion {
+    const member = represents(r, v.sub)
+    const responsible = member?.role === "responsible"
+    const open = EDITABLE.includes(p.status)
+    const canEdit = !!member && r.status === "active" && open
+    return {
+      id: p.id,
+      associationId: p.associationId,
+      associationName: r.profile.name,
+      eventId: p.eventId,
+      status: p.status,
+      revision: p.revision,
+      content: structuredClone(p.content),
+      authorName: p.authorName,
+      resolution: structuredClone(p.resolution),
+      scheduledAt: p.scheduledAt,
+      published: structuredClone(p.published),
+      createdAt: p.createdAt,
+      updatedAt: p.updatedAt,
+      // Internal notes never leave the backend for anyone but a reviewer.
+      transitions: p.transitions
+        .filter((t) => reviewer(v) || !t.internal)
+        .map(({ actorSub: _actor, ...t }) => structuredClone(t)),
+      associationCourses: [...(r.published?.courses ?? [])],
+      reviewer: reviewer(v),
+      canEdit,
+      canSubmit: canEdit && responsible,
+      canWithdraw:
+        !!member &&
+        BEFORE_PUBLICATION.includes(p.status) &&
+        (responsible || (p.status === "draft" && p.authorSub === v.sub)),
+      canComment: !!member || reviewer(v),
+    }
+  }
+  /** Representatives, `associations:review` operators (read only) and reviewers see an association's promotions. */
+  const sees = (r: Record, v: Viewer) => !!represents(r, v.sub) || v.operator || reviewer(v)
+
+  /** The checks every saved content passes; `submit` adds the notice the backend asks at submission. */
+  async function check(c: PromotionContent, stored: PromotionContent | null, eventPoster: string | null) {
+    if (c.poster && c.poster !== stored?.poster && c.poster !== eventPoster && !deps.isUpload(c.poster))
+      fail("BAD_REQUEST", "Upload the poster through the portal")
+    if (c.poster && c.text.length > PROMOTION_CAPTION_MAX)
+      fail("BAD_REQUEST", "A message with a poster is at most 1024 characters")
+    const keys = c.targets.map((target) => JSON.stringify(target))
+    if (new Set(keys).size !== keys.length) fail("BAD_REQUEST", "List each target once")
+    const catalogue = await deps.catalogue()
+    for (const target of c.targets) {
+      const code = "courseCode" in target ? target.courseCode : null
+      if (code !== null) {
+        const course = catalogue.find((candidate) => candidate.code === code)
+        if (!course) fail("BAD_REQUEST", `Unknown course ${code}`)
+        if (!course.active) fail("BAD_REQUEST", `Course ${code} is no longer offered`)
+      }
+      if (target.kind === "examGroup" && !deps.exams.some((exam) => exam.examCode === target.examCode))
+        fail("BAD_REQUEST", `Unknown exam ${target.examCode}`)
+    }
+    if (c.deadlineAt && Date.parse(c.deadlineAt) < Date.parse(c.desiredAt))
+      fail("BAD_REQUEST", "The deadline cannot be before the desired date")
+  }
+
+  /** From an event: the association's own, or one it co-organizes and confirmed; published and not cancelled. */
+  async function sourceEvent(eventId: string, associationId: string) {
+    const e = await deps.event(eventId)
+    if (!e) fail("NOT_FOUND", "Event not found")
+    const confirmed = ["confirmed", "legacy", "polinetwork"].includes(
+      e.published?.collaborationDecisions[associationId] ?? ""
+    )
+    const coOrganizer = !!e.published?.content.coOrganizerIds.includes(associationId) && confirmed
+    if (e.associationId !== associationId && !coOrganizer)
+      fail("FORBIDDEN", "Promote an event of the association or one it confirmed as co-organizer")
+    if (!e.published) fail("BAD_REQUEST", "Only a published event can be promoted")
+    if (e.status === "cancelled") fail("BAD_REQUEST", "A cancelled event cannot be promoted")
+    return e
+  }
+  const eventPosterOf = async (p: Pick<StoredPromotion, "eventId">) => {
+    const e = p.eventId ? await deps.event(p.eventId) : null
+    return e?.published?.content.poster ?? e?.content.poster ?? null
+  }
+
+  function notify(p: StoredPromotion, what: string) {
+    console.info("[agent] Mail promozioni:", what, p.content.title)
+  }
+
+  return {
+    async list(v: Viewer, associationId: string) {
+      const r = await deps.registry.get(associationId)
+      if (!r || r.deletedAt || !sees(r, v)) fail("NOT_FOUND", "Association not found")
+      return [...promotions.values()]
+        .filter((p) => p.associationId === associationId)
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        .map((p) => ({ ...present(p, r, v), transitions: [] }))
+    },
+    async get(v: Viewer, id: string) {
+      const p = promotions.get(id)
+      const r = p && (await deps.registry.get(p.associationId))
+      if (!p || !r || r.deletedAt || !sees(r, v)) fail("NOT_FOUND", "Promotion not found")
+      return present(p, r, v)
+    },
+    /** Every association's promotions for reviewers: submitted first, then by desired date. */
+    async queue(v: Viewer, filter: PromotionQueueFilter) {
+      if (!reviewer(v)) fail("FORBIDDEN", "Promotion review permission is required")
+      const associations = await byId()
+      const from = filter.from ? Date.parse(filter.from) : Number.NEGATIVE_INFINITY
+      const to = filter.to ? Date.parse(filter.to) : Number.POSITIVE_INFINITY
+      return [...promotions.values()]
+        .filter((p) => {
+          const desired = Date.parse(p.content.desiredAt)
+          const r = associations.get(p.associationId)
+          return (
+            !!r && !r.deletedAt && (!filter.status || p.status === filter.status) && desired >= from && desired <= to
+          )
+        })
+        .sort(
+          (a, b) =>
+            Number(b.status === "submitted") - Number(a.status === "submitted") ||
+            a.content.desiredAt.localeCompare(b.content.desiredAt)
+        )
+        .flatMap((p) => {
+          const r = associations.get(p.associationId)
+          return r ? [{ ...present(p, r, v), transitions: [] }] : []
+        })
+    },
+    async create(
+      v: Viewer,
+      input: { id: string; associationId: string; content: PromotionContent; eventId?: string | undefined }
+    ) {
+      const r = await deps.registry.get(input.associationId)
+      if (!r || r.deletedAt) fail("NOT_FOUND", "Association not found")
+      if (r.status !== "active" || !r.registered || !represents(r, v.sub))
+        fail("FORBIDDEN", "Only the representatives of an active association can request a promotion")
+      const existing = promotions.get(input.id)
+      if (existing) {
+        if (
+          existing.associationId !== input.associationId ||
+          existing.authorSub !== v.sub ||
+          existing.eventId !== (input.eventId ?? null)
+        )
+          fail("CONFLICT", "This promotion ID is already in use. Reload and try again.")
+        // A retry that carries other content would lose it silently: the promotion was saved, but not like this.
+        if (!isDeepStrictEqual(existing.content, input.content))
+          fail("CONFLICT", "The promotion was already saved. Reload it before changing it.")
+        return { id: existing.id }
+      }
+      const e = input.eventId ? await sourceEvent(input.eventId, input.associationId) : null
+      await check(input.content, null, e ? (e.published?.content.poster ?? e.content.poster) : null)
+      const now = new Date().toISOString()
+      promotions.set(input.id, {
+        id: input.id,
+        associationId: input.associationId,
+        eventId: input.eventId ?? null,
+        authorSub: v.sub,
+        authorName: v.name,
+        submittedBySub: null,
+        status: "draft",
+        revision: 0,
+        content: structuredClone(input.content),
+        resolution: null,
+        scheduledAt: null,
+        published: null,
+        createdAt: now,
+        updatedAt: now,
+        transitions: [
+          {
+            id: randomUUID(),
+            kind: "transition",
+            from: null,
+            to: "draft",
+            at: now,
+            actorSub: v.sub,
+            actorName: v.name,
+            body: "",
+            internal: false,
+            data: null,
+          },
+        ],
+      })
+      return { id: input.id }
+    },
+    async command(v: Viewer, c: PromotionCommand) {
+      const stored = promotions.get(c.id)
+      const r = stored && (await deps.registry.get(stored.associationId))
+      if (!stored || !r || r.deletedAt || !sees(r, v)) fail("NOT_FOUND", "Promotion not found")
+      if (stored.revision !== c.revision) fail("CONFLICT", "The promotion changed, reload it")
+      const p = structuredClone(stored)
+      const member = represents(r, v.sub)
+      const responsible = member?.role === "responsible"
+      const now = new Date().toISOString()
+      const record = (to: PromotionStatus | null, body = "", internal = false, data: { at?: string } | null = null) => {
+        p.transitions.push({
+          id: randomUUID(),
+          kind: to ? "transition" : "comment",
+          from: to ? p.status : null,
+          to,
+          at: now,
+          actorSub: v.sub,
+          actorName: v.name,
+          body,
+          internal,
+          data,
+        })
+        if (to) p.status = to
+        // Every transition and every non-internal comment emails the author and the submitter.
+        if (!internal) notify(p, to ?? "comment")
+      }
+      const representative = () => {
+        if (!member) fail("FORBIDDEN", "Only the association's representatives can do this")
+      }
+      const active = () => {
+        if (r.status !== "active")
+          fail("FORBIDDEN", "The association is not active: its representatives can only withdraw and comment")
+      }
+      const review = () => {
+        if (!reviewer(v)) fail("FORBIDDEN", "Promotion review permission is required")
+      }
+      const from = (statuses: PromotionStatus[], message: string) => {
+        if (!statuses.includes(p.status)) fail("CONFLICT", message)
+      }
+      /** The 15-day rule, under the backend's advisory lock per group: refused if any group would clash. */
+      const free = async (groups: PromotionGroupChoice[], at: string) => {
+        const associations = await byId()
+        const rows = groupRows(
+          [...promotions.values()].filter((other) => other.id !== p.id),
+          nameOf(associations)
+        )
+        if (groupConflicts(rows, p.content.targets, groups, at, p.id).length)
+          fail("CONFLICT", "A group already has a promotion within 15 days")
+      }
+      switch (c.action) {
+        case "save":
+          representative()
+          active()
+          from(EDITABLE, "This promotion can no longer be changed")
+          await check(c.content, p.content, await eventPosterOf(p))
+          p.content = structuredClone(c.content)
+          break
+        case "submit":
+          representative()
+          active()
+          if (!responsible) fail("FORBIDDEN", "Only a responsible can send a promotion to PoliNetwork")
+          from(EDITABLE, "This promotion can no longer be sent")
+          await check(p.content, p.content, await eventPosterOf(p))
+          if (Date.parse(p.content.desiredAt) < Date.now() + PROMOTION_MIN_NOTICE_DAYS * DAY)
+            fail("BAD_REQUEST", "Choose a desired date at least 3 days ahead")
+          p.submittedBySub = v.sub
+          record("submitted")
+          break
+        case "withdraw":
+          representative()
+          from(BEFORE_PUBLICATION, "This promotion can no longer be withdrawn")
+          if (!responsible && !(p.status === "draft" && p.authorSub === v.sub))
+            fail("FORBIDDEN", "Only a responsible can withdraw this promotion")
+          // Its groups are free again: the rows go with the status.
+          record("withdrawn")
+          break
+        case "comment":
+          if (c.internal && !reviewer(v)) fail("FORBIDDEN", "Only reviewers can write internal notes")
+          if (!member && !reviewer(v))
+            fail("FORBIDDEN", "Only the association's representatives and the reviewers can comment")
+          record(null, c.body, c.internal)
+          break
+        case "requestChanges":
+          review()
+          from(["submitted"], "The promotion is not waiting for a decision")
+          record("changes_requested", c.reason)
+          break
+        case "approve": {
+          review()
+          from(["submitted"], "The promotion is not waiting for a decision")
+          for (const choice of c.groups) {
+            const target = p.content.targets[choice.targetIndex]
+            if (!target) fail("BAD_REQUEST", "Confirm the groups of the promotion's own targets")
+            if (isGroupTarget(target) && !deps.groups.some((group) => group.telegramId === choice.telegramId))
+              fail("BAD_REQUEST", "Choose a Telegram group the bot knows for each group target")
+          }
+          if (p.content.targets.some((_, index) => !c.groups.some((choice) => choice.targetIndex === index)))
+            fail("BAD_REQUEST", "Confirm at least one group or channel for each target")
+          await free(c.groups, effectiveAt(p))
+          p.resolution = { groups: structuredClone(c.groups) }
+          record("approved")
+          break
+        }
+        case "reject":
+          review()
+          from(["submitted", "approved", "scheduled"], "This promotion can no longer be rejected")
+          record("rejected", c.reason)
+          break
+        case "schedule":
+          review()
+          from(["approved", "scheduled"], "Approve the promotion before scheduling it")
+          if (Date.parse(c.at) < Date.now() - 60_000) fail("BAD_REQUEST", "Choose a time in the future")
+          if (p.content.deadlineAt && Date.parse(c.at) > Date.parse(p.content.deadlineAt))
+            fail("BAD_REQUEST", "Schedule the promotion before its deadline")
+          await free(p.resolution?.groups ?? [], c.at)
+          p.scheduledAt = c.at
+          record("scheduled", "", false, { at: c.at })
+          break
+        case "markPublished": {
+          review()
+          from(["approved", "scheduled"], "Approve the promotion before marking it published")
+          if (Date.parse(c.at) > Date.now() + 60_000)
+            fail("BAD_REQUEST", "The publication time cannot be in the future")
+          const groups = p.resolution?.groups ?? []
+          const indexes = c.links.map((link) => link.resolutionIndex).sort((a, b) => a - b)
+          if (
+            !isDeepStrictEqual(
+              indexes,
+              groups.map((_, index) => index)
+            )
+          )
+            fail("BAD_REQUEST", "Give one link for each confirmed group")
+          // In the resolution's order, whatever order the links came in.
+          p.published = {
+            at: c.at,
+            links: c.links
+              .toSorted((a, b) => a.resolutionIndex - b.resolutionIndex)
+              .map(({ resolutionIndex, url }) => ({
+                telegramId: groups[resolutionIndex].telegramId,
+                title: groups[resolutionIndex].title,
+                url,
+              })),
+          }
+          record("published", "", false, { at: c.at })
+          break
+        }
+      }
+      p.revision++
+      p.updatedAt = now
+      if (promotions.get(p.id) !== stored) fail("CONFLICT", "The promotion changed, reload it")
+      promotions.set(p.id, p)
+      return { id: p.id }
+    },
+    /** What `approve` and `schedule` would refuse, changing nothing. */
+    async checkGroups(v: Viewer, input: { promotionId: string; groups: PromotionGroupChoice[]; at: string }) {
+      if (!reviewer(v)) fail("FORBIDDEN", "Promotion review permission is required")
+      const p = promotions.get(input.promotionId)
+      if (!p) fail("NOT_FOUND", "Promotion not found")
+      const rows = groupRows(
+        [...promotions.values()].filter((other) => other.id !== p.id),
+        nameOf(await byId())
+      )
+      return { conflicts: groupConflicts(rows, p.content.targets, input.groups, input.at, p.id) }
+    },
+    /** Telegram groups by title or tag, as the dashboard's group search finds them. */
+    async searchGroups(v: Viewer, query: string) {
+      if (!reviewer(v)) fail("FORBIDDEN", "Promotion review permission is required")
+      const q = query.trim().toLocaleLowerCase("it")
+      return deps.groups
+        .filter((group) => `${group.title} ${group.tag ?? ""}`.toLocaleLowerCase("it").includes(q))
+        .slice(0, 20)
+    },
+    /** This academic year's exams by name or code, optionally only those of a course's tracks: at most 20. */
+    async searchExams(query: string, courseCode?: number) {
+      const q = query.trim().toLocaleLowerCase("it")
+      return deps.exams
+        .filter(
+          (exam) =>
+            (courseCode === undefined || exam.courses.includes(courseCode)) &&
+            (exam.examCode.startsWith(q) ||
+              exam.nameIt.toLocaleLowerCase("it").includes(q) ||
+              exam.nameEn.toLocaleLowerCase("it").includes(q))
+        )
+        .slice(0, 20)
+        .map(({ examCode, nameIt, nameEn }) => ({ examCode, nameIt, nameEn }))
+    },
+    /**
+     * Archiving or deleting an association, in the same transaction: the system withdraws every open promotion, which
+     * frees its groups. Restoring the association reopens none of them.
+     */
+    retireAssociation(associationId: string, reason: string) {
+      const now = new Date().toISOString()
+      for (const stored of promotions.values()) {
+        if (stored.associationId !== associationId || !BEFORE_PUBLICATION.includes(stored.status)) continue
+        // A copy replaces the stored promotion, so that a command that read it before is refused as stale.
+        const p = structuredClone(stored)
+        p.transitions.push({
+          id: randomUUID(),
+          kind: "transition",
+          from: p.status,
+          to: "withdrawn",
+          at: now,
+          actorSub: SYSTEM,
+          actorName: SYSTEM_NAME,
+          body: reason,
+          internal: false,
+          data: null,
+        })
+        p.status = "withdrawn"
+        p.revision++
+        p.updatedAt = now
+        promotions.set(p.id, p)
+      }
+    },
+    /** An association merge, in the same transaction: the source's promotions move to the destination as they are. */
+    moveAssociation(from: string, into: string) {
+      for (const stored of promotions.values()) {
+        if (stored.associationId !== from) continue
+        const p = structuredClone(stored)
+        p.associationId = into
+        p.revision++
+        promotions.set(p.id, p)
+      }
+    },
+    /** For "Da fare": every stored promotion, as the backend's home query reads them. */
+    async all() {
+      return structuredClone([...promotions.values()])
+    },
+  }
+}
+export type PromotionService = ReturnType<typeof createPromotionService>

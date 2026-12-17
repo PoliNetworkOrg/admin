@@ -23,6 +23,7 @@ import {
   LayoutList,
   Link2,
   LayoutDashboard,
+  Megaphone,
   Receipt,
   type LucideIcon,
   Landmark,
@@ -126,6 +127,8 @@ export type PageMatch =
   | { kind: "association-detail"; id: string }
   | { kind: "association-events" }
   | { kind: "association-event"; eventId: string }
+  | { kind: "association-promotions" }
+  | { kind: "association-promotion"; promotionId: string }
   | { kind: "account" }
   | { kind: "account-me" }
   | { kind: "people-overview" }
@@ -501,6 +504,13 @@ const associations: Service = {
       path: "/dashboard/associations/events",
       permission: "associations:review",
     },
+    {
+      id: "promotions",
+      title: "Promozioni",
+      icon: Megaphone,
+      path: "/dashboard/associations/promotions",
+      permission: "associations:promotions:review",
+    },
   ],
 }
 
@@ -626,6 +636,10 @@ export function matchPath(pathname: string): PageMatch {
   if (head === undefined) return { kind: "overview" }
   if (head === "associations" && second === "events" && rest.length === 0)
     return third === undefined ? { kind: "association-events" } : { kind: "association-event", eventId: third }
+  if (head === "associations" && second === "promotions" && rest.length === 0)
+    return third === undefined
+      ? { kind: "association-promotions" }
+      : { kind: "association-promotion", promotionId: third }
   if (head === "associations" && third === undefined)
     return second ? { kind: "association-detail", id: second } : { kind: "association-portal" }
   if (head === "account" && second === undefined) return { kind: "account" }
@@ -734,6 +748,8 @@ export function serviceFor(match: PageMatch): Service {
     case "association-detail":
     case "association-events":
     case "association-event":
+    case "association-promotions":
+    case "association-promotion":
       return associations
     case "overview":
     case "not-found":
@@ -806,11 +822,15 @@ export function sectionFor(match: PageMatch): Section | null {
   switch (match.kind) {
     case "association-portal":
     case "association-detail":
-    // Representatives open their events from their association; approvers reach them from the queue too.
+    // Representatives open their events and promotion requests from their association; approvers and reviewers reach
+    // them from their queues too.
     case "association-event":
+    case "association-promotion":
       return section(associations, "portal")
     case "association-events":
       return section(associations, "events")
+    case "association-promotions":
+      return section(associations, "promotions")
     case "overview":
     case "not-found":
       return null
@@ -906,6 +926,7 @@ export function isDeepPage(match: PageMatch): boolean {
   return (
     match.kind === "association-detail" ||
     match.kind === "association-event" ||
+    match.kind === "association-promotion" ||
     match.kind === "telegram-user" ||
     match.kind === "web-category" ||
     match.kind === "web-tag" ||

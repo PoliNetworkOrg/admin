@@ -7,6 +7,7 @@ import {
   Contact as ContactIcon,
   Globe2,
   type LucideIcon,
+  Megaphone,
 } from "lucide-react"
 import { type ReactNode, useState } from "react"
 
@@ -35,6 +36,7 @@ const AREA_ICONS: Record<HomeArea, LucideIcon> = {
   requests: ClipboardList,
   contacts: ContactIcon,
   events: CalendarDays,
+  promotions: Megaphone,
   other: CircleDot,
 }
 const row =
@@ -47,6 +49,10 @@ export const HOME_UNAVAILABLE = "Non è stato possibile caricare le cose da fare
 /** Where an item is resolved, as a router link. */
 function HomeLink({ to, className, children }: { to: HomeDestination; className: string; children: ReactNode }) {
   return to.to === "/dashboard/associations/events/$eventId" ? (
+    <Link to={to.to} params={to.params} className={className}>
+      {children}
+    </Link>
+  ) : to.to === "/dashboard/associations/promotions/$promotionId" ? (
     <Link to={to.to} params={to.params} className={className}>
       {children}
     </Link>
@@ -214,8 +220,9 @@ const openLink = cn(buttonVariants({ variant: "outline", size: "sm" }), buttonMo
 
 /**
  * «Le tue associazioni», in My area: only for an account that represents an association, has a request of its own open
- * or approves (`associations:review`); each association with what it waits for first, and the approvers' counters.
- * `approver`: the account holds `associations:review`, so the card shows even when the list could not be read.
+ * or approves (`associations:review` or `associations:promotions:review`); each association with what it waits for first,
+ * and the approvers' counters. `approver`: the account holds one of them, so the card shows even when the list could
+ * not be read.
  */
 export function MyAssociationsCard({ data, sub, approver }: { data: MyAssociations; sub: string; approver: boolean }) {
   const { portal, home } = data
@@ -227,7 +234,8 @@ export function MyAssociationsCard({ data, sub, approver }: { data: MyAssociatio
           .map((r) => ({ id: r.associationId, name: r.associationName, role: null })),
       ].filter((a, index, list) => list.findIndex((other) => other.id === a.id) === index)
     : []
-  const operator = portal?.operator ?? approver
+  // A promotions reviewer may not approve anything else: the list's `operator` doesn't count them.
+  const operator = !!portal?.operator || approver
   // Without the list nobody knows whether the account has associations: only an approver's card shows the failure.
   if (!own.length && !operator && !(home !== "unavailable" && home.items.length)) return null
   const roles = new Map(own.map((a) => [a.id, a.role]))

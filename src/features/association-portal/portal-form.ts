@@ -145,6 +145,12 @@ const fieldLabel = new Map([
   ["link", "Link"],
   ["poster", "Locandina"],
   ["coOrganizerIds", "Co-organizzatori"],
+  ["text", "Testo"],
+  ["targets", "Destinatari"],
+  ["description", "Descrizione del destinatario"],
+  ["desiredAt", "Data desiderata"],
+  ["deadlineAt", "Scadenza"],
+  ["noteForReviewers", "Note per PoliNetwork"],
 ])
 
 /**

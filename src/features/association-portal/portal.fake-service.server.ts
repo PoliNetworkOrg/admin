@@ -32,6 +32,8 @@ export type Viewer = {
   name: string
   operator: boolean
   override?: boolean
+  /** Reviews promotion requests: `admin:access` and `associations:promotions:review`, apart from `operator`. */
+  promotionReviewer?: boolean
   email?: string
   identity?: RequesterIdentity
 }

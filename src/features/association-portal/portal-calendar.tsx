@@ -1,6 +1,6 @@
 import { Link, useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
-import { ArrowRight, CalendarDays, Clock3, Link2, MapPin, Plus, UsersRound } from "lucide-react"
+import { ArrowRight, CalendarDays, Clock3, Link2, MapPin, Megaphone, Plus, UsersRound } from "lucide-react"
 import { useEffect, useId, useState } from "react"
 
 import {
@@ -8,7 +8,6 @@ import {
   checkboxControl,
   ConfirmDialog,
   DataTable,
-  DateField,
   buttonTones,
   EmptyState,
   fieldControl,
@@ -23,7 +22,6 @@ import {
   SegmentedControl,
   FilterMenu,
   SelectField,
-  TimeField,
   type DataTableColumn,
   type StatusTone,
 } from "@/components/primitives"
@@ -34,10 +32,13 @@ import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
 
 import { changePortalEvent, createPortalEvent, uploadPortalPoster } from "./event.functions"
-import { formatMoment, formatMomentWithOffset, formatSpan, romeMoment, romeParts, romeTimeExists } from "./portal-dates"
+import { formatMoment, formatMomentWithOffset, formatSpan, romeParts } from "./portal-dates"
 import { parseForm } from "./portal-form"
 import { PortalMedia } from "./portal-media"
+import { MomentFields, momentError, momentFrom } from "./portal-moment-fields"
 import { FieldChange } from "./portal-profile-comparison"
+import { PromotionDialog } from "./portal-promotion-form"
+import { promotableFor, promotionFromEvent } from "./portal-promotions"
 import { createPoliNetworkEvent, reviewPortalEvent } from "./portal-review.functions"
 import { listStatusWidth, panelClass, PortalBadge, TextField } from "./portal-ui"
 import {
@@ -290,62 +291,6 @@ function CoOrganizerField({
       </div>
     </fieldset>
   )
-}
-
-/** A Rome day and time, edited as two fields. `optional`: it can be removed altogether. */
-function MomentFields({
-  label,
-  timeLabel,
-  value,
-  onChange,
-  optional = false,
-}: {
-  label: string
-  timeLabel: string
-  value: { day: string; time: string }
-  onChange: (value: { day: string; time: string }) => void
-  optional?: boolean
-}) {
-  const id = useId()
-  return (
-    <div className="grid items-end gap-4 sm:grid-cols-[2fr_1fr_auto]">
-      <FormField htmlFor={`${id}-day`} label={label}>
-        <DateField
-          id={`${id}-day`}
-          value={value.day}
-          onChange={(day) => onChange({ ...value, day })}
-          locale="it"
-          pastYears={0}
-          futureYears={2}
-        />
-      </FormField>
-      <FormField htmlFor={`${id}-time`} label={timeLabel}>
-        <TimeField id={`${id}-time`} value={value.time} onChange={(time) => onChange({ ...value, time })} locale="it" />
-      </FormField>
-      {optional && (value.day || value.time) ? (
-        <Button variant="outline" onClick={() => onChange({ day: "", time: "" })}>
-          Togli
-        </Button>
-      ) : (
-        <span aria-hidden className="hidden sm:block" />
-      )}
-    </div>
-  )
-}
-
-/** A day and time entered together, or neither; never one guessed from the other, nor one that Rome skips. */
-function momentError(name: string, value: { day: string; time: string }) {
-  if (value.day && !value.time) return `Indica anche l’ora di ${name}.`
-  if (!value.day && value.time) return `Indica anche il giorno di ${name}.`
-  if (value.day && !romeTimeExists(value.day, value.time))
-    return `L’ora di ${name} non esiste in Italia quel giorno, per il passaggio all’ora legale: scegline un’altra.`
-  return null
-}
-
-/** The instant the fields name, or the stored one when they still show it: a seconds or DST detail is never lost. */
-function momentFrom(stored: string | null, value: { day: string; time: string }) {
-  const shown = romeParts(stored)
-  return stored && shown.day === value.day && shown.time === value.time ? stored : romeMoment(value.day, value.time)
 }
 
 /** Runs a dialog's submission and says while it runs, so its fields stay as they were sent. */
@@ -1010,6 +955,7 @@ function CommentDialog({
 type Dialog =
   | { kind: "edit" }
   | { kind: "comment" }
+  | { kind: "promote"; id: string }
   | {
       kind: "note"
       title: string
@@ -1022,7 +968,17 @@ type Dialog =
     }
 
 /** One event: content, status, history, and the actions the backend's `can*` flags open to this viewer. */
-export function EventPage({ event: e }: { event: CalendarEvent }) {
+/**
+ * `own`: the active associations the viewer represents, `responsible` for those they lead; from them, the organizer
+ * and the co-organizers credited in the published version may ask PoliNetwork to promote the event.
+ */
+export function EventPage({
+  event: e,
+  own = [],
+}: {
+  event: CalendarEvent
+  own?: { id: string; name: string; responsible: boolean }[]
+}) {
   const router = useRouter()
   const change = useServerFn(changePortalEvent)
   const review = useServerFn(reviewPortalEvent)
@@ -1063,6 +1019,8 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
   }
   const c = e.content
   const direttivo = byDirettivo(e)
+  const promoters = promotableFor(e, own)
+  const promotion = dialog?.kind === "promote" ? promotionFromEvent(e) : null
   const decide = e.operator && e.status === "submitted"
   const feedback = eventFeedback(e)
   const needsContent = !c.title || !c.descriptionIt || !c.descriptionEn || !c.startsAt || (!c.online && !c.venue)
@@ -1194,6 +1152,12 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
                       </Button>
                     }
                   />
+                )}
+                {promoters.length > 0 && (
+                  <Button variant="outline" onClick={() => setDialog({ kind: "promote", id: crypto.randomUUID() })}>
+                    <Megaphone data-icon="inline-start" aria-hidden />
+                    Chiedi una promozione
+                  </Button>
                 )}
                 {e.canWithdraw && (
                   <ConfirmDialog
@@ -1641,6 +1605,19 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
             await run(action, dialog.done)
             setDialog(null)
           }}
+        />
+      )}
+      {dialog?.kind === "promote" && promotion && promoters[0] && (
+        <PromotionDialog
+          id={dialog.id}
+          title="Chiedi una promozione"
+          associationId={promoters[0].id}
+          associations={promoters}
+          eventId={e.id}
+          initial={promotion}
+          canSend={promoters[0].responsible}
+          cut={promotion.cut}
+          onClose={() => setDialog(null)}
         />
       )}
       {dialog?.kind === "comment" && (

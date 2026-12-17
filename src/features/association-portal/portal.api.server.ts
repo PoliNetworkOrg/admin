@@ -5,7 +5,7 @@ import { createUntypedBackendClient } from "@/server/backend.server"
 import { agentPermissions } from "@/server/permissions"
 
 import * as C from "./portal.contract"
-import { fakePortalApi, fakePortalEventsApi } from "./portal.fake.server"
+import { fakePortalApi, fakePortalEventsApi, fakePortalPromotionsApi } from "./portal.fake.server"
 
 type Context = {
   session: { accessToken: string | null; user: { sub: string; name: string; email: string } }
@@ -61,5 +61,39 @@ export function portalEventsApi(context: Context) {
       C.refSchema.parse(await client.mutation("associationEvents.command", input)),
     uploadPoster: async (input: FormData) =>
       z.object({ url: C.httpUrl }).parse(await client.mutation("associationEvents.uploadPoster", input)),
+  }
+}
+
+/**
+ * The backend's `associationPromotions` router (backend#243): promotion requests of the associations the viewer
+ * represents, and the reviewers' queue, groups and checks.
+ */
+export function portalPromotionsApi(context: Context) {
+  if (context.agentMode && !env.AGENT_BACKEND_TOKEN)
+    return fakePortalPromotionsApi(
+      context.session.user,
+      agentPermissions(env.AGENT_PERMISSIONS),
+      env.AGENT_ASSOCIATION_ROLE
+    )
+  const client = createUntypedBackendClient(context.session.accessToken)
+  return {
+    list: async (input: z.infer<typeof C.promotionListInputSchema>) =>
+      C.promotionListSchema.parse(await client.query("associationPromotions.list", input)),
+    get: async (input: z.infer<typeof C.refSchema>) =>
+      C.promotionSchema.parse(await client.query("associationPromotions.get", input)),
+    queue: async (input: C.PromotionQueueFilter) =>
+      C.promotionListSchema.parse(await client.query("associationPromotions.queue", input)),
+    create: async (input: z.infer<typeof C.promotionCreateSchema>) =>
+      C.refSchema.parse(await client.mutation("associationPromotions.create", input)),
+    command: async (input: C.PromotionCommand) =>
+      C.refSchema.parse(await client.mutation("associationPromotions.command", input)),
+    checkGroups: async (input: z.infer<typeof C.promotionCheckGroupsSchema>) =>
+      C.promotionCheckResultSchema.parse(await client.query("associationPromotions.checkGroups", input)),
+    searchGroups: async (input: z.infer<typeof C.promotionGroupSearchSchema>) =>
+      C.promotionGroupListSchema.parse(await client.query("associationPromotions.searchGroups", input)),
+    searchExams: async (input: z.infer<typeof C.promotionExamSearchSchema>) =>
+      C.promotionExamListSchema.parse(await client.query("associationPromotions.searchExams", input)),
+    uploadPoster: async (input: FormData) =>
+      z.object({ url: C.httpUrl }).parse(await client.mutation("associationPromotions.uploadPoster", input)),
   }
 }
