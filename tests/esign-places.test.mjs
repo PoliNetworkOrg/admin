@@ -583,3 +583,140 @@ void test("the same document sent again keeps the marks of a person in a spot", 
     [["signature", 1]]
   )
 })
+
+/** The spots found, as [id, role, pages]. */
+const found = (anchors, pages = [A4]) =>
+  findSpots(anchors, pages).map((s) => [s.id, s.role, s.places.map((p) => p.page)])
+
+void test("labels too close for the gap to part them are a spot each, in runs or in one run", () => {
+  // A financial statement's footer: 7 pt labels 10 pt apart, under 1.5 times their height.
+  const footer = [
+    ...paragraph(120, 20),
+    run("Il Presidente", 445, 770, { size: 7 }),
+    run("Il Tesoriere", 494, 770, { size: 7 }),
+  ]
+  assert.deepEqual(found(footer), [
+    ["presidente-0", "Presidente", [0]],
+    ["tesoriere-0", "Tesoriere", [0]],
+  ])
+  assertClear(
+    findSpots(footer, [A4]).flatMap((s) => s.places),
+    footer
+  )
+  const body = paragraph(120, 6)
+  const layouts = {
+    "one run, two spaces apart": [run("Il Presidente  Il Segretario", 100, 300)],
+    "split where the article is": [run("Il Presidente", 100, 300), run("Il", 180, 300), run("Segretario", 194, 300)],
+    "one run with names": [run("Il Presidente Mario Rossi  Il Segretario Anna Bianchi", 100, 300)],
+  }
+  for (const [layout, labels] of Object.entries(layouts)) {
+    const anchors = [...body, ...labels]
+    const spots = findSpots(anchors, [A4])
+    assert.deepEqual(
+      spots.map((s) => [s.key, s.role]),
+      [
+        ["presidente", "Presidente"],
+        ["segretario", "Segretario"],
+      ],
+      layout
+    )
+    assertClear(
+      spots.flatMap((s) => s.places),
+      anchors
+    )
+  }
+})
+
+void test("a label may go on with its signer's name, the body of the role, or uscente", () => {
+  assert.deepEqual(roleKey("Il Segretario del Direttivo"), { key: "segretario", role: "Segretario del Direttivo" })
+  assert.equal(roleKey("Il Presidente del Consiglio Direttivo uscente")?.key, "presidente")
+  assert.deepEqual(roleKey("Il verbalizzante"), { key: "verbalizzante", role: "verbalizzante" })
+  // A typed role is only a role: a name after it is no label.
+  assert.equal(roleKey("Il Presidente Mario Rossi"), null)
+
+  const named = [
+    ...paragraph(120, 6),
+    run("Il Presidente Mario Rossi", 100, 300),
+    run("Il Segretario Anna Bianchi", 380, 300),
+  ]
+  assert.deepEqual(found(named), [
+    ["presidente-0", "Presidente", [0]],
+    ["segretario-0", "Segretario", [0]],
+  ])
+
+  // A verbale's signature pages: each label over its signer's name. One role in two bodies is two signers.
+  const list = (labels, page) =>
+    labels.flatMap(([label, name], i) => [
+      run(label, 75, 200 + i * 43, { page }),
+      run(name, 75, 213 + i * 43, { page }),
+    ])
+  const anchors = [
+    run("Firme a chiusura del presente verbale", 62, 165),
+    ...list(
+      [
+        ["Presidente della Commissione Elettorale", "Federico Armellini"],
+        ["Segretario della Commissione Elettorale", "Tommaso Morganti"],
+        ["Presidente del Consiglio Direttivo uscente", "Elisabeta Hoxhaj"],
+        ["Segretario del Consiglio Direttivo uscente", "Lorenzo Corallo"],
+        ["Membro del Consiglio Direttivo uscente", "Elia Falzoni"],
+        ["Membro del Consiglio Direttivo uscente", "Hui He"],
+      ],
+      0
+    ),
+    ...list(
+      [
+        ["Presidente del Consiglio Direttivo neo-eletto", "Matteo Zenti"],
+        ["Segretario del Consiglio Direttivo neo-eletto", "Bianca Ianosel"],
+      ],
+      1
+    ),
+  ]
+  assert.deepEqual(found(anchors, [A4, A4]), [
+    ["presidente-0", "Presidente della Commissione Elettorale", [0]],
+    ["segretario-0", "Segretario della Commissione Elettorale", [0]],
+    ["presidente-1", "Presidente del Consiglio Direttivo uscente", [0]],
+    ["segretario-1", "Segretario del Consiglio Direttivo uscente", [0]],
+    ["membro-0", "Membro del Consiglio Direttivo uscente", [0]],
+    ["membro-1", "Membro del Consiglio Direttivo uscente", [0]],
+    ["presidente-2", "Presidente del Consiglio Direttivo neo-eletto", [1]],
+    ["segretario-2", "Segretario del Consiglio Direttivo neo-eletto", [1]],
+  ])
+  assertClear(
+    findSpots(anchors, [A4, A4]).flatMap((s) => s.places),
+    anchors
+  )
+})
+
+void test("a verbale's verbalizzante signs too, and a wrapped Segretario verbalizzante is one spot", () => {
+  const verbale = [
+    ...paragraph(120, 30),
+    run("Il verbalizzante", 107, 690),
+    run("Il Presidente", 426, 690),
+    run("Lorenzo Corallo", 106, 707),
+    run("Elisabeta Hoxhaj", 416, 707),
+  ]
+  assert.deepEqual(found(verbale), [
+    ["verbalizzante-0", "verbalizzante", [0]],
+    ["presidente-0", "Presidente", [0]],
+  ])
+  const wrapped = [...paragraph(120, 6), run("Il Segretario", 100, 300), run("verbalizzante", 100, 313)]
+  assert.deepEqual(found(wrapped), [["segretario-0", "Segretario verbalizzante", [0]]])
+})
+
+void test("sentences and fields naming a role are still no labels", () => {
+  const read = [
+    ...paragraph(120, 6),
+    run("Il Segretario legge il verbale e lo sottopone all'approvazione.", 72, 300),
+    run("Il Presidente", 100, 360),
+  ]
+  assert.deepEqual(
+    findSpots(read, [A4]).map((s) => s.key),
+    ["presidente"]
+  )
+  for (const text of [
+    "Il Presidente Mario Rossi apre la seduta",
+    "Il Presidente: Mario Rossi",
+    "Il Presidente del Consiglio approva",
+  ])
+    assert.deepEqual(findSpots([...paragraph(120, 6), run(text, 72, 300)], [A4]), [], text)
+})

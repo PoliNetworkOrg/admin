@@ -18,7 +18,7 @@ import type { TgGroup } from "@/lib/api/types"
 
 import { FreshmanIconPicker } from "./freshman-icon"
 import { updateFreshmanTelegramCard } from "./freshman.functions"
-import type { FreshmanIcon, FreshmanTelegramCard } from "./types"
+import { englishOf, type FreshmanIcon, type FreshmanTelegramCard } from "./types"
 
 /** Links a Telegram slot to a group of the bot's database: the website shows the group's current invite link. */
 export function FreshmanTelegramDialog({
@@ -40,10 +40,15 @@ export function FreshmanTelegramDialog({
   const initialGroupId = card.telegramGroup?.telegramId ?? null
   const [group, setGroup] = useState(() => groups.find((item) => item.telegramId === initialGroupId) ?? null)
   const [title, setTitle] = useState(card.customTitle)
+  const initialTitleEn = englishOf(card).titleEn
+  const [titleEn, setTitleEn] = useState(initialTitleEn)
   const [icon, setIcon] = useState<FreshmanIcon>(card.icon)
   const [groupError, setGroupError] = useState<string>()
   const dirty =
-    (group?.telegramId ?? null) !== initialGroupId || title.trim() !== card.customTitle || icon !== card.icon
+    (group?.telegramId ?? null) !== initialGroupId ||
+    title.trim() !== card.customTitle ||
+    titleEn.trim() !== initialTitleEn ||
+    icon !== card.icon
 
   async function submit() {
     if (!group) {
@@ -51,7 +56,9 @@ export function FreshmanTelegramDialog({
       document.getElementById(`${fieldPrefix}-group`)?.focus()
       return
     }
-    await updateFn({ data: { id: card.id, title: title.trim(), icon, telegramGroupId: group.telegramId } })
+    await updateFn({
+      data: { id: card.id, title: title.trim(), titleEn: titleEn.trim(), icon, telegramGroupId: group.telegramId },
+    })
     await onSaved()
   }
 
@@ -126,6 +133,23 @@ export function FreshmanTelegramDialog({
           aria-describedby={fieldHintId(`${fieldPrefix}-title`)}
           className={fieldControl}
           onChange={(event) => setTitle(event.target.value)}
+        />
+      </FormField>
+      <FormField
+        label="English display name"
+        htmlFor={`${fieldPrefix}-title-en`}
+        optional
+        hint="Empty shows the Italian display name, or the group's name."
+      >
+        <Input
+          id={`${fieldPrefix}-title-en`}
+          lang="en"
+          value={titleEn}
+          maxLength={120}
+          placeholder={title.trim() || group?.title}
+          aria-describedby={fieldHintId(`${fieldPrefix}-title-en`)}
+          className={fieldControl}
+          onChange={(event) => setTitleEn(event.target.value)}
         />
       </FormField>
       <FreshmanIconPicker value={icon} onValueChange={setIcon} />

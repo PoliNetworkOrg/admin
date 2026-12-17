@@ -1,0 +1,525 @@
+import { z } from "zod"
+
+const storedText = (schema: z.ZodType<string, string>) =>
+  schema.refine(
+    (value) => !value.includes("\u0000") && !/[\uD800-\uDFFF]/u.test(value),
+    "Il testo contiene un carattere non valido"
+  )
+const text = storedText(z.string().trim().max(20000))
+const reason = storedText(z.string().trim().min(1).max(4000))
+export const httpUrl = storedText(z.url().max(2048)).refine((s) => /^https?:\/\//i.test(s), "Usa un link HTTP o HTTPS")
+export const linkSchema = z.object({
+  platform: z.enum([
+    "website",
+    "facebook",
+    "instagram",
+    "tiktok",
+    "x",
+    "youtube",
+    "telegram",
+    "linkedin",
+    "spotify",
+    "twitch",
+    "other",
+  ]),
+  label: storedText(z.string().trim().min(1).max(100)),
+  url: httpUrl,
+})
+export const profileSchema = z.object({
+  name: storedText(z.string().trim().min(1).max(200)),
+  acronym: storedText(z.string().trim().max(50)),
+  descriptionIt: text,
+  descriptionEn: text,
+  logo: httpUrl.nullable(),
+  email: z.union([z.literal(""), z.email().max(320)]),
+  links: z.array(linkSchema).max(30),
+})
+export const requestStatus = z.enum(["draft", "submitted", "changes", "approved", "rejected", "withdrawn"])
+export const roleSchema = z.enum(["responsible", "collaborator"])
+export const memberSchema = z.object({ sub: z.string(), name: z.string(), role: roleSchema, active: z.boolean() })
+const digitCount = (value: string) => value.replace(/\D/g, "").length
+/** An international number WhatsApp can open (`wa.me/<digits>`): a leading +, then digits and spaces. */
+export const whatsappNumberSchema = z
+  .string()
+  .trim()
+  .max(40)
+  .regex(/^\+[0-9 ]+$/)
+  .refine((value) => digitCount(value) >= 8 && digitCount(value) <= 15)
+/** Where applicants can write to PoliNetwork, set by the Direttivo: none until set. */
+export const supportContactsSchema = z.object({
+  emails: z
+    .array(z.email().max(320))
+    .max(5)
+    .refine((values) => new Set(values.map((value) => value.toLowerCase())).size === values.length),
+  whatsapp: z
+    .array(whatsappNumberSchema)
+    .max(5)
+    .refine((values) => new Set(values.map((value) => value.replace(/\D/g, ""))).size === values.length),
+})
+export type SupportContacts = z.infer<typeof supportContactsSchema>
+export const accessVerificationSchema = z.discriminatedUnion("method", [
+  z.object({ method: z.literal("responsible") }),
+  z.object({ method: z.literal("email"), email: z.email().max(320) }),
+  z.object({
+    method: z.literal("phone"),
+    phone: z
+      .string()
+      .trim()
+      .max(40)
+      .regex(/^\+?[0-9(). -]+$/)
+      .refine((value) => {
+        const digits = digitCount(value)
+        return digits >= 6 && digits <= 15
+      }),
+  }),
+  // The applicant writes to one of PoliNetwork's support contacts, as they were when the request was sent.
+  z.object({ method: z.literal("message"), channel: z.enum(["email", "whatsapp"]), to: z.string().trim().max(320) }),
+])
+export const requesterIdentitySchema = z.object({
+  givenName: z.string().optional(),
+  familyName: z.string().optional(),
+  nameVerified: z.boolean().optional(),
+})
+export type AccessVerification = z.infer<typeof accessVerificationSchema>
+export type RequesterIdentity = z.infer<typeof requesterIdentitySchema>
+export const requestSchema = z.object({
+  id: z.uuid(),
+  redirectId: z.uuid().nullable().default(null),
+  kind: z.enum(["registration", "access", "membership", "content"]),
+  status: requestStatus,
+  by: z.string(),
+  byName: z.string(),
+  requesterIdentity: requesterIdentitySchema.optional(),
+  verification: accessVerificationSchema.optional(),
+  responsibleResponse: z.enum(["confirmed", "declined"]).optional(),
+  /** Still waiting for a responsible's answer, and some responsible can still give it; otherwise it is PoliNetwork's. */
+  awaitingResponsible: z.boolean().optional(),
+  /** Approved by accepting a responsible's invitation with the invited account, without PoliNetwork. */
+  activatedByInvite: z.boolean().optional(),
+  canConfirmAccess: z.boolean().optional(),
+  explanation: z.string(),
+  response: z.string(),
+  reply: z.string().optional(),
+  membershipSource: z.enum(["invite", "member"]).optional(),
+  staffProposal: z.boolean().optional(),
+  profile: profileSchema.nullable(),
+  targetSub: z.string().nullable(),
+  targetName: z.string().nullable(),
+  targetEmail: z.string().default(""),
+  role: roleSchema,
+  email: z.string(),
+  remove: z.boolean(),
+  accepted: z.boolean(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  decidedBy: z.string().nullable(),
+})
+export const eventSchema = z.object({
+  requestId: z.uuid().optional(),
+  id: z.uuid(),
+  at: z.string(),
+  actor: z.string(),
+  action: z.string(),
+  detail: z.string(),
+})
+export const summarySchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  status: z.enum(["pending", "active", "suspended", "archived"]),
+  registered: z.boolean(),
+  published: z.boolean(),
+  /** The published profile's logo; null from a backend that predates it. */
+  logo: z.string().nullable().default(null),
+  role: roleSchema.nullable(),
+  pending: z.number(),
+  unrepresented: z.boolean(),
+  /** Deleted by the Direttivo: only approvers still see it, and may restore it. Null from an older backend. */
+  deletedAt: z.string().nullable().default(null),
+  /** The association it was merged into, for one deleted that way. */
+  mergedInto: z.uuid().nullable().default(null),
+})
+export const detailSchema = summarySchema.extend({
+  revision: z.number().int(),
+  profile: profileSchema,
+  publishedProfile: profileSchema.nullable(),
+  members: z.array(memberSchema),
+  requests: z.array(requestSchema),
+  events: z.array(eventSchema),
+  notes: z.string().nullable(),
+  canEdit: z.boolean(),
+  canSubmit: z.boolean(),
+  canManage: z.boolean(),
+  operator: z.boolean(),
+})
+export const dashboardSchema = z.object({
+  operator: z.boolean(),
+  associations: z.array(summarySchema),
+  requests: z.array(requestSchema.extend({ associationId: z.uuid(), associationName: z.string() })),
+})
+export const directorySchema = z.array(
+  // `logo`: null from a backend that predates it.
+  z.object({
+    id: z.uuid(),
+    name: z.string(),
+    logo: z.string().nullable().default(null),
+    revision: z.number(),
+    canAskResponsible: z.boolean().optional(),
+  })
+)
+const commandUuid = z.uuid().transform((id) => id.toLowerCase())
+export const refSchema = z.object({ id: commandUuid })
+/** The logo upload: the association's id and a PNG or JPEG of at most 1 MiB. */
+export const LOGO_MAX_BYTES = 1024 * 1024
+export const logoFormSchema = z.instanceof(FormData).transform((form, ctx) => {
+  const id = z.uuid().safeParse(form.get("id"))
+  const file = form.get("file")
+  if (!id.success || !(file instanceof File)) {
+    ctx.addIssue({ code: "custom", message: "Richiesta di caricamento non valida" })
+    return z.NEVER
+  }
+  if (!["image/png", "image/jpeg"].includes(file.type)) {
+    ctx.addIssue({ code: "custom", message: "Il logo deve essere un PNG o un JPEG" })
+    return z.NEVER
+  }
+  if (file.size === 0) {
+    ctx.addIssue({ code: "custom", message: "Il file del logo è vuoto" })
+    return z.NEVER
+  }
+  if (file.size > LOGO_MAX_BYTES) {
+    ctx.addIssue({ code: "custom", message: "Il logo non può superare 1 MB" })
+    return z.NEVER
+  }
+  return form
+})
+/** The type declared by the browser must agree with the file signature. */
+async function assertImageBytes(form: FormData, message: string) {
+  const file = form.get("file")
+  if (!(file instanceof File)) throw new Error("Richiesta di caricamento non valida")
+  const signature = new Uint8Array(await file.slice(0, 8).arrayBuffer())
+  const png = [137, 80, 78, 71, 13, 10, 26, 10].every((byte, index) => signature[index] === byte)
+  const jpeg = signature[0] === 255 && signature[1] === 216 && signature[2] === 255
+  if (!(file.type === "image/png" ? png : file.type === "image/jpeg" && jpeg)) throw new Error(message)
+}
+export const assertLogoBytes = (form: FormData) => assertImageBytes(form, "Il logo deve essere un PNG o un JPEG")
+export const assertPosterBytes = (form: FormData) => assertImageBytes(form, "La locandina deve essere un PNG o un JPEG")
+export const createSchema = z.object({
+  profile: profileSchema,
+  explanation: reason,
+  submit: z.boolean(),
+  commandId: commandUuid,
+})
+const base = { id: commandUuid, revision: z.number().int().nonnegative(), commandId: commandUuid }
+export const saveProfileSchema = z.object({
+  ...base,
+  action: z.literal("save"),
+  requestId: commandUuid.nullable(),
+  profile: profileSchema,
+  explanation: text,
+})
+export const commandSchema = z.discriminatedUnion("action", [
+  saveProfileSchema,
+  z.object({ ...base, action: z.literal("submit"), requestId: commandUuid }),
+  z.object({ ...base, action: z.literal("reply"), requestId: commandUuid, explanation: reason }),
+  z.object({ ...base, action: z.literal("withdraw"), requestId: commandUuid }),
+  z.object({
+    ...base,
+    action: z.literal("access"),
+    explanation: reason,
+    verification: accessVerificationSchema.optional(),
+  }),
+  z.object({
+    ...base,
+    action: z.literal("confirmAccess"),
+    requestId: commandUuid,
+    decision: z.enum(["confirm", "decline"]),
+  }),
+  z.object({ ...base, action: z.literal("invite"), email: z.email().max(320), role: roleSchema, explanation: reason }),
+  z.object({
+    ...base,
+    action: z.literal("membership"),
+    sub: z.string().min(1).max(200),
+    role: roleSchema,
+    remove: z.boolean(),
+    explanation: reason,
+  }),
+  z.object({ ...base, action: z.literal("redirect"), requestId: commandUuid, destinationId: commandUuid, reason }),
+  z.object({
+    ...base,
+    action: z.literal("review"),
+    requestId: commandUuid,
+    decision: z.enum(["approve", "changes", "reject"]),
+    role: roleSchema.optional(),
+    reason,
+  }),
+  z.object({
+    ...base,
+    action: z.literal("status"),
+    status: z.enum(["active", "suspended", "archived"]),
+    hide: z.boolean(),
+    reason,
+  }),
+  z.object({ ...base, action: z.literal("unpublish"), reason }),
+  z.object({ ...base, action: z.literal("note"), note: text }),
+  z.object({ ...base, action: z.literal("leave"), reason }),
+  z.object({ ...base, action: z.literal("revoke"), sub: z.string().min(1).max(200), reason }),
+  // The Direttivo's direct changes, without a request to approve.
+  /** Saves and publishes the profile at once. */
+  z.object({ ...base, action: z.literal("publish"), profile: profileSchema, note: text }),
+  /** Changes an active representative's role. */
+  z.object({ ...base, action: z.literal("role"), sub: z.string().min(1).max(200), role: roleSchema, reason }),
+  /** Adds the account that uses `email` as a representative at once, without an invitation to accept. */
+  z.object({ ...base, action: z.literal("add"), email: z.email().max(320), role: roleSchema, reason }),
+  /** Merges this association into `destinationId`: representatives and calendar events move there, this one is deleted. */
+  z.object({ ...base, action: z.literal("merge"), destinationId: commandUuid, reason }),
+  /** Deletes the association, keeping its record and history; its events are hidden with it. */
+  z.object({ ...base, action: z.literal("delete"), reason }),
+  /** Brings a deleted association back, archived. */
+  z.object({ ...base, action: z.literal("restore"), reason }),
+])
+/** Commands only approvers may send (`associations:review`); every other action is an applicant action. */
+export const operatorActions = [
+  "redirect",
+  "review",
+  "status",
+  "unpublish",
+  "note",
+  "revoke",
+  "publish",
+  "role",
+  "add",
+  "merge",
+  "delete",
+  "restore",
+] as const
+export const applicantActions = [
+  "save",
+  "submit",
+  "reply",
+  "withdraw",
+  "access",
+  "confirmAccess",
+  "invite",
+  "membership",
+  "leave",
+] as const
+type Uncovered = Exclude<Command["action"], (typeof operatorActions)[number] | (typeof applicantActions)[number]>
+// Compile error if `commandSchema` gains an action that is in neither list.
+export const actionsCovered: [Uncovered] extends [never] ? true : never = true
+const operatorSet = new Set<string>(operatorActions)
+const applicantSet = new Set<string>(applicantActions)
+export const isOperatorAction = (action: string) => operatorSet.has(action)
+export const isApplicantAction = (action: string) => applicantSet.has(action)
+export const invitationFlowSchema = z.object({ invite: z.uuid() })
+export const inviteSchema = z.object({ token: z.string().min(32).max(128) })
+export const invitationSchema = z.object({ associationName: z.string(), role: roleSchema, expiresAt: z.string() })
+// Calendar events, as the backend's `associationEvents` router defines them (`src/associations/contract.ts`). An
+// association proposes them; they reach the website only once PoliNetwork approves them.
+export const eventStatus = z.enum(["draft", "submitted", "changes_requested", "approved", "rejected", "cancelled"])
+/** At most milliseconds, as the backend stores them. */
+const eventTime = z.iso
+  .datetime({ offset: true })
+  .refine((s) => !/\.\d{4,}/.test(s), "Give the time to the millisecond at most")
+export const eventContentSchema = z.object({
+  title: storedText(z.string().trim().max(200)),
+  descriptionIt: storedText(z.string().trim().max(5000)),
+  descriptionEn: storedText(z.string().trim().max(5000)),
+  startsAt: eventTime.nullable(),
+  endsAt: eventTime.nullable(),
+  online: z.boolean(),
+  /** Where it takes place, as the association writes it (a room, an address). */
+  venue: storedText(z.string().trim().max(300)),
+  link: z.union([z.literal(""), httpUrl]),
+  poster: httpUrl.nullable(),
+  /** Other registered associations invited to co-organize the event. */
+  coOrganizerIds: z.array(commandUuid).max(10),
+})
+export const eventTransitionSchema = z.object({
+  id: z.uuid(),
+  /**
+   * A status change, or a comment that leaves the status as it is. `deleted` records who deleted the event and why.
+   * `collaboration` is a co-organizer's answer to its invitation; `restored` is PoliNetwork refusing a change to a
+   * published event, whose approved version comes back.
+   */
+  kind: z.enum(["transition", "comment", "deleted", "collaboration", "restored"]),
+  from: eventStatus.nullable(),
+  to: eventStatus.nullable(),
+  at: z.string(),
+  actorName: z.string(),
+  note: z.string(),
+  /** Only operators see internal notes. */
+  internal: z.boolean(),
+})
+/**
+ * A co-organizer's answer for the current submission. `legacy`: added before co-organizers were asked, so it counts as
+ * confirmed until the event is sent to PoliNetwork again. `polinetwork`: the Direttivo published its own event without
+ * waiting for this association, which is credited all the same.
+ */
+export const eventCollaborationDecision = z.enum(["confirmed", "declined", "legacy", "polinetwork"])
+export type EventCollaborationDecision = z.infer<typeof eventCollaborationDecision>
+
+/** Who prepares and sends an event: the association's representatives, or PoliNetwork's Direttivo. */
+export const eventManager = z.enum(["association", "polinetwork"])
+export const calendarEventSchema = z.object({
+  id: z.uuid(),
+  /** Null for PoliNetwork's own event, which `associationName` then names "PoliNetwork". */
+  associationId: z.uuid().nullable(),
+  associationName: z.string(),
+  managedBy: eventManager.default("association"),
+  /**
+   * For an event the Direttivo prepared for an association: that association's answer, which publication always needs.
+   * Null otherwise.
+   */
+  organizerConsent: z
+    .object({ decision: eventCollaborationDecision.nullable(), canRespond: z.boolean() })
+    .nullable()
+    .default(null),
+  coOrganizers: z.array(
+    z.object({
+      id: z.uuid(),
+      name: z.string(),
+      decision: eventCollaborationDecision.nullable().default(null),
+      canRespond: z.boolean().default(false),
+    })
+  ),
+  status: eventStatus,
+  revision: z.number().int(),
+  content: eventContentSchema,
+  createdByName: z.string(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  transitions: z.array(eventTransitionSchema),
+  /**
+   * The version on the website's calendar, as PoliNetwork last approved it, with the co-organizers credited there (those
+   * that confirmed). It stays online while a change is prepared and reviewed, until it is approved, cancelled or
+   * deleted. Null when the event was never approved.
+   */
+  published: z
+    .object({
+      content: eventContentSchema,
+      approvedAt: z.string(),
+      coOrganizers: z.array(z.object({ id: z.uuid(), name: z.string() })),
+    })
+    .nullable()
+    .default(null),
+  /**
+   * The viewer represents an invited association only (a co-organizer, or the organizer of an event the Direttivo
+   * prepared). Invited associations see an event, read-only, once it has been sent for the first time.
+   */
+  coOrganizer: z.boolean(),
+  canEdit: z.boolean(),
+  canSubmit: z.boolean(),
+  canWithdraw: z.boolean(),
+  /**
+   * The Direttivo publishes its own event at once: no association is asked or emailed, and those that have not answered
+   * are credited (`polinetwork`).
+   */
+  canPublish: z.boolean().default(false),
+  canCancel: z.boolean(),
+  canDelete: z.boolean(),
+  canComment: z.boolean(),
+  operator: z.boolean(),
+})
+export const calendarEventListSchema = z.array(calendarEventSchema)
+export const eventListSchema = z.object({ associationId: commandUuid })
+export const eventQueueSchema = z.object({ status: eventStatus.optional() })
+/** The client picks the event's ID, so a retried creation finds the event it already made. */
+export const eventCreateSchema = z.object({ id: commandUuid, associationId: commandUuid, content: eventContentSchema })
+/** The Direttivo's own event: organized by PoliNetwork (`associationId: null`) or by an active association. */
+export const eventCreateAsPoliNetworkSchema = z.object({
+  id: commandUuid,
+  associationId: commandUuid.nullable(),
+  content: eventContentSchema,
+})
+const eventBase = { id: commandUuid, revision: z.number().int().nonnegative() }
+const note = storedText(z.string().trim().max(4000))
+export const eventCommandSchema = z.discriminatedUnion("action", [
+  z.object({ ...eventBase, action: z.literal("save"), content: eventContentSchema }),
+  z.object({ ...eventBase, action: z.literal("submit") }),
+  z.object({ ...eventBase, action: z.literal("withdraw") }),
+  /** The Direttivo's own event, published at once without asking or emailing anyone (`canPublish`). */
+  z.object({ ...eventBase, action: z.literal("publish") }),
+  z.object({
+    ...eventBase,
+    action: z.literal("respondCollaboration"),
+    associationId: commandUuid,
+    accept: z.boolean(),
+  }),
+  z.object({ ...eventBase, action: z.literal("changes"), note: reason }),
+  z.object({
+    ...eventBase,
+    action: z.literal("approve"),
+    note,
+    /**
+     * Publish although some co-organizers have not confirmed: they are then not credited on the website. A precaution
+     * for PoliNetwork, which must explain it in the note.
+     */
+    overrideConsent: z.boolean().optional(),
+  }),
+  z.object({ ...eventBase, action: z.literal("reject"), note: reason }),
+  z.object({ ...eventBase, action: z.literal("cancel"), note }),
+  z.object({ ...eventBase, action: z.literal("delete"), note }),
+  z.object({ ...eventBase, action: z.literal("comment"), note: reason, internal: z.boolean() }),
+])
+/**
+ * Event commands only approvers send (`reviewPortalEvent`). Cancel, delete and comment are open to both sides: an
+ * operator sends them through the review function too, the only one that may carry an internal note.
+ */
+export const eventOperatorActions = ["changes", "approve", "reject", "publish"] as const
+export const eventRepresentativeActions = ["save", "submit", "withdraw", "respondCollaboration"] as const
+export const eventSharedActions = ["cancel", "delete", "comment"] as const
+type UncoveredEvent = Exclude<
+  EventCommand["action"],
+  | (typeof eventOperatorActions)[number]
+  | (typeof eventRepresentativeActions)[number]
+  | (typeof eventSharedActions)[number]
+>
+// Compile error if `eventCommandSchema` gains an action that is in no list.
+export const eventActionsCovered: [UncoveredEvent] extends [never] ? true : never = true
+const eventOperatorSet = new Set<string>(eventOperatorActions)
+const eventRepresentativeSet = new Set<string>([...eventRepresentativeActions, ...eventSharedActions])
+export const isEventOperatorAction = (action: string) => eventOperatorSet.has(action)
+const eventReviewSet = new Set<string>([...eventOperatorActions, ...eventSharedActions])
+/** What an approver may send through `reviewPortalEvent`: decisions and the shared commands, never a representative's. */
+export const isEventReviewAction = (action: string) => eventReviewSet.has(action)
+/** What a representative may send through `changePortalEvent`: never a decision, never an internal note. */
+export const isEventRepresentativeCommand = (command: { action: string; internal?: boolean }) =>
+  eventRepresentativeSet.has(command.action) && command.internal !== true
+/** The poster upload: the association's id and a PNG or JPEG of at most 5 MiB. */
+export const POSTER_MAX_BYTES = 5 * 1024 * 1024
+export const posterFormSchema = z.instanceof(FormData).transform((form, ctx) => {
+  // Without an association: a poster for one of the Direttivo's events, which the backend allows only to approvers.
+  const id = z
+    .uuid()
+    .nullable()
+    .safeParse(form.get("associationId") || null)
+  const file = form.get("file")
+  if (!id.success || !(file instanceof File)) {
+    ctx.addIssue({ code: "custom", message: "Richiesta di caricamento non valida" })
+    return z.NEVER
+  }
+  if (!["image/png", "image/jpeg"].includes(file.type)) {
+    ctx.addIssue({ code: "custom", message: "La locandina deve essere un PNG o un JPEG" })
+    return z.NEVER
+  }
+  if (file.size === 0) {
+    ctx.addIssue({ code: "custom", message: "Il file della locandina è vuoto" })
+    return z.NEVER
+  }
+  if (file.size > POSTER_MAX_BYTES) {
+    ctx.addIssue({ code: "custom", message: "La locandina non può superare 5 MB" })
+    return z.NEVER
+  }
+  return form
+})
+export type Profile = z.infer<typeof profileSchema>
+export type Request = z.infer<typeof requestSchema>
+export type Detail = z.infer<typeof detailSchema>
+export type Command = z.infer<typeof commandSchema>
+export type Member = z.infer<typeof memberSchema>
+export type Event = z.infer<typeof eventSchema>
+export type EventStatus = z.infer<typeof eventStatus>
+export type EventManager = z.infer<typeof eventManager>
+export type EventContent = z.infer<typeof eventContentSchema>
+export type EventTransition = z.infer<typeof eventTransitionSchema>
+export type EventCommand = z.infer<typeof eventCommandSchema>
+export type CalendarEvent = z.infer<typeof calendarEventSchema>

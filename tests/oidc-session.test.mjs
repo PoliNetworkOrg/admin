@@ -86,6 +86,7 @@ void test("production requires HTTPS, Redis, credentials and independent session
   const config = resolveAuthConfig(source, "production")
   assert.equal(config.issuer, "https://auth.polinetwork.org/api/auth")
   assert.equal(config.sessionCookie, "__Host-pn-admin-session")
+  assert.equal(config.linkUrl, "https://auth.polinetwork.org/link")
   assert.throws(() => resolveAuthConfig({ ...source, REDIS_URL: undefined }, "production"), /REDIS_URL/)
   assert.throws(() => resolveAuthConfig({ ...source, APP_URL: "http://admin.example" }, "production"), /HTTPS/)
   assert.match(

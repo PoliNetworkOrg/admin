@@ -238,6 +238,8 @@ type InlineEditInputProps = Omit<React.ComponentProps<"input">, "value"> & {
   value: string
   /** Field error shown under the input; also sets `aria-invalid` and `aria-describedby`. */
   error?: string | null
+  /** 12px hint under a labelled field, replaced by `error` while there is one. Not shown with `bare`. */
+  hint?: ReactNode
   /** No box of its own, inside an edit-mode `TranslationPanel` (see `InlineEditTextarea`'s `bare`). */
   bare?: boolean
 }
@@ -252,12 +254,14 @@ export function InlineEditInput({
   value,
   maxLength,
   error,
+  hint,
   bare = false,
   readOnly,
   className,
   ...props
 }: InlineEditInputProps) {
   const errorId = useId()
+  const hintId = useId()
   const inputId = useId()
   const saving = use(SavingContext)
   const counting = maxLength !== undefined && isCounterVisible(value.length, maxLength)
@@ -296,7 +300,7 @@ export function InlineEditInput({
           maxLength={maxLength}
           readOnly={readOnly || saving}
           aria-invalid={error ? true : undefined}
-          aria-describedby={error ? errorId : undefined}
+          aria-describedby={error ? errorId : hint ? hintId : undefined}
           className={cn(showLabel ? "h-10 px-3" : "h-9 px-2.5", fieldClasses, counting && "pr-20", className)}
           {...props}
         />
@@ -304,7 +308,15 @@ export function InlineEditInput({
           <FieldCounter length={value.length} max={maxLength} className="absolute top-1/2 right-2.5 -translate-y-1/2" />
         )}
       </div>
-      {error && <FieldError id={errorId}>{error}</FieldError>}
+      {error ? (
+        <FieldError id={errorId}>{error}</FieldError>
+      ) : (
+        hint && (
+          <p id={hintId} className="text-xs text-(--pn-fg-muted)">
+            {hint}
+          </p>
+        )
+      )}
     </div>
   )
 }

@@ -5,7 +5,7 @@ import { PageBar, PageContent } from "@/components/shell"
 import { ProjectsPage } from "@/features/projects/projects-page"
 import { getProjects } from "@/features/projects/projects.functions"
 
-export const Route = createFileRoute("/dashboard/web/projects")({
+export const Route = createFileRoute("/dashboard/web/projects/")({
   loader: () => getProjects(),
   pendingComponent: () => (
     <>

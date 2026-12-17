@@ -254,7 +254,7 @@ void test("logout tells a revoked session from one Auth refused or could not rea
     const { issuer, requests } = await revokingIdp(t, status, body)
     const base = session()
     const auth = await store(await directory(t), { ...base, config: { ...base.config, issuer } })
-    assert.deepEqual(await auth.logout(), expected, `${status} ${body}`)
+    assert.deepEqual(await auth.logout(), expected, JSON.stringify([status, body]))
     assert.deepEqual(requests, [{ token: "refresh-1", token_type_hint: "refresh_token", client_id: "admin-mcp" }])
     await assert.rejects(lstat(auth.file), { code: "ENOENT" })
   }

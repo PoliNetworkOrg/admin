@@ -1,0 +1,57 @@
+import { createFileRoute, notFound } from "@tanstack/react-router"
+import { z } from "zod"
+
+import { RecordSkeleton } from "@/components/primitives"
+import { PageBar, PageContent } from "@/components/shell"
+import { getPortalEvents } from "@/features/association-portal/event.functions"
+import { PortalDetail } from "@/features/association-portal/portal-detail"
+import { refSchema } from "@/features/association-portal/portal.contract"
+import { getPortalAssociation, getPortalSupportContacts } from "@/features/association-portal/portal.functions"
+
+const portalTabs = z.enum(["home", "profile", "events", "requests", "members", "activity"])
+/** `created`: just registered from the list, so the page confirms it before suggesting the next step. */
+type PortalDetailSearch = { tab?: z.infer<typeof portalTabs>; request?: string; created?: boolean }
+
+export const Route = createFileRoute("/dashboard/associations/$id")({
+  validateSearch: (search): PortalDetailSearch => ({
+    tab: portalTabs.safeParse(search.tab).data,
+    request: z.uuid().safeParse(search.request).data,
+    created: z.literal(true).safeParse(search.created).data,
+  }),
+  loader: async ({ params }) => {
+    const parsed = refSchema.safeParse(params)
+    if (!parsed.success) throw notFound()
+    // The contacts only add the support line to an access request: without them the page still opens.
+    const [association, contacts] = await Promise.all([
+      getPortalAssociation({ data: parsed.data }),
+      getPortalSupportContacts().catch((error) => {
+        console.error(error)
+        return { emails: [], whatsapp: [] }
+      }),
+    ])
+    // Events belong to registered associations, and only their representatives and approvers read them. If they can't
+    // be loaded, only the Eventi tab says so: the rest of the association stays usable. A deleted association's events
+    // are hidden with it.
+    const events =
+      association.registered && !association.deletedAt && (association.role || association.operator)
+        ? await getPortalEvents({ data: { associationId: association.id } }).catch((error) => {
+            console.error(error)
+            return "unavailable" as const
+          })
+        : null
+    return { association, events, contacts }
+  },
+  pendingComponent: () => (
+    <>
+      <PageBar back={{ label: "Associazioni", link: { to: "/dashboard/associations" } }} />
+      <PageContent width="record">
+        <RecordSkeleton label="Caricamento associazione…" />
+      </PageContent>
+    </>
+  ),
+  component: Page,
+})
+function Page() {
+  const { association, events, contacts } = Route.useLoaderData()
+  return <PortalDetail key={association.id} association={association} events={events} contacts={contacts} />
+}

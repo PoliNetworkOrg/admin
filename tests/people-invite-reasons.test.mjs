@@ -47,10 +47,10 @@ void test("each dead-link reason has its own copy; set-up ones lead to the dashb
     ["invite_used", "record_linked"]
   )
   assert.match(closedInviteCopy("invite_expired").next, /HR/)
-  assert.match(closedInviteCopy("invite_replaced").next, /most recent email/)
-  assert.match(closedInviteCopy("invite_revoked").next, /Ask HR/)
+  assert.match(closedInviteCopy("invite_replaced").next, /mail più recente/)
+  assert.match(closedInviteCopy("invite_revoked").next, /Contatta HR/)
   // An unknown or missing reason keeps the general advice
-  assert.match(closedInviteCopy(null).next, /send a new invite/)
+  assert.match(closedInviteCopy(null).next, /nuovo invito/)
   assert.equal(isClosedInviteReason("account_linked"), false)
   assert.equal(isClosedInviteReason(null), false)
   assert.equal(isClosedInviteReason("invite_used"), true)
@@ -59,7 +59,7 @@ void test("each dead-link reason has its own copy; set-up ones lead to the dashb
 void test("an account linked elsewhere is named before the click; an older backend reads as not linked", () => {
   assert.equal(
     linkedElsewhereText("Luca Verdi"),
-    "This account is already linked to Luca Verdi. Sign out and use another account, or tell HR if both are you."
+    "Questo account è già collegato alla scheda di Luca Verdi. Usa un altro account o contatta HR se entrambe le schede ti riguardano."
   )
   const older = { personId: "P-0003", name: "Luca Verdi", expiresOn: "2026-11-01" }
   assert.deepEqual(invitePreviewSchema.parse(older).account, { linkedTo: null })
@@ -75,4 +75,17 @@ void test("/login explains each sign-in failure, older codes included", () => {
   for (const older of ["missing-state", "state-mismatch"]) assert.equal(loginNotice(older), loginNotice("expired"))
   assert.equal(loginNotice("anything-else"), "The sign-in failed. Try again.")
   assert.equal(loginNotice(undefined), null)
+})
+
+void test("the invite waits for access propagation and shows approval or refusal when HR must act", async () => {
+  const { inviteAccessMessage, shouldPollInvite } = await import("../src/features/people/invite-role-status.ts")
+  assert.equal(shouldPollInvite([{ status: "sent" }], false), true)
+  assert.equal(shouldPollInvite([{ status: "applied" }], false), true)
+  assert.equal(shouldPollInvite([{ status: "applied" }], true), false)
+  assert.equal(shouldPollInvite([{ status: "needs_approval" }], false), false)
+  assert.equal(shouldPollInvite([{ status: "refused" }], false), false)
+  assert.equal(shouldPollInvite([], false), false)
+  assert.match(inviteAccessMessage([{ status: "needs_approval" }], false), /approvazione.*HR/)
+  assert.match(inviteAccessMessage([{ status: "refused" }], false), /rifiutato/)
+  assert.match(inviteAccessMessage([{ status: "refused" }], true), /Puoi aprire la tua area personale/)
 })

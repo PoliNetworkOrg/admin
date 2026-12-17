@@ -1,17 +1,4 @@
 import {
-  createAssociation,
-  deleteAssociation,
-  editAssociation,
-  editAssociationLinks,
-  getAssociations,
-} from "@/features/associations/associations.functions"
-import {
-  associationFormFields,
-  associationIdInput,
-  associationLinksInput,
-  editAssociationFormFields,
-} from "@/features/associations/associations.validation"
-import {
   addDocumentVersion,
   createDocument,
   createDocumentCategory,
@@ -71,16 +58,25 @@ import {
 import { createGuide, deleteGuide, getGuides } from "@/features/guides/guides.functions"
 import { guideFormFields, guideIdInput } from "@/features/guides/guides.validation"
 import {
+  addProjectResource,
   createProject,
   deleteProject,
+  deleteProjectResource,
   editProject,
+  editProjectResource,
+  getProjectDetail,
   getProjects,
+  reorderProjectResources,
   reorderProjects,
 } from "@/features/projects/projects.functions"
 import {
   editProjectFormFields,
+  editProjectResourceInput,
   projectFormFields,
   projectIdInput,
+  projectResourceIdInput,
+  projectResourceInput,
+  reorderProjectResourcesInput,
   reorderProjectsInput,
 } from "@/features/projects/projects.validation"
 
@@ -92,29 +88,25 @@ const PROJECT_LOGO: UploadFile = {
   description: "The logo: SVG, PNG or JPEG, up to 1 MB. Omit it to keep the current logo.",
 }
 
-const ASSOCIATION_LOGO: UploadFile = {
-  field: "logo",
-  required: false,
-  description: "The logo: JPEG, PNG or SVG, up to 1 MB. Omit it to keep the current logo.",
-}
-
 export const websiteOperations = [
   read("website.projects.list", getProjects, {
     guard: "adminMiddleware",
-    description: "List the projects shown on the PoliNetwork website, in website order, with their category.",
+    description:
+      "List the projects shown on the PoliNetwork website, in website order, with their category and slug (the page polinetwork.org/progetti/<slug>).",
   }),
   write("website.projects.create", createProject, {
     guard: "webContentWriteMiddleware",
     input: projectFormFields,
     files: [PROJECT_LOGO],
-    description: "Add a project to the public PoliNetwork website.",
+    description:
+      "Add a project to the public PoliNetwork website. Its page is polinetwork.org/progetti/<slug>: slug is lowercase kebab-case with at least one letter (an all-digit path is an old numeric id) and unique across projects; omitted, the backend generates it from the title.",
   }),
   write("website.projects.edit", editProject, {
     guard: "webContentWriteMiddleware",
     input: editProjectFormFields,
     files: [PROJECT_LOGO],
     description:
-      "Replace one project's fields on the public website (id from website.projects.list); an omitted link is removed. Changing category moves it.",
+      "Replace one project's fields on the public website (id from website.projects.list); an omitted link is removed. Changing category moves it. An omitted slug stays as it is; a new slug (lowercase kebab-case with at least one letter, unique across projects) moves the project's page to polinetwork.org/progetti/<slug> and breaks the old address: every link and search result pointing at /progetti/<old slug> answers 404. Change it only when the user asks for it.",
   }),
   write("website.projects.reorder", reorderProjects, {
     guard: "webContentWriteMiddleware",
@@ -127,35 +119,34 @@ export const websiteOperations = [
     input: projectIdInput,
     description: "Delete one project from the public website (id from website.projects.list).",
   }),
-
-  read("website.associations.list", getAssociations, {
+  read("website.projects.get", getProjectDetail, {
     guard: "adminMiddleware",
-    description: "List the student associations shown on the PoliNetwork website, with their logos and links.",
-  }),
-  write("website.associations.create", createAssociation, {
-    guard: "webContentWriteMiddleware",
-    input: associationFormFields,
-    files: [ASSOCIATION_LOGO],
+    input: projectIdInput,
     description:
-      "Add a student association to the public website, without links (then website.associations.editLinks).",
+      "One project (id from website.projects.list) with its resources: the links and downloads its website page shows, in order (kind: web, telegram, windows, macos, linux, android, ios or source; labelIt and labelEn: null or a short name, in Italian and English, that tells apart two of the same kind, like x64 and ARM64; the English site falls back to labelIt). Null if it doesn't exist.",
   }),
-  write("website.associations.edit", editAssociation, {
+  write("website.projects.resources.add", addProjectResource, {
     guard: "webContentWriteMiddleware",
-    input: editAssociationFormFields,
-    files: [ASSOCIATION_LOGO],
+    input: projectResourceInput,
     description:
-      "Replace one association's name and descriptions on the public website (id from website.associations.list); the logo only if sent.",
+      "Add a link or download to a project's website page, after its other resources. The url is http(s); labelIt and labelEn (optional, empty for none) tell apart two resources of the same kind, in Italian and English; the English site falls back to labelIt.",
   }),
-  write("website.associations.editLinks", editAssociationLinks, {
+  write("website.projects.resources.edit", editProjectResource, {
     guard: "webContentWriteMiddleware",
-    input: associationLinksInput,
+    input: editProjectResourceInput,
     description:
-      "Replace all of one association's contact links on the public website; null removes a link. Id from website.associations.list.",
+      "Replace one resource's kind, url, labelIt and labelEn (id from website.projects.get); an empty label removes it.",
   }),
-  destructive("website.associations.delete", deleteAssociation, {
+  write("website.projects.resources.reorder", reorderProjectResources, {
     guard: "webContentWriteMiddleware",
-    input: associationIdInput,
-    description: "Delete one association from the public website (id from website.associations.list).",
+    input: reorderProjectResourcesInput,
+    description:
+      "Set the order of a project's resources on its website page: every resource id of the project (from website.projects.get), in order.",
+  }),
+  destructive("website.projects.resources.delete", deleteProjectResource, {
+    guard: "webContentWriteMiddleware",
+    input: projectResourceIdInput,
+    description: "Remove one link or download from a project's website page (id from website.projects.get).",
   }),
 
   read("website.faqs.list", listFAQs, {
@@ -218,13 +209,13 @@ export const websiteOperations = [
     guard: "webContentWriteMiddleware",
     input: updateFreshmanCardInput,
     description:
-      "Replace one resource card of the public freshman page (slot id from website.freshman.get, not a telegram-* slot); href is a site path or an HTTP(S) URL.",
+      "Replace one resource card of the public freshman page (slot id from website.freshman.get, not a telegram-* slot); href is a site path or an HTTP(S) URL. title and description are Italian; titleEn and descriptionEn, in English, change only when sent.",
   }),
   write("website.freshman.updateTelegramCard", updateFreshmanTelegramCard, {
     guard: "webContentWriteMiddleware",
     input: updateFreshmanTelegramCardInput,
     description:
-      "Link one Telegram slot of the public freshman page (telegram-1…8) to a Telegram group (telegramGroupId from telegram.groups.list; it needs an invite link): the website shows the group's current link. title is a display name, empty for the group's own.",
+      "Link one Telegram slot of the public freshman page (telegram-1…8) to a Telegram group (telegramGroupId from telegram.groups.list; it needs an invite link): the website shows the group's current link. title is a display name, empty for the group's own; titleEn its English version (empty shows title), changed only when sent.",
   }),
   write("website.freshman.moveCard", moveFreshmanCard, {
     guard: "webContentWriteMiddleware",

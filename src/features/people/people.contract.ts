@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import { accountSocioSchema } from "../soci/soci.contract.ts"
+
 /**
  * The `people.*` backend contract (docs/people/contract.md), a copy of the backend's `src/people/contract.ts` (Phase 1,
  * PoliNetworkOrg/backend#105 and #106). Agent mode answers from `people.fake.server.ts`; real responses are parsed with
@@ -12,8 +14,9 @@ import { z } from "zod"
  * A record's profile (course, campus, other associations, representative seats) is filled from the admin census; the
  * course comes from the backend's list of Politecnico courses (`courses.list`).
  *
- * Soci, fees, receipts and the census are not part of it (#138): their pages are unconnected mockups with their own
- * sample data (`mockup-data.ts`).
+ * A record's linked account (`identity`) and, for viewers with `soci:read`, the socio record found through it
+ * (`personDetailSchema`) are joined at read time from PoliNetwork Auth and the Libro Soci (PoliNetworkOrg/backend#173):
+ * People stores neither. The census is not part of it: its page is an unconnected mockup (`mockup-data.ts`).
  */
 
 /**
@@ -97,6 +100,7 @@ export const PEOPLE_REASONS = [
   "invite_replaced",
   "invite_revoked",
   "invite_not_open",
+  "invite_open",
   "no_contact_email",
   // Linking
   "record_linked",
@@ -104,6 +108,7 @@ export const PEOPLE_REASONS = [
   "record_not_linked",
   "account_not_found",
   "self_link",
+  "record_not_flagged",
   // Access
   "missing_permission",
   "not_linked_to_record",
@@ -118,6 +123,7 @@ export const PEOPLE_REASONS = [
   "seat_invalid",
   "team_field_invalid",
   "start_in_future",
+  "possible_duplicate",
   // Assignments
   "already_admin",
   "not_admin",
@@ -138,6 +144,15 @@ export const PEOPLE_REASONS = [
   "role_ambiguous",
   "role_unbound",
   "role_change_forbidden",
+  "assignment_not_found",
+  "not_awaiting_approval",
+  "not_pending",
+  "batch_not_found",
+  // Deleting and merging records
+  "record_was_linked",
+  "role_was_sent",
+  "mail_sending",
+  "records_both_linked",
 ] as const
 export const peopleReasonSchema = z.enum(PEOPLE_REASONS)
 export type PeopleReason = z.infer<typeof peopleReasonSchema>
@@ -148,10 +163,12 @@ export const TEAM_ROLES = ["member", "lead"] as const
  * Where an assignment stands with PoliNetwork Auth:
  * - `pending`: the record is not linked to a login account, so Auth knows nothing of it yet;
  * - `sent`: the change was sent to Auth, which has not confirmed it yet;
+ * - `needs_approval`: a role that waited for the account to be linked, which whoever gave it can no longer give
+ *   (or Auth refused at linking): it stays current, but Auth doesn't hold it until someone who may approves it;
  * - `applied`: Auth holds it (or, for an ending, no longer holds it);
  * - `refused`: Auth refused the change; `refusal` says why.
  */
-export const ASSIGNMENT_STATUSES = ["pending", "sent", "applied", "refused"] as const
+export const ASSIGNMENT_STATUSES = ["pending", "sent", "needs_approval", "applied", "refused"] as const
 
 export const teamFieldsSchema = z.record(z.string(), z.union([z.string(), z.array(z.string())]))
 /** The team-specific fields a dashboard write may send: a handful of short keys and values. */
@@ -182,12 +199,30 @@ export const assignmentSchema = z.object({
   /** Whether `status` is about starting or ending it. */
   change: z.enum(["start", "end"]),
   status: z.enum(ASSIGNMENT_STATUSES),
-  /** Why PoliNetwork Auth refused the change, when `status` is `refused`. */
+  /** Why PoliNetwork Auth refused the change, when `status` is `refused`, or why it needs approval. */
   refusal: z.string().nullable(),
 })
 export type Assignment = z.infer<typeof assignmentSchema>
 
+export const INVITE_MAIL_STATUSES = ["pending", "sending", "sent", "failed"] as const
+export type InviteMailStatus = (typeof INVITE_MAIL_STATUSES)[number]
+/**
+ * Where an invite's email stands (PoliNetworkOrg/backend#169). `pending` also while it waits to be tried again after a
+ * transient failure (Graph's throttling, a server error, a timeout), with that failure in `error`; the outbox tries up
+ * to 5 times in an hour. `failed`: the outbox won't retry, with the reason in `error`; correct the contact email if
+ * needed and send the invite again, which creates a new link. `sent` means Graph accepted it: a bounce goes to the
+ * sender's mailbox, which People doesn't read.
+ */
+export const inviteMailSchema = z.object({
+  status: z.enum(INVITE_MAIL_STATUSES),
+  error: z.string().nullable(),
+  /** The last attempt to send it (ISO timestamp), or null before the first. */
+  attemptedAt: z.string().nullable(),
+})
+export type InviteMail = z.infer<typeof inviteMailSchema>
+
 export const accountSchema = z.discriminatedUnion("status", [
+  /** Also when the last invite expired: `linking.invites` lists it. */
   z.object({ status: z.literal("none") }),
   z.object({
     status: z.literal("invite"),
@@ -195,6 +230,7 @@ export const accountSchema = z.discriminatedUnion("status", [
     sentOn: z.string(),
     expiresOn: z.string(),
     sentBy: z.string(),
+    mail: inviteMailSchema,
   }),
   z.object({
     status: z.literal("linked"),
@@ -208,6 +244,24 @@ export const accountSchema = z.discriminatedUnion("status", [
 ])
 export type Account = z.infer<typeof accountSchema>
 
+/**
+ * The Telegram account a person linked to their PoliNetwork Auth account, through Telegram's own sign-in. `null` for a
+ * record not linked to an account, and for an account without Telegram linked. It is the only Telegram People shows:
+ * the username HR used to type is gone (#195, PoliNetworkOrg/backend#172).
+ */
+export const telegramSchema = z
+  .object({
+    /** Telegram's user ID. Without a username, `tg://user?id=<id>` opens the chat in Telegram's apps. */
+    id: z.string(),
+    /**
+     * The current username, without `@`: the bot's own record of the user first, which it keeps current, then the one
+     * Auth saw when the account was linked. `null` when the user has none.
+     */
+    username: z.string().nullable(),
+  })
+  .nullable()
+export type Telegram = z.infer<typeof telegramSchema>
+
 /** One row of the People lists: everything but notes, activity and audit fields. */
 export const personRowSchema = z.object({
   id: z.string(),
@@ -217,14 +271,20 @@ export const personRowSchema = z.object({
   contactEmail: z.string().nullable(),
   /** `null` without contact rights. */
   phone: z.string().nullable(),
-  /** Informational only. */
-  telegramUsername: z.string().nullable(),
+  /** The Telegram account linked to the record's login account. */
+  telegram: telegramSchema,
   /** `none` without `people:read`, except on one's own record. */
   account: accountSchema,
   assignments: z.array(assignmentSchema),
   /** The person's course, `null` when unknown or not a student. */
   course: courseSchema.nullable(),
   campus: campusSchema.nullable(),
+  /**
+   * The member number of the socio whose PoliNetwork APS account is the record's linked account (see
+   * {@link personDetailSchema}'s `socio`), active or not; `null` when there is none. Only in `persons.list` and
+   * `admins.list`, and only for viewers with `soci:read`: absent otherwise, and when the register can't be read.
+   */
+  socioNumber: z.number().nullable().optional(),
 })
 
 export const activitySchema = z.object({ actor: z.string(), text: z.string(), at: z.string() })
@@ -245,6 +305,71 @@ export const personRecordSchema = personRowSchema.extend({
   updatedBy: z.string(),
   updatedAt: z.string(),
 })
+
+/**
+ * The PoliNetwork Auth account linked to a record. `microsoft365Linked` is true when the account has PoliNetwork APS (the
+ * association's Microsoft 365) linked, which is how People finds the person's socio record: a socio who signed in with
+ * another account shows as not linked until they link PoliNetwork APS to it. Auth's access snapshot only lists accounts
+ * holding a backend permission, so an account without one, e.g. whose roles wait for approval, shows as not linked too.
+ */
+export const identitySchema = z.object({
+  /** From PoliNetwork Auth; `null` when Auth doesn't list the account, or can't be reached. */
+  name: z.string().nullable(),
+  /** Their PoliNetwork address when they linked it, otherwise their sign-in address; `null` like `name`. */
+  email: z.string().nullable(),
+  /**
+   * True for a name from the association's directory (PoliNetwork APS), false for a self-declared one. Absent when
+   * PoliNetwork Auth doesn't say.
+   */
+  nameVerified: z.boolean().optional(),
+  /** The Telegram account linked to it, as the record's `telegram`. */
+  telegram: telegramSchema,
+  microsoft365Linked: z.boolean(),
+})
+export type Identity = z.infer<typeof identitySchema>
+
+/** `persons.get`: a record, with the account it is linked to and, for viewers with `soci:read`, the socio record. */
+export const personDetailSchema = personRecordSchema.extend({
+  /** `null` for a record not linked to an account. */
+  identity: identitySchema.nullable(),
+  /**
+   * The Libro Soci entry of the linked account's PoliNetwork APS account, found through its Microsoft 365 object ID;
+   * `null` when there is none (see `identity.microsoft365Linked`). Only for viewers with `soci:read`: absent otherwise,
+   * so that its absence says nothing. Also absent when the register can't be read right now.
+   */
+  socio: accountSocioSchema.nullable().optional(),
+  /**
+   * Whether `persons.delete` would delete the record: only one that was never linked to an account and none of whose
+   * roles was ever sent to PoliNetwork Auth. When it wouldn't, `reason` and `message` say why and what to do instead.
+   * The caller still needs `people:delete`.
+   */
+  deletion: z.object({
+    allowed: z.boolean(),
+    reason: peopleReasonSchema.nullable(),
+    message: z.string().nullable(),
+  }),
+})
+export type PersonDetail = z.infer<typeof personDetailSchema>
+export type Deletion = PersonDetail["deletion"]
+
+/**
+ * The People record of a socio, on their page in Soci (`soci.members.get`): the one linked to the account whose
+ * PoliNetwork APS account is the socio's. Only for viewers with `people:read`.
+ */
+export const volunteerSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  /** Their current roles in People, including those Auth hasn't confirmed yet. */
+  roles: z.array(
+    z.object({
+      kind: z.enum(ASSIGNMENT_KINDS),
+      team: teamIdSchema.nullable(),
+      teamRole: z.enum(TEAM_ROLES).nullable(),
+      capoScope: z.string().nullable(),
+    })
+  ),
+})
+export type Volunteer = z.infer<typeof volunteerSchema>
 
 export type PersonRow = z.infer<typeof personRowSchema>
 export type PersonRecord = z.infer<typeof personRecordSchema>
@@ -278,6 +403,10 @@ export const teamSummarySchema = z.object({
 })
 export type TeamSummary = z.infer<typeof teamSummarySchema>
 
+/**
+ * The last invite of a record not linked yet, unless it was withdrawn or replaced: `open` until it expires, then
+ * `expired`, so that it can be sent again, or withdrawn to take it off the list.
+ */
 export const inviteSchema = z.object({
   personId: z.string(),
   name: z.string(),
@@ -285,6 +414,8 @@ export const inviteSchema = z.object({
   sentOn: z.string(),
   expiresOn: z.string(),
   sentBy: z.string(),
+  status: z.enum(["open", "expired"]),
+  mail: inviteMailSchema,
 })
 export type Invite = z.infer<typeof inviteSchema>
 
@@ -339,13 +470,50 @@ export type MyRoles = z.infer<typeof myRolesSchema>
 const contactSchema = z.object({
   role: z.enum(["capo", "lead", "hr"]),
   name: z.string(),
-  telegram: z.string().nullable(),
+  telegram: telegramSchema,
   team: teamIdSchema.nullable(),
 })
+
+/** What the signed-in account has set up, for My area's checklist, whether or not it has a People record. */
+export const myIdentitySchema = z.object({
+  /** A Telegram account is linked to it in PoliNetwork Auth. */
+  telegramLinked: z.boolean(),
+  /** PoliNetwork APS is linked to it (see {@link identitySchema}). */
+  microsoft365Linked: z.boolean(),
+  /**
+   * That PoliNetwork APS account has an entry in the Libro Soci, active or not: `soci.me.get` answers. `null` when the
+   * register can't be read right now.
+   */
+  socio: z.boolean().nullable(),
+})
+export type MyIdentity = z.infer<typeof myIdentitySchema>
+
+/**
+ * What the signed-in account chose on My area's setup checklist, kept per account by the backend, whether or not it has
+ * a People record. All false and `null` until it chooses anything.
+ */
+export const myChecklistSchema = z.object({
+  /** "Not a socio": hides the PoliNetwork APS item. */
+  notSocio: z.boolean(),
+  /** The passkey item is dismissed: the dashboard can't see passkeys, so it has no other way to end. */
+  passkeyDismissed: z.boolean(),
+  /** When the dashboard first found every item that applies done (ISO timestamp), so it can hide the card later. */
+  doneSince: z.string().nullable(),
+})
+export type MyChecklist = z.infer<typeof myChecklistSchema>
+
+/** Changes only the fields given. `done: true` sets `doneSince` once, keeping the first time; `false` clears it. */
+export const updateMyChecklistInputSchema = z
+  .object({ notSocio: z.boolean(), passkeyDismissed: z.boolean(), done: z.boolean() })
+  .partial()
+  .refine((input) => Object.values(input).some((value) => value !== undefined), "Give at least one field.")
+export type UpdateMyChecklistInput = z.infer<typeof updateMyChecklistInputSchema>
 
 export const myAreaSchema = z.discriminatedUnion("state", [
   z.object({
     state: z.literal("linked"),
+    identity: myIdentitySchema,
+    checklist: myChecklistSchema,
     person: personRecordSchema,
     contacts: z.array(contactSchema),
     roster: z
@@ -356,13 +524,13 @@ export const myAreaSchema = z.discriminatedUnion("state", [
             id: z.string(),
             name: z.string(),
             role: z.enum(TEAM_ROLES),
-            telegram: z.string().nullable(),
+            telegram: telegramSchema,
           })
         ),
       })
       .nullable(),
   }),
-  z.object({ state: z.literal("none") }),
+  z.object({ state: z.literal("none"), identity: myIdentitySchema, checklist: myChecklistSchema }),
 ])
 export type MyArea = z.infer<typeof myAreaSchema>
 
@@ -417,13 +585,6 @@ const reasonSchema = z.string().trim().min(1).max(500)
 /** Starts the reason an unlink sends Auth, which takes at most 500 characters; the record's history keeps the rest. */
 export const UNLINK_REASON = "Unlinked from People: "
 const capoScopeSchema = z.string().trim().min(1).max(120)
-/** Telegram's own rule: 5–32 letters, digits or underscores. Empty when unknown; a leading @ is dropped. */
-export const TELEGRAM_USERNAME_PATTERN = /^@?[A-Za-z0-9_]{5,32}$/
-const telegramUsernameSchema = z
-  .string()
-  .trim()
-  .refine((value) => value === "" || TELEGRAM_USERNAME_PATTERN.test(value), "Enter a valid Telegram username.")
-  .transform((value) => value.replace(/^@/, ""))
 
 export const personInputSchema = z.object({
   firstName: z.string().trim().min(1).max(80),
@@ -432,8 +593,6 @@ export const personInputSchema = z.object({
   contactEmail: z.union([z.literal(""), z.email().max(254)]),
   /** Empty when unknown. */
   phone: z.string().trim().max(40),
-  /** Empty when unknown. */
-  telegramUsername: telegramUsernameSchema,
   // Profile. On create an omitted field means `null` / `[]`; on update it means unchanged.
   courseCode: z.number().int().positive().nullable().optional(),
   campus: campusSchema.nullable().optional(),
@@ -527,6 +686,215 @@ export const linkAccountInputSchema = z.object({
   reason: reasonSchema,
 })
 
+/** At most this many rows in one bulk call. */
+export const BULK_MAX = 500
+/** `dryRun` runs every check and returns the same rows without changing anything. */
+const dryRunSchema = z.boolean().default(false)
+const personIdsSchema = z
+  .array(personIdSchema)
+  .min(1)
+  .max(BULK_MAX)
+  .refine((ids) => new Set(ids).size === ids.length, "List each person once.")
+
+/** `persons.delete`: `dryRun` runs every check and answers the same, deleting nothing. */
+export const deletePersonInputSchema = z.object({ personId: personIdSchema, dryRun: dryRunSchema })
+/** `persons.merge`: `removeId` is folded into `keepId`; `dryRun` answers the same, changing nothing. */
+export const mergePersonsInputSchema = z
+  .object({ keepId: personIdSchema, removeId: personIdSchema, dryRun: dryRunSchema })
+  .refine((input) => input.keepId !== input.removeId, "Choose two different records.")
+
+/** What `persons.delete` deleted, or would delete in a dry run. */
+export const deletedPersonSchema = z.object({
+  person: personRefSchema,
+  /** Its assignments, current and ended: all pending, never sent to PoliNetwork Auth. */
+  assignments: z.number().int(),
+  /** Whether it had an HR note. */
+  note: z.boolean(),
+  /** The entries of its history. */
+  activity: z.number().int(),
+  /** The open invites withdrawn first, whose links stop working. */
+  invitesRevoked: z.number().int(),
+})
+export type DeletedPerson = z.infer<typeof deletedPersonSchema>
+
+/** Fields of `removeId` that fill gaps in `keepId` on a merge. */
+export const MERGE_FILLED_FIELDS = [
+  "contactEmail",
+  "phone",
+  "courseCode",
+  "campus",
+  "otherAssociations",
+  "representativeRoles",
+] as const
+export type MergeFilledField = (typeof MERGE_FILLED_FIELDS)[number]
+/**
+ * What `persons.merge` did, or would do in a dry run. `assignments` lists every assignment of both records as it is
+ * after the merge: `kept` stays on `keep`, `moved` came from `remove`, `dropped` was a current duplicate of the
+ * assignment that stays (which keeps the earlier `since`), shown as it was. Retired teams are left out, as in every
+ * view, though they move too.
+ */
+export const mergeResultSchema = z.object({
+  keep: personRefSchema,
+  remove: personRefSchema,
+  assignments: z.array(assignmentSchema.extend({ from: z.string(), outcome: z.enum(["kept", "moved", "dropped"]) })),
+  /**
+   * `remove`'s fields that filled gaps in `keep`. Other associations are added to `keep`'s, all of them: past the 10 an
+   * update accepts, the next update has to trim them.
+   */
+  filled: z.array(z.enum(MERGE_FILLED_FIELDS)),
+  /** Whether `remove`'s HR note was appended to `keep`'s. */
+  noteAppended: z.boolean(),
+  /** `none`: neither is linked; `kept`: `keep` was linked already; `moved`: `remove`'s link moved to `keep`. */
+  link: z.enum(["none", "kept", "moved"]),
+  /** `remove`'s open invites withdrawn, and `keep`'s closed by the link moving to it. */
+  invitesClosed: z.number().int(),
+})
+export type MergeResult = z.infer<typeof mergeResultSchema>
+export type MergedAssignment = MergeResult["assignments"][number]
+
+/**
+ * New records, each created or refused on its own (PoliNetworkOrg/backend#167). One that looks like an existing record,
+ * or like an earlier row (the same contact email, or the same first and last name), is skipped as `possible_duplicate`
+ * unless `allowDuplicates` lists its index.
+ */
+export const createPeopleInputSchema = z.object({
+  people: z.array(createPersonInputSchema).min(1).max(BULK_MAX),
+  allowDuplicates: z
+    .array(
+      z
+        .number()
+        .int()
+        .min(0)
+        .max(BULK_MAX - 1)
+    )
+    .max(BULK_MAX)
+    .default([]),
+  dryRun: dryRunSchema,
+})
+/** Makes each person an admin from `since`, as `admins.assign` does, with the same Capo Admin of reference (or none). */
+export const assignAdminsInputSchema = z.object({
+  personIds: personIdsSchema,
+  since: dateSchema,
+  capoId: personIdSchema.nullable().default(null),
+  dryRun: dryRunSchema,
+})
+/** Adds each person to the team from `since`, as `teams.addMember` does. */
+export const addTeamMembersInputSchema = z.object({
+  teamId: teamIdSchema,
+  since: dateSchema,
+  members: z
+    .array(z.object({ personId: personIdSchema, role: z.enum(TEAM_ROLES), fields: teamFieldsInput.default({}) }))
+    .min(1)
+    .max(BULK_MAX)
+    .refine((members) => new Set(members.map((m) => m.personId)).size === members.length, "List each person once."),
+  dryRun: dryRunSchema,
+})
+/** For `linking.sendInvites` and `linking.revokeInvites`. */
+export const personIdsInputSchema = z.object({ personIds: personIdsSchema, dryRun: dryRunSchema })
+export type CreatePeopleInput = z.input<typeof createPeopleInputSchema>
+export type AssignAdminsInput = z.input<typeof assignAdminsInputSchema>
+export type AddTeamMembersInput = z.input<typeof addTeamMembersInputSchema>
+export type PersonIdsInput = z.input<typeof personIdsInputSchema>
+
+const bulkStatusSchema = z.enum(["done", "skipped", "failed"])
+export type BulkStatus = z.infer<typeof bulkStatusSchema>
+/**
+ * One row of a bulk call on people, in input order: `done`, `skipped` for an expected no-op (already an admin, already
+ * linked, an invite already open, a likely duplicate), or `failed` when a check refused it, with the reason code and a
+ * message that says what to do. `personId` is the record the row is about: the one created, or the existing record a
+ * new one looks like; null when there is none (a dry run creates none).
+ */
+export const personBulkRowSchema = z.object({
+  index: z.number().int(),
+  personId: z.string().nullable(),
+  status: bulkStatusSchema,
+  reason: peopleReasonSchema.optional(),
+  message: z.string(),
+})
+export type PersonBulkRow = z.infer<typeof personBulkRowSchema>
+/** The rows, and about how long until the outbox has sent this call's invites. */
+export const sentInvitesSchema = z.object({
+  rows: z.array(personBulkRowSchema),
+  /** The emails this call queued (or, in a dry run, would queue): one per `done` row. */
+  queuedEmails: z.number().int(),
+  /** At most about how long until the last of them is sent; 0 when it queued none. */
+  estimatedSeconds: z.number().int(),
+})
+export type SentInvites = z.infer<typeof sentInvitesSchema>
+/**
+ * The rows of a bulk role change, and the batch that tells how Auth answers its changes on linked records. The call
+ * sends them to Auth for a while (rows then say whether Auth gave the role), and leaves the rest to the outbox: their
+ * rows say Auth hasn't answered yet, and `batches.get` shows them as it does. `batchId` is null when the call sent no
+ * change to Auth (records not linked yet, or a dry run).
+ */
+export const roleBatchSchema = z.object({ batchId: z.string().nullable(), rows: z.array(personBulkRowSchema) })
+export type RoleBatch = z.infer<typeof roleBatchSchema>
+export const batchInputSchema = z.object({ batchId: z.uuid() })
+export type BatchInput = z.infer<typeof batchInputSchema>
+/** One role change of a batch: `waiting` while Auth hasn't answered it, then `done` or `failed`. */
+export const batchRowSchema = z.object({
+  personId: z.string(),
+  status: z.enum(["waiting", "done", "failed"]),
+  reason: peopleReasonSchema.optional(),
+  message: z.string(),
+})
+export type BatchRow = z.infer<typeof batchRowSchema>
+export const batchStatusSchema = z.object({ batchId: z.string(), rows: z.array(batchRowSchema) })
+export type BatchStatus = z.infer<typeof batchStatusSchema>
+
+const assignmentIdsSchema = z
+  .array(z.uuid())
+  .min(1)
+  .max(BULK_MAX)
+  .refine((ids) => new Set(ids).size === ids.length, "List each assignment once.")
+/** `dryRun` runs every check and returns the same rows without changing anything. */
+export const assignmentsInputSchema = z.object({
+  assignmentIds: assignmentIdsSchema,
+  dryRun: dryRunSchema,
+})
+export type AssignmentsInput = z.input<typeof assignmentsInputSchema>
+/**
+ * One row of a bulk call, in input order: `done`, `skipped` for an expected no-op (already done), or `failed`, with
+ * the reason code and a message that says what to do.
+ */
+export const bulkRowSchema = z.object({
+  index: z.number().int(),
+  assignmentId: z.string(),
+  personId: z.string().nullable(),
+  status: bulkStatusSchema,
+  reason: peopleReasonSchema.optional(),
+  message: z.string(),
+})
+export type BulkRow = z.infer<typeof bulkRowSchema>
+
+/** A role waiting for someone who may give it, or one that won't pass when its record is linked. */
+export const assignmentIssueSchema = z.object({
+  person: personRefSchema,
+  assignment: assignmentSchema,
+  /** Why it waits, or why it would. */
+  problem: z.string(),
+})
+export type AssignmentIssue = z.infer<typeof assignmentIssueSchema>
+
+/**
+ * The signed-in account's record, if it is linked to one, with where each current role stands: it tells someone
+ * without access yet why (e.g. a role waiting for HR's approval). Open to any signed-in account.
+ */
+export const myStatusSchema = z.object({
+  person: personRefSchema.nullable(),
+  assignments: z.array(
+    z.object({
+      kind: z.enum(ASSIGNMENT_KINDS),
+      team: teamIdSchema.nullable(),
+      teamRole: z.enum(TEAM_ROLES).nullable(),
+      since: z.string(),
+      status: z.enum(ASSIGNMENT_STATUSES),
+      refusal: z.string().nullable().optional(),
+    })
+  ),
+})
+export type MyStatus = z.infer<typeof myStatusSchema>
+
 export type PersonInput = z.infer<typeof personInputSchema>
 export type CreatePersonInput = z.infer<typeof createPersonInputSchema>
 export type UpdatePersonInput = z.infer<typeof updatePersonInputSchema>
@@ -543,6 +911,8 @@ export type EndTeamInput = z.infer<typeof endTeamInputSchema>
 export type SearchAccountsInput = z.infer<typeof searchAccountsInputSchema>
 export type LinkAccountInput = z.infer<typeof linkAccountInputSchema>
 export type UnlinkAccountInput = z.infer<typeof unlinkAccountInputSchema>
+export type DeletePersonInput = z.infer<typeof deletePersonInputSchema>
+export type MergePersonsInput = z.infer<typeof mergePersonsInputSchema>
 
 export const createdSchema = z.object({ id: z.string() })
 

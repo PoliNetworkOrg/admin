@@ -1,0 +1,46 @@
+/**
+ * The backend records history events with fixed English labels (`service.ts` in the backend's associations module).
+ * The portal is in Italian, so known labels are translated here; an unknown one is shown as is rather than hidden.
+ */
+const eventLabels = new Map([
+  ["Association registered by PoliNetwork", "Associazione registrata da PoliNetwork"],
+  ["Registration submitted", "Richiesta di registrazione inviata"],
+  ["Public profile closed with the registration", "Scheda pubblica chiusa con la registrazione"],
+  ["Registration draft saved", "Bozza di registrazione salvata"],
+  ["Registration redirected", "Registrazione trasferita a un’associazione già nel registro"],
+  [
+    "Access request received from an existing application",
+    "Richiesta di accesso ricevuta da una registrazione trasferita",
+  ],
+  ["Draft saved", "Bozza salvata"],
+  ["Requested information supplied", "Integrazioni inviate"],
+  ["Request submitted", "Richiesta inviata"],
+  ["Request withdrawn", "Richiesta ritirata"],
+  ["Request approved", "Richiesta approvata"],
+  ["Request changes", "Integrazioni richieste"],
+  ["Request rejected", "Richiesta respinta"],
+  ["Access requested", "Accesso richiesto"],
+  ["Access confirmed by responsible", "Accesso confermato da un responsabile"],
+  ["Access confirmation declined", "Un responsabile non ha confermato l’accesso"],
+  ["Representative change requested", "Modifica dei referenti richiesta"],
+  ["Invitation accepted; awaiting PoliNetwork", "Invito accettato, in attesa di PoliNetwork"],
+  ["Invitation accepted; access activated", "Invito accettato e accesso attivato"],
+  ["Representative left", "Il referente ha lasciato l’associazione"],
+  ["Representative revoked", "Referente revocato"],
+  ["Association active", "Associazione riattivata"],
+  ["Association suspended", "Associazione sospesa"],
+  ["Association archived", "Associazione archiviata"],
+  ["Profile unpublished", "Scheda rimossa dal sito"],
+  ["Internal note updated", "Nota interna aggiornata"],
+  ["Profile published by PoliNetwork", "Scheda pubblicata da PoliNetwork"],
+  ["Representative role changed", "Ruolo del referente cambiato da PoliNetwork"],
+  ["Representative added by PoliNetwork", "Referente aggiunto da PoliNetwork"],
+  ["Association merged into another", "Associazione unita a un’altra"],
+  ["Association merged into this one", "Un’altra associazione è stata unita a questa"],
+  ["Association deleted", "Associazione eliminata"],
+  ["Association restored", "Associazione ripristinata"],
+])
+
+export function eventLabel(action: string) {
+  return eventLabels.get(action) ?? action
+}

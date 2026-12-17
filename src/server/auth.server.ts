@@ -220,7 +220,7 @@ export async function loadAccess(session: RequestSession, backend: BackendClient
   if (isAgentMode() && !session.accessToken) {
     return {
       status: "authorized",
-      user: { ...session.user, telegramId: "1" },
+      user: { ...session.user, telegramId: env.AGENT_TELEGRAM_ID === "none" ? null : env.AGENT_TELEGRAM_ID },
       permissions: agentPermissions(env.AGENT_PERMISSIONS),
     }
   }
@@ -233,32 +233,27 @@ export async function loadAccess(session: RequestSession, backend: BackendClient
   return access
 }
 
+/**
+ * Drops the session's cached `me.access`, so the next request reads it again: after the person linked a login method in
+ * PoliNetwork Auth, their Telegram ID or socio record shows at once.
+ */
+export function forgetAccess(session: RequestSession) {
+  accessCache.delete(session.key)
+}
+
 /** Whether `me.access` admits the session's account to the dashboard, with the permissions it holds. */
 export async function accessOf(
   session: RequestSession,
   result: { telegramId: string | null; permissions: string[]; stale: boolean }
 ): Promise<DashboardAccess> {
   const user = { ...session.user, telegramId: result.telegramId }
-  const admitted =
-    canEnterDashboard(result.permissions) || (!result.stale && (await hasRegulationsAccess(session.accessToken)))
+  // Any signed-in account may apply to represent an association, so a fresh snapshot always admits: navigation and
+  // server functions gate every other page (Regolamenti › Bozze for an assigned draft or a delega, My area with
+  // people:self). A stale snapshot admits only what the permissions it carries open.
+  const admitted = canEnterDashboard(result.permissions) || !result.stale
   return admitted
     ? { status: "authorized", user, permissions: result.permissions }
     : { status: "forbidden", user, stale: result.stale }
-}
-
-/**
- * Whether someone without `admin:access` or `people:self` has a way into Regolamenti: a draft they're assigned to, or a
- * delega to rectify (`regulations.me.get`, open to any signed-in account). A failure denies.
- */
-async function hasRegulationsAccess(accessToken: string | null) {
-  try {
-    const { backendRegulationsApi } = await import("@/features/regulations/regulations.api.server")
-    const me = await backendRegulationsApi(accessToken).getMe()
-    return me.assignedDrafts + me.deleghe > 0
-  } catch (error) {
-    console.error(error)
-    return false
-  }
 }
 
 function redirectResponse(location: string, cookies: string[], status = 303) {

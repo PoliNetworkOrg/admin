@@ -42,11 +42,9 @@ import type { EsignProfile } from "@/lib/api/types"
 import { cn } from "@/lib/utils"
 
 import { FieldError, quietField } from "./composer-fields"
+import { MAX_PLACES } from "./placement"
 import { type Place, SIGN_ROLES, type SignerDraft } from "./places"
 import { YouChip } from "./request-status"
-
-/** Boxes one signer may have in a document (the backend's limit). */
-export const MAX_PLACES = 20
 
 /**
  * Row columns: the order number (while the order holds), the role, the person and the row's action. The role fits
@@ -124,6 +122,8 @@ type SignerRowProps = {
   cantSign?: string
   /** A blocked submit made `cantSign` an error. */
   attempted: boolean
+  /** Why the row's boxes can't be sent as they are (`placesProblem`). */
+  placesProblem?: string | null
   pointed: boolean
   onPoint: (inside: boolean) => void
   /** A free row's role, as typed; `onRoleDone` when its field loses the focus. */
@@ -154,6 +154,7 @@ export function SignerRow({
   isMe,
   cantSign,
   attempted,
+  placesProblem,
   pointed,
   onPoint,
   onRole,
@@ -256,7 +257,7 @@ export function SignerRow({
             </>
           )}
           <MenuItem disabled={row.places.length >= MAX_PLACES} onClick={onAddPlace}>
-            <Plus aria-hidden /> Add a place
+            <Plus aria-hidden /> Add a spot
           </MenuItem>
           {row.places.length === 1 && (
             <MenuItem onClick={() => onMovePlace(0)}>
@@ -274,17 +275,28 @@ export function SignerRow({
           </MenuItem>
         </MenuContent>
       </Menu>
-      {row.places.length > 1 && (
-        <PlaceChips
-          // Under the role, so two place buttons fit on one line.
-          className={cn("pb-2", numbered ? "col-span-3 col-start-2" : "col-span-3")}
-          name={person.name}
-          places={row.places}
-          onShow={onShowPlace}
-          onKind={onPlaceKind}
-          onMove={onMovePlace}
-          onRemove={onRemovePlace}
-        />
+      <PlaceChips
+        // Under the role, so two place buttons fit on one line.
+        className={cn("pb-2", numbered ? "col-span-3 col-start-2" : "col-span-3")}
+        name={person.name}
+        places={row.places}
+        onAdd={onAddPlace}
+        onShow={onShowPlace}
+        onKind={onPlaceKind}
+        onMove={onMovePlace}
+        onRemove={onRemovePlace}
+      />
+      {placesProblem && (
+        <div className={cn("pb-2", detailCell(numbered))}>
+          {attempted ? (
+            <FieldError>{placesProblem}</FieldError>
+          ) : (
+            <p className="flex items-center gap-1.5 text-[12px] text-(--pn-warning-fg)">
+              <TriangleAlert aria-hidden className="size-3.5 shrink-0" />
+              {placesProblem}
+            </p>
+          )}
+        </div>
       )}
       {cantSign !== undefined && (
         <div className={cn("pb-2", detailCell(numbered))}>
@@ -380,11 +392,16 @@ export function SpotRow({
   )
 }
 
-/** A signer's places when they have several, one menu each: the person appears once however many places they sign. */
+/**
+ * A signer's places when they have several, one menu each: the person appears once however many places they sign.
+ * "Add spot" adds another box on the page in view, a mark by default (the one signature, shown again there). However
+ * many spots, one PIN signs them all.
+ */
 function PlaceChips({
   name,
   places,
   className,
+  onAdd,
   onShow,
   onKind,
   onMove,
@@ -393,57 +410,72 @@ function PlaceChips({
   name: string
   places: Place[]
   className?: string
+  onAdd: () => void
   onShow: (at: number | null) => void
   onKind: (at: number, kind: Place["kind"]) => void
   onMove: (at: number) => void
   onRemove: (at: number) => void
 }) {
   const signatures = places.filter((p) => p.kind === "signature").length
+  const several = places.length > 1
   return (
     <div className={cn("flex flex-wrap items-center gap-1.5", className)}>
-      {places.map((p, at) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: places have no identity but their order
-        <Menu key={at} onOpenChange={(open) => onShow(open ? at : null)}>
-          <MenuTrigger
-            render={
-              <Button
-                variant="outline"
-                size="sm"
-                aria-label={`${p.kind === "mark" ? "Mark" : "Signature"} of ${name} on page ${p.page + 1}`}
-                className="tabular-nums"
-              />
-            }
-          >
-            {p.kind === "mark" ? <Stamp aria-hidden /> : <PenLine aria-hidden />}
-            {p.kind === "mark" ? "Mark" : "Signature"} · p. {p.page + 1}
-            <ChevronDown aria-hidden className="text-(--pn-fg-muted)" />
-          </MenuTrigger>
-          <MenuContent align="start" className="w-60">
-            <MenuGroup>
-              <MenuLabel>Page {p.page + 1}</MenuLabel>
-              <MenuRadioGroup
-                value={p.kind}
-                onValueChange={(value: string) => onKind(at, value === "mark" ? "mark" : "signature")}
-              >
-                <MenuRadioItem value="signature">Full signature</MenuRadioItem>
-                <MenuRadioItem value="mark" disabled={p.kind === "signature" && signatures === 1}>
-                  Mark only
-                </MenuRadioItem>
-              </MenuRadioGroup>
-              <p className="px-2 pt-0.5 pb-1.5 text-[12px] text-pretty text-(--pn-fg-muted)">
-                A mark shows the signature again without signing twice.
-              </p>
-            </MenuGroup>
-            <MenuSeparator />
-            <MenuItem onClick={() => onMove(at)}>
-              <MapPin aria-hidden /> Move to another spot
-            </MenuItem>
-            <MenuItem variant="destructive" onClick={() => onRemove(at)}>
-              <Trash2 aria-hidden /> Remove
-            </MenuItem>
-          </MenuContent>
-        </Menu>
-      ))}
+      {several &&
+        places.map((p, at) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: places have no identity but their order
+          <Menu key={at} onOpenChange={(open) => onShow(open ? at : null)}>
+            <MenuTrigger
+              render={
+                <Button
+                  variant="outline"
+                  size="sm"
+                  aria-label={`${p.kind === "mark" ? "Mark" : "Signature"} of ${name} on page ${p.page + 1}`}
+                  className="tabular-nums"
+                />
+              }
+            >
+              {p.kind === "mark" ? <Stamp aria-hidden /> : <PenLine aria-hidden />}
+              {p.kind === "mark" ? "Mark" : "Signature"} · p. {p.page + 1}
+              <ChevronDown aria-hidden className="text-(--pn-fg-muted)" />
+            </MenuTrigger>
+            <MenuContent align="start" className="w-60">
+              <MenuGroup>
+                <MenuLabel>Page {p.page + 1}</MenuLabel>
+                <MenuRadioGroup
+                  value={p.kind}
+                  onValueChange={(value: string) => onKind(at, value === "mark" ? "mark" : "signature")}
+                >
+                  <MenuRadioItem value="signature">Full signature</MenuRadioItem>
+                  <MenuRadioItem value="mark" disabled={p.kind === "signature" && signatures === 1}>
+                    Mark only
+                  </MenuRadioItem>
+                </MenuRadioGroup>
+                <p className="px-2 pt-0.5 pb-1.5 text-[12px] text-pretty text-(--pn-fg-muted)">
+                  A mark shows the signature again without signing twice.
+                </p>
+              </MenuGroup>
+              <MenuSeparator />
+              <MenuItem onClick={() => onMove(at)}>
+                <MapPin aria-hidden /> Move to another spot
+              </MenuItem>
+              <MenuItem variant="destructive" onClick={() => onRemove(at)}>
+                <Trash2 aria-hidden /> Remove
+              </MenuItem>
+            </MenuContent>
+          </Menu>
+        ))}
+      {places.length < MAX_PLACES && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className={cn(buttonMotion, "-ml-1 text-(--pn-fg-muted)", !several && "-ml-2.5")}
+          aria-label={`Add a spot for ${name}`}
+          onClick={onAdd}
+        >
+          <Plus aria-hidden /> Add spot
+        </Button>
+      )}
+      {several && <p className="w-full text-[12px] text-(--pn-fg-muted)">One PIN signs all {places.length} spots.</p>}
     </div>
   )
 }

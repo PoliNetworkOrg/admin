@@ -1,10 +1,12 @@
 import {
+  CalendarDays,
   BookOpen,
   CircleCheck,
   CircleQuestionMark,
   ClipboardList,
   Cloud,
   Crown,
+  FileCheck2,
   FilePenLine,
   FileText,
   Files,
@@ -12,6 +14,7 @@ import {
   FolderKanban,
   FolderTree,
   Globe,
+  Handshake,
   HeartHandshake,
   IdCard,
   HardDrive,
@@ -24,11 +27,11 @@ import {
   type LucideIcon,
   Landmark,
   Scale,
-  ScrollText,
   MessageCircle,
   MessagesSquare,
   MonitorDown,
   PenLine,
+  ScrollText,
   Send,
   ShieldCheck,
   Tags,
@@ -50,6 +53,7 @@ export type DashboardPath = Extract<keyof FileRoutesByTo, `/dashboard${string}`>
 
 export type ServiceId =
   | "overview"
+  | "associations"
   | "people"
   | "telegram"
   | "whatsapp"
@@ -58,6 +62,7 @@ export type ServiceId =
   | "esign"
   | "regulations"
   | "reports"
+  | "audit"
   | "account"
 
 export type Section = {
@@ -117,6 +122,10 @@ export type Service = {
 
 export type PageMatch =
   | { kind: "overview" }
+  | { kind: "association-portal" }
+  | { kind: "association-detail"; id: string }
+  | { kind: "association-events" }
+  | { kind: "association-event"; eventId: string }
   | { kind: "account" }
   | { kind: "account-me" }
   | { kind: "people-overview" }
@@ -140,7 +149,7 @@ export type PageMatch =
   | { kind: "m365-groups" }
   | { kind: "m365-members" }
   | { kind: "web-projects" }
-  | { kind: "web-associations" }
+  | { kind: "web-project"; projectId: number }
   | { kind: "web-freshman" }
   | { kind: "web-documents" }
   | { kind: "web-faqs" }
@@ -151,6 +160,7 @@ export type PageMatch =
   | { kind: "web-tag"; tag: string }
   | { kind: "esign-inbox" }
   | { kind: "esign-requests" }
+  | { kind: "esign-files" }
   | { kind: "esign-request"; id: string }
   | { kind: "esign-new" }
   | { kind: "esign-sign" }
@@ -166,6 +176,7 @@ export type PageMatch =
   | { kind: "regulations-deleghe" }
   | { kind: "reports-open" }
   | { kind: "reports-closed" }
+  | { kind: "audit-log" }
   | { kind: "not-found" }
 
 export type PageKind = PageMatch["kind"]
@@ -371,13 +382,6 @@ const web: Service = {
   path: "/dashboard/web/projects",
   sections: [
     { id: "projects", title: "Projects", icon: FolderKanban, path: "/dashboard/web/projects" },
-    {
-      id: "associations",
-      title: "Associations",
-      icon: Users,
-      path: "/dashboard/web/associations",
-      searchPlaceholder: "Search associations…",
-    },
     { id: "freshman", title: "Freshman", icon: BookOpen, path: "/dashboard/web/freshman" },
     { id: "documents", title: "Documents", icon: FileText, path: "/dashboard/web/documents" },
     {
@@ -389,7 +393,7 @@ const web: Service = {
     },
     {
       id: "acknowledgements",
-      title: "Riconoscimenti",
+      title: "Ringraziamenti",
       icon: HeartHandshake,
       path: "/dashboard/web/acknowledgements",
     },
@@ -432,6 +436,14 @@ const esign: Service = {
       path: "/dashboard/esign/requests",
       permission: "esign:sign",
       searchPlaceholder: "Search by title or signer…",
+    },
+    {
+      id: "files",
+      title: "Signed files",
+      icon: FileCheck2,
+      path: "/dashboard/esign/files",
+      permission: "esign:sign",
+      searchPlaceholder: "Search by title, file or signer…",
     },
     {
       id: "drives",
@@ -477,6 +489,31 @@ const regulations: Service = {
   ],
 }
 
+const associations: Service = {
+  id: "associations",
+  title: "Associazioni",
+  short: "Associazioni",
+  // Not People's UsersRound: the two sit side by side in the rail.
+  icon: Handshake,
+  path: "/dashboard/associations",
+  sections: [
+    {
+      id: "portal",
+      title: "Portale associazioni",
+      icon: Handshake,
+      path: "/dashboard/associations",
+      selfService: true,
+    },
+    {
+      id: "events",
+      title: "Eventi",
+      icon: CalendarDays,
+      path: "/dashboard/associations/events",
+      permission: "associations:review",
+    },
+  ],
+}
+
 const reports: Service = {
   id: "reports",
   title: "Reports",
@@ -503,9 +540,27 @@ const reports: Service = {
   ],
 }
 
+const audit: Service = {
+  id: "audit",
+  title: "Audit log",
+  short: "Audit",
+  icon: ScrollText,
+  path: "/dashboard/audit-log",
+  sections: [
+    {
+      id: "audit-log",
+      title: "Audit log",
+      icon: ScrollText,
+      path: "/dashboard/audit-log",
+      permission: "audit:read",
+    },
+  ],
+}
+
 /** Rail order: Overview, services with sections, then Account. */
 export const services: Service[] = [
   overview,
+  associations,
   people,
   telegram,
   whatsapp,
@@ -514,6 +569,7 @@ export const services: Service[] = [
   esign,
   regulations,
   reports,
+  audit,
   account,
 ]
 
@@ -566,14 +622,22 @@ function section(service: Service, id: string): Section | null {
 
 /** Matches a full pathname ("/dashboard/telegram/users/123"); anything outside `/dashboard` is not found. */
 export function matchPath(pathname: string): PageMatch {
-  const [root, ...segments] = pathname
-    .split("/")
-    .filter(Boolean)
-    .map((segment) => decodeURIComponent(segment))
+  const segments = pathname.split("/").filter(Boolean)
+  try {
+    for (let i = 0; i < segments.length; i++) segments[i] = decodeURIComponent(segments[i])
+  } catch (error) {
+    console.error(error)
+    return { kind: "not-found" }
+  }
+  const [root, ...pageSegments] = segments
   if (root !== "dashboard") return { kind: "not-found" }
-  const [head, second, third, ...rest] = segments
+  const [head, second, third, ...rest] = pageSegments
 
   if (head === undefined) return { kind: "overview" }
+  if (head === "associations" && second === "events" && rest.length === 0)
+    return third === undefined ? { kind: "association-events" } : { kind: "association-event", eventId: third }
+  if (head === "associations" && third === undefined)
+    return second ? { kind: "association-detail", id: second } : { kind: "association-portal" }
   if (head === "account" && second === undefined) return { kind: "account" }
   if (head === "account" && second === "me" && third === undefined && rest.length === 0) return { kind: "account-me" }
 
@@ -628,7 +692,7 @@ export function matchPath(pathname: string): PageMatch {
   if (head === "web") {
     if (third === undefined) {
       if (second === "projects") return { kind: "web-projects" }
-      if (second === "associations") return { kind: "web-associations" }
+      if (second === "associations") return { kind: "association-portal" }
       if (second === "freshman") return { kind: "web-freshman" }
       if (second === "guides") return { kind: "web-freshman" }
       if (second === "documents") return { kind: "web-documents" }
@@ -638,12 +702,16 @@ export function matchPath(pathname: string): PageMatch {
       if (second === "groups-by-label") return { kind: "web-categories" }
     }
     if (second === "tags" && third !== undefined) return { kind: "web-tag", tag: third }
+    if (second === "projects" && third !== undefined && /^[1-9]\d*$/.test(third)) {
+      return { kind: "web-project", projectId: Number(third) }
+    }
   }
 
   if (head === "esign") {
     if (third === undefined) {
       if (second === "inbox") return { kind: "esign-inbox" }
       if (second === "requests") return { kind: "esign-requests" }
+      if (second === "files") return { kind: "esign-files" }
       if (second === "new") return { kind: "esign-new" }
       if (second === "sign") return { kind: "esign-sign" }
       if (second === "drives") return { kind: "esign-drives" }
@@ -666,11 +734,18 @@ export function matchPath(pathname: string): PageMatch {
     if (second === "resolved") return { kind: "reports-closed" }
   }
 
+  if (head === "audit-log" && second === undefined) return { kind: "audit-log" }
+
   return { kind: "not-found" }
 }
 
 export function serviceFor(match: PageMatch): Service {
   switch (match.kind) {
+    case "association-portal":
+    case "association-detail":
+    case "association-events":
+    case "association-event":
+      return associations
     case "overview":
     case "not-found":
       return overview
@@ -702,7 +777,7 @@ export function serviceFor(match: PageMatch): Service {
     case "m365-members":
       return m365
     case "web-projects":
-    case "web-associations":
+    case "web-project":
     case "web-freshman":
     case "web-documents":
     case "web-faqs":
@@ -714,6 +789,7 @@ export function serviceFor(match: PageMatch): Service {
       return web
     case "esign-inbox":
     case "esign-requests":
+    case "esign-files":
     case "esign-request":
     case "esign-new":
     case "esign-sign":
@@ -732,12 +808,21 @@ export function serviceFor(match: PageMatch): Service {
     case "reports-open":
     case "reports-closed":
       return reports
+    case "audit-log":
+      return audit
   }
 }
 
 /** The panel section a page belongs to. Deep pages return their parent section (see `isDeepPage`). */
 export function sectionFor(match: PageMatch): Section | null {
   switch (match.kind) {
+    case "association-portal":
+    case "association-detail":
+    // Representatives open their events from their association; approvers reach them from the queue too.
+    case "association-event":
+      return section(associations, "portal")
+    case "association-events":
+      return section(associations, "events")
     case "overview":
     case "not-found":
       return null
@@ -781,9 +866,8 @@ export function sectionFor(match: PageMatch): Section | null {
     case "m365-members":
       return section(m365, "members")
     case "web-projects":
+    case "web-project":
       return section(web, "projects")
-    case "web-associations":
-      return section(web, "associations")
     case "web-freshman":
       return section(web, "freshman")
     case "web-documents":
@@ -805,6 +889,8 @@ export function sectionFor(match: PageMatch): Section | null {
     case "esign-request":
     case "esign-new":
       return section(esign, "requests")
+    case "esign-files":
+      return section(esign, "files")
     case "esign-drives":
       return section(esign, "drives")
     case "esign-setup":
@@ -824,15 +910,20 @@ export function sectionFor(match: PageMatch): Section | null {
       return section(reports, "open")
     case "reports-closed":
       return section(reports, "closed")
+    case "audit-log":
+      return section(audit, "audit-log")
   }
 }
 
 /** Deep pages are reached from a section but are not themselves in the panel. */
 export function isDeepPage(match: PageMatch): boolean {
   return (
+    match.kind === "association-detail" ||
+    match.kind === "association-event" ||
     match.kind === "telegram-user" ||
     match.kind === "web-category" ||
     match.kind === "web-tag" ||
+    match.kind === "web-project" ||
     match.kind === "people-person" ||
     match.kind === "people-team" ||
     match.kind === "people-socio" ||
@@ -857,14 +948,15 @@ export function documentTitle(match: PageMatch): string {
 }
 
 /**
- * Counts that mark a service or one of its sections: open reports, documents waiting for the user's signature, and
- * transfer receipts waiting for review in this fee year.
+ * Counts that mark a service or one of its sections: open reports, documents waiting for the user's signature,
+ * transfer receipts waiting for review in this fee year, and People roles waiting for approval.
  */
 export type PendingCounts = {
   reports: Promise<number | null>
   signatures: Promise<number | null>
   fees: Promise<number | null>
   deletion: Promise<number | null>
+  approvals: Promise<number | null>
 }
 
 const NO_COUNT: Promise<number | null> = Promise.resolve(null)
@@ -889,5 +981,6 @@ export function sectionPending(
   if (serviceId === "esign" && sectionId === "inbox") return pending.signatures
   if (serviceId === "people" && sectionId === "deletion") return pending.deletion
   if (serviceId === "people" && sectionId === "fees") return pending.fees
+  if (serviceId === "people" && sectionId === "linking") return pending.approvals
   return NO_COUNT
 }

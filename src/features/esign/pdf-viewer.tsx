@@ -1,7 +1,17 @@
 import { Minus, Plus, ScanLine } from "lucide-react"
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask, TextLayer } from "pdfjs-dist"
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url"
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import {
+  type ReactNode,
+  type Ref,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import { z } from "zod"
 
 import { IconButton, InlineAlert } from "@/components/primitives"
@@ -14,6 +24,15 @@ export type PageSize = { width: number; height: number }
 
 /** A page and a fraction of its height; with `ifHidden`, only brought into view when `y ± height / 2` isn't. */
 export type PdfFocus = { page: number; y: number; height?: number; ifHidden?: boolean }
+
+/**
+ * What the viewer shows: the page in its middle, and the band of that page on screen (fractions of its height).
+ * `browsed`: the user has scrolled the pages themselves (wheel, touch, keys, scrollbar) since the document came.
+ */
+export type PdfView = { page: number; top: number; bottom: number; browsed: boolean }
+
+/** Read from outside, e.g. to put a new box on the page the user is looking at. */
+export type PdfViewerHandle = { view: () => PdfView | null }
 
 type PdfViewerProps = {
   /**
@@ -56,6 +75,7 @@ type PdfViewerProps = {
   locale?: "en" | "it"
   /** Extra classes on the frame, e.g. `min-h-0` in a dialog that must fit short windows. */
   className?: string
+  handleRef?: Ref<PdfViewerHandle>
 }
 
 const COPY = {
@@ -124,6 +144,7 @@ export function PdfViewer({
   fill = true,
   locale = "en",
   className,
+  handleRef,
 }: PdfViewerProps) {
   const copy = COPY[locale]
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -235,6 +256,25 @@ export function PdfViewer({
     centerOn(container, focus.page, focus.y)
   }, [focus, laidOut])
 
+  /** The user scrolled the pages themselves since the document came; programmatic scrolls don't count. */
+  const browsed = useRef(false)
+  useEffect(() => {
+    browsed.current = false
+  }, [data])
+  useImperativeHandle(
+    handleRef,
+    () => ({
+      view: () => {
+        const container = scrollRef.current
+        return container ? { ...shownBand(container), browsed: browsed.current } : null
+      },
+    }),
+    []
+  )
+  const markBrowsed = () => {
+    browsed.current = true
+  }
+
   /** Follows a link inside the document: its destination goes to the top of the viewer. */
   const navigate = useCallback((page: number, y: number) => {
     const container = scrollRef.current
@@ -301,7 +341,17 @@ export function PdfViewer({
         className="min-h-0 flex-1 overflow-auto bg-(--pn-sunken) focus-visible:outline-offset-[-2px]"
         data-pdf-scroll
         onScroll={(event) => {
-          reading.current = middleOf(event.currentTarget)
+          const point = middleOf(event.currentTarget)
+          reading.current = point
+          // The page in the middle of the viewer, whatever its zoom: a page taller than the viewer counts too.
+          if (point) setCurrentPage(point.page)
+        }}
+        onWheel={markBrowsed}
+        onTouchMove={markBrowsed}
+        onKeyDown={markBrowsed}
+        onPointerDown={(event) => {
+          // The scrollbar: a press on the region itself, not on a page.
+          if (event.target === event.currentTarget) markBrowsed()
         }}
       >
         {error ? (
@@ -321,7 +371,6 @@ export function PdfViewer({
                   doc={doc}
                   root={scrollRef}
                   cursor={cursor}
-                  onVisible={setCurrentPage}
                   onPainted={painted}
                   onClick={onPageClick}
                   onNavigate={navigate}
@@ -369,6 +418,18 @@ function inView(container: HTMLElement, page: number, y: number, height: number)
   return top >= view.top && bottom <= view.top + container.clientHeight
 }
 
+/** The page in the middle of the viewer and the band of it on screen, in fractions of its height. */
+function shownBand(container: HTMLElement): Omit<PdfView, "browsed"> {
+  const point = middleOf(container)
+  const element = point && container.querySelector<HTMLElement>(`[data-page="${point.page}"]`)
+  if (!point || !element) return { page: 0, top: 0, bottom: 1 }
+  const box = element.getBoundingClientRect()
+  const view = container.getBoundingClientRect()
+  const top = (view.top - box.top) / box.height
+  const bottom = (view.top + container.clientHeight - box.top) / box.height
+  return { page: point.page, top: Math.max(top, 0), bottom: Math.min(bottom, 1) }
+}
+
 /** The point of a page in the middle of the viewer, the inverse of `centerOn`. */
 function middleOf(container: HTMLElement) {
   const middle = container.getBoundingClientRect().top + container.clientHeight / 2
@@ -388,7 +449,6 @@ type PdfPageProps = {
   doc: Doc | null
   root: React.RefObject<HTMLDivElement | null>
   cursor: "default" | "crosshair"
-  onVisible: (index: number) => void
   onPainted: (index: number, doc: Doc) => void
   onClick?: (page: number, x: number, y: number) => void
   /** A link inside the document was followed, to a page and a fraction of its height. */
@@ -413,7 +473,6 @@ function PdfPage({
   doc,
   root,
   cursor,
-  onVisible,
   onPainted,
   onClick,
   onNavigate,
@@ -438,19 +497,9 @@ function PdfPage({
       root: root.current,
       rootMargin: "800px 0px",
     })
-    const visibleObserver = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) onVisible(index)
-      },
-      { root: root.current, threshold: 0.5 }
-    )
     nearObserver.observe(element)
-    visibleObserver.observe(element)
-    return () => {
-      nearObserver.disconnect()
-      visibleObserver.disconnect()
-    }
-  }, [index, onVisible, root])
+    return () => nearObserver.disconnect()
+  }, [root])
 
   /** The page size whose drawing the canvas holds: another size would show the old drawing stretched. */
   const drawn = useRef<string | null>(null)

@@ -12,7 +12,6 @@ import {
   FilterMenu,
   IconButton,
   NavCard,
-  PlatformGlyph,
   RecordHeader,
   RowActions,
   SectionHeading,
@@ -32,12 +31,14 @@ import {
   personName,
   type TeamAssignment,
   teamName,
+  telegramSearchText,
   waitingForAuth,
 } from "./people-format"
 import { useDialog, useDialogState } from "./people-hooks"
 import { ActionMenu, AssignmentBadge, PersonCell } from "./people-ui"
 import { type PersonRow, type TeamId, type TeamRole, type TeamSummary, teamFields } from "./people.contract"
 import { AddToTeamDialog, EditTeamFieldsDialog, EndTeamMembershipDialog, type TeamMemberTarget } from "./team-dialogs"
+import { TelegramAccount } from "./telegram-ui"
 
 /** One person's membership of one team: a table row on the Teams pages. */
 type TeamRow = { person: PersonRow; membership: TeamAssignment }
@@ -77,7 +78,7 @@ function targetOf(row: TeamRow): TeamMemberTarget {
 function matchesQuery(row: TeamRow, query: string) {
   if (!query) return true
   const fieldValues = Object.values(row.membership.fields).flat()
-  return [personName(row.person), row.person.telegramUsername ?? "", ...fieldValues].some((value) =>
+  return [personName(row.person), telegramSearchText(row.person.telegram), ...fieldValues].some((value) =>
     value.toLocaleLowerCase().includes(query.replace(/^@/, ""))
   )
 }
@@ -541,15 +542,8 @@ export function TeamPage({ team, asSection = false }: { team: TeamSummary; asSec
                   width: 176,
                   priority: 3,
                   mobile: "meta",
-                  cell: (row) =>
-                    row.person.telegramUsername ? (
-                      <span className="flex min-w-0 items-center gap-1.5">
-                        <PlatformGlyph platform="tg" className="size-3.5 shrink-0" />
-                        <span className="truncate font-mono text-[13px]">@{row.person.telegramUsername}</span>
-                      </span>
-                    ) : (
-                      <Unset />
-                    ),
+                  // Without `people:read` rows don't open the record, so the value itself opens Telegram.
+                  cell: (row) => <TelegramAccount telegram={row.person.telegram} size="cell" link={!canRead} />,
                 } satisfies DataTableColumn<TeamRow>,
                 {
                   id: "phone",

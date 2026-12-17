@@ -1,4 +1,4 @@
-import { Link2, Mail, Plus, UsersRound } from "lucide-react"
+import { Link2, ListPlus, Mail, Plus, Trash2, UsersRound } from "lucide-react"
 import { useDeferredValue, useState } from "react"
 
 import {
@@ -21,26 +21,39 @@ import { Button } from "@/components/ui/button"
 import { pluralize } from "@/lib/format"
 
 import { type AccountAction, AccountActionDialog } from "./account-action-dialog"
+import { AddPeopleDialog } from "./add-people-dialog"
+import { BulkActionDialog } from "./bulk-action-dialog"
+import { DeletePersonDialog } from "./delete-person-dialog"
 import { LinkAccountDialog } from "./link-account-dialog"
+import { type BulkAction, bulkTargets, type InvitesById } from "./people-bulk"
 import {
   ACCOUNT_STATUS,
+  accountState,
   CAMPUS_LABEL,
   currentAdmin,
   currentAssignments,
   currentCapo,
   currentTeams,
   hasNoRoles,
+  hasSocioNumbers,
+  mayBeDeleted,
   openRefusals,
   personName,
   roleLabels,
   teamName,
+  TELEGRAM_FILTER_LABEL,
+  TELEGRAM_TEST,
+  type TelegramFilter,
+  telegramSearchText,
 } from "./people-format"
-import { ActionMenu, PersonCell, StateBadge, TruncatedChip } from "./people-ui"
+import { useDialog, useDialogState } from "./people-hooks"
+import { ActionMenu, PersonCell, socioColumn, StateBadge, TruncatedChip } from "./people-ui"
 import {
   ACCOUNT_STATUSES,
   type AccountStatus,
   CAMPUS_IDS,
   type CampusId,
+  type Invite,
   type PersonRow,
   SCHOOL_IDS,
   SCHOOLS,
@@ -50,6 +63,8 @@ import {
   type TeamSummary,
 } from "./people.contract"
 import { PersonDialog } from "./person-dialog"
+import { SelectionBar } from "./selection-bar"
+import { OpenInTelegramButton, TelegramAccount } from "./telegram-ui"
 
 type RoleFilter = "admin" | "capo" | "team" | "none"
 type ChangeFilter = "pending" | "sent" | "refused"
@@ -60,9 +75,18 @@ type Filters = {
   change: ChangeFilter | null
   campus: CampusId | null
   school: SchoolId | null
+  telegram: TelegramFilter | null
 }
 
-const NO_FILTERS: Filters = { role: null, team: null, account: null, change: null, campus: null, school: null }
+const NO_FILTERS: Filters = {
+  role: null,
+  team: null,
+  account: null,
+  change: null,
+  campus: null,
+  school: null,
+  telegram: null,
+}
 
 const ROLE_TEST = {
   admin: (person) => currentAdmin(person) !== null,
@@ -91,12 +115,13 @@ function matchesFilters(person: PersonRow, filters: Filters) {
   if (filters.change && !CHANGE_TEST[filters.change](person)) return false
   if (filters.campus && person.campus !== filters.campus) return false
   if (filters.school && person.course?.school !== filters.school) return false
+  if (filters.telegram && !TELEGRAM_TEST[filters.telegram](person)) return false
   return true
 }
 
 function matchesQuery(person: PersonRow, query: string) {
   if (query === "") return true
-  const haystack = `${personName(person)} ${person.contactEmail ?? ""} ${person.telegramUsername ?? ""} ${person.id} ${person.course?.name ?? ""}`
+  const haystack = `${personName(person)} ${person.contactEmail ?? ""} ${telegramSearchText(person.telegram)} ${person.id} ${person.course?.name ?? ""}`
   return haystack.toLocaleLowerCase().includes(query.replace(/^@/, ""))
 }
 
@@ -110,7 +135,7 @@ function ChangesBadge({ person }: { person: PersonRow }) {
   return null
 }
 
-const columns: DataTableColumn<PersonRow>[] = [
+const columns = (invites: InvitesById, canReadSoci: boolean): DataTableColumn<PersonRow>[] => [
   {
     id: "name",
     label: "Name",
@@ -130,7 +155,7 @@ const columns: DataTableColumn<PersonRow>[] = [
             ) : (
               <span className="text-xs text-(--pn-fg-muted)">No roles</span>
             )}
-            <StateBadge state={ACCOUNT_STATUS[person.account.status]} />
+            <StateBadge state={accountState(person.account, invites.get(person.id))} />
             <ChangesBadge person={person} />
           </span>
         </>
@@ -169,16 +194,41 @@ const columns: DataTableColumn<PersonRow>[] = [
     label: "Account",
     width: 136,
     mobile: "hidden",
-    cell: (person) => <StateBadge state={ACCOUNT_STATUS[person.account.status]} />,
+    cell: (person) => <StateBadge state={accountState(person.account, invites.get(person.id))} />,
   },
+  {
+    id: "telegram",
+    label: "Telegram",
+    width: 176,
+    priority: 2,
+    mobile: "hidden",
+    cell: (person) => <TelegramAccount telegram={person.telegram} size="cell" />,
+  },
+  ...(canReadSoci ? [socioColumn((person: PersonRow) => person, 4)] : []),
 ]
 
 const DEFAULT_SORT: TableSort = { column: "name", direction: "asc" }
 
-/** People › Overview: one row per record, with its roles, where they stand with Auth, and its account. */
-export function PeopleOverviewPage({ people, teams }: { people: PersonRow[]; teams: TeamSummary[] }) {
+/**
+ * People › Overview: one row per record, with its roles, where they stand with Auth, and its account. People writers
+ * select rows (or every row the filters match) for bulk invites and roles, and add people in bulk.
+ */
+export function PeopleOverviewPage({
+  people,
+  teams,
+  invites,
+}: {
+  people: PersonRow[]
+  teams: TeamSummary[]
+  /** Open and expired invites, which tell Send from Resend. */
+  invites: Invite[]
+}) {
   const canWrite = useCan("people:write")
+  const canAppoint = useCan("people:appoint")
   const canLink = useCan("people:link")
+  const canReadSoci = useCan("soci:read")
+  const canDelete = useCan("people:delete")
+  const hasMenu = canWrite || canLink || canDelete
   const [query, setQuery] = useState("")
   const deferredQuery = useDeferredValue(query.trim().toLocaleLowerCase())
   const [filters, setFilters] = useState(NO_FILTERS)
@@ -192,22 +242,35 @@ export function PeopleOverviewPage({ people, teams }: { people: PersonRow[]; tea
   const [linkTarget, setLinkTarget] = useState<PersonRow | null>(null)
   const [linkOpen, setLinkOpen] = useState(false)
   const linkKey = useOpenGeneration(linkOpen)
+  const [selected, setSelected] = useState<ReadonlySet<string | number>>(new Set())
+  const bulk = useDialog<{ action: BulkAction; people: PersonRow[] }>()
+  const addPeople = useDialogState()
+  const deletion = useDialog<{ id: string; name: string; capo: boolean }>()
+  const invitesById: InvitesById = new Map(invites.map((invite) => [invite.personId, invite]))
 
   const filtered = people.filter((person) => matchesFilters(person, filters) && matchesQuery(person, deferredQuery))
   const sign = sort.direction === "asc" ? 1 : -1
   const sorted = filtered.toSorted((a, b) => personName(a).localeCompare(personName(b)) * sign)
-  const rows = sorted.slice((page - 1) * pageSize, page * pageSize)
+  // The page keeps its position when rows change; it only clamps when rows disappear (a delete, a merge).
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(sorted.length / pageSize)))
+  const rows = sorted.slice((currentPage - 1) * pageSize, currentPage * pageSize)
   const narrowed = deferredQuery !== "" || Object.values(filters).some((value) => value !== null)
+  // Only the selected rows the search and filters show: an action never reaches rows out of sight.
+  const selectedPeople = filtered.filter((person) => selected.has(person.id))
+  const targets = bulkTargets(selectedPeople, invitesById)
 
+  // A new search or filter starts a new selection, so an action never reaches rows out of sight.
   function setFilter<K extends keyof Filters>(key: K, value: Filters[K]) {
     setFilters((current) => ({ ...current, [key]: value }))
     setPage(1)
+    setSelected(new Set())
   }
 
   function clearFilters() {
     setQuery("")
     setFilters(NO_FILTERS)
     setPage(1)
+    setSelected(new Set())
   }
 
   function openAdd() {
@@ -228,10 +291,16 @@ export function PeopleOverviewPage({ people, teams }: { people: PersonRow[]; tea
         description={pluralize(people.length, "person")}
         right={
           canWrite ? (
-            <Button size="sm" className={buttonMotion} onClick={openAdd}>
-              <Plus data-icon="inline-start" />
-              Add person
-            </Button>
+            <>
+              <Button size="sm" variant="outline" className={buttonMotion} onClick={addPeople.show}>
+                <ListPlus data-icon="inline-start" />
+                Add people
+              </Button>
+              <Button size="sm" className={buttonMotion} onClick={openAdd}>
+                <Plus data-icon="inline-start" />
+                Add person
+              </Button>
+            </>
           ) : undefined
         }
         left={
@@ -241,6 +310,7 @@ export function PeopleOverviewPage({ people, teams }: { people: PersonRow[]; tea
               onChange: (value) => {
                 setQuery(value)
                 setPage(1)
+                setSelected(new Set())
               },
             }}
             filters={
@@ -297,6 +367,17 @@ export function PeopleOverviewPage({ people, teams }: { people: PersonRow[]; tea
                     count: count((person) => person.course?.school === school),
                   }))}
                 />
+                <FilterMenu<TelegramFilter>
+                  label="Telegram"
+                  allLabel="Any Telegram"
+                  value={filters.telegram}
+                  onChange={(value) => setFilter("telegram", value)}
+                  options={(["linked", "not_linked"] as const).map((telegram) => ({
+                    value: telegram,
+                    label: TELEGRAM_FILTER_LABEL[telegram],
+                    count: count(TELEGRAM_TEST[telegram]),
+                  }))}
+                />
                 <FilterMenu<ChangeFilter>
                   label="With Auth"
                   allLabel="Any state"
@@ -319,10 +400,27 @@ export function PeopleOverviewPage({ people, teams }: { people: PersonRow[]; tea
         }
       />
       <PageContent>
+        {canWrite ? (
+          <SelectionBar
+            selected={selectedPeople.length}
+            matching={filtered.length}
+            counts={{
+              invite: targets.invite.length,
+              resend: targets.resend.length,
+              revoke: targets.revoke.length,
+              admin: targets.admin.length,
+              team: targets.team.length,
+            }}
+            onSelectAll={() => setSelected(new Set(filtered.map((person) => person.id)))}
+            onClear={() => setSelected(new Set())}
+            onAction={(action) => bulk.show({ action, people: targets[action] })}
+          />
+        ) : null}
         <DataTable
           label="People"
-          columns={columns}
+          columns={columns(invitesById, canReadSoci && hasSocioNumbers(people))}
           rows={rows}
+          selection={canWrite ? { selected, onChange: setSelected } : undefined}
           getRowId={(person) => person.id}
           rowLabel={personName}
           rowHref={(person) => `/dashboard/people/${person.id}`}
@@ -332,43 +430,54 @@ export function PeopleOverviewPage({ people, teams }: { people: PersonRow[]; tea
             setSort(next)
             setPage(1)
           }}
-          actions={
-            canWrite || canLink
-              ? (person) => (
-                  <RowActions>
-                    {canWrite && person.account.status === "none" && person.contactEmail ? (
-                      <IconButton
-                        label="Send invite"
-                        ariaLabel={`Send invite to ${personName(person)}`}
-                        icon={Mail}
-                        onClick={() => openInvite(person)}
-                      />
-                    ) : (
-                      <span aria-hidden className="size-9 max-shell:hidden" />
-                    )}
-                    <ActionMenu
-                      keepSlot
-                      label={`More actions for ${personName(person)}`}
-                      actions={[
-                        canLink &&
-                          person.account.status !== "linked" && {
-                            label: "Link account",
-                            ariaLabel: `Link an account to ${personName(person)}`,
-                            icon: Link2,
-                            onClick: () => {
-                              setLinkTarget(person)
-                              setLinkOpen(true)
-                            },
-                          },
-                      ]}
+          actions={(person) => (
+            <RowActions>
+              <OpenInTelegramButton name={personName(person)} telegram={person.telegram} />
+              {hasMenu ? (
+                <>
+                  {canWrite && person.account.status === "none" && person.contactEmail ? (
+                    <IconButton
+                      label="Send invite"
+                      ariaLabel={`Send invite to ${personName(person)}`}
+                      icon={Mail}
+                      onClick={() => openInvite(person)}
                     />
-                  </RowActions>
-                )
-              : undefined
-          }
-          actionsWidth={96}
+                  ) : (
+                    <span aria-hidden className="size-9 max-shell:hidden" />
+                  )}
+                  <ActionMenu
+                    keepSlot
+                    label={`More actions for ${personName(person)}`}
+                    actions={[
+                      canLink &&
+                        person.account.status !== "linked" && {
+                          label: "Link account",
+                          ariaLabel: `Link an account to ${personName(person)}`,
+                          icon: Link2,
+                          onClick: () => {
+                            setLinkTarget(person)
+                            setLinkOpen(true)
+                          },
+                        },
+                      // The dialog's dry run has the last word: rows don't carry the record's history.
+                      canDelete &&
+                        mayBeDeleted(person) && {
+                          label: "Delete record",
+                          ariaLabel: `Delete ${personName(person)}'s record`,
+                          icon: Trash2,
+                          destructive: true,
+                          onClick: () =>
+                            deletion.show({ id: person.id, name: personName(person), capo: !!currentCapo(person) }),
+                        },
+                    ]}
+                  />
+                </>
+              ) : null}
+            </RowActions>
+          )}
+          actionsWidth={hasMenu ? 136 : 56}
           pagination={{
-            page,
+            page: currentPage,
             pageSize,
             total: sorted.length,
             onPage: setPage,
@@ -410,8 +519,33 @@ export function PeopleOverviewPage({ people, teams }: { people: PersonRow[]; tea
       {canWrite ? (
         <>
           <PersonDialog key={addKey} open={addOpen} onOpenChange={setAddOpen} teams={teams} />
+          <AddPeopleDialog
+            key={`add-people-${addPeople.key}`}
+            open={addPeople.open}
+            onOpenChange={addPeople.onOpenChange}
+          />
           <AccountActionDialog action={accountAction} open={accountOpen} onOpenChange={setAccountOpen} />
+          {bulk.target ? (
+            <BulkActionDialog
+              key={`bulk-${bulk.key}`}
+              open={bulk.open}
+              onOpenChange={bulk.onOpenChange}
+              action={bulk.target.action}
+              people={bulk.target.people}
+              teams={teams}
+              canAppoint={canAppoint}
+              onDone={() => setSelected(new Set())}
+            />
+          ) : null}
         </>
+      ) : null}
+      {canDelete && deletion.target ? (
+        <DeletePersonDialog
+          key={`delete-${deletion.key}`}
+          open={deletion.open}
+          onOpenChange={deletion.onOpenChange}
+          person={deletion.target}
+        />
       ) : null}
       {canLink && linkTarget ? (
         <LinkAccountDialog

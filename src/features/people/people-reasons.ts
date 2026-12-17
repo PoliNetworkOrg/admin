@@ -29,8 +29,8 @@ export function isClosedInviteReason(reason: PeopleReason | null): reason is Clo
 }
 
 /**
- * What the invite page says about a link that can't be used: a title, then what to do next. The backend's message,
- * shown between them, says what happened with its dates. `setUp`: the person already has their account linked, so the
+ * What the invite page says about a link that can't be used: a title, then what to do next. For a reason without its
+ * own copy, the backend's message, shown between them, says what happened with its dates. `setUp`: the person already has their account linked, so the
  * dashboard is the way forward.
  */
 export type ClosedInviteCopy = { title: string; next: string; setUp: boolean; signOut: boolean }
@@ -39,52 +39,52 @@ export function closedInviteCopy(reason: PeopleReason | null): ClosedInviteCopy 
   switch (reason) {
     case "invite_used":
       return {
-        title: "You're already set up",
-        next: "Open the dashboard to see your roles. If you linked another account, sign out and sign in with that one.",
+        title: "Questo invito è già stato usato",
+        next: "Verifica lo stato del collegamento. Se hai collegato un altro account, esci e accedi con quello.",
         setUp: true,
         signOut: true,
       }
     case "record_linked":
       // Linked, but maybe not to the account signed in now: HR may have linked another one
       return {
-        title: "This record is already linked",
-        next: "Sign in with the account it's linked to. If that isn't yours, or you can't, tell HR.",
+        title: "Questa scheda è già collegata",
+        next: "Accedi con l’account collegato. Se non riesci ad accedere, contatta HR.",
         setUp: false,
         signOut: true,
       }
     case "invite_expired":
       return {
-        title: "This invite has expired",
-        next: "Tell HR, or whoever invited you, so they can send you a new one.",
+        title: "Questo invito è scaduto",
+        next: "Chiedi un nuovo invito a HR o a chi te l’ha inviato.",
         setUp: false,
         signOut: false,
       }
     case "invite_replaced":
       return {
-        title: "There's a newer invite",
-        next: "Open the link in the most recent email from PoliNetwork: this one stopped working when that was sent.",
+        title: "Hai ricevuto un invito più recente",
+        next: "Apri il link nella mail più recente di PoliNetwork.",
         setUp: false,
         signOut: false,
       }
     case "invite_revoked":
       return {
-        title: "This invite was withdrawn",
-        next: "Ask HR if you still need to link your account.",
+        title: "Questo invito è stato revocato",
+        next: "Contatta HR se devi ancora collegare il tuo account.",
         setUp: false,
         signOut: false,
       }
     case "invite_invalid":
       return {
-        title: "This link doesn't work",
-        next: "Each invite link works once, exactly as it appears in the email. If yours still doesn't, ask HR for a new one.",
+        title: "Questo link non è valido",
+        next: "Apri il link dalla mail così come lo hai ricevuto. Se non funziona, chiedi un nuovo invito a HR.",
         setUp: false,
         signOut: false,
       }
     default:
       // A backend before #168, or a reason added since: its message says what happened
       return {
-        title: "This link doesn't work",
-        next: "An invite link works once and expires after 14 days. Ask whoever invited you (HR, or your Team Lead) to send a new invite.",
+        title: "Questo link non è valido",
+        next: "Il link funziona una sola volta e scade dopo 14 giorni. Chiedi un nuovo invito a HR o a chi te l’ha inviato.",
         setUp: false,
         signOut: false,
       }
@@ -93,5 +93,5 @@ export function closedInviteCopy(reason: PeopleReason | null): ClosedInviteCopy 
 
 /** Shown before linking when the signed-in account already belongs to another record: linking would fail. */
 export function linkedElsewhereText(name: string) {
-  return `This account is already linked to ${name}. Sign out and use another account, or tell HR if both are you.`
+  return `Questo account è già collegato alla scheda di ${name}. Usa un altro account o contatta HR se entrambe le schede ti riguardano.`
 }

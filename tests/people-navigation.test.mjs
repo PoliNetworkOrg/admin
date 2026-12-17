@@ -93,13 +93,18 @@ void test("eSign keeps its routes, permission gates and counts", async () => {
     assert.equal(canOpenPage(match, ["admin:access", "esign:sign"], roles), true)
     assert.equal(canOpenPage(match, ["people:self"], roles), false)
   }
-  const counts = { reports: Promise.resolve(1), signatures: Promise.resolve(2), fees: Promise.resolve(3) }
+  const counts = {
+    reports: Promise.resolve(1),
+    signatures: Promise.resolve(2),
+    fees: Promise.resolve(3),
+    approvals: Promise.resolve(4),
+  }
   assert.equal(sectionPending("reports", "open", counts), counts.reports)
   assert.equal(sectionPending("esign", "inbox", counts), counts.signatures)
   // Receipts to review: a count on Soci › Fees, like Reports › Open.
   assert.equal(sectionPending("people", "fees", counts), counts.fees)
-  // The Linking review queue is gone, and with it the People counts.
-  assert.equal(await sectionPending("people", "linking", counts), null)
+  // Roles waiting for approval: a count on People › Linking.
+  assert.equal(sectionPending("people", "linking", counts), counts.approvals)
   assert.equal(isRailService(serviceById("account")), false)
 })
 
@@ -115,7 +120,32 @@ void test("Soci deletion pending has a read gate and an independent pending coun
       signatures: Promise.resolve(0),
       fees: Promise.resolve(3),
       deletion: Promise.resolve(2),
+      approvals: Promise.resolve(0),
     }),
     2
   )
+})
+
+void test("association applicants can open their portal without gaining internal dashboard access", async () => {
+  const { canOpenPage, matchPath, serviceFor, sectionFor } = await nav()
+  for (const path of [
+    "/dashboard/associations",
+    "/dashboard/associations/00000000-0000-4000-8000-000000000001",
+    "/dashboard/web/associations",
+  ]) {
+    const match = matchPath(path)
+    assert.equal(serviceFor(match).id, "associations")
+    assert.equal(sectionFor(match).id, "portal")
+    assert.equal(canOpenPage(match, [], roles), true)
+  }
+  for (const path of [
+    "/dashboard",
+    "/dashboard/people",
+    "/dashboard/telegram/users",
+    "/dashboard/azure/members",
+    "/dashboard/web/projects",
+    "/dashboard/regulations",
+  ]) {
+    assert.equal(canOpenPage(matchPath(path), [], roles), false, path)
+  }
 })

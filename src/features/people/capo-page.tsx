@@ -1,4 +1,4 @@
-import { Send, ShieldUser } from "lucide-react"
+import { ShieldUser } from "lucide-react"
 import { useDeferredValue, useState } from "react"
 
 import {
@@ -6,8 +6,6 @@ import {
   DataTable,
   type DataTableColumn,
   EmptyState,
-  IconButton,
-  PlatformGlyph,
   RowActions,
   SectionHeading,
   type TableSort,
@@ -17,9 +15,10 @@ import { Count, PageBar, PageContent, Toolbar } from "@/components/shell"
 import { Button } from "@/components/ui/button"
 import { pluralize } from "@/lib/format"
 
-import { currentAdmin, formatDay, personName, telegramUrl } from "./people-format"
+import { currentAdmin, formatDay, personName, telegramSearchText } from "./people-format"
 import { AssignmentBadge, PersonCell } from "./people-ui"
 import type { CapoArea, PersonRow } from "./people.contract"
+import { OpenInTelegramButton, TelegramAccount } from "./telegram-ui"
 
 const DEFAULT_SORT: TableSort = { column: "name", direction: "asc" }
 
@@ -51,15 +50,7 @@ const columns: DataTableColumn<PersonRow>[] = [
     width: 200,
     priority: 2,
     mobile: "meta",
-    cell: (person) =>
-      person.telegramUsername ? (
-        <span className="flex min-w-0 items-center gap-1.5">
-          <PlatformGlyph platform="tg" className="size-3.5 shrink-0" />
-          <span className="truncate font-mono text-[13px]">@{person.telegramUsername}</span>
-        </span>
-      ) : (
-        <Unset />
-      ),
+    cell: (person) => <TelegramAccount telegram={person.telegram} size="cell" />,
   },
   {
     id: "status",
@@ -89,7 +80,7 @@ export function CapoPage({ area }: { area: CapoArea }) {
   const filtered = area.admins.filter(
     (person) =>
       !deferredQuery ||
-      [personName(person), person.telegramUsername ?? ""].some((value) =>
+      [personName(person), telegramSearchText(person.telegram)].some((value) =>
         value.toLocaleLowerCase().includes(deferredQuery.replace(/^@/, ""))
       )
   )
@@ -136,18 +127,7 @@ export function CapoPage({ area }: { area: CapoArea }) {
             }}
             actions={(person) => (
               <RowActions>
-                {person.telegramUsername ? (
-                  <IconButton
-                    label="Open in Telegram"
-                    ariaLabel={`Open ${personName(person)} in Telegram`}
-                    icon={Send}
-                    iconNode={<PlatformGlyph platform="tg" className="size-4" />}
-                    nativeButton={false}
-                    render={<a href={telegramUrl(person.telegramUsername)} target="_blank" rel="noreferrer" />}
-                  />
-                ) : (
-                  <span aria-hidden className="size-9 max-shell:hidden" />
-                )}
+                <OpenInTelegramButton name={personName(person)} telegram={person.telegram} />
               </RowActions>
             )}
             actionsWidth={96}

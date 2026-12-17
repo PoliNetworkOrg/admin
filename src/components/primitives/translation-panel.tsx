@@ -62,14 +62,27 @@ export function TranslationPanel({ lang, editing = false, children, className }:
       lang={lang}
       className={cn("flex min-w-0 flex-col gap-1.5", className)}
     >
-      <span
-        aria-hidden
-        className="inline-flex h-4.5 items-center self-start rounded-(--pn-r-1) border border-(--pn-line) px-1.25 font-mono text-[10px] tracking-[0.06em] text-(--pn-fg-muted)"
-      >
-        {lang.toUpperCase()}
-      </span>
+      <LanguageTag lang={lang} className="self-start" />
       {children}
     </div>
+  )
+}
+
+/**
+ * The small DM Mono "IT"/"EN" tag: over a read-only `TranslationPanel`, and before the translation in a single-line
+ * row. Decorative: set `lang` on the translated text itself.
+ */
+export function LanguageTag({ lang, className }: { lang: TranslationLanguage; className?: string }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "inline-flex h-4.5 shrink-0 items-center rounded-(--pn-r-1) border border-(--pn-line) px-1.25 font-mono text-[10px] font-normal tracking-[0.06em] text-(--pn-fg-muted) normal-case",
+        className
+      )}
+    >
+      {lang.toUpperCase()}
+    </span>
   )
 }
 

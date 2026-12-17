@@ -188,8 +188,8 @@ Pages:
     - "n soci in Microsoft 365 have no record", with Register.
     - Mismatches: a record that is active while its account is not in Soci, or ended while it still is.
     - With automatic lapse on, from 1 December: "n soci will lapse on 1 January".
-- **Socio page** (`/dashboard/people/soci/$number`): bookkeeping data, account, fee history with the uploaded files,
-  activity. Actions: Edit, Change number, Mark as paid, End status (danger, reason and date), Restore.
+- **Socio page** (`/dashboard/people/soci/$number`): bookkeeping data, account (with a Volunteer roles row linking to
+  the People record found through it, for `people:read`, #193), fee history with the uploaded files, activity. Actions: Edit, Change number, Mark as paid, End status (danger, reason and date), Restore.
 - **Admit socio** (lg dialog), in four parts:
   - Account: **New account**, today's Microsoft 365 create form (name, address format, member number, welcome email
     address; the number starts at the register's `nextNumber`), or **Existing account**, for someone who already has a PoliNetwork account: Find by address, then the

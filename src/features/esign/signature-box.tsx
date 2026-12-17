@@ -1,7 +1,9 @@
 import { Check, X } from "lucide-react"
-import { type KeyboardEvent, type PointerEvent, useRef } from "react"
+import { type KeyboardEvent, type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react"
 
 import { cn } from "@/lib/utils"
+
+import { dropOnPage } from "./placement"
 
 export type BoxPlacement = { page: number; x: number; y: number; width: number; height: number }
 
@@ -32,9 +34,50 @@ type SignatureBoxProps = {
   onHover?: (hovering: boolean) => void
   /** A click on a box that isn't editable, e.g. an empty spot opening its signer picker. */
   onActivate?: () => void
+  /** Why the box can't be used where it is (`boxProblem`): drawn in red with the reason. */
+  problem?: string | null
+  /** Identifies the box in the page (`data-box`), e.g. for the spot navigation to find it. */
+  boxId?: string
 }
 
 const MIN = 0.04
+
+type Drag = {
+  mode: "move" | "resize"
+  startX: number
+  startY: number
+  origin: BoxPlacement
+  /** Where the pointer holds the box, from its top-left corner, and the box's size, in pixels. */
+  grabX: number
+  grabY: number
+  width: number
+  height: number
+  /** The pointer now. */
+  x: number
+  y: number
+  /** Another page's place the box moves to if dropped now. */
+  target: BoxPlacement | null
+  /** The animation frame scrolling the viewer. */
+  frame: number | null
+}
+
+function stopScrolling(current: Drag | null) {
+  if (current?.frame != null) window.cancelAnimationFrame(current.frame)
+}
+
+/** The page of the viewer under a point of the screen, if any. */
+function pageAt(box: HTMLElement, x: number, y: number) {
+  const scroller = box.closest("[data-pdf-scroll]")
+  if (!scroller) return null
+  const view = scroller.getBoundingClientRect()
+  if (y < view.top || y > view.bottom || x < view.left || x > view.right) return null
+  for (const element of scroller.querySelectorAll<HTMLElement>("[data-page]")) {
+    const r = element.getBoundingClientRect()
+    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)
+      return { element, page: Number(element.dataset.page) }
+  }
+  return null
+}
 
 function arrowDelta(key: string, step: number): [number, number] | null {
   switch (key) {
@@ -74,37 +117,140 @@ export function SignatureBox({
   onLeft,
   onHover,
   onActivate,
+  problem,
+  boxId,
 }: SignatureBoxProps) {
   const ref = useRef<HTMLDivElement>(null)
   const detail = kind === "mark" ? (role ? `Mark · ${role}` : "Mark") : role
   const what = kind === "mark" ? "Mark" : "Signature"
-  const drag = useRef<{ mode: "move" | "resize"; startX: number; startY: number; origin: BoxPlacement } | null>(null)
+  const drag = useRef<Drag | null>(null)
+  /** While dragged off its page: where the box is drawn, from its place, and whether it is over no page at all. */
+  const [floating, setFloating] = useState<{ dx: number; dy: number; lost: boolean } | null>(null)
+  const latest = useRef({ placement, onChange })
+  useLayoutEffect(() => {
+    latest.current = { placement, onChange }
+  })
+  // A drag still running when the box goes (another page took it) stops scrolling the viewer.
+  useEffect(() => () => stopScrolling(drag.current), [])
 
   function start(event: PointerEvent<HTMLElement>, mode: "move" | "resize") {
-    if (!editable || event.button !== 0) return
+    if (!editable || event.button !== 0 || !ref.current) return
     event.preventDefault()
     event.stopPropagation()
     event.currentTarget.setPointerCapture(event.pointerId)
-    drag.current = { mode, startX: event.clientX, startY: event.clientY, origin: placement }
-    ref.current?.focus({ preventScroll: true })
+    const box = ref.current.getBoundingClientRect()
+    drag.current = {
+      mode,
+      startX: event.clientX,
+      startY: event.clientY,
+      origin: placement,
+      grabX: event.clientX - box.left,
+      grabY: event.clientY - box.top,
+      width: box.width,
+      height: box.height,
+      x: event.clientX,
+      y: event.clientY,
+      target: null,
+      frame: null,
+    }
+    ref.current.focus({ preventScroll: true })
+    if (mode === "move") scrollWhileNearEdges()
+  }
+
+  /**
+   * The box follows the pointer: on its own page it moves there; over another page it is drawn there and moves to it
+   * when dropped, re-measured for that page and kept inside it; between pages or off them it is drawn in red, and a
+   * drop there leaves it where it last was on a page.
+   */
+  function follow() {
+    const current = drag.current
+    const element = ref.current
+    const own = element?.parentElement?.getBoundingClientRect()
+    const { placement: at, onChange: change } = latest.current
+    if (!current || !element || !own || !change) return
+    if (current.mode === "resize") {
+      const o = current.origin
+      const dx = (current.x - current.startX) / own.width
+      const dy = (current.y - current.startY) / own.height
+      change({ ...o, width: clamp(o.width + dx, MIN, 1 - o.x), height: clamp(o.height + dy, MIN, 1 - o.y) })
+      return
+    }
+    const left = current.x - current.grabX
+    const top = current.y - current.grabY
+    const under = pageAt(element, current.x, current.y)
+    if (!under) {
+      current.target = null
+      setFloating({ dx: left - (own.left + at.x * own.width), dy: top - (own.top + at.y * own.height), lost: true })
+      return
+    }
+    const r = under.element.getBoundingClientRect()
+    const next = dropOnPage(
+      under.page,
+      (left - r.left) / r.width,
+      (top - r.top) / r.height,
+      current.width / r.width,
+      current.height / r.height
+    )
+    if (under.page === at.page) {
+      current.target = null
+      setFloating(null)
+      change(next)
+      return
+    }
+    current.target = next
+    setFloating({
+      dx: r.left + next.x * r.width - (own.left + at.x * own.width),
+      dy: r.top + next.y * r.height - (own.top + at.y * own.height),
+      lost: false,
+    })
+  }
+
+  /** Near the top or bottom edge of the viewer, a dragged box scrolls it, so it can reach any page. */
+  function scrollWhileNearEdges() {
+    const tick = () => {
+      const current = drag.current
+      const scroller = ref.current?.closest<HTMLElement>("[data-pdf-scroll]")
+      if (!current || !scroller) return
+      const view = scroller.getBoundingClientRect()
+      const edge = 48
+      const speed =
+        current.y < view.top + edge
+          ? -Math.ceil((view.top + edge - current.y) / 4)
+          : current.y > view.bottom - edge
+            ? Math.ceil((current.y - (view.bottom - edge)) / 4)
+            : 0
+      if (speed !== 0) {
+        const before = scroller.scrollTop
+        scroller.scrollTop += speed
+        if (scroller.scrollTop !== before) follow()
+      }
+      current.frame = window.requestAnimationFrame(tick)
+    }
+    if (drag.current) drag.current.frame = window.requestAnimationFrame(tick)
   }
 
   function move(event: PointerEvent<HTMLElement>) {
     const current = drag.current
-    const page = ref.current?.parentElement?.getBoundingClientRect()
-    if (!current || !page || !onChange) return
-    const dx = (event.clientX - current.startX) / page.width
-    const dy = (event.clientY - current.startY) / page.height
-    const o = current.origin
-    if (current.mode === "move") {
-      onChange({ ...o, x: clamp(o.x + dx, 0, 1 - o.width), y: clamp(o.y + dy, 0, 1 - o.height) })
-    } else {
-      onChange({ ...o, width: clamp(o.width + dx, MIN, 1 - o.x), height: clamp(o.height + dy, MIN, 1 - o.y) })
-    }
+    if (!current) return
+    current.x = event.clientX
+    current.y = event.clientY
+    follow()
   }
 
   function end() {
+    const current = drag.current
     drag.current = null
+    stopScrolling(current)
+    setFloating(null)
+    if (!current?.target) return
+    const { onChange: change } = latest.current
+    // The box moves to the other page's layer: the focus follows it there.
+    const id = boxId
+    change?.(current.target)
+    if (id)
+      window.requestAnimationFrame(() =>
+        document.querySelector<HTMLElement>(`[data-box="${CSS.escape(id)}"]`)?.focus({ preventScroll: true })
+      )
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -138,16 +284,24 @@ export function SignatureBox({
       inert={leaving !== undefined}
       onAnimationEnd={leaving === "fading" ? onLeft : undefined}
       tabIndex={editable ? 0 : -1}
-      aria-label={
-        editable
-          ? `${what} of ${label}, page ${placement.page + 1}. Arrow keys move it, Alt with arrow keys resizes it.`
-          : `${what} of ${label}, page ${placement.page + 1}`
-      }
+      data-box={boxId}
+      aria-invalid={problem ? true : undefined}
+      aria-label={[
+        `${what} of ${label}, page ${placement.page + 1}.`,
+        problem,
+        editable && "Drag it to any page. Arrow keys move it, Alt with arrow keys resizes it.",
+      ]
+        .filter(Boolean)
+        .join(" ")}
       onKeyDown={onKeyDown}
       onPointerDown={(event) => start(event, "move")}
       onPointerMove={move}
       onPointerUp={end}
-      onPointerCancel={end}
+      onPointerCancel={() => {
+        // A cancelled drag (the browser took the pointer) moves nothing to another page.
+        if (drag.current) drag.current.target = null
+        end()
+      }}
       onPointerEnter={onHover && (() => onHover(true))}
       onPointerLeave={onHover && (() => onHover(false))}
       onClick={editable ? undefined : onActivate}
@@ -166,6 +320,10 @@ export function SignatureBox({
         state === "signed" && "border-(--pn-success-solid) bg-transparent text-(--pn-success-solid)",
         kind === "mark" && state === "active" && "border-dashed",
         highlighted && "ring-4 ring-(--pn-accent)/35",
+        // Off any page, or somewhere the backend would refuse: red, with the reason in place of the role.
+        (floating?.lost || problem) &&
+          "border-solid border-(--pn-danger-solid) bg-[color-mix(in_oklab,white_80%,transparent)] text-(--pn-danger-solid)",
+        floating && "z-20 shadow-lg",
         // Only a box that moves takes the finger; on the others it scrolls the page.
         editable && "cursor-move touch-none",
         !editable && onActivate && "cursor-pointer hover:border-(--pn-brand-600)",
@@ -180,6 +338,7 @@ export function SignatureBox({
         top: `${placement.y * 100}%`,
         width: `${placement.width * 100}%`,
         height: `${placement.height * 100}%`,
+        transform: floating ? `translate(${floating.dx}px, ${floating.dy}px)` : undefined,
       }}
     >
       {state !== "signed" && (
@@ -192,7 +351,13 @@ export function SignatureBox({
             )}
             <span className="truncate">{label}</span>
           </span>
-          {detail && <span className="truncate text-[clamp(8px,1.4cqw,12px)] leading-tight opacity-80">{detail}</span>}
+          {floating?.lost ? (
+            <span className="truncate text-[clamp(8px,1.4cqw,12px)] leading-tight font-medium">Drop it on a page</span>
+          ) : problem ? (
+            <span className="truncate text-[clamp(8px,1.4cqw,12px)] leading-tight font-medium">{problem}</span>
+          ) : (
+            detail && <span className="truncate text-[clamp(8px,1.4cqw,12px)] leading-tight opacity-80">{detail}</span>
+          )}
         </>
       )}
       {state === "signed" && (
