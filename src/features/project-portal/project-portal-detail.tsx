@@ -210,11 +210,14 @@ export function ProjectPortalDetail({
                   ]}
                 />
                 <p className="rounded-lg bg-(--pn-muted) p-3 text-sm whitespace-pre-wrap">{request.message}</p>
-                <p className={muted}>
-                  {request.verification?.method === "message"
-                    ? "L’IT Lead verifica la richiesta quando riceve il tuo messaggio: se non l’hai ancora mandato, usa il link qui sopra."
-                    : "L’IT Lead sta verificando la richiesta. Potrai gestire il progetto appena sarà approvata."}
-                </p>
+                {/* Only while it waits: a request decided since the page read the project shows its status alone. */}
+                {request.status === "submitted" && (
+                  <p className={muted}>
+                    {request.verification?.method === "message"
+                      ? "L’IT Lead verifica la richiesta quando riceve il tuo messaggio: se non l’hai ancora mandato, usa il link qui sopra."
+                      : "L’IT Lead sta verificando la richiesta. Potrai gestire il progetto appena sarà approvata."}
+                  </p>
+                )}
               </div>
             </SectionCard>
           )}
