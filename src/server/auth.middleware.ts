@@ -355,6 +355,14 @@ export const regulationsRectifyMiddleware = createMiddleware({ type: "function" 
     return next()
   })
 
+/** Permanent Microsoft 365 account deletion has its own permission. */
+export const sociDeleteMiddleware = createMiddleware({ type: "function" })
+  .middleware([adminMiddleware])
+  .server(({ next, context }) => {
+    requirePermission(context.permissions, "soci:delete")
+    return next()
+  })
+
 /**
  * Association portal: open to every signed-in account, so anyone can apply. Representatives act on their associations
  * by their approved representation alone, which the backend checks on every call.
