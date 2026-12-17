@@ -8,7 +8,19 @@ import { auditReadMiddleware } from "@/server/auth.middleware"
  * The areas to filter by. The backend also takes `me`, whose router changes nothing: self-service changes are recorded
  * under `people.me.*` and `soci.me.*`.
  */
-export const AUDIT_AREAS = ["tg", "wa", "web", "groups", "azure", "esign", "people", "soci", "regulations"] as const
+export const AUDIT_AREAS = [
+  "tg",
+  "wa",
+  "web",
+  "associationPortal",
+  "associationEvents",
+  "groups",
+  "azure",
+  "esign",
+  "people",
+  "soci",
+  "regulations",
+] as const
 /** The longest search the backend takes. */
 export const SEARCH_MAX = 100
 export const AUDIT_OUTCOMES = ["success", "failure", "denied"] as const
