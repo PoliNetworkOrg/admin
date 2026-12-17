@@ -2,9 +2,18 @@ import { createServerFn } from "@tanstack/react-start"
 
 import { projectSelfMiddleware } from "@/server/auth.middleware"
 
-import { projectPortalError, projectPortalReasonOf } from "./project-portal-errors"
+import { projectLogoBytesMatch, projectLogoFormSchema, PROJECT_LOGO_TYPE_ERROR } from "./project-logo"
+import { projectPortalError, projectPortalReasonOf, tooManyUploads } from "./project-portal-errors"
 import { projectPortalApi } from "./project-portal.api.server"
-import { claimSchema, projectRefSchema, requestRefSchema, withdrawSchema } from "./project-portal.contract"
+import {
+  claimSchema,
+  projectRefSchema,
+  requestRefSchema,
+  saveChangeSchema,
+  saveCreationSchema,
+  submitSchema,
+  withdrawSchema,
+} from "./project-portal.contract"
 
 // Every signed-in account opens the portal. The backend decides ownership and what each account reads.
 
@@ -29,11 +38,22 @@ export const getPortalProject = createServerFn()
       throw error
     }
   })
-/** One of the viewer's own requests, with its verification. */
+/**
+ * One of the viewer's own requests, with its verification and what it proposes; a change for every owner of its
+ * project. Null when there is none the viewer may read (a new project's id before its first save).
+ */
 export const getMyProjectRequest = createServerFn()
   .middleware([projectSelfMiddleware])
   .validator(requestRefSchema)
-  .handler(({ context, data }) => projectPortalApi(context).request(data))
+  .handler(async ({ context, data }) => {
+    try {
+      return await projectPortalApi(context).request(data)
+    } catch (error) {
+      console.error(error)
+      if (projectPortalReasonOf(error) === "REQUEST_NOT_FOUND") return null
+      throw error
+    }
+  })
 /** The projects' Recapiti, set by the IT Lead: where a requester can write to prove a project is theirs. */
 export const getProjectSupportContacts = createServerFn()
   .middleware([projectSelfMiddleware])
@@ -51,7 +71,10 @@ export const claimProject = createServerFn({ method: "POST" })
       throw new Error(projectPortalError(error, "Impossibile inviare la richiesta. Ricarica la pagina e riprova."))
     }
   })
-/** The requester takes back a claim the IT Lead hasn't decided yet. */
+/**
+ * Takes a request back one step: a claim or a new project is withdrawn, a change waiting for the IT Lead goes back to
+ * a draft, and a draft change is discarded.
+ */
 export const withdrawProjectRequest = createServerFn({ method: "POST" })
   .middleware([projectSelfMiddleware])
   .validator(withdrawSchema)
@@ -73,5 +96,60 @@ export const leaveProject = createServerFn({ method: "POST" })
     } catch (error) {
       console.error(error)
       throw new Error(projectPortalError(error, "Impossibile lasciare il progetto. Ricarica la pagina e riprova."))
+    }
+  })
+
+/** Saves a new project as a draft under the id the page generated when it opened: a retry finds the same draft. */
+export const saveProjectCreation = createServerFn({ method: "POST" })
+  .middleware([projectSelfMiddleware])
+  .validator(saveCreationSchema)
+  .handler(async ({ context, data }) => {
+    try {
+      return await projectPortalApi(context).saveCreation(data)
+    } catch (error) {
+      console.error(error)
+      throw new Error(projectPortalError(error, "Impossibile salvare la bozza. Ricarica la pagina e riprova."))
+    }
+  })
+/** Creates or updates the project's single open proposal; owners only (the backend checks). */
+export const saveProjectChange = createServerFn({ method: "POST" })
+  .middleware([projectSelfMiddleware])
+  .validator(saveChangeSchema)
+  .handler(async ({ context, data }) => {
+    try {
+      return await projectPortalApi(context).saveChange(data)
+    } catch (error) {
+      console.error(error)
+      throw new Error(projectPortalError(error, "Impossibile salvare la proposta. Ricarica la pagina e riprova."))
+    }
+  })
+/** Sends a draft new project or change to the IT Lead. */
+export const submitProjectRequest = createServerFn({ method: "POST" })
+  .middleware([projectSelfMiddleware])
+  .validator(submitSchema)
+  .handler(async ({ context, data }) => {
+    try {
+      return await projectPortalApi(context).submit(data)
+    } catch (error) {
+      console.error(error)
+      throw new Error(projectPortalError(error, "Impossibile inviare la proposta. Ricarica la pagina e riprova."))
+    }
+  })
+/** A draft's logo, PNG or JPEG up to 1 MiB, saved in the draft at once: the page adopts the revision it returns. */
+export const uploadProjectLogo = createServerFn({ method: "POST" })
+  .middleware([projectSelfMiddleware])
+  .validator(projectLogoFormSchema)
+  .handler(async ({ context, data }) => {
+    const file = data.get("file")
+    if (!(file instanceof File) || !(await projectLogoBytesMatch(file))) throw new Error(PROJECT_LOGO_TYPE_ERROR)
+    try {
+      return await projectPortalApi(context).uploadLogo(data)
+    } catch (error) {
+      console.error(error)
+      throw new Error(
+        tooManyUploads(error)
+          ? "Troppi caricamenti del logo. Riprova più tardi."
+          : projectPortalError(error, "Impossibile caricare il logo. Riprova.")
+      )
     }
   })

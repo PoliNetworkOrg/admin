@@ -1,11 +1,16 @@
+import { logoUploadFields } from "@/features/project-portal/project-logo"
 import {
   claimSchema,
+  markDuplicateSchema,
   projectRefSchema,
   rejectSchema,
   removeOwnerSchema,
   projectSupportContactsSchema,
   requestRefSchema,
   reviewFilterSchema,
+  saveChangeSchema,
+  saveCreationSchema,
+  submitSchema,
   withdrawSchema,
 } from "@/features/project-portal/project-portal.contract"
 import {
@@ -16,6 +21,10 @@ import {
   getProjectDirectory,
   getProjectSupportContacts,
   leaveProject,
+  saveProjectChange,
+  saveProjectCreation,
+  submitProjectRequest,
+  uploadProjectLogo,
   withdrawProjectRequest,
 } from "@/features/project-portal/project-portal.functions"
 import {
@@ -23,6 +32,7 @@ import {
   getProjectRequest,
   getProjectRequests,
   getProjectRequestsPendingCount,
+  markProjectDuplicate,
   rejectProjectRequest,
   removeProjectOwner,
   setProjectSupportContacts,
@@ -31,9 +41,10 @@ import {
 import { destructive, read, write } from "../operation"
 
 /**
- * The Progetti portal (`web.projectPortal`): any signed-in account reads the published projects, claims one and follows
- * its requests; owners hold no permission. The IT Lead (`projects:review`) reads the queue, rejects and manages owners.
- * Granting ownership (approving a claim, adding an owner) stays in the dashboard: see `MCP_EXCLUDED`.
+ * The Progetti portal (`web.projectPortal`): any signed-in account reads the published projects, claims one, proposes
+ * a new one and follows its requests; owners propose changes to their projects. Owners hold no permission. The IT Lead
+ * (`projects:review`) reads the queue, rejects, marks duplicates and manages owners. Approving (which grants ownership or
+ * puts content online) and adding an owner stay in the dashboard: see `MCP_EXCLUDED`.
  */
 export const projectPortalOperations = [
   read("projects.directory", getProjectDirectory, {
@@ -55,7 +66,8 @@ export const projectPortalOperations = [
   read("projects.requests.mine", getMyProjectRequest, {
     guard: "projectSelfMiddleware",
     input: requestRefSchema,
-    description: "One of the caller's own requests (id from projects.mine), with its verification.",
+    description:
+      "One of the caller's own requests (id from projects.mine), or a change proposal of a project the caller owns (openChange.id from projects.get): its verification, revision, and for a new project or a change its content (title, slug, descriptions, link, logo, resources) and, once sent, the base it was sent against. Null if none.",
   }),
   read("projects.supportContacts.get", getProjectSupportContacts, {
     guard: "projectSelfMiddleware",
@@ -72,7 +84,32 @@ export const projectPortalOperations = [
     guard: "projectSelfMiddleware",
     input: withdrawSchema,
     description:
-      "Withdraw one of the caller's claims still waiting for the IT Lead (id and revision from projects.mine); a new claim can be sent afterwards.",
+      "Take a request back one step (id and revision from projects.mine or projects.requests.mine): a claim or a new project waiting for the IT Lead, or a draft new project, is withdrawn; a change waiting for the IT Lead goes back to a draft; a draft change is discarded for every owner. Only when the user asks.",
+  }),
+  write("projects.creations.save", saveProjectCreation, {
+    guard: "projectSelfMiddleware",
+    input: saveCreationSchema,
+    description:
+      "Save a new project as a draft, private to the caller until sent. id: a new UUID generated once per project and reused on every save and retry (the same save again changes nothing). content: { title, slug? (a suggestion, lowercase kebab-case with a letter; omit to have it generated), descriptionIt, descriptionEn, link (http/https or null), logo (null, or the URL projects.requests.uploadLogo returned), resources: [{ kind: web|telegram|windows|macos|linux|android|ios|source, url, labelIt, labelEn }] in website order }; never a category, which only Web › Projects sets. message and verification (as in projects.claim) may be empty in a draft; projects.requests.submit needs both. revision: the draft's, from the previous save, when it exists. Only with the user's own words.",
+  }),
+  write("projects.changes.save", saveProjectChange, {
+    guard: "projectSelfMiddleware",
+    input: saveChangeSchema,
+    description:
+      "Create or update the single open change proposal of a project the caller owns (projectId), shared by all its owners: content is the whole project as it should look (as projects.creations.save, without slug; read the current one with projects.get, and the draft with projects.requests.mine). revision: the open proposal's (projects.get openChange.revision), omitted when there is none. The website keeps the published version until the IT Lead approves.",
+  }),
+  write("projects.requests.submit", submitProjectRequest, {
+    guard: "projectSelfMiddleware",
+    input: submitSchema,
+    description:
+      "Send a draft new project or change (id and revision from its last save) to the IT Lead. A new project needs a message and a verification; a change must differ from what the website shows. Only when the user asks to send it.",
+  }),
+  write("projects.requests.uploadLogo", uploadProjectLogo, {
+    guard: "projectSelfMiddleware",
+    input: logoUploadFields,
+    files: [{ field: "file", required: true, description: "The logo: a PNG or JPEG image (not SVG) up to 1 MiB." }],
+    description:
+      "Upload the logo of a saved draft (requestId: a draft new project's id, or the open change's): it is saved in the draft at once and the draft's revision moves on, so use the returned revision for the next save, with the returned url as content.logo.",
   }),
   destructive("projects.leave", leaveProject, {
     guard: "projectSelfMiddleware",
@@ -92,7 +129,7 @@ export const projectPortalOperations = [
     guard: "projectReviewMiddleware",
     input: requestRefSchema,
     description:
-      "One request in the queue: the requester (account name, email, name parts and whether Auth verified the name), message, verification, decision, and the project with its owners and their addresses. Null if not found.",
+      "One request in the queue: the requester (account name, email, name parts and whether Auth verified the name), message, verification, decision, and the project with its owners and their addresses. A new project or a change also has content (what it proposes); a change has base (what the website showed when it was sent) and published (what it shows now: fields differing from base were edited directly since, and approval keeps them unless the proposal changes them). Null if not found.",
   }),
   read("projects.review.pendingCount", getProjectRequestsPendingCount, {
     guard: "projectReviewMiddleware",
@@ -102,7 +139,13 @@ export const projectPortalOperations = [
     guard: "projectReviewMiddleware",
     input: rejectSchema,
     description:
-      "Reject a submitted claim (id and revision from projects.review.get) with the reason its requester reads; can't be reopened. Only with the reason the user gave.",
+      "Reject a submitted request (id and revision from projects.review.get) with the reason its requester reads: a claim or a new project is closed for good, a change goes back to its owners as a draft. Only with the reason the user gave.",
+  }),
+  destructive("projects.review.markDuplicate", markProjectDuplicate, {
+    guard: "projectReviewMiddleware",
+    input: markDuplicateSchema,
+    description:
+      "A submitted new project (id and revision from projects.review.get) that already exists as a published project (projectId from projects.directory): the request is closed and becomes a claim on that project, with the same message and verification, waiting in the queue (returned as claim; null if the requester already owns it or already waits on it). Only when the user says which project.",
   }),
   write("projects.review.setSupportContacts", setProjectSupportContacts, {
     guard: "projectReviewMiddleware",
