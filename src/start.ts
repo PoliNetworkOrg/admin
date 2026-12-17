@@ -34,6 +34,16 @@ const originCheckMiddleware = createMiddleware().server(async ({ request, next }
     setResponseHeader("Referrer-Policy", "no-referrer")
     setResponseHeader("Cache-Control", "private, no-store")
   }
+  // An invitation to manage a project, likewise: the email's `?token=` becomes a handle and a sealed cookie at once.
+  if (/^\/projects\/invite\/?$/.test(pathname)) {
+    if (request.method === "GET" && url.searchParams.has("token")) {
+      const { stageProjectInvitation } = await import("@/features/project-portal/project-invitation.server")
+      return stageProjectInvitation(url.searchParams.get("token"))
+    }
+    const { setResponseHeader } = await import("@tanstack/react-start/server")
+    setResponseHeader("Referrer-Policy", "no-referrer")
+    setResponseHeader("Cache-Control", "private, no-store")
+  }
   if (request.method === "POST" && pathname.startsWith(process.env.TSS_SERVER_FN_BASE || "/_serverFn/")) {
     const { uploadPortalLogo } = await import("@/features/association-portal/portal.functions")
     const uploadPath = new URL(uploadPortalLogo.url, url).pathname

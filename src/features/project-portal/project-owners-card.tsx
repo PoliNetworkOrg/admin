@@ -16,8 +16,9 @@ import { appToast } from "@/components/shell"
 import { Button } from "@/components/ui/button"
 
 import { TextField } from "../association-portal/portal-ui"
+import { InviteOwnerButton, PendingInvites } from "./project-invites"
 import { formatDate, ownerSourceLabel } from "./project-portal-ui"
-import { addOwnerSchema, MAX_PROJECT_OWNERS, type ProjectOwner } from "./project-portal.contract"
+import { addOwnerSchema, MAX_PROJECT_OWNERS, type ProjectInvite, type ProjectOwner } from "./project-portal.contract"
 import { leaveProject } from "./project-portal.functions"
 import { addProjectOwner, removeProjectOwner } from "./project-review.functions"
 
@@ -81,45 +82,66 @@ function LeaveButton({ project, last }: { project: { id: number; title: string }
   )
 }
 
-/** What an owner sees: the other owners, and «Lascia il progetto». */
+/** Owners and open invitations together hold at most `MAX_PROJECT_OWNERS` places, as the backend counts them. */
+const placesTaken = (owners: number, invites: ProjectInvite[] | null) => owners + (invites?.length ?? 0)
+const fullDescription = (invites: ProjectInvite[] | null) =>
+  invites?.length
+    ? `Owner e inviti in attesa sono già ${MAX_PROJECT_OWNERS}, il massimo.`
+    : `Il progetto ha già ${MAX_PROJECT_OWNERS} owner, il massimo.`
+
+/** What an owner sees: the other owners, the open invitations, «Invita un owner» and «Lascia il progetto». */
 export function OwnersCard({
   project,
   owners,
+  invites,
   viewerSub,
 }: {
   project: { id: number; title: string }
   owners: ProjectOwner[]
+  /** Null when they could not be read. */
+  invites: ProjectInvite[] | null
   viewerSub: string
 }) {
+  const full = placesTaken(owners.length, invites) >= MAX_PROJECT_OWNERS
   return (
     <SectionCard
       title="Owner"
       count={owners.length}
       padding="flush"
-      action={<LeaveButton project={project} last={owners.length <= 1} />}
+      description={full ? fullDescription(invites) : undefined}
+      action={
+        <div className="flex flex-wrap gap-2">
+          <LeaveButton project={project} last={owners.length <= 1} />
+          <InviteOwnerButton project={project} disabled={full} />
+        </div>
+      }
     >
       <ul aria-label={`Owner di ${project.title}`}>
         {owners.map((owner) => (
           <OwnerRow key={owner.sub} owner={owner} you={owner.sub === viewerSub} />
         ))}
       </ul>
+      <PendingInvites project={project} invites={invites} />
     </SectionCard>
   )
 }
 
 /**
- * The IT Lead's «Owner» card: every owner with the account's address, added by email or removed at once. Adding an
- * account approves its claim on the project, if one is waiting.
+ * The IT Lead's «Owner» card: every owner with the account's address, added by email or removed at once, and the open
+ * invitations, sent or revoked. Adding an account approves its claim on the project, if one is waiting.
  */
 export function ManagedOwnersCard({
   project,
   owners,
+  invites,
   viewerSub,
   mine,
 }: {
   project: { id: number; title: string }
   /** Null when they could not be read. */
   owners: Owner[] | null
+  /** Null when they could not be read. */
+  invites: ProjectInvite[] | null
   viewerSub: string
   mine: boolean
 }) {
@@ -130,17 +152,18 @@ export function ManagedOwnersCard({
   const [email, setEmail] = useState("")
   const [emailError, setEmailError] = useState<string | null>(null)
   const [removing, setRemoving] = useState<Owner | null>(null)
-  const full = (owners?.length ?? 0) >= MAX_PROJECT_OWNERS
+  const full = placesTaken(owners?.length ?? 0, invites) >= MAX_PROJECT_OWNERS
   return (
     <>
       <SectionCard
         title="Owner"
         count={owners?.length}
         padding="flush"
-        description={full ? `Il progetto ha già ${MAX_PROJECT_OWNERS} owner, il massimo.` : undefined}
+        description={full ? fullDescription(invites) : undefined}
         action={
           <div className="flex flex-wrap gap-2">
             {mine && owners && <LeaveButton project={project} last={owners.length <= 1} />}
+            {owners && <InviteOwnerButton project={project} disabled={full} />}
             {owners && (
               <Button
                 size="sm"
@@ -184,9 +207,10 @@ export function ManagedOwnersCard({
         ) : (
           <SectionEmpty
             title="Nessuno gestisce il progetto"
-            hint="Aggiungi un owner con l’email del suo account, o approva una richiesta di gestione."
+            hint="Aggiungi un owner con l’email del suo account, invitalo, o approva una richiesta di gestione."
           />
         )}
+        <PendingInvites project={project} invites={invites} />
       </SectionCard>
       <FormDialog
         open={adding}

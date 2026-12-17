@@ -38,6 +38,17 @@ Ognuno trova ciò che riguarda i propri progetti separato da quello che riguarda
 
 Ogni voce è una frase in italiano che porta dove si risolve (`project-home.ts`); un tipo di voce che la dashboard non conosce ancora compare con una frase generica invece di sparire. Se le voci non si caricano, la pagina lo dice: non mostra mai «Al momento è tutto in ordine» al loro posto.
 
+## Inviti
+
+Un responsabile può invitare altri responsabili dalla scheda Owner del progetto con «Invita un owner»: basta l’indirizzo email, a cui arriva un link valido 14 giorni. L’IT Lead invita allo stesso modo dalla scheda Owner di qualsiasi progetto. Gli inviti in attesa compaiono nella stessa scheda, con chi ha invitato e la scadenza, e chiunque gestisca il progetto può revocarli. Gli inviti aperti occupano un posto tra i 10 responsabili di un progetto; un indirizzo si invita al massimo una volta al giorno per progetto, e ogni account invia al massimo 20 inviti al giorno.
+
+Il link porta a `/projects/invite`, fuori dalla dashboard: anche un account senza permessi può aprirlo. Prima dell’accesso la dashboard scambia il link con un cookie sigillato valido un’ora, così l’invito sopravvive al login e non resta nell’indirizzo della pagina; poi la pagina mostra l’account con cui si è entrati prima di accettare.
+
+- **Stesso indirizzo dell’invito**: «Accetta con questo account» rende subito responsabili, senza passare dall’IT Lead; un’eventuale richiesta di gestione dello stesso progetto ancora in attesa viene approvata.
+- **Un altro account**: la pagina spiega che l’IT Lead esaminerà l’accettazione come una richiesta di gestione e chiede come verificare il ruolo, come nella richiesta di gestione. Nel dettaglio della richiesta l’IT Lead vede a quale indirizzo era stato mandato l’invito e da chi, con l’avviso di verificare che sia la stessa persona.
+
+Chi è stato invitato e non ha ancora accettato trova l’invito tra le cose da fare. Un invito scaduto, revocato o già usato mostra «Invito non disponibile».
+
 ## Anteprima locale
 
 `AGENT_PROJECT_ROLE` sceglie il ruolo dell’account di prova in agent mode:
@@ -48,8 +59,8 @@ Ogni voce è una frase in italiano che porta dove si risolve (`project-home.ts`)
 | `owner`              | Responsabile di PoliNetwork Bot, con una proposta di modifica rifiutata e tornata in bozza e un nuovo progetto non ancora inviato: la scheda I tuoi progetti, Da fare e la Home del progetto                                                                                    |
 | `none`               | Una richiesta di gestione di Polimappe in attesa (la scheda I tuoi progetti scompare quando la si ritira)                                                                                                                                                                       |
 
-Gli ultimi due vanno usati con `AGENT_PERMISSIONS=none`. Il finto backend (`project-portal.fake.server.ts`) applica le stesse regole e gli stessi errori del backend; il logo caricato è sostituito dall’icona della dashboard.
+Gli ultimi due vanno usati con `AGENT_PERMISSIONS=none`. In ogni ruolo ci sono inviti di prova: `/projects/invite?token=agent-preview-project-invite-same-address` invita l’account di prova a Polimappe con il suo indirizzo, `/projects/invite?token=agent-preview-project-invite-other-address` ad Appunti condivisi con un altro indirizzo (l’accettazione diventa una richiesta per l’IT Lead). Il link di ogni nuovo invito si legge nel log del server (`[agent] Mail progetti`). Il finto backend (`project-portal.fake.server.ts`) applica le stesse regole e gli stessi errori del backend; il logo caricato è sostituito dall’icona della dashboard.
 
 ## Rilascio
 
-Prima il backend con la migrazione `0078_project_portal` (PoliNetworkOrg/backend#269), le proposte (PoliNetworkOrg/backend#270) e la Home (PoliNetworkOrg/backend#272), poi la dashboard (PoliNetworkOrg/admin#251, PoliNetworkOrg/admin#252 e la Home). Il permesso `projects:review` si crea a mano in PoliNetwork Auth e si assegna al ruolo dell’IT Lead, che ha già `admin:access`.
+Prima il backend con la migrazione `0078_project_portal` (PoliNetworkOrg/backend#269), le proposte (PoliNetworkOrg/backend#270), la Home (PoliNetworkOrg/backend#272) e gli inviti con la migrazione `0080_project_invites` (PoliNetworkOrg/backend#273), poi la dashboard (PoliNetworkOrg/admin#251, PoliNetworkOrg/admin#252, PoliNetworkOrg/admin#253 e gli inviti). Il permesso `projects:review` si crea a mano in PoliNetwork Auth e si assegna al ruolo dell’IT Lead, che ha già `admin:access`.

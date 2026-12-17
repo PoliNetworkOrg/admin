@@ -152,6 +152,12 @@ export function ProjectRequestPage({
               Approva solo dopo aver ricevuto il messaggio del richiedente al recapito indicato.
             </InlineAlert>
           )}
+          {decidable && request.invite && (
+            <InlineAlert tone="warning">
+              {request.requester.name} ha accettato l’invito inviato a {request.invite.email} con un account che non usa
+              quell’indirizzo: verifica che sia la stessa persona prima di approvare.
+            </InlineAlert>
+          )}
           {request.kind === "creation" && request.status === "approved" && request.projectId !== null && (
             <InlineAlert tone="success" action={<ProjectLink projectId={request.projectId} />}>
               Il progetto è online e {request.requester.name} lo gestisce dal portale.
@@ -214,6 +220,14 @@ export function ProjectRequestPage({
                       "Non disponibile"
                     ),
                   },
+                  ...(request.invite
+                    ? [
+                        {
+                          key: "Invito",
+                          value: `A ${request.invite.email}, da ${request.invite.invitedBy.name} il ${formatDate(request.invite.createdAt)}`,
+                        },
+                      ]
+                    : []),
                   ...verificationItems(request.verification, projectName, false, request.kind),
                   ...(request.decidedBy && request.decidedAt
                     ? [{ key: "Decisa da", value: `${request.decidedBy.name}, il ${formatDate(request.decidedAt)}` }]

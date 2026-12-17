@@ -28,8 +28,8 @@ const projectTab = (projectId: number | null, tab?: ProjectTab): ProjectHomeDest
     : { to: "/dashboard/projects/$projectId", params: { projectId: String(projectId) }, search: { tab } }
 
 /**
- * Every kind this dashboard knows. A new kind (`invite.pending`, PoliNetworkOrg/admin#244) is added here: TypeScript
- * asks for it once the contract lists it, and the tests check that each has a sentence and a destination.
+ * Every kind this dashboard knows. A new kind is added here: TypeScript asks for it once the contract lists it, and the
+ * tests check that each has a sentence and a destination.
  */
 const ENTRIES: Record<ProjectHomeItemKind, (item: ProjectHomeItem) => ProjectHomeEntry> = {
   "request.submitted": (item) =>
@@ -73,6 +73,12 @@ const ENTRIES: Record<ProjectHomeItemKind, (item: ProjectHomeItem) => ProjectHom
     sentence: `L’IT Lead ha rimandato indietro la proposta di modifica di ${quoted(item.title, "un tuo progetto")}: correggila e inviala di nuovo.`,
     when: "Rifiutata",
     destination: projectTab(item.projectId, "requests"),
+  }),
+  // The link to accept is only in the email (the token is never on the Home): the item leads to the project's page.
+  "invite.pending": (item) => ({
+    sentence: `Sei stato invitato a gestire ${quoted(item.title, "un progetto")}: accetta dal link nell’email che hai ricevuto.`,
+    when: "Ricevuto",
+    destination: projectTab(item.projectId),
   }),
 }
 

@@ -49,7 +49,11 @@ void test("a reason is read from the error or the error it wraps; anything else 
 })
 
 void test("every Progetti mutation shows the backend's refusal in Italian", async () => {
-  for (const file of ["project-portal.functions.ts", "project-review.functions.ts"]) {
+  for (const file of [
+    "project-portal.functions.ts",
+    "project-review.functions.ts",
+    "project-invitation.functions.ts",
+  ]) {
     const source = await readFile(new URL(`../src/features/project-portal/${file}`, import.meta.url), "utf8")
     for (const fn of source.split(/^export const /m).slice(1)) {
       if (!fn.includes('method: "POST"')) continue
@@ -433,7 +437,7 @@ void test("every Home kind has an Italian sentence and a destination; an unknown
     urgency: "info",
     ...fields,
   })
-  const generic = projectHomeEntry(item("invite.pending")).sentence
+  const generic = projectHomeEntry(item("owner.removed")).sentence
   const destinations = ["/dashboard/projects/$projectId", "/dashboard/projects/new", "/dashboard/projects"]
   for (const kind of PROJECT_HOME_ITEM_KINDS) {
     const variants = kind.startsWith("request.")
@@ -460,8 +464,8 @@ void test("every Home kind has an Italian sentence and a destination; an unknown
   )
 
   // A kind the backend ships before this dashboard knows it is parsed, kept and given the generic sentence.
-  const home = homeSchema.parse({ items: [item("invite.pending")], projects: [], counters: null })
-  assert.equal(home.items[0].kind, "invite.pending")
+  const home = homeSchema.parse({ items: [item("owner.removed")], projects: [], counters: null })
+  assert.equal(home.items[0].kind, "owner.removed")
   assert.match(generic, /«Polimappe»/)
   assert.equal(
     projectHomeEntry({ ...home.items[0], title: null, projectId: null }).destination.to,
@@ -473,10 +477,12 @@ void test("the fake's Home follows the backend: the viewer's items by urgency, p
   const owner = await fixture("owner")
   const me = owner.viewer(preview, [])
   const home = owner.service.home(me)
-  // The owner preview: its proposal sent back first (action), then its new project's draft (todo).
+  // The owner preview: its invitation to Polimappe and its proposal sent back first (action, newest first), then its new
+  // project's draft (todo).
   assert.deepEqual(
     home.items.map((item) => [item.kind, item.urgency]),
     [
+      ["invite.pending", "action"],
       ["change.rejected", "action"],
       ["creation.draft", "todo"],
     ]
@@ -496,22 +502,26 @@ void test("the fake's Home follows the backend: the viewer's items by urgency, p
   assert.ok(colleague.items.some((item) => item.kind === "change.submitted" && item.projectId === 2))
   assert.equal(owner.service.home(me).projects[0].change.state, "submitted")
 
-  // A new account follows its own claim, and never anyone else's.
+  // A new account follows its own claim, and never anyone else's; its invitation (only to its own address) comes first.
   const none = await fixture("none")
   const newcomer = none.viewer(preview, [])
   const own = none.service.home(newcomer)
   assert.deepEqual(
     own.items.map((item) => [item.kind, item.requestKind, item.title]),
-    [["request.submitted", "claim", "Polimappe"]]
+    [
+      ["invite.pending", null, "Polimappe"],
+      ["request.submitted", "claim", "Polimappe"],
+    ]
   )
+  assert.equal(own.items[0].requestId, null)
   assert.deepEqual(own.projects, [])
   // Rejected, the claim stays on the Home until the account claims the project again.
-  const claim = own.items[0]
+  const claim = own.items[1]
   const revision = none.service.mine(newcomer).requests.find((request) => request.id === claim.requestId).revision
   none.service.review.reject(lead, { id: claim.requestId, revision, reason: "Non risulta tra gli sviluppatori." })
   assert.deepEqual(
     none.service.home(newcomer).items.map((item) => item.kind),
-    ["request.rejected"]
+    ["invite.pending", "request.rejected"]
   )
   none.service.claim(newcomer, {
     projectId: 2,
@@ -520,7 +530,7 @@ void test("the fake's Home follows the backend: the viewer's items by urgency, p
   })
   assert.deepEqual(
     none.service.home(newcomer).items.map((item) => item.kind),
-    ["request.submitted"]
+    ["invite.pending", "request.submitted"]
   )
 
   // Counters only for the IT Lead, with both permissions.
@@ -531,4 +541,119 @@ void test("the fake's Home follows the backend: the viewer's items by urgency, p
     creations: 1,
     changes: 1,
   })
+})
+
+void test("the fake follows the backend through invitations: who invites, the limits, and both ways to accept", async () => {
+  const { AGENT_INVITE_TOKENS } = await import("../src/features/project-portal/project-portal.fake.server.ts")
+  const owner = await fixture("owner")
+  const { service } = owner
+  const me = owner.viewer(preview, [])
+  // Owners and the IT Lead read a project's open invitations; anyone else is refused.
+  assert.deepEqual(
+    service.invites.list(me, 1).map((invite) => invite.email),
+    ["giulia.bianchi@example.org"]
+  )
+  assert.equal(
+    refusal(() => service.invites.list(me, 2)),
+    "NOT_OWNER"
+  )
+  assert.equal(service.invites.list(lead, 2).length, 1)
+  assert.equal(
+    refusal(() => service.invites.create(me, { projectId: 2, email: "x@example.org" })),
+    "NOT_OWNER"
+  )
+  // Never an owner's own address, nor a second open invitation to the same one.
+  assert.equal(
+    refusal(() => service.invites.create(me, { projectId: 1, email: "Marco.Rossi@example.org" })),
+    "ALREADY_OWNER"
+  )
+  assert.equal(
+    refusal(() => service.invites.create(me, { projectId: 1, email: "GIULIA.bianchi@example.org" })),
+    "INVITE_OPEN"
+  )
+  const sent = service.invites.create(me, { projectId: 1, email: " luca.ferri@example.org " })
+  assert.equal(sent.email, "luca.ferri@example.org")
+  assert.equal(sent.invitedBy.sub, preview.sub)
+  assert.equal(new Date(sent.expiresAt) - new Date(sent.createdAt), 14 * 86_400_000)
+  // Revoked, its link stops working; the address waits a day before another invitation.
+  service.invites.revoke(me, sent.id)
+  assert.equal(
+    refusal(() => service.invites.revoke(me, sent.id)),
+    "INVITE_NOT_FOUND"
+  )
+  assert.equal(
+    refusal(() => service.invites.create(me, { projectId: 1, email: "luca.ferri@example.org" })),
+    "INVITE_LIMIT"
+  )
+  // Open invitations hold owners' places: two owners and one invitation leave seven.
+  for (let n = 0; n < 7; n++) service.invites.create(me, { projectId: 1, email: `owner${n}@example.org` })
+  assert.equal(
+    refusal(() => service.invites.create(me, { projectId: 1, email: "one.more@example.org" })),
+    "OWNER_LIMIT"
+  )
+
+  // The landing page: the address masked, and whether the account uses it.
+  const own = service.invitation(me, AGENT_INVITE_TOKENS.sameAddress)
+  assert.deepEqual(
+    [own.title, own.email, own.invitedBy, own.addressMatches, own.mine],
+    ["Polimappe", "a•••@polinetwork.org", "Marco Rossi", true, false]
+  )
+  const other = service.invitation(me, AGENT_INVITE_TOKENS.otherAddress)
+  assert.deepEqual([other.email, other.addressMatches], ["a•••@example.org", false])
+
+  // Another account: a claim for the IT Lead, which needs a verification, and says it came from an invitation.
+  const otherInvite = { token: AGENT_INVITE_TOKENS.otherAddress }
+  assert.equal(
+    refusal(() => service.invites.accept(me, otherInvite)),
+    "VERIFICATION_REQUIRED"
+  )
+  const claimed = service.invites.accept(me, {
+    ...otherInvite,
+    verification: { method: "email", email: preview.email },
+  })
+  assert.deepEqual([claimed.projectId, claimed.outcome, claimed.request.status], [3, "claim", "submitted"])
+  assert.match(claimed.request.message, /invito/)
+  assert.deepEqual(service.invites.accept(me, otherInvite), claimed)
+  const detail = service.review.get(claimed.request.id)
+  assert.deepEqual([detail.invite.email, detail.invite.invitedBy.name], ["appunti.condivisi@example.org", "Luca Neri"])
+  assert.equal(
+    refusal(() => service.invitation(me, otherInvite.token)),
+    "INVITE_NOT_FOUND"
+  )
+  assert.equal(
+    refusal(() => service.invites.accept({ sub: "sample-requester", reviewer: false }, otherInvite)),
+    "INVITE_NOT_FOUND"
+  )
+
+  // The invited address: an owner at once, vouched for by whoever invited, and the Home's item is gone.
+  const sameInvite = { token: AGENT_INVITE_TOKENS.sameAddress }
+  assert.deepEqual(service.invites.accept(me, sameInvite), { projectId: 2, outcome: "owner", request: null })
+  assert.deepEqual(service.invites.accept(me, sameInvite), { projectId: 2, outcome: "owner", request: null })
+  const added = service.owners.list(2).find((o) => o.sub === preview.sub)
+  assert.deepEqual([added.source, added.addedBy], ["invite", "sample-owner"])
+  assert.ok(!service.home(me).items.some((item) => item.kind === "invite.pending"))
+
+  // A claim the account had waiting on the project is approved with the invitation.
+  const none = await fixture("none")
+  const newcomer = none.viewer(preview, [])
+  none.service.invites.accept(newcomer, sameInvite)
+  const waiting = none.service.mine(newcomer).requests.find((r) => r.kind === "claim" && r.projectId === 2)
+  assert.equal(waiting.status, "approved")
+})
+
+void test("an invitation's cookie opens only on its own landing page", async () => {
+  const { openInvitationState, sealInvitationState } = await import("../src/server/oidc-login.ts")
+  const handle = "00000000-0000-4000-8000-000000000001"
+  const secret = "s".repeat(32)
+  const state = { token: "A".repeat(43), expiresAt: 2000 }
+  const project = await sealInvitationState(state, handle, secret, "project-invite")
+  assert.deepEqual(await openInvitationState(project, handle, secret, 1000, "project-invite"), state)
+  assert.equal(await openInvitationState(project, handle, secret, 1000), null)
+  const association = await sealInvitationState(state, handle, secret)
+  assert.equal(await openInvitationState(association, handle, secret, 1000, "project-invite"), null)
+
+  // The email's `?token=` is exchanged before any loader or sign-in sees it, as for associations.
+  const start = await readFile(new URL("../src/start.ts", import.meta.url), "utf8")
+  assert.match(start, /\/\^\\\/projects\\\/invite\\\/\?\$\/\.test\(pathname\)/)
+  assert.match(start, /stageProjectInvitation\(url\.searchParams\.get\("token"\)\)/)
 })

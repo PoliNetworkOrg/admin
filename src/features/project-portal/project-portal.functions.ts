@@ -7,6 +7,8 @@ import { projectPortalError, projectPortalReasonOf, tooManyUploads } from "./pro
 import { projectPortalApi } from "./project-portal.api.server"
 import {
   claimSchema,
+  createInviteSchema,
+  inviteRefSchema,
   projectRefSchema,
   requestRefSchema,
   saveChangeSchema,
@@ -158,5 +160,40 @@ export const uploadProjectLogo = createServerFn({ method: "POST" })
           ? "Troppi caricamenti del logo. Riprova più tardi."
           : projectPortalError(error, "Impossibile caricare il logo. Riprova.")
       )
+    }
+  })
+
+// Invitations to become an owner: any owner of the project, or the IT Lead, invites and revokes (the backend checks).
+
+/** The project's open invitations, oldest first, with the invited addresses: for its owners and the IT Lead. */
+export const getProjectInvites = createServerFn()
+  .middleware([projectSelfMiddleware])
+  .validator(projectRefSchema)
+  .handler(({ context, data }) => projectPortalApi(context).invites(data))
+/**
+ * Invites an address to manage the project for 14 days: the backend emails the link, and the invitation holds one of
+ * the project's owner places until it is accepted, revoked or expires.
+ */
+export const inviteProjectOwner = createServerFn({ method: "POST" })
+  .middleware([projectSelfMiddleware])
+  .validator(createInviteSchema)
+  .handler(async ({ context, data }) => {
+    try {
+      return await projectPortalApi(context).invite(data)
+    } catch (error) {
+      console.error(error)
+      throw new Error(projectPortalError(error, "Impossibile inviare l’invito. Ricarica la pagina e riprova."))
+    }
+  })
+/** Revokes an open invitation: its link stops working at once. */
+export const revokeProjectInvite = createServerFn({ method: "POST" })
+  .middleware([projectSelfMiddleware])
+  .validator(inviteRefSchema)
+  .handler(async ({ context, data }) => {
+    try {
+      return await projectPortalApi(context).revokeInvite(data)
+    } catch (error) {
+      console.error(error)
+      throw new Error(projectPortalError(error, "Impossibile revocare l’invito. Ricarica la pagina e riprova."))
     }
   })

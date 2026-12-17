@@ -20,6 +20,7 @@ import { Route as AuthLogoutRouteImport } from './routes/auth/logout'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
 import { Route as DashboardWebRouteImport } from './routes/dashboard/web'
 import { Route as PeopleInviteRouteImport } from './routes/people/invite'
+import { Route as ProjectsInviteRouteImport } from './routes/projects/invite'
 import { Route as ApiMcpIndexRouteImport } from './routes/api/mcp/index'
 import { Route as ApiMcpConfigRouteImport } from './routes/api/mcp/config'
 import { Route as DashboardAccountIndexRouteImport } from './routes/dashboard/account/index'
@@ -139,6 +140,11 @@ const DashboardWebRoute = DashboardWebRouteImport.update({
 const PeopleInviteRoute = PeopleInviteRouteImport.update({
   id: '/people/invite',
   path: '/people/invite',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProjectsInviteRoute = ProjectsInviteRouteImport.update({
+  id: '/projects/invite',
+  path: '/projects/invite',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiMcpIndexRoute = ApiMcpIndexRouteImport.update({
@@ -511,6 +517,7 @@ export interface FileRoutesByFullPath {
   '/auth/logout': typeof AuthLogoutRoute
   '/dashboard/web': typeof DashboardWebRouteWithChildren
   '/people/invite': typeof PeopleInviteRoute
+  '/projects/invite': typeof ProjectsInviteRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/api/mcp/config': typeof ApiMcpConfigRoute
   '/dashboard/account/me': typeof DashboardAccountMeRoute
@@ -588,6 +595,7 @@ export interface FileRoutesByTo {
   '/auth/logout': typeof AuthLogoutRoute
   '/dashboard/web': typeof DashboardWebRouteWithChildren
   '/people/invite': typeof PeopleInviteRoute
+  '/projects/invite': typeof ProjectsInviteRoute
   '/dashboard': typeof DashboardIndexRoute
   '/api/mcp/config': typeof ApiMcpConfigRoute
   '/dashboard/account/me': typeof DashboardAccountMeRoute
@@ -667,6 +675,7 @@ export interface FileRoutesById {
   '/auth/logout': typeof AuthLogoutRoute
   '/dashboard/web': typeof DashboardWebRouteWithChildren
   '/people/invite': typeof PeopleInviteRoute
+  '/projects/invite': typeof ProjectsInviteRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/api/mcp/config': typeof ApiMcpConfigRoute
   '/dashboard/account/me': typeof DashboardAccountMeRoute
@@ -747,6 +756,7 @@ export interface FileRouteTypes {
     | '/auth/logout'
     | '/dashboard/web'
     | '/people/invite'
+    | '/projects/invite'
     | '/dashboard/'
     | '/api/mcp/config'
     | '/dashboard/account/me'
@@ -824,6 +834,7 @@ export interface FileRouteTypes {
     | '/auth/logout'
     | '/dashboard/web'
     | '/people/invite'
+    | '/projects/invite'
     | '/dashboard'
     | '/api/mcp/config'
     | '/dashboard/account/me'
@@ -902,6 +913,7 @@ export interface FileRouteTypes {
     | '/auth/logout'
     | '/dashboard/web'
     | '/people/invite'
+    | '/projects/invite'
     | '/dashboard/'
     | '/api/mcp/config'
     | '/dashboard/account/me'
@@ -980,6 +992,7 @@ export interface RootRouteChildren {
   AuthLoginRoute: typeof AuthLoginRoute
   AuthLogoutRoute: typeof AuthLogoutRoute
   PeopleInviteRoute: typeof PeopleInviteRoute
+  ProjectsInviteRoute: typeof ProjectsInviteRoute
   ApiMcpConfigRoute: typeof ApiMcpConfigRoute
   ApiMcpIndexRoute: typeof ApiMcpIndexRoute
   ApiEsignAgentSplatRoute: typeof ApiEsignAgentSplatRoute
@@ -1062,6 +1075,13 @@ declare module '@tanstack/react-router' {
       path: '/people/invite'
       fullPath: '/people/invite'
       preLoaderRoute: typeof PeopleInviteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/projects/invite': {
+      id: '/projects/invite'
+      path: '/projects/invite'
+      fullPath: '/projects/invite'
+      preLoaderRoute: typeof ProjectsInviteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/mcp/': {
@@ -1687,6 +1707,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthLoginRoute: AuthLoginRoute,
   AuthLogoutRoute: AuthLogoutRoute,
   PeopleInviteRoute: PeopleInviteRoute,
+  ProjectsInviteRoute: ProjectsInviteRoute,
   ApiMcpConfigRoute: ApiMcpConfigRoute,
   ApiMcpIndexRoute: ApiMcpIndexRoute,
   ApiEsignAgentSplatRoute: ApiEsignAgentSplatRoute,
