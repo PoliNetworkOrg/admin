@@ -3,7 +3,14 @@ import { useServerFn } from "@tanstack/react-start"
 import { MailPlus, X } from "lucide-react"
 import { useState } from "react"
 
-import { buttonMotion, ConfirmDialog, FormDialog, IconButton, InlineAlert } from "@/components/primitives"
+import {
+  buttonMotion,
+  ConfirmDialog,
+  FormDialog,
+  IconButton,
+  InlineAlert,
+  useFocusAfterRemoval,
+} from "@/components/primitives"
 import { appToast } from "@/components/shell"
 import { Button } from "@/components/ui/button"
 
@@ -105,42 +112,59 @@ export function PendingInvites({
   const router = useRouter()
   const revoke = useServerFn(revokeProjectInvite)
   const [revoking, setRevoking] = useState<ProjectInvite | null>(null)
-  if (invites === null)
-    return (
-      <div className="border-t border-(--pn-line) p-4">
-        <InlineAlert tone="warning">Impossibile leggere gli inviti in attesa. Ricarica la pagina.</InlineAlert>
-      </div>
-    )
-  if (!invites.length) return null
+  const focus = useFocusAfterRemoval<HTMLDivElement>("li")
   return (
     <>
-      <div className="border-t border-(--pn-line)">
-        <p className="px-4 pt-3 pb-1 text-[13px] font-medium text-(--pn-fg-muted)">
-          Inviti in attesa ({invites.length})
-        </p>
-        <ul aria-label={`Inviti in attesa per ${project.title}`}>
-          {invites.map((invite) => (
-            <li
-              key={invite.id}
-              className="flex min-h-14 items-center gap-3 border-b border-(--pn-line) px-4 py-2 last:border-b-0"
-            >
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">{invite.email}</p>
-                <p className="truncate text-xs text-(--pn-fg-muted)">
-                  Invitato da {invite.invitedBy.name} il {formatDate(invite.createdAt)} · scade il{" "}
-                  {formatDate(invite.expiresAt)}
-                </p>
-              </div>
-              <IconButton label={`Revoca l’invito a ${invite.email}`} icon={X} onClick={() => setRevoking(invite)} />
-            </li>
-          ))}
-        </ul>
+      {/* Rendered without invitations too: it takes the focus when the last one is revoked. */}
+      <div
+        ref={focus.surfaceRef}
+        tabIndex={-1}
+        role="group"
+        aria-label={invites?.length === 0 ? "Nessun invito in attesa" : "Inviti in attesa"}
+        className="outline-none"
+      >
+        {invites === null ? (
+          <div className="border-t border-(--pn-line) p-4">
+            <InlineAlert tone="warning">Impossibile leggere gli inviti in attesa. Ricarica la pagina.</InlineAlert>
+          </div>
+        ) : invites.length ? (
+          <div className="border-t border-(--pn-line)">
+            <p className="px-4 pt-3 pb-1 text-[13px] font-medium text-(--pn-fg-muted)">
+              Inviti in attesa ({invites.length})
+            </p>
+            <ul aria-label={`Inviti in attesa per ${project.title}`}>
+              {invites.map((invite) => (
+                <li
+                  key={invite.id}
+                  className="flex min-h-14 items-center gap-3 border-b border-(--pn-line) px-4 py-2 last:border-b-0"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{invite.email}</p>
+                    <p className="truncate text-xs text-(--pn-fg-muted)">
+                      Invitato da {invite.invitedBy.name} il {formatDate(invite.createdAt)} · scade il{" "}
+                      {formatDate(invite.expiresAt)}
+                    </p>
+                  </div>
+                  <IconButton
+                    label={`Revoca l’invito a ${invite.email}`}
+                    icon={X}
+                    onClick={(event) => {
+                      focus.capture(event.currentTarget)
+                      setRevoking(invite)
+                    }}
+                  />
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
       </div>
       <ConfirmDialog
         open={revoking !== null}
         onOpenChange={(open) => {
           if (!open) setRevoking(null)
         }}
+        finalFocus={focus.target}
         title="Revocare l’invito?"
         description={
           revoking
