@@ -171,6 +171,10 @@ export function MyProjectsCard({ home }: { home: LoadedProjectHome }) {
                     <span className="block text-[13px] text-(--pn-fg-muted)">
                       Lo gestisci dal {formatDate(project.since)}
                     </span>
+                    {/* Beside the title only where there is room. */}
+                    <span className="mt-1 block min-[460px]:hidden">
+                      <ChangeBadge state={project.change?.state ?? null} />
+                    </span>
                   </span>
                   <span className="hidden min-[460px]:block">
                     <ChangeBadge state={project.change?.state ?? null} />
