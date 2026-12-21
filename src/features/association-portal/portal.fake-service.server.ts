@@ -444,13 +444,14 @@ export function createAssociationService(
       }
     },
     async directory() {
-      return (await store.published()).flatMap((r) =>
-        r.status === "active" && r.published
+      // As the backend: every registered, active association, published or not; the registered name until it is.
+      return (await store.list()).flatMap((r) =>
+        r.registered && r.status === "active" && !r.deletedAt
           ? [
               {
                 id: r.id,
-                name: r.published.name,
-                logo: r.published.logo,
+                name: r.published?.name ?? r.profile.name,
+                logo: r.published?.logo ?? null,
                 revision: r.revision,
                 // As the backend: every responsible has an address, checked when the request is sent.
                 ...(r.members.some((m) => isActiveResponsible(r, m.sub)) && { canAskResponsible: true }),

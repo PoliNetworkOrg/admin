@@ -25,7 +25,7 @@ import { GROWTH_RANGES, type GrowthRange, growthSeries } from "./user-growth"
 import { UserGrowthChart } from "./user-growth-chart"
 
 export type OverviewCounts = OverviewTotals & {
-  /** "stored" only when `DASHBOARD_STORED_USERS` is on and the backend answered `tg.users.storedCount` */
+  /** "stored" when the backend answered `tg.users.storedCount`; "readable" on a backend older than 14.12.0 */
   usersDefinition: UsersDefinition
 }
 
