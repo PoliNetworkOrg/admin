@@ -26,15 +26,18 @@ import { CoursePicker, useCourseCatalogue } from "./portal-course-fields"
 import {
   CREDIT_BUCKET_LABEL,
   CREDIT_RULES_CITATION,
-  creditsText,
+  CREDIT_UNCERTAIN,
   formatCredits,
   formatDay,
   MONTH_NAMES,
+  openedText,
+  openSummary,
   parseCredits,
   periodLabel,
   rulesChanges,
 } from "./portal-credits"
 import { formatMoment } from "./portal-dates"
+import { portalSubmissionError } from "./portal-errors"
 import { PROMOTION_RULES_URL } from "./portal-promotions"
 import { panelClass, PortalBadge, ReasonDialog, TextField } from "./portal-ui"
 import {
@@ -61,6 +64,16 @@ async function reload(router: Router, done: string) {
     return
   }
   appToast.success(done)
+}
+
+/** A command that must not be sent twice: the backend's refusals as they are, any other failure as `uncertain`. */
+async function settled(command: Promise<unknown>, uncertain: string) {
+  try {
+    await command
+  } catch (error) {
+    console.error(error)
+    throw new Error(portalSubmissionError(error instanceof Error ? error.message : "", uncertain))
+  }
 }
 
 const COST_LABEL = {
@@ -371,16 +384,6 @@ function RulesSection({ rules }: { rules: CreditRules }) {
   )
 }
 
-/** "N associazioni riceveranno 3 crediti, M anche il bonus, K escluse (sanzione)". */
-function openSummary(result: CreditOpenPeriodResult, rules: CreditRules) {
-  const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
-  return [
-    `${n(result.granted, "associazione riceverà", "associazioni riceveranno")} ${creditsText(rules.semesterGrant)}`,
-    `${result.bonus} anche il bonus`,
-    `${n(result.sanctioned, "esclusa", "escluse")} (sanzione)`,
-  ].join(", ")
-}
-
 /** Semestri: the current semester, whether its grant has run, and "Apri il semestre" with a dry run first. */
 function SemesterSection({ overview, rules }: { overview: CreditOverview; rules: CreditRules }) {
   const id = useId()
@@ -469,12 +472,7 @@ function SemesterSection({ overview, rules }: { overview: CreditOverview; rules:
           onConfirm={async () => {
             if (nothingToDo) return
             const result = await open({ data: { period: preview.period, dryRun: false } })
-            await reload(
-              router,
-              result.alreadyOpen && result.granted === 0
-                ? "Il semestre era già aperto."
-                : `Semestre aperto: crediti assegnati a ${result.granted} ${result.granted === 1 ? "associazione" : "associazioni"}.`
-            )
+            await reload(router, openedText(result))
           }}
         />
       )}
@@ -510,7 +508,10 @@ function AdjustDialog({ association, onClose }: { association: Association; onCl
       canSubmit={parsed !== null && parsed !== 0 && after !== null && after >= 0 && !!reason.trim()}
       onSubmit={async () => {
         if (parsed === null || parsed === 0) throw new Error("Scrivi un importo diverso da zero, ad esempio +1 o -0,5.")
-        await adjust({ data: { associationId: association.associationId, bucket, amount: parsed, reason } })
+        await settled(
+          adjust({ data: { associationId: association.associationId, bucket, amount: parsed, reason } }),
+          CREDIT_UNCERTAIN.adjust
+        )
         await reload(router, "Rettifica registrata.")
         onClose()
       }}
@@ -636,7 +637,10 @@ function AssociationsSection({ overview, rules }: { overview: CreditOverview; ru
           maxLength={CREDIT_REASON_MAX}
           onClose={() => setSanctioning(null)}
           onSubmit={async (reason) => {
-            await sanction({ data: { associationId: sanctioning.associationId, reason } })
+            await settled(
+              sanction({ data: { associationId: sanctioning.associationId, reason } }),
+              CREDIT_UNCERTAIN.sanction
+            )
             await reload(router, `${sanctioning.name} sanzionata.`)
           }}
         />

@@ -9,5 +9,3 @@ import type { CreditRules } from "./portal.contract"
 const CreditRulesContext = createContext<CreditRules | null>(null)
 export const CreditRulesProvider = CreditRulesContext.Provider
 export const useCreditRules = () => useContext(CreditRulesContext)
-/** Whether credits are on: the Crediti tab, the cost in the form, the price fields, the course discount's hint. */
-export const useCreditsEnabled = () => useContext(CreditRulesContext)?.enabled === true

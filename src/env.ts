@@ -38,19 +38,6 @@ export const env = createEnv({
      * backend (e.g. one minted by the backend's dev IdP shim). Permissions then come from the backend's `me.access`.
      */
     AGENT_BACKEND_TOKEN: z.string().optional(),
-    /**
-     * Overview: count groups, open reports and active grants with the backend's count procedures instead of loading
-     * their lists. A backend without them answers NOT_FOUND and the lists are used.
-     */
-    DASHBOARD_COUNT_TOTALS: z
-      .enum(["true", "false"])
-      .default("false")
-      .transform((value) => value === "true"),
-    /** Overview: show every stored Telegram user (`tg.users.storedCount`) as "Stored Telegram users". */
-    DASHBOARD_STORED_USERS: z
-      .enum(["true", "false"])
-      .default("false")
-      .transform((value) => value === "true"),
     NODE_ENV: z.enum(["development", "test", "production"]),
     BACKEND_URL: z.url(),
   },

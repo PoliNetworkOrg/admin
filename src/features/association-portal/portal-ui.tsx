@@ -35,7 +35,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 
-import { contactFunctionLabel, visibilityLabel } from "./portal-association-contacts"
+import { contactFunctionLabel, visibilityLabel, uniqueContacts } from "./portal-association-contacts"
 import { CourseFields, ProfilePlaces } from "./portal-course-fields"
 import { sameTypedName, validAssociationEmail } from "./portal-form"
 import { AssociationMark } from "./portal-media"
@@ -587,7 +587,7 @@ export function ContactList({
 }) {
   return (
     <ul className={cn("divide-y divide-(--pn-line) overflow-hidden rounded-lg border border-(--pn-line)", className)}>
-      {contacts.map((c) => (
+      {uniqueContacts(contacts).map((c) => (
         <li key={c.id}>
           <a href={`mailto:${c.email}`} className={profileLinkClass}>
             <Mail className="size-4 shrink-0 text-(--pn-accent)" aria-hidden />
@@ -618,6 +618,20 @@ const profileLinkClass =
   "flex min-h-11 items-center gap-2.5 px-3 py-2 text-sm hover:bg-(--pn-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--pn-accent)"
 
 type RepresentationRole = (typeof roleOptions)[number]["value"]
+
+/** Runs a dialog's submission and says while it runs, so its fields stay as they were sent. */
+export function useSubmission() {
+  const [submitting, setSubmitting] = useState(false)
+  const submit = async (send: () => Promise<void>) => {
+    setSubmitting(true)
+    try {
+      await send()
+    } finally {
+      setSubmitting(false)
+    }
+  }
+  return [submitting, submit] as const
+}
 
 export function ReasonDialog({
   title,

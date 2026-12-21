@@ -1,8 +1,10 @@
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox"
-import { X } from "lucide-react"
+import { ChevronDown, X } from "lucide-react"
 import { createContext, useContext, useId, useState } from "react"
 
 import {
+  activeControl,
+  buttonMotion,
   checkboxControl,
   Chip,
   Combobox,
@@ -13,24 +15,31 @@ import {
   ComboboxList,
   ConfirmDialog,
   FormField,
+  fieldControl,
   fieldHintId,
   InlineAlert,
+  toolbarControl,
 } from "@/components/primitives"
+import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { Input } from "@/components/ui/input"
+import { cn } from "@/lib/utils"
 
 import {
   campusOptions,
-  COURSES_DISCOUNT_HINT,
   COURSES_HINT,
   courseDetail,
+  type CourseFilter,
   courseGroups,
+  courseLabel,
   courseMatches,
   type CourseGroup,
   courseName,
+  coursesDiscountHint,
   LEVEL_LABEL,
   withKeptCourses,
 } from "./portal-courses"
-import { useCreditsEnabled } from "./portal-credits-context"
+import { useCreditRules } from "./portal-credits-context"
 import { type CatalogueCourse, type CourseCatalogue, MAX_PROFILE_COURSES, type Profile } from "./portal.contract"
 
 /**
@@ -42,6 +51,10 @@ export const CourseCatalogueProvider = CourseCatalogueContext.Provider
 export const useCourseCatalogue = () => useContext(CourseCatalogueContext)
 
 const NO_LONGER_OFFERED = "Non più attivo"
+/** The filter option for the cross-programme associations alone. */
+export const CROSS_FILTER_LABEL = "Trasversali a tutti i corsi"
+const filterChoice =
+  "flex min-h-9 w-full items-center rounded-(--pn-r-2) px-2 text-left text-[13px] text-(--pn-fg) hover:bg-(--pn-hover)"
 
 /**
  * Searchable multi-select of Politecnico's courses, grouped by school then level, with the chosen ones as removable
@@ -77,7 +90,7 @@ export function CoursePicker({
         <ul aria-label={label} className="flex flex-wrap gap-1.5">
           {value.map((code) => {
             const course = byCode.get(code)
-            const name = course?.name ?? courseName(catalogue, code)
+            const name = courseName(catalogue, code)
             const inactive = !course?.active
             return (
               <li key={code} className="max-w-full min-w-0">
@@ -141,7 +154,7 @@ export function CoursePicker({
                   {(course: CatalogueCourse) => (
                     <ComboboxItem key={course.code} value={course} className="py-1.5">
                       <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="wrap-anywhere">{course.name}</span>
+                        <span className="wrap-anywhere">{courseLabel(course)}</span>
                         <span className="text-xs text-(--pn-fg-muted)">{courseDetail(course)}</span>
                       </span>
                     </ComboboxItem>
@@ -163,7 +176,8 @@ export function CoursePicker({
  */
 export function CourseFields({ value, onChange }: { value: Profile; onChange: (value: Profile) => void }) {
   const catalogue = useCourseCatalogue()
-  const credits = useCreditsEnabled()
+  const rules = useCreditRules()
+  const discount = rules?.enabled ? coursesDiscountHint(rules.ownCourseMultiplierPercent) : ""
   const id = useId()
   const [confirming, setConfirming] = useState(false)
   const setCross = (crossProgramme: boolean) =>
@@ -172,9 +186,7 @@ export function CourseFields({ value, onChange }: { value: Profile; onChange: (v
     <fieldset className="space-y-4 rounded-lg border border-(--pn-line) p-3">
       <legend className="px-1 text-sm font-medium">Corsi e sedi</legend>
       {/* The course discount (RRI reg. 4 art. 7 c. 6) only while promotion credits are on. */}
-      <p className="text-xs text-(--pn-fg-muted)">
-        {credits ? `${COURSES_HINT} ${COURSES_DISCOUNT_HINT}` : COURSES_HINT}
-      </p>
+      <p className="text-xs text-(--pn-fg-muted)">{discount ? `${COURSES_HINT} ${discount}` : COURSES_HINT}</p>
       {catalogue ? (
         <>
           <label className="flex items-start gap-2.5 text-[14px]">
@@ -259,6 +271,112 @@ export function CourseFields({ value, onChange }: { value: Profile; onChange: (v
         }}
       />
     </fieldset>
+  )
+}
+
+/**
+ * The toolbar's "Corso" filter: a button like the other filters, whose list is searched by name or code and grouped as
+ * in the profile editor. `cross` also offers the cross-programme associations alone; "Tutti i corsi" clears it.
+ */
+export function CourseFilterMenu({
+  courses,
+  cross,
+  value,
+  onChange,
+}: {
+  courses: readonly CatalogueCourse[]
+  cross: boolean
+  value: CourseFilter["course"]
+  onChange: (value: CourseFilter["course"]) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState("")
+  const selected = courses.find((course) => course.code === value) ?? null
+  const label = value === "cross" ? CROSS_FILTER_LABEL : selected && courseLabel(selected)
+  function choose(next: CourseFilter["course"]) {
+    onChange(next)
+    setOpen(false)
+  }
+  return (
+    <Combobox
+      items={courseGroups(courses, { inactive: true })}
+      value={selected}
+      onValueChange={(course: CatalogueCourse | null) => onChange(course?.code ?? null)}
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next)
+        if (!next) setQuery("")
+      }}
+      inputValue={query}
+      onInputValueChange={setQuery}
+      itemToStringLabel={(course: CatalogueCourse) => course.name}
+      itemToStringValue={(course: CatalogueCourse) => String(course.code)}
+      isItemEqualToValue={(course: CatalogueCourse, other: CatalogueCourse) => course.code === other.code}
+      filter={(course: CatalogueCourse, search: string) => courseMatches(course, search)}
+      autoHighlight
+    >
+      <ComboboxPrimitive.Trigger
+        // Its role takes no name from the text it shows.
+        aria-label={label ? `Corso: ${label}` : "Corso"}
+        render={
+          <Button
+            variant="outline"
+            className={cn(buttonMotion, toolbarControl, "max-w-72 gap-1.5 px-3", label && activeControl)}
+          />
+        }
+      >
+        <span>Corso</span>
+        {label && (
+          <span title={label} className="truncate text-(--pn-accent)">
+            {label}
+          </span>
+        )}
+        <ChevronDown aria-hidden strokeWidth={1.75} className="size-4 shrink-0 text-(--pn-fg-muted)" />
+      </ComboboxPrimitive.Trigger>
+      <ComboboxContent className="w-80">
+        <div className="space-y-1 border-b border-(--pn-line) p-1">
+          <ComboboxPrimitive.Input
+            render={<Input className={cn(fieldControl, "h-9")} />}
+            aria-label="Cerca un corso"
+            placeholder="Cerca per nome o codice…"
+            autoComplete="off"
+          />
+          {value !== null && (
+            <button type="button" onClick={() => choose(null)} className={filterChoice}>
+              Tutti i corsi
+            </button>
+          )}
+          {cross && value !== "cross" && (
+            <button type="button" onClick={() => choose("cross")} className={filterChoice}>
+              {CROSS_FILTER_LABEL}
+            </button>
+          )}
+        </div>
+        <ComboboxEmpty>Nessun corso corrisponde.</ComboboxEmpty>
+        <ComboboxList>
+          {(group: CourseGroup) => (
+            <ComboboxPrimitive.Group key={group.value} items={group.items} className="pb-1 last:pb-0">
+              <ComboboxPrimitive.GroupLabel className="px-2 pt-2 pb-1 text-xs font-medium text-(--pn-fg-muted)">
+                {group.value}
+              </ComboboxPrimitive.GroupLabel>
+              <ComboboxPrimitive.Collection>
+                {(course: CatalogueCourse) => (
+                  <ComboboxItem key={course.code} value={course} className="py-1.5">
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="wrap-anywhere">{courseLabel(course)}</span>
+                      <span className="text-xs text-(--pn-fg-muted)">
+                        {courseDetail(course)}
+                        {!course.active && ` · ${NO_LONGER_OFFERED}`}
+                      </span>
+                    </span>
+                  </ComboboxItem>
+                )}
+              </ComboboxPrimitive.Collection>
+            </ComboboxPrimitive.Group>
+          )}
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
   )
 }
 

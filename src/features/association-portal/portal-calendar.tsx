@@ -40,7 +40,7 @@ import { FieldChange } from "./portal-profile-comparison"
 import { PromotionDialog } from "./portal-promotion-form"
 import { promotableFor, promotionFromEvent } from "./portal-promotions"
 import { createPoliNetworkEvent, reviewPortalEvent } from "./portal-review.functions"
-import { listStatusWidth, panelClass, PortalBadge, TextField } from "./portal-ui"
+import { listStatusWidth, panelClass, PortalBadge, TextField, useSubmission } from "./portal-ui"
 import {
   type CalendarEvent,
   type EventCommand,
@@ -293,20 +293,6 @@ function CoOrganizerField({
   )
 }
 
-/** Runs a dialog's submission and says while it runs, so its fields stay as they were sent. */
-function useSubmission() {
-  const [submitting, setSubmitting] = useState(false)
-  const submit = async (send: () => Promise<void>) => {
-    setSubmitting(true)
-    try {
-      await send()
-    } finally {
-      setSubmitting(false)
-    }
-  }
-  return [submitting, submit] as const
-}
-
 /**
  * Creates or edits an event's content. `approved`: saving sends it back to PoliNetwork, so the dialog says so.
  * `direttivo`: one of the Direttivo's events, which PoliNetwork publishes itself once the associations involved confirm;
@@ -357,7 +343,7 @@ function EventDialog({
   useEffect(() => {
     let live = true
     // The Direttivo may choose any association the backend accepts, registered and active, published or not; the
-    // representatives choose among those on the website.
+    // representatives choose from the backend's directory, which lists the same associations.
     const load = direttivo
       ? loadIndex().then(({ associations }) =>
           associations.filter((a) => a.registered && a.status === "active" && !a.deletedAt)
@@ -1616,6 +1602,7 @@ export function EventPage({
           eventId={e.id}
           initial={promotion}
           canSend={promoters[0].responsible}
+          eventStartsAt={e.published?.content.startsAt}
           cut={promotion.cut}
           onClose={() => setDialog(null)}
         />

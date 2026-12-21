@@ -1,6 +1,7 @@
 // "Da fare" (backend#242, `associationPortal.home`): what each item says and where it is resolved, in one map, like
 // the refusals in `portal-errors.ts`. The backend decides which items exist; this only words and links them.
 
+import { romeParts } from "./portal-dates.ts"
 import {
   type Home,
   type HomeCounters,
@@ -224,6 +225,9 @@ const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
 const relative = new Intl.RelativeTimeFormat("it", { numeric: "auto" })
+const romeDay = (time: number) => Date.parse(romeParts(new Date(time).toISOString()).day)
+/** The calendar days from one moment to another, in Rome: any time tomorrow is one day away, as people count. */
+const calendarDays = (from: number, to: number) => (romeDay(to) - romeDay(from)) / DAY
 /** "tra 3 giorni", "ieri", "2 settimane fa": when an item matters, from `at`. Null without a valid date. */
 export function relativeDate(at: string | null, now = Date.now()) {
   const time = at ? Date.parse(at) : Number.NaN
@@ -232,10 +236,11 @@ export function relativeDate(at: string | null, now = Date.now()) {
   const abs = Math.abs(diff)
   if (abs < HOUR) return relative.format(Math.round(diff / MINUTE), "minute")
   if (abs < DAY) return relative.format(Math.round(diff / HOUR), "hour")
-  if (abs < 14 * DAY) return relative.format(Math.round(diff / DAY), "day")
-  if (abs < 60 * DAY) return relative.format(Math.round(diff / (7 * DAY)), "week")
-  if (abs < 365 * DAY) return relative.format(Math.round(diff / (30 * DAY)), "month")
-  return relative.format(Math.round(diff / (365 * DAY)), "year")
+  const days = calendarDays(now, time)
+  if (Math.abs(days) < 14) return relative.format(days, "day")
+  if (Math.abs(days) < 60) return relative.format(Math.round(days / 7), "week")
+  if (Math.abs(days) < 365) return relative.format(Math.round(days / 30), "month")
+  return relative.format(Math.round(days / 365), "year")
 }
 
 /** The Direttivo's request queue by state (`?filter=`): ready for a decision, waiting for someone else, closed. */
@@ -322,3 +327,10 @@ export const COUNTER_TILES: {
 /** The tiles of the counters the backend sent, in order. */
 export const counterTiles = (counters: HomeCounters | null) =>
   counters ? COUNTER_TILES.filter((tile) => counters[tile.key] !== undefined) : []
+
+/**
+ * Whether the Home has something for an account that deals with no association: items, or an approver's counters (who
+ * only reviews promotions has those and no association).
+ */
+export const homeHasContent = (home: LoadedHome) =>
+  home !== "unavailable" && (home.items.length > 0 || counterTiles(home.counters).length > 0)

@@ -15,6 +15,7 @@ import {
   CREDIT_ENTRY_LABEL,
   CREDIT_RULES_CITATION,
   type CreditContext,
+  costProvisional,
   creditsText,
   formatCredits,
   formatDay,
@@ -257,11 +258,12 @@ export function useCreditContext(associationId: string): CreditContext {
 
 /**
  * The courses whose tracks list each exam of an exam target without a course, from the exam search: the discount and
- * the bonus read them. `known` adds those the form already found.
+ * the bonus read them. `remember` adds those the form already found; `examKnown` is false while an exam's lookup runs and
+ * after it fails, when its cost is only provisional (`costProvisional`).
  */
 export function useExamCourses(targets: readonly (PromotionTarget | null)[], enabled: boolean) {
   const search = useServerFn(searchPromotionExams)
-  const [found, setFound] = useState<ReadonlyMap<string, readonly number[]>>(new Map())
+  const [found, setFound] = useState<ReadonlyMap<string, readonly number[] | null>>(new Map())
   const missing = [
     ...new Set(
       targets.flatMap((target) =>
@@ -282,7 +284,7 @@ export function useExamCourses(targets: readonly (PromotionTarget | null)[], ena
           return [examCode, exams.find((exam) => exam.examCode === examCode)?.courses ?? []] as const
         } catch (error) {
           console.error(error)
-          return [examCode, []] as const
+          return [examCode, null] as const
         }
       })
     ).then((entries) => {
@@ -294,10 +296,13 @@ export function useExamCourses(targets: readonly (PromotionTarget | null)[], ena
   }, [enabled, key, search])
   return {
     examCourses: (examCode: string) => found.get(examCode) ?? [],
+    examKnown: (examCode: string) => !!found.get(examCode),
     remember: (examCode: string, courses: readonly number[]) =>
       setFound((before) => new Map([...before, [examCode, courses]])),
   }
 }
+
+type ExamLookup = Pick<ReturnType<typeof useExamCourses>, "examCourses" | "examKnown">
 
 /** One target's line: its name, its cost, and why. */
 function BreakdownLine({ label, item, percent }: { label: string; item: CreditBreakdown | null; percent: number }) {
@@ -322,12 +327,12 @@ function BreakdownLine({ label, item, percent }: { label: string; item: CreditBr
 export function CostEstimate({
   context,
   rows,
-  examCourses,
+  exams,
 }: {
   context: CreditContext
   /** The form's targets in order, null for one still incomplete. */
   rows: readonly { target: PromotionTarget | null; label: string }[]
-  examCourses: (examCode: string) => readonly number[]
+  exams: ExamLookup
 }) {
   // Nothing until the rules say credits are on, so a form with credits off never shows a line about them.
   if (context.state === "off" || context.state === "loading") return null
@@ -337,12 +342,12 @@ export function CostEstimate({
         Non è stato possibile leggere i crediti dell’associazione: PoliNetwork controlla il costo all’invio.
       </InlineAlert>
     )
-  const estimate = creditEstimate(context, rows, examCourses)
-  const { cost, items, fit } = estimate
+  const estimate = creditEstimate(context, rows, exams)
+  const { cost, items, fit, provisional, over } = estimate
   return (
     <div className="space-y-2 rounded-lg border border-(--pn-line) p-3 text-sm" aria-live="polite">
       <p className="font-medium">
-        Costo stimato: {creditsText(cost.estimate)}
+        {provisional ? "Costo provvisorio" : "Costo stimato"}: {creditsText(cost.estimate)}
         {cost.unpriced && (
           <span className="font-normal text-(--pn-fg-muted)">, più «Altro», che valuta PoliNetwork</span>
         )}
@@ -370,7 +375,13 @@ export function CostEstimate({
           ? `, contando ${creditsText(context.account.expected)} già previsti per le richieste inviate.`
           : "."}
       </p>
-      {fit.over && (
+      {provisional && (
+        <p className="text-(--pn-fg-muted)">
+          Non sappiamo ancora se un esame scelto è di un vostro corso, quindi è contato a prezzo pieno: il costo può
+          essere più basso. PoliNetwork lo controlla all’invio.
+        </p>
+      )}
+      {over && (
         <InlineAlert tone="danger">
           Il costo stimato supera i crediti disponibili: «Invia a PoliNetwork» resta disattivato. Togli qualche
           destinatario, scegli gruppi dei vostri corsi, oppure salva la bozza e inviala nel prossimo semestre.
@@ -380,11 +391,14 @@ export function CostEstimate({
   )
 }
 
-/** The estimate of the form's complete targets, each back on its row, and whether the association can afford it. */
+/**
+ * The estimate of the form's complete targets, each back on its row, and whether the association can't afford it
+ * (`over`, never while `provisional`: the backend decides then).
+ */
 export function creditEstimate(
   context: Extract<CreditContext, { state: "ready" }>,
   rows: readonly { target: PromotionTarget | null }[],
-  examCourses: (examCode: string) => readonly number[]
+  exams: ExamLookup
 ) {
   const complete = rows.flatMap((row, index) => (row.target ? [{ target: row.target, index }] : []))
   const cost = promotionCost(
@@ -392,7 +406,7 @@ export function creditEstimate(
     {
       rules: context.rules,
       courses: context.account.courses,
-      examCourses,
+      examCourses: exams.examCourses,
       bonusBalance: context.account.balance.bonus,
     }
   )
@@ -400,7 +414,13 @@ export function creditEstimate(
   cost.breakdown.forEach((item, i) => {
     items[complete[i].index] = item
   })
-  return { cost, items, fit: affordability(cost.breakdown, context.account) }
+  const fit = affordability(cost.breakdown, context.account)
+  const provisional = costProvisional(
+    complete.map((c) => c.target),
+    context.account.courses,
+    exams.examKnown
+  )
+  return { cost, items, fit, provisional, over: fit.over && !provisional }
 }
 
 /**
