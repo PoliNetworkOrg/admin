@@ -729,7 +729,11 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
           (OPEN_STATUSES.includes(r.status) ||
             (r.status === "rejected" && (r.decidedAt?.getTime() ?? 0) > rejectedSince))
       )
-      const claimed = new Set(own.filter((r) => r.kind === "claim" && r.status === "submitted").map((r) => r.projectId))
+      /** A later claim of the account on the same project, however it ended: `requests` keeps them in order. */
+      const claimedAgain = (claim: Request) =>
+        requests
+          .slice(requests.indexOf(claim) + 1)
+          .some((r) => r.kind === "claim" && r.requesterSub === claim.requesterSub && r.projectId === claim.projectId)
       for (const request of own) {
         const projectTitle =
           request.projectId === null ? null : (projects.find((p) => p.id === request.projectId)?.title ?? null)
@@ -744,11 +748,11 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
         else if (request.status === "draft" && request.kind === "creation")
           items.push(homeItem("creation.draft", request.updatedAt, fields))
         else if (request.status === "rejected") {
-          // A rejected claim is old news once the account manages the project, or is waiting on it again.
+          // A rejected claim is old news once the account manages the project, or claimed it again.
           const superseded =
             request.kind === "claim" &&
             request.projectId !== null &&
-            (ownedIds.has(request.projectId) || claimed.has(request.projectId))
+            (ownedIds.has(request.projectId) || claimedAgain(request))
           if (!superseded) items.push(homeItem("request.rejected", request.decidedAt ?? request.updatedAt, fields))
         }
       }

@@ -137,7 +137,8 @@ export function ManagedOwnersCard({
   viewerSub,
   mine,
 }: {
-  project: { id: number; title: string }
+  /** `owners`: as the project itself says them to its owners and the IT Lead. */
+  project: { id: number; title: string; owners: ProjectOwner[] | null }
   /** Null when they could not be read. */
   owners: Owner[] | null
   /** Null when they could not be read. */
@@ -162,7 +163,7 @@ export function ManagedOwnersCard({
         description={full ? fullDescription(invites) : undefined}
         action={
           <div className="flex flex-wrap gap-2">
-            {mine && owners && <LeaveButton project={project} last={owners.length <= 1} />}
+            {mine && <LeaveButton project={project} last={project.owners?.length === 1} />}
             {owners && <InviteOwnerButton project={project} disabled={full} />}
             {owners && (
               <Button

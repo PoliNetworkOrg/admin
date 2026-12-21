@@ -560,7 +560,7 @@ void test("the fake's Home follows the backend: the viewer's items by urgency, p
     none.service.home(newcomer).items.map((item) => item.kind),
     ["invite.pending", "request.rejected"]
   )
-  none.service.claim(newcomer, {
+  const again = none.service.claim(newcomer, {
     projectId: 2,
     message: "Ecco il repository.",
     verification: { method: "email", email: preview.email },
@@ -568,6 +568,12 @@ void test("the fake's Home follows the backend: the viewer's items by urgency, p
   assert.deepEqual(
     none.service.home(newcomer).items.map((item) => item.kind),
     ["invite.pending", "request.submitted"]
+  )
+  // The later claim ended too: the first rejection stays old news.
+  none.service.withdraw(newcomer, { id: again.id, revision: again.revision })
+  assert.deepEqual(
+    none.service.home(newcomer).items.map((item) => item.kind),
+    ["invite.pending"]
   )
 
   // Counters only for the IT Lead, with both permissions.
@@ -754,4 +760,22 @@ void test("an invitation's failure is logged without its token", async () => {
   assert.equal(source.match(/console\.error\(/g).length, 2)
   assert.equal(source.match(/console\.error\(loggableInvitationError\(error, token\)\)/g).length, 2)
   assert.doesNotMatch(source, /cause/)
+})
+
+void test("a claim decided while the page loads makes it read the project once more", async () => {
+  const { projectAfterClaim } = await import("../src/features/project-portal/project-claim-state.ts")
+  const open = { mine: false, openClaim: { id: "a", revision: 0 } }
+  const owned = { mine: true, openClaim: null }
+  let reads = 0
+  const reread = async () => {
+    reads++
+    return owned
+  }
+  assert.equal(await projectAfterClaim(open, { status: "submitted" }, reread), open)
+  // Not read, so nothing to disagree with.
+  assert.equal(await projectAfterClaim(open, null, reread), open)
+  assert.equal(await projectAfterClaim(null, null, reread), null)
+  assert.equal(reads, 0)
+  for (const status of ["approved", "rejected"]) assert.equal(await projectAfterClaim(open, { status }, reread), owned)
+  assert.equal(reads, 2)
 })
