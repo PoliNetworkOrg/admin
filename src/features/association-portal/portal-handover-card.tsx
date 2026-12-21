@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button"
 import {
   associationContacts,
   contactFunctionLabel,
+  contactSavedMessage,
   STALE_CONTACT_HINT,
   visibilityLabel,
   withContact,
@@ -150,6 +151,7 @@ export function HandoverCard({
   const progress = handoverProgress(a)
   const rows = associationContacts(a)
   const contacts = withoutStale(rows)
+  const online = new Set((a.publishedProfile?.contacts ?? []).map((c) => c.id))
   const personal = personalContactRows(rows, checklist, {
     published: a.publishedProfile?.contacts ?? [],
     members: a.members,
@@ -215,6 +217,11 @@ export function HandoverCard({
                 </li>
               ))}
             </ul>
+          ) : a.status !== "active" ? (
+            <p className={muted}>
+              Serve un altro responsabile attivo. Finché l’associazione non è attiva non si possono invitare o proporre
+              responsabili: PoliNetwork deve prima riattivarla.
+            </p>
           ) : (
             <>
               <p className={muted}>
@@ -444,9 +451,10 @@ export function HandoverCard({
           contacts={contacts}
           members={a.members}
           publicLocked={publicLocked}
+          online={online}
           onClose={() => setEditing(null)}
           onSave={async (contact) => {
-            await onSaveContacts(withContact(contacts, contact), "Contatto salvato.")
+            await onSaveContacts(withContact(contacts, contact), contactSavedMessage(editing, contact, online))
             setEditing(null)
           }}
         />
@@ -459,7 +467,9 @@ export function HandoverCard({
         title="Rimuovere il contatto?"
         description={
           removing?.visibility === "public"
-            ? "Il contatto esce dalla proposta di scheda e resta sul sito finché PoliNetwork non la approva."
+            ? online.has(removing.id)
+              ? "Il contatto esce dalla proposta di scheda e resta sul sito finché PoliNetwork non la approva."
+              : "Il contatto esce dalla proposta di scheda."
             : "Il contatto non sarà più visibile. Lo storico ne conserva l’etichetta."
         }
         confirmLabel="Rimuovi contatto"
