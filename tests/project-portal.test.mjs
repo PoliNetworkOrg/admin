@@ -478,3 +478,21 @@ void test("the editor refuses what Web › Projects or the contract would, and s
   for (const link of ["https:example.org", "ftp://example.org", "example.org"])
     assert.match(check({ link }).errors.link, /^Inserisci un link HTTP o HTTPS valido/, link)
 })
+
+void test("a claim decided while the page loads makes it read the project once more", async () => {
+  const { projectAfterClaim } = await import("../src/features/project-portal/project-claim-state.ts")
+  const open = { mine: false, openClaim: { id: "a", revision: 0 } }
+  const owned = { mine: true, openClaim: null }
+  let reads = 0
+  const reread = async () => {
+    reads++
+    return owned
+  }
+  assert.equal(await projectAfterClaim(open, { status: "submitted" }, reread), open)
+  // Not read, so nothing to disagree with.
+  assert.equal(await projectAfterClaim(open, null, reread), open)
+  assert.equal(await projectAfterClaim(null, null, reread), null)
+  assert.equal(reads, 0)
+  for (const status of ["approved", "rejected"]) assert.equal(await projectAfterClaim(open, { status }, reread), owned)
+  assert.equal(reads, 2)
+})
