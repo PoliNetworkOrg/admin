@@ -69,6 +69,7 @@ export function ProjectEditor({
   errors,
   creation,
   disabled = false,
+  uploading,
   onUploadLogo,
 }: {
   values: EditorValues
@@ -76,10 +77,11 @@ export function ProjectEditor({
   errors: EditorErrors
   creation: boolean
   disabled?: boolean
+  /** The logo is being uploaded: the page then holds every other save, and `disabled` too. */
+  uploading: boolean
   onUploadLogo: (file: File) => Promise<void>
 }) {
   const prefix = useId()
-  const [uploading, setUploading] = useState(false)
   const [logoError, setLogoError] = useState<string | null>(null)
   const [dialog, setDialog] = useState<{ key: number; resource: EditorResource | null } | null>(null)
   const set = <K extends keyof EditorValues>(key: K, value: EditorValues[K]) => onChange({ ...values, [key]: value })
@@ -94,14 +96,11 @@ export function ProjectEditor({
       return
     }
     setLogoError(null)
-    setUploading(true)
     try {
       await onUploadLogo(file)
     } catch (error) {
       console.error(error)
       setLogoError(error instanceof Error ? error.message : "Caricamento non riuscito. Riprova.")
-    } finally {
-      setUploading(false)
     }
   }
 

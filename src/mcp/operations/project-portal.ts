@@ -175,7 +175,7 @@ export const projectPortalOperations = [
     guard: "projectReviewMiddleware",
     input: markDuplicateSchema,
     description:
-      "A submitted new project (id and revision from projects.review.get) that already exists as a published project (projectId from projects.directory): the request is closed and becomes a claim on that project, with the same message and verification, waiting in the queue (returned as claim; null if the requester already owns it or already waits on it). Only when the user says which project.",
+      "A submitted new project (id and revision from projects.review.get) that already exists as a published project (projectId from projects.directory): the request is closed and becomes a claim on that project, with the same message and verification, waiting in the queue. If the requester already has a claim waiting on it, that one stays and no other is opened. claim: the claim now waiting, new or already there; null only when the requester already owns the project. Only when the user says which project.",
   }),
   write("projects.review.setSupportContacts", setProjectSupportContacts, {
     guard: "projectReviewMiddleware",

@@ -24,11 +24,12 @@ import {
   type EditorErrors,
   type EditorValues,
   editorValues,
+  lengthErrors,
   PROPOSAL_LIMITS,
   publishedContent,
 } from "./project-content"
 import { ProjectEditor } from "./project-editor"
-import { isStaleError } from "./project-portal-errors"
+import { isStaleError, PROJECT_PORTAL_ERRORS } from "./project-portal-errors"
 import { claimMessage, muted, ProjectMark, RequestStatusBadge, StaleNotice } from "./project-portal-ui"
 import type {
   ProjectContent,
@@ -89,22 +90,26 @@ function useLeaveGuard(dirty: boolean) {
   return { leaving, dialog }
 }
 
+type Saved = { requestId: string; revision: number }
+
 /**
  * The logo goes into the saved draft at once: a draft never saved is saved first. The draft's revision moves on, and
  * so does what counts as saved.
+ *
+ * The upload names no revision, and moves the draft's on by one. Any other result means that someone else saved the
+ * draft since the page read it: taking that revision would let the next save overwrite theirs, so it is stale instead.
  */
-async function uploadInto(
-  upload: ReturnType<typeof useServerFn<typeof uploadProjectLogo>>,
-  requestId: string,
-  file: File
-) {
+async function uploadInto(upload: ReturnType<typeof useServerFn<typeof uploadProjectLogo>>, draft: Saved, file: File) {
   const form = new FormData()
-  form.set("requestId", requestId)
+  form.set("requestId", draft.requestId)
   form.set("file", file)
-  return upload({ data: form })
+  const result = await upload({ data: form })
+  if (result.revision !== draft.revision + 1) throw new Error(PROJECT_PORTAL_ERRORS.STALE_REVISION)
+  return result
 }
 
-type Saved = { requestId: string; revision: number }
+/** What the page is doing: while it saves, sends or uploads the logo, nothing else may change or save the draft. */
+type Pending = "save" | "submit" | "logo" | null
 
 /**
  * `/dashboard/projects/new`: «Proponi un nuovo progetto». The request id is generated when the page opens (it is in
@@ -126,6 +131,7 @@ export function ProjectNewPage({
   onReload: () => Promise<void>
 }) {
   const navigate = useNavigate()
+  const router = useRouter()
   const save = useServerFn(saveProjectCreation)
   const submit = useServerFn(submitProjectRequest)
   const upload = useServerFn(uploadProjectLogo)
@@ -137,11 +143,11 @@ export function ProjectNewPage({
   const [revision, setRevision] = useState<number | undefined>(draft?.revision)
   const current = snapshot(values, { message, verifying })
   const [saved, setSaved] = useState(current)
-  const [errors, setErrors] = useState<EditorErrors>({})
+  const [errors, setErrors] = useState<EditorErrors>(() => lengthErrors(values))
   const [messageError, setMessageError] = useState<string | null>(null)
   const [contactError, setContactError] = useState<string | null>(null)
   const [choiceError, setChoiceError] = useState<string | null>(null)
-  const [pending, setPending] = useState<"save" | "submit" | null>(null)
+  const [pending, setPending] = useState<Pending>(null)
   const [stale, setStale] = useState(false)
   const dirty = current !== saved
   const { leaving, dialog } = useLeaveGuard(dirty)
@@ -188,14 +194,24 @@ export function ProjectNewPage({
   }
 
   async function uploadLogo(file: File) {
-    if (revision === undefined && !(await persist(false)))
-      throw new Error("Scrivi prima il titolo: il logo si carica nella bozza salvata.")
-    const result = await uploadInto(upload, requestId, file)
-    setRevision(result.revision)
-    const next = { ...values, logo: result.url }
-    setValues((latest) => ({ ...latest, logo: result.url }))
-    // The logo is saved; the rest of the editor counts as saved only if it already was.
-    if (!dirty || revision === undefined) setSaved(snapshot(next, { message, verifying }))
+    if (stale) throw new Error(PROJECT_PORTAL_ERRORS.STALE_REVISION)
+    setPending("logo")
+    try {
+      const target = revision === undefined ? await persist(false) : { requestId, revision }
+      if (!target) throw new Error("Correggi prima i campi segnalati: il logo si carica nella bozza salvata.")
+      const result = await uploadInto(upload, target, file)
+      setRevision(result.revision)
+      const next = { ...values, logo: result.url }
+      setValues((latest) => ({ ...latest, logo: result.url }))
+      // The logo is saved; the rest of the editor counts as saved only if it already was.
+      if (!dirty || revision === undefined) setSaved(snapshot(next, { message, verifying }))
+    } catch (error) {
+      console.error(error)
+      if (isStaleError(error)) setStale(true)
+      throw error
+    } finally {
+      setPending(null)
+    }
   }
 
   return (
@@ -232,6 +248,11 @@ export function ProjectNewPage({
                   await submit({ data: { id: done.requestId, revision: done.revision } })
                   leaving.current = true
                   await navigate({ to: "/dashboard/projects", search: { view: "requests" } })
+                  try {
+                    await router.invalidate({ sync: true })
+                  } catch (error) {
+                    console.error(error)
+                  }
                   appToast.success("Proposta inviata all’IT Lead.")
                 })
               }
@@ -249,13 +270,14 @@ export function ProjectNewPage({
             badge={draft || revision !== undefined ? <RequestStatusBadge status="draft" /> : undefined}
             meta="Il progetto va online solo quando l’IT Lead approva la proposta; da allora lo gestisci dal portale."
           />
-          {stale && <StaleNotice onReload={onReload} />}
+          {stale && <StaleNotice onReload={onReload} unsaved={dirty} />}
           <ProjectEditor
             values={values}
             onChange={setValues}
             errors={errors}
             creation
             disabled={pending !== null}
+            uploading={pending === "logo"}
             onUploadLogo={uploadLogo}
           />
           <SectionCard title="Per l’IT Lead">
@@ -359,8 +381,8 @@ export function ProjectChangePage({
   const [proposal, setProposal] = useState<Saved | null>(
     change ? { requestId: change.id, revision: change.revision } : null
   )
-  const [errors, setErrors] = useState<EditorErrors>({})
-  const [pending, setPending] = useState<"save" | "submit" | null>(null)
+  const [errors, setErrors] = useState<EditorErrors>(() => lengthErrors(values))
+  const [pending, setPending] = useState<Pending>(null)
   const [stale, setStale] = useState(false)
   const dirty = snapshot(values) !== saved
   const { leaving, dialog } = useLeaveGuard(dirty)
@@ -396,13 +418,23 @@ export function ProjectChangePage({
   }
 
   async function uploadLogo(file: File) {
-    const target = proposal ?? (await persist(false))
-    if (!target) throw new Error("Correggi prima i campi segnalati: il logo si carica nella bozza salvata.")
-    const result = await uploadInto(upload, target.requestId, file)
-    setProposal({ requestId: target.requestId, revision: result.revision })
-    const next = { ...values, logo: result.url }
-    setValues((latest) => ({ ...latest, logo: result.url }))
-    if (!dirty || !proposal) setSaved(snapshot(next))
+    if (stale) throw new Error(PROJECT_PORTAL_ERRORS.STALE_REVISION)
+    setPending("logo")
+    try {
+      const target = proposal ?? (await persist(false))
+      if (!target) throw new Error("Correggi prima i campi segnalati: il logo si carica nella bozza salvata.")
+      const result = await uploadInto(upload, target, file)
+      setProposal({ requestId: target.requestId, revision: result.revision })
+      const next = { ...values, logo: result.url }
+      setValues((latest) => ({ ...latest, logo: result.url }))
+      if (!dirty || !proposal) setSaved(snapshot(next))
+    } catch (error) {
+      console.error(error)
+      if (isStaleError(error)) setStale(true)
+      throw error
+    } finally {
+      setPending(null)
+    }
   }
 
   async function backToProject() {
@@ -473,7 +505,7 @@ export function ProjectChangePage({
             badge={proposal ? <RequestStatusBadge status="draft" /> : undefined}
             meta="Il sito mostra la versione pubblicata finché l’IT Lead non approva la proposta. Gli altri owner vedono e possono modificare la stessa bozza."
           />
-          {stale && <StaleNotice onReload={onReload} />}
+          {stale && <StaleNotice onReload={onReload} unsaved={dirty} />}
           {change?.decisionReason && (
             <InlineAlert tone="warning">
               <p className="font-medium">L’IT Lead ha rifiutato la proposta</p>
@@ -486,6 +518,7 @@ export function ProjectChangePage({
             errors={errors}
             creation={false}
             disabled={pending !== null}
+            uploading={pending === "logo"}
             onUploadLogo={uploadLogo}
           />
         </div>

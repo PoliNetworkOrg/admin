@@ -254,8 +254,11 @@ export function WithdrawRequestButton({
   )
 }
 
-/** A request changed by someone else since the page read it: say so and reload on request. */
-export function StaleNotice({ onReload, children }: { onReload: () => Promise<void>; children?: ReactNode }) {
+/**
+ * A request changed by someone else since the page read it: say so and reload on request. `unsaved`: the page holds
+ * edits the reload loses.
+ */
+export function StaleNotice({ onReload, unsaved = false }: { onReload: () => Promise<void>; unsaved?: boolean }) {
   const [reloading, setReloading] = useState(false)
   return (
     <InlineAlert
@@ -283,8 +286,9 @@ export function StaleNotice({ onReload, children }: { onReload: () => Promise<vo
         </Button>
       }
     >
-      {children ??
-        "La proposta è cambiata nel frattempo, forse per mano di un altro owner. Ricarica la pagina per vedere la versione salvata."}
+      La proposta è cambiata nel frattempo, forse per mano di un altro owner. Ricarica la pagina per vedere la versione
+      salvata.
+      {unsaved && " Ricaricando perdi le modifiche non salvate: copia prima quello che vuoi tenere."}
     </InlineAlert>
   )
 }

@@ -143,7 +143,11 @@ function ResourcesChange({ before, after }: { before: StoredResource[]; after: S
       badges={
         <>
           {reordered && <PortalBadge tone="brand">Ordine modificato</PortalBadge>}
-          {!!changed.length && <PortalBadge tone="brand">{changed.length} modificati</PortalBadge>}
+          {!!changed.length && (
+            <PortalBadge tone="brand">
+              {changed.length} {changed.length === 1 ? "modificato" : "modificati"}
+            </PortalBadge>
+          )}
           {!!removed.length && <PortalBadge tone="danger">{removed.length} da rimuovere</PortalBadge>}
           {!!added.length && <PortalBadge tone="success">{added.length} da aggiungere</PortalBadge>}
         </>
