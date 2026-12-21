@@ -69,3 +69,19 @@ export function tooManyUploads<Cause>(error: Cause, depth = 0): boolean {
 export function isStaleError<Cause>(error: Cause) {
   return error instanceof Error && error.message === PROJECT_PORTAL_ERRORS.STALE_REVISION
 }
+
+const coded = z.object({ data: z.object({ code: z.string() }) })
+
+/**
+ * What the server may log of a failed call about an invitation. Never the error itself: the invitation is read with a
+ * GET whose address carries the token, and a tRPC client error keeps the whole response, address included (`meta`), so
+ * logging it would write a link that still works.
+ */
+export function loggableInvitationError<Cause>(error: Cause, token: string) {
+  const message = error instanceof Error ? error.message : "Unknown error"
+  return {
+    message: message.replaceAll(token, "[token]").replaceAll(encodeURIComponent(token), "[token]"),
+    code: coded.safeParse(error).data?.data.code ?? null,
+    reason: projectPortalReasonOf(error),
+  }
+}

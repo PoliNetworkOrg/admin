@@ -3,7 +3,7 @@ import { z } from "zod"
 
 import { projectSelfMiddleware } from "@/server/auth.middleware"
 
-import { projectPortalError, projectPortalReasonOf } from "./project-portal-errors"
+import { loggableInvitationError, projectPortalError, projectPortalReasonOf } from "./project-portal-errors"
 import { projectPortalApi } from "./project-portal.api.server"
 import { acceptInviteSchema } from "./project-portal.contract"
 
@@ -28,7 +28,7 @@ export const getProjectInvitation = createServerFn()
     try {
       return await projectPortalApi(context).invitation({ token })
     } catch (error) {
-      console.error(error)
+      console.error(loggableInvitationError(error, token))
       if (projectPortalReasonOf(error) === "INVITE_NOT_FOUND") return null
       throw new Error("Impossibile verificare l’invito. Riprova più tardi.")
     }
@@ -36,7 +36,9 @@ export const getProjectInvitation = createServerFn()
 
 /**
  * Accepts the invitation: with the invited address the viewer manages the project at once; with another account it
- * opens a claim the IT Lead decides. The cookie is cleared once the backend answered, either way for good.
+ * opens a claim the IT Lead decides. The cookie is cleared once the backend answered, either way for good. "unverified":
+ * the backend no longer takes the account for the invited one (its address changed since the page read the invitation, or
+ * another account uses it too), so accepting needs the claim's verification.
  */
 export const acceptProjectInvitation = createServerFn({ method: "POST" })
   .middleware([projectSelfMiddleware])
@@ -54,11 +56,12 @@ export const acceptProjectInvitation = createServerFn({ method: "POST" })
       clearProjectInvitation(data.invite)
       return { status: "accepted", projectId: result.projectId, outcome: result.outcome } as const
     } catch (error) {
-      console.error(error)
+      console.error(loggableInvitationError(error, token))
       if (projectPortalReasonOf(error) === "INVITE_NOT_FOUND") {
         clearProjectInvitation(data.invite)
         return { status: "unavailable" } as const
       }
+      if (projectPortalReasonOf(error) === "VERIFICATION_REQUIRED") return { status: "unverified" } as const
       throw new Error(projectPortalError(error, "Impossibile accettare l’invito. Ricarica la pagina e riprova."))
     }
   })
