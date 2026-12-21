@@ -238,6 +238,7 @@ export function ContactsTab({
           contacts={contacts}
           members={a.members}
           publicLocked={publicLocked}
+          online={online}
           onClose={() => setEditing(null)}
           onSave={async (contact) => {
             const previous = contacts.find((c) => c.id === contact.id)

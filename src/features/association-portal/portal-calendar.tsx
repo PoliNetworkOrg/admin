@@ -357,7 +357,7 @@ function EventDialog({
   useEffect(() => {
     let live = true
     // The Direttivo may choose any association the backend accepts, registered and active, published or not; the
-    // representatives choose among those on the website.
+    // representatives choose from the backend's directory, which lists the same associations.
     const load = direttivo
       ? loadIndex().then(({ associations }) =>
           associations.filter((a) => a.registered && a.status === "active" && !a.deletedAt)
