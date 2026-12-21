@@ -643,6 +643,11 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
     if (row.revision !== input.revision) fail("STALE_REVISION")
     return row
   }
+  /** As the backend: an address more than one account uses says nothing about which one is meant. */
+  const usesAddress = (sub: string, email: string) => {
+    const found = [...accounts.values()].filter((a) => a.email.trim().toLowerCase() === email.toLowerCase())
+    return found.length === 1 && found[0].sub === sub
+  }
 
   const service = {
     directory: (viewer: Viewer): C.ProjectDirectory =>
@@ -1206,7 +1211,7 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
         email: maskEmail(invite.email),
         invitedBy: name(invite.invitedBy),
         expiresAt: invite.expiresAt.toISOString(),
-        addressMatches: accounts.get(viewer.sub)?.email.trim().toLowerCase() === invite.email.toLowerCase(),
+        addressMatches: usesAddress(viewer.sub, invite.email),
         mine: owns(project.id, viewer.sub),
       }
     },
@@ -1278,11 +1283,7 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
         if (!isOpen(invite)) fail("INVITE_NOT_FOUND")
         const project = projectOf(invite.projectId)
         if (owns(project.id, viewer.sub)) fail("ALREADY_OWNER")
-        const email = accounts.get(viewer.sub)?.email.trim().toLowerCase()
-        // As the backend: an address more than one account uses says nothing about which one is meant.
-        const sameAddress =
-          email === invite.email.toLowerCase() &&
-          [...accounts.values()].filter((a) => a.email.toLowerCase() === email).length === 1
+        const sameAddress = usesAddress(viewer.sub, invite.email)
         const verification = input.verification ?? null
         if (!sameAddress) {
           if (!verification) fail("VERIFICATION_REQUIRED")

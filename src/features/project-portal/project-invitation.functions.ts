@@ -62,6 +62,7 @@ export const acceptProjectInvitation = createServerFn({ method: "POST" })
         return { status: "unavailable" } as const
       }
       if (projectPortalReasonOf(error) === "VERIFICATION_REQUIRED") return { status: "unverified" } as const
-      throw new Error(projectPortalError(error, "Impossibile accettare l’invito. Ricarica la pagina e riprova."))
+      // Among others, the account directory is unreachable (SERVICE_UNAVAILABLE): nothing was accepted.
+      throw new Error(projectPortalError(error, "Impossibile accettare l’invito in questo momento. Riprova tra poco."))
     }
   })
