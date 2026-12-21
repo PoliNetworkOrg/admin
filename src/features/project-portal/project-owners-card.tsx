@@ -117,7 +117,8 @@ export function ManagedOwnersCard({
   viewerSub,
   mine,
 }: {
-  project: { id: number; title: string }
+  /** `owners`: as the project itself says them to its owners and the IT Lead. */
+  project: { id: number; title: string; owners: ProjectOwner[] | null }
   /** Null when they could not be read. */
   owners: Owner[] | null
   viewerSub: string
@@ -140,7 +141,7 @@ export function ManagedOwnersCard({
         description={full ? `Il progetto ha già ${MAX_PROJECT_OWNERS} owner, il massimo.` : undefined}
         action={
           <div className="flex flex-wrap gap-2">
-            {mine && owners && <LeaveButton project={project} last={owners.length <= 1} />}
+            {mine && <LeaveButton project={project} last={project.owners?.length === 1} />}
             {owners && (
               <Button
                 size="sm"
