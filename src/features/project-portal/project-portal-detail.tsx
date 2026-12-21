@@ -14,7 +14,6 @@ import {
 import { PageBar, PageContent, useCan } from "@/components/shell"
 import { Button } from "@/components/ui/button"
 
-import { PROJECT_RESOURCE_KIND_LABELS } from "../projects/projects.constants"
 import { projectWebsiteUrl } from "../projects/projects.validation"
 import { ClaimDialog } from "./project-claim-dialog"
 import { ManagedOwnersCard, OwnersCard } from "./project-owners-card"
@@ -23,6 +22,7 @@ import {
   muted,
   ProjectMark,
   RequestStatusBadge,
+  resourceKindLabel,
   verificationItems,
   WithdrawRequestButton,
 } from "./project-portal-ui"
@@ -162,7 +162,7 @@ export function ProjectPortalDetail({
                     <Link2 aria-hidden className="size-4 shrink-0 text-(--pn-fg-muted)" />
                     <div className="min-w-0">
                       <p className="text-sm font-medium">
-                        {PROJECT_RESOURCE_KIND_LABELS[resource.kind]}
+                        {resourceKindLabel[resource.kind]}
                         {resource.labelIt && ` · ${resource.labelIt}`}
                       </p>
                       <a href={resource.url} target="_blank" rel="noreferrer" className={`${linkClass} text-xs`}>

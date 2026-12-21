@@ -11,6 +11,7 @@ import { mailtoHref, whatsappHref } from "../association-portal/portal-contacts"
 import { PortalBadge } from "../association-portal/portal-ui"
 import { WebLogo } from "../web/logo-upload"
 import type {
+  PROJECT_RESOURCE_KINDS,
   ProjectOwnerSource,
   ProjectRequestKind,
   ProjectRequestStatus,
@@ -44,6 +45,18 @@ const requestTone = {
   withdrawn: "neutral",
   closed: "neutral",
 } satisfies Record<ProjectRequestStatus, StatusTone>
+
+/** What a link of a project is, in the portal's Italian. */
+export const resourceKindLabel = {
+  web: "Sito web",
+  telegram: "Telegram",
+  windows: "Windows",
+  macos: "macOS",
+  linux: "Linux",
+  android: "Android",
+  ios: "iOS",
+  source: "Codice sorgente",
+} satisfies Record<(typeof PROJECT_RESOURCE_KINDS)[number], string>
 
 /** How someone became an owner. */
 export const ownerSourceLabel = {
