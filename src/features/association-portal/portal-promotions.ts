@@ -177,16 +177,23 @@ export function describeTarget(
   }
 }
 
+/** Whether an event is over: at its end, or a day after it starts without one (as the website's calendar counts it). */
+export function eventOver(content: { startsAt: string | null; endsAt: string | null }, now = Date.now()) {
+  if (content.endsAt) return Date.parse(content.endsAt) <= now
+  return !!content.startsAt && Date.parse(content.startsAt) + DAY <= now
+}
+
 /**
  * "Chiedi una promozione" from an event: for an association that represents its organizer or a co-organizer credited
- * on the website, once it has a published version and isn't cancelled. The associations the viewer may ask for, among
+ * on the website, once it has a published version, isn't cancelled and isn't over. The associations the viewer may ask for, among
  * `own` (those they represent and that are active).
  */
 export function promotableFor<T extends { id: string }>(
   event: Pick<CalendarEvent, "associationId" | "status" | "published">,
-  own: readonly T[]
+  own: readonly T[],
+  now = Date.now()
 ): T[] {
-  if (!event.published || event.status === "cancelled") return []
+  if (!event.published || event.status === "cancelled" || eventOver(event.published.content, now)) return []
   const credited = new Set(event.published.coOrganizers.map((a) => a.id))
   return own.filter((a) => a.id === event.associationId || credited.has(a.id))
 }

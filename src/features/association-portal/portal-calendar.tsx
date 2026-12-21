@@ -40,7 +40,7 @@ import { FieldChange } from "./portal-profile-comparison"
 import { PromotionDialog } from "./portal-promotion-form"
 import { promotableFor, promotionFromEvent } from "./portal-promotions"
 import { createPoliNetworkEvent, reviewPortalEvent } from "./portal-review.functions"
-import { listStatusWidth, panelClass, PortalBadge, TextField } from "./portal-ui"
+import { listStatusWidth, panelClass, PortalBadge, TextField, useSubmission } from "./portal-ui"
 import {
   type CalendarEvent,
   type EventCommand,
@@ -291,20 +291,6 @@ function CoOrganizerField({
       </div>
     </fieldset>
   )
-}
-
-/** Runs a dialog's submission and says while it runs, so its fields stay as they were sent. */
-function useSubmission() {
-  const [submitting, setSubmitting] = useState(false)
-  const submit = async (send: () => Promise<void>) => {
-    setSubmitting(true)
-    try {
-      await send()
-    } finally {
-      setSubmitting(false)
-    }
-  }
-  return [submitting, submit] as const
 }
 
 /**
@@ -1616,6 +1602,7 @@ export function EventPage({
           eventId={e.id}
           initial={promotion}
           canSend={promoters[0].responsible}
+          eventStartsAt={e.published?.content.startsAt}
           cut={promotion.cut}
           onClose={() => setDialog(null)}
         />

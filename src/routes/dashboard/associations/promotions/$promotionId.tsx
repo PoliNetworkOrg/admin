@@ -2,6 +2,7 @@ import { createFileRoute, notFound } from "@tanstack/react-router"
 
 import { RecordSkeleton } from "@/components/primitives"
 import { PageBar, PageContent } from "@/components/shell"
+import { getPortalEvent } from "@/features/association-portal/event.functions"
 import { CourseCatalogueProvider } from "@/features/association-portal/portal-course-fields"
 import { PromotionPage } from "@/features/association-portal/portal-promotion-page"
 import { refSchema } from "@/features/association-portal/portal.contract"
@@ -20,7 +21,14 @@ export const Route = createFileRoute("/dashboard/associations/promotions/$promot
         return null
       }),
     ])
-    return { promotion, courses }
+    // Whoever only reviews promotions can't open the event: the page then names it without a link.
+    const event = promotion.eventId
+      ? await getPortalEvent({ data: { id: promotion.eventId } }).catch((error) => {
+          console.error(error)
+          return null
+        })
+      : null
+    return { promotion, courses, event: event && { startsAt: event.published?.content.startsAt ?? null } }
   },
   pendingComponent: () => (
     <>
@@ -33,10 +41,10 @@ export const Route = createFileRoute("/dashboard/associations/promotions/$promot
   component: Page,
 })
 function Page() {
-  const { promotion, courses } = Route.useLoaderData()
+  const { promotion, courses, event } = Route.useLoaderData()
   return (
     <CourseCatalogueProvider value={courses}>
-      <PromotionPage key={promotion.id} promotion={promotion} />
+      <PromotionPage key={promotion.id} promotion={promotion} event={event} />
     </CourseCatalogueProvider>
   )
 }

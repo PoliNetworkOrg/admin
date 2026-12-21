@@ -11,7 +11,7 @@ import { courseName } from "./portal-courses"
 import { formatMoment, romeMoment, romeParts } from "./portal-dates"
 import { MomentFields, momentError } from "./portal-moment-fields"
 import { conflictText, describeTarget, groupsComplete, jointFreeAt, namesGroups } from "./portal-promotions"
-import { TextField } from "./portal-ui"
+import { TextField, useSubmission } from "./portal-ui"
 import {
   httpUrl,
   type Promotion,
@@ -199,6 +199,7 @@ export function ApproveDialog({
       return
     change([...groups, choice])
   }
+  const [submitting, submission] = useSubmission()
   return (
     <FormDialog
       open
@@ -219,6 +220,7 @@ export function ApproveDialog({
         conflicts?.length ? (
           <Button
             variant="outline"
+            disabled={submitting}
             onClick={() =>
               onRequestChanges(
                 `Nei gruppi scelti c’è già una promozione a meno di 15 giorni dalla data desiderata. ${free ? `La prima data libera in tutti i gruppi è ${formatMoment(free)}: spostate` : "Spostate"} la data desiderata e inviate di nuovo la richiesta.`
@@ -229,72 +231,76 @@ export function ApproveDialog({
           </Button>
         ) : undefined
       }
-      onSubmit={async () => {
-        const found = await check({ data: { promotionId: p.id, groups, at: p.content.desiredAt } })
-        if (found.conflicts.length) {
-          let joint: string | null = null
-          try {
-            joint = await jointFreeAt(
-              found.conflicts,
-              async (at) => (await check({ data: { promotionId: p.id, groups, at } })).conflicts
-            )
-          } catch (error) {
-            // Only the suggestion is lost: the conflicts are shown all the same.
-            console.error(error)
+      onSubmit={() =>
+        submission(async () => {
+          const found = await check({ data: { promotionId: p.id, groups, at: p.content.desiredAt } })
+          if (found.conflicts.length) {
+            let joint: string | null = null
+            try {
+              joint = await jointFreeAt(
+                found.conflicts,
+                async (at) => (await check({ data: { promotionId: p.id, groups, at } })).conflicts
+              )
+            } catch (error) {
+              // Only the suggestion is lost: the conflicts are shown all the same.
+              console.error(error)
+            }
+            setFree(joint)
+            setConflicts(found.conflicts)
+            return
           }
-          setFree(joint)
-          setConflicts(found.conflicts)
-          return
-        }
-        await onApprove(groups)
-        onClose()
-      }}
+          await onApprove(groups)
+          onClose()
+        })
+      }
     >
-      <ol className="space-y-4">
-        {p.content.targets.map((target, targetIndex) => {
-          const chosen = groups.filter((group) => group.targetIndex === targetIndex)
-          const group = namesGroups(target.kind)
-          return (
-            // Targets are positions in the request: they never move while it is reviewed.
-            // oxlint-disable-next-line react/no-array-index-key
-            <li key={targetIndex} className="space-y-3 rounded-lg border border-(--pn-line) p-3">
-              <div>
-                <p className="text-sm font-medium">{describeTarget(target, catalogue)}</p>
-                <p className="text-xs text-(--pn-fg-muted)">
-                  {group
-                    ? "Scegli almeno un gruppo Telegram: vale la regola dei 15 giorni."
-                    : "Un canale: cercalo tra i gruppi o scrivine il nome. La regola dei 15 giorni non vale."}
-                </p>
-              </div>
-              {chosen.length > 0 && (
-                <ul className="flex flex-wrap gap-1.5" aria-label="Destinazioni confermate">
-                  {chosen.map((choice) => (
-                    <li
-                      key={`${choice.telegramId ?? ""}:${choice.title}`}
-                      className="flex items-center gap-1 rounded-full border border-(--pn-line) py-0.5 pr-0.5 pl-2.5 text-[13px]"
-                    >
-                      <span className="wrap-anywhere">{choice.title}</span>
-                      <button
-                        type="button"
-                        aria-label={`Togli ${choice.title}`}
-                        className="grid size-6 place-items-center rounded-full text-(--pn-fg-muted) hover:bg-(--pn-hover)"
-                        onClick={() => change(groups.filter((other) => other !== choice))}
+      <fieldset disabled={submitting} className="contents">
+        <ol className="space-y-4">
+          {p.content.targets.map((target, targetIndex) => {
+            const chosen = groups.filter((group) => group.targetIndex === targetIndex)
+            const group = namesGroups(target.kind)
+            return (
+              // Targets are positions in the request: they never move while it is reviewed.
+              // oxlint-disable-next-line react/no-array-index-key
+              <li key={targetIndex} className="space-y-3 rounded-lg border border-(--pn-line) p-3">
+                <div>
+                  <p className="text-sm font-medium">{describeTarget(target, catalogue)}</p>
+                  <p className="text-xs text-(--pn-fg-muted)">
+                    {group
+                      ? "Scegli almeno un gruppo Telegram: vale la regola dei 15 giorni."
+                      : "Un canale: cercalo tra i gruppi o scrivine il nome. La regola dei 15 giorni non vale."}
+                  </p>
+                </div>
+                {chosen.length > 0 && (
+                  <ul className="flex flex-wrap gap-1.5" aria-label="Destinazioni confermate">
+                    {chosen.map((choice) => (
+                      <li
+                        key={`${choice.telegramId ?? ""}:${choice.title}`}
+                        className="flex items-center gap-1 rounded-full border border-(--pn-line) py-0.5 pr-0.5 pl-2.5 text-[13px]"
                       >
-                        <X aria-hidden className="size-3.5" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <GroupSearch
-                label="Cerca gruppo"
-                onPick={({ telegramId, title }) => add({ targetIndex, telegramId, title })}
-              />
-              {!group && <ChannelName onAdd={(title) => add({ targetIndex, telegramId: null, title })} />}
-            </li>
-          )
-        })}
-      </ol>
+                        <span className="wrap-anywhere">{choice.title}</span>
+                        <button
+                          type="button"
+                          aria-label={`Togli ${choice.title}`}
+                          className="grid size-6 place-items-center rounded-full text-(--pn-fg-muted) hover:bg-(--pn-hover)"
+                          onClick={() => change(groups.filter((other) => other !== choice))}
+                        >
+                          <X aria-hidden className="size-3.5" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <GroupSearch
+                  label="Cerca gruppo"
+                  onPick={({ telegramId, title }) => add({ targetIndex, telegramId, title })}
+                />
+                {!group && <ChannelName onAdd={(title) => add({ targetIndex, telegramId: null, title })} />}
+              </li>
+            )
+          })}
+        </ol>
+      </fieldset>
     </FormDialog>
   )
 }
@@ -313,6 +319,7 @@ export function ScheduleDialog({
   const start = p.scheduledAt ?? (Date.parse(p.content.desiredAt) > Date.now() ? p.content.desiredAt : null)
   const [moment, setMoment] = useState(() => romeParts(start))
   const [conflicts, setConflicts] = useState<PromotionConflict[] | null>(null)
+  const [submitting, submission] = useSubmission()
   return (
     <FormDialog
       open
@@ -333,30 +340,34 @@ export function ScheduleDialog({
       submitLabel="Programma"
       canSubmit={!!moment.day && !!moment.time}
       notice={conflicts?.length ? <Conflicts conflicts={conflicts} /> : undefined}
-      onSubmit={async () => {
-        const invalid = momentError("pubblicazione", moment)
-        if (invalid) throw new Error(invalid)
-        const at = romeMoment(moment.day, moment.time)
-        if (!at) throw new Error("Scegli giorno e ora.")
-        if (Date.parse(at) < Date.now()) throw new Error("Scegli una data e un’ora future.")
-        if (p.content.deadlineAt && at > p.content.deadlineAt)
-          throw new Error("Programma la promozione entro la scadenza indicata.")
-        const found = await check({ data: { promotionId: p.id, groups: p.resolution?.groups ?? [], at } })
-        setConflicts(found.conflicts)
-        if (found.conflicts.length) return
-        await onSchedule(at)
-        onClose()
-      }}
+      onSubmit={() =>
+        submission(async () => {
+          const invalid = momentError("pubblicazione", moment)
+          if (invalid) throw new Error(invalid)
+          const at = romeMoment(moment.day, moment.time)
+          if (!at) throw new Error("Scegli giorno e ora.")
+          if (Date.parse(at) < Date.now()) throw new Error("Scegli una data e un’ora future.")
+          if (p.content.deadlineAt && at > p.content.deadlineAt)
+            throw new Error("Programma la promozione entro la scadenza indicata.")
+          const found = await check({ data: { promotionId: p.id, groups: p.resolution?.groups ?? [], at } })
+          setConflicts(found.conflicts)
+          if (found.conflicts.length) return
+          await onSchedule(at)
+          onClose()
+        })
+      }
     >
-      <MomentFields
-        label="Giorno"
-        timeLabel="Ora (Italia)"
-        value={moment}
-        onChange={(next) => {
-          setMoment(next)
-          setConflicts(null)
-        }}
-      />
+      <fieldset disabled={submitting} className="contents">
+        <MomentFields
+          label="Giorno"
+          timeLabel="Ora (Italia)"
+          value={moment}
+          onChange={(next) => {
+            setMoment(next)
+            setConflicts(null)
+          }}
+        />
+      </fieldset>
     </FormDialog>
   )
 }
@@ -374,6 +385,7 @@ export function PublishedDialog({
   const groups = p.resolution?.groups ?? []
   const [moment, setMoment] = useState(() => romeParts(new Date().toISOString()))
   const [links, setLinks] = useState(() => groups.map(() => ""))
+  const [submitting, submission] = useSubmission()
   return (
     <FormDialog
       open
@@ -388,36 +400,41 @@ export function PublishedDialog({
       dirty={links.some(Boolean)}
       submitLabel="Segna come pubblicata"
       canSubmit={!!moment.day && !!moment.time}
-      onSubmit={async () => {
-        const invalid = momentError("pubblicazione", moment)
-        if (invalid) throw new Error(invalid)
-        const at = romeMoment(moment.day, moment.time)
-        if (!at) throw new Error("Scegli giorno e ora.")
-        if (Date.parse(at) > Date.now() + 60_000) throw new Error("La data di pubblicazione non può essere nel futuro.")
-        const parsed = links.map((link, resolutionIndex) => {
-          const url = link.trim()
-          if (url && !httpUrl.safeParse(url).success)
-            throw new Error(`Il link per ${groups[resolutionIndex]?.title ?? "il gruppo"} non è un indirizzo valido.`)
-          return { resolutionIndex, url: url || null }
+      onSubmit={() =>
+        submission(async () => {
+          const invalid = momentError("pubblicazione", moment)
+          if (invalid) throw new Error(invalid)
+          const at = romeMoment(moment.day, moment.time)
+          if (!at) throw new Error("Scegli giorno e ora.")
+          if (Date.parse(at) > Date.now() + 60_000)
+            throw new Error("La data di pubblicazione non può essere nel futuro.")
+          const parsed = links.map((link, resolutionIndex) => {
+            const url = link.trim()
+            if (url && !httpUrl.safeParse(url).success)
+              throw new Error(`Il link per ${groups[resolutionIndex]?.title ?? "il gruppo"} non è un indirizzo valido.`)
+            return { resolutionIndex, url: url || null }
+          })
+          await onPublished(at, parsed)
+          onClose()
         })
-        await onPublished(at, parsed)
-        onClose()
-      }}
+      }
     >
-      <MomentFields label="Pubblicata il" timeLabel="Ora (Italia)" value={moment} onChange={setMoment} />
-      {groups.map((group, index) => (
-        <TextField
-          // The confirmed groups are positions in the resolution: the links answer them in order.
-          // oxlint-disable-next-line react/no-array-index-key
-          key={index}
-          label={`Link al messaggio in ${group.title} (facoltativo)`}
-          type="url"
-          value={links[index] ?? ""}
-          onChange={(value) => setLinks(links.map((link, at) => (at === index ? value : link)))}
-          maxLength={2048}
-          hint="Ad esempio https://t.me/… Lascialo vuoto se il gruppo non ha un link pubblico."
-        />
-      ))}
+      <fieldset disabled={submitting} className="contents">
+        <MomentFields label="Pubblicata il" timeLabel="Ora (Italia)" value={moment} onChange={setMoment} />
+        {groups.map((group, index) => (
+          <TextField
+            // The confirmed groups are positions in the resolution: the links answer them in order.
+            // oxlint-disable-next-line react/no-array-index-key
+            key={index}
+            label={`Link al messaggio in ${group.title} (facoltativo)`}
+            type="url"
+            value={links[index] ?? ""}
+            onChange={(value) => setLinks(links.map((link, at) => (at === index ? value : link)))}
+            maxLength={2048}
+            hint="Ad esempio https://t.me/… Lascialo vuoto se il gruppo non ha un link pubblico."
+          />
+        ))}
+      </fieldset>
     </FormDialog>
   )
 }
