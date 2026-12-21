@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start"
 
 import { associationCreditsManageMiddleware, associationSelfMiddleware } from "@/server/auth.middleware"
 
+import { CREDIT_UNCERTAIN } from "./portal-credits"
 import { portalSubmissionError } from "./portal-errors"
 import { portalCreditsApi } from "./portal.api.server"
 import {
@@ -71,10 +72,7 @@ export const adjustCredits = createServerFn({ method: "POST" })
       return await portalCreditsApi(context).adjust(data)
     } catch (error) {
       console.error(error)
-      throw failure(
-        error instanceof Error ? error.message : "",
-        "Impossibile registrare la rettifica. Ricarica la pagina e riprova."
-      )
+      throw failure(error instanceof Error ? error.message : "", CREDIT_UNCERTAIN.adjust)
     }
   })
 /** RRI c. 10: zeroes the association's credits and skips its next grants. Emails its responsibles. */
@@ -86,9 +84,6 @@ export const sanctionCredits = createServerFn({ method: "POST" })
       return await portalCreditsApi(context).sanction(data)
     } catch (error) {
       console.error(error)
-      throw failure(
-        error instanceof Error ? error.message : "",
-        "Impossibile registrare la sanzione. Ricarica la pagina e riprova."
-      )
+      throw failure(error instanceof Error ? error.message : "", CREDIT_UNCERTAIN.sanction)
     }
   })

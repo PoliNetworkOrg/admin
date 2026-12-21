@@ -8,7 +8,14 @@ import { Input } from "@/components/ui/input"
 
 import { useCourseCatalogue } from "./portal-course-fields"
 import { courseName } from "./portal-courses"
-import { bucketTotals, creditsText, formatCredits, parseCredits, promotionCost } from "./portal-credits"
+import {
+  bucketTotals,
+  costProvisional,
+  creditsText,
+  formatCredits,
+  parseCredits,
+  promotionCost,
+} from "./portal-credits"
 import { PromotionCostPanel, useExamCourses } from "./portal-credits-ui"
 import { formatMoment, romeMoment, romeParts } from "./portal-dates"
 import { MomentFields, momentError } from "./portal-moment-fields"
@@ -205,10 +212,11 @@ export function ApproveDialog({
     p.content.targets.some(
       (target, index) => target.kind === "other" && !otherPrices.some((price) => price.targetIndex === index)
     )
+  const courses = credits?.account?.courses ?? p.associationCourses
   const final = credits
     ? promotionCost(p.content.targets, {
         rules: credits.rules,
-        courses: credits.account?.courses ?? p.associationCourses,
+        courses,
         examCourses: exams.examCourses,
         bonusBalance: credits.account?.balance.bonus ?? 0,
         groupCount: (index) => groups.filter((group) => group.targetIndex === index).length,
@@ -217,7 +225,12 @@ export function ApproveDialog({
     : null
   const needs = final && bucketTotals(final.breakdown)
   const account = credits?.account ?? null
-  const short = !!account && !!needs && (needs.general > account.balance.general || needs.bonus > account.balance.bonus)
+  const provisional = !!credits && costProvisional(p.content.targets, courses, exams.examKnown)
+  const short =
+    !provisional &&
+    !!account &&
+    !!needs &&
+    (needs.general > account.balance.general || needs.bonus > account.balance.bonus)
   // The first date free in every chosen group together, for "Chiedi modifiche"; null when it couldn't be found.
   const [free, setFree] = useState<string | null>(null)
   const change = (next: PromotionGroupChoice[]) => {
@@ -357,17 +370,19 @@ export function ApproveDialog({
               cost={{ ...final, final: null }}
               targets={p.content.targets}
               percent={credits.rules.ownCourseMultiplierPercent}
-              title={
-                unpriced
-                  ? `Costo finale: ${creditsText(final.estimate)} più «Altro», da indicare`
-                  : `Costo finale: ${creditsText(final.estimate)}`
-              }
+              title={`${provisional ? "Costo provvisorio" : "Costo finale"}: ${creditsText(final.estimate)}${unpriced ? " più «Altro», da indicare" : ""}`}
             />
             <p className="text-sm text-(--pn-fg-muted)">
               {account
                 ? `Dai gruppi confermati. Saldo di ${p.associationName}: ${creditsText(account.balance.general)} disponibili e ${formatCredits(account.balance.bonus)} bonus.`
                 : "Dai gruppi confermati. Non è stato possibile leggere il saldo dell’associazione: lo controlla il backend all’approvazione."}
             </p>
+            {provisional && (
+              <p className="text-sm text-(--pn-fg-muted)">
+                Non sappiamo ancora se un esame è di un corso dell’associazione, quindi è contato a prezzo pieno: il
+                costo può essere più basso. Lo controlla il backend all’approvazione.
+              </p>
+            )}
             {short && (
               <InlineAlert tone="danger">
                 L’associazione non ha abbastanza crediti per questa promozione: il backend rifiuterebbe l’approvazione.

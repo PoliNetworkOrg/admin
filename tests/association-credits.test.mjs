@@ -2,10 +2,13 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import test from "node:test"
 
+import { coursesDiscountHint } from "../src/features/association-portal/portal-courses.ts"
 import {
   affordability,
   breakdownNotes,
   bucketTotals,
+  costProvisional,
+  CREDIT_UNCERTAIN,
   creditsText,
   currentPeriod,
   DEFAULT_CREDIT_RULES,
@@ -14,6 +17,8 @@ import {
   isPeriodStart,
   loadCreditContext,
   nextPeriod,
+  openedText,
+  openSummary,
   parseCredits,
   periodLabel,
   periodOf,
@@ -206,6 +211,47 @@ void test("the fake charges what the form estimates, for every target kind", asy
     await f.promotions.create(f.responsible, { id, associationId: ALFA, content: content([target]) })
     const p = await f.promotions.get(f.responsible, id)
     assert.deepEqual(plain(p.cost), plain({ ...costOf([target]), final: null }), name)
+  }
+})
+
+void test("a request that costs nothing is never over the balance, whatever the others are expected to use", () => {
+  const account = { balance: { general: 100, bonus: 0 }, expected: 250 }
+  assert.equal(affordability(costOf([{ kind: "poliassociazioni" }]).breakdown, account).over, false)
+  assert.equal(affordability(costOf([{ kind: "courseBroadcast", courseCode: 1021 }]).breakdown, account).over, true)
+})
+
+void test("a cost is provisional while an exam that may be of the association's courses isn't resolved", () => {
+  const exam = { kind: "examGroup", examCode: "052500", courseCode: null }
+  const unknown = () => false
+  assert.equal(costProvisional([exam], COURSES, unknown), true)
+  assert.equal(
+    costProvisional([exam], COURSES, () => true),
+    false
+  )
+  // The course is given, or there is no course to match: the price can't change.
+  assert.equal(costProvisional([{ ...exam, courseCode: 531 }], COURSES, unknown), false)
+  assert.equal(costProvisional([exam], [], unknown), false)
+})
+
+void test("opening a semester says what was assigned, also when only the bonus was missing", () => {
+  const result = { alreadyOpen: true, granted: 0, bonus: 0, sanctioned: 0 }
+  assert.equal(openedText(result), "Il semestre era già aperto: niente da assegnare.")
+  assert.equal(openedText({ ...result, bonus: 2 }), "Il semestre era già aperto: bonus assegnato a 2 associazioni.")
+  assert.equal(
+    openedText({ ...result, alreadyOpen: false, granted: 3, bonus: 1 }),
+    "Semestre aperto: crediti assegnati a 3 associazioni, bonus assegnato a 1 associazione."
+  )
+  assert.equal(openSummary({ ...result, bonus: 1 }, RULES), "1 associazione riceverà il bonus, 0 escluse (sanzione)")
+})
+
+void test("the profile's course hint follows the rules' percentage, and an uncertain adjustment says to check", () => {
+  assert.match(coursesDiscountHint(50), /metà prezzo/)
+  assert.match(coursesDiscountHint(30), /30%/)
+  assert.match(coursesDiscountHint(0), /non costano crediti/)
+  assert.equal(coursesDiscountHint(100), "")
+  for (const text of Object.values(CREDIT_UNCERTAIN)) {
+    assert.match(text, /controlla i movimenti/)
+    assert.equal(portalSubmissionError("fetch failed", text), text)
   }
 })
 
@@ -470,7 +516,7 @@ void test("the form's notes, the rules' diff and the contract's checks", () => {
     ),
     [
       { label: "Crediti attivi", before: "no", after: "sì" },
-      { label: "Corsi con il bonus", before: "nessuno", after: "Ingegneria Informatica" },
+      { label: "Corsi con il bonus", before: "nessuno", after: "Ingegneria Informatica (531)" },
     ]
   )
   assert.deepEqual(rulesChanges(DEFAULT_CREDIT_RULES, DEFAULT_CREDIT_RULES, catalogue), [])

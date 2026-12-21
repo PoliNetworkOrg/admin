@@ -9,6 +9,7 @@ import type {
   CreditBreakdown,
   CreditBucket,
   CreditEntryKind,
+  CreditOpenPeriodResult,
   CreditRules,
   PromotionTarget,
 } from "./portal.contract.ts"
@@ -240,6 +241,20 @@ export function promotionCost(targets: readonly PromotionTarget[], input: CostIn
   }
 }
 
+/**
+ * Whether the cost may still go down: an exam without a course whose courses aren't known (still loading, or the lookup
+ * failed) is priced in full, and may belong to a course the association lists. Then the cost is only provisional.
+ */
+export function costProvisional(
+  targets: readonly PromotionTarget[],
+  courses: readonly number[],
+  examKnown: (examCode: string) => boolean
+) {
+  return (
+    courses.length > 0 && targets.some((t) => t.kind === "examGroup" && t.courseCode === null && !examKnown(t.examCode))
+  )
+}
+
 /** What a cost takes from each bucket. */
 export function bucketTotals(breakdown: readonly CreditBreakdown[]) {
   let general = 0
@@ -254,7 +269,8 @@ export function bucketTotals(breakdown: readonly CreditBreakdown[]) {
 /**
  * Whether the association can send a request costing this (backend#245's submit check): the priced estimate against the
  * general credits less what its submitted requests are expected to use, plus the bonus it may spend on these targets
- * (which the breakdown already chose only where it covers them). `after`: the balance left if it's approved.
+ * (which the breakdown already chose only where it covers them). A request that costs nothing is never over, however
+ * much the others are expected to use. `after`: the balance left if it's approved.
  */
 export function affordability(
   breakdown: readonly CreditBreakdown[],
@@ -263,10 +279,47 @@ export function affordability(
   const needs = bucketTotals(breakdown)
   const available = account.balance.general - account.expected
   return {
-    over: needs.general > available,
+    over: needs.general > 0 && needs.general > available,
     available,
     after: { general: available - needs.general, bonus: account.balance.bonus - needs.bonus },
   }
+}
+
+/**
+ * What an adjustment or a sanction says when its outcome is unknown: the command may have gone through, and sent again
+ * it would count twice.
+ */
+export const CREDIT_UNCERTAIN = {
+  adjust:
+    "Non sappiamo se la rettifica è stata registrata. Prima di riprovare controlla i movimenti nella scheda Crediti dell’associazione.",
+  sanction:
+    "Non sappiamo se la sanzione è stata registrata. Prima di riprovare controlla i movimenti nella scheda Crediti dell’associazione.",
+}
+
+/** "N associazioni riceveranno 3 crediti, M anche il bonus, K escluse (sanzione)", before opening a semester. */
+export function openSummary(result: CreditOpenPeriodResult, rules: Pick<CreditRules, "semesterGrant">) {
+  const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
+  return [
+    ...(result.granted === 0 && result.bonus > 0
+      ? [`${n(result.bonus, "associazione riceverà", "associazioni riceveranno")} il bonus`]
+      : [
+          `${n(result.granted, "associazione riceverà", "associazioni riceveranno")} ${creditsText(rules.semesterGrant)}`,
+          `${result.bonus} anche il bonus`,
+        ]),
+    `${n(result.sanctioned, "esclusa", "escluse")} (sanzione)`,
+  ].join(", ")
+}
+
+/** The same after it: what was assigned, also in a semester already open. */
+export function openedText(result: CreditOpenPeriodResult) {
+  const to = (count: number) => `a ${count} ${count === 1 ? "associazione" : "associazioni"}`
+  const given = [
+    ...(result.granted ? [`crediti assegnati ${to(result.granted)}`] : []),
+    ...(result.bonus ? [`bonus assegnato ${to(result.bonus)}`] : []),
+  ].join(", ")
+  if (result.alreadyOpen)
+    return given ? `Il semestre era già aperto: ${given}.` : "Il semestre era già aperto: niente da assegnare."
+  return given ? `Semestre aperto: ${given}.` : "Semestre aperto: nessuna associazione riceve crediti."
 }
 
 /** Why a target costs what it costs, in the form's words: "metà prezzo: corso dell’associazione · dai crediti bonus". */

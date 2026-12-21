@@ -20,7 +20,13 @@ export const SCHOOL_LABEL = {
  * c. 6), shows only while credits are on.
  */
 export const COURSES_HINT = "Facoltativo."
-export const COURSES_DISCOUNT_HINT = "Il corso indicato dà diritto alla metà prezzo sulle promozioni nei suoi gruppi."
+/** What a listed course costs in promotions, as the credit rules set it (`ownCourseMultiplierPercent`); "" at full price. */
+export function coursesDiscountHint(percent: number) {
+  if (percent >= 100) return ""
+  if (percent === 50) return "Il corso indicato dà diritto alla metà prezzo sulle promozioni nei suoi gruppi."
+  if (percent === 0) return "Le promozioni nei gruppi del corso indicato non costano crediti."
+  return `Le promozioni nei gruppi del corso indicato costano il ${percent}% del prezzo.`
+}
 
 /** "Triennale · Milano Leonardo, Cremona": what tells apart two courses with the same name. */
 export function courseDetail(course: CatalogueCourse) {
