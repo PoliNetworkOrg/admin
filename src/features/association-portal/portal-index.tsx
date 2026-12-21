@@ -35,7 +35,8 @@ import { cn } from "@/lib/utils"
 
 import { openToCollaborations } from "./portal-association-contacts"
 import { accessMessage, mailtoHref, SupportContactsDialog, whatsappHref } from "./portal-contacts"
-import { courseFilterOptions, type CourseFilter, searchByNameAndPlace } from "./portal-courses"
+import { CROSS_FILTER_LABEL, CourseFilterMenu } from "./portal-course-fields"
+import { courseFilterOptions, type CourseFilter, offeredCourseFilter, searchByNameAndPlace } from "./portal-courses"
 import { DirectoryContacts } from "./portal-directory-contacts"
 import { cleanProfile, linkNumbers, parseForm, validAssociationEmail, withAssociationEmail } from "./portal-form"
 import { AssociationMark } from "./portal-media"
@@ -385,7 +386,7 @@ export function PortalIndex({
   const change = useServerFn(changePortalAssociation)
   const [query, setQuery] = useState("")
   // By the published profile's courses and campuses, applied to the list already loaded.
-  const [places, setPlaces] = useState(NO_COURSE_FILTER)
+  const [chosenPlaces, setPlaces] = useState(NO_COURSE_FILTER)
   // "Solo aperte a collaborazioni": by the flag the directory carries.
   const [collaborating, setCollaborating] = useState(false)
   const focusSearch = useRef(false)
@@ -499,6 +500,11 @@ export function PortalIndex({
   // The registry search field is rendered for operators only, so only they filter it. Its courses and campuses are
   // those of the published profile, which the directory carries.
   const placesOf = new Map(directory.map((a) => [a.id, a]))
+  const placeOptions = courseFilterOptions(
+    view === "directory" ? directory : registry.flatMap((a) => placesOf.get(a.id) ?? []),
+    courses
+  )
+  const places = offeredCourseFilter(chosenPlaces, placeOptions)
   // "Solo aperte a collaborazioni" filters as the course and campus do: a name it hides is still in the registry.
   const searchOf = <T,>(
     entries: readonly T[],
@@ -527,28 +533,34 @@ export function PortalIndex({
   const hiddenByPlaces = (search: { byName: unknown[]; results: unknown[] }) =>
     !!query.trim() && !search.results.length && search.byName.length > 0
   const filtering = !!query.trim() || places.course !== null || places.campus !== null || collaborating
-  const placeOptions = courseFilterOptions(
-    view === "directory" ? directory : registry.flatMap((a) => placesOf.get(a.id) ?? []),
-    courses
-  )
   const placeFilters = (view === "directory" || (portal.operator && view === "registry")) && (
     <>
-      {(placeOptions.courses.length > 0 || placeOptions.cross) && (
-        <FilterMenu<string>
-          label="Corso"
-          allLabel="Tutti i corsi"
-          value={places.course === null ? null : String(places.course)}
-          onChange={(value) =>
-            setPlaces((current) => ({
-              ...current,
-              course: value === null ? null : value === CROSS_FILTER ? CROSS_FILTER : Number(value),
-            }))
-          }
-          options={[
-            ...(placeOptions.cross ? [{ value: CROSS_FILTER, label: "Trasversali a tutti i corsi" }] : []),
-            ...placeOptions.courses.map((course) => ({ value: String(course.code), label: course.label })),
-          ]}
+      {placeOptions.courses ? (
+        <CourseFilterMenu
+          courses={placeOptions.courses}
+          cross={placeOptions.cross}
+          value={places.course}
+          onChange={(course) => setPlaces((current) => ({ ...current, course }))}
         />
+      ) : (
+        // Without the catalogue, only the courses the published profiles name, by code.
+        (placeOptions.codes.length > 0 || placeOptions.cross) && (
+          <FilterMenu<string>
+            label="Corso"
+            allLabel="Tutti i corsi"
+            value={places.course === null ? null : String(places.course)}
+            onChange={(value) =>
+              setPlaces((current) => ({
+                ...current,
+                course: value === null ? null : value === CROSS_FILTER ? CROSS_FILTER : Number(value),
+              }))
+            }
+            options={[
+              ...(placeOptions.cross ? [{ value: CROSS_FILTER, label: CROSS_FILTER_LABEL }] : []),
+              ...placeOptions.codes.map((code) => ({ value: String(code), label: `Corso ${code}` })),
+            ]}
+          />
+        )
       )}
       {placeOptions.campuses.length > 0 && (
         <FilterMenu<string>
@@ -658,8 +670,8 @@ export function PortalIndex({
             ? "Valuta registrazioni, accessi e proposte per il sito."
             : view === "directory"
               ? registry.length
-                ? "Le associazioni pubblicate, con i contatti che condividono con te. Puoi anche richiedere l’accesso come referente."
-                : "Cerca un’associazione pubblicata per richiedere l’accesso come referente."
+                ? "Le associazioni registrate, con i contatti che condividono con te. Puoi anche richiedere l’accesso come referente."
+                : "Cerca un’associazione registrata per richiedere l’accesso come referente."
               : view === "requests"
                 ? "Segui le richieste che hai inviato e le eventuali integrazioni chieste da PoliNetwork."
                 : registry.length
@@ -952,7 +964,7 @@ export function PortalIndex({
               ) : (
                 <EmptyState
                   icon={Search}
-                  title={filtering ? "Nessuna associazione corrispondente" : "Nessuna associazione pubblicata"}
+                  title={filtering ? "Nessuna associazione corrispondente" : "Nessuna associazione registrata"}
                   text={
                     hiddenByPlaces(directorySearch)
                       ? hiddenMatch
