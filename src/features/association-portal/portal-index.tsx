@@ -39,7 +39,13 @@ import { CROSS_FILTER_LABEL, CourseFilterMenu } from "./portal-course-fields"
 import { courseFilterOptions, type CourseFilter, offeredCourseFilter, searchByNameAndPlace } from "./portal-courses"
 import { DirectoryContacts } from "./portal-directory-contacts"
 import { cleanProfile, linkNumbers, parseForm, validAssociationEmail, withAssociationEmail } from "./portal-form"
-import { inRequestQueue, type LoadedHome, type RequestQueueKind, type reviewFilters } from "./portal-home"
+import {
+  homeHasContent,
+  inRequestQueue,
+  type LoadedHome,
+  type RequestQueueKind,
+  type reviewFilters,
+} from "./portal-home"
 import { HomePanel } from "./portal-home-ui"
 import { AssociationMark } from "./portal-media"
 import {
@@ -593,10 +599,9 @@ export function PortalIndex({
     </>
   )
   const onboarding = !portal.operator && !registry.length && !open.length
-  // "Da fare" on the account's own lists, once it deals with an association: not over the directory, nor for someone
-  // who is only looking for theirs.
-  const showHome =
-    (view === "registry" || view === "requests") && (!onboarding || (home !== "unavailable" && home.items.length > 0))
+  // "Da fare" on the account's own lists, once it deals with an association or has something to review: not over the
+  // directory, nor for someone who is only looking for theirs.
+  const showHome = (view === "registry" || view === "requests") && (!onboarding || homeHasContent(home))
   const showEntryPoints = view === "registry" && onboarding
   const hiddenMatch = collaborating
     ? `Ci sono associazioni che corrispondono a «${query.trim()}», ma non ai filtri scelti.`
