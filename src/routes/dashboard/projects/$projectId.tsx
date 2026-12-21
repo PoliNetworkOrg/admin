@@ -2,6 +2,7 @@ import { createFileRoute, notFound } from "@tanstack/react-router"
 
 import { RecordSkeleton } from "@/components/primitives"
 import { PageBar, PageContent } from "@/components/shell"
+import { projectAfterClaim } from "@/features/project-portal/project-claim-state"
 import { ProjectPortalDetail } from "@/features/project-portal/project-portal-detail"
 import { projectRefSchema } from "@/features/project-portal/project-portal.contract"
 import {
@@ -18,7 +19,7 @@ export const Route = createFileRoute("/dashboard/projects/$projectId")({
     if (!parsed.success) throw notFound()
     const reviewer =
       hasPermission(context.permissions, "admin:access") && hasPermission(context.permissions, "projects:review")
-    const [project, contacts, owners] = await Promise.all([
+    const [found, contacts, owners] = await Promise.all([
       getPortalProject({ data: parsed.data }),
       // Without them the claim dialog only lacks the option to write to PoliNetwork: the page still opens.
       getProjectSupportContacts().catch((error) => {
@@ -33,14 +34,15 @@ export const Route = createFileRoute("/dashboard/projects/$projectId")({
           })
         : undefined,
     ])
-    if (!project) throw notFound()
     // The viewer's claim waiting for the IT Lead, with how they chose to be verified. Only that panel needs it.
-    const request = project.openClaim
-      ? await getMyProjectRequest({ data: { id: project.openClaim.id } }).catch((error) => {
+    const request = found?.openClaim
+      ? await getMyProjectRequest({ data: { id: found.openClaim.id } }).catch((error) => {
           console.error(error)
           return null
         })
       : null
+    const project = await projectAfterClaim(found, request, () => getPortalProject({ data: parsed.data }))
+    if (!project) throw notFound()
     return { project, request, contacts, owners }
   },
   pendingComponent: () => (
