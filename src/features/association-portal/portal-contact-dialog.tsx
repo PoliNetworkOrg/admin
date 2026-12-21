@@ -7,6 +7,7 @@ import {
   CONTACT_VISIBILITIES,
   contactFunctionLabel,
   contactLimit,
+  hiddenUntilApproved,
   PHONE_PATTERN,
   PRIVACY_POLICY_URL,
   visibilityDescription,
@@ -49,7 +50,7 @@ const emptyContact = (): Contact => ({
  * Adds or edits one contact of an association. `contact` is the one to edit, null for a new one; `contacts` the
  * association's others, for the limits (10 public, 20 others); `members` its representatives, the active ones offered
  * for "Collegato a" (a link to someone who stopped representing it stays until changed). `publicLocked`: the profile
- * proposal is under review, so a contact cannot become public. `onSave` gets the contact to save and throws an
+ * proposal is under review, so a contact cannot become public; `online`: the IDs of the contacts on the website. `onSave` gets the contact to save and throws an
  * Italian message to show in the dialog.
  */
 export function ContactDialog({
@@ -57,6 +58,7 @@ export function ContactDialog({
   contacts,
   members,
   publicLocked = false,
+  online,
   onClose,
   onSave,
 }: {
@@ -64,12 +66,14 @@ export function ContactDialog({
   contacts: Contact[]
   members: Member[]
   publicLocked?: boolean
+  online: ReadonlySet<string>
   onClose: () => void
   onSave: (contact: Contact) => Promise<void>
 }) {
   const [initial] = useState(() => contact ?? emptyContact())
   const [value, setValue] = useState(initial)
   const [touched, setTouched] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
   const set = <K extends keyof Contact>(key: K, next: Contact[K]) =>
     setValue((current) => ({ ...current, [key]: next }))
   const functionId = useId()
@@ -111,79 +115,92 @@ export function ContactDialog({
       onSubmit={async () => {
         const parsed = contactSchema.safeParse(value)
         if (!parsed.success) throw new Error("Controlla i dati del contatto.")
-        await onSave(parsed.data)
+        setSubmitting(true)
+        try {
+          await onSave(parsed.data)
+        } finally {
+          setSubmitting(false)
+        }
       }}
     >
-      <FormField htmlFor={functionId} label="Funzione">
-        <SelectField
-          id={functionId}
-          value={value.function}
-          options={functionOptions}
-          onChange={(next) => set("function", next)}
-        />
-      </FormField>
-      <TextField
-        label="Etichetta"
-        value={value.label}
-        onChange={(label) => set("label", label)}
-        maxLength={80}
-        hint="Come compare il contatto, ad esempio «Presidenza» o «Ufficio eventi»."
-      />
-      <TextField
-        label="Email"
-        type="email"
-        value={value.email}
-        onChange={(email) => set("email", email)}
-        onBlur={() => setTouched(true)}
-        maxLength={320}
-        error={touched && value.email.trim() && !emailValid ? "Inserisci un indirizzo email valido." : undefined}
-      />
-      <div className="grid gap-4 sm:grid-cols-2">
-        <TextField
-          label="Nome (facoltativo)"
-          value={value.name}
-          onChange={(name) => set("name", name)}
-          maxLength={120}
-        />
-        <TextField
-          label="Telefono (facoltativo)"
-          type="tel"
-          value={value.phone}
-          onChange={(phone) => set("phone", phone)}
-          maxLength={32}
-          error={phoneValid ? undefined : "Usa solo cifre, spazi e + ( ) -."}
-        />
-      </div>
-      {personal && <ContactPrivacyNotice />}
-      <RadioCardGroup label="Visibilità" value={value.visibility} onValueChange={(next) => set("visibility", next)}>
-        {visibilities.map((visibility) => (
-          <RadioCard
-            key={visibility}
-            value={visibility}
-            label={visibilityLabel[visibility]}
-            description={visibilityDescription[visibility]}
+      <fieldset disabled={submitting} className="contents">
+        <FormField htmlFor={functionId} label="Funzione">
+          <SelectField
+            id={functionId}
+            value={value.function}
+            options={functionOptions}
+            onChange={(next) => set("function", next)}
           />
-        ))}
-      </RadioCardGroup>
-      {publicLocked && initial.visibility !== "public" && (
-        <p className="text-[13px] text-(--pn-fg-muted)">
-          La proposta di scheda è in revisione da PoliNetwork: per rendere pubblico un contatto, ritirala prima dalla
-          scheda pubblica.
-        </p>
-      )}
-      {limit && <InlineAlert tone="warning">{limit}</InlineAlert>}
-      <FormField
-        htmlFor={linkId}
-        label="Collegato a"
-        hint="Il referente a cui si riferisce il contatto: se smette di rappresentare l’associazione, il contatto viene segnalato da aggiornare."
-      >
-        <SelectField
-          id={linkId}
-          value={value.linkedSub ?? NOBODY}
-          options={linkOptions}
-          onChange={(sub) => set("linkedSub", sub === NOBODY ? null : sub)}
+        </FormField>
+        <TextField
+          label="Etichetta"
+          value={value.label}
+          onChange={(label) => set("label", label)}
+          maxLength={80}
+          hint="Come compare il contatto, ad esempio «Presidenza» o «Ufficio eventi»."
         />
-      </FormField>
+        <TextField
+          label="Email"
+          type="email"
+          value={value.email}
+          onChange={(email) => set("email", email)}
+          onBlur={() => setTouched(true)}
+          maxLength={320}
+          error={touched && value.email.trim() && !emailValid ? "Inserisci un indirizzo email valido." : undefined}
+        />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <TextField
+            label="Nome (facoltativo)"
+            value={value.name}
+            onChange={(name) => set("name", name)}
+            maxLength={120}
+          />
+          <TextField
+            label="Telefono (facoltativo)"
+            type="tel"
+            value={value.phone}
+            onChange={(phone) => set("phone", phone)}
+            maxLength={32}
+            error={phoneValid ? undefined : "Usa solo cifre, spazi e + ( ) -."}
+          />
+        </div>
+        {personal && <ContactPrivacyNotice />}
+        <RadioCardGroup label="Visibilità" value={value.visibility} onValueChange={(next) => set("visibility", next)}>
+          {visibilities.map((visibility) => (
+            <RadioCard
+              key={visibility}
+              value={visibility}
+              label={visibilityLabel[visibility]}
+              description={visibilityDescription[visibility]}
+            />
+          ))}
+        </RadioCardGroup>
+        {hiddenUntilApproved(contact, value.visibility, online) && (
+          <InlineAlert tone="warning">
+            Il contatto passa nella proposta di scheda: finché PoliNetwork non la approva, non compare né sul sito né
+            alle altre associazioni.
+          </InlineAlert>
+        )}
+        {publicLocked && initial.visibility !== "public" && (
+          <p className="text-[13px] text-(--pn-fg-muted)">
+            La proposta di scheda è in revisione da PoliNetwork: per rendere pubblico un contatto, ritirala prima dalla
+            scheda pubblica.
+          </p>
+        )}
+        {limit && <InlineAlert tone="warning">{limit}</InlineAlert>}
+        <FormField
+          htmlFor={linkId}
+          label="Collegato a"
+          hint="Il referente a cui si riferisce il contatto: se smette di rappresentare l’associazione, il contatto viene segnalato da aggiornare."
+        >
+          <SelectField
+            id={linkId}
+            value={value.linkedSub ?? NOBODY}
+            options={linkOptions}
+            onChange={(sub) => set("linkedSub", sub === NOBODY ? null : sub)}
+          />
+        </FormField>
+      </fieldset>
     </FormDialog>
   )
 }

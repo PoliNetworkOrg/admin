@@ -27,14 +27,20 @@ export function courseDetail(course: CatalogueCourse) {
   return [LEVEL_LABEL[course.level], course.campuses.join(", ")].filter(Boolean).join(" · ")
 }
 
-/** "Ingegneria Informatica · Triennale · Milano Leonardo, Cremona", as an option reads. */
-export function courseOptionLabel(course: CatalogueCourse) {
-  return [course.name, courseDetail(course)].filter(Boolean).join(" · ")
+/** "Ingegneria Informatica (358)": two versions of a degree can share a name, so a label keeps the code. */
+export function courseLabel(course: CatalogueCourse) {
+  return `${course.name} (${course.code})`
 }
 
-/** A course's name, or its code when the catalogue does not list it (or could not be read). */
+/** "Ingegneria Informatica (358) · Triennale · Milano Leonardo, Cremona", as an option reads. */
+export function courseOptionLabel(course: CatalogueCourse) {
+  return [courseLabel(course), courseDetail(course)].filter(Boolean).join(" · ")
+}
+
+/** A course's name with its code, or only the code when the catalogue does not list it (or could not be read). */
 export function courseName(catalogue: CourseCatalogue | null, code: number) {
-  return catalogue?.courses.find((course) => course.code === code)?.name ?? `Corso ${code}`
+  const course = catalogue?.courses.find((candidate) => candidate.code === code)
+  return course ? courseLabel(course) : `Corso ${code}`
 }
 
 /** Matches a course by name or code, ignoring case and accents. */
@@ -49,12 +55,13 @@ export type CourseGroup = { value: string; items: CatalogueCourse[] }
 
 /**
  * The courses that can be chosen, grouped by school, then level ("Scuola 3I · Triennale"), in the catalogue's order. A
- * course no longer offered is never offered: it stays only where a profile already lists it.
+ * course no longer offered is never offered: it stays only where a profile already lists it. The index's filter keeps
+ * those (`inactive`), to find the profiles that list them.
  */
-export function courseGroups(courses: readonly CatalogueCourse[]): CourseGroup[] {
+export function courseGroups(courses: readonly CatalogueCourse[], { inactive = false } = {}): CourseGroup[] {
   const groups = new Map<string, CatalogueCourse[]>()
   for (const course of courses) {
-    if (!course.active) continue
+    if (!course.active && !inactive) continue
     const label = `Scuola ${SCHOOL_LABEL[course.school]} · ${LEVEL_LABEL[course.level]}`
     groups.set(label, [...(groups.get(label) ?? []), course])
   }
@@ -123,19 +130,39 @@ export function searchByNameAndPlace<T>(
 }
 
 /**
- * The filter options from the associations listed: the courses they name, in the catalogue's order (a course the
- * catalogue does not list last, by code), and the catalogue's campuses with any other one they name.
+ * The courses the "Corso" filter offers: every course still offered, whether or not a published profile names it (a
+ * cross-programme association matches them all), and those no longer offered that a published profile still names.
+ */
+export function courseFilterChoices(catalogue: CourseCatalogue, named: ReadonlySet<number>) {
+  return catalogue.courses.filter((course) => course.active || named.has(course.code))
+}
+
+/**
+ * The filter options for the associations listed. Without the catalogue `courses` is null, and `codes` are the courses
+ * the associations name. The campuses are the catalogue's, with any other one they name.
  */
 export function courseFilterOptions(entries: readonly Placed[], catalogue: CourseCatalogue | null) {
   const named = new Set(entries.flatMap((entry) => entry.courses))
-  const order = new Map(catalogue?.courses.map((course, index) => [course.code, index]))
-  const courses = [...named]
-    .sort((a, b) => (order.get(a) ?? Infinity) - (order.get(b) ?? Infinity) || a - b)
-    .map((code) => {
-      const course = catalogue?.courses.find((candidate) => candidate.code === code)
-      return { code, label: course ? `${course.name} · ${LEVEL_LABEL[course.level]}` : `Corso ${code}` }
-    })
   const campuses = [...(catalogue?.campuses ?? [])]
   for (const campus of entries.flatMap((entry) => entry.campuses)) if (!campuses.includes(campus)) campuses.push(campus)
-  return { courses, cross: entries.some((entry) => entry.crossProgramme), campuses }
+  return {
+    courses: catalogue && courseFilterChoices(catalogue, named),
+    codes: [...named].sort((a, b) => a - b),
+    cross: entries.some((entry) => entry.crossProgramme),
+    campuses,
+  }
+}
+
+/** The filter without a choice no longer offered (another operator changed a profile): it would hide everything unseen. */
+export function offeredCourseFilter(filter: CourseFilter, options: ReturnType<typeof courseFilterOptions>) {
+  const { course, campus } = filter
+  const offered =
+    course === null ||
+    (course === "cross"
+      ? options.cross
+      : (options.courses?.some((choice) => choice.code === course) ?? options.codes.includes(course)))
+  return {
+    course: offered ? course : null,
+    campus: campus !== null && options.campuses.includes(campus) ? campus : null,
+  } satisfies CourseFilter
 }

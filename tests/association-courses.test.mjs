@@ -4,12 +4,14 @@ import test from "node:test"
 
 import {
   campusOptions,
+  courseFilterChoices,
   courseFilterOptions,
   courseGroups,
   courseMatches,
   courseName,
   courseOptionLabel,
   matchesCourseFilter,
+  offeredCourseFilter,
   searchByNameAndPlace,
   withKeptCourses,
 } from "../src/features/association-portal/portal-courses.ts"
@@ -17,6 +19,7 @@ import { PORTAL_COMMAND_FALLBACK, portalSubmissionError } from "../src/features/
 import { parseForm } from "../src/features/association-portal/portal-form.ts"
 import { compareProfiles } from "../src/features/association-portal/portal-profile-changes.ts"
 import {
+  commandSchema,
   courseCatalogueSchema,
   createSchema,
   detailSchema,
@@ -94,13 +97,18 @@ void test("the picker offers the courses still offered, by school then level, ma
   const offered = groups.flatMap((group) => group.items.map((course) => course.code))
   assert.equal(offered.includes(481), false, "a course no longer offered is never offered")
   const informatica = SAMPLE_CATALOGUE.find((course) => course.code === 531)
-  assert.equal(courseOptionLabel(informatica), "Ingegneria Informatica · Triennale · Milano Leonardo, Cremona")
+  assert.equal(courseOptionLabel(informatica), "Ingegneria Informatica (531) · Triennale · Milano Leonardo, Cremona")
   assert.equal(courseMatches(informatica, "informatica"), true)
   assert.equal(courseMatches(informatica, "531"), true)
   assert.equal(courseMatches(informatica, "civile"), false)
   const architettura = SAMPLE_CATALOGUE.find((course) => course.code === 1031)
   assert.equal(courseMatches(architettura, "progettazione dell'architettura"), true)
-  assert.equal(courseName(catalogue, 531), "Ingegneria Informatica")
+  // Two versions of a degree can share a name: the label keeps the code.
+  const twice = { courses: [informatica, { ...informatica, code: 999 }], campuses: [] }
+  assert.deepEqual(
+    [courseName(twice, 531), courseName(twice, 999)],
+    ["Ingegneria Informatica (531)", "Ingegneria Informatica (999)"]
+  )
   assert.equal(courseName(null, 531), "Corso 531")
 })
 
@@ -150,17 +158,42 @@ void test("the index filters by course and campus; cross-programme associations 
   // A registry entry without a published profile matches no filter.
   assert.equal(matchesCourseFilter(undefined, { course: null, campus: "Lecco" }), false)
   assert.equal(matchesCourseFilter(undefined, { course: null, campus: null }), true)
-  const options = courseFilterOptions([alfa, beta, { ...gamma, courses: [9999] }], {
-    courses: SAMPLE_CATALOGUE,
-    campuses: ["Lecco", "Milano Bovisa", "Milano Leonardo"],
-  })
-  assert.deepEqual(options.courses, [
-    { code: 531, label: "Ingegneria Informatica · Triennale" },
-    { code: 481, label: "Computer Science and Engineering - Ingegneria Informatica · Magistrale" },
-    { code: 9999, label: "Corso 9999" },
-  ])
+})
+
+void test("the course filter offers every course still offered, and those no longer offered a profile names", () => {
+  const offered = SAMPLE_CATALOGUE.filter((course) => course.active).map((course) => course.code)
+  const codes = (named) => courseFilterChoices(catalogue, new Set(named)).map((course) => course.code)
+  assert.deepEqual(codes([]), offered)
+  assert.deepEqual(new Set(codes([481])), new Set([...offered, 481]))
+  // Its list groups the inactive ones too, unlike the profile editor's.
+  const inactive = SAMPLE_CATALOGUE.filter((course) => course.code === 481)
+  assert.deepEqual([courseGroups(inactive).length, courseGroups(inactive, { inactive: true }).length], [0, 1])
+
+  const alfa = { courses: [531, 481], crossProgramme: false, campuses: ["Milano Leonardo"] }
+  const beta = { courses: [], crossProgramme: true, campuses: ["Como"] }
+  const options = courseFilterOptions([alfa, beta], { ...catalogue, campuses: ["Lecco", "Milano Leonardo"] })
+  // 542 is named by no profile, yet Beta matches it as every course.
+  assert.equal(
+    options.courses.some((course) => course.code === 542) && matchesCourseFilter(beta, { course: 542, campus: null }),
+    true
+  )
   assert.equal(options.cross, true)
-  assert.deepEqual(options.campuses, ["Lecco", "Milano Bovisa", "Milano Leonardo"])
+  assert.deepEqual(options.campuses, ["Lecco", "Milano Leonardo", "Como"])
+  // Without the catalogue, only the codes the profiles name.
+  const bare = courseFilterOptions([alfa, beta], null)
+  assert.deepEqual([bare.courses, bare.codes, bare.campuses], [null, [481, 531], ["Milano Leonardo", "Como"]])
+})
+
+void test("a filter choice no longer offered filters nothing", () => {
+  const alfa = { courses: [481], crossProgramme: false, campuses: ["Como"] }
+  const chosen = { course: 481, campus: "Como" }
+  const none = { course: null, campus: null }
+  for (const list of [catalogue, null]) {
+    assert.deepEqual(offeredCourseFilter(chosen, courseFilterOptions([alfa], list)), chosen)
+    // Another operator took both off the profile.
+    assert.deepEqual(offeredCourseFilter(chosen, courseFilterOptions([], list)), none)
+    assert.deepEqual(offeredCourseFilter({ course: "cross", campus: null }, courseFilterOptions([alfa], list)), none)
+  }
 })
 
 void test("a name search keeps apart what the name matches from what the course and campus filters keep", () => {
@@ -283,6 +316,70 @@ void test("a course no longer offered can't be chosen again, nor approved once a
     await refusal(send(approver, { action: "review", requestId: draft.id, decision: "approve", reason: "Ok" })),
     "Course 481 is no longer offered"
   )
+})
+
+void test("a tab opened before courses existed leaves them out, and they stay as they are", async () => {
+  const fixture = createPortalFixture(operatorUser, "operator", { samples: true })
+  const approver = fixture.viewer(operatorUser, ["admin:access", "associations:review"])
+  const { service } = fixture
+  const alfa = (await service.directory()).find((a) => a.name === "Associazione Alfa")
+  const load = () => service.get(approver, alfa.id)
+  // Through the server functions' own schema: it must pass the omission on, not turn it into empty lists.
+  const publish = async (profile) =>
+    service.command(
+      approver,
+      commandSchema.parse({
+        action: "publish",
+        id: alfa.id,
+        revision: (await load()).revision,
+        commandId: randomUUID(),
+        profile,
+        note: "",
+      })
+    )
+  const { courses, crossProgramme, campuses, ...oldFormat } = (await load()).publishedProfile
+  assert.deepEqual([courses, crossProgramme, campuses], [[531, 481], false, ["Milano Leonardo"]])
+  await publish({ ...oldFormat, descriptionIt: "Nuova descrizione" })
+  const kept = (await load()).publishedProfile
+  assert.equal(kept.descriptionIt, "Nuova descrizione")
+  assert.deepEqual([kept.courses, kept.crossProgramme, kept.campuses], [courses, crossProgramme, campuses])
+  await publish({ ...oldFormat, courses: [], campuses: [] })
+  const cleared = (await load()).publishedProfile
+  assert.deepEqual([cleared.courses, cleared.campuses], [[], []])
+
+  // A draft keeps its own, not the published ones.
+  const giulia = fixture.viewer({ sub: "sample-responsible", name: "Giulia Bianchi", email: "giulia@example.org" }, [])
+  const send = async (command) =>
+    service.command(
+      giulia,
+      commandSchema.parse({ id: alfa.id, revision: (await load()).revision, commandId: randomUUID(), ...command })
+    )
+  const proposal = (await load()).requests.find((q) => q.kind === "content" && q.status === "submitted")
+  await send({ action: "withdraw", requestId: proposal.id })
+  const save = async (profile) => {
+    const draft = (await load()).requests.find((q) => q.kind === "content" && q.status === "draft")
+    await send({ action: "save", requestId: draft?.id ?? null, profile, explanation: "Aggiornamento" })
+    return (await load()).requests.find((q) => q.kind === "content" && q.status === "draft").profile
+  }
+  await save({ ...oldFormat, courses: [542], campuses: ["Cremona"] })
+  const draft = await save({ ...oldFormat, descriptionIt: "Bozza" })
+  assert.deepEqual([draft.descriptionIt, draft.courses, draft.campuses], ["Bozza", [542], ["Cremona"]])
+})
+
+void test("the directory carries an association not on the website yet, with no courses", async () => {
+  const fixture = createPortalFixture(operatorUser, "operator", { samples: true })
+  const approver = fixture.viewer(operatorUser, ["admin:access", "associations:review"])
+  const { id } = await fixture.service.create(
+    approver,
+    createSchema.parse({
+      profile: { ...PROFILE, name: "Gamma" },
+      explanation: "Registro",
+      submit: true,
+      commandId: randomUUID(),
+    })
+  )
+  const entry = directorySchema.parse(await fixture.service.directory()).find((a) => a.id === id)
+  assert.deepEqual([entry.name, entry.courses, entry.crossProgramme, entry.campuses], ["Gamma", [], false, []])
 })
 
 void test("the catalogue lists a course no longer offered only where a visible profile names it", async () => {
