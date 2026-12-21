@@ -8,6 +8,10 @@ import { getMyProjectRequest, getPortalProject } from "@/features/project-portal
 import { ProjectChangePage } from "@/features/project-portal/project-proposal-pages"
 
 export const Route = createFileRoute("/dashboard/projects/$projectId/edit")({
+  // The editor reads the draft once, when it opens: never one kept from an earlier visit or a preload, which the router
+  // would show while it reloads.
+  gcTime: 0,
+  preload: false,
   loader: async ({ params }) => {
     const parsed = projectRefSchema.safeParse({ projectId: Number(params.projectId) })
     if (!parsed.success) throw notFound()
