@@ -418,3 +418,26 @@ void test("the comparison tells added, removed, relabelled and moved links apart
   assert.equal(slugError("2048"), "Usa almeno una lettera: un indirizzo di sole cifre è un vecchio numero di progetto.")
   assert.equal(slugError(""), null)
 })
+
+void test("the editor refuses what Web › Projects or the contract would, and says so in Italian", async () => {
+  const { contentOf, lengthErrors } = await import("../src/features/project-portal/project-content.ts")
+  const values = {
+    title: "Ok",
+    slug: "",
+    descriptionIt: "a".repeat(5000),
+    descriptionEn: "a",
+    link: "https://example.org",
+    logo: null,
+    resources: [],
+  }
+  const check = (changes) => contentOf({ ...values, ...changes }, { creation: false, complete: true })
+  assert.equal(check({}).errors, null)
+  assert.equal(check({ title: "a".repeat(160) }).errors, null)
+  // Published before the limits, or saved in a draft: named with its length, even in a draft not sent yet.
+  assert.match(check({ title: "a".repeat(161) }).errors.title, /al massimo 160 caratteri: ora sono 161/)
+  assert.match(lengthErrors({ ...values, descriptionIt: "a".repeat(5001) }).descriptionIt, /5000 .*5001/)
+  assert.deepEqual(lengthErrors(values), {})
+  // `new URL` reads these; the contract doesn't take the first.
+  for (const link of ["https:example.org", "ftp://example.org", "example.org"])
+    assert.match(check({ link }).errors.link, /^Inserisci un link HTTP o HTTPS valido/, link)
+})

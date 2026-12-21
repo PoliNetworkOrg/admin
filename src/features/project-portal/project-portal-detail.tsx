@@ -268,7 +268,14 @@ function ProposalCard({ project, change }: { project: ProjectDetail; change: Pro
       }
     >
       <div className="space-y-4">
-        {stale && <StaleNotice onReload={reload} />}
+        {stale && (
+          <StaleNotice
+            onReload={async () => {
+              await reload()
+              setStale(false)
+            }}
+          />
+        )}
         {draft && change.decisionReason && (
           <InlineAlert tone="warning">
             <p className="font-medium">L’IT Lead ha rifiutato la proposta</p>
