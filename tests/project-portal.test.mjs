@@ -692,3 +692,29 @@ void test("a proposal sent back reads so even when the proposal itself could not
   assert.equal(openChangeState({ id: 1, openChange: { status: "submitted" } }, home("submitted"), null), "submitted")
   assert.equal(openChangeState({ id: 1, openChange: null }, home("rejected"), null), null)
 })
+
+void test("an invitation's failure is logged without its token", async () => {
+  const { inspect } = await import("node:util")
+  const { TRPCClientError } = await import("@trpc/client")
+  const { loggableInvitationError } = await import("../src/features/project-portal/project-portal-errors.ts")
+  const token = "live token/of+an-invitation"
+  const url = `https://backend.example/trpc/web.projectPortal.invitation?input=${encodeURIComponent(token)}`
+  const error = new TRPCClientError(`Failed: ${url} (${token})`, {
+    result: { error: { code: -32004, message: "Not found", data: { code: "NOT_FOUND", reason: "INVITE_NOT_FOUND" } } },
+    cause: new Error(url),
+    meta: { response: { url } },
+  })
+  const logged = loggableInvitationError(error, token)
+  assert.equal(logged.code, "NOT_FOUND")
+  assert.equal(logged.reason, "INVITE_NOT_FOUND")
+  const written = inspect(logged, { depth: null, showHidden: true })
+  assert.doesNotMatch(written, /live/)
+  // Both functions that hold the token log only this, and what they throw instead carries no cause.
+  const source = await readFile(
+    new URL("../src/features/project-portal/project-invitation.functions.ts", import.meta.url),
+    "utf8"
+  )
+  assert.equal(source.match(/console\.error\(/g).length, 2)
+  assert.equal(source.match(/console\.error\(loggableInvitationError\(error, token\)\)/g).length, 2)
+  assert.doesNotMatch(source, /cause/)
+})

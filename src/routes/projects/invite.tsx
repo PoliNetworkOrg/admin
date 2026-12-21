@@ -1,21 +1,30 @@
-import { createFileRoute, Link, useRouter } from "@tanstack/react-router"
+import { createFileRoute, isRedirect, Link, useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
-import { useState } from "react"
+import { type ReactNode, useState } from "react"
 import { z } from "zod"
 
 import { AppMark } from "@/components/app-mark"
+import { LoadingButton } from "@/components/primitives"
 import { Button } from "@/components/ui/button"
 import { TextField } from "@/features/association-portal/portal-ui"
 import { getDashboardAccess } from "@/features/auth/auth.functions"
 import { acceptProjectInvitation, getProjectInvitation } from "@/features/project-portal/project-invitation.functions"
 import { claimMessage, formatDate, muted, ProjectMark } from "@/features/project-portal/project-portal-ui"
+import type { ProjectInvitation, ProjectSupportContacts } from "@/features/project-portal/project-portal.contract"
 import { getProjectSupportContacts } from "@/features/project-portal/project-portal.functions"
 import { VerificationFields, verificationOf, verificationState } from "@/features/project-portal/project-verification"
 import { signInRedirect } from "@/lib/sign-in"
 
 /** The backend's limit for a claim's message. */
 const MESSAGE_MAX_LENGTH = 1000
-const noContacts = { emails: [], whatsapp: [] }
+const noContacts: ProjectSupportContacts = { emails: [], whatsapp: [] }
+
+/** Where another account's claim may ask to write to: without them the form only lacks that option. */
+const readContacts = () =>
+  getProjectSupportContacts().catch((error) => {
+    console.error(error)
+    return noContacts
+  })
 
 /**
  * `/projects/invite`, outside the dashboard shell: an invitation to manage a project, from the backend's email. The
@@ -35,24 +44,28 @@ export const Route = createFileRoute("/projects/invite")({
   }),
   loaderDeps: ({ search }) => search,
   loader: async ({ deps, location }) => {
-    if (!deps.invite) return { invitation: null, account: "", accountEmail: "", contacts: noContacts }
-    const access = await getDashboardAccess()
-    // Sign-in returns to the opaque handle, which is usable only with this browser’s cookie.
-    if (access.status === "unauthenticated") throw signInRedirect(location.href)
-    const invitation = await getProjectInvitation({ data: { invite: deps.invite } })
-    // Another account's acceptance is a claim: it chooses how the IT Lead verifies it, possibly writing to a Recapito.
-    const contacts =
-      invitation && !invitation.addressMatches && !invitation.mine
-        ? await getProjectSupportContacts().catch((error) => {
-            console.error(error)
-            return noContacts
-          })
-        : noContacts
-    return {
-      invitation,
-      account: access.user.email || access.user.name,
-      accountEmail: access.user.email ?? "",
-      contacts,
+    if (!deps.invite) return { status: "unavailable" } as const
+    try {
+      const access = await getDashboardAccess()
+      // Sign-in returns to the opaque handle, which is usable only with this browser’s cookie.
+      if (access.status === "unauthenticated") throw signInRedirect(location.href)
+      const invitation = await getProjectInvitation({ data: { invite: deps.invite } })
+      if (!invitation) return { status: "unavailable" } as const
+      // Another account's acceptance is a claim: it chooses how the IT Lead verifies it, possibly writing to a Recapito.
+      const contacts = !invitation.addressMatches && !invitation.mine ? await readContacts() : noContacts
+      return {
+        status: "open",
+        invite: deps.invite,
+        invitation,
+        account: access.user.email || access.user.name,
+        accountEmail: access.user.email ?? "",
+        contacts,
+      } as const
+    } catch (error) {
+      if (isRedirect(error)) throw error
+      console.error(error)
+      // Said by the page, in Italian: the router's own error page is the dashboard's, in English.
+      return { status: "failed" } as const
     }
   },
   head: () => ({
@@ -62,22 +75,99 @@ export const Route = createFileRoute("/projects/invite")({
 })
 
 function Invitation() {
-  const { invitation, account, accountEmail, contacts } = Route.useLoaderData()
-  const { invite: handle } = Route.useSearch()
+  const data = Route.useLoaderData()
+  return (
+    <main className="min-h-dvh bg-background p-6">
+      <AppMark />
+      <section className="mx-auto mt-16 max-w-lg space-y-5 rounded-xl border bg-card p-6">
+        {data.status === "failed" ? (
+          <LoadFailed />
+        ) : data.status === "unavailable" ? (
+          <Unavailable />
+        ) : (
+          <OpenInvitation key={data.invite} {...data} />
+        )}
+      </section>
+    </main>
+  )
+}
+
+function Message({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <>
+      <h1 className="text-2xl font-semibold">{title}</h1>
+      {children}
+      <Link to="/dashboard/projects" className="block text-sm underline">
+        Vai ai progetti
+      </Link>
+    </>
+  )
+}
+
+function Unavailable() {
+  return (
+    <Message title="Invito non disponibile">
+      <p>
+        L’invito è scaduto, è stato revocato o è già stato usato. Chiedi a chi ti ha invitato di inviarti un nuovo
+        collegamento.
+      </p>
+    </Message>
+  )
+}
+
+function LoadFailed() {
+  const router = useRouter()
+  const [retrying, setRetrying] = useState(false)
+  async function retry() {
+    setRetrying(true)
+    try {
+      await router.invalidate({ sync: true })
+    } catch (error) {
+      console.error(error)
+    } finally {
+      setRetrying(false)
+    }
+  }
+  return (
+    <Message title="Impossibile aprire l’invito">
+      <p>Non siamo riusciti a verificare l’invito. Riprova tra poco, o riapri il collegamento dall’email.</p>
+      <LoadingButton size="default" pending={retrying} onClick={() => void retry()}>
+        Riprova
+      </LoadingButton>
+    </Message>
+  )
+}
+
+function OpenInvitation({
+  invite: handle,
+  invitation,
+  account,
+  accountEmail,
+  contacts: loadedContacts,
+}: {
+  invite: string
+  invitation: ProjectInvitation
+  account: string
+  accountEmail: string
+  contacts: ProjectSupportContacts
+}) {
   const accept = useServerFn(acceptProjectInvitation)
   const router = useRouter()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
   const [accepted, setAccepted] = useState<{ projectId: number; outcome: "owner" | "claim" } | null>(null)
   const [unavailable, setUnavailable] = useState(false)
+  // The backend no longer takes this account for the invited one: accepting becomes a claim, as with another account.
+  const [unverified, setUnverified] = useState(false)
+  const [contacts, setContacts] = useState(loadedContacts)
   const [message, setMessage] = useState("")
   const [verifying, setVerifying] = useState(() => verificationState(null, contacts, accountEmail))
   // The contact detail is checked when sending, then again when leaving the field, never while typing.
   const [contactError, setContactError] = useState<string | null>(null)
-  const claiming = !!invitation && !invitation.addressMatches
+  const claiming = !invitation.addressMatches || unverified
 
   async function confirm() {
-    if (!handle || !invitation || pending) return
+    if (pending) return
     let verification = null
     if (claiming) {
       const chosen = verificationOf(verifying, contacts)
@@ -99,6 +189,14 @@ function Invitation() {
       })
       if (answer.status === "unavailable") {
         setUnavailable(true)
+        setPending(false)
+        return
+      }
+      if (answer.status === "unverified") {
+        const listed = await readContacts()
+        setContacts(listed)
+        setVerifying(verificationState(null, listed, accountEmail))
+        setUnverified(true)
         setPending(false)
         return
       }
@@ -128,102 +226,86 @@ function Invitation() {
     }
   }
 
+  if (unavailable) return <Unavailable />
   return (
-    <main className="min-h-dvh bg-background p-6">
-      <AppMark />
-      <section className="mx-auto mt-16 max-w-lg space-y-5 rounded-xl border bg-card p-6">
-        {!invitation || (unavailable && !accepted) ? (
-          <>
-            <h1 className="text-2xl font-semibold">Invito non disponibile</h1>
-            <p>
-              L’invito è scaduto, è stato revocato o è già stato usato. Chiedi a chi ti ha invitato di inviarti un nuovo
-              collegamento.
-            </p>
-            <Link to="/dashboard/projects" className="text-sm underline">
-              Vai ai progetti
-            </Link>
-          </>
-        ) : (
-          <>
-            <div className="flex items-center gap-3">
-              <ProjectMark
-                title={invitation.title}
-                logo={invitation.logo}
-                className="size-12 shrink-0 rounded-(--pn-r-4)"
-              />
-              <h1 className="text-2xl font-semibold">Gestisci {invitation.title}</h1>
-            </div>
-            {invitation.mine ? (
-              <p>Gestisci già questo progetto con l’account {account}: l’invito non ti serve.</p>
-            ) : invitation.addressMatches ? (
-              <p>
-                {invitation.invitedBy} ti ha invitato a gestire {invitation.title} nel portale Progetti. Accettando con
-                questo account ne diventi subito owner: puoi proporre modifiche alla scheda e invitare altri owner. Il
-                sito cambia solo quando l’IT Lead approva una proposta.
-              </p>
-            ) : (
-              <>
-                <p>
-                  {invitation.invitedBy} ha invitato {invitation.email} a gestire {invitation.title}, ma hai fatto
-                  l’accesso con un altro indirizzo. Se hai un account con l’indirizzo invitato, esci e accedi con
-                  quello: diventerai subito owner.
-                </p>
-                <p>
-                  Se accetti con questo account, l’IT Lead valuta l’invito come una richiesta di gestione: scegli come
-                  può verificare che sei tu.
-                </p>
-              </>
-            )}
-            <p className={muted}>
-              Account: {account}. L’invito scade il {formatDate(invitation.expiresAt)}.
-            </p>
-            {claiming && !invitation.mine && !accepted && (
-              <fieldset disabled={pending} className="space-y-4">
-                <TextField
-                  label="Messaggio per l’IT Lead (facoltativo)"
-                  hint="Chi sei e che ruolo hai nel progetto. Lo legge solo l’IT Lead."
-                  value={message}
-                  onChange={setMessage}
-                  multiline
-                  maxLength={MESSAGE_MAX_LENGTH}
-                />
-                <VerificationFields
-                  state={verifying}
-                  onChange={(next) => {
-                    if (next.choice !== verifying.choice) setContactError(null)
-                    setVerifying(next)
-                  }}
-                  contacts={contacts}
-                  message={claimMessage(invitation.title)}
-                  error={contactError}
-                  onBlur={() => {
-                    if (contactError) setContactError(verificationOf(verifying, contacts).problem)
-                  }}
-                />
-              </fieldset>
-            )}
-            {error && <p role="alert">{error}</p>}
-            {accepted || invitation.mine ? (
-              <Link
-                to="/dashboard/projects/$projectId"
-                params={{ projectId: String(accepted?.projectId ?? invitation.projectId) }}
-                className="block underline"
-              >
-                Apri il progetto
-              </Link>
-            ) : (
-              <Button disabled={pending || (claiming && verifying.choice === null)} onClick={() => void confirm()}>
-                {claiming ? "Accetta e invia la richiesta" : "Accetta con questo account"}
-              </Button>
-            )}
-            {(!pending || accepted) && (
-              <Link to="/dashboard/projects" className="block text-sm underline">
-                Vai ai progetti
-              </Link>
-            )}
-          </>
-        )}
-      </section>
-    </main>
+    <>
+      <div className="flex items-center gap-3">
+        <ProjectMark title={invitation.title} logo={invitation.logo} className="size-12 shrink-0 rounded-(--pn-r-4)" />
+        <h1 className="text-2xl font-semibold">Gestisci {invitation.title}</h1>
+      </div>
+      {invitation.mine ? (
+        <p>Gestisci già questo progetto con l’account {account}: l’invito non ti serve.</p>
+      ) : unverified ? (
+        <p role="alert">
+          Non possiamo confermare che l’indirizzo invitato sia solo di questo account. Puoi accettare lo stesso: l’IT
+          Lead valuta l’invito come una richiesta di gestione, scegli come può verificare che sei tu.
+        </p>
+      ) : invitation.addressMatches ? (
+        <p>
+          {invitation.invitedBy} ti ha invitato a gestire {invitation.title} nel portale Progetti. Accettando con questo
+          account ne diventi subito owner: puoi proporre modifiche alla scheda e invitare altri owner. Il sito cambia
+          solo quando l’IT Lead approva una proposta.
+        </p>
+      ) : (
+        <>
+          <p>
+            {invitation.invitedBy} ha invitato {invitation.email} a gestire {invitation.title}, ma hai fatto l’accesso
+            con un altro indirizzo. Se hai un account con l’indirizzo invitato, esci e accedi con quello: diventerai
+            subito owner.
+          </p>
+          <p>
+            Se accetti con questo account, l’IT Lead valuta l’invito come una richiesta di gestione: scegli come può
+            verificare che sei tu.
+          </p>
+        </>
+      )}
+      <p className={muted}>
+        Account: {account}. L’invito scade il {formatDate(invitation.expiresAt)}.
+      </p>
+      {claiming && !invitation.mine && !accepted && (
+        <fieldset disabled={pending} className="space-y-4">
+          <TextField
+            label="Messaggio per l’IT Lead (facoltativo)"
+            hint="Chi sei e che ruolo hai nel progetto. Lo legge solo l’IT Lead."
+            value={message}
+            onChange={setMessage}
+            multiline
+            maxLength={MESSAGE_MAX_LENGTH}
+          />
+          <VerificationFields
+            state={verifying}
+            onChange={(next) => {
+              if (next.choice !== verifying.choice) setContactError(null)
+              setVerifying(next)
+            }}
+            contacts={contacts}
+            message={claimMessage(invitation.title)}
+            error={contactError}
+            onBlur={() => {
+              if (contactError) setContactError(verificationOf(verifying, contacts).problem)
+            }}
+          />
+        </fieldset>
+      )}
+      {error && <p role="alert">{error}</p>}
+      {accepted || invitation.mine ? (
+        <Link
+          to="/dashboard/projects/$projectId"
+          params={{ projectId: String(accepted?.projectId ?? invitation.projectId) }}
+          className="block underline"
+        >
+          Apri il progetto
+        </Link>
+      ) : (
+        <Button disabled={pending || (claiming && verifying.choice === null)} onClick={() => void confirm()}>
+          {claiming ? "Accetta e invia la richiesta" : "Accetta con questo account"}
+        </Button>
+      )}
+      {(!pending || accepted) && (
+        <Link to="/dashboard/projects" className="block text-sm underline">
+          Vai ai progetti
+        </Link>
+      )}
+    </>
   )
 }
