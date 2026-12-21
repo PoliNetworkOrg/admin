@@ -312,6 +312,8 @@ export function CourseFilterMenu({
       autoHighlight
     >
       <ComboboxPrimitive.Trigger
+        // Its role takes no name from the text it shows.
+        aria-label={label ? `Corso: ${label}` : "Corso"}
         render={
           <Button
             variant="outline"
