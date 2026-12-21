@@ -1,6 +1,12 @@
 // What the Progetti Home says about each item of the backend's `home`, and where it leads. Plain TypeScript, so the
 // tests import it as it is.
-import type { ProjectChangeState, ProjectHome, ProjectHomeItem, ProjectHomeItemKind } from "./project-portal.contract"
+import type {
+  ProjectChangeState,
+  ProjectHome,
+  ProjectHomeItem,
+  ProjectHomeItemKind,
+  ProjectRequestStatus,
+} from "./project-portal.contract"
 
 /** The project page's tabs, in order; `requests` only for its owners. */
 export const PROJECT_TABS = ["home", "profile", "owners", "requests"] as const
@@ -106,3 +112,20 @@ export const changeStateLabel = {
   submitted: "Modifica in revisione",
   rejected: "Modifica da correggere",
 } satisfies Record<ProjectChangeState, string>
+
+/**
+ * Where a project's open proposal stands on its page, null when there is none. The Home says whether a draft was sent
+ * back by the IT Lead; the proposal itself (`change`, read apart, so either may be missing) says it when the Home could
+ * not be read.
+ */
+export function openChangeState(
+  project: { id: number; openChange: { status: ProjectRequestStatus } | null },
+  home: ProjectHome | "error" | null,
+  change: { decisionReason: string | null } | null
+): ProjectChangeState | null {
+  if (!project.openChange) return null
+  if (project.openChange.status === "submitted") return "submitted"
+  const known = home && home !== "error" ? home.projects.find(({ id }) => id === project.id)?.change?.state : undefined
+  if (known) return known
+  return change?.decisionReason ? "rejected" : "draft"
+}

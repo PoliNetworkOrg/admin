@@ -23,7 +23,7 @@ import { projectWebsiteUrl } from "../projects/projects.validation"
 import { ClaimDialog } from "./project-claim-dialog"
 import { ProjectComparison } from "./project-comparison"
 import { publishedContent } from "./project-content"
-import type { ProjectTab } from "./project-home"
+import { openChangeState, type ProjectTab } from "./project-home"
 import { type LoadedProjectHome, ProjectHomeTab } from "./project-home-ui"
 import { ManagedOwnersCard, OwnersCard } from "./project-owners-card"
 import { isStaleError } from "./project-portal-errors"
@@ -39,7 +39,6 @@ import {
 } from "./project-portal-ui"
 import type {
   MyProjectRequest,
-  ProjectChangeState,
   ProjectDetail,
   ProjectRequestDetail,
   ProjectSupportContacts,
@@ -90,13 +89,7 @@ export function ProjectPortalDetail({
   ]
   const tabbed = project.mine || managed
   const tab: ProjectTab = !tabbed ? "profile" : (tabs.find((candidate) => candidate.id === selected)?.id ?? "home")
-  const changeState: ProjectChangeState | null = !project.openChange
-    ? null
-    : project.openChange.status === "submitted"
-      ? "submitted"
-      : change?.decisionReason
-        ? "rejected"
-        : "draft"
+  const changeState = openChangeState(project, home, change)
   const ownersCard = managed ? (
     <ManagedOwnersCard project={project} owners={owners} viewerSub={user.sub} mine={project.mine} />
   ) : (

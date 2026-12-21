@@ -555,3 +555,15 @@ void test("the editor refuses what Web › Projects or the contract would, and s
   for (const link of ["https:example.org", "ftp://example.org", "example.org"])
     assert.match(check({ link }).errors.link, /^Inserisci un link HTTP o HTTPS valido/, link)
 })
+
+void test("a proposal sent back reads so even when the proposal itself could not be read", async () => {
+  const { openChangeState } = await import("../src/features/project-portal/project-home.ts")
+  const project = { id: 1, openChange: { status: "draft" } }
+  const home = (state) => ({ items: [], projects: [{ id: 1, change: { state } }], counters: null })
+  assert.equal(openChangeState(project, home("rejected"), null), "rejected")
+  assert.equal(openChangeState(project, home("draft"), null), "draft")
+  assert.equal(openChangeState(project, "error", { decisionReason: "Manca il link." }), "rejected")
+  assert.equal(openChangeState(project, "error", null), "draft")
+  assert.equal(openChangeState({ id: 1, openChange: { status: "submitted" } }, home("submitted"), null), "submitted")
+  assert.equal(openChangeState({ id: 1, openChange: null }, home("rejected"), null), null)
+})
