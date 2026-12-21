@@ -153,6 +153,7 @@ export function HistoryPanel({
         title="Salva versione"
         description="Una versione con nome resta nella cronologia, per confrontarla o ripristinarla."
         noun="versione"
+        locale="it"
         dirty={name.trim() !== ""}
         submitLabel="Salva versione"
         canSubmit={name.trim() !== ""}
