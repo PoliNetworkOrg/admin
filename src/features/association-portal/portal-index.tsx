@@ -627,7 +627,7 @@ export function PortalIndex({
           portal.operator
             ? "Valuta registrazioni, accessi e proposte per il sito."
             : view === "directory"
-              ? "Cerca un’associazione pubblicata per richiedere l’accesso come referente."
+              ? "Cerca un’associazione registrata per richiedere l’accesso come referente."
               : view === "requests"
                 ? "Segui le richieste che hai inviato e le eventuali integrazioni chieste da PoliNetwork."
                 : registry.length
@@ -918,7 +918,7 @@ export function PortalIndex({
               ) : (
                 <EmptyState
                   icon={Search}
-                  title={filtering ? "Nessuna associazione corrispondente" : "Nessuna associazione pubblicata"}
+                  title={filtering ? "Nessuna associazione corrispondente" : "Nessuna associazione registrata"}
                   text={
                     hiddenByPlaces(directorySearch)
                       ? hiddenMatch
