@@ -327,7 +327,7 @@ export function ProjectRequestPage({
             if (request.kind === "change") {
               // Back in draft, it leaves the queue.
               await navigate({ to: "/dashboard/projects/requests" })
-              appToast.success("Proposta rifiutata: è tornata in bozza agli owner.")
+              await reload("Proposta rifiutata: è tornata in bozza agli owner.")
             } else await reload("Richiesta rifiutata.")
           }}
         />
@@ -424,6 +424,7 @@ function DuplicateDialog({
   onClose: () => void
 }) {
   const navigate = useNavigate()
+  const router = useRouter()
   const mark = useServerFn(markProjectDuplicate)
   const id = useId()
   const [projectId, setProjectId] = useState<string | null>(null)
@@ -450,6 +451,8 @@ function DuplicateDialog({
           if (result.claim)
             await navigate({ to: "/dashboard/projects/requests/$requestId", params: { requestId: result.claim.id } })
           else await navigate({ to: "/dashboard/projects/requests" })
+          // The queue and its pending count, read before the proposal closed.
+          await router.invalidate({ sync: true })
           appToast.success(
             result.claim
               ? "Segnata come duplicato: ecco la richiesta di gestione."
