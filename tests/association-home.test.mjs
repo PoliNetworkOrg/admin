@@ -13,6 +13,7 @@ import {
   homeItemCopy,
   inRequestQueue,
   itemsFor,
+  homeHasContent,
   relativeDate,
 } from "../src/features/association-portal/portal-home.ts"
 import { homeItemKinds, homeSchema } from "../src/features/association-portal/portal.contract.ts"
@@ -221,6 +222,20 @@ void test("dates read relative to now, in Italian", () => {
   assert.equal(relativeDate("2026-12-19T12:00:00Z", now), "tra 3 giorni")
   assert.equal(relativeDate("2026-12-15T12:00:00Z", now), "ieri")
   assert.equal(relativeDate("2026-12-16T09:00:00Z", now), "3 ore fa")
+  // Days are Rome's calendar days, not 24-hour units: Monday 14 December 2026.
+  const day = (from, to) => relativeDate(to, Date.parse(from))
+  assert.equal(day("2026-12-14T08:00:00+01:00", "2026-12-15T21:00:00+01:00"), "domani")
+  assert.equal(day("2026-12-14T20:00:00+01:00", "2026-12-16T07:00:00+01:00"), "dopodomani")
+  assert.equal(day("2026-12-16T07:00:00+01:00", "2026-12-14T20:00:00+01:00"), "l’altro ieri")
+  // Across the change of hour (25 October 2026).
+  assert.equal(day("2026-10-24T12:00:00+02:00", "2026-10-26T00:30:00+01:00"), "dopodomani")
+})
+
+void test("the Home shows to an account without associations once it has items or counters", () => {
+  assert.equal(homeHasContent("unavailable"), false)
+  assert.equal(homeHasContent({ items: [], counters: null }), false)
+  assert.equal(homeHasContent({ items: [item()], counters: null }), true)
+  assert.equal(homeHasContent({ items: [], counters: { promotions: 0 } }), true)
 })
 
 void test("agent mode: a responsible gets every kind, sorted as the backend sorts", async () => {

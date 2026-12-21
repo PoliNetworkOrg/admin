@@ -3,6 +3,7 @@ import { createFileRoute, notFound } from "@tanstack/react-router"
 import { RecordSkeleton } from "@/components/primitives"
 import { PageBar, PageContent } from "@/components/shell"
 import { getCreditAccount, getCreditRules } from "@/features/association-portal/credit.functions"
+import { getPortalEvent } from "@/features/association-portal/event.functions"
 import { CourseCatalogueProvider } from "@/features/association-portal/portal-course-fields"
 import { PromotionPage } from "@/features/association-portal/portal-promotion-page"
 import { refSchema } from "@/features/association-portal/portal.contract"
@@ -26,14 +27,28 @@ export const Route = createFileRoute("/dashboard/associations/promotions/$promot
         return null
       }),
     ])
-    // The association's balance, for the approval and for whether a rejection gives the credits back.
-    const account = rules?.enabled
-      ? await getCreditAccount({ data: { associationId: promotion.associationId } }).catch((error) => {
-          console.error(error)
-          return null
-        })
-      : null
-    return { promotion, courses, credits: rules?.enabled ? { rules, account } : null }
+    const [event, account] = await Promise.all([
+      // Whoever only reviews promotions can't open the event: the page then names it without a link.
+      promotion.eventId
+        ? getPortalEvent({ data: { id: promotion.eventId } }).catch((error) => {
+            console.error(error)
+            return null
+          })
+        : null,
+      // The association's balance, for the approval and for whether a rejection gives the credits back.
+      rules?.enabled
+        ? getCreditAccount({ data: { associationId: promotion.associationId } }).catch((error) => {
+            console.error(error)
+            return null
+          })
+        : null,
+    ])
+    return {
+      promotion,
+      courses,
+      event: event && { startsAt: event.published?.content.startsAt ?? null },
+      credits: rules?.enabled ? { rules, account } : null,
+    }
   },
   pendingComponent: () => (
     <>
@@ -46,10 +61,10 @@ export const Route = createFileRoute("/dashboard/associations/promotions/$promot
   component: Page,
 })
 function Page() {
-  const { promotion, courses, credits } = Route.useLoaderData()
+  const { promotion, courses, event, credits } = Route.useLoaderData()
   return (
     <CourseCatalogueProvider value={courses}>
-      <PromotionPage key={promotion.id} promotion={promotion} credits={credits} />
+      <PromotionPage key={promotion.id} promotion={promotion} event={event} credits={credits} />
     </CourseCatalogueProvider>
   )
 }

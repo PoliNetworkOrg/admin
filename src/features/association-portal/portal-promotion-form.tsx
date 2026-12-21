@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils"
 
 import { CoursePicker, useCourseCatalogue } from "./portal-course-fields"
 import { CostEstimate, creditEstimate, useCreditContext, useExamCourses } from "./portal-credits-ui"
-import { romeParts } from "./portal-dates"
+import { formatMoment, romeParts } from "./portal-dates"
 import { parseForm } from "./portal-form"
 import { PortalMedia } from "./portal-media"
 import { MomentFields, momentError, momentFrom } from "./portal-moment-fields"
@@ -34,7 +34,7 @@ import {
   targetFromDraft,
   textLimit,
 } from "./portal-promotions"
-import { TextField } from "./portal-ui"
+import { TextField, useSubmission } from "./portal-ui"
 import {
   MAX_PROMOTION_TARGETS,
   POSTER_MAX_BYTES,
@@ -274,7 +274,8 @@ function TargetRow({
  * The request form, new or saved. The promotion's ID exists from when the form opens (`id`), so a retry after an
  * uncertain failure finds the request already made. `canSend`: the viewer is a responsible, who may send it to
  * PoliNetwork; anyone else saves it as a draft. `associations`: those the viewer may ask for, when more than one (from
- * an event). `cut`: the text was cut to the limit when prefilled. While credits are on, Destinatari ends with the cost
+ * an event). `cut`: the text was cut to the limit when prefilled. `eventStartsAt`: when the promoted
+ * event starts, if known: a later desired date gets a warning. While credits are on, Destinatari ends with the cost
  * estimate, and a responsible can't send a request it exceeds (`CostEstimate`).
  */
 export function PromotionDialog({
@@ -283,6 +284,7 @@ export function PromotionDialog({
   associationId: initialAssociation,
   associations = [],
   eventId,
+  eventStartsAt = null,
   saved,
   initial,
   canSend: canSendInitial,
@@ -294,6 +296,7 @@ export function PromotionDialog({
   associationId: string
   associations?: { id: string; name: string; responsible: boolean }[]
   eventId?: string
+  eventStartsAt?: string | null
   /** The saved promotion's revision: absent for a new one, which the first save creates. */
   saved?: { revision: number }
   initial: PromotionStart
@@ -344,6 +347,9 @@ export function PromotionDialog({
   const [uploadError, setUploadError] = useState("")
   const [draftError, setDraftError] = useState<string | null>(null)
   const [savingDraft, setSavingDraft] = useState(false)
+  const [submitting, submission] = useSubmission()
+  // Once the draft exists, its association can't change: only the first save sends it.
+  const [created, setCreated] = useState(!!saved)
   // Whether the promotion exists yet, and its revision when known: after a save, the next command reads it again.
   const state = useRef<{ created: boolean; revision: number | null }>({
     created: !!saved,
@@ -367,6 +373,9 @@ export function PromotionDialog({
     JSON.stringify(targets) !== JSON.stringify(initialTargets) ||
     JSON.stringify(desired) !== JSON.stringify(romeParts(initial.desiredAt)) ||
     JSON.stringify(deadline) !== JSON.stringify(romeParts(initial.deadlineAt))
+
+  const desiredAt = desired.day && desired.time ? momentFrom(initial.desiredAt, desired) : null
+  const afterStart = !!desiredAt && !!eventStartsAt && Date.parse(desiredAt) > Date.parse(eventStartsAt)
 
   /** The content as the backend takes it, or an Italian sentence naming what is missing. */
   function content(sending: boolean): PromotionContent {
@@ -414,6 +423,7 @@ export function PromotionDialog({
         }),
       })
       state.current = { created: true, revision: null }
+      setCreated(true)
       return
     }
     await change({
@@ -486,7 +496,7 @@ export function PromotionDialog({
         canSend ? (
           <Button
             variant="outline"
-            disabled={uploading || savingDraft || tooLong}
+            disabled={uploading || savingDraft || submitting || tooLong}
             onClick={async () => {
               setDraftError(null)
               setSavingDraft(true)
@@ -507,12 +517,18 @@ export function PromotionDialog({
         )
       }
       notice={
-        cut || overBalance ? (
+        cut || afterStart || overBalance ? (
           <div className="space-y-2">
             {cut && (
               <InlineAlert tone="warning">
                 La descrizione dell’evento superava il limite del messaggio ed è stata accorciata: rileggi il testo
                 prima di inviarlo.
+              </InlineAlert>
+            )}
+            {afterStart && eventStartsAt && (
+              <InlineAlert tone="warning">
+                La data desiderata è dopo l’inizio dell’evento ({formatMoment(eventStartsAt)}): il messaggio uscirebbe a
+                evento già iniziato.
               </InlineAlert>
             )}
             {overBalance && (
@@ -526,10 +542,10 @@ export function PromotionDialog({
       }
       onSubmit={async () => {
         setDraftError(null)
-        await (canSend ? send() : saveDraft())
+        await submission(canSend ? send : saveDraft)
       }}
     >
-      <fieldset disabled={savingDraft} className="contents">
+      <fieldset disabled={savingDraft || submitting} className="contents">
         {associations.length > 1 && (
           <FormField htmlFor={`${formId}-association`} label="Associazione">
             <SelectField
@@ -537,6 +553,7 @@ export function PromotionDialog({
               value={associationId}
               options={associations.map(({ id, name }) => ({ value: id, label: name }))}
               onChange={setAssociationId}
+              disabled={created || savingDraft || submitting}
             />
           </FormField>
         )}

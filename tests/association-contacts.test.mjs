@@ -9,9 +9,11 @@ import {
   contactLimit,
   contactSavedMessage,
   describeContactChanges,
+  hiddenUntilApproved,
   openToCollaborations,
   PUBLIC_RELINKED,
   relinkText,
+  uniqueContacts,
   withContact,
   withoutStale,
 } from "../src/features/association-portal/portal-association-contacts.ts"
@@ -319,6 +321,30 @@ void test("relinking a public contact alone goes into the proposal, which says s
   assert.equal(relinkText(presidency, relinked), "ora collegato a un referente")
   assert.equal(relinkText(relinked, presidency), "non più collegato a un referente")
   assert.equal(relinkText(relinked, { linkedSub: "other" }), "collegato a un altro referente")
+})
+
+void test("a non-public contact made public is said to be hidden until the approval", () => {
+  const hidden = contact({ label: "Eventi" })
+  const next = { ...hidden, visibility: "public" }
+  assert.match(contactSavedMessage(hidden, next, new Set()), /fino all’approvazione non compare/)
+  assert.equal(hiddenUntilApproved(hidden, "public", new Set()), true)
+  // The website already shows it, or nothing changes for those who see it: no warning.
+  assert.equal(hiddenUntilApproved(hidden, "public", new Set([hidden.id])), false)
+  assert.equal(hiddenUntilApproved(hidden, "polinetwork", new Set()), false)
+  assert.equal(hiddenUntilApproved(null, "public", new Set()), false)
+})
+
+void test("a contact that comes both published and non-public is listed once, as published", async () => {
+  const published = contact({ label: "Presidenza", visibility: "public" })
+  const hidden = { ...published, visibility: "associations" }
+  const other = contact({ label: "Eventi" })
+  assert.deepEqual(uniqueContacts([published, hidden, other]), [published, other])
+  const rows = associationContacts({
+    profile: { contacts: [published] },
+    contacts: [{ ...hidden, stale: false }],
+    requests: [],
+  })
+  assert.deepEqual(rows, [{ ...published, stale: false }])
 })
 
 void test("public contacts are compared by id: added, removed, the fields that changed and the links", () => {

@@ -483,7 +483,9 @@ void test("archiving ends representations and pending invitations through reacti
     commandId: randomUUID(),
   })
   assert.ok((await service.get(approver, id)).members.every((member) => !member.active))
-  assert.deepEqual(await service.directory(), [])
+  // Active again, so in the directory, with no one to confirm an access request.
+  const [listed] = (await service.directory()).filter((a) => a.id === id)
+  assert.ok(listed && !listed.canAskResponsible)
 })
 
 void test("event times are entered and shown in Rome time, whatever the server's timezone", async () => {

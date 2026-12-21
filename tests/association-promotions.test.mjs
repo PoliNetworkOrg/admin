@@ -447,13 +447,23 @@ void test("only the organizer and the co-organizers credited online promote an e
     { id: "b", name: "Beta" },
     { id: "c", name: "Gamma" },
   ]
+  const now = Date.parse("2027-02-01T10:00:00Z")
   assert.deepEqual(
-    promotableFor(event, own).map((a) => a.id),
+    promotableFor(event, own, now).map((a) => a.id),
     ["a", "b"]
   )
-  assert.deepEqual(promotableFor({ ...event, status: "cancelled" }, own), [])
-  assert.deepEqual(promotableFor({ ...event, published: null }, own), [])
-  const now = Date.parse("2027-02-01T10:00:00Z")
+  assert.deepEqual(promotableFor({ ...event, status: "cancelled" }, own, now), [])
+  assert.deepEqual(promotableFor({ ...event, published: null }, own, now), [])
+  // Nor once it is over: at its end, or a day after the start when it has none.
+  const ending = (endsAt) => ({
+    ...event,
+    published: { ...event.published, content: { ...event.published.content, endsAt } },
+  })
+  const offered = (e, at) => promotableFor(e, own, Date.parse(at)).length
+  assert.equal(offered(ending(null), "2027-02-21T17:59:00Z"), 2)
+  assert.equal(offered(ending(null), "2027-02-21T18:00:00Z"), 0)
+  assert.equal(offered(ending("2027-02-20T20:00:00Z"), "2027-02-20T19:59:00Z"), 2)
+  assert.equal(offered(ending("2027-02-20T20:00:00Z"), "2027-02-20T20:00:00Z"), 0)
   const start = promotionFromEvent(event, now)
   // With a poster the text is a caption: cut to 1024 characters, and the form says so.
   assert.equal(start.text.length, 1024)

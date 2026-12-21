@@ -45,7 +45,7 @@ import {
   promotionTransitionLabel,
   sortQueue,
 } from "./portal-promotions"
-import { listStatusWidth, panelClass, PortalBadge, ReasonDialog, TextField } from "./portal-ui"
+import { listStatusWidth, panelClass, PortalBadge, ReasonDialog, TextField, useSubmission } from "./portal-ui"
 import {
   type CreditAccount,
   type CreditRules,
@@ -201,6 +201,7 @@ function CommentDialog({
 }) {
   const [body, setBody] = useState("")
   const [internal, setInternal] = useState(false)
+  const [submitting, submission] = useSubmission()
   return (
     <FormDialog
       open
@@ -218,23 +219,32 @@ function CommentDialog({
       dirty={!!body}
       submitLabel="Aggiungi commento"
       canSubmit={!!body.trim()}
-      onSubmit={async () => {
-        await onSubmit(body, reviewer && internal)
-        onClose()
-      }}
+      onSubmit={() =>
+        submission(async () => {
+          await onSubmit(body, reviewer && internal)
+          onClose()
+        })
+      }
     >
-      <TextField label="Commento" value={body} onChange={setBody} multiline maxLength={4000} />
-      {reviewer && (
-        <label className="flex items-start gap-2.5 text-[14px]">
-          <Checkbox checked={internal} onCheckedChange={(v) => setInternal(v === true)} className={checkboxControl} />
-          <span className="flex flex-col gap-0.5">
-            <span className="font-medium">Nota interna</span>
-            <span className="text-[13px] text-(--pn-fg-muted)">
-              Visibile solo a chi valuta le promozioni, senza email.
+      <fieldset disabled={submitting} className="contents">
+        <TextField label="Commento" value={body} onChange={setBody} multiline maxLength={4000} />
+        {reviewer && (
+          <label className="flex items-start gap-2.5 text-[14px]">
+            <Checkbox
+              checked={internal}
+              onCheckedChange={(v) => setInternal(v === true)}
+              disabled={submitting}
+              className={checkboxControl}
+            />
+            <span className="flex flex-col gap-0.5">
+              <span className="font-medium">Nota interna</span>
+              <span className="text-[13px] text-(--pn-fg-muted)">
+                Visibile solo a chi valuta le promozioni, senza email.
+              </span>
             </span>
-          </span>
-        </label>
-      )}
+          </label>
+        )}
+      </fieldset>
     </FormDialog>
   )
 }
@@ -293,9 +303,12 @@ const creditsNote = { returned: "crediti restituiti", notReturned: "crediti non 
  */
 export function PromotionPage({
   promotion: p,
+  event,
   credits,
 }: {
   promotion: Promotion
+  /** The event it promotes, when the viewer can open it: a reviewer of promotions alone can't. */
+  event: { startsAt: string | null } | null
   credits: { rules: CreditRules; account: CreditAccount | null } | null
 }) {
   const router = useRouter()
@@ -435,10 +448,20 @@ export function PromotionPage({
           {p.eventId && (
             <p className="flex items-center gap-1.5 text-sm">
               <CalendarDays className="size-4 text-(--pn-fg-muted)" aria-hidden />
-              Promuove un evento del calendario:{" "}
-              <Link to="/dashboard/associations/events/$eventId" params={{ eventId: p.eventId }} className={inlineLink}>
-                apri l’evento
-              </Link>
+              {event ? (
+                <>
+                  Promuove un evento del calendario:{" "}
+                  <Link
+                    to="/dashboard/associations/events/$eventId"
+                    params={{ eventId: p.eventId }}
+                    className={inlineLink}
+                  >
+                    apri l’evento
+                  </Link>
+                </>
+              ) : (
+                "Promuove un evento del calendario."
+              )}
             </p>
           )}
           <section className={panelClass} aria-labelledby="promotion-message">
@@ -620,6 +643,7 @@ export function PromotionPage({
           id={p.id}
           title="Modifica la richiesta"
           associationId={p.associationId}
+          eventStartsAt={event?.startsAt}
           saved={{ revision: p.revision }}
           initial={c}
           canSend={p.canSubmit}
