@@ -550,7 +550,7 @@ void test("the fake's Home follows the backend: the viewer's items by urgency, p
     none.service.home(newcomer).items.map((item) => item.kind),
     ["request.rejected"]
   )
-  none.service.claim(newcomer, {
+  const again = none.service.claim(newcomer, {
     projectId: 2,
     message: "Ecco il repository.",
     verification: { method: "email", email: preview.email },
@@ -559,6 +559,9 @@ void test("the fake's Home follows the backend: the viewer's items by urgency, p
     none.service.home(newcomer).items.map((item) => item.kind),
     ["request.submitted"]
   )
+  // The later claim ended too: the first rejection stays old news.
+  none.service.withdraw(newcomer, { id: again.id, revision: again.revision })
+  assert.deepEqual(none.service.home(newcomer).items, [])
 
   // Counters only for the IT Lead, with both permissions.
   const reviewer = await fixture("reviewer")
