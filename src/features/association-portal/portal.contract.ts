@@ -51,6 +51,15 @@ export const profileSchema = z.object({
     .refine((values) => new Set(values).size === values.length, "List each campus once")
     .default([]),
 })
+/**
+ * A profile as `save` and `publish` send it. A dashboard tab opened before courses existed leaves them out: they reach
+ * the backend left out, which keeps the association's current ones. An empty list clears them.
+ */
+export const profileInputSchema = profileSchema.extend({
+  courses: profileSchema.shape.courses.removeDefault().optional(),
+  crossProgramme: profileSchema.shape.crossProgramme.removeDefault().optional(),
+  campuses: profileSchema.shape.campuses.removeDefault().optional(),
+})
 export const COURSE_LEVELS = ["bachelor", "master", "single-cycle"] as const
 export const SCHOOL_IDS = ["auic", "icat", "3i", "design"] as const
 /** A Politecnico course, as the profile editor offers it (`associationPortal.courses`). */
@@ -256,7 +265,7 @@ export const saveProfileSchema = z.object({
   ...base,
   action: z.literal("save"),
   requestId: commandUuid.nullable(),
-  profile: profileSchema,
+  profile: profileInputSchema,
   explanation: text,
 })
 export const commandSchema = z.discriminatedUnion("action", [
@@ -307,7 +316,7 @@ export const commandSchema = z.discriminatedUnion("action", [
   z.object({ ...base, action: z.literal("revoke"), sub: z.string().min(1).max(200), reason }),
   // The Direttivo's direct changes, without a request to approve.
   /** Saves and publishes the profile at once. */
-  z.object({ ...base, action: z.literal("publish"), profile: profileSchema, note: text }),
+  z.object({ ...base, action: z.literal("publish"), profile: profileInputSchema, note: text }),
   /** Changes an active representative's role. */
   z.object({ ...base, action: z.literal("role"), sub: z.string().min(1).max(200), role: roleSchema, reason }),
   /** Adds the account that uses `email` as a representative at once, without an invitation to accept. */
@@ -558,6 +567,7 @@ export type Profile = z.infer<typeof profileSchema>
 export type DirectoryEntry = z.infer<typeof directorySchema>[number]
 export type Request = z.infer<typeof requestSchema>
 export type Detail = z.infer<typeof detailSchema>
+export type ProfileInput = z.infer<typeof profileInputSchema>
 export type Command = z.infer<typeof commandSchema>
 export type Member = z.infer<typeof memberSchema>
 export type Event = z.infer<typeof eventSchema>

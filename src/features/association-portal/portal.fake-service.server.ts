@@ -12,6 +12,7 @@ import type {
   Event,
   Member,
   Profile,
+  ProfileInput,
   Request,
   RequesterIdentity,
 } from "./portal.contract"
@@ -147,18 +148,29 @@ const fingerprint = <T>(input: T) =>
     )
   )
 /**
- * As the backend: the course fields count only once they leave their defaults, as a profile was fingerprinted before
- * they existed, so that a retry of a write saved then still finds its receipt.
+ * As the backend, for a registration: the course fields count only once they leave their defaults, as a profile was
+ * fingerprinted before they existed. A command leaves out the ones its client does not know.
  */
-function profileFingerprint(input: CommandPayload | RegistrationPayload) {
-  const profile = "profile" in input ? input.profile : null
-  if (!profile) return fingerprint(input)
-  const { courses, crossProgramme, campuses, ...rest } = profile
+function registrationFingerprint(input: RegistrationPayload) {
+  const { courses, crossProgramme, campuses, ...rest } = input.profile
   const fingerprinted: Partial<Profile> = rest
   if (courses.length) fingerprinted.courses = courses
   if (crossProgramme) fingerprinted.crossProgramme = crossProgramme
   if (campuses.length) fingerprinted.campuses = campuses
   return fingerprint({ ...input, profile: fingerprinted })
+}
+/**
+ * As the backend: the profile a `save` or `publish` leaves, with the course fields its client left out as they are now,
+ * in the request being edited, else in the published profile, else in the registered one.
+ */
+function completeProfile(input: ProfileInput, r: Record, requestId: string | null = null): Profile {
+  const current = r.requests.find((q) => q.id === requestId)?.profile ?? r.published ?? r.profile
+  return {
+    ...input,
+    courses: input.courses ?? current.courses,
+    crossProgramme: input.crossProgramme ?? current.crossProgramme,
+    campuses: input.campuses ?? current.campuses,
+  }
 }
 /** Politecnico's courses (`polimi_courses`), every one: active or no longer offered. */
 export type CourseCatalogue = () => Promise<CatalogueCourse[]>
@@ -607,7 +619,7 @@ export function createAssociationService(
             : "Registration draft saved"
       )
       const { commandId, ...registration } = input
-      r.creationFingerprint = profileFingerprint(registration)
+      r.creationFingerprint = registrationFingerprint(registration)
       // After a saved registration answers its retry: the catalogue may have changed since it was checked.
       const result = await store.create(r, commandId, v.sub, () => checkProfileCourses(input.profile, courses, null))
       if (result.replayed) onReplay?.()
@@ -616,7 +628,7 @@ export function createAssociationService(
     async command(v: Viewer, c: Command, options: { unlistedContact?: boolean } = {}) {
       const { commandId, revision: _, ...payload } = c
       const key = `${v.sub}:${commandId}`
-      const digest = profileFingerprint(payload)
+      const digest = fingerprint<CommandPayload>(payload)
       if (c.action === "merge") {
         operator(v)
         const [from, to] = [c.id.toLowerCase(), c.destinationId.toLowerCase()]
@@ -749,7 +761,11 @@ export function createAssociationService(
       // Read before the change, as the backend does: an approval only for a proposed profile naming courses or campuses.
       const courses =
         c.action === "save" || c.action === "publish"
-          ? await catalogueFor(c.profile)
+          ? await store
+              .get(c.id)
+              .then((current) =>
+                catalogueFor(current && completeProfile(c.profile, current, c.action === "save" ? c.requestId : null))
+              )
           : c.action === "review" && c.decision === "approve"
             ? await store.get(c.id).then((current) => {
                 const q = current?.requests.find((q) => q.id === c.requestId)
@@ -786,20 +802,21 @@ export function createAssociationService(
             } else if (!writable(r, v) && !applicant(r, v)) fail("FORBIDDEN", "You cannot edit this association")
             if (q && !["draft", "changes"].includes(q.status))
               fail("CONFLICT", "Withdraw the submitted request before editing")
+            const profile = completeProfile(c.profile, r, c.requestId)
             // Before a new request is added, so that only logos already in the record count as kept.
-            checkLogo(c.profile, r)
-            checkProfileCourses(c.profile, courses, r.published)
+            checkLogo(profile, r)
+            checkProfileCourses(profile, courses, r.published)
             if (!q) {
               if (c.requestId) fail("NOT_FOUND", "Request not found")
               if (r.requests.some((q) => q.kind === "content" && ["draft", "changes", "submitted"].includes(q.status)))
                 fail("CONFLICT", "There is already a working profile")
-              q = request(v, "content", c.explanation, c.profile)
+              q = request(v, "content", c.explanation, profile)
               r.requests.push(q)
             }
-            q.profile = c.profile
+            q.profile = profile
             q.explanation = c.explanation
             q.updatedAt = new Date().toISOString()
-            if (!r.registered && q.kind === "registration") r.profile = c.profile
+            if (!r.registered && q.kind === "registration") r.profile = profile
             event(r, v, "Draft saved", "", q.id)
           } else if (c.action === "reply") {
             const q = r.requests.find((q) => q.id === c.requestId)
@@ -1099,11 +1116,12 @@ export function createAssociationService(
             // As when approving a proposed profile.
             if (r.status === "archived" || r.status === "suspended")
               fail("CONFLICT", "Reactivate the association before approving changes")
-            checkLogo(c.profile, r)
-            checkProfileCourses(c.profile, courses, r.published)
-            validatePublication(c.profile)
-            r.profile = c.profile
-            r.published = c.profile
+            const profile = completeProfile(c.profile, r)
+            checkLogo(profile, r)
+            checkProfileCourses(profile, courses, r.published)
+            validatePublication(profile)
+            r.profile = profile
+            r.published = profile
             event(r, v, "Profile published by PoliNetwork", c.note)
           } else if (c.action === "role") {
             operator(v)
