@@ -604,3 +604,21 @@ void test("a proposal sent back reads so even when the proposal itself could not
   assert.equal(openChangeState({ id: 1, openChange: { status: "submitted" } }, home("submitted"), null), "submitted")
   assert.equal(openChangeState({ id: 1, openChange: null }, home("rejected"), null), null)
 })
+
+void test("a claim decided while the page loads makes it read the project once more", async () => {
+  const { projectAfterClaim } = await import("../src/features/project-portal/project-claim-state.ts")
+  const open = { mine: false, openClaim: { id: "a", revision: 0 } }
+  const owned = { mine: true, openClaim: null }
+  let reads = 0
+  const reread = async () => {
+    reads++
+    return owned
+  }
+  assert.equal(await projectAfterClaim(open, { status: "submitted" }, reread), open)
+  // Not read, so nothing to disagree with.
+  assert.equal(await projectAfterClaim(open, null, reread), open)
+  assert.equal(await projectAfterClaim(null, null, reread), null)
+  assert.equal(reads, 0)
+  for (const status of ["approved", "rejected"]) assert.equal(await projectAfterClaim(open, { status }, reread), owned)
+  assert.equal(reads, 2)
+})
