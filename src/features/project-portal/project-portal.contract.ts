@@ -99,15 +99,12 @@ export type ProjectRequestKind = z.infer<typeof projectRequestKindSchema>
 export type ProjectRequestStatus = z.infer<typeof projectRequestStatusSchema>
 export type ProjectOwnerSource = z.infer<typeof projectOwnerSourceSchema>
 
-const storedText = (schema: z.ZodString) =>
+const storedText = <T extends z.ZodType<string>>(schema: T) =>
   schema
     .refine((value) => !value.includes("\u0000"), "Text cannot contain NUL characters")
     // The backend's `isWellFormed()`, which this dashboard's ES2023 library doesn't declare: no lone surrogate.
     .refine((value) => !/[\uD800-\uDFFF]/u.test(value), "Text must be valid Unicode")
-const httpUrl = z
-  .url()
-  .max(2048)
-  .refine((s) => /^https?:\/\//i.test(s), "Use an HTTP or HTTPS link")
+const httpUrl = storedText(z.url().max(2048)).refine((s) => /^https?:\/\//i.test(s), "Use an HTTP or HTTPS link")
 const digitCount = (value: string) => value.replace(/\D/g, "").length
 
 /** An international number WhatsApp can open (`wa.me/<digits>`): a leading +, then digits and spaces. */
@@ -151,7 +148,11 @@ export const projectVerificationSchema = z.discriminatedUnion("method", [
         return digits >= 6 && digits <= 15
       }),
   }),
-  z.object({ method: z.literal("message"), channel: z.enum(["email", "whatsapp"]), to: z.string().trim().max(320) }),
+  z.object({
+    method: z.literal("message"),
+    channel: z.enum(["email", "whatsapp"]),
+    to: storedText(z.string().trim().max(320)),
+  }),
 ])
 export type ProjectVerification = z.infer<typeof projectVerificationSchema>
 
@@ -192,8 +193,8 @@ export const projectContentSchema = z.object({
       z.object({
         kind: z.enum(PROJECT_RESOURCE_KINDS),
         url: httpUrl,
-        labelIt: z.string().trim().max(60).nullable(),
-        labelEn: z.string().trim().max(60).nullable(),
+        labelIt: storedText(z.string().trim().max(60)).nullable(),
+        labelEn: storedText(z.string().trim().max(60)).nullable(),
       })
     )
     .max(30),

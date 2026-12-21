@@ -383,6 +383,43 @@ void test("approving a change applies only the fields it changed: a direct edit 
   )
 })
 
+void test("a change sent back follows the direct edits made since, in the fields it leaves alone", async () => {
+  const { service } = await fixture("reviewer")
+  const owner = { sub: "sample-owner", reviewer: false }
+  const change = service.review.list({ kind: "change", status: "submitted" })[0]
+  const { content, published } = service.review.get(change.id)
+  assert.notEqual(content.descriptionEn, published.descriptionEn)
+  const back = service.review.reject(lead, { id: change.id, revision: change.revision, reason: "Da rivedere." })
+  const draft = service.request(owner, change.id)
+  assert.equal(draft.base, null)
+  assert.equal(draft.content.descriptionEn, published.descriptionEn)
+  assert.equal(draft.content.descriptionIt, content.descriptionIt)
+  // Sent as it is, it is compared with the website as it is now; withdrawn, it keeps following it.
+  const sent = service.submit(owner, { id: change.id, revision: back.revision })
+  const detail = service.review.get(change.id)
+  assert.deepEqual(detail.base, published)
+  assert.equal(detail.content.descriptionEn, published.descriptionEn)
+  const withdrawn = service.withdraw(owner, { id: change.id, revision: sent.revision })
+  // Only the whitespace around a text: nothing to send.
+  const spaces = { ...published, title: ` ${published.title} ` }
+  const saved = service.saveChange(owner, {
+    projectId: detail.projectId,
+    content: spaces,
+    revision: withdrawn.revision,
+  })
+  assert.equal(
+    refusal(() => service.submit(owner, { id: saved.id, revision: saved.revision })),
+    "NO_CHANGES"
+  )
+  // Whoever leaves the project no longer reads its open proposal, not even one they sent.
+  service.leave(owner, detail.projectId)
+  assert.equal(
+    refusal(() => service.request(owner, change.id)),
+    "REQUEST_NOT_FOUND"
+  )
+  assert.ok(!service.mine(owner).requests.some((request) => request.id === change.id))
+})
+
 void test("the comparison tells added, removed, relabelled and moved links apart", async () => {
   const { compareResources, changedFields, contentOf, slugError } =
     await import("../src/features/project-portal/project-content.ts")
