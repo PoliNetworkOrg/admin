@@ -1,5 +1,11 @@
+import { PROJECT_DESCRIPTION_MAX_LENGTH, PROJECT_TITLE_MAX_LENGTH } from "../projects/projects.constants.ts"
 import { projectResourceFields, projectSlug } from "../projects/projects.validation.ts"
-import type { ProjectContent, ProjectDetail, PROJECT_RESOURCE_KINDS } from "./project-portal.contract.ts"
+import {
+  type ProjectContent,
+  projectContentSchema,
+  type ProjectDetail,
+  type PROJECT_RESOURCE_KINDS,
+} from "./project-portal.contract.ts"
 
 type ResourceKind = (typeof PROJECT_RESOURCE_KINDS)[number]
 /** A project's content as the backend stores it: the website's, or what a request proposes. */
@@ -29,8 +35,34 @@ export type EditorValues = {
 export type EditorField = "title" | "slug" | "descriptionIt" | "descriptionEn" | "link"
 export type EditorErrors = Partial<Record<EditorField, string>>
 
-/** The backend's limits for what a proposal holds. */
-export const PROPOSAL_LIMITS = { title: 200, description: 20000, link: 2048, resources: 30, message: 1000 } as const
+/**
+ * The limits for what the editor saves. The backend takes a longer title and descriptions, but Web › Projects refuses
+ * them: once approved, the IT Lead could no longer edit the project there.
+ */
+export const PROPOSAL_LIMITS = {
+  title: PROJECT_TITLE_MAX_LENGTH,
+  description: PROJECT_DESCRIPTION_MAX_LENGTH,
+  link: 2048,
+  resources: 30,
+  message: 1000,
+} as const
+
+const tooLong = (value: string, max: number) =>
+  value.trim().length > max
+    ? `Usa al massimo ${max} caratteri: ora sono ${value.trim().length}. Accorcia il testo per salvare.`
+    : undefined
+
+/** The texts longer than the editor saves, as a project published or a draft saved before these limits may hold. */
+export function lengthErrors(values: Pick<EditorValues, "title" | "descriptionIt" | "descriptionEn">): EditorErrors {
+  const errors: EditorErrors = {}
+  const title = tooLong(values.title, PROPOSAL_LIMITS.title)
+  const descriptionIt = tooLong(values.descriptionIt, PROPOSAL_LIMITS.description)
+  const descriptionEn = tooLong(values.descriptionEn, PROPOSAL_LIMITS.description)
+  if (title) errors.title = title
+  if (descriptionIt) errors.descriptionIt = descriptionIt
+  if (descriptionEn) errors.descriptionEn = descriptionEn
+  return errors
+}
 
 let nextId = 0
 export const resourceRow = (resource: StoredResource): EditorResource => ({ ...resource, id: ++nextId })
@@ -73,13 +105,10 @@ export function publishedContent(
 function linkError(link: string) {
   if (!link) return null
   if (link.length > PROPOSAL_LIMITS.link) return `Usa al massimo ${PROPOSAL_LIMITS.link} caratteri.`
-  try {
-    const url = new URL(link)
-    return url.protocol === "http:" || url.protocol === "https:" ? null : "Inserisci un link HTTP o HTTPS."
-  } catch (error) {
-    console.error(error)
-    return "Inserisci un link HTTP o HTTPS valido, per esempio https://example.org."
-  }
+  // The contract's own rule: it refuses some addresses `new URL` reads, such as "https:example.org".
+  return projectContentSchema.shape.link.safeParse(link).success
+    ? null
+    : "Inserisci un link HTTP o HTTPS valido, per esempio https://example.org."
 }
 
 /** The first problem with a suggested slug, in Italian, or null; empty is fine (generated from the title). */
@@ -101,10 +130,9 @@ export function contentOf(
   values: EditorValues,
   { creation, complete }: { creation: boolean; complete: boolean }
 ): { content: ProjectContent; errors: null } | { content: null; errors: EditorErrors } {
-  const errors: EditorErrors = {}
+  const errors = lengthErrors(values)
   const title = values.title.trim()
   if (!title) errors.title = "Scrivi il titolo del progetto."
-  else if (title.length > PROPOSAL_LIMITS.title) errors.title = `Usa al massimo ${PROPOSAL_LIMITS.title} caratteri.`
   const slug = values.slug.trim()
   if (creation) {
     const problem = slugError(slug)

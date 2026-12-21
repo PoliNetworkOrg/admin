@@ -550,7 +550,7 @@ export function PortalIndex({
           portal.operator
             ? "Valuta registrazioni, accessi e proposte per il sito."
             : view === "directory"
-              ? "Cerca un’associazione pubblicata per richiedere l’accesso come referente."
+              ? "Cerca un’associazione registrata per richiedere l’accesso come referente."
               : view === "requests"
                 ? "Segui le richieste che hai inviato e le eventuali integrazioni chieste da PoliNetwork."
                 : registry.length
@@ -839,7 +839,7 @@ export function PortalIndex({
               ) : (
                 <EmptyState
                   icon={Search}
-                  title={query.trim() ? "Nessuna associazione corrispondente" : "Nessuna associazione pubblicata"}
+                  title={query.trim() ? "Nessuna associazione corrispondente" : "Nessuna associazione registrata"}
                   text={
                     query.trim()
                       ? `Nessun risultato per «${query.trim()}». Se l’associazione manca dal registro, puoi chiederne la registrazione a PoliNetwork.`

@@ -16,6 +16,10 @@ export const Route = createFileRoute("/dashboard/projects/new")({
     if (!search.request)
       throw redirect({ to: "/dashboard/projects/new", search: { request: crypto.randomUUID() }, replace: true })
   },
+  // The editor reads the draft once, when it opens: never one kept from an earlier visit or a preload, which the router
+  // would show while it reloads.
+  gcTime: 0,
+  preload: false,
   loaderDeps: ({ search }) => ({ request: search.request }),
   loader: async ({ deps }) => {
     const id = deps.request ?? crypto.randomUUID()
