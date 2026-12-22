@@ -26,6 +26,11 @@ export const env = createEnv({
      */
     AGENT_CREDITS: z.enum(["on", "off"]).default("on"),
     /**
+     * Development only: the agent-mode user in the Progetti sample data: the IT Lead (`reviewer`, with
+     * `admin:access,projects:review`), an `owner` of one project, or a new account (`none`) with a claim of its own.
+     */
+    AGENT_PROJECT_ROLE: z.enum(["reviewer", "owner", "none"]).default("reviewer"),
+    /**
      * Development only: the member number of the socio the agent-mode user is in My area, or `none`. In the sample
      * register 7 has a rejected receipt to upload again, 4 one waiting for review, 1 has paid, 34 is exempt and 41's
      * fee isn't open yet.

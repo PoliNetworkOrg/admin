@@ -67,7 +67,8 @@ export function associationContacts(a: Pick<Detail, "profile" | "contacts" | "re
 
 /**
  * Each contact once. One made non-public stays published until the proposal that removes it is approved, so it can come
- * twice with the same `id`: the public copy, listed first, is the one everyone sees on the website.
+ * twice with the same `id`: the public copy, listed first, is the one everyone sees on the website. Once that proposal is rejected or withdrawn the
+ * public copy is the contact again, and the next `contacts` save, which lists each contact once, drops the other.
  */
 export function uniqueContacts<T extends { id: string }>(contacts: readonly T[]): T[] {
   const seen = new Set<string>()

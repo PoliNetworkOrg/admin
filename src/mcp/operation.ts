@@ -55,6 +55,8 @@ export const GUARDS = {
   regulationsWriteMiddleware: adminWith("regulations:write"),
   regulationsManageMiddleware: adminWith("regulations:manage"),
   regulationsRectifyMiddleware: adminWith("regulations:rectify"),
+  projectSelfMiddleware: () => true,
+  projectReviewMiddleware: adminWith("projects:review"),
 } satisfies Record<string, (permissions: readonly string[]) => boolean>
 
 export type Guard = keyof typeof GUARDS

@@ -117,7 +117,8 @@ export const websiteOperations = [
   destructive("website.projects.delete", deleteProject, {
     guard: "webContentWriteMiddleware",
     input: projectIdInput,
-    description: "Delete one project from the public website (id from website.projects.list).",
+    description:
+      "Delete one project from the public website (id from website.projects.list). Its pending requests in the Progetti portal (claims and proposed changes, drafts included) are closed. Can't be undone.",
   }),
   read("website.projects.get", getProjectDetail, {
     guard: "adminMiddleware",

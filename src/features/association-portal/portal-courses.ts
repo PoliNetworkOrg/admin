@@ -209,16 +209,18 @@ export function courseFilterOptions(entries: readonly Placed[], catalogue: Cours
 
 /**
  * The filter without a choice no longer offered (another operator changed a profile): it would hide everything unseen.
+ * A code chosen while the catalogue was missing may be a degree's other one: it becomes the choice that lists it.
  */
 export function offeredCourseFilter(filter: CourseFilter, options: ReturnType<typeof courseFilterOptions>) {
   const { course, campus } = filter
-  const offered =
-    course === null ||
-    (course === "cross"
-      ? options.cross
-      : (options.courses?.some((choice) => choice.code === course) ?? options.codes.includes(course)))
+  const offered = () => {
+    if (course === null) return null
+    if (course === "cross") return options.cross ? course : null
+    if (options.courses) return options.courses.find((choice) => choice.codes.includes(course))?.code ?? null
+    return options.codes.includes(course) ? course : null
+  }
   return {
-    course: offered ? course : null,
+    course: offered(),
     campus: campus !== null && options.campuses.includes(campus) ? campus : null,
   } satisfies CourseFilter
 }

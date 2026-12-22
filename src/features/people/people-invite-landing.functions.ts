@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start"
 import { TRPCClientError } from "@trpc/client"
 
-import { errorMessage } from "@/lib/errors"
+import { errorMessage, withoutResponse } from "@/lib/errors"
 import { peopleInviteMiddleware } from "@/server/auth.middleware"
 import { canEnterDashboard, hasPermission } from "@/server/permissions"
 
@@ -43,7 +43,7 @@ export const checkPeopleInvite = createServerFn({ method: "GET" })
       const preview = await (await peopleApi(context)).previewInvite(data)
       return { status: "valid", preview, account }
     } catch (error) {
-      console.error(error)
+      console.error(withoutResponse(error))
       // A spent, revoked or expired token is the backend's NOT_FOUND (the agent-mode fake throws a plain error).
       // Anything else, such as the backend being down, isn't the link's fault: the route's error state offers a
       // retry instead of telling the person to ask for a new invite.

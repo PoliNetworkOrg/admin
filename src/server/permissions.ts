@@ -37,6 +37,8 @@ export const PERMISSIONS = [
   "associations:promotions:review",
   // Promotion credits (RRI reg. 4 art. 7): the rules, the semesters, adjustments and sanctions. The Direttivo.
   "associations:credits:manage",
+  // Deciding Progetti requests and managing owners: the IT Lead role only.
+  "projects:review",
   // Publishing a Direttivo's event before every association answered. No role grants it: only the Master Admin.
   "associations:override",
 ] as const
