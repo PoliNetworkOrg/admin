@@ -862,7 +862,7 @@ function CreditRowView({
           ref={sortableRefs.handleRef}
           type="button"
           aria-label={unlessPrivate(`Riordina ${credit.name}`, "Riordina persona")}
-          className="-my-2 -mr-2 -ml-4 flex size-8 shrink-0 cursor-grab items-center justify-center rounded-(--pn-r-2) text-(--pn-fg-subtle) select-none hover:text-(--pn-fg-muted) active:cursor-grabbing"
+          className="tap-target -my-2 -mr-2 -ml-4 flex size-8 shrink-0 cursor-grab items-center justify-center rounded-(--pn-r-2) text-(--pn-fg-subtle) select-none hover:text-(--pn-fg-muted) active:cursor-grabbing"
         >
           <GripVertical aria-hidden className="size-4" />
         </button>

@@ -350,6 +350,12 @@
   user-select: none;
 }
 
+/* A clipped line would cut the blur straight; its ellipsis still works. */
+:root[data-privacy="on"] .truncate:has(> [data-sensitive]) {
+  overflow: clip;
+  overflow-clip-margin: 0.6em;
+}
+
 :root[data-privacy="on"] [data-private] {
   filter: blur(8px);
   user-select: none;
@@ -620,6 +626,25 @@ tr:focus-visible {
 @keyframes spin {
   to {
     transform: rotate(360deg);
+  }
+}
+
+/* A small control reaches 44px for a finger without growing on screen; the text around it stays where it is. */
+@utility tap-target {
+  @media (pointer: coarse) {
+    &:not(.absolute, .fixed, .sticky) {
+      position: relative;
+    }
+
+    &::after {
+      position: absolute;
+      inset: 50% auto auto 50%;
+      width: 100%;
+      min-width: 44px;
+      height: 44px;
+      content: "";
+      translate: -50% -50%;
+    }
   }
 }
 

@@ -113,7 +113,7 @@ export function ChipOverflow<T>({
             delay={100}
             closeDelay={200}
             aria-label={sensitive && privacy ? "Show more" : `Show ${rest.length} more: ${rest.join(", ")}`}
-            className="shrink-0 cursor-pointer rounded-(--pn-r-full) text-(--pn-fg-muted) transition-colors duration-120 hover:bg-(--pn-hover) hover:text-(--pn-accent)"
+            className="tap-target shrink-0 cursor-pointer rounded-(--pn-r-full) text-(--pn-fg-muted) transition-colors duration-120 hover:bg-(--pn-hover) hover:text-(--pn-accent)"
           >
             <CountBadge value={rest.length} prefix="+" className="h-[22px] min-w-[22px] bg-transparent text-inherit" />
           </PopoverTrigger>

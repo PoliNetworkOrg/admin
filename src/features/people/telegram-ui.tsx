@@ -38,7 +38,7 @@ export function TelegramAccount({
   const className = cn(
     "inline-flex min-w-0 items-center gap-1.5 font-mono",
     size === "cell" && "text-[13px]",
-    link && "hover:text-(--pn-accent)"
+    link && "tap-target hover:text-(--pn-accent)"
   )
   const content = (
     <>

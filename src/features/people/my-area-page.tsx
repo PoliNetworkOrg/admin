@@ -309,9 +309,9 @@ function LinkedView({
               <SectionCard title="People to contact" padding="flush">
                 {contacts.length ? (
                   <Rows>
-                    {contacts.map((contact) => (
+                    {contacts.map((contact, index) => (
                       <Row
-                        key={`${contact.role}-${contact.name}-${contact.team ?? ""}`}
+                        key={`${contact.role}-${contact.name}-${contact.team ?? ""}-${index}`}
                         lead={
                           contact.role === "hr" ? <RowIcon icon={UsersRound} /> : <PersonAvatar name={contact.name} />
                         }
