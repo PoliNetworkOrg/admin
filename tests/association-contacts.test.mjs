@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import test from "node:test"
 
 import {
+  approvedContacts,
   associationContacts,
   compareContacts,
   contactHistoryText,
@@ -262,6 +263,28 @@ void test("the collaboration flag names one of the association's contacts, and o
     contacts: withoutStale(associationContacts(await load())).filter((c) => c.id !== office.id),
   })
   assert.deepEqual([(await load()).collaboration.open, (await load()).collaboration.contactId], [true, null])
+})
+
+void test("an unpublished profile's contact stays the contact for collaborations while its removal is proposed", async () => {
+  const { send, load } = await samples(responsibleUser, "responsible")
+  const approver = { sub: "local-operator", name: "Operator", operator: true }
+  await send({ action: "unpublish", reason: "Verifica" }, approver)
+  const presidency = associationContacts(await load()).find((c) => c.label === "Presidenza")
+  await send({ action: "collaboration", open: true, contactId: presidency.id })
+  await send({
+    action: "contacts",
+    contacts: withoutStale(associationContacts(await load())).filter((c) => c.id !== presidency.id),
+  })
+  let detail = await load()
+  assert.equal(detail.publishedProfile, null)
+  assert.equal(detail.collaboration.contactId, presidency.id)
+  assert.ok(approvedContacts(detail).some((c) => c.id === presidency.id))
+  // Withdrawn, the proposal leaves it where it was.
+  const { id } = detail.requests.find((q) => q.kind === "content" && q.status === "draft")
+  await send({ action: "withdraw", requestId: id })
+  detail = await load()
+  assert.equal(detail.collaboration.contactId, presidency.id)
+  assert.ok(associationContacts(detail).some((c) => c.id === presidency.id))
 })
 
 void test("a published public contact stays the contact for collaborations until the proposal removing it is approved", async () => {
