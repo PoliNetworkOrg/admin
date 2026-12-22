@@ -1,3 +1,5 @@
+import { useId } from "react"
+
 import { RadioCard, RadioCardGroup } from "@/components/primitives"
 
 import { mailtoHref, whatsappHref } from "../association-portal/portal-contacts"
@@ -69,6 +71,7 @@ export function VerificationFields({
   contacts,
   message,
   error,
+  choiceError,
   onBlur,
   label = "Come possiamo verificarlo?",
 }: {
@@ -79,14 +82,23 @@ export function VerificationFields({
   message: { subject: string; text: string }
   /** The contact detail's problem, shown under its field. */
   error?: string | null
+  /** Why a choice is needed, when none was made. */
+  choiceError?: string | null
   onBlur?: () => void
   label?: string
 }) {
+  const choiceErrorId = useId()
   const writeTo = recapiti(contacts)
   const written = writeTo.find((item) => item.key === state.choice)
   return (
     <>
-      <RadioCardGroup label={label} value={state.choice} onValueChange={(choice) => onChange({ ...state, choice })}>
+      <RadioCardGroup
+        label={label}
+        value={state.choice}
+        onValueChange={(choice) => onChange({ ...state, choice })}
+        invalid={!!choiceError}
+        describedBy={choiceError ? choiceErrorId : undefined}
+      >
         {writeTo.map((item) => (
           <RadioCard
             key={item.key}
@@ -110,6 +122,11 @@ export function VerificationFields({
           description="Ti scriviamo al numero che indichi per verificare la richiesta."
         />
       </RadioCardGroup>
+      {choiceError && (
+        <p id={choiceErrorId} role="alert" className="text-xs text-(--pn-danger-fg)">
+          {choiceError}
+        </p>
+      )}
       {/* Outside the radio: a link inside it would navigate without selecting the option. */}
       {written && (
         <>

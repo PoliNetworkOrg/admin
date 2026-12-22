@@ -56,6 +56,8 @@ export const PROJECT_PORTAL_REASONS = [
   "VERIFICATION_REQUIRED",
   /** A new project is sent without a message for the IT Lead. */
   "MESSAGE_REQUIRED",
+  /** A new project or a change is sent with an empty Italian or English description. */
+  "DESCRIPTION_REQUIRED",
   /** The proposal changes nothing of what the website shows. */
   "NO_CHANGES",
   /** The account already has as many new projects open (drafts or waiting) as it may. */
@@ -306,6 +308,8 @@ export const requestDetailSchema = myRequestSchema.extend({
   base: storedPublishedSchema.nullable(),
   /** For a creation the IT Lead found to be an existing project: that project, now claimed. */
   duplicateOf: z.number().int().nullable(),
+  /** For a change still a draft: what the website shows now, which the editor sends back as `startedFrom`. */
+  published: storedPublishedSchema.nullish(),
 })
 export type ProjectRequestDetail = z.infer<typeof requestDetailSchema>
 
@@ -403,7 +407,8 @@ export const requestResultSchema = z.object({ id: z.uuid(), status: projectReque
 const messageText = storedText(z.string().trim().max(1000))
 /**
  * A new project, saved as a draft under the id the browser generated: the same call again saves it again, and a retry
- * of one already saved answers as it did. A draft may lack the message and the verification; `submit` needs both.
+ * of one already saved answers as it did. A draft may lack the message, the verification and the descriptions; `submit`
+ * needs them all.
  * `revision` is the draft's, when it already exists.
  */
 export const saveCreationSchema = z.object({
@@ -414,6 +419,22 @@ export const saveCreationSchema = z.object({
   verification: projectVerificationSchema.nullish(),
   revision: revision.optional(),
 })
+/** Published content sent back as it was read: only its shape is checked, as `storedContentSchema`, and that it can be saved. */
+const startedFromSchema = z.object({
+  title: storedText(z.string()),
+  descriptionIt: storedText(z.string()),
+  descriptionEn: storedText(z.string()),
+  link: storedText(z.string()).nullable(),
+  logo: storedText(z.string()).nullable(),
+  resources: z.array(
+    z.object({
+      kind: z.enum(PROJECT_RESOURCE_KINDS),
+      url: storedText(z.string()),
+      labelIt: storedText(z.string()).nullable(),
+      labelEn: storedText(z.string()).nullable(),
+    })
+  ),
+})
 /**
  * The project's single open proposal, created or updated by any of its owners. `revision` is the proposal's, when one
  * is open; the slug cannot be proposed (and is ignored).
@@ -421,6 +442,12 @@ export const saveCreationSchema = z.object({
 export const saveChangeSchema = z.object({
   projectId,
   content: publishedContentSchema,
+  /**
+   * The published content the editor started from: `published` in a draft's `request`, the project as read otherwise. A
+   * field of `content` equal to it is untouched and follows the website; any other is proposed. Without it, the backend
+   * works out what changed from what it knows.
+   */
+  startedFrom: startedFromSchema.optional(),
   revision: revision.optional(),
 })
 /** Sends a draft creation or change to the IT Lead. */
@@ -430,6 +457,18 @@ export const markDuplicateSchema = z.object({ id: requestId, revision, projectId
 export const markDuplicateResultSchema = requestResultSchema.extend({
   /** The claim the request became, waiting for the IT Lead; null when the requester already manages the project. */
   claim: requestResultSchema.nullable(),
+})
+/**
+ * The fields of `uploadLogo`'s form data besides `file`. `revision` is the draft's as the client read it: another one is
+ * `STALE_REVISION`, before anything is stored.
+ */
+export const uploadLogoFieldsSchema = z.object({
+  requestId,
+  revision: z
+    .string()
+    .regex(/^\d{1,9}$/)
+    .transform(Number)
+    .optional(),
 })
 /** A logo uploaded for a draft: saved in its content at once. */
 export const uploadLogoResultSchema = z.object({ url: httpUrl, revision: z.number().int() })

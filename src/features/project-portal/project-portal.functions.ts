@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start"
 
 import { projectSelfMiddleware } from "@/server/auth.middleware"
 
+import { proposalChangeSchema, proposalCreationSchema } from "./project-content"
 import { projectLogoBytesMatch, projectLogoFormSchema, PROJECT_LOGO_TYPE_ERROR } from "./project-logo"
 import { CLAIM_ERRORS, projectPortalFailure, projectPortalReasonOf, tooManyUploads } from "./project-portal-errors"
 import { projectPortalApi } from "./project-portal.api.server"
@@ -9,8 +10,6 @@ import {
   claimSchema,
   projectRefSchema,
   requestRefSchema,
-  saveChangeSchema,
-  saveCreationSchema,
   submitSchema,
   withdrawSchema,
 } from "./project-portal.contract"
@@ -102,7 +101,7 @@ export const leaveProject = createServerFn({ method: "POST" })
 /** Saves a new project as a draft under the id the page generated when it opened: a retry finds the same draft. */
 export const saveProjectCreation = createServerFn({ method: "POST" })
   .middleware([projectSelfMiddleware])
-  .validator(saveCreationSchema)
+  .validator(proposalCreationSchema)
   .handler(async ({ context, data }) => {
     try {
       return await projectPortalApi(context).saveCreation(data)
@@ -114,7 +113,7 @@ export const saveProjectCreation = createServerFn({ method: "POST" })
 /** Creates or updates the project's single open proposal; owners only (the backend checks). */
 export const saveProjectChange = createServerFn({ method: "POST" })
   .middleware([projectSelfMiddleware])
-  .validator(saveChangeSchema)
+  .validator(proposalChangeSchema)
   .handler(async ({ context, data }) => {
     try {
       return await projectPortalApi(context).saveChange(data)

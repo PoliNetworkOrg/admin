@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils"
 import { projectWebsiteUrl } from "../projects/projects.validation"
 import { ClaimDialog } from "./project-claim-dialog"
 import { ProjectComparison } from "./project-comparison"
-import { publishedContent } from "./project-content"
+import { contentOf, editorValues, publishedContent } from "./project-content"
 import { ManagedOwnersCard, OwnersCard } from "./project-owners-card"
 import { isStaleError } from "./project-portal-errors"
 import {
@@ -237,6 +237,8 @@ function ProposalCard({ project, change }: { project: ProjectDetail; change: Pro
   const submit = useServerFn(submitProjectRequest)
   const [sending, setSending] = useState(false)
   const [stale, setStale] = useState(false)
+  /** What the editor would ask to fix before sending, as sentences. */
+  const [incomplete, setIncomplete] = useState<string[]>([])
   const reload = () => router.invalidate({ sync: true })
   if (!change?.content)
     return (
@@ -245,6 +247,13 @@ function ProposalCard({ project, change }: { project: ProjectDetail; change: Pro
       </SectionCard>
     )
   const draft = change.status === "draft"
+  const { content } = change
+  /** The same checks as the editor's own «Invia per la revisione»: a draft may be saved without a description. */
+  function send() {
+    const { errors } = contentOf(editorValues(content), { creation: false, complete: true })
+    setIncomplete(Object.values(errors ?? {}))
+    if (!errors) setSending(true)
+  }
   return (
     <SectionCard
       title="Proposta di modifica"
@@ -262,7 +271,7 @@ function ProposalCard({ project, change }: { project: ProjectDetail; change: Pro
                 <Pencil data-icon="inline-start" aria-hidden />
                 Modifica
               </Link>
-              <Button className={buttonMotion} onClick={() => setSending(true)}>
+              <Button className={buttonMotion} onClick={send}>
                 <Send data-icon="inline-start" aria-hidden />
                 Invia per la revisione
               </Button>
@@ -292,6 +301,14 @@ function ProposalCard({ project, change }: { project: ProjectDetail; change: Pro
             ? `Bozza salvata il ${formatDate(change.updatedAt)}: gli owner la vedono e la modificano insieme. Il sito cambia solo quando l’IT Lead la approva.`
             : `Inviata il ${formatDate(change.submittedAt ?? change.updatedAt)}: l’IT Lead la sta valutando. Fino ad allora il sito mostra la versione pubblicata; ritirala per modificarla.`}
         </p>
+        {draft && incomplete.length > 0 && (
+          <InlineAlert tone="danger">
+            <p className="font-medium">Completa la proposta con «Modifica» prima di inviarla</p>
+            {incomplete.map((problem) => (
+              <p key={problem}>{problem}</p>
+            ))}
+          </InlineAlert>
+        )}
         <ProjectComparison before={publishedContent(project)} after={change.content} heading="Cosa cambia" />
       </div>
       <ConfirmDialog

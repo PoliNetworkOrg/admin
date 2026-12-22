@@ -72,6 +72,7 @@ const STATUS_OF: Record<
   REQUEST_SUBMITTED: "CONFLICT",
   VERIFICATION_REQUIRED: "BAD_REQUEST",
   MESSAGE_REQUIRED: "BAD_REQUEST",
+  DESCRIPTION_REQUIRED: "BAD_REQUEST",
   NO_CHANGES: "BAD_REQUEST",
   OPEN_REQUEST_LIMIT: "CONFLICT",
   ACCOUNT_AMBIGUOUS: "CONFLICT",
@@ -139,6 +140,14 @@ const rebased = (
   base: C.PublishedProjectContent | null,
   live: C.PublishedProjectContent
 ) => takeFields(content, live, (field) => sameField(content, base ?? live, field))
+
+type Proposal = { content: C.PublishedProjectContent; base: C.PublishedProjectContent }
+/** Whether two change drafts propose the same: the same fields, each with the same value. */
+const sameProposal = (a: Proposal, b: Proposal) =>
+  CONTENT_FIELDS.every((field) => {
+    const untouched = sameField(a.content, a.base, field)
+    return untouched === sameField(b.content, b.base, field) && (untouched || sameField(a.content, b.content, field))
+  })
 
 /** The backend's `freeSlug`: `slug`, or the first of `slug-2`, `slug-3`, … not taken. */
 function freeSlug(slug: string, taken: ReadonlySet<string>) {
@@ -367,7 +376,7 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
       decisionReason: "Il nuovo link al codice sorgente punta a un repository privato: usa quello pubblico.",
       decidedBy: "sample-it-lead",
       revision: 3,
-      submittedAt: hoursAgo(26),
+      submittedAt: null,
       decidedAt: rejectedAt,
       createdAt: hoursAgo(28),
       updatedAt: rejectedAt,
@@ -410,6 +419,13 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
     base: row.status === "draft" ? null : row.base && structuredClone(row.base),
     duplicateOf: row.duplicateOf,
   })
+  /** A change draft as its owners edit it: as `submit` would send it now, with what the website shows. */
+  const draftDetail = (row: Request, live: C.PublishedProjectContent): C.ProjectRequestDetail => ({
+    ...requestDetail({ ...row, content: row.content && rebased(row.content, row.base, live) }),
+    published: live,
+  })
+  /** The IT Lead finds only what was sent to them: never a draft, nor one discarded before it was sent. */
+  const wasSent = (row: Request) => row.status !== "draft" && row.submittedAt !== null
   const owns = (projectId: number, sub: string) => ownersOf(projectId).some((owner) => owner.sub === sub)
   const ownsProjectOf = (row: Request, sub: string) => row.projectId !== null && owns(row.projectId, sub)
   /** An open proposal is its owners': its sender loses it with the project, until it is decided. */
@@ -492,7 +508,7 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
   }
   /** A request to decide: drafts are their requester's own, so nobody else finds them. */
   const decidable = (input: { id: string; revision: number }) => {
-    const row = requests.find((r) => r.id === input.id.toLowerCase() && r.status !== "draft")
+    const row = requests.find((r) => r.id === input.id.toLowerCase() && wasSent(r))
     if (!row) fail("REQUEST_NOT_FOUND")
     if (row.status !== "submitted") fail("REQUEST_DECIDED")
     if (row.revision !== input.revision) fail("STALE_REVISION")
@@ -569,9 +585,7 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
           (row.kind === "change" && ownsProjectOf(row, viewer.sub)))
       if (!readable) fail("REQUEST_NOT_FOUND")
       const project = row.kind === "change" && row.status === "draft" && projects.find((p) => p.id === row.projectId)
-      return requestDetail(
-        project && row.content ? { ...row, content: rebased(row.content, row.base, publishedOf(project)) } : row
-      )
+      return project ? draftDetail(row, publishedOf(project)) : requestDetail(row)
     },
     supportContacts: () => structuredClone(contacts),
     claim: (viewer: Viewer, input: z.output<typeof C.claimSchema>) => {
@@ -618,7 +632,7 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
       touch(
         row,
         back
-          ? { status: "draft" }
+          ? { status: "draft", submittedAt: null }
           : {
               status: "withdrawn",
               base: null,
@@ -679,21 +693,31 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
     },
     /** Creates or updates the project's single open proposal, which all its owners share. */
     saveChange: (viewer: Viewer, input: z.output<typeof C.saveChangeSchema>) => {
-      const content = published(input.content)
+      const sent = published(input.content)
       const project = projectOf(input.projectId)
       if (!owns(project.id, viewer.sub)) fail("NOT_OWNER")
       const row = openChangeOf(project.id)
-      if (row?.content && sameJson(published(row.content), content)) return requestDetail(row)
+      const live = publishedOf(project)
+      // What the editor started from tells the fields its owner edited from the ones that follow the website.
+      const from = input.startedFrom && published(input.startedFrom)
+      const content = from ? rebased(sent, from, live) : sent
+      const detail = (saved: Request) => (saved.status === "draft" ? draftDetail(saved, live) : requestDetail(saved))
+      const replay =
+        row?.content &&
+        (from
+          ? sameProposal({ content: row.content, base: row.base ?? live }, { content: sent, base: from })
+          : sameJson(published(row.content), sent))
+      if (row && replay) return detail(row)
       if (row) {
         draftOnly(row)
         if (row.revision !== input.revision) fail("STALE_REVISION")
       } else if (input.revision !== undefined) fail("STALE_REVISION")
       checkLogo(content.logo, row?.content?.logo, project.logo)
-      const live = publishedOf(project)
+      const base = from && takeFields(from, live, (field) => sameField(sent, from, field))
       if (row) {
         // Each field it still changes keeps the base it was first prepared against.
-        const base = row.base ? takeFields(row.base, live, (field) => sameField(content, live, field)) : live
-        return requestDetail(touch(row, { content, base }))
+        const known = row.base ? takeFields(row.base, live, (field) => sameField(content, live, field)) : live
+        return detail(touch(row, { content, base: base ?? known }))
       }
       const now = new Date()
       const created: Request = {
@@ -705,7 +729,7 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
         message: "",
         verification: null,
         content,
-        base: live,
+        base: base ?? live,
         duplicateOf: null,
         decisionReason: null,
         decidedBy: null,
@@ -716,7 +740,7 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
         updatedAt: now,
       }
       requests.push(created)
-      return requestDetail(created)
+      return detail(created)
     },
     /** Sends a draft to the IT Lead: a new project needs a message and a verification, a change follows the direct edits and stores its base. */
     submit: (viewer: Viewer, input: { id: string; revision: number }) => {
@@ -737,6 +761,7 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
         if (CONTENT_FIELDS.every((field) => sameField(content, live, field))) fail("NO_CHANGES")
         base = live
       }
+      if (!content.descriptionIt.trim() || !content.descriptionEn.trim()) fail("DESCRIPTION_REQUIRED")
       const now = new Date()
       touch(row, {
         status: "submitted",
@@ -751,14 +776,18 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
       return resultOf(row)
     },
     /** A draft's logo, PNG or JPEG by its bytes up to 1 MiB, saved in the draft at once. */
-    uploadLogo: async (viewer: Viewer, input: { requestId: string; file: File }) => {
+    uploadLogo: async (viewer: Viewer, input: { requestId: string; file: File; revision?: number }) => {
       const { file } = input
       if (file.size > C.MAX_PROJECT_LOGO_BYTES) fail("LOGO_TOO_LARGE")
-      draftOnly(lockOwn(viewer, input.requestId))
+      const check = (draft: Request) => {
+        draftOnly(draft)
+        if (input.revision !== undefined && draft.revision !== input.revision) fail("STALE_REVISION")
+      }
+      check(lockOwn(viewer, input.requestId))
       const kind = logoKind(new Uint8Array(await file.slice(0, 8).arrayBuffer()))
       if (!kind || file.type !== (kind === "png" ? "image/png" : "image/jpeg")) fail("INVALID_LOGO_TYPE")
       const row = lockOwn(viewer, input.requestId)
-      draftOnly(row)
+      check(row)
       const content = row.content ?? fail("REQUEST_NOT_FOUND")
       const url = fakeLogoUrl()
       touch(row, { content: { ...content, logo: url } })
@@ -775,9 +804,7 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
       list: (filter: { kind?: C.ProjectRequestKind; status?: C.ProjectRequestStatus } = {}) => {
         const matching = requests.filter(
           (r) =>
-            r.status !== "draft" &&
-            (!filter.kind || r.kind === filter.kind) &&
-            (!filter.status || r.status === filter.status)
+            wasSent(r) && (!filter.kind || r.kind === filter.kind) && (!filter.status || r.status === filter.status)
         )
         const submitted = matching
           .filter((r) => r.status === "submitted")
@@ -802,7 +829,7 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
         }))
       },
       get: (id: string): C.ProjectReviewDetail => {
-        const row = requests.find((r) => r.id === id.toLowerCase() && r.status !== "draft")
+        const row = requests.find((r) => r.id === id.toLowerCase() && wasSent(r))
         if (!row) fail("REQUEST_NOT_FOUND")
         const requester = accounts.get(row.requesterSub)
         const project = row.projectId === null ? undefined : projects.find((p) => p.id === row.projectId)
@@ -872,13 +899,13 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
       reject: (viewer: Viewer, input: { id: string; revision: number; reason: string }) => {
         const row = decidable(input)
         return row.kind === "change"
-          ? decide(row, viewer, "draft", input.reason)
+          ? decide(row, viewer, "draft", input.reason, { submittedAt: null })
           : decide(row, viewer, "rejected", input.reason, { content: row.content && { ...row.content, logo: null } })
       },
       /** A new project that already exists: closed, and a claim on that project with its message and verification. */
       markDuplicate: (viewer: Viewer, input: { id: string; revision: number; projectId: number }) => {
         const project = projectOf(input.projectId)
-        const row = requests.find((r) => r.id === input.id.toLowerCase() && r.status !== "draft")
+        const row = requests.find((r) => r.id === input.id.toLowerCase() && wasSent(r))
         if (!row) fail("REQUEST_NOT_FOUND")
         if (row.kind !== "creation") badRequest("Only a new project can be a duplicate")
         if (row.status !== "submitted") fail("REQUEST_DECIDED")
@@ -1010,10 +1037,13 @@ export function fakeProjectPortalApi(user: User, permissions: readonly string[],
       C.requestResultSchema.parse(service.submit(viewer, C.submitSchema.parse(input))),
     // As the backend's router: the request id and the file from the form.
     uploadLogo: async (input: FormData) => {
-      const { id } = C.requestRefSchema.parse({ id: input.get("requestId") })
+      const { requestId, revision } = C.uploadLogoFieldsSchema.parse({
+        requestId: input.get("requestId"),
+        revision: input.get("revision") ?? undefined,
+      })
       const file = input.get("file")
       if (!(file instanceof File)) badRequest("Invalid upload")
-      return C.uploadLogoResultSchema.parse(await service.uploadLogo(viewer, { requestId: id, file }))
+      return C.uploadLogoResultSchema.parse(await service.uploadLogo(viewer, { requestId, file, revision }))
     },
     reviewList: async (input: z.infer<typeof C.reviewFilterSchema>) =>
       C.reviewListSchema.parse(review(() => service.review.list(input))),

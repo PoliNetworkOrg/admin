@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-import { MAX_PROJECT_LOGO_BYTES } from "./project-portal.contract.ts"
+import { MAX_PROJECT_LOGO_BYTES, uploadLogoFieldsSchema } from "./project-portal.contract.ts"
 
 /** What an owner may upload as a logo: PNG or JPEG only, never SVG (PoliNetworkOrg/backend#140). */
 export const PROJECT_LOGO_TYPES = ["image/png", "image/jpeg"] as const
@@ -16,13 +16,16 @@ export function projectLogoProblem(file: { type: string; size: number }) {
 }
 
 /** The upload's string fields besides the file, as the MCP takes them. */
-export const logoUploadFields = z.object({ requestId: z.uuid() })
+export const logoUploadFields = z.object({ requestId: z.uuid(), revision: z.number().int().nonnegative().optional() })
 
-/** The upload: the draft's request id and a PNG or JPEG of at most 1 MiB, as the backend's `uploadLogo` takes it. */
+/** The upload: the draft's request id, its revision as the page read it, and a PNG or JPEG of at most 1 MiB, as the backend's `uploadLogo` takes it. */
 export const projectLogoFormSchema = z.instanceof(FormData).transform((form, ctx) => {
-  const id = z.uuid().safeParse(form.get("requestId"))
+  const fields = uploadLogoFieldsSchema.safeParse({
+    requestId: form.get("requestId"),
+    revision: form.get("revision") ?? undefined,
+  })
   const file = form.get("file")
-  if (!id.success || !(file instanceof File)) {
+  if (!fields.success || !(file instanceof File)) {
     ctx.addIssue({ code: "custom", message: "Richiesta di caricamento non valida" })
     return z.NEVER
   }

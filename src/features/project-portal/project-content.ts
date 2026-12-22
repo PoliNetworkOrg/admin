@@ -5,6 +5,9 @@ import {
   projectContentSchema,
   type ProjectDetail,
   type PROJECT_RESOURCE_KINDS,
+  type ProjectRequestStatus,
+  saveChangeSchema,
+  saveCreationSchema,
 } from "./project-portal.contract.ts"
 
 type ResourceKind = (typeof PROJECT_RESOURCE_KINDS)[number]
@@ -46,6 +49,17 @@ export const PROPOSAL_LIMITS = {
   resources: 30,
   message: 1000,
 } as const
+
+const limitedTexts = {
+  title: projectContentSchema.shape.title.max(PROPOSAL_LIMITS.title),
+  descriptionIt: projectContentSchema.shape.descriptionIt.max(PROPOSAL_LIMITS.description),
+  descriptionEn: projectContentSchema.shape.descriptionEn.max(PROPOSAL_LIMITS.description),
+}
+/** The saves as this dashboard takes them, from the editor and the MCP alike: the contract's, within those limits. */
+export const proposalCreationSchema = saveCreationSchema.extend({ content: projectContentSchema.extend(limitedTexts) })
+export const proposalChangeSchema = saveChangeSchema.extend({
+  content: saveChangeSchema.shape.content.extend(limitedTexts),
+})
 
 const tooLong = (value: string, max: number) =>
   value.trim().length > max
@@ -206,6 +220,29 @@ const sameResource = (a: StoredResource, b: StoredResource) =>
 /** The same address of the same kind, whatever its labels: a changed link rather than one removed and one added. */
 const sameTarget = (a: StoredResource, b: StoredResource) => a.kind === b.kind && a.url === b.url
 
+/** Whether a proposal, its texts trimmed as they are saved, shows what the website already does. */
+export function proposesNothing(content: StoredContent, published: StoredContent) {
+  const trimmed = {
+    ...published,
+    title: published.title.trim(),
+    descriptionIt: published.descriptionIt.trim(),
+    descriptionEn: published.descriptionEn.trim(),
+    link: published.link?.trim() || null,
+  }
+  const { fields, resources } = changedFields(trimmed, content)
+  return !fields.length && !resources
+}
+
+/**
+ * What a change in the IT Lead's queue is compared as. The logo it proposed is deleted when it is withdrawn or closed:
+ * the one it is compared with stands in, or it would read as a removal nobody proposed.
+ */
+export const comparedContent = (
+  status: ProjectRequestStatus,
+  content: StoredContent,
+  before: StoredContent
+): StoredContent => (status === "withdrawn" || status === "closed" ? { ...content, logo: before.logo } : content)
+
 /** The fields that differ, in a fixed order, and whether the links differ. */
 export function changedFields(before: StoredContent, after: StoredContent) {
   const fields = CONTENT_FIELDS.filter((field) => before[field] !== after[field])
@@ -215,34 +252,26 @@ export function changedFields(before: StoredContent, after: StoredContent) {
   return { fields, resources }
 }
 
-function longestCommon<T>(a: T[], b: T[], same: (x: T, y: T) => boolean) {
-  let previous = Array.from({ length: b.length + 1 }, () => 0)
-  for (const item of a) {
-    const row = [0]
-    b.forEach((other, j) => row.push(same(item, other) ? previous[j] + 1 : Math.max(previous[j + 1], row[j])))
-    previous = row
-  }
-  return previous[b.length]
-}
-
 /**
  * How the links differ: added and removed ones, those whose labels changed, and whether the ones both keep moved. Each
  * occurrence matches once, since a project may list the same address twice.
  */
 export function compareResources(before: StoredResource[], after: StoredResource[]) {
-  const remaining = [...after]
-  const kept: { before: StoredResource; after: StoredResource }[] = []
+  const remaining = after.map((resource, index) => ({ resource, index }))
+  const kept: { before: StoredResource; after: StoredResource; index: number }[] = []
   const removed: StoredResource[] = []
   for (const resource of before) {
-    const exact = remaining.findIndex((candidate) => sameResource(resource, candidate))
-    const index = exact === -1 ? remaining.findIndex((candidate) => sameTarget(resource, candidate)) : exact
+    const exact = remaining.findIndex((candidate) => sameResource(resource, candidate.resource))
+    const index = exact === -1 ? remaining.findIndex((candidate) => sameTarget(resource, candidate.resource)) : exact
     if (index === -1) removed.push(resource)
-    else kept.push({ before: resource, after: remaining.splice(index, 1)[0] })
+    else {
+      const [match] = remaining.splice(index, 1)
+      kept.push({ before: resource, after: match.resource, index: match.index })
+    }
   }
-  const added = remaining
+  const added = remaining.map((candidate) => candidate.resource)
   const changed = kept.filter((pair) => !sameResource(pair.before, pair.after))
-  const keptBefore = before.filter((resource) => !removed.includes(resource))
-  const keptAfter = after.filter((resource) => !added.includes(resource))
-  const reordered = longestCommon(keptBefore, keptAfter, sameTarget) < keptBefore.length
+  // By the pairs matched above, labels included: two links to the same address may swap places.
+  const reordered = kept.some((pair, position) => position > 0 && pair.index < kept[position - 1].index)
   return { added, removed, changed, reordered }
 }

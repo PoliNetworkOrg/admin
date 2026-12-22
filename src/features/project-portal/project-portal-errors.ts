@@ -32,6 +32,7 @@ export const PROJECT_PORTAL_ERRORS = {
   REQUEST_SUBMITTED: "La proposta è in attesa dell’IT Lead: ritirala prima di modificarla.",
   VERIFICATION_REQUIRED: "Scegli come l’IT Lead può verificare che il progetto è tuo.",
   MESSAGE_REQUIRED: "Scrivi un messaggio per l’IT Lead.",
+  DESCRIPTION_REQUIRED: "Scrivi la descrizione sia in italiano sia in inglese prima di inviare.",
   NO_CHANGES: "La proposta non cambia nulla di quello che mostra il sito.",
   OPEN_REQUEST_LIMIT: `Puoi avere al massimo ${MAX_OPEN_CREATIONS} nuovi progetti aperti, tra bozze e proposte in attesa.`,
 } satisfies Record<ProjectPortalReason, string>
