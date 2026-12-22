@@ -260,7 +260,7 @@ export function ContactsTab({
               : approvedContacts(a).some((c) => c.id === removing.id)
                 ? "Il contatto esce dalla proposta di scheda."
                 : // It may have been non-public before: that copy, still shown in the portal, goes with it.
-                  "Il contatto esce dalla proposta di scheda. Se qualcuno lo vedeva già nel portale, non lo vedrà più da subito. Per toglierlo solo dalla proposta, modificane la visibilità."
+                  "Il contatto esce dalla proposta di scheda. Se qualcuno lo vedeva già nel portale, non lo vedrà più da subito."
             : "Il contatto non sarà più visibile. Lo storico ne conserva l’etichetta.",
           removing && a.collaboration.contactId === removing.id
             ? removing.visibility === "public" && approvedContacts(a).some((c) => c.id === removing.id)
