@@ -628,10 +628,19 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
     expiresAt: invite.expiresAt.toISOString(),
     createdAt: invite.createdAt.toISOString(),
   })
+  /** Revokes a project's open invitations to an account's address: it becomes, or stops being, an owner another way. */
+  const revokeSentTo = (projectId: number, sub: string) => {
+    for (const invite of openInvitesOf(projectId)) if (sentTo(invite, sub)) invite.revokedAt = new Date()
+  }
+  const sentTo = (invite: Invite, sub: string) =>
+    invite.email.toLowerCase() === accounts.get(sub)?.email.trim().toLowerCase()
+  /** The invitations to the new owner's address are revoked, and the place they held is the owner's. */
   const addOwner = (projectId: number, sub: string, source: C.ProjectOwnerSource, addedBy: string) => {
     const current = ownersOf(projectId)
     if (current.some((owner) => owner.sub === sub)) return false
-    if (current.length + openInvitesOf(projectId).length >= C.MAX_PROJECT_OWNERS) fail("OWNER_LIMIT")
+    const held = openInvitesOf(projectId).filter((invite) => !sentTo(invite, sub))
+    if (current.length + held.length >= C.MAX_PROJECT_OWNERS) fail("OWNER_LIMIT")
+    revokeSentTo(projectId, sub)
     owners.push({ projectId, sub, source, addedBy, createdAt: new Date() })
     return true
   }
@@ -1116,7 +1125,7 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
           if (row.projectId === null) fail("PROJECT_NOT_FOUND")
           const project = projectOf(row.projectId)
           // An owner already (added by the IT Lead meanwhile): the claim is granted all the same.
-          addOwner(project.id, row.requesterSub, "claim", viewer.sub)
+          if (!addOwner(project.id, row.requesterSub, "claim", viewer.sub)) revokeSentTo(project.id, row.requesterSub)
           return decide(row, viewer, "approved")
         }
         const content = row.content ?? fail("REQUEST_NOT_FOUND")
@@ -1236,7 +1245,8 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
         const index = owners.findIndex((owner) => owner.projectId === project.id && owner.sub === input.sub)
         if (index === -1) fail("NOT_OWNER", "NOT_FOUND")
         owners.splice(index, 1)
-        // As the backend: whoever is removed doesn't come back through an invitation they sent before.
+        // As the backend: whoever is removed doesn't come back through an invitation sent before, by them or to them.
+        revokeSentTo(project.id, input.sub)
         for (const invite of openInvitesOf(project.id))
           if (invite.invitedBy === input.sub) invite.revokedAt = new Date()
         return { projectId: project.id, sub: input.sub }

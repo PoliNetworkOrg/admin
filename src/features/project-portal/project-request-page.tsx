@@ -94,7 +94,10 @@ export function ProjectRequestPage({
   const owners = request.project?.owners ?? []
   const decidable = request.status === "submitted"
   const alreadyOwner = owners.some((owner) => owner.sub === request.requester.sub)
-  const full = request.kind === "claim" && placesTaken(owners.length, invites) >= MAX_PROJECT_OWNERS && !alreadyOwner
+  const full =
+    request.kind === "claim" &&
+    placesTaken(owners.length, invites, request.requester.email) >= MAX_PROJECT_OWNERS &&
+    !alreadyOwner
   const identity = request.requester.identity
   const fullName = [identity?.givenName, identity?.familyName].filter(Boolean).join(" ")
   const logo = request.kind === "creation" ? (request.content?.logo ?? null) : (request.project?.logo ?? null)

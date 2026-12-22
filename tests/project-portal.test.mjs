@@ -870,6 +870,34 @@ void test("the fake follows the backend through invitations: who invites, the li
   assert.equal(waiting.status, "approved")
 })
 
+void test("whoever becomes an owner another way leaves no invitation open to their address", async () => {
+  const { service } = await fixture("reviewer")
+  const projectId = 3
+  const colleague = "sara.conti@example.org"
+  const openTo = (email) => service.invites.list(lead, projectId).some((invite) => invite.email === email)
+  service.invites.create(lead, { projectId, email: colleague })
+  // At the limit, the invited account still takes the place held for it; anyone else is refused.
+  const free = 10 - service.owners.list(projectId).length - service.invites.list(lead, projectId).length
+  for (let n = 0; n < free; n++) service.invites.create(lead, { projectId, email: `posto${n}@example.org` })
+  assert.equal(
+    refusal(() => service.owners.add(lead, { projectId, email: "marco.rossi@example.org" })),
+    "OWNER_LIMIT"
+  )
+  service.owners.add(lead, { projectId, email: colleague })
+  assert.equal(openTo(colleague), false)
+  assert.ok(service.owners.list(projectId).some((owner) => owner.sub === "sample-colleague"))
+
+  // The same with a claim approved.
+  const claims = await fixture("reviewer")
+  const claim = claims.service.review
+    .list({ kind: "claim", status: "submitted" })
+    .find((r) => r.projectId === projectId)
+  const { email } = claims.service.review.get(claim.id).requester
+  claims.service.invites.create(lead, { projectId, email })
+  claims.service.review.approve(lead, { id: claim.id, revision: claim.revision })
+  assert.ok(!claims.service.invites.list(lead, projectId).some((invite) => invite.email === email))
+})
+
 void test("an invitation's cookie opens only on its own landing page", async () => {
   const { openInvitationState, sealInvitationState } = await import("../src/server/oidc-login.ts")
   const handle = "00000000-0000-4000-8000-000000000001"
@@ -930,7 +958,10 @@ void test("an expired cookie is not an expired invitation, and open invitations 
   // Both functions: without the token nothing is known of the invitation.
   assert.equal(source.match(/if \(!token\) return \{ status: "expired-session" \} as const/g).length, 2)
   const { placesTaken } = await import("../src/features/project-portal/project-claim-state.ts")
-  assert.equal(placesTaken(8, [{}, {}]), 10)
+  const open = [{ email: "Uno@example.org" }, { email: "due@example.org" }]
+  assert.equal(placesTaken(8, open), 10)
+  // Whoever joins takes the place their own invitation held.
+  assert.equal(placesTaken(8, open, "uno@example.org"), 9)
   assert.equal(placesTaken(8, null), 8)
 })
 

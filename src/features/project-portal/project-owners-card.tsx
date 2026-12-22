@@ -168,7 +168,8 @@ export function ManagedOwnersCard({
               <Button
                 size="sm"
                 className={buttonMotion}
-                disabled={full}
+                // Not `full`: someone invited may still be added, in the place their invitation holds.
+                disabled={owners.length >= MAX_PROJECT_OWNERS}
                 onClick={() => {
                   setEmail("")
                   setEmailError(null)
@@ -216,7 +217,7 @@ export function ManagedOwnersCard({
         open={adding}
         onOpenChange={setAdding}
         title={`Aggiungi un owner a ${project.title}`}
-        description="L’account che usa questo indirizzo gestisce subito il progetto. Se aveva chiesto di gestirlo, la sua richiesta viene approvata."
+        description="L’account che usa questo indirizzo gestisce subito il progetto. Se aveva chiesto di gestirlo, la sua richiesta viene approvata; un invito in attesa allo stesso indirizzo viene revocato."
         noun="owner"
         locale="it"
         dirty={email !== ""}
@@ -251,7 +252,7 @@ export function ManagedOwnersCard({
         title="Rimuovere l’owner?"
         description={
           removing
-            ? `${removing.name} non potrà più gestire ${project.title} dal portale. Per tornare a gestirlo dovrà inviare una nuova richiesta. Gli inviti ancora aperti che ha mandato per il progetto vengono revocati.`
+            ? `${removing.name} non potrà più gestire ${project.title} dal portale. Per tornare a gestirlo dovrà inviare una nuova richiesta. Gli inviti ancora aperti per il progetto che ha mandato, o mandati al suo indirizzo, vengono revocati.`
             : ""
         }
         confirmLabel="Rimuovi owner"
