@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start"
 import { TRPCClientError } from "@trpc/client"
 import { TRPCError } from "@trpc/server"
 
+import { withoutResponse } from "@/lib/errors"
 import { associationSelfMiddleware } from "@/server/auth.middleware"
 
 import { PORTAL_COMMAND_FALLBACK, portalSubmissionError } from "./portal-errors"
@@ -57,7 +58,7 @@ export const getPortalInvitation = createServerFn()
     try {
       return await portalApi(context).invitation({ token })
     } catch (error) {
-      console.error(error)
+      console.error(withoutResponse(error))
       if (portalErrorCode(error instanceof Error ? error : null) === "NOT_FOUND") return null
       throw new Error("Impossibile verificare l’invito. Riprova più tardi.")
     }
