@@ -212,6 +212,7 @@ const columns = (invites: InvitesById, canReadSoci: boolean): DataTableColumn<Pe
     id: "account",
     label: "Account",
     width: 136,
+    priority: 1,
     mobile: "hidden",
     cell: (person) => <StateBadge state={accountState(person.account, invites.get(person.id))} />,
   },

@@ -353,7 +353,7 @@ export function AuditLogPage({ page, filters, eventId }: AuditLogPageProps) {
   )
 }
 
-const toolbarDate = "h-10 w-38 rounded-[9px] text-[14px] max-shell:w-full"
+const toolbarDate = "h-10 w-38 rounded-[9px] text-[14px] max-shell:w-auto max-shell:min-w-0 max-shell:flex-1"
 
 /** The first and the last day of the changes shown, both included; either may stay open. */
 function DateRange({

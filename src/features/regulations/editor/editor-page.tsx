@@ -429,7 +429,7 @@ export function EditorPage({ draft, members }: { draft: Draft; members: Assignme
       <PageContent fill>
         <div className="@container/editor flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
+            <div className="flex min-w-0 flex-[1_1_18rem] flex-wrap items-center gap-2.5">
               <h1 className="min-w-0 truncate text-[22px]/8 font-semibold tracking-[-0.01em]">
                 <DraftTitle draft={draft} />
               </h1>
