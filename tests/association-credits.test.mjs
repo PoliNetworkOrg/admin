@@ -36,7 +36,11 @@ import {
   creditSanctionInputSchema,
   promotionCommandSchema,
 } from "../src/features/association-portal/portal.contract.ts"
-import { createPortalFixture, SAMPLE_GROUPS } from "../src/features/association-portal/portal.fake.server.ts"
+import {
+  createPortalFixture,
+  SAMPLE_CATALOGUE,
+  SAMPLE_GROUPS,
+} from "../src/features/association-portal/portal.fake.server.ts"
 
 const DAY = 86_400_000
 const ALFA = "ad324998-e174-40f9-bf42-a8edb86a5b31"
@@ -200,6 +204,25 @@ void test("each target kind costs as the rules say, with the own-course discount
   )
   assert.deepEqual([final.estimate, final.unpriced], [595, false])
   assert.deepEqual(bucketTotals(final.breakdown), { general: 595, bonus: 0 })
+})
+
+void test("a degree's other code gets the same discount and bonus, in the form and in the fake", async () => {
+  // Alfa lists 531, which has the bonus; 358 is the same degree under the older regulation.
+  const target = { kind: "courseBroadcast", courseCode: 358 }
+  const expected = { targetIndex: 0, amount: 50, multiplied: true, bucket: "bonus" }
+  const cost = (extra) => costOf([target], { catalogue: SAMPLE_CATALOGUE, ...extra }).breakdown[0]
+  assert.deepEqual(cost(), expected)
+  // The other way round: the profile and the rules name 358, the target 531.
+  const older = { courses: [358], rules: { ...RULES, bonus: { amount: 100, courseCodes: [358] } } }
+  assert.deepEqual(
+    costOf([{ ...target, courseCode: 531 }], { catalogue: SAMPLE_CATALOGUE, ...older }).breakdown[0],
+    expected
+  )
+  assert.deepEqual(cost({ courses: [542] }), { targetIndex: 0, amount: 100, multiplied: false, bucket: "general" })
+  const f = fixture()
+  const id = randomUUID()
+  await f.promotions.create(f.responsible, { id, associationId: ALFA, content: content([target]) })
+  assert.deepEqual(plain((await f.promotions.get(f.responsible, id)).cost.breakdown), [expected])
 })
 
 void test("the fake charges what the form estimates, for every target kind", async () => {

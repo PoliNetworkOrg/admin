@@ -468,7 +468,7 @@ export function createPortalFixture(
   const creditService = createCreditService(
     {
       registry: store,
-      catalogue: async () => structuredClone(catalogue),
+      catalogue,
       exams: SAMPLE_EXAMS,
       promotions: () => promotions.all(),
     },

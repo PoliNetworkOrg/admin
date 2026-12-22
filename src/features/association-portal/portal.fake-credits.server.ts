@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto"
 
 import { TRPCError } from "@trpc/server"
 
+import { degreeCodes } from "./portal-courses.ts"
 import {
   affordability,
   bucketTotals,
@@ -67,7 +68,7 @@ const represents = (r: Record, sub: string) =>
 
 export type CreditDependencies = {
   registry: { get(id: string): Promise<Record | null>; list(): Promise<Record[]> }
-  catalogue: () => Promise<CatalogueCourse[]>
+  catalogue: readonly CatalogueCourse[]
   exams: readonly SampleExam[]
   /** Every stored promotion, for what submitted requests are expected to use. */
   promotions: () => Promise<StoredPromotion[]>
@@ -114,7 +115,8 @@ export function createCreditService(deps: CreditDependencies, seed: CreditSeed) 
     )
   }
   const eligibleForBonus = (r: Record) =>
-    rules.bonus.amount > 0 && publishedCourses(r).some((code) => rules.bonus.courseCodes.includes(code))
+    rules.bonus.amount > 0 &&
+    publishedCourses(r).some((code) => degreeCodes(rules.bonus.courseCodes, deps.catalogue).has(code))
   function post(
     associationId: string,
     entry: Omit<StoredCreditEntry, "id" | "associationId" | "at" | "promotionId" | "promotionTitle" | "reversesId"> &
@@ -150,6 +152,7 @@ export function createCreditService(deps: CreditDependencies, seed: CreditSeed) 
     return promotionCost(targets, {
       rules,
       courses: publishedCourses(r),
+      catalogue: deps.catalogue,
       examCourses,
       bonusBalance: balanceOf(r.id).bonus,
     })
@@ -162,9 +165,8 @@ export function createCreditService(deps: CreditDependencies, seed: CreditSeed) 
     },
     async saveRules(v: Viewer, next: CreditRules) {
       manager(v)
-      const catalogue = await deps.catalogue()
       for (const code of next.bonus.courseCodes)
-        if (!catalogue.some((course) => course.code === code)) fail("BAD_REQUEST", `Unknown course ${code}`)
+        if (!deps.catalogue.some((course) => course.code === code)) fail("BAD_REQUEST", `Unknown course ${code}`)
       // A new row: past entries keep what they were.
       rules = structuredClone(next)
       return structuredClone(rules)
@@ -361,6 +363,7 @@ export function createCreditService(deps: CreditDependencies, seed: CreditSeed) 
       const cost = promotionCost(targets, {
         rules,
         courses: publishedCourses(r),
+        catalogue: deps.catalogue,
         examCourses,
         bonusBalance: balanceOf(r.id).bonus,
         groupCount: (index) => groups.filter((group) => group.targetIndex === index).length,

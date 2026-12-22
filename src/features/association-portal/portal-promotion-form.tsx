@@ -340,7 +340,7 @@ export function PromotionDialog({
     priced.map((row) => row.target),
     credit.state === "ready"
   )
-  const overBalance = canSend && credit.state === "ready" && creditEstimate(credit, priced, exams).over
+  const overBalance = canSend && credit.state === "ready" && creditEstimate(credit, priced, exams, catalogue).over
   const [desired, setDesired] = useState(() => romeParts(initial.desiredAt))
   const [deadline, setDeadline] = useState(() => romeParts(initial.deadlineAt))
   const [uploading, setUploading] = useState(false)

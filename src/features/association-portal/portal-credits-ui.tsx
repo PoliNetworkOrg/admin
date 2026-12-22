@@ -30,6 +30,7 @@ import { formatMoment } from "./portal-dates"
 import { describeTarget, PROMOTION_RULES_URL } from "./portal-promotions"
 import { panelClass } from "./portal-ui"
 import type {
+  CourseCatalogue,
   CreditAccount,
   CreditBreakdown,
   CreditEntry,
@@ -334,6 +335,7 @@ export function CostEstimate({
   rows: readonly { target: PromotionTarget | null; label: string }[]
   exams: ExamLookup
 }) {
+  const catalogue = useCourseCatalogue()
   // Nothing until the rules say credits are on, so a form with credits off never shows a line about them.
   if (context.state === "off" || context.state === "loading") return null
   if (context.state === "unavailable")
@@ -342,7 +344,7 @@ export function CostEstimate({
         Non è stato possibile leggere i crediti dell’associazione: PoliNetwork controlla il costo all’invio.
       </InlineAlert>
     )
-  const estimate = creditEstimate(context, rows, exams)
+  const estimate = creditEstimate(context, rows, exams, catalogue)
   const { cost, items, fit, provisional, over } = estimate
   return (
     <div className="space-y-2 rounded-lg border border-(--pn-line) p-3 text-sm" aria-live="polite">
@@ -398,7 +400,8 @@ export function CostEstimate({
 export function creditEstimate(
   context: Extract<CreditContext, { state: "ready" }>,
   rows: readonly { target: PromotionTarget | null }[],
-  exams: ExamLookup
+  exams: ExamLookup,
+  catalogue: CourseCatalogue | null
 ) {
   const complete = rows.flatMap((row, index) => (row.target ? [{ target: row.target, index }] : []))
   const cost = promotionCost(
@@ -406,6 +409,7 @@ export function creditEstimate(
     {
       rules: context.rules,
       courses: context.account.courses,
+      catalogue: catalogue?.courses,
       examCourses: exams.examCourses,
       bonusBalance: context.account.balance.bonus,
     }

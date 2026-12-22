@@ -2,8 +2,9 @@
 // and the agent-mode fake charges with, the semesters, and how amounts read, in one place and without React, so the
 // estimate is tested against the same fixtures as the backend's.
 
-import { courseName } from "./portal-courses.ts"
+import { courseName, degreeCodes } from "./portal-courses.ts"
 import type {
+  CatalogueCourse,
   CourseCatalogue,
   CreditAccount,
   CreditBreakdown,
@@ -182,6 +183,8 @@ export type CostInput = {
   rules: Pick<CreditRules, "costs" | "ownCourseMultiplierPercent" | "bonus">
   /** The association's published courses: the course discount (c. 6) and the bonus (c. 7) read only these. */
   courses: readonly number[]
+  /** Politecnico's courses: a degree's two codes count as one, for the discount and the bonus. */
+  catalogue?: readonly CatalogueCourse[]
   /** The courses whose tracks list an exam this year (`polimi_track_exams`), for an exam target without a course. */
   examCourses?: (examCode: string) => readonly number[]
   /** What the bonus bucket holds: targets use it in order, each whole or not at all. */
@@ -209,14 +212,15 @@ function targetCourses(target: PromotionTarget, examCourses: CostInput["examCour
 /**
  * Each target's cost (c. 5): PoliAssociazioni, a course's broadcast channel and all of a course's groups are flat; a
  * level's general groups and exam groups are per group (one in the estimate, the confirmed ones at approval); "other" is
- * the reviewer's price. ×`ownCourseMultiplierPercent` in a course the association lists (c. 6). A target goes to the
+ * the reviewer's price. ×`ownCourseMultiplierPercent` in a course the association lists (c. 6), by either of
+ * its degree's codes. A target goes to the
  * bonus bucket when its course is both listed and eligible (c. 7) and the bonus still covers it whole; otherwise to the
  * general credits.
  */
 export function promotionCost(targets: readonly PromotionTarget[], input: CostInput): CostResult {
   const { costs, ownCourseMultiplierPercent, bonus } = input.rules
-  const published = new Set(input.courses)
-  const eligible = new Set(bonus.courseCodes)
+  const published = degreeCodes(input.courses, input.catalogue)
+  const eligible = degreeCodes(bonus.courseCodes, input.catalogue)
   let bonusLeft = Math.max(0, input.bonusBalance)
   const breakdown = targets.map((target, targetIndex): CreditBreakdown => {
     const groups = Math.max(1, input.groupCount?.(targetIndex) ?? 1)
@@ -337,7 +341,7 @@ export function bonusCourses(
   courses: readonly number[],
   catalogue: CourseCatalogue | null
 ) {
-  const eligible = new Set(rules.bonus.courseCodes)
+  const eligible = degreeCodes(rules.bonus.courseCodes, catalogue?.courses)
   return courses.filter((code) => eligible.has(code)).map((code) => courseName(catalogue, code))
 }
 

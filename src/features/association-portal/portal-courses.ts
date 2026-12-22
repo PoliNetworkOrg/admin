@@ -42,6 +42,13 @@ export function regulationLabel(course: CatalogueCourse) {
 /** Polimi lists a degree once per regulation, with different codes: same name, level and school are one degree. */
 const degreeKey = (course: CatalogueCourse) => JSON.stringify([course.school, course.level, course.name])
 
+/** These course codes with the other codes of the same degrees; without the catalogue, only these. */
+export function degreeCodes(codes: readonly number[], courses: readonly CatalogueCourse[] = []) {
+  const listed = new Set(codes)
+  const degrees = new Set(courses.filter((course) => listed.has(course.code)).map(degreeKey))
+  return new Set([...codes, ...courses.filter((course) => degrees.has(degreeKey(course))).map((course) => course.code)])
+}
+
 /** The courses in their order, with the codes of one degree together: the current regulation's first. */
 function currentFirst<T extends CatalogueCourse>(courses: readonly T[]) {
   const degrees = new Map<string, T[]>()
