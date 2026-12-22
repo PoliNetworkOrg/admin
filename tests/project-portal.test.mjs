@@ -82,6 +82,11 @@ void test("a translated failure keeps its kind for the MCP, and nothing of the o
   )
   // An ordinary refusal has no reason (the backend sends null) and keeps the hint.
   assert.match(failureMessage("write", refused({ code: "FORBIDDEN", reason: null })), /refresh_permissions/)
+  // So does People's refusal whose reason is the missing permission itself.
+  assert.match(
+    failureMessage("write", refused({ code: "FORBIDDEN", reason: "missing_permission" })),
+    /refresh_permissions/
+  )
 })
 
 void test("the prepared message names the account that asked", () => {
