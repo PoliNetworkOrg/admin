@@ -487,7 +487,8 @@ function AreaNumbers({ card, summary }: { card: OverviewCard; summary: AreaSumma
       {empty ? null : (
         <div
           className={cn(
-            "mt-auto flex flex-col justify-end",
+            // The card's link lies under the chart: the pointer goes through to it.
+            "pointer-events-none mt-auto flex flex-col justify-end",
             chart.kind === "months" && "h-26",
             card.compact && "max-shell:hidden"
           )}
