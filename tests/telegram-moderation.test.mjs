@@ -1,0 +1,128 @@
+import assert from "node:assert/strict"
+import { readFile } from "node:fs/promises"
+import test from "node:test"
+import { runInNewContext } from "node:vm"
+
+import ts from "@typescript/typescript6"
+
+import {
+  actionCopy,
+  actOutcome,
+  isBan,
+  logActor,
+  orderedActions,
+  outcomeOf,
+} from "../src/features/telegram/moderation/moderation-copy.ts"
+import { ITEM_ACTIONS } from "../src/features/telegram/moderation/moderation.contract.ts"
+import * as permissions from "../src/server/permissions.ts"
+
+async function nav() {
+  const source = await readFile("src/components/shell/nav.ts", "utf8")
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.CommonJS },
+  }).outputText
+  const exports = {}
+  runInNewContext(compiled, {
+    exports,
+    Promise,
+    require: (name) =>
+      name.endsWith("permissions") ? permissions : new Proxy({}, { get: (_, property) => String(property) }),
+  })
+  return exports
+}
+
+const PAGE = "/dashboard/telegram/moderation"
+const noRoles = { capoScope: null, leads: [] }
+
+const report = {
+  id: "report:1",
+  kind: "report",
+  target: { id: 7100000001, name: "Marco Esempio", username: null },
+  reporter: { id: 7100000002, name: "Giulia Prova", username: null },
+  chat: { id: -1001, title: "Analisi 1" },
+  actions: ["ban_all", "ban", "kick", "delete", "ignore"],
+  done: [],
+  resolution: null,
+  openedAt: new Date("2026-12-01T10:00:00Z"),
+  expiresAt: new Date("2026-12-31T10:00:00Z"),
+}
+const answer = (error, change = {}, message = null) => ({ error, message, item: { ...report, ...change } })
+const handledBy = (by, outcome = "kicked") => ({ resolution: { outcome, at: new Date(), via: "telegram", by } })
+
+void test("each permission behind a card's button opens Moderation, the log's own does too, others don't", async () => {
+  const { canOpenPage, matchPath, sectionFor, serviceFor } = await nav()
+  const match = matchPath(PAGE)
+  assert.equal(match.kind, "telegram-moderation")
+  assert.equal(serviceFor(match).id, "telegram")
+  assert.equal(sectionFor(match).id, "moderation")
+  for (const permission of ["tg:moderate", "tg:moderate:global", "tg:messages:delete", "tg:grants:manage"]) {
+    assert.equal(permissions.canModerateTelegram([permission]), true, permission)
+    assert.equal(canOpenPage(match, ["admin:access", permission], noRoles), true, permission)
+    assert.equal(canOpenPage(match, [permission], noRoles), false, `${permission} without admin:access`)
+  }
+  assert.equal(permissions.canModerateTelegram(["tg:audit:read"]), false)
+  assert.equal(canOpenPage(match, ["admin:access", "tg:audit:read"], noRoles), true)
+  assert.equal(canOpenPage(match, ["admin:access", "tg:users:read", "tg:grants:read"], noRoles), false)
+  assert.equal(matchPath(`${PAGE}/other`).kind, "not-found")
+})
+
+void test("the count of cards to handle marks Telegram and its Moderation section only", async () => {
+  const { sectionPending, servicePending } = await nav()
+  const none = Promise.resolve(null)
+  const pending = { reports: none, signatures: none, fees: none, approvals: none, projectRequests: none }
+  const counts = { ...pending, moderation: Promise.resolve(4) }
+  assert.equal(await servicePending("telegram", counts).count, 4)
+  assert.equal(await sectionPending("telegram", "moderation", counts), 4)
+  assert.equal(await sectionPending("telegram", "users", counts), null)
+})
+
+void test("a card's buttons run from the mildest to the strongest, and every action has a place", () => {
+  assert.deepEqual(orderedActions(report), ["ignore", "delete", "kick", "ban", "ban_all"])
+  assert.deepEqual(orderedActions({ actions: ["confirm", "release"] }), ["release", "confirm"])
+  assert.deepEqual(orderedActions({ actions: [...ITEM_ACTIONS] }).toSorted(), [...ITEM_ACTIONS].toSorted())
+})
+
+void test("only Ignore and Release run without asking", () => {
+  const unasked = ITEM_ACTIONS.filter((action) => !actionCopy(report, action).confirm)
+  assert.deepEqual(unasked.toSorted(), ["ignore", "release"])
+  assert.deepEqual(ITEM_ACTIONS.filter(isBan).toSorted(), ["ban", "ban_all", "confirm"])
+})
+
+void test("a pressed button settles the card only when it no longer waits", () => {
+  const pressed = { item: report, action: "kick" }
+  const act = (result) => actOutcome(pressed, result)
+
+  assert.deepEqual(act(answer(null, handledBy(null))), {
+    settled: true,
+    tone: "success",
+    message: "Marco Esempio kicked.",
+  })
+  // The bot's own words win over the dashboard's.
+  assert.equal(act(answer(null, handledBy(null, "already_banned"), "Already banned")).message, "Already banned.")
+  assert.equal(act(answer(null, handledBy(null, "already_banned"))).tone, "info")
+
+  const anna = { id: 7100000003, name: "Anna Moderatrice" }
+  assert.deepEqual(act(answer("ended", handledBy(anna))), {
+    settled: true,
+    tone: "info",
+    message: "Anna Moderatrice already handled this.",
+  })
+  assert.equal(act(answer("gone")).settled, true)
+
+  for (const error of ["refused", "unavailable", "offline", "timeout"]) {
+    const outcome = act(answer(error))
+    assert.equal(outcome.settled, false, error)
+    assert.equal(outcome.tone, "error", error)
+  }
+  assert.equal(act(answer("refused", {}, "Message older than 48h")).message, "Message older than 48h.")
+  // The bot may still act after a timeout, so the message must not say that nothing happened.
+  assert.match(act(answer("timeout")).message, /may still do it/)
+})
+
+void test("an ended card without a decision expired, and the log names the bot when it acted by itself", () => {
+  assert.equal(outcomeOf(report).label, "Expired")
+  assert.equal(outcomeOf({ ...report, ...handledBy(null, "ban_all") }).label, "Banned from all groups")
+  assert.equal(logActor({ actor: null, basis: "automatic" }), "Moderation bot")
+  assert.equal(logActor({ actor: null, basis: "permission" }), "Unknown")
+  assert.equal(logActor({ actor: { id: 5, name: "" }, basis: "permission" }), "User 5")
+})

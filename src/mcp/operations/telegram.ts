@@ -14,6 +14,14 @@ import {
   telegramGroupChatInput,
   telegramGroupVisibilityInput,
 } from "@/features/telegram/groups.functions"
+import { actInputSchema, itemListInputSchema, logInputSchema } from "@/features/telegram/moderation/moderation.contract"
+import {
+  actOnModerationItem,
+  getModerationItems,
+  getModerationLog,
+  getModerationPendingCount,
+  getOpenModerationItems,
+} from "@/features/telegram/moderation/moderation.functions"
 import {
   findTelegramUser,
   getTelegramUserDetails,
@@ -37,6 +45,11 @@ const isoDateTime = z.iso
 const telegramGrantJsonInput = z
   .object({ ...telegramGrantFields, since: isoDateTime, until: isoDateTime })
   .refine(({ since, until }) => until > since, { message: "The grant end must be after its start.", path: ["until"] })
+
+/** The cursor's date as an ISO string, for the same reason. */
+const moderationListJsonInput = itemListInputSchema.extend({
+  cursor: z.object({ at: isoDateTime, id: z.string() }).optional(),
+})
 
 export const telegramOperations = [
   read("telegram.groups.list", getTelegramGroups, {
@@ -86,5 +99,32 @@ export const telegramOperations = [
     guard: "grantsWriteMiddleware",
     input: telegramGrantUserInput,
     description: "End one Telegram user's ongoing grant now. Posted to the Telegram log; it can't be resumed.",
+  }),
+  read("telegram.moderation.open", getOpenModerationItems, {
+    guard: "telegramModerationManageMiddleware",
+    description:
+      "The bot's cards waiting for a moderator: user reports, campaign spam reviews and messages sent with a grant, the newest 50 of each kind, with the total of each. actions says what the caller may do with each card.",
+  }),
+  read("telegram.moderation.list", getModerationItems, {
+    guard: "telegramModerationManageMiddleware",
+    input: moderationListJsonInput,
+    description:
+      "The bot's moderation cards in one state, open or ended (decided, replaced or expired), 50 at a time, newest first; pass nextCursor as cursor for the older ones. Texts are deleted 7 days after a card ends.",
+  }),
+  read("telegram.moderation.pendingCount", getModerationPendingCount, {
+    guard: "telegramModerationManageMiddleware",
+    description: "How many user reports and campaign spam reviews wait for a moderator.",
+  }),
+  destructive("telegram.moderation.act", actOnModerationItem, {
+    guard: "telegramModerationManageMiddleware",
+    input: actInputSchema,
+    description:
+      "Press one button of one moderation card (id from telegram.moderation.open), as the caller's linked Telegram account. report: ignore, delete (the message), kick, ban (from that group), ban_all (from every group). campaign_review: confirm (bans from every group and trains the filter) or release. granted_message: delete or interrupt (ends the grant). It can't be taken back here. error is null when it took effect; after timeout it may still run, so read the card again before repeating.",
+  }),
+  read("telegram.moderation.log", getModerationLog, {
+    guard: "telegramModerationLogReadMiddleware",
+    input: logInputSchema,
+    description:
+      "The log of bans, kicks and mutes in every group, by moderators and by the bot, 50 at a time, newest first; view narrows it to people, automatic or review (flagged for a look). Deleted messages aren't in it.",
   }),
 ]

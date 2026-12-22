@@ -86,7 +86,7 @@ drawn with `ServiceGlyph`: its `logo` when it has one, else its monochrome `icon
 **Rail** (64px, from 760px). One tab stop with roving focus (`↑/↓`, `Home/End`). The PoliNetwork logo is the link to
 Overview and uses the same active fill and 3px left indicator as every service; then Search (opens the palette), a divider and the six
 services (logos for Telegram, WhatsApp and Microsoft 365). The active service has a muted fill and a 3px accent bar on the rail's edge. Reports shows
-an accent dot while there are open reports, Signatures while documents wait for the user's signature. A service opens the last section visited in that service this session,
+an accent dot while there are open reports, Signatures while documents wait for the user's signature, Telegram while user reports or campaign spam reviews wait for a moderator. A service opens the last section visited in that service this session,
 else its first. Theme toggle and the account avatar (the same active fill and indicator while Account is open) sit at the bottom; sign out lives on
 the Account page.
 
@@ -96,8 +96,8 @@ panel draws each group's title, 11px uppercase and subtle, above its first visib
 keep the order. People groups Volunteers (Overview, Admins, Teams, Census, Linking) and Soci (Register, Fees; Deletion
 pending). A 64px header with the service icon and title, then 38px items:
 the current one has a muted fill, an accent icon and a 3px accent bar; on deep pages the parent section keeps the fill
-and accent icon without the bar (`data-ancestor`). The only counts are the open reports next to Reports › Open, the documents to sign next to Signatures › To sign and
-the receipts to review next to Soci › Fees, each as a small accent pill.
+and accent icon without the bar (`data-ancestor`). The only counts are the open reports next to Reports › Open, the documents to sign next to Signatures › To sign,
+the receipts to review next to Soci › Fees and the reports and reviews to handle next to Telegram › Moderation, each as a small accent pill.
 
 From 1440px, the panel has a reserved 240px slot even on pages without a panel, so opening a service keeps the
 content in place. Between 760px and 1439px, the content follows the panel as it opens or closes.
@@ -139,7 +139,7 @@ does not move when data arrives.
 | Template        | `width`    | Used by                                                        |
 | --------------- | ---------- | -------------------------------------------------------------- |
 | List            | `wide`     | Telegram users, groups, grants; WhatsApp groups; Members; FAQs |
-| Queue           | `wide`     | Reports › Open, Reports › Closed                               |
+| Queue           | `wide`     | Reports › Open, Reports › Closed; Telegram moderation          |
 | Card collection | `wide`     | Projects, Associations                                         |
 | Grouped         | `wide`     | Microsoft 365 groups                                           |
 | Browser         | `wide`     | Categories root and nodes, tag page                            |
@@ -440,6 +440,13 @@ Italian ("Crea bozza", "Bozza creata.", "Non è stato possibile creare la bozza.
 
 ## 8. Page notes
 
+- **Telegram moderation**: one section with three views, in the address (`?view=`). To handle shows one card per
+  decision, not table rows, because what the person wrote is what decides: User reports first, then Campaign spam
+  reviews, then Messages sent with a grant, newest first, each heading with its count. The panel and rail count only the
+  first two: a granted message needs no decision. A card's buttons run from the mildest to the strongest and only bans
+  use the danger color; every button but Ignore and Release asks first. The bot's own answer shows in the dialog when it
+  refuses, and a card someone else decided leaves with a notice. Without a linked Telegram account the cards have no
+  buttons and one notice says why. The page reloads every 30 seconds. Handled opens a card in a dialog; Log is a List.
 - **Telegram user messages**: a spaced feed with the group above each message, a borderless message bubble, and
   the timestamp and Telegram link below. Chat IDs stay in the group tooltip; message IDs name the accessible link.
   Message text preserves line breaks and wraps long words and URLs.

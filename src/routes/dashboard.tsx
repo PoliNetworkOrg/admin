@@ -11,8 +11,9 @@ import { getMyPeopleRoles } from "@/features/people/people.functions"
 import { getProjectRequestsPendingCount } from "@/features/project-portal/project-review.functions"
 import { getMyRegulations } from "@/features/regulations/regulations.functions"
 import { getFeesToReviewCount } from "@/features/soci/soci.functions"
+import { getModerationPendingCount } from "@/features/telegram/moderation/moderation.functions"
 import { signInRedirect } from "@/lib/sign-in"
-import { hasPermission } from "@/server/permissions"
+import { canModerateTelegram, hasPermission } from "@/server/permissions"
 
 export const Route = createFileRoute("/dashboard")({
   // Every signed-in account with a fresh `me.access` can open Associazioni and Progetti; every other area needs its own
@@ -113,6 +114,17 @@ export const Route = createFileRoute("/dashboard")({
       projectRequests:
         hasPermission(context.permissions, "admin:access") && hasPermission(context.permissions, "projects:review")
           ? getProjectRequestsPendingCount().then(
+              (count) => count,
+              (error) => {
+                console.error(error)
+                return null
+              }
+            )
+          : Promise.resolve(null),
+      // User reports and spam reviews waiting for a moderator: a dot on Telegram and a count on Moderation.
+      moderation:
+        hasPermission(context.permissions, "admin:access") && canModerateTelegram(context.permissions)
+          ? getModerationPendingCount().then(
               (count) => count,
               (error) => {
                 console.error(error)

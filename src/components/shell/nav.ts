@@ -13,6 +13,7 @@ import {
   Flag,
   FolderKanban,
   FolderTree,
+  Gavel,
   Globe,
   Handshake,
   HeartHandshake,
@@ -47,7 +48,7 @@ import telegramLogo from "@/assets/svg/telegram.svg"
 import whatsappLogo from "@/assets/svg/whatsapp.svg"
 import { urlSegmentsToLabelPath } from "@/features/group-labels/label-tree"
 import type { FileRoutesByTo } from "@/routeTree.gen"
-import { hasPermission, type Permission } from "@/server/permissions"
+import { hasPermission, MODERATION_PERMISSIONS, type Permission } from "@/server/permissions"
 
 /** Every navigable dashboard route path, as TanStack `Link`'s `to` accepts it. */
 export type DashboardPath = Extract<keyof FileRoutesByTo, `/dashboard${string}`>
@@ -148,6 +149,7 @@ export type PageMatch =
   | { kind: "people-campaign"; campaignId: string }
   | { kind: "people-linking" }
   | { kind: "telegram-capo" }
+  | { kind: "telegram-moderation" }
   | { kind: "telegram-users" }
   | { kind: "telegram-user"; userId: number }
   | { kind: "telegram-groups" }
@@ -297,6 +299,14 @@ const telegram: Service = {
   logo: telegramLogo,
   path: "/dashboard/telegram/users",
   sections: [
+    {
+      id: "moderation",
+      title: "Moderation",
+      icon: Gavel,
+      path: "/dashboard/telegram/moderation",
+      // The cards need a permission behind one of their buttons, the log its own.
+      anyPermission: [...MODERATION_PERMISSIONS, "tg:audit:read"],
+    },
     {
       id: "users",
       title: "Users",
@@ -708,6 +718,7 @@ export function matchPath(pathname: string): PageMatch {
 
   if (head === "telegram") {
     if (second === "capo" && third === undefined) return { kind: "telegram-capo" }
+    if (second === "moderation" && third === undefined) return { kind: "telegram-moderation" }
     if (second === "users" && third === undefined) return { kind: "telegram-users" }
     if (second === "users" && third !== undefined && /^\d+$/.test(third)) {
       return { kind: "telegram-user", userId: Number(third) }
@@ -806,6 +817,7 @@ export function serviceFor(match: PageMatch): Service {
     case "people-linking":
       return people
     case "telegram-capo":
+    case "telegram-moderation":
     case "telegram-users":
     case "telegram-user":
     case "telegram-groups":
@@ -898,6 +910,8 @@ export function sectionFor(match: PageMatch): Section | null {
       return section(people, "linking")
     case "telegram-capo":
       return section(telegram, "capo")
+    case "telegram-moderation":
+      return section(telegram, "moderation")
     case "telegram-users":
     case "telegram-user":
       return section(telegram, "users")
@@ -999,8 +1013,8 @@ export function documentTitle(match: PageMatch): string {
 
 /**
  * Counts that mark a service or one of its sections: open reports, documents waiting for the user's signature,
- * transfer receipts waiting for review in this fee year, People roles waiting for approval, and Progetti requests waiting
- * for the IT Lead.
+ * transfer receipts waiting for review in this fee year, People roles waiting for approval, Progetti requests waiting
+ * for the IT Lead, and Telegram reports and spam reviews waiting for a moderator.
  */
 export type PendingCounts = {
   reports: Promise<number | null>
@@ -1008,6 +1022,7 @@ export type PendingCounts = {
   fees: Promise<number | null>
   approvals: Promise<number | null>
   projectRequests: Promise<number | null>
+  moderation: Promise<number | null>
 }
 
 const NO_COUNT: Promise<number | null> = Promise.resolve(null)
@@ -1019,6 +1034,7 @@ export function servicePending(
 ): { count: Promise<number | null>; label: string } | null {
   if (id === "reports") return { count: pending.reports, label: "open reports" }
   if (id === "esign") return { count: pending.signatures, label: "documents to sign" }
+  if (id === "telegram") return { count: pending.moderation, label: "reports and reviews to handle" }
   return null
 }
 
@@ -1033,5 +1049,6 @@ export function sectionPending(
   if (serviceId === "people" && sectionId === "fees") return pending.fees
   if (serviceId === "people" && sectionId === "linking") return pending.approvals
   if (serviceId === "projects" && sectionId === "requests") return pending.projectRequests
+  if (serviceId === "telegram" && sectionId === "moderation") return pending.moderation
   return NO_COUNT
 }

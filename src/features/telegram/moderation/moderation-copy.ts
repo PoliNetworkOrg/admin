@@ -1,0 +1,240 @@
+import type { StatusTone } from "@/components/primitives"
+
+import type {
+  ActResult,
+  ItemAction,
+  ItemKind,
+  ItemPerson,
+  LogRecord,
+  LogType,
+  ModerationItem,
+} from "./moderation.contract"
+
+/** The order of the queue: a person waits behind a report, a filter behind a review, nobody behind a granted message. */
+export const KIND_ORDER = ["report", "campaign_review", "granted_message"] as const satisfies readonly ItemKind[]
+
+export const KIND = {
+  report: { one: "User report", title: "User reports", empty: "No open reports" },
+  campaign_review: { one: "Spam review", title: "Campaign spam reviews", empty: "No reviews waiting" },
+  granted_message: { one: "Granted message", title: "Messages sent with a grant", empty: "No messages to check" },
+} satisfies Record<ItemKind, { one: string; title: string; empty: string }>
+
+export const SUSPICION = {
+  high: { label: "High suspicion", tone: "danger" },
+  medium: { label: "Medium suspicion", tone: "warning" },
+  low: { label: "Low suspicion", tone: "neutral" },
+} satisfies Record<NonNullable<ModerationItem["review"]>["suspicion"], { label: string; tone: StatusTone }>
+
+export function personName({ id, name }: Pick<ItemPerson, "id" | "name">) {
+  return name || `User ${id}`
+}
+
+export function chatName({ id, title }: ModerationItem["chat"]) {
+  return title || `Chat ${id}`
+}
+
+type ActionCopy = {
+  label: string
+  /** Changes nothing that can't be put right: no confirmation. */
+  confirm?: { title: string; description: string }
+  /** The toast, when the bot says nothing itself. */
+  done: string
+}
+
+/** A card's button here: its label, what it asks before running, and what it says after. */
+export function actionCopy(item: ModerationItem, action: ItemAction): ActionCopy {
+  const name = personName(item.target)
+  const chat = chatName(item.chat)
+  const everywhere = { label: "Ban from all groups", done: `Banning ${name} from all groups.` }
+  switch (action) {
+    case "ignore":
+      return { label: "Ignore", done: "Report ignored." }
+    case "release":
+      return { label: "Release", done: `${name} released.` }
+    case "delete":
+      return {
+        label: "Delete message",
+        confirm: {
+          title: "Delete message?",
+          description: `The message is deleted from ${chat}. ${name} stays in the group.`,
+        },
+        done: "Message deleted.",
+      }
+    case "kick":
+      return {
+        label: "Kick",
+        confirm: {
+          title: `Kick ${name}?`,
+          description: `They are removed from ${chat} and their message is deleted. They can join again.`,
+        },
+        done: `${name} kicked.`,
+      }
+    case "ban":
+      return {
+        label: "Ban",
+        confirm: {
+          title: `Ban ${name}?`,
+          description: `They are banned from ${chat} for good and their message is deleted. Their other groups don't change.`,
+        },
+        done: `${name} banned.`,
+      }
+    case "ban_all":
+      return {
+        ...everywhere,
+        confirm: {
+          title: `Ban ${name} from all groups?`,
+          description: "They are banned from every PoliNetwork group and their message is deleted.",
+        },
+      }
+    case "confirm":
+      return {
+        ...everywhere,
+        confirm: {
+          title: `Ban ${name} from all groups?`,
+          description:
+            "They are banned from every PoliNetwork group, and the filter learns to recognize this campaign.",
+        },
+      }
+    case "interrupt":
+      return {
+        label: "End grant",
+        confirm: {
+          title: `End ${name}'s grant?`,
+          description: "From now on their messages go through automatic moderation. This message stays.",
+        },
+        done: "Grant ended.",
+      }
+  }
+}
+
+/** The buttons from the mildest to the strongest, whatever order the bot shows them in. */
+const BUTTON_ORDER = [
+  "ignore",
+  "release",
+  "delete",
+  "interrupt",
+  "kick",
+  "ban",
+  "ban_all",
+  "confirm",
+] as const satisfies readonly ItemAction[]
+
+export function orderedActions(item: Pick<ModerationItem, "actions">): ItemAction[] {
+  return BUTTON_ORDER.filter((action) => item.actions.includes(action))
+}
+
+/** Bans read in the danger color, so they stand out: whoever is banned can't come back by themselves. */
+export function isBan(action: ItemAction) {
+  return action === "ban" || action === "ban_all" || action === "confirm"
+}
+
+type Outcome = { label: string; tone: StatusTone }
+const OUTCOME = {
+  ignored: { label: "Ignored", tone: "neutral" },
+  deleted: { label: "Message deleted", tone: "warning" },
+  kicked: { label: "Kicked", tone: "warning" },
+  banned: { label: "Banned", tone: "danger" },
+  already_banned: { label: "Already banned", tone: "danger" },
+  ban_all: { label: "Banned from all groups", tone: "danger" },
+  confirmed: { label: "Banned from all groups", tone: "danger" },
+  released: { label: "Released", tone: "success" },
+  superseded: { label: "Newer review", tone: "neutral" },
+  handled: { label: "Handled", tone: "neutral" },
+} satisfies Record<NonNullable<ModerationItem["resolution"]>["outcome"], Outcome>
+const EXPIRED: Outcome = { label: "Expired", tone: "neutral" }
+
+/** How an ended item ended; one nobody decided on in time expired. */
+export function outcomeOf(item: ModerationItem): Outcome {
+  return item.resolution ? OUTCOME[item.resolution.outcome] : EXPIRED
+}
+
+/** When an ended item ended. */
+export function endedAt(item: ModerationItem) {
+  return item.resolution?.at ?? item.expiresAt
+}
+
+/** Who decided on an ended item, or null when nobody did. */
+export function decidedBy(item: ModerationItem): string | null {
+  const by = item.resolution?.by
+  return by ? personName(by) : null
+}
+
+const sentence = (text: string) => (/[.!?…]$/.test(text) ? text : `${text}.`)
+
+/**
+ * What to say after pressing a button. `settled`: the card is no longer waiting, so the page reloads and the dialog
+ * closes; otherwise the action can be tried again.
+ */
+export type ActOutcome = { settled: boolean; tone: "success" | "info" | "error"; message: string }
+
+export function actOutcome(pressed: { item: ModerationItem; action: ItemAction }, result: ActResult): ActOutcome {
+  const bot = result.message ? sentence(result.message) : null
+  switch (result.error) {
+    case null: {
+      const outcome = result.item.resolution?.outcome
+      const changedPlan = outcome === "already_banned" || outcome === "superseded"
+      return {
+        settled: true,
+        tone: changedPlan ? "info" : "success",
+        message: bot ?? actionCopy(pressed.item, pressed.action).done,
+      }
+    }
+    case "ended":
+    case "gone": {
+      const by = decidedBy(result.item)
+      return {
+        settled: true,
+        tone: "info",
+        message: by ? `${by} already handled this.` : "This was already handled, or is too old.",
+      }
+    }
+    case "refused":
+      return { settled: false, tone: "error", message: bot ?? "The bot refused the action." }
+    case "unavailable":
+      return {
+        settled: false,
+        tone: "error",
+        message: "The bot can't read this card right now, so nothing happened. Try again in a minute.",
+      }
+    case "offline":
+      return { settled: false, tone: "error", message: "The bot is offline, so nothing happened. Try again later." }
+    case "timeout":
+      return {
+        settled: false,
+        tone: "error",
+        message: "The bot hasn't answered yet and may still do it. Check the card in Telegram before trying again.",
+      }
+  }
+}
+
+export const LOG_TYPE_LABEL = {
+  ban: "Ban",
+  unban: "Unban",
+  kick: "Kick",
+  mute: "Mute",
+  unmute: "Unmute",
+  ban_all: "Ban from all groups",
+  unban_all: "Unban from all groups",
+} satisfies Record<LogType, string>
+
+export const LOG_REVIEW_HINT = {
+  permission_missing: "The moderator didn't hold the permission for this action.",
+  unverified: "The moderator's permission couldn't be checked at the time.",
+} satisfies Record<NonNullable<LogRecord["review"]>, string>
+
+/** Who acted: a person, the bot by itself, or nobody the bot could name. */
+export function logActor({ actor, basis }: Pick<LogRecord, "actor" | "basis">) {
+  if (actor) return personName(actor)
+  return basis === "automatic" ? "Moderation bot" : "Unknown"
+}
+
+const SOURCE = {
+  join_request: "Asked to join",
+  member_join: "Joined",
+  message: "Wrote a message",
+} satisfies Record<NonNullable<ModerationItem["review"]>["source"], string>
+
+/** What made the filter look: a message, or the account itself when it joined. */
+export function reviewSource(review: NonNullable<ModerationItem["review"]>) {
+  return SOURCE[review.source]
+}
