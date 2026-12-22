@@ -162,40 +162,35 @@ export function growthSeries(days: readonly UserCreationDay[], today: string, ra
   }
 }
 
-/** Y axis ticks for the chart: about four "nice" values covering the series, and labels that never repeat. */
+/** Y axis ticks for the chart: about four "nice" values from zero to the series' top, and labels that never repeat. */
 export type GrowthAxis = { domain: [number, number]; values: number[]; format: (value: number) => string }
 
 const NICE_STEPS = [1, 2, 2.5, 5, 10]
 const plainNumber = new Intl.NumberFormat("en-GB")
 
 /**
- * Ticks every 1, 2, 2.5 or 5 × 10ⁿ users, roughly `count` of them, over the series' range. Below 100k the labels are
- * plain numbers ("13,325"); from 100k they are compact with as many decimals as the step needs ("1.25m"), so two
- * adjacent ticks never read the same.
+ * Ticks every 1, 2, 2.5 or 5 × 10ⁿ users, roughly `count` of them, from zero: the area under the line is the number of
+ * users, so a cut axis would exaggerate the growth. Below 100k the labels are plain numbers ("15,000"); from 100k they
+ * are compact with as many decimals as the step needs ("1.25m"), so two adjacent ticks never read the same.
  */
 export function growthAxis(points: readonly Pick<GrowthPoint, "total">[], count = 4): GrowthAxis {
-  const totals = points.map((point) => point.total)
-  const min = totals.length ? Math.min(...totals) : 0
-  const max = totals.length ? Math.max(...totals) : 0
-  const span = max - min || Math.max(1, Math.abs(max) * 0.1)
-  const rough = span / count
+  const max = points.reduce((top, { total }) => Math.max(top, total), 1)
+  const rough = max / count
   const magnitude = 10 ** Math.floor(Math.log10(rough))
   const step = Math.max(1, (NICE_STEPS.find((nice) => nice * magnitude >= rough) ?? 10) * magnitude)
-  const low = Math.floor(min / step) * step
-  const high = Math.max(Math.ceil(max / step) * step, low + step)
+  const high = Math.ceil(max / step) * step
   const values: number[] = []
-  for (let value = low; value <= high + step / 2; value += step) values.push(Math.round(value))
+  for (let value = 0; value <= high + step / 2; value += step) values.push(Math.round(value))
 
-  const largest = Math.max(Math.abs(low), Math.abs(high))
   let format: (value: number) => string
-  if (largest < 100_000) {
+  if (high < 100_000) {
     format = (value) => plainNumber.format(value)
   } else {
-    const [unit, suffix] = largest >= 1_000_000 ? [1_000_000, "m"] : [1_000, "k"]
+    const [unit, suffix] = high >= 1_000_000 ? [1_000_000, "m"] : [1_000, "k"]
     // Enough decimals to tell two values one step apart: a 25k step in millions needs two ("1.25m").
     const decimals = Math.min(3, Math.max(0, Math.ceil(-Math.log10(step / unit) - 1e-9)))
     const compact = new Intl.NumberFormat("en-GB", { minimumFractionDigits: 0, maximumFractionDigits: decimals })
-    format = (value) => `${compact.format(value / unit)}${suffix}`
+    format = (value) => (value === 0 ? "0" : `${compact.format(value / unit)}${suffix}`)
   }
-  return { domain: [low, high], values, format }
+  return { domain: [0, high], values, format }
 }
