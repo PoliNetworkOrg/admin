@@ -50,6 +50,35 @@ type Request = {
   updatedAt: Date
 }
 
+/** A rejected claim or new project stays on its requester's Home this long after the decision (as the backend). */
+const HOME_REJECTED_DAYS = 30
+/** How soon each Home item needs the viewer (`HOME_URGENCY` in the backend's service). */
+const HOME_URGENCY: Record<C.ProjectHomeItemKind, C.ProjectHomeUrgency> = {
+  "change.rejected": "action",
+  "creation.draft": "todo",
+  "change.draft": "todo",
+  "request.submitted": "info",
+  "request.rejected": "info",
+  "change.submitted": "info",
+}
+const URGENCY_RANK: Record<C.ProjectHomeUrgency, number> = { action: 0, todo: 1, info: 2 }
+const homeItem = (
+  kind: C.ProjectHomeItemKind,
+  at: Date,
+  fields: Pick<C.ProjectHomeItem, "projectId" | "requestId" | "requestKind" | "title">
+): C.ProjectHomeItem => ({ kind, ...fields, at: at.toISOString(), urgency: HOME_URGENCY[kind] })
+/** By urgency, then newest first. */
+const byUrgency = (a: C.ProjectHomeItem, b: C.ProjectHomeItem) =>
+  URGENCY_RANK[a.urgency] - URGENCY_RANK[b.urgency] ||
+  b.at.localeCompare(a.at) ||
+  (a.requestId ?? "").localeCompare(b.requestId ?? "")
+/** Where an open proposal stands: a draft with the IT Lead's reason was sent back, until it is sent again. */
+const changeState = (row: Request) => {
+  if (row.status === "submitted") return { state: "submitted" as const, at: row.submittedAt ?? row.createdAt }
+  if (row.decisionReason !== null) return { state: "rejected" as const, at: row.decidedAt ?? row.updatedAt }
+  return { state: "draft" as const, at: row.updatedAt }
+}
+
 /** The backend's HTTP status for each reason (`STATUS_OF` in its service). */
 const STATUS_OF: Record<
   C.ProjectPortalReason,
@@ -175,7 +204,7 @@ function fakeLogoUrl() {
 /**
  * Agent mode's stand-in for the backend's `web.projectPortal`, with its rules and refusals: three projects (one the
  * preview account owns as `owner`, one someone else owns, one nobody manages), and a claim, a new project and a change
- * waiting for the IT Lead; an `owner` also finds a rejected change back in draft.
+ * waiting for the IT Lead; an `owner` also finds a rejected change back in draft and a new project not sent yet.
  * State lives for the dev server's lifetime, so changes show up on reload.
  */
 export function createProjectPortalFixture(user: User, role: ProjectRole) {
@@ -381,6 +410,34 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
       createdAt: hoursAgo(28),
       updatedAt: rejectedAt,
     })
+    // And a new project of their own, saved but not sent: the Home's «Da fare» lists both.
+    const draftAt = hoursAgo(2)
+    requests.push({
+      id: randomUUID(),
+      kind: "creation",
+      status: "draft",
+      projectId: null,
+      requesterSub: user.sub,
+      message: "",
+      verification: null,
+      content: {
+        title: "Calendario esami",
+        descriptionIt: "Gli appelli d’esame del Politecnico in un calendario.",
+        descriptionEn: "",
+        link: null,
+        logo: null,
+        resources: [],
+      },
+      base: null,
+      duplicateOf: null,
+      decisionReason: null,
+      decidedBy: null,
+      revision: 0,
+      submittedAt: null,
+      decidedAt: null,
+      createdAt: draftAt,
+      updatedAt: draftAt,
+    })
   }
 
   const name = (sub: string) => accounts.get(sub)?.name ?? `Account ${sub}`
@@ -541,6 +598,83 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
         .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
         .map(myRequest),
     }),
+    /**
+     * As the backend's `home`: the viewer's projects with their open proposal, the items to follow (their own claims and
+     * new projects, and the proposals of the projects they own) and, for the IT Lead alone, the requests waiting.
+     */
+    home: (viewer: Viewer): C.ProjectHome => {
+      const rejectedSince = Date.now() - HOME_REJECTED_DAYS * 86_400_000
+      const items: C.ProjectHomeItem[] = []
+      const owned = owners
+        .filter((owner) => owner.sub === viewer.sub)
+        .map((owner) => ({ owner, project: projectOf(owner.projectId) }))
+        .sort((a, b) => byTitle(a.project, b.project))
+      const projectsHome = owned.map(({ owner, project }) => {
+        const change = openChangeOf(project.id)
+        const base = {
+          id: project.id,
+          title: project.title,
+          slug: project.slug,
+          logo: project.logo,
+          since: owner.createdAt.toISOString(),
+        }
+        if (!change) return { ...base, change: null }
+        const { state, at } = changeState(change)
+        items.push(
+          homeItem(`change.${state}`, at, {
+            projectId: project.id,
+            requestId: change.id,
+            requestKind: "change",
+            title: project.title,
+          })
+        )
+        return { ...base, change: { id: change.id, state, revision: change.revision, at: at.toISOString() } }
+      })
+      const ownedIds = new Set(owned.map(({ project }) => project.id))
+      const own = requests.filter(
+        (r) =>
+          r.requesterSub === viewer.sub &&
+          r.kind !== "change" &&
+          (OPEN_STATUSES.includes(r.status) ||
+            (r.status === "rejected" && (r.decidedAt?.getTime() ?? 0) > rejectedSince))
+      )
+      /** A later claim of the account on the same project, however it ended: `requests` keeps them in order. */
+      const claimedAgain = (claim: Request) =>
+        requests
+          .slice(requests.indexOf(claim) + 1)
+          .some((r) => r.kind === "claim" && r.requesterSub === claim.requesterSub && r.projectId === claim.projectId)
+      for (const request of own) {
+        const projectTitle =
+          request.projectId === null ? null : (projects.find((p) => p.id === request.projectId)?.title ?? null)
+        const fields = {
+          projectId: request.projectId,
+          requestId: request.id,
+          requestKind: request.kind,
+          title: request.kind === "creation" ? (request.content?.title ?? projectTitle) : projectTitle,
+        }
+        if (request.status === "submitted")
+          items.push(homeItem("request.submitted", request.submittedAt ?? request.createdAt, fields))
+        else if (request.status === "draft" && request.kind === "creation")
+          items.push(homeItem("creation.draft", request.updatedAt, fields))
+        else if (request.status === "rejected") {
+          // A rejected claim is old news once the account manages the project, or claimed it again.
+          const superseded =
+            request.kind === "claim" &&
+            request.projectId !== null &&
+            (ownedIds.has(request.projectId) || claimedAgain(request))
+          if (!superseded) items.push(homeItem("request.rejected", request.decidedAt ?? request.updatedAt, fields))
+        }
+      }
+      const waiting = (kind: C.ProjectRequestKind) =>
+        requests.filter((r) => r.kind === kind && r.status === "submitted").length
+      return {
+        items: items.sort(byUrgency),
+        projects: projectsHome,
+        counters: viewer.reviewer
+          ? { claims: waiting("claim"), creations: waiting("creation"), changes: waiting("change") }
+          : null,
+      }
+    },
     get: (viewer: Viewer, projectId: number): C.ProjectDetail => {
       const project = projectOf(projectId)
       const current = ownersOf(projectId)
@@ -1019,6 +1153,7 @@ export function fakeProjectPortalApi(user: User, permissions: readonly string[],
   return {
     directory: async () => C.directorySchema.parse(service.directory(viewer)),
     mine: async () => C.mineSchema.parse(service.mine(viewer)),
+    home: async () => C.homeSchema.parse(service.home(viewer)),
     get: async (input: z.infer<typeof C.projectRefSchema>) =>
       C.projectDetailSchema.parse(service.get(viewer, input.projectId)),
     request: async (input: z.infer<typeof C.requestRefSchema>) =>

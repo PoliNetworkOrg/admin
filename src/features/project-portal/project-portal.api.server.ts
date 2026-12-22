@@ -26,6 +26,7 @@ export function projectPortalApi(context: Context) {
   return {
     directory: async () => C.directorySchema.parse(await client.query("web.projectPortal.directory")),
     mine: async () => C.mineSchema.parse(await client.query("web.projectPortal.mine")),
+    home: async () => C.homeSchema.parse(await client.query("web.projectPortal.home")),
     get: async (input: z.infer<typeof C.projectRefSchema>) =>
       C.projectDetailSchema.parse(await client.query("web.projectPortal.get", input)),
     request: async (input: z.infer<typeof C.requestRefSchema>) =>

@@ -8,6 +8,8 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 import { PortalTabs } from "../association-portal/portal-ui"
+import type { ProjectTab } from "./project-home"
+import { type LoadedProjectHome, ProjectTodoPanel } from "./project-home-ui"
 import {
   formatDate,
   muted,
@@ -49,8 +51,19 @@ function standing(project: ProjectDirectory[number]) {
   return project.hasOwners ? "Ha già degli owner" : "Nessuno lo gestisce ancora"
 }
 
-/** `/dashboard/projects`: the viewer's projects, their requests and every published project. Never the category. */
-export function ProjectPortalIndex({ directory, mine }: { directory: ProjectDirectory; mine: ProjectMine }) {
+/**
+ * `/dashboard/projects`: «Da fare» across the viewer's projects and requests, then their projects, their requests and
+ * every published project. Never the category.
+ */
+export function ProjectPortalIndex({
+  directory,
+  mine,
+  home,
+}: {
+  directory: ProjectDirectory
+  mine: ProjectMine
+  home: LoadedProjectHome
+}) {
   const { view: selected } = indexRoute.useSearch()
   const accountEmail = useRouteContext({ from: "/dashboard" }).user.email ?? ""
   const navigate = indexRoute.useNavigate()
@@ -71,9 +84,14 @@ export function ProjectPortalIndex({ directory, mine }: { directory: ProjectDire
     setQuery("")
     void navigate({ search: { view: "all" } })
   }
-  const projectLink = (id: number, label = "Apri progetto") => (
-    <Link className={manageLink} to="/dashboard/projects/$projectId" params={{ projectId: String(id) }}>
-      {label}
+  const projectLink = (id: number, tab?: ProjectTab) => (
+    <Link
+      className={manageLink}
+      to="/dashboard/projects/$projectId"
+      params={{ projectId: String(id) }}
+      search={{ tab }}
+    >
+      Apri progetto
       <ArrowRight data-icon="inline-end" aria-hidden />
     </Link>
   )
@@ -123,6 +141,7 @@ export function ProjectPortalIndex({ directory, mine }: { directory: ProjectDire
         }
       />
       <PageContent width="wide">
+        <ProjectTodoPanel home={home} className="mb-6" />
         {view === "mine" &&
           (mine.projects.length ? (
             <div className="grid gap-4 lg:grid-cols-2">
@@ -228,8 +247,9 @@ export function ProjectPortalIndex({ directory, mine }: { directory: ProjectDire
                             Continua la bozza
                           </Link>
                         )}
-                        {request.projectId !== null && projectLink(request.projectId)}
-                        {/* A change is withdrawn from its project's page, where its owners share it. */}
+                        {/* An open change is read, sent and withdrawn from its project's Richieste, where its owners share it. */}
+                        {request.projectId !== null &&
+                          projectLink(request.projectId, open && request.kind === "change" ? "requests" : undefined)}
                         {open && request.kind !== "change" && (
                           <WithdrawRequestButton request={request} projectTitle={title} />
                         )}

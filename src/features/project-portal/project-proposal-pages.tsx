@@ -482,7 +482,12 @@ export function ProjectChangePage({
 
   async function backToProject() {
     leaving.current = true
-    await navigate({ to: "/dashboard/projects/$projectId", params: { projectId: String(project.id) } })
+    // Richieste holds the proposal.
+    await navigate({
+      to: "/dashboard/projects/$projectId",
+      params: { projectId: String(project.id) },
+      search: { tab: "requests" },
+    })
   }
 
   return (
@@ -491,7 +496,11 @@ export function ProjectChangePage({
         width="record"
         back={{
           label: project.title,
-          link: { to: "/dashboard/projects/$projectId", params: { projectId: String(project.id) } },
+          link: {
+            to: "/dashboard/projects/$projectId",
+            params: { projectId: String(project.id) },
+            search: { tab: "requests" },
+          },
         }}
         context="Proponi una modifica"
         right={
