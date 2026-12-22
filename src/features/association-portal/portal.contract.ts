@@ -97,6 +97,11 @@ export const catalogueCourseSchema = z.object({
   name: z.string(),
   level: z.enum(COURSE_LEVELS),
   school: z.enum(SCHOOL_IDS),
+  /**
+   * As in People: "96/23" for the current courses, "270" for the older ones, kept until their students finish. A profile
+   * refers to the degree: codes with the same name, level and school are one degree. Empty from a backend without it.
+   */
+  regulation: z.string().default(""),
   campuses: z.array(z.string()),
   /** False for a course no longer offered: it stays on the profiles that list it, but cannot be chosen again. */
   active: z.boolean(),
