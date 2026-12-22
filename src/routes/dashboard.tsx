@@ -3,17 +3,12 @@ import { createFileRoute, redirect } from "@tanstack/react-router"
 import { RouteNotFound } from "@/components/route-error"
 import { canOpenPage, DashboardShell, documentTitle, matchPath, NO_PEOPLE_ROLES } from "@/components/shell"
 import { getDashboardAccess } from "@/features/auth/auth.functions"
-import { getEsignPendingCount } from "@/features/esign/esign.functions"
+import { loadPendingCounts } from "@/features/dashboard/pending-counts"
 import { EsignSigningHost } from "@/features/esign/signing-host"
-import { getPendingGroupLinkReports } from "@/features/group-link-reports/reports.functions"
-import { getRoleApprovals } from "@/features/people/people-approvals.functions"
 import { getMyPeopleRoles } from "@/features/people/people.functions"
-import { getProjectRequestsPendingCount } from "@/features/project-portal/project-review.functions"
 import { getMyRegulations } from "@/features/regulations/regulations.functions"
-import { getFeesToReviewCount } from "@/features/soci/soci.functions"
-import { getModerationPendingCount } from "@/features/telegram/moderation/moderation.functions"
 import { signInRedirect } from "@/lib/sign-in"
-import { canModerateTelegram, hasPermission } from "@/server/permissions"
+import { hasPermission } from "@/server/permissions"
 
 export const Route = createFileRoute("/dashboard")({
   // Every signed-in account with a fresh `me.access` can open Associazioni and Progetti; every other area needs its own
@@ -62,78 +57,8 @@ export const Route = createFileRoute("/dashboard")({
     }
     return { user: access.user, permissions: access.permissions, peopleRoles }
   },
-  // Not awaited: the panel counts stream in. It is decoration, so a failed load hides it; the Reports page reports
-  // the error. `router.invalidate()` (e.g. after resolving a report) refreshes it. Reading reports needs the same
-  // permission as managing them.
-  loader: ({ context }) => ({
-    pending: {
-      reports: hasPermission(context.permissions, "web:reports:manage")
-        ? getPendingGroupLinkReports().then(
-            (reports) => reports.length,
-            (error) => {
-              console.error(error)
-              return null
-            }
-          )
-        : Promise.resolve(null),
-      // Documents waiting for the user's signature: a dot on Signatures and a count on To sign.
-      signatures: hasPermission(context.permissions, "esign:sign")
-        ? getEsignPendingCount().then(
-            (count) => count,
-            (error) => {
-              console.error(error)
-              return null
-            }
-          )
-        : Promise.resolve(null),
-      // Transfer receipts waiting for review this fee year: a count on Soci › Fees, like Reports › Open.
-      fees:
-        hasPermission(context.permissions, "admin:access") && hasPermission(context.permissions, "soci:read")
-          ? getFeesToReviewCount().then(
-              (count) => count,
-              (error) => {
-                console.error(error)
-                return null
-              }
-            )
-          : Promise.resolve(null),
-      // People roles waiting for approval, for those who can approve them: a count on People › Linking.
-      approvals:
-        hasPermission(context.permissions, "admin:access") &&
-        hasPermission(context.permissions, "people:read") &&
-        hasPermission(context.permissions, "people:write")
-          ? getRoleApprovals().then(
-              (approvals) => approvals.length,
-              (error) => {
-                console.error(error)
-                return null
-              }
-            )
-          : Promise.resolve(null),
-      // Progetti requests waiting for the IT Lead: a count on Progetti › Richieste.
-      projectRequests:
-        hasPermission(context.permissions, "admin:access") && hasPermission(context.permissions, "projects:review")
-          ? getProjectRequestsPendingCount().then(
-              (count) => count,
-              (error) => {
-                console.error(error)
-                return null
-              }
-            )
-          : Promise.resolve(null),
-      // User reports and spam reviews waiting for a moderator: a dot on Telegram and a count on Moderation.
-      moderation:
-        hasPermission(context.permissions, "admin:access") && canModerateTelegram(context.permissions)
-          ? getModerationPendingCount().then(
-              (count) => count,
-              (error) => {
-                console.error(error)
-                return null
-              }
-            )
-          : Promise.resolve(null),
-    },
-  }),
+  // Not awaited: the counts stream in. `router.invalidate()` (e.g. after resolving a report) refreshes them.
+  loader: ({ context }) => ({ pending: loadPendingCounts(context.permissions) }),
   staleTime: 60_000,
   // One title for every dashboard page, from the deepest match: "{Section} - {Service} - PoliNetwork Admin".
   head: ({ matches }) => ({ meta: [{ title: documentTitle(matchPath(matches.at(-1)?.pathname ?? "/dashboard")) }] }),

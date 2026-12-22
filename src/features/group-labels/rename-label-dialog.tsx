@@ -2,7 +2,7 @@ import { useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
 import { useId } from "react"
 
-import { FormDialog, KeyValueList } from "@/components/primitives"
+import { FormDialog, KeyValueList, SensitiveDetails } from "@/components/primitives"
 import { appToast } from "@/components/shell"
 import { pluralize } from "@/lib/format"
 
@@ -88,9 +88,14 @@ export function RenameLabelDialog({ open, onOpenChange, path, labels, onRenamed 
       onOpenChange={onOpenChange}
       title={`Rename ${kind}`}
       description={
-        nestedCount > 0
-          ? `Renames ${breadcrumb} and the ${pluralize(nestedCount, "label")} nested under it, keeping their colors, descriptions, and tagged groups.`
-          : `Renaming ${breadcrumb} keeps its color, description, and any groups already tagged with it.`
+        nestedCount > 0 ? (
+          <>
+            Renames {breadcrumb} and the <SensitiveDetails>{pluralize(nestedCount, "label")}</SensitiveDetails> nested
+            under it, keeping their colors, descriptions, and tagged groups.
+          </>
+        ) : (
+          `Renaming ${breadcrumb} keeps its color, description, and any groups already tagged with it.`
+        )
       }
       noun={kind}
       dirty={changed}

@@ -68,12 +68,10 @@ void test("each permission behind a card's button opens Moderation, the log's ow
 
 void test("the count of cards to handle marks Telegram and its Moderation section only", async () => {
   const { sectionPending, servicePending } = await nav()
-  const none = Promise.resolve(null)
-  const pending = { reports: none, signatures: none, fees: none, approvals: none, projectRequests: none }
-  const counts = { ...pending, moderation: Promise.resolve(4) }
-  assert.equal(await servicePending("telegram", counts).count, 4)
+  const counts = { reports: Promise.resolve(2), moderation: Promise.resolve(4) }
+  assert.equal(await servicePending("telegram", counts), 4)
   assert.equal(await sectionPending("telegram", "moderation", counts), 4)
-  assert.equal(await sectionPending("telegram", "users", counts), null)
+  assert.equal(sectionPending("telegram", "users", counts), undefined)
 })
 
 void test("a card's buttons run from the mildest to the strongest, and every action has a place", () => {

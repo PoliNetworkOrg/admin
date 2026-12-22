@@ -9,6 +9,8 @@ import {
   InlineAlert,
   LoadingButton,
   SegmentedControl,
+  Sensitive,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { appToast } from "@/components/shell"
 import { Button } from "@/components/ui/button"
@@ -166,7 +168,7 @@ export function CommentsPanel({
             }}
           >
             <blockquote className="line-clamp-3 border-l-2 border-(--pn-warning-solid) pl-2 text-[13px] text-(--pn-fg-muted)">
-              {pending.quote}
+              <Sensitive>{pending.quote}</Sensitive>
             </blockquote>
             <label htmlFor="new-comment" className="sr-only">
               Nuovo commento
@@ -303,6 +305,7 @@ function ThreadItem({
   onResolve: () => Promise<void>
   onDelete: (id: string, reply: boolean) => void
 }) {
+  const unlessPrivate = useUnlessPrivate()
   const [draft, setDraft] = useState("")
   const [sending, setSending] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -321,7 +324,7 @@ function ThreadItem({
         type="button"
         onClick={onSelect}
         className="rounded-(--pn-r-2) text-left"
-        aria-label={`Mostra nel testo: ${thread.quote}`}
+        aria-label={`Mostra nel testo: ${unlessPrivate(thread.quote, "il testo commentato")}`}
       >
         <blockquote
           className={cn(
@@ -331,7 +334,7 @@ function ThreadItem({
               : "border-(--pn-warning-solid) text-(--pn-fg-muted)"
           )}
         >
-          {thread.quote}
+          <Sensitive>{thread.quote}</Sensitive>
         </blockquote>
         {orphaned ? (
           <span className="mt-1 block text-[12px] text-(--pn-fg-muted)">Il testo commentato è stato eliminato.</span>
@@ -349,7 +352,7 @@ function ThreadItem({
       ))}
       {thread.resolvedAt && thread.resolvedBy ? (
         <p className="text-[12px] text-(--pn-fg-muted)">
-          Risolto da {thread.resolvedBy.name} il {formatDayTime(thread.resolvedAt)}
+          Risolto da <Sensitive>{thread.resolvedBy.name}</Sensitive> il {formatDayTime(thread.resolvedAt)}
         </p>
       ) : null}
       {canComment ? (
@@ -412,7 +415,9 @@ function Message({
   return (
     <div className="flex flex-col gap-0.5">
       <div className="flex items-center gap-2">
-        <span className="min-w-0 truncate text-[13px] font-medium">{message.author.name}</span>
+        <span className="min-w-0 truncate text-[13px] font-medium">
+          <Sensitive>{message.author.name}</Sensitive>
+        </span>
         <span className="shrink-0 text-[12px] text-(--pn-fg-muted) tabular-nums">
           {formatDayTime(message.createdAt)}
         </span>
@@ -422,7 +427,11 @@ function Message({
         ) : null}
       </div>
       <p className="text-[14px] break-words whitespace-pre-wrap">
-        {message.deleted ? <span className="text-(--pn-fg-muted)">Commento eliminato.</span> : message.body}
+        {message.deleted ? (
+          <span className="text-(--pn-fg-muted)">Commento eliminato.</span>
+        ) : (
+          <Sensitive>{message.body}</Sensitive>
+        )}
       </p>
     </div>
   )

@@ -13,8 +13,10 @@ import {
   RowActions,
   SectionCard,
   SegmentedControl,
+  Sensitive,
   type TableSort,
   Unset,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { Count, PageBar, PageContent, Toolbar } from "@/components/shell"
 import { Button } from "@/components/ui/button"
@@ -38,10 +40,15 @@ const percent = (part: number, whole: number) => (whole ? Math.round((part / who
 /** Stacked meter: continuing (success) then leaving (warning) over the expected people. */
 function CensusMeter({ campaign, className }: { campaign: MockCampaign; className?: string }) {
   const { expected, continuing, leaving, noAnswer } = campaign
+  const unlessPrivate = useUnlessPrivate()
   return (
     <span
       role="img"
-      aria-label={`${continuing} continuing, ${leaving} leaving, ${noAnswer} no answer`}
+      aria-label={unlessPrivate(
+        `${continuing} continuing, ${leaving} leaving, ${noAnswer} no answer`,
+        "Continuing, leaving and no answer"
+      )}
+      data-private=""
       className={className ?? "flex h-1.5 w-full overflow-hidden rounded-(--pn-r-full) bg-(--pn-muted)"}
     >
       <span className="bg-(--pn-success-solid)" style={{ width: `${(continuing / (expected || 1)) * 100}%` }} />
@@ -101,7 +108,7 @@ const campaignColumns: DataTableColumn<MockCampaign>[] = [
       <span className="flex items-center gap-2.5">
         <CensusMeter campaign={campaign} />
         <span className="shrink-0 text-xs text-(--pn-fg-muted) tabular-nums">
-          {percent(campaign.continuing + campaign.leaving, campaign.expected)}%
+          <Sensitive>{percent(campaign.continuing + campaign.leaving, campaign.expected)}%</Sensitive>
         </span>
       </span>
     ),
@@ -112,7 +119,7 @@ const campaignColumns: DataTableColumn<MockCampaign>[] = [
     width: 104,
     align: "end",
     mobile: "meta",
-    cell: (campaign) => formatNumber(campaign.expected),
+    cell: (campaign) => <Sensitive>{formatNumber(campaign.expected)}</Sensitive>,
   },
   {
     id: "continuing",
@@ -121,7 +128,7 @@ const campaignColumns: DataTableColumn<MockCampaign>[] = [
     align: "end",
     priority: 2,
     mobile: "hidden",
-    cell: (campaign) => formatNumber(campaign.continuing),
+    cell: (campaign) => <Sensitive>{formatNumber(campaign.continuing)}</Sensitive>,
   },
   {
     id: "leaving",
@@ -130,7 +137,7 @@ const campaignColumns: DataTableColumn<MockCampaign>[] = [
     align: "end",
     priority: 2,
     mobile: "hidden",
-    cell: (campaign) => formatNumber(campaign.leaving),
+    cell: (campaign) => <Sensitive>{formatNumber(campaign.leaving)}</Sensitive>,
   },
   {
     id: "noAnswer",
@@ -138,7 +145,7 @@ const campaignColumns: DataTableColumn<MockCampaign>[] = [
     width: 112,
     align: "end",
     mobile: "hidden",
-    cell: (campaign) => formatNumber(campaign.noAnswer),
+    cell: (campaign) => <Sensitive>{formatNumber(campaign.noAnswer)}</Sensitive>,
   },
 ]
 
@@ -201,7 +208,7 @@ const columns: DataTableColumn<MockCampaignRow>[] = [
     fill: true,
     minWidth: 220,
     mobile: "main",
-    cell: (row) => <PersonCell name={row.name} secondary={row.course} />,
+    cell: (row) => <PersonCell name={row.name} secondary={row.course} secondaryPublic />,
   },
   {
     id: "roles",
@@ -252,7 +259,7 @@ const columns: DataTableColumn<MockCampaignRow>[] = [
     align: "end",
     priority: 5,
     mobile: "hidden",
-    cell: (row) => row.reminders,
+    cell: (row) => <Sensitive>{row.reminders}</Sensitive>,
   },
 ]
 
@@ -271,6 +278,7 @@ export function CampaignPage({ detail }: { detail: { campaign: MockCampaign; peo
   const [sort, setSort] = useState(DEFAULT_SORT)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
+  const unlessPrivate = useUnlessPrivate()
 
   const inSegment = all.filter(SEGMENT_TEST[segment])
   const filtered = inSegment.filter(
@@ -329,9 +337,10 @@ export function CampaignPage({ detail }: { detail: { campaign: MockCampaign; peo
             <div className="flex flex-col gap-3">
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <span className="text-[15px] font-semibold tabular-nums">
-                  {formatNumber(answered)} of {formatNumber(campaign.expected)} answered
+                  <Sensitive>{formatNumber(answered)}</Sensitive> of{" "}
+                  <Sensitive>{formatNumber(campaign.expected)}</Sensitive> answered
                   <span className="ml-2 text-[13px] font-normal text-(--pn-fg-muted)">
-                    {percent(answered, campaign.expected)}%
+                    <Sensitive>{percent(answered, campaign.expected)}%</Sensitive>
                   </span>
                 </span>
                 <span className="text-[13px] text-(--pn-fg-muted)">
@@ -345,15 +354,15 @@ export function CampaignPage({ detail }: { detail: { campaign: MockCampaign; peo
               <ul className="flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-(--pn-fg-muted)">
                 <li className="flex items-center gap-1.5">
                   <span aria-hidden className="size-2 rounded-full bg-(--pn-success-solid)" />
-                  {formatNumber(campaign.continuing)} continuing
+                  <Sensitive>{formatNumber(campaign.continuing)}</Sensitive> continuing
                 </li>
                 <li className="flex items-center gap-1.5">
                   <span aria-hidden className="size-2 rounded-full bg-(--pn-warning-solid)" />
-                  {formatNumber(campaign.leaving)} leaving
+                  <Sensitive>{formatNumber(campaign.leaving)}</Sensitive> leaving
                 </li>
                 <li className="flex items-center gap-1.5">
                   <span aria-hidden className="size-2 rounded-full bg-(--pn-muted) ring-1 ring-(--pn-line-strong)" />
-                  {formatNumber(campaign.noAnswer)} no answer
+                  <Sensitive>{formatNumber(campaign.noAnswer)}</Sensitive> no answer
                 </li>
               </ul>
             </div>
@@ -429,7 +438,7 @@ export function CampaignPage({ detail }: { detail: { campaign: MockCampaign; peo
             columns={columns}
             rows={rows}
             getRowId={(row) => row.id}
-            rowLabel={(row) => row.name}
+            rowLabel={(row) => unlessPrivate(row.name, "person")}
             sort={sort}
             onSort={(next) => {
               setSort(next)
@@ -441,12 +450,17 @@ export function CampaignPage({ detail }: { detail: { campaign: MockCampaign; peo
                 {row.answer ? (
                   <IconButton
                     label="View answers"
-                    ariaLabel={`View the answers of ${row.name}`}
+                    ariaLabel={unlessPrivate(`View the answers of ${row.name}`, "View the answers")}
                     icon={FileText}
                     disabled
                   />
                 ) : isOpen ? (
-                  <IconButton label="Send reminder" ariaLabel={`Send reminder to ${row.name}`} icon={Bell} disabled />
+                  <IconButton
+                    label="Send reminder"
+                    ariaLabel={unlessPrivate(`Send reminder to ${row.name}`, "Send reminder")}
+                    icon={Bell}
+                    disabled
+                  />
                 ) : (
                   <span aria-hidden className="size-9 shrink-0" />
                 )}

@@ -85,6 +85,7 @@ function TextFields({ prefix, fields, slugHint, descriptionOptional, description
       >
         <Input
           id={id("title")}
+          data-privacy-visible=""
           value={values.title}
           maxLength={DOCUMENT_TITLE_MAX_LENGTH}
           autoComplete="off"
@@ -97,6 +98,7 @@ function TextFields({ prefix, fields, slugHint, descriptionOptional, description
       <FormField label="Slug" htmlFor={id("slug")} error={errors.slug} hint={slugHint}>
         <Input
           id={id("slug")}
+          data-privacy-visible=""
           value={values.slug}
           maxLength={DOCUMENT_SLUG_MAX_LENGTH}
           autoComplete="off"
@@ -117,6 +119,7 @@ function TextFields({ prefix, fields, slugHint, descriptionOptional, description
       >
         <Textarea
           id={id("description")}
+          data-privacy-visible=""
           value={values.description}
           maxLength={DOCUMENT_DESCRIPTION_MAX_LENGTH}
           placeholder={descriptionPlaceholder}
@@ -447,6 +450,7 @@ export function DocumentVersionDialog({ open, onOpenChange, document, onUploaded
       <FormField label="Version" htmlFor={versionId} error={shown.version}>
         <Input
           id={versionId}
+          data-privacy-visible=""
           value={version}
           maxLength={DOCUMENT_VERSION_MAX_LENGTH}
           autoComplete="off"
