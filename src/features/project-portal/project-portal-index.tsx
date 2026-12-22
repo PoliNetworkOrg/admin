@@ -8,6 +8,7 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 import { PortalTabs } from "../association-portal/portal-ui"
+import type { ProjectTab } from "./project-home"
 import { type LoadedProjectHome, ProjectTodoPanel } from "./project-home-ui"
 import {
   formatDate,
@@ -83,9 +84,14 @@ export function ProjectPortalIndex({
     setQuery("")
     void navigate({ search: { view: "all" } })
   }
-  const projectLink = (id: number, label = "Apri progetto") => (
-    <Link className={manageLink} to="/dashboard/projects/$projectId" params={{ projectId: String(id) }}>
-      {label}
+  const projectLink = (id: number, tab?: ProjectTab) => (
+    <Link
+      className={manageLink}
+      to="/dashboard/projects/$projectId"
+      params={{ projectId: String(id) }}
+      search={{ tab }}
+    >
+      Apri progetto
       <ArrowRight data-icon="inline-end" aria-hidden />
     </Link>
   )
@@ -241,8 +247,9 @@ export function ProjectPortalIndex({
                             Continua la bozza
                           </Link>
                         )}
-                        {request.projectId !== null && projectLink(request.projectId)}
-                        {/* A change is withdrawn from its project's page, where its owners share it. */}
+                        {/* An open change is read, sent and withdrawn from its project's Richieste, where its owners share it. */}
+                        {request.projectId !== null &&
+                          projectLink(request.projectId, open && request.kind === "change" ? "requests" : undefined)}
                         {open && request.kind !== "change" && (
                           <WithdrawRequestButton request={request} projectTitle={title} />
                         )}
