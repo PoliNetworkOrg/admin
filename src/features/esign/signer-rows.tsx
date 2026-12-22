@@ -24,6 +24,8 @@ import {
   fieldControl,
   Hint,
   IconButton,
+  Sensitive,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import {
   Menu,
@@ -167,6 +169,8 @@ export function SignerRow({
   onShowPlace,
   onRemove,
 }: SignerRowProps) {
+  const unlessPrivate = useUnlessPrivate()
+  const who = unlessPrivate(person.name, "the signer")
   const menuTrigger = useRef<HTMLButtonElement>(null)
   /** Remove was chosen: the row changes once its menu has closed and handed the focus back to its trigger. */
   const removing = useRef(false)
@@ -202,7 +206,8 @@ export function SignerRow({
                   className={cn(fieldControl, quietField, "-ml-[7px] h-9 w-[calc(100%+7px)] px-1.5 shadow-none")}
                 />
               }
-              aria-label={`Role of ${person.name}`}
+              aria-label={`Role of ${who}`}
+              data-privacy-visible=""
               placeholder="Role"
               maxLength={80}
               onBlur={onRoleDone}
@@ -221,8 +226,10 @@ export function SignerRow({
         )}
       </div>
       <span className="flex min-w-0 items-center gap-1.5">
-        <Hint overflowOnly label={person.name}>
-          <span className="truncate text-[14px] font-medium">{person.name}</span>
+        <Hint overflowOnly label={<Sensitive>{person.name}</Sensitive>}>
+          <span className="truncate text-[14px] font-medium">
+            <Sensitive>{person.name}</Sensitive>
+          </span>
         </Hint>
         {isMe && <YouChip />}
       </span>
@@ -239,7 +246,7 @@ export function SignerRow({
               ref={menuTrigger}
               data-row-menu
               label="More actions"
-              ariaLabel={`More actions for ${person.name}`}
+              ariaLabel={`More actions for ${who}`}
               icon={EllipsisVertical}
             />
           }
@@ -278,7 +285,7 @@ export function SignerRow({
       <PlaceChips
         // Under the role, so two place buttons fit on one line.
         className={cn("pb-2", numbered ? "col-span-3 col-start-2" : "col-span-3")}
-        name={person.name}
+        name={who}
         places={row.places}
         onAdd={onAddPlace}
         onShow={onShowPlace}
@@ -606,11 +613,15 @@ function PersonPicker({
             <ComboboxItem key={person.sub} value={person} onClick={() => pick(person)} className="min-h-11 px-2 py-1.5">
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="flex min-w-0 items-center gap-1.5">
-                  <span className="truncate text-[14px]">{person.name}</span>
+                  <span className="truncate text-[14px]">
+                    <Sensitive>{person.name}</Sensitive>
+                  </span>
                   {person.sub === me && <YouChip />}
                 </span>
                 {person.email && (
-                  <span className="truncate font-mono text-[12px] text-(--pn-fg-muted)">{person.email}</span>
+                  <span className="truncate font-mono text-[12px] text-(--pn-fg-muted)">
+                    <Sensitive>{person.email}</Sensitive>
+                  </span>
                 )}
               </span>
             </ComboboxItem>

@@ -62,6 +62,7 @@ export function LabelNameField({ id, field, placeholder, maxLength = GROUP_LABEL
     <FormField label="Name" htmlFor={id} error={field.error}>
       <Input
         id={id}
+        data-privacy-visible=""
         value={field.value}
         onChange={(event) => field.setValue(event.target.value)}
         onBlur={field.onBlur}

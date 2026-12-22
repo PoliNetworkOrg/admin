@@ -11,10 +11,13 @@ import {
   FilterMenu,
   IconButton,
   RowActions,
+  Sensitive,
+  SensitiveDetails,
   StatusBadge,
   type TableSort,
   Unset,
   useOpenGeneration,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { Count, PageBar, PageContent, Toolbar, useCan } from "@/components/shell"
 import { Button } from "@/components/ui/button"
@@ -128,10 +131,26 @@ function matchesQuery(person: PersonRow, query: string) {
 /** The most urgent thing about the record's roles: a refusal, then a change waiting for Auth, then a link. */
 function ChangesBadge({ person }: { person: PersonRow }) {
   const refused = openRefusals(person).length
-  if (refused) return <StatusBadge tone="danger">{refused > 1 ? `${refused} refused` : "Refused by Auth"}</StatusBadge>
+  if (refused)
+    return (
+      <StatusBadge tone="danger">
+        {refused > 1 ? (
+          <>
+            <Sensitive>{refused}</Sensitive> refused
+          </>
+        ) : (
+          "Refused by Auth"
+        )}
+      </StatusBadge>
+    )
   if (CHANGE_TEST.sent(person)) return <StatusBadge tone="brand">Waiting for Auth</StatusBadge>
   const pending = person.assignments.filter((a) => a.endedOn === null && a.status === "pending").length
-  if (pending) return <StatusBadge tone="neutral">{`${pluralize(pending, "role")} pending`}</StatusBadge>
+  if (pending)
+    return (
+      <StatusBadge tone="neutral">
+        <SensitiveDetails>{`${pluralize(pending, "role")} pending`}</SensitiveDetails>
+      </StatusBadge>
+    )
   return null
 }
 
@@ -228,6 +247,7 @@ export function PeopleOverviewPage({
   const canLink = useCan("people:link")
   const canReadSoci = useCan("soci:read")
   const canDelete = useCan("people:delete")
+  const unlessPrivate = useUnlessPrivate()
   const hasMenu = canWrite || canLink || canDelete
   const [query, setQuery] = useState("")
   const deferredQuery = useDeferredValue(query.trim().toLocaleLowerCase())
@@ -422,7 +442,7 @@ export function PeopleOverviewPage({
           rows={rows}
           selection={canWrite ? { selected, onChange: setSelected } : undefined}
           getRowId={(person) => person.id}
-          rowLabel={personName}
+          rowLabel={(person) => unlessPrivate(personName(person), "person")}
           rowHref={(person) => `/dashboard/people/${person.id}`}
           rowProps={(person) => ({ className: hasNoRoles(person) ? "text-(--pn-fg-muted)" : undefined })}
           sort={sort}
@@ -438,7 +458,7 @@ export function PeopleOverviewPage({
                   {canWrite && person.account.status === "none" && person.contactEmail ? (
                     <IconButton
                       label="Send invite"
-                      ariaLabel={`Send invite to ${personName(person)}`}
+                      ariaLabel={unlessPrivate(`Send invite to ${personName(person)}`, "Send invite to the person")}
                       icon={Mail}
                       onClick={() => openInvite(person)}
                     />
@@ -447,12 +467,15 @@ export function PeopleOverviewPage({
                   )}
                   <ActionMenu
                     keepSlot
-                    label={`More actions for ${personName(person)}`}
+                    label={unlessPrivate(`More actions for ${personName(person)}`, "More actions for the person")}
                     actions={[
                       canLink &&
                         person.account.status !== "linked" && {
                           label: "Link account",
-                          ariaLabel: `Link an account to ${personName(person)}`,
+                          ariaLabel: unlessPrivate(
+                            `Link an account to ${personName(person)}`,
+                            "Link an account to the person"
+                          ),
                           icon: Link2,
                           onClick: () => {
                             setLinkTarget(person)
@@ -463,7 +486,10 @@ export function PeopleOverviewPage({
                       canDelete &&
                         mayBeDeleted(person) && {
                           label: "Delete record",
-                          ariaLabel: `Delete ${personName(person)}'s record`,
+                          ariaLabel: unlessPrivate(
+                            `Delete ${personName(person)}'s record`,
+                            "Delete the person's record"
+                          ),
                           icon: Trash2,
                           destructive: true,
                           onClick: () =>

@@ -5,14 +5,16 @@ import { useEffect, useId, useState } from "react"
 
 import {
   buttonMotion,
+  buttonTones,
   checkboxControl,
   ConfirmDialog,
   DataTable,
+  type DataTableColumn,
   DateField,
-  buttonTones,
   EmptyState,
   fieldControl,
   FileButton,
+  FilterMenu,
   FormDialog,
   FormField,
   InlineAlert,
@@ -21,11 +23,10 @@ import {
   RecordHeader,
   SectionHeading,
   SegmentedControl,
-  FilterMenu,
   SelectField,
-  TimeField,
-  type DataTableColumn,
+  Sensitive,
   type StatusTone,
+  TimeField,
 } from "@/components/primitives"
 import { appToast, PageBar, PageContent, Toolbar } from "@/components/shell"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -730,13 +731,15 @@ function EventList({ events, associationId }: { events: CalendarEvent[]; associa
             {actionable.map(({ event, action }) => {
               const invitation = action === "Rispondi all’invito"
               const Icon = invitation ? UsersRound : CalendarDays
-              const hint = invitation
-                ? byDirettivo(event)
-                  ? "Invito da PoliNetwork"
-                  : `Invito da ${event.associationName}`
-                : event.status === "changes_requested"
-                  ? eventFeedback(event)
-                  : null
+              const hint = invitation ? (
+                byDirettivo(event) ? (
+                  "Invito da PoliNetwork"
+                ) : (
+                  `Invito da ${event.associationName}`
+                )
+              ) : event.status === "changes_requested" && eventFeedback(event) ? (
+                <Sensitive>{eventFeedback(event)}</Sensitive>
+              ) : null
               return (
                 <li key={event.id} className="flex items-start gap-3 p-3.5 sm:items-center sm:px-5">
                   <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-(--pn-accent-soft) text-(--pn-accent)">
@@ -1256,12 +1259,18 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
                     ? "PoliNetwork ha chiesto delle modifiche. Aggiorna l’evento e invialo di nuovo."
                     : "PoliNetwork ha chiesto delle modifiche. Aggiorna l’evento: un responsabile potrà poi inviarlo di nuovo."}
               </p>
-              {feedback && <p className="mt-1 whitespace-pre-wrap">{feedback}</p>}
+              {feedback && (
+                <p className="mt-1 whitespace-pre-wrap">
+                  <Sensitive>{feedback}</Sensitive>
+                </p>
+              )}
             </InlineAlert>
           )}
           {e.status === "rejected" && !e.operator && feedback && (
             <InlineAlert tone="danger">
-              <p className="whitespace-pre-wrap">{feedback}</p>
+              <p className="whitespace-pre-wrap">
+                <Sensitive>{feedback}</Sensitive>
+              </p>
             </InlineAlert>
           )}
           {e.status === "cancelled" && (
@@ -1515,8 +1524,14 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
                       {formatMoment(t.at)}
                     </time>
                   </div>
-                  <p className="text-[13px] text-(--pn-fg-muted)">{t.actorName}</p>
-                  {t.note && <p className="mt-2 rounded-lg bg-(--pn-muted) p-3 whitespace-pre-wrap">{t.note}</p>}
+                  <p className="text-[13px] text-(--pn-fg-muted)">
+                    <Sensitive>{t.actorName}</Sensitive>
+                  </p>
+                  {t.note && (
+                    <p className="mt-2 rounded-lg bg-(--pn-muted) p-3 whitespace-pre-wrap">
+                      <Sensitive>{t.note}</Sensitive>
+                    </p>
+                  )}
                 </li>
               ))}
             </ol>
@@ -1761,7 +1776,10 @@ function EventDetails({ event: e }: { event: CalendarEvent }) {
             con <span className="text-(--pn-fg)">{names(credited)}</span>
           </>
         )}
-        {" · "}proposto da <span className="text-(--pn-fg)">{e.createdByName}</span>
+        {" · "}proposto da{" "}
+        <span className="text-(--pn-fg)">
+          <Sensitive>{e.createdByName}</Sensitive>
+        </span>
       </p>
     </section>
   )

@@ -15,9 +15,18 @@ import {
 import azureLogo from "@/assets/svg/azure.svg"
 import telegramLogo from "@/assets/svg/telegram.svg"
 import whatsappLogo from "@/assets/svg/whatsapp.svg"
-import { buttonMotion, Chip, initialsOf, KeyValueList, LoadingButton, SectionCard } from "@/components/primitives"
+import {
+  buttonMotion,
+  Chip,
+  initialsOf,
+  KeyValueList,
+  LoadingButton,
+  SectionCard,
+  Sensitive,
+} from "@/components/primitives"
 import { Hint } from "@/components/primitives/hint"
 import { PageBar, PageContent, useSignOut } from "@/components/shell"
+import { GithubIcon, REPOSITORY_URL } from "@/components/shell/github-icon"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { type LoadedProjectHome, MyProjectsCard } from "@/features/project-portal/project-home-ui"
@@ -58,7 +67,18 @@ export function AccountPage({ user, permissions, links, projects }: AccountPageP
             <PermissionsCard permissions={permissions} />
             <McpCard />
           </div>
-          <SignOutCard />
+          <div className="flex flex-col gap-4">
+            <SignOutCard />
+            <a
+              href={REPOSITORY_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-9 items-center gap-2 self-start text-[13px] text-(--pn-fg-muted) transition-[color] duration-120 hover:text-(--pn-fg)"
+            >
+              <GithubIcon aria-hidden strokeWidth={1.75} className="size-4" />
+              Source code on GitHub
+            </a>
+          </div>
         </div>
       </PageContent>
     </>
@@ -86,17 +106,21 @@ function ProfileCard({ user, accountUrl }: { user: DashboardUser; accountUrl: st
       <div className="flex flex-col gap-4">
         <div className="flex min-w-0 items-center gap-4">
           <Avatar className="size-16 after:border-(--pn-line)">
-            {user.picture && <AvatarImage src={user.picture} alt="" />}
+            {user.picture && <AvatarImage data-private="" src={user.picture} alt="" />}
             <AvatarFallback className="bg-(--pn-accent-solid) text-lg font-medium text-(--pn-accent-solid-fg)">
-              {initialsOf(user.name, user.email)}
+              <Sensitive>{initialsOf(user.name, user.email)}</Sensitive>
             </AvatarFallback>
           </Avatar>
           <div className="flex min-w-0 flex-col">
-            <Hint overflowOnly label={user.name}>
-              <p className="truncate text-sm leading-5 font-medium">{user.name || user.email}</p>
+            <Hint overflowOnly label={<Sensitive>{user.name}</Sensitive>}>
+              <p className="truncate text-sm leading-5 font-medium">
+                <Sensitive>{user.name || user.email}</Sensitive>
+              </p>
             </Hint>
-            <Hint overflowOnly label={user.email}>
-              <p className="truncate text-[13px] leading-5 text-(--pn-fg-muted)">{user.email}</p>
+            <Hint overflowOnly label={<Sensitive>{user.email}</Sensitive>}>
+              <p className="truncate text-[13px] leading-5 text-(--pn-fg-muted)">
+                <Sensitive>{user.email}</Sensitive>
+              </p>
             </Hint>
           </div>
         </div>
@@ -134,7 +158,7 @@ function TelegramCard({ telegramId, linkUrl }: { telegramId: string | null; link
           items={[
             {
               key: "Telegram ID",
-              value: telegramId,
+              value: telegramId === null ? null : <Sensitive>{telegramId}</Sensitive>,
               mono: telegramId !== null,
               hint: telegramId === null ? "Not linked" : undefined,
             },

@@ -3,7 +3,7 @@ import { useServerFn } from "@tanstack/react-start"
 import { ShieldCheck } from "lucide-react"
 import { useCallback, useState } from "react"
 
-import { EmptyState, FormDialog, InlineAlert, Spinner } from "@/components/primitives"
+import { EmptyState, FormDialog, InlineAlert, Sensitive, SensitiveDetails, Spinner } from "@/components/primitives"
 import { Button } from "@/components/ui/button"
 
 import { adoptRoles, approveRoles, checkPendingRoles } from "./people-approvals.functions"
@@ -21,11 +21,16 @@ export function RoleReviewRows({ issues, people }: { issues: AssignmentIssue[]; 
           lead={<RowIcon icon={ShieldCheck} />}
           title={
             <Link to="/dashboard/people/$personId" params={{ personId: person.id }}>
-              {person.name}
+              <Sensitive>{person.name}</Sensitive>
             </Link>
           }
-          meta={`${assignmentLabel(assignment)} · since ${formatDay(assignment.since)} · assigned by ${actorName(assignment.assignedBy, people)}`}
-          detail={problem}
+          meta={
+            <>
+              {assignmentLabel(assignment)} · since {formatDay(assignment.since)} · assigned by{" "}
+              <Sensitive>{actorName(assignment.assignedBy, people)}</Sensitive>
+            </>
+          }
+          detail={<SensitiveDetails>{problem}</SensitiveDetails>}
         />
       ))}
     </Rows>
@@ -102,14 +107,28 @@ export function RoleReviewDialog({
         <InlineAlert>Could not check pending roles. Close this dialog and try again.</InlineAlert>
       ) : rows ? (
         <>
-          <p className="text-sm">{result ? "Result" : `${eligible.length} of ${rows.length} roles can be updated.`}</p>
+          <p className="text-sm">
+            {result ? (
+              "Result"
+            ) : (
+              <SensitiveDetails>{`${eligible.length} of ${rows.length} roles can be updated.`}</SensitiveDetails>
+            )}
+          </p>
           <ul className="divide-y divide-border">
             {rows.map((row) => {
               const issue = preview?.batch.find(({ assignment }) => assignment.id === row.assignmentId)
               return (
                 <li key={row.assignmentId} className="py-2 text-sm">
-                  {issue ? `${issue.person.name} · ${assignmentLabel(issue.assignment)}` : row.assignmentId}
-                  <span className="block text-muted-foreground">{row.message}</span>
+                  {issue ? (
+                    <>
+                      <Sensitive>{issue.person.name}</Sensitive> · {assignmentLabel(issue.assignment)}
+                    </>
+                  ) : (
+                    <Sensitive>{row.assignmentId}</Sensitive>
+                  )}
+                  <span className="block text-muted-foreground">
+                    <SensitiveDetails>{row.message}</SensitiveDetails>
+                  </span>
                 </li>
               )
             })}
@@ -127,7 +146,7 @@ export function RoleReviewDialog({
                 Previous
               </Button>
               <span>
-                {offset + 1}–{offset + batch.length} of {issues.length}
+                {offset + 1}–{offset + batch.length} of <Sensitive>{issues.length}</Sensitive>
               </span>
               <Button
                 type="button"

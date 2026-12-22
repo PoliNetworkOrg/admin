@@ -262,16 +262,22 @@ export function EditableFaq({ faqId, initial, dirtyRef, onCancel, onSave }: Edit
             <TranslationGroup>
               {questionIt && answerIt && (
                 <TranslationPanel lang="it" editing>
-                  <InlineEditInput bare ref={firstField} {...questionIt} className="font-medium" />
+                  <InlineEditInput
+                    bare
+                    data-privacy-visible=""
+                    ref={firstField}
+                    {...questionIt}
+                    className="font-medium"
+                  />
                   <div aria-hidden className="my-2 border-t border-(--pn-line)" />
-                  <InlineEditTextarea bare {...answerIt} />
+                  <InlineEditTextarea bare data-privacy-visible="" {...answerIt} />
                 </TranslationPanel>
               )}
               {questionEn && answerEn && (
                 <TranslationPanel lang="en" editing>
-                  <InlineEditInput bare {...questionEn} className="font-medium" />
+                  <InlineEditInput bare data-privacy-visible="" {...questionEn} className="font-medium" />
                   <div aria-hidden className="my-2 border-t border-(--pn-line)" />
-                  <InlineEditTextarea bare {...answerEn} />
+                  <InlineEditTextarea bare data-privacy-visible="" {...answerEn} />
                 </TranslationPanel>
               )}
             </TranslationGroup>

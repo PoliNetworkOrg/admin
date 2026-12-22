@@ -29,7 +29,11 @@ import {
   IconButton,
   LanguageTag,
   RowActions,
+  Sensitive,
+  sensitive,
+  SensitiveDetails,
   useFocusAfterRemoval,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { appToast, PageBar, PageContent, useCan } from "@/components/shell"
 import { Button } from "@/components/ui/button"
@@ -286,7 +290,18 @@ export function AcknowledgementsPage({ data }: { data: AcknowledgementsPageData 
       ].filter(Boolean)
       return {
         title: "Eliminare il progetto?",
-        description: `${deleting.project.name}${parts.length ? ` e ${parts.length === 2 ? "le sue" : "la sua"} ${parts.join(" con ")}` : ""} ${parts.length ? "vengono eliminati" : "viene eliminato"} dalla pagina Ringraziamenti. Non si può annullare.`,
+        description: (
+          <>
+            {deleting.project.name}
+            {parts.length ? (
+              <>
+                {" "}
+                e {parts.length === 2 ? "le sue" : "la sua"} <SensitiveDetails>{parts.join(" con ")}</SensitiveDetails>
+              </>
+            ) : null}{" "}
+            {parts.length ? "vengono eliminati" : "viene eliminato"} dalla pagina Ringraziamenti. Non si può annullare.
+          </>
+        ),
         confirm: "Elimina progetto",
       }
     }
@@ -295,15 +310,27 @@ export function AcknowledgementsPage({ data }: { data: AcknowledgementsPageData 
       return {
         title: "Eliminare la sezione?",
         description:
-          count > 0
-            ? `${deleting.section.name} e ${count === 1 ? "la sua persona vengono eliminate" : `le sue ${people(count)} vengono eliminate`} dalla pagina Ringraziamenti. Non si può annullare.`
-            : `${deleting.section.name} viene eliminata. Non si può annullare.`,
+          count > 0 ? (
+            <>
+              {deleting.section.name} e{" "}
+              {count === 1 ? (
+                "la sua persona vengono eliminate"
+              ) : (
+                <>
+                  le sue <SensitiveDetails>{people(count)}</SensitiveDetails> vengono eliminate
+                </>
+              )}{" "}
+              dalla pagina Ringraziamenti. Non si può annullare.
+            </>
+          ) : (
+            `${deleting.section.name} viene eliminata. Non si può annullare.`
+          ),
         confirm: "Elimina sezione",
       }
     }
     return {
       title: "Eliminare la persona?",
-      description: `${deleting.credit.name} viene tolta da questo progetto della pagina Ringraziamenti. Non si può annullare.`,
+      description: sensitive`${deleting.credit.name} viene tolta da questo progetto della pagina Ringraziamenti. Non si può annullare.`,
       confirm: "Elimina persona",
     }
   })()
@@ -399,7 +426,9 @@ export function AcknowledgementsPage({ data }: { data: AcknowledgementsPageData 
                           <span aria-hidden>·</span>
                         </>
                       ) : null}
-                      <span>{people(total)}</span>
+                      <span>
+                        <SensitiveDetails>{people(total)}</SensitiveDetails>
+                      </span>
                       {total > 0 ? (
                         <>
                           <span aria-hidden>·</span>
@@ -536,7 +565,7 @@ export function AcknowledgementsPage({ data }: { data: AcknowledgementsPageData 
                                 {" · "}
                               </>
                             ) : null}
-                            {people(credits.length)}
+                            <SensitiveDetails>{people(credits.length)}</SensitiveDetails>
                           </span>
                         </div>
                         {canWrite ? (
@@ -778,7 +807,7 @@ function ProjectPill({
         )}
         <span className="min-w-0 truncate">{project.name}</span>
         <span className="ml-auto font-mono text-xs font-normal text-(--pn-fg-muted) tabular-nums max-[1099px]:ml-1">
-          {formatNumber(projectPeople(project))}
+          <Sensitive>{formatNumber(projectPeople(project))}</Sensitive>
         </span>
       </button>
     </div>
@@ -818,6 +847,7 @@ function CreditRowView({
   onDelete,
   sortableRefs,
 }: CreditRowProps & { sortableRefs?: SortableRefs }) {
+  const unlessPrivate = useUnlessPrivate()
   return (
     <li
       ref={sortableRefs?.itemRef}
@@ -831,15 +861,17 @@ function CreditRowView({
         <button
           ref={sortableRefs.handleRef}
           type="button"
-          aria-label={`Riordina ${credit.name}`}
+          aria-label={unlessPrivate(`Riordina ${credit.name}`, "Riordina persona")}
           className="-my-2 -mr-2 -ml-4 flex size-8 shrink-0 cursor-grab items-center justify-center rounded-(--pn-r-2) text-(--pn-fg-subtle) select-none hover:text-(--pn-fg-muted) active:cursor-grabbing"
         >
           <GripVertical aria-hidden className="size-4" />
         </button>
       ) : null}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <Hint overflowOnly label={credit.name}>
-          <span className="truncate text-[14px] leading-5 font-medium text-(--pn-fg)">{credit.name}</span>
+        <Hint overflowOnly label={<Sensitive>{credit.name}</Sensitive>}>
+          <span className="truncate text-[14px] leading-5 font-medium text-(--pn-fg)">
+            <Sensitive>{credit.name}</Sensitive>
+          </span>
         </Hint>
         {credit.tag || credit.tagEn ? (
           <span className="truncate text-xs font-medium tracking-wide text-(--pn-fg-muted) uppercase">
@@ -857,13 +889,13 @@ function CreditRowView({
         <RowActions>
           <IconButton
             label="Modifica"
-            ariaLabel={`Modifica ${credit.name}`}
+            ariaLabel={unlessPrivate(`Modifica ${credit.name}`, "Modifica persona")}
             icon={Pencil}
             onClick={(event) => onEdit(event.currentTarget)}
           />
           <IconButton
             label="Elimina"
-            ariaLabel={`Elimina ${credit.name}`}
+            ariaLabel={unlessPrivate(`Elimina ${credit.name}`, "Elimina persona")}
             icon={Trash2}
             tone="danger"
             onClick={(event) => onDelete(event.currentTarget)}
