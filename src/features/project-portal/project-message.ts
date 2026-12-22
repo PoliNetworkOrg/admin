@@ -20,7 +20,7 @@ export function claimMessage(projectTitle: string, accountEmail: string, kind: P
 
 /** The backend deletes how a requester could be verified once it is no longer needed: it is personal data. */
 export const VERIFICATION_DELETED =
-  "Eliminata: i dati per la verifica si conservano finché la richiesta è in attesa e per 30 giorni dopo la decisione."
+  "Eliminata: i dati per la verifica si cancellano subito se la richiesta è ritirata o chiusa, e 30 giorni dopo l’approvazione o il rifiuto."
 
 /** Whether a request had a verification, now deleted. A change of a project never has one. */
 export const verificationDeleted = (request: Pick<MyProjectRequest, "kind" | "status" | "verification">) =>
