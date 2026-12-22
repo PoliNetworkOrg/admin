@@ -220,7 +220,7 @@ card surfaces and navigation bars are `#fff`, and the section panel is `#fbfcfd`
 | Lines               | `--pn-line` static borders · `--pn-line-strong` inputs, dividers on muted fills                                                                                                                                                    |
 | Text                | `--pn-fg` · `--pn-fg-muted` secondary text and icons · `--pn-fg-subtle` placeholders, disabled, decorative glyphs; never information                                                                                               |
 | Accent              | `--pn-accent(-hover)` text, icons, links · `--pn-accent-solid(-hover, -fg)` primary button · `--pn-accent-soft(-hover)` active/selected fills · `--pn-focus` · `--pn-selection`                                                    |
-| Status              | `--pn-{success,warning,danger}-{fg,bg,solid}`, `--pn-info-{fg,bg}` · `--pn-pad-{green,gray,yellow,orange,red}-{fg,bg}` moderation tiles only                                                                                       |
+| Status              | `--pn-{success,warning,danger}-{fg,bg,solid}`, `--pn-info-{fg,bg}`                                                                                                                                                                 |
 | Charts              | paints are the same variables: `--pn-accent-solid` line, `--pn-line` grid, `--pn-fg-muted` labels, so charts follow the theme without rebuilding                                                                                   |
 | Elevation           | `--pn-shadow-float` popover, menu, toast · `--pn-shadow-modal` dialog, sheet · `--pn-media-ring` images, avatars                                                                                                                   |
 | Radii               | `--pn-r-1` 4 kbd, swatches · `-2` 6 menu items · `-3` 8 buttons, rail and panel items · `-4` 10 popovers, inner tiles · `-5` 12 cards, tables, toasts · 14 dialogs, hero and area cards · `-full` badges, pills, avatars           |
@@ -443,12 +443,13 @@ Italian ("Crea bozza", "Bozza creata.", "Non è stato possibile creare la bozza.
 - **Telegram moderation**: one section with three views, in the address (`?view=`). To handle shows one card per
   decision, not table rows, because what the person wrote is what decides: User reports first, then Campaign spam
   reviews, then Messages sent with a grant, newest first, each heading with its count. The panel and rail count only the
-  first two: a granted message needs no decision. A card's buttons are a pad of
-  large icon tiles with a 12px label, two per row and an odd last one full width, on the card's right (below the message
-  under 560px of card width). They run from the mildest to the strongest, each strength with its color: green Ignore and
-  Release, gray Delete, yellow Kick and End grant, orange Ban, red Ban all. The fill stays on hover. Every button but Ignore and Release asks first. The bot's own answer shows in the dialog when it
-  refuses, and a card someone else decided leaves with a notice. Without a linked Telegram account the cards have no
-  buttons and one notice says why. The page reloads every 30 seconds. Handled opens a card in a dialog; Log is a List.
+  first two: a granted message needs no decision. A card reads top to bottom: who and where, the message, what the
+  filter saw as names beside values, then a footer with the link to the Telegram card and the labelled buttons on the
+  right (under them from 480 to 640px of card width; two 44px columns below that, an odd last one full width). They run
+  from the mildest to the strongest, all `outline`; only the bans have danger text, since who is kicked can join again.
+  Every button but Ignore and Release asks first. The bot's own answer shows in the dialog when it refuses, and a card
+  someone else decided leaves with a notice. Without a linked Telegram account the cards have no buttons and one notice
+  says why. The page reloads every 30 seconds. Handled opens a card in a dialog; Log is a List.
 - **Telegram user messages**: a spaced feed with the group above each message, a borderless message bubble, and
   the timestamp and Telegram link below. Chat IDs stay in the group tooltip; message IDs name the accessible link.
   Message text preserves line breaks and wraps long words and URLs.
