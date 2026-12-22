@@ -29,8 +29,9 @@ import {
   publishedContent,
 } from "./project-content"
 import { ProjectEditor } from "./project-editor"
+import { claimMessage } from "./project-message"
 import { isStaleError, PROJECT_PORTAL_ERRORS } from "./project-portal-errors"
-import { claimMessage, muted, ProjectMark, RequestStatusBadge, StaleNotice } from "./project-portal-ui"
+import { muted, ProjectMark, RequestStatusBadge, StaleNotice } from "./project-portal-ui"
 import type {
   ProjectContent,
   ProjectDetail,
@@ -307,7 +308,7 @@ export function ProjectNewPage({
                   setVerifying(next)
                 }}
                 contacts={contacts}
-                message={claimMessage(title, "creation")}
+                message={claimMessage(title, accountEmail, "creation")}
                 error={contactError}
                 onBlur={() => {
                   if (contactError) setContactError(verificationOf(verifying, contacts).problem)

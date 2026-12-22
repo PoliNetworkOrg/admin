@@ -3,7 +3,7 @@ import { createServerFn } from "@tanstack/react-start"
 import { projectSelfMiddleware } from "@/server/auth.middleware"
 
 import { projectLogoBytesMatch, projectLogoFormSchema, PROJECT_LOGO_TYPE_ERROR } from "./project-logo"
-import { projectPortalError, projectPortalReasonOf, tooManyUploads } from "./project-portal-errors"
+import { CLAIM_ERRORS, projectPortalFailure, projectPortalReasonOf, tooManyUploads } from "./project-portal-errors"
 import { projectPortalApi } from "./project-portal.api.server"
 import {
   claimSchema,
@@ -68,7 +68,7 @@ export const claimProject = createServerFn({ method: "POST" })
       return await projectPortalApi(context).claim(data)
     } catch (error) {
       console.error(error)
-      throw new Error(projectPortalError(error, "Impossibile inviare la richiesta. Ricarica la pagina e riprova."))
+      throw projectPortalFailure(error, "Impossibile inviare la richiesta. Ricarica la pagina e riprova.", CLAIM_ERRORS)
     }
   })
 /**
@@ -83,7 +83,7 @@ export const withdrawProjectRequest = createServerFn({ method: "POST" })
       return await projectPortalApi(context).withdraw(data)
     } catch (error) {
       console.error(error)
-      throw new Error(projectPortalError(error, "Impossibile ritirare la richiesta. Ricarica la pagina e riprova."))
+      throw projectPortalFailure(error, "Impossibile ritirare la richiesta. Ricarica la pagina e riprova.")
     }
   })
 /** The viewer stops managing the project, at once. */
@@ -95,7 +95,7 @@ export const leaveProject = createServerFn({ method: "POST" })
       return await projectPortalApi(context).leave(data)
     } catch (error) {
       console.error(error)
-      throw new Error(projectPortalError(error, "Impossibile lasciare il progetto. Ricarica la pagina e riprova."))
+      throw projectPortalFailure(error, "Impossibile lasciare il progetto. Ricarica la pagina e riprova.")
     }
   })
 
@@ -108,7 +108,7 @@ export const saveProjectCreation = createServerFn({ method: "POST" })
       return await projectPortalApi(context).saveCreation(data)
     } catch (error) {
       console.error(error)
-      throw new Error(projectPortalError(error, "Impossibile salvare la bozza. Ricarica la pagina e riprova."))
+      throw projectPortalFailure(error, "Impossibile salvare la bozza. Ricarica la pagina e riprova.")
     }
   })
 /** Creates or updates the project's single open proposal; owners only (the backend checks). */
@@ -120,7 +120,7 @@ export const saveProjectChange = createServerFn({ method: "POST" })
       return await projectPortalApi(context).saveChange(data)
     } catch (error) {
       console.error(error)
-      throw new Error(projectPortalError(error, "Impossibile salvare la proposta. Ricarica la pagina e riprova."))
+      throw projectPortalFailure(error, "Impossibile salvare la proposta. Ricarica la pagina e riprova.")
     }
   })
 /** Sends a draft new project or change to the IT Lead. */
@@ -132,7 +132,7 @@ export const submitProjectRequest = createServerFn({ method: "POST" })
       return await projectPortalApi(context).submit(data)
     } catch (error) {
       console.error(error)
-      throw new Error(projectPortalError(error, "Impossibile inviare la proposta. Ricarica la pagina e riprova."))
+      throw projectPortalFailure(error, "Impossibile inviare la proposta. Ricarica la pagina e riprova.")
     }
   })
 /** A draft's logo, PNG or JPEG up to 1 MiB, saved in the draft at once: the page adopts the revision it returns. */
@@ -146,10 +146,11 @@ export const uploadProjectLogo = createServerFn({ method: "POST" })
       return await projectPortalApi(context).uploadLogo(data)
     } catch (error) {
       console.error(error)
-      throw new Error(
+      throw projectPortalFailure(
+        error,
         tooManyUploads(error)
           ? "Troppi caricamenti del logo. Riprova più tardi."
-          : projectPortalError(error, "Impossibile caricare il logo. Riprova.")
+          : "Impossibile caricare il logo. Riprova."
       )
     }
   })

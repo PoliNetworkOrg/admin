@@ -121,7 +121,7 @@ export function VerificationFields({
             className="inline-block text-sm break-all underline"
             href={
               written.channel === "email"
-                ? mailtoHref(written.to, message.subject)
+                ? mailtoHref(written.to, message.subject, message.text)
                 : whatsappHref(written.to, message.text)
             }
             {...(written.channel === "whatsapp" && { target: "_blank", rel: "noreferrer" })}

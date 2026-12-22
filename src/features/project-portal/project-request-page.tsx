@@ -27,6 +27,7 @@ import { ReasonDialog } from "../association-portal/portal-ui"
 import { projectSlugFromTitle, projectWebsiteUrl } from "../projects/projects.validation"
 import { ProjectComparison, ProjectPreview } from "./project-comparison"
 import { slugError } from "./project-content"
+import { VERIFICATION_DELETED, verificationDeleted } from "./project-message"
 import {
   formatDate,
   ownerSourceLabel,
@@ -214,7 +215,8 @@ export function ProjectRequestPage({
                       "Non disponibile"
                     ),
                   },
-                  ...verificationItems(request.verification, projectName, false, request.kind),
+                  ...verificationItems(request.verification, projectName, null, request.kind),
+                  ...(verificationDeleted(request) ? [{ key: "Verifica", value: VERIFICATION_DELETED }] : []),
                   ...(request.decidedBy && request.decidedAt
                     ? [{ key: "Decisa da", value: `${request.decidedBy.name}, il ${formatDate(request.decidedAt)}` }]
                     : []),

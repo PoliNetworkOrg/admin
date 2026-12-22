@@ -67,7 +67,7 @@ export const projectPortalOperations = [
     guard: "projectSelfMiddleware",
     input: requestRefSchema,
     description:
-      "One of the caller's own requests (id from projects.mine), or a change proposal of a project the caller owns (openChange.id from projects.get): its verification, revision, and for a new project or a change its content (title, slug, descriptions, link, logo, resources) and, once sent, the base it was sent against. Null if none.",
+      "One of the caller's own requests (id from projects.mine), or a change proposal of a project the caller owns (openChange.id from projects.get): its verification (null once deleted: on withdrawal or closure, and 30 days after a decision), revision, and for a new project or a change its content (title, slug, descriptions, link, logo, resources) and, once sent, the base it was sent against. Null if none.",
   }),
   read("projects.supportContacts.get", getProjectSupportContacts, {
     guard: "projectSelfMiddleware",

@@ -51,7 +51,10 @@ type Request = {
 }
 
 /** The backend's HTTP status for each reason (`STATUS_OF` in its service). */
-const STATUS_OF: Record<C.ProjectPortalReason, "BAD_REQUEST" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT"> = {
+const STATUS_OF: Record<
+  C.ProjectPortalReason,
+  "BAD_REQUEST" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "SERVICE_UNAVAILABLE"
+> = {
   ALREADY_OWNER: "CONFLICT",
   CLAIM_OPEN: "CONFLICT",
   OWNER_LIMIT: "CONFLICT",
@@ -71,6 +74,9 @@ const STATUS_OF: Record<C.ProjectPortalReason, "BAD_REQUEST" | "FORBIDDEN" | "NO
   MESSAGE_REQUIRED: "BAD_REQUEST",
   NO_CHANGES: "BAD_REQUEST",
   OPEN_REQUEST_LIMIT: "CONFLICT",
+  ACCOUNT_AMBIGUOUS: "CONFLICT",
+  ACCOUNT_MERGED: "CONFLICT",
+  DIRECTORY_UNAVAILABLE: "SERVICE_UNAVAILABLE",
 }
 
 /** A refusal where the real backend puts it (`error.data.reason`), for `projectPortalReasonOf`. */
@@ -613,7 +619,12 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
         row,
         back
           ? { status: "draft" }
-          : { status: "withdrawn", base: null, content: row.content && { ...row.content, logo: null } }
+          : {
+              status: "withdrawn",
+              base: null,
+              verification: null,
+              content: row.content && { ...row.content, logo: null },
+            }
       )
       return resultOf(row)
     },
@@ -872,12 +883,14 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
         if (row.kind !== "creation") badRequest("Only a new project can be a duplicate")
         if (row.status !== "submitted") fail("REQUEST_DECIDED")
         if (row.revision !== input.revision) fail("STALE_REVISION")
+        // The claim takes the verification over: a closed request keeps none.
+        const { verification } = row
         const result = decide(
           row,
           viewer,
           "closed",
           `Il progetto esiste già: la richiesta è diventata una richiesta di gestione di «${project.title}».`,
-          { content: row.content && { ...row.content, logo: null }, duplicateOf: project.id }
+          { content: row.content && { ...row.content, logo: null }, duplicateOf: project.id, verification: null }
         )
         const waiting = requests.find(
           (r) =>
@@ -896,7 +909,7 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
           projectId: project.id,
           requesterSub: row.requesterSub,
           message: row.message,
-          verification: row.verification,
+          verification,
           content: null,
           base: null,
           duplicateOf: null,
