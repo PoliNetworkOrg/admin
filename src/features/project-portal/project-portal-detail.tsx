@@ -120,7 +120,11 @@ export function ProjectPortalDetail({
                 <KeyValueList
                   items={[
                     { key: "Inviata", value: formatDate(request.submittedAt ?? request.createdAt) },
-                    ...verificationItems(request.verification, project.title, request.status === "submitted"),
+                    ...verificationItems(
+                      request.verification,
+                      project.title,
+                      request.status === "submitted" ? (user.email ?? "") : null
+                    ),
                   ]}
                 />
                 <p className="rounded-lg bg-(--pn-muted) p-3 text-sm whitespace-pre-wrap">{request.message}</p>

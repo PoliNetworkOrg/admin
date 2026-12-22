@@ -1,4 +1,4 @@
-import { getRouteApi, Link } from "@tanstack/react-router"
+import { getRouteApi, Link, useRouteContext } from "@tanstack/react-router"
 import { ArrowRight, ClipboardList, FolderOpen, Rocket, Search } from "lucide-react"
 import { useCallback, useRef, useState } from "react"
 
@@ -37,6 +37,7 @@ function standing(project: ProjectDirectory[number]) {
 /** `/dashboard/projects`: the viewer's projects, their requests and every published project. Never the category. */
 export function ProjectPortalIndex({ directory, mine }: { directory: ProjectDirectory; mine: ProjectMine }) {
   const { view: selected } = indexRoute.useSearch()
+  const accountEmail = useRouteContext({ from: "/dashboard" }).user.email ?? ""
   const navigate = indexRoute.useNavigate()
   const openRequests = mine.requests.filter((request) => request.status === "submitted" || request.status === "draft")
   const view: ProjectPortalView = selected ?? (mine.projects.length || openRequests.length ? "mine" : "all")
@@ -157,7 +158,11 @@ export function ProjectPortalIndex({ directory, mine }: { directory: ProjectDire
                       items={[
                         { key: "Inviata", value: formatDate(request.submittedAt ?? request.createdAt) },
                         ...(request.decidedAt ? [{ key: "Decisa", value: formatDate(request.decidedAt) }] : []),
-                        ...verificationItems(request.verification, title, request.status === "submitted"),
+                        ...verificationItems(
+                          request.verification,
+                          title,
+                          request.status === "submitted" ? accountEmail : null
+                        ),
                       ]}
                     />
                     {request.message && (

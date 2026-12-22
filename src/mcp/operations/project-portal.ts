@@ -55,7 +55,8 @@ export const projectPortalOperations = [
   read("projects.requests.mine", getMyProjectRequest, {
     guard: "projectSelfMiddleware",
     input: requestRefSchema,
-    description: "One of the caller's own requests (id from projects.mine), with its verification.",
+    description:
+      "One of the caller's own requests (id from projects.mine), with its verification (null once deleted: on withdrawal or closure, and 30 days after a decision).",
   }),
   read("projects.supportContacts.get", getProjectSupportContacts, {
     guard: "projectSelfMiddleware",

@@ -4,6 +4,7 @@ import test from "node:test"
 
 import { TRPCClientError } from "@trpc/client"
 
+import { claimMessage, verificationDeleted } from "../src/features/project-portal/project-message.ts"
 import {
   CLAIM_ERRORS,
   PROJECT_PORTAL_ERRORS,
@@ -74,6 +75,20 @@ void test("a translated failure keeps its kind for the MCP, and nothing of the o
     failureMessage("write", refused({ code: "CONFLICT", reason: "CLAIM_OPEN" })),
     `CONFLICT: ${PROJECT_PORTAL_ERRORS.CLAIM_OPEN}`
   )
+})
+
+void test("the prepared message names the account that asked", () => {
+  assert.match(claimMessage("Polimappe", "elena@example.org").text, /Polimappe .*con l’account elena@example\.org\.$/)
+  assert.match(claimMessage("Polimappe", "").text, /nel portale Progetti\.$/)
+})
+
+void test("a verification missing from a finished request was deleted; a change never had one", () => {
+  const request = (kind, status, verification = null) => ({ kind, status, verification })
+  assert.equal(verificationDeleted(request("claim", "approved")), true)
+  assert.equal(verificationDeleted(request("creation", "withdrawn")), true)
+  assert.equal(verificationDeleted(request("claim", "submitted")), false)
+  assert.equal(verificationDeleted(request("change", "approved")), false)
+  assert.equal(verificationDeleted(request("claim", "approved", { method: "phone", phone: "+39 02 0000000" })), false)
 })
 
 void test("every Progetti mutation shows the backend's refusal in Italian", async () => {

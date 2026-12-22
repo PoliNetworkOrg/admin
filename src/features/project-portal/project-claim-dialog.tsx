@@ -7,7 +7,8 @@ import { appToast } from "@/components/shell"
 
 import { mailtoHref, whatsappHref } from "../association-portal/portal-contacts"
 import { TextField } from "../association-portal/portal-ui"
-import { claimMessage, muted } from "./project-portal-ui"
+import { claimMessage } from "./project-message"
+import { muted } from "./project-portal-ui"
 import { type ProjectSupportContacts, projectVerificationSchema } from "./project-portal.contract"
 import { claimProject } from "./project-portal.functions"
 
@@ -38,7 +39,7 @@ export function ClaimDialog({
   const [submitting, setSubmitting] = useState(false)
   // The contact detail is checked when sending, then again when leaving the field, never while typing.
   const [contactError, setContactError] = useState<string | null>(null)
-  const message = claimMessage(project.title)
+  const message = claimMessage(project.title, accountEmail)
   const writeTo = [
     ...contacts.emails.map((to) => ({ key: `write-email:${to}`, channel: "email" as const, to })),
     ...contacts.whatsapp.map((to) => ({ key: `write-whatsapp:${to}`, channel: "whatsapp" as const, to })),
@@ -150,7 +151,7 @@ export function ClaimDialog({
               className="inline-block text-sm break-all underline"
               href={
                 written.channel === "email"
-                  ? mailtoHref(written.to, message.subject)
+                  ? mailtoHref(written.to, message.subject, message.text)
                   : whatsappHref(written.to, message.text)
               }
               {...(written.channel === "whatsapp" && { target: "_blank", rel: "noreferrer" })}

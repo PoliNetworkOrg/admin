@@ -17,6 +17,7 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 import { ReasonDialog } from "../association-portal/portal-ui"
+import { VERIFICATION_DELETED, verificationDeleted } from "./project-message"
 import {
   formatDate,
   ownerSourceLabel,
@@ -121,7 +122,8 @@ export function ProjectRequestPage({ request }: { request: ProjectReviewDetail }
                       "Non disponibile"
                     ),
                   },
-                  ...verificationItems(request.verification, title, false),
+                  ...verificationItems(request.verification, title, null),
+                  ...(verificationDeleted(request) ? [{ key: "Verifica", value: VERIFICATION_DELETED }] : []),
                   ...(request.decidedBy && request.decidedAt
                     ? [{ key: "Decisa da", value: `${request.decidedBy.name}, il ${formatDate(request.decidedAt)}` }]
                     : []),

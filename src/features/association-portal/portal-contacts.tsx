@@ -12,8 +12,8 @@ import { type SupportContacts, supportContactsSchema } from "./portal.contract"
 /** Opens a WhatsApp chat with the number, the message already typed. */
 export const whatsappHref = (number: string, text: string) =>
   `https://wa.me/${number.replace(/\D/g, "")}?text=${encodeURIComponent(text)}`
-export const mailtoHref = (email: string, subject: string) =>
-  `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}`
+export const mailtoHref = (email: string, subject: string, body?: string) =>
+  `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}${body ? `&body=${encodeURIComponent(body)}` : ""}`
 
 /** What an applicant writes to PoliNetwork about an access request. */
 export const accessMessage = (associationName: string) => ({
