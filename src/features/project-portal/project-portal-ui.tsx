@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button"
 import { mailtoHref, whatsappHref } from "../association-portal/portal-contacts"
 import { PortalBadge } from "../association-portal/portal-ui"
 import { WebLogo } from "../web/logo-upload"
+import { claimMessage } from "./project-message"
 import type {
   PROJECT_RESOURCE_KINDS,
   ProjectOwnerSource,
@@ -94,26 +95,14 @@ export function ProjectMark({ title, logo, className }: { title: string; logo: s
 const dateFormat = new Intl.DateTimeFormat("it-IT", { dateStyle: "medium", timeZone: "Europe/Rome" })
 export const formatDate = (value: string) => dateFormat.format(new Date(value))
 
-/** What a requester writes to PoliNetwork's Recapiti about a project: a claim, or a new project. */
-export const claimMessage = (projectTitle: string, kind: ProjectRequestKind = "claim") =>
-  kind === "creation"
-    ? {
-        subject: `Proposta del nuovo progetto ${projectTitle}`,
-        text: `Ciao PoliNetwork, ho proposto il nuovo progetto ${projectTitle} nel portale Progetti.`,
-      }
-    : {
-        subject: `Richiesta di gestione di ${projectTitle}`,
-        text: `Ciao PoliNetwork, ho chiesto di gestire il progetto ${projectTitle} nel portale Progetti.`,
-      }
-
 /**
- * How the requester proves the project is theirs, as rows of a `KeyValueList`. `writeLink`: the requester's own open
- * request, so a message not sent yet can still be written from here.
+ * How the requester proves the project is theirs, as rows of a `KeyValueList`. `writeAs`: the
+ * viewer's account address, for their own open request, so a message not sent yet can still be written from here.
  */
 export function verificationItems(
   verification: ProjectVerification | null,
   projectTitle: string,
-  writeLink: boolean,
+  writeAs: string | null,
   kind: ProjectRequestKind = "claim"
 ): KeyValueItem[] {
   if (!verification) return []
@@ -141,26 +130,27 @@ export function verificationItems(
         },
       ]
     case "message": {
-      const message = claimMessage(projectTitle, kind)
-      const label: ReactNode = writeLink ? (
-        <a
-          className="break-all underline"
-          href={
-            verification.channel === "email"
-              ? mailtoHref(verification.to, message.subject)
-              : whatsappHref(verification.to, message.text)
-          }
-          {...(verification.channel === "whatsapp" && { target: "_blank", rel: "noreferrer" })}
-        >
-          {verification.channel === "email"
-            ? `Scrivi a ${verification.to}`
-            : `Scrivi su WhatsApp al ${verification.to}`}
-        </a>
-      ) : verification.channel === "email" ? (
-        <span className="break-all">Email a {verification.to}</span>
-      ) : (
-        `Messaggio WhatsApp al ${verification.to}`
-      )
+      const message = claimMessage(projectTitle, writeAs ?? "", kind)
+      const label: ReactNode =
+        writeAs !== null ? (
+          <a
+            className="break-all underline"
+            href={
+              verification.channel === "email"
+                ? mailtoHref(verification.to, message.subject, message.text)
+                : whatsappHref(verification.to, message.text)
+            }
+            {...(verification.channel === "whatsapp" && { target: "_blank", rel: "noreferrer" })}
+          >
+            {verification.channel === "email"
+              ? `Scrivi a ${verification.to}`
+              : `Scrivi su WhatsApp al ${verification.to}`}
+          </a>
+        ) : verification.channel === "email" ? (
+          <span className="break-all">Email a {verification.to}</span>
+        ) : (
+          `Messaggio WhatsApp al ${verification.to}`
+        )
       return [{ key: "Verifica", value: label }]
     }
   }

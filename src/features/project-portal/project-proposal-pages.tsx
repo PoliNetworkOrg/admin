@@ -26,11 +26,13 @@ import {
   editorValues,
   lengthErrors,
   PROPOSAL_LIMITS,
+  proposesNothing,
   publishedContent,
 } from "./project-content"
 import { ProjectEditor } from "./project-editor"
+import { claimMessage } from "./project-message"
 import { isStaleError, PROJECT_PORTAL_ERRORS } from "./project-portal-errors"
-import { claimMessage, muted, ProjectMark, RequestStatusBadge, StaleNotice } from "./project-portal-ui"
+import { muted, ProjectMark, RequestStatusBadge, StaleNotice } from "./project-portal-ui"
 import type {
   ProjectContent,
   ProjectDetail,
@@ -60,7 +62,12 @@ function snapshot(values: EditorValues, extra: { message?: string; verifying?: V
 }
 
 function focusFirstError() {
-  requestAnimationFrame(() => document.querySelector<HTMLElement>("[aria-invalid=true]")?.focus())
+  requestAnimationFrame(() => {
+    const invalid = document.querySelector<HTMLElement>("[aria-invalid=true]")
+    // A radio group takes no focus itself: its first option does.
+    const target = invalid?.matches("[role=radiogroup]") ? invalid.querySelector<HTMLElement>("[role=radio]") : invalid
+    target?.focus()
+  })
 }
 
 /**
@@ -96,12 +103,14 @@ type Saved = { requestId: string; revision: number }
  * The logo goes into the saved draft at once: a draft never saved is saved first. The draft's revision moves on, and
  * so does what counts as saved.
  *
- * The upload names no revision, and moves the draft's on by one. Any other result means that someone else saved the
- * draft since the page read it: taking that revision would let the next save overwrite theirs, so it is stale instead.
+ * The upload names the draft's revision, so one saved by someone else since is refused with its logo intact. A backend
+ * older than that ignores it, and any result but the next revision means the same: taking it would let the next save
+ * overwrite theirs, so it is stale instead.
  */
 async function uploadInto(upload: ReturnType<typeof useServerFn<typeof uploadProjectLogo>>, draft: Saved, file: File) {
   const form = new FormData()
   form.set("requestId", draft.requestId)
+  form.set("revision", String(draft.revision))
   form.set("file", file)
   const result = await upload({ data: form })
   if (result.revision !== draft.revision + 1) throw new Error(PROJECT_PORTAL_ERRORS.STALE_REVISION)
@@ -307,13 +316,13 @@ export function ProjectNewPage({
                   setVerifying(next)
                 }}
                 contacts={contacts}
-                message={claimMessage(title, "creation")}
+                message={claimMessage(title, accountEmail, "creation")}
                 error={contactError}
+                choiceError={choiceError}
                 onBlur={() => {
                   if (contactError) setContactError(verificationOf(verifying, contacts).problem)
                 }}
               />
-              {choiceError && <InlineAlert tone="danger">{choiceError}</InlineAlert>}
             </fieldset>
           </SectionCard>
         </div>
@@ -376,6 +385,9 @@ export function ProjectChangePage({
   const save = useServerFn(saveProjectChange)
   const submit = useServerFn(submitProjectRequest)
   const upload = useServerFn(uploadProjectLogo)
+  // What the website showed when the editor opened: the fields still equal to it are not proposed. A draft read from a
+  // backend that doesn't say it leaves that to the backend.
+  const [startedFrom] = useState(() => (change ? (change.published ?? undefined) : publishedContent(project)))
   const [values, setValues] = useState(() => editorValues(change?.content ?? publishedContent(project)))
   const [saved, setSaved] = useState(() => snapshot(values))
   const [proposal, setProposal] = useState<Saved | null>(
@@ -396,6 +408,7 @@ export function ProjectChangePage({
     }
     const { slug: _slug, ...content }: ProjectContent = parsed.content
     const data: SaveChangeInput = { projectId: project.id, content }
+    if (startedFrom) data.startedFrom = startedFrom
     if (proposal) data.revision = proposal.revision
     const result = await save({ data })
     const next = { requestId: result.id, revision: result.revision }
@@ -404,7 +417,17 @@ export function ProjectChangePage({
     return next
   }
 
+  /** With no draft yet, saving the project as it is would leave its owners a proposal that changes nothing. */
+  function nothingToPropose() {
+    if (proposal) return false
+    const { content } = contentOf(values, { creation: false, complete: false })
+    if (!content || !proposesNothing(content, publishedContent(project))) return false
+    appToast.error(PROJECT_PORTAL_ERRORS.NO_CHANGES)
+    return true
+  }
+
   async function run(kind: "save" | "submit", action: () => Promise<void>) {
+    if (nothingToPropose()) return
     setPending(kind)
     try {
       await action()
@@ -453,7 +476,11 @@ export function ProjectChangePage({
         width="record"
         back={{
           label: project.title,
-          link: { to: "/dashboard/projects/$projectId", params: { projectId: String(project.id) } },
+          link: {
+            to: "/dashboard/projects/$projectId",
+            params: { projectId: String(project.id) },
+            search: { tab: "requests" },
+          },
         }}
         context="Proponi una modifica"
         right={

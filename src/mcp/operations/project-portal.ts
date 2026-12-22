@@ -1,3 +1,4 @@
+import { proposalChangeSchema, proposalCreationSchema } from "@/features/project-portal/project-content"
 import { logoUploadFields } from "@/features/project-portal/project-logo"
 import {
   claimSchema,
@@ -10,8 +11,6 @@ import {
   projectSupportContactsSchema,
   requestRefSchema,
   reviewFilterSchema,
-  saveChangeSchema,
-  saveCreationSchema,
   submitSchema,
   withdrawSchema,
 } from "@/features/project-portal/project-portal.contract"
@@ -79,7 +78,7 @@ export const projectPortalOperations = [
     guard: "projectSelfMiddleware",
     input: requestRefSchema,
     description:
-      "One of the caller's own requests (id from projects.mine), or a change proposal of a project the caller owns (openChange.id from projects.get): its verification, revision, and for a new project or a change its content (title, slug, descriptions, link, logo, resources) and, once sent, the base it was sent against. Null if none.",
+      "One of the caller's own requests (id from projects.mine), or a change proposal of a project the caller owns (openChange.id from projects.get): its verification (null once deleted: on withdrawal or closure, and 30 days after a decision), revision, and for a new project or a change its content (title, slug, descriptions, link, logo, resources) and, once sent, the base it was sent against, or while a change is a draft what the website shows now (published). Null if none.",
   }),
   read("projects.supportContacts.get", getProjectSupportContacts, {
     guard: "projectSelfMiddleware",
@@ -100,28 +99,28 @@ export const projectPortalOperations = [
   }),
   write("projects.creations.save", saveProjectCreation, {
     guard: "projectSelfMiddleware",
-    input: saveCreationSchema,
+    input: proposalCreationSchema,
     description:
-      "Save a new project as a draft, private to the caller until sent. id: a new UUID generated once per project and reused on every save and retry (the same save again changes nothing). content: { title, slug? (a suggestion, lowercase kebab-case with a letter; omit to have it generated), descriptionIt, descriptionEn, link (http/https or null), logo (null, or the URL projects.requests.uploadLogo returned), resources: [{ kind: web|telegram|windows|macos|linux|android|ios|source, url, labelIt, labelEn }] in website order }; never a category, which only Web › Projects sets. message and verification (as in projects.claim) may be empty in a draft; projects.requests.submit needs both. revision: the draft's, from the previous save, when it exists. Only with the user's own words.",
+      "Save a new project as a draft, private to the caller until sent. id: a new UUID generated once per project and reused on every save and retry (the same save again changes nothing). content: { title (at most 160 characters), slug? (a suggestion, lowercase kebab-case with a letter; omit to have it generated), descriptionIt, descriptionEn (at most 5,000 characters each), link (http/https or null), logo (null, or the URL projects.requests.uploadLogo returned), resources: [{ kind: web|telegram|windows|macos|linux|android|ios|source, url, labelIt, labelEn }] in website order }; never a category, which only Web › Projects sets. message, verification (as in projects.claim) and either description may be empty in a draft; projects.requests.submit needs them all. revision: the draft's, from the previous save, when it exists. Only with the user's own words.",
   }),
   write("projects.changes.save", saveProjectChange, {
     guard: "projectSelfMiddleware",
-    input: saveChangeSchema,
+    input: proposalChangeSchema,
     description:
-      "Create or update the single open change proposal of a project the caller owns (projectId), shared by all its owners: content is the whole project as it should look (as projects.creations.save, without slug; read the current one with projects.get, and the draft with projects.requests.mine). revision: the open proposal's (projects.get openChange.revision), omitted when there is none. The website keeps the published version until the IT Lead approves.",
+      "Create or update the single open change proposal of a project the caller owns (projectId), shared by all its owners: content is the whole project as it should look (as projects.creations.save, without slug; read the current one with projects.get, and the draft with projects.requests.mine). startedFrom: always send the published content you started from, unchanged: the draft's published (projects.requests.mine) when a proposal is open, otherwise title, descriptionIt, descriptionEn, link, logo and resources as projects.get returned them. Fields of content equal to it follow the website; every other one is proposed. revision: the open proposal's (projects.get openChange.revision), omitted when there is none. The website keeps the published version until the IT Lead approves.",
   }),
   write("projects.requests.submit", submitProjectRequest, {
     guard: "projectSelfMiddleware",
     input: submitSchema,
     description:
-      "Send a draft new project or change (id and revision from its last save) to the IT Lead. A new project needs a message and a verification; a change must differ from what the website shows. Only when the user asks to send it.",
+      "Send a draft new project or change (id and revision from its last save) to the IT Lead. Both need the Italian and the English description. A new project also needs a message and a verification; a change must differ from what the website shows. Only when the user asks to send it.",
   }),
   write("projects.requests.uploadLogo", uploadProjectLogo, {
     guard: "projectSelfMiddleware",
     input: logoUploadFields,
     files: [{ field: "file", required: true, description: "The logo: a PNG or JPEG image (not SVG) up to 1 MiB." }],
     description:
-      "Upload the logo of a saved draft (requestId: a draft new project's id, or the open change's): it is saved in the draft at once and the draft's revision moves on, so use the returned revision for the next save, with the returned url as content.logo.",
+      "Upload the logo of a saved draft (requestId: a draft new project's id, or the open change's; revision: that draft's, always send it, so that another owner's save is never replaced): it is saved in the draft at once and the draft's revision moves on, so use the returned revision for the next save, with the returned url as content.logo.",
   }),
   read("projects.invites.list", getProjectInvites, {
     guard: "projectSelfMiddleware",

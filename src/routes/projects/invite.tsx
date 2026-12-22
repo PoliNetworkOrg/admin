@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button"
 import { TextField } from "@/features/association-portal/portal-ui"
 import { getDashboardAccess } from "@/features/auth/auth.functions"
 import { acceptProjectInvitation, getProjectInvitation } from "@/features/project-portal/project-invitation.functions"
-import { claimMessage, formatDate, muted, ProjectMark } from "@/features/project-portal/project-portal-ui"
+import { claimMessage } from "@/features/project-portal/project-message"
+import { formatDate, muted, ProjectMark } from "@/features/project-portal/project-portal-ui"
 import type { ProjectInvitation, ProjectSupportContacts } from "@/features/project-portal/project-portal.contract"
 import { getProjectSupportContacts } from "@/features/project-portal/project-portal.functions"
 import { VerificationFields, verificationOf, verificationState } from "@/features/project-portal/project-verification"
@@ -279,7 +280,7 @@ function OpenInvitation({
               setVerifying(next)
             }}
             contacts={contacts}
-            message={claimMessage(invitation.title)}
+            message={claimMessage(invitation.title, accountEmail)}
             error={contactError}
             onBlur={() => {
               if (contactError) setContactError(verificationOf(verifying, contacts).problem)

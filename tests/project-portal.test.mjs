@@ -2,12 +2,18 @@ import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
 
+import { TRPCClientError } from "@trpc/client"
+
+import { claimMessage, verificationDeleted } from "../src/features/project-portal/project-message.ts"
 import {
+  CLAIM_ERRORS,
   PROJECT_PORTAL_ERRORS,
   projectPortalError,
+  projectPortalFailure,
   projectPortalReasonOf,
 } from "../src/features/project-portal/project-portal-errors.ts"
 import { PROJECT_PORTAL_REASONS } from "../src/features/project-portal/project-portal.contract.ts"
+import { failureMessage } from "../src/mcp/failure.ts"
 
 const preview = { sub: "agent-preview-user", name: "Preview Agent", email: "agent@polinetwork.org" }
 const itLead = ["admin:access", "projects:review"]
@@ -48,6 +54,47 @@ void test("a reason is read from the error or the error it wraps; anything else 
   assert.equal(projectPortalError(new Error('relation "x" does not exist'), "Riprova."), "Riprova.")
 })
 
+void test("a claim on a full project never tells its requester to remove an owner", () => {
+  const full = { data: { code: "CONFLICT", reason: "OWNER_LIMIT" } }
+  assert.equal(projectPortalError(full, "Riprova.", CLAIM_ERRORS), CLAIM_ERRORS.OWNER_LIMIT)
+  assert.doesNotMatch(CLAIM_ERRORS.OWNER_LIMIT, /[Rr]imuov/)
+  assert.equal(projectPortalError(full, "Riprova."), PROJECT_PORTAL_ERRORS.OWNER_LIMIT)
+})
+
+void test("a translated failure keeps its kind for the MCP, and nothing of the original for the browser", () => {
+  const lost = projectPortalFailure(new TRPCClientError("fetch failed: http://backend.internal"), "Riprova.")
+  assert.equal(lost.message, "Riprova.")
+  assert.deepEqual(new Set(Reflect.ownKeys(lost)), new Set(["message", "stack"]))
+  assert.match(failureMessage("write", lost), /^Riprova\. The change may have been applied anyway/)
+  assert.match(failureMessage("destructive", lost), /may have been applied anyway/)
+  assert.equal(failureMessage("read", lost), "Riprova.")
+  const refused = (data) =>
+    projectPortalFailure(TRPCClientError.from({ error: { code: 0, message: "x", data } }), "No.")
+  assert.match(failureMessage("write", refused({ code: "FORBIDDEN" })), /refresh_permissions.*\(No\.\)/)
+  assert.equal(
+    failureMessage("write", refused({ code: "CONFLICT", reason: "CLAIM_OPEN" })),
+    `CONFLICT: ${PROJECT_PORTAL_ERRORS.CLAIM_OPEN}`
+  )
+})
+
+void test("the prepared message names the account that asked", () => {
+  assert.match(claimMessage("Polimappe", "elena@example.org").text, /Polimappe .*con l’account elena@example\.org\.$/)
+  assert.match(
+    claimMessage("Orari", "elena@example.org", "creation").text,
+    /nuovo progetto Orari .*elena@example\.org\.$/
+  )
+  assert.match(claimMessage("Polimappe", "").text, /nel portale Progetti\.$/)
+})
+
+void test("a verification missing from a finished request was deleted; a change never had one", () => {
+  const request = (kind, status, verification = null) => ({ kind, status, verification })
+  assert.equal(verificationDeleted(request("claim", "approved")), true)
+  assert.equal(verificationDeleted(request("creation", "withdrawn")), true)
+  assert.equal(verificationDeleted(request("claim", "submitted")), false)
+  assert.equal(verificationDeleted(request("change", "approved")), false)
+  assert.equal(verificationDeleted(request("claim", "approved", { method: "phone", phone: "+39 02 0000000" })), false)
+})
+
 void test("every Progetti mutation shows the backend's refusal in Italian", async () => {
   for (const file of [
     "project-portal.functions.ts",
@@ -59,7 +106,7 @@ void test("every Progetti mutation shows the backend's refusal in Italian", asyn
       if (!fn.includes('method: "POST"')) continue
       assert.match(
         fn,
-        /projectPortalError\(error, "/,
+        /throw projectPortalFailure\(\s*error,/,
         `${file}: ${fn.slice(0, fn.indexOf(" "))} shows untranslated errors`
       )
     }
@@ -420,6 +467,132 @@ void test("a change sent back follows the direct edits made since, in the fields
   assert.ok(!service.mine(owner).requests.some((request) => request.id === change.id))
 })
 
+void test("a draft discarded before it was sent never reaches the IT Lead; one sent and withdrawn does, without its verification", async () => {
+  const portal = await fixture("none")
+  const { service } = portal
+  const me = portal.viewer(preview, [])
+  const verification = { method: "phone", phone: "+39 02 0000000" }
+  const never = crypto.randomUUID()
+  const draft = service.saveCreation(me, { id: never, content: content(), message: "Privato.", verification })
+  service.withdraw(me, { id: never, revision: draft.revision })
+  assert.ok(!service.review.list().some((request) => request.id === never))
+  assert.equal(
+    refusal(() => service.review.get(never)),
+    "REQUEST_NOT_FOUND"
+  )
+  const id = crypto.randomUUID()
+  const second = service.saveCreation(me, { id, content: content(), message: "L’ho scritta io.", verification })
+  const sent = service.submit(me, { id, revision: second.revision })
+  assert.deepEqual(service.review.get(id).verification, verification)
+  service.withdraw(me, { id, revision: sent.revision })
+  assert.equal(service.review.get(id).verification, null)
+})
+
+void test("neither a new project nor a change is sent without both descriptions", async () => {
+  const portal = await fixture("owner")
+  const { service } = portal
+  const me = portal.viewer(preview, [])
+  const id = crypto.randomUUID()
+  const verification = { method: "email", email: preview.email }
+  const draft = service.saveCreation(me, { id, content: content({ descriptionEn: "" }), message: "Mio.", verification })
+  assert.equal(
+    refusal(() => service.submit(me, { id, revision: draft.revision })),
+    "DESCRIPTION_REQUIRED"
+  )
+  const { openChange } = service.get(me, 1)
+  const change = service.request(me, openChange.id)
+  const saved = service.saveChange(me, {
+    projectId: 1,
+    content: { ...change.content, descriptionIt: " " },
+    startedFrom: change.published,
+    revision: change.revision,
+  })
+  assert.equal(
+    refusal(() => service.submit(me, { id: saved.id, revision: saved.revision })),
+    "DESCRIPTION_REQUIRED"
+  )
+})
+
+void test("what the editor started from tells its owner's edits from the direct ones made meanwhile", async () => {
+  const { service } = await fixture("reviewer")
+  const owner = { sub: "sample-owner", reviewer: false }
+  // Opened when the site showed the old English description, which Web › Projects has changed since.
+  const waiting = service.review.list({ kind: "change", status: "submitted" })[0]
+  const { base: opened, published: live } = service.review.get(waiting.id)
+  const back = service.withdraw(owner, { id: waiting.id, revision: waiting.revision })
+  service.withdraw(owner, { id: waiting.id, revision: back.revision })
+  const input = { projectId: waiting.projectId, content: { ...opened, title: "Polimappe 2" }, startedFrom: opened }
+  const first = service.saveChange(owner, input)
+  assert.equal(first.content.descriptionEn, live.descriptionEn)
+  assert.deepEqual(first.published, live)
+  // The same save again answers as it did.
+  assert.equal(service.saveChange(owner, input).revision, first.revision)
+  const sent = service.submit(owner, { id: first.id, revision: first.revision })
+  const detail = service.review.get(first.id)
+  assert.deepEqual({ ...detail.content, title: detail.base.title }, detail.base)
+  // The older text put back on purpose, by someone who read the new one, is proposed.
+  const draft = service.withdraw(owner, { id: first.id, revision: sent.revision })
+  const restored = service.saveChange(owner, {
+    projectId: waiting.projectId,
+    content: { ...first.content, descriptionEn: opened.descriptionEn },
+    startedFrom: live,
+    revision: draft.revision,
+  })
+  assert.equal(restored.content.descriptionEn, opened.descriptionEn)
+  assert.equal(service.request(owner, first.id).content.descriptionEn, opened.descriptionEn)
+})
+
+void test("a logo upload with an old revision is refused before it replaces another owner's", async () => {
+  const portal = await fixture("owner")
+  const { service } = portal
+  const me = portal.viewer(preview, [])
+  const { id, revision } = service.get(me, 1).openChange
+  const file = new File([pngBytes], "logo.png", { type: "image/png" })
+  const saved = await service.uploadLogo(me, { requestId: id, file, revision })
+  assert.equal(await refusalOf(() => service.uploadLogo(me, { requestId: id, file, revision })), "STALE_REVISION")
+  assert.equal(service.request(me, id).content.logo, saved.url)
+  // The form carries it as text; a malformed one is refused.
+  const { projectLogoFormSchema } = await import("../src/features/project-portal/project-logo.ts")
+  const form = (value) => {
+    const data = new FormData()
+    data.set("requestId", id)
+    data.set("file", file)
+    if (value !== undefined) data.set("revision", value)
+    return projectLogoFormSchema.safeParse(data).success
+  }
+  assert.deepEqual([form(), form("3"), form("-1"), form("x")], [true, true, false, false])
+})
+
+void test("the saves refuse texts Web › Projects would, for the MCP too", async () => {
+  const { proposalChangeSchema, proposalCreationSchema } =
+    await import("../src/features/project-portal/project-content.ts")
+  const { slug: _slug, ...change } = content()
+  const creation = (overrides) =>
+    proposalCreationSchema.safeParse({ id: crypto.randomUUID(), content: content(overrides), message: "" }).success
+  const edit = (overrides) =>
+    proposalChangeSchema.safeParse({ projectId: 1, content: { ...change, ...overrides }, startedFrom: change }).success
+  for (const accepts of [creation, edit]) {
+    assert.equal(accepts({}), true)
+    assert.equal(accepts({ title: "a".repeat(161) }), false)
+    assert.equal(accepts({ descriptionEn: "a".repeat(5001) }), false)
+  }
+  // A longer text already published is still what the editor started from.
+  const long = { ...change, descriptionIt: "a".repeat(9000) }
+  assert.equal(proposalChangeSchema.safeParse({ projectId: 1, content: change, startedFrom: long }).success, true)
+})
+
+void test("a proposal that changes nothing is told apart, and a deleted logo is no removal", async () => {
+  const { comparedContent, proposesNothing } = await import("../src/features/project-portal/project-content.ts")
+  const published = { ...content({ logo: "https://example.org/logo.png" }), title: " Bacheca esami " }
+  const saved = { ...published, title: "Bacheca esami" }
+  assert.equal(proposesNothing(saved, published), true)
+  assert.equal(proposesNothing({ ...saved, link: null }, published), false)
+  const gone = { ...saved, title: "Altro", logo: null }
+  for (const status of ["withdrawn", "closed"])
+    assert.deepEqual(comparedContent(status, gone, published), { ...gone, logo: published.logo })
+  assert.equal(comparedContent("submitted", gone, published).logo, null)
+})
+
 void test("the comparison tells added, removed, relabelled and moved links apart", async () => {
   const { compareResources, changedFields, contentOf, slugError } =
     await import("../src/features/project-portal/project-content.ts")
@@ -439,6 +612,10 @@ void test("the comparison tells added, removed, relabelled and moved links apart
   assert.equal(relabelled.changed.length, 1)
   assert.equal(relabelled.reordered, false)
   assert.equal(compareResources(before, [before[1], before[0], before[2]]).reordered, true)
+  // Two links to the same address, swapped: only their labels say so.
+  const swapped = [link("windows", "https://b.example", "x64"), link("windows", "https://b.example", "ARM64")]
+  const { added, removed, changed, reordered } = compareResources(swapped, swapped.toReversed())
+  assert.deepEqual([added.length, removed.length, changed.length, reordered], [0, 0, 0, true])
   const base = { title: "A", descriptionIt: "", descriptionEn: "", link: null, logo: null, resources: before }
   assert.deepEqual(changedFields(base, { ...base, title: "B" }), { fields: ["title"], resources: false })
 

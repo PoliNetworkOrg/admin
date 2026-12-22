@@ -8,18 +8,20 @@ Il backend controlla a ogni richiesta chi è responsabile di cosa: PoliNetwork A
 
 1. **Gestione di un progetto esistente**: la persona sceglie il progetto, scrive un messaggio privato per l’IT Lead e indica come verificare il proprio ruolo (un messaggio a uno dei Recapiti, oppure essere contattata via email o telefono). Con l’approvazione diventa responsabile.
 2. **Nuovo progetto**: «Proponi un nuovo progetto» apre `/dashboard/projects/new`, con titolo, indirizzo suggerito, descrizioni italiana e inglese, link, logo e link alle risorse (download, codice, pagine). La proposta si salva come bozza in qualsiasi momento, anche senza verifica; per inviarla servono entrambe le descrizioni, un messaggio per l’IT Lead e la verifica. Con l’approvazione il progetto va online nella categoria News, in fondo, e chi l’ha proposto ne diventa responsabile. Al massimo 10 proposte aperte per persona.
-3. **Modifica di un progetto**: dalla pagina del progetto un responsabile sceglie «Modifica» e prepara la nuova versione nello stesso editor, senza categoria né indirizzo, che restano all’IT Lead. Un progetto ha al più una proposta aperta, condivisa da tutti i suoi responsabili: ognuno la vede, la modifica e la invia con «Invia per la revisione». Il sito non cambia finché l’IT Lead non approva. Finché è una bozza, i campi che non cambia seguono le modifiche fatte nel frattempo da Web › Projects. Chi lascia il progetto non vede più la proposta aperta, nemmeno se l’ha inviata.
+3. **Modifica di un progetto**: dalla pagina del progetto un responsabile sceglie «Modifica» e prepara la nuova versione nello stesso editor, senza categoria né indirizzo, che restano all’IT Lead. Un progetto ha al più una proposta aperta, condivisa da tutti i suoi responsabili: ognuno la vede, la modifica e la invia con «Invia per la revisione». Il sito non cambia finché l’IT Lead non approva. Finché è una bozza, i campi che non cambia seguono le modifiche fatte nel frattempo da Web › Projects: a ogni salvataggio l’editor manda anche la versione pubblicata da cui è partito, così il backend distingue i campi modificati da quelli rimasti com’erano. Anche per inviare una modifica servono entrambe le descrizioni. Chi lascia il progetto non vede più la proposta aperta, nemmeno se l’ha inviata.
 
 L’editor non chiede la categoria: la sceglie l’IT Lead da Web › Projects. Titolo e descrizioni hanno gli stessi limiti di Web › Projects (160 e 5000 caratteri): un testo già online più lungo va accorciato prima di salvare la bozza. Il logo è un PNG o JPEG fino a 1 MiB caricato dal portale dopo il primo salvataggio della bozza (per questo serve almeno il titolo); il backend non accetta URL esterni, così un logo approvato non può cambiare in seguito. I link alle risorse si riordinano trascinandoli, come in Web › Projects.
 
 ## Stati
 
-- **Bozza**: visibile solo a chi la prepara (per una modifica, a tutti i responsabili). Si può scartare.
+- **Bozza**: visibile solo a chi la prepara (per una modifica, a tutti i responsabili). Si può scartare: se non è mai stata inviata, l’IT Lead non la vede nemmeno dopo.
 - **Inviata**: aspetta l’IT Lead e non si può più modificare. «Ritira» riporta una modifica in bozza; una proposta di nuovo progetto o una richiesta di gestione ritirate si chiudono.
 - **Rifiutata**: una modifica rifiutata torna in bozza con la motivazione dell’IT Lead in cima, da correggere e inviare di nuovo; un nuovo progetto rifiutato si chiude con la motivazione.
 - **Approvata**: il sito mostra la nuova versione.
 
 Ogni salvataggio porta la revisione della richiesta. Se qualcuno l’ha cambiata nel frattempo (un altro responsabile, o la stessa persona da un’altra scheda), la pagina lo dice e chiede di ricaricare invece di sovrascriverla. L’ID di una nuova proposta nasce quando si apre il modulo, quindi un nuovo tentativo dopo un errore ritrova la stessa bozza.
+
+I dati per la verifica (email, telefono o Recapito scelto) sono personali: il backend li elimina subito quando la richiesta è ritirata o chiusa, e 30 giorni dopo l’approvazione o il rifiuto. La pagina della richiesta lo dice.
 
 ## Revisione dell’IT Lead
 

@@ -1,5 +1,6 @@
 import { z } from "zod"
 
+import { translatedError } from "../../lib/translated-error.ts"
 import {
   MAX_DAILY_PROJECT_INVITES,
   MAX_OPEN_CREATIONS,
@@ -20,6 +21,11 @@ export const PROJECT_PORTAL_ERRORS = {
   REQUEST_NOT_FOUND: "Richiesta non trovata.",
   UNLISTED_CONTACT: "Il recapito scelto non è più tra quelli di PoliNetwork. Ricarica la pagina e scegline un altro.",
   ACCOUNT_NOT_FOUND: "Nessun account PoliNetwork usa questo indirizzo.",
+  ACCOUNT_AMBIGUOUS:
+    "Più di un account usa questo indirizzo: chiedi alla persona di aprire il progetto nel portale e premere «Gestisci questo progetto», poi approva la sua richiesta.",
+  ACCOUNT_MERGED:
+    "L’account è stato unito a un altro. Se è il tuo, accedi di nuovo; altrimenti ricarica la pagina e riprova.",
+  DIRECTORY_UNAVAILABLE: "L’elenco degli account non è disponibile. Riprova tra poco.",
   DUPLICATE_SLUG: "Un altro progetto usa già questo indirizzo. Scegline un altro.",
   INVALID_LOGO_TYPE: "Il logo deve essere un’immagine PNG o JPEG valida, fino a 4 megapixel.",
   LOGO_TOO_LARGE: "Il logo non può superare 1 MiB.",
@@ -27,12 +33,20 @@ export const PROJECT_PORTAL_ERRORS = {
   REQUEST_SUBMITTED: "La proposta è in attesa dell’IT Lead: ritirala prima di modificarla.",
   VERIFICATION_REQUIRED: "Scegli come l’IT Lead può verificare che il progetto è tuo.",
   MESSAGE_REQUIRED: "Scrivi un messaggio per l’IT Lead.",
+  DESCRIPTION_REQUIRED: "Scrivi la descrizione sia in italiano sia in inglese prima di inviare.",
   NO_CHANGES: "La proposta non cambia nulla di quello che mostra il sito.",
   OPEN_REQUEST_LIMIT: `Puoi avere al massimo ${MAX_OPEN_CREATIONS} nuovi progetti aperti, tra bozze e proposte in attesa.`,
   INVITE_NOT_FOUND: "L’invito è scaduto, è stato revocato o è già stato usato.",
   INVITE_OPEN: "Questo indirizzo ha già un invito in attesa per il progetto.",
   INVITE_LIMIT: `Troppi inviti: un indirizzo si invita al massimo una volta al giorno, e ogni account ne invia al massimo ${MAX_DAILY_PROJECT_INVITES} al giorno. Riprova domani.`,
 } satisfies Record<ProjectPortalReason, string>
+
+type ReasonCopy = Partial<Record<ProjectPortalReason, string>>
+
+/** A claim on a full project: its requester can't remove an owner, unlike whoever adds one. */
+export const CLAIM_ERRORS = {
+  OWNER_LIMIT: `Il progetto ha già il numero massimo di owner (${MAX_PROJECT_OWNERS}, contando gli inviti in attesa): chiedi a uno di loro o all’IT Lead di fare posto.`,
+} satisfies ReasonCopy
 
 const reasoned = z.object({ data: z.object({ reason: projectPortalReasonSchema }) })
 const tooMany = z.object({ data: z.object({ code: z.literal("TOO_MANY_REQUESTS") }) })
@@ -51,11 +65,16 @@ export function projectPortalReasonOf<Cause>(error: Cause, depth = 0): ProjectPo
 
 /**
  * The Italian message for a failed call: the reason's own copy, else `fallback`. Never the backend's English message,
- * which may name internals.
+ * which may name internals. `copy` replaces the reason's sentence where the reader can do something else about it.
  */
-export function projectPortalError<Cause>(error: Cause, fallback: string) {
+export function projectPortalError<Cause>(error: Cause, fallback: string, copy: ReasonCopy = {}) {
   const reason = projectPortalReasonOf(error)
-  return reason ? PROJECT_PORTAL_ERRORS[reason] : fallback
+  return reason ? (copy[reason] ?? PROJECT_PORTAL_ERRORS[reason]) : fallback
+}
+
+/** What a mutation throws: the Italian message, with the failure's kind kept on the server for the MCP. */
+export function projectPortalFailure<Cause>(error: Cause, fallback: string, copy?: ReasonCopy) {
+  return translatedError(projectPortalError(error, fallback, copy), error)
 }
 
 /** Whether the backend refused a logo upload because the account uploaded too many lately (no reason of its own). */

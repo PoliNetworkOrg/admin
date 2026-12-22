@@ -3,7 +3,12 @@ import { z } from "zod"
 
 import { projectSelfMiddleware } from "@/server/auth.middleware"
 
-import { loggableInvitationError, projectPortalError, projectPortalReasonOf } from "./project-portal-errors"
+import {
+  CLAIM_ERRORS,
+  loggableInvitationError,
+  projectPortalFailure,
+  projectPortalReasonOf,
+} from "./project-portal-errors"
 import { projectPortalApi } from "./project-portal.api.server"
 import { acceptInviteSchema } from "./project-portal.contract"
 
@@ -63,6 +68,10 @@ export const acceptProjectInvitation = createServerFn({ method: "POST" })
       }
       if (projectPortalReasonOf(error) === "VERIFICATION_REQUIRED") return { status: "unverified" } as const
       // Among others, the account directory is unreachable (SERVICE_UNAVAILABLE): nothing was accepted.
-      throw new Error(projectPortalError(error, "Impossibile accettare l’invito in questo momento. Riprova tra poco."))
+      throw projectPortalFailure(
+        error,
+        "Impossibile accettare l’invito in questo momento. Riprova tra poco.",
+        CLAIM_ERRORS
+      )
     }
   })

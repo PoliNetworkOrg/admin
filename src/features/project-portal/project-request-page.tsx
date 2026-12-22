@@ -26,7 +26,8 @@ import { cn } from "@/lib/utils"
 import { ReasonDialog } from "../association-portal/portal-ui"
 import { projectSlugFromTitle, projectWebsiteUrl } from "../projects/projects.validation"
 import { ProjectComparison, ProjectPreview } from "./project-comparison"
-import { slugError } from "./project-content"
+import { comparedContent, slugError } from "./project-content"
+import { VERIFICATION_DELETED, verificationDeleted } from "./project-message"
 import {
   formatDate,
   ownerSourceLabel,
@@ -83,6 +84,8 @@ export function ProjectRequestPage({
     request.kind === "creation"
       ? (request.content?.title ?? "il progetto")
       : (request.projectTitle ?? request.project?.title ?? "il progetto")
+  /** What a change is compared with: the version it was sent against. */
+  const before = request.base ?? request.published ?? request.content
   const owners = request.project?.owners ?? []
   const decidable = request.status === "submitted"
   const alreadyOwner = owners.some((owner) => owner.sub === request.requester.sub)
@@ -189,11 +192,11 @@ export function ProjectRequestPage({
               </div>
             </SectionCard>
           )}
-          {request.kind === "change" && request.content && (
+          {request.kind === "change" && request.content && before && (
             <SectionCard title="Modifiche proposte">
               <ProjectComparison
-                before={request.base ?? request.published ?? request.content}
-                after={request.content}
+                before={before}
+                after={comparedContent(request.status, request.content, before)}
                 current={request.status === "submitted" ? request.published : undefined}
                 sentBase={request.base !== null}
                 heading="Cosa cambia sul sito"
@@ -228,7 +231,8 @@ export function ProjectRequestPage({
                         },
                       ]
                     : []),
-                  ...verificationItems(request.verification, projectName, false, request.kind),
+                  ...verificationItems(request.verification, projectName, null, request.kind),
+                  ...(verificationDeleted(request) ? [{ key: "Verifica", value: VERIFICATION_DELETED }] : []),
                   ...(request.decidedBy && request.decidedAt
                     ? [{ key: "Decisa da", value: `${request.decidedBy.name}, il ${formatDate(request.decidedAt)}` }]
                     : []),

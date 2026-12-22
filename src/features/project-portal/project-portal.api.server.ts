@@ -45,7 +45,7 @@ export function projectPortalApi(context: Context) {
       C.requestDetailSchema.parse(await client.mutation("web.projectPortal.saveChange", input)),
     submit: async (input: z.input<typeof C.submitSchema>) =>
       C.requestResultSchema.parse(await client.mutation("web.projectPortal.submit", input)),
-    /** FormData `{ requestId, file }`: the backend checks the image and saves it in the draft at once. */
+    /** FormData `{ requestId, file, revision? }`: the backend checks the image and saves it in the draft at once. */
     uploadLogo: async (input: FormData) =>
       C.uploadLogoResultSchema.parse(await client.mutation("web.projectPortal.uploadLogo", input)),
     reviewList: async (input: z.infer<typeof C.reviewFilterSchema>) =>
