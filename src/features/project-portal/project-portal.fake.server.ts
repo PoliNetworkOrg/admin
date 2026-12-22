@@ -1252,10 +1252,13 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
         return { projectId: project.id, sub: input.sub }
       },
     },
-    /** An open invitation, for its landing page: never the token or the full address. */
+    /**
+     * An open invitation, for its landing page: never the token or the full address. An owner of the project also reads
+     * one revoked or expired, with nothing left to accept.
+     */
     invitation: (viewer: Viewer, token: string): C.ProjectInvitation => {
-      const invite = invites.find((i) => i.tokenHash === tokenHash(token) && isOpen(i))
-      if (!invite) fail("INVITE_NOT_FOUND")
+      const invite = invites.find((i) => i.tokenHash === tokenHash(token) && !i.acceptedAt)
+      if (!invite || (!isOpen(invite) && !owns(invite.projectId, viewer.sub))) fail("INVITE_NOT_FOUND")
       const project = projectOf(invite.projectId)
       return {
         projectId: project.id,
@@ -1334,9 +1337,9 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
             request: request ? myRequest(request) : null,
           }
         }
-        if (!isOpen(invite)) fail("INVITE_NOT_FOUND")
         const project = projectOf(invite.projectId)
         if (owns(project.id, viewer.sub)) fail("ALREADY_OWNER")
+        if (!isOpen(invite)) fail("INVITE_NOT_FOUND")
         const sameAddress = usesAddress(viewer.sub, invite.email)
         const verification = input.verification ?? null
         if (!sameAddress) {

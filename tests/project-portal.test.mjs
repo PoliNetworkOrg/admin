@@ -828,6 +828,22 @@ void test("the fake follows the backend through invitations: who invites, the li
   assert.ok(left.some((invite) => invite.id === kept.id))
   assert.ok(!left.some((invite) => invite.id === theirs.id || invite.invitedBy.sub === preview.sub))
 
+  // Added by the IT Lead with an invitation open: the email's link says the project is already theirs.
+  const adding = await fixture("none")
+  const newOwner = adding.viewer(preview, [])
+  adding.service.owners.add(lead, { projectId: 2, email: preview.email })
+  assert.equal(adding.service.invitation(newOwner, AGENT_INVITE_TOKENS.sameAddress).mine, true)
+  assert.equal(
+    refusal(() => adding.service.invites.accept(newOwner, { token: AGENT_INVITE_TOKENS.sameAddress })),
+    "ALREADY_OWNER"
+  )
+  assert.equal(
+    refusal(() =>
+      adding.service.invitation({ sub: "sample-requester", reviewer: false }, AGENT_INVITE_TOKENS.sameAddress)
+    ),
+    "INVITE_NOT_FOUND"
+  )
+
   // The landing page: the address masked, and whether the account uses it.
   const own = service.invitation(me, AGENT_INVITE_TOKENS.sameAddress)
   assert.deepEqual(
