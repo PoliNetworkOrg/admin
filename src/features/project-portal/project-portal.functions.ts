@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start"
 
 import { projectSelfMiddleware } from "@/server/auth.middleware"
 
-import { projectPortalError, projectPortalReasonOf } from "./project-portal-errors"
+import { CLAIM_ERRORS, projectPortalFailure, projectPortalReasonOf } from "./project-portal-errors"
 import { projectPortalApi } from "./project-portal.api.server"
 import { claimSchema, projectRefSchema, requestRefSchema, withdrawSchema } from "./project-portal.contract"
 
@@ -48,7 +48,7 @@ export const claimProject = createServerFn({ method: "POST" })
       return await projectPortalApi(context).claim(data)
     } catch (error) {
       console.error(error)
-      throw new Error(projectPortalError(error, "Impossibile inviare la richiesta. Ricarica la pagina e riprova."))
+      throw projectPortalFailure(error, "Impossibile inviare la richiesta. Ricarica la pagina e riprova.", CLAIM_ERRORS)
     }
   })
 /** The requester takes back a claim the IT Lead hasn't decided yet. */
@@ -60,7 +60,7 @@ export const withdrawProjectRequest = createServerFn({ method: "POST" })
       return await projectPortalApi(context).withdraw(data)
     } catch (error) {
       console.error(error)
-      throw new Error(projectPortalError(error, "Impossibile ritirare la richiesta. Ricarica la pagina e riprova."))
+      throw projectPortalFailure(error, "Impossibile ritirare la richiesta. Ricarica la pagina e riprova.")
     }
   })
 /** The viewer stops managing the project, at once. */
@@ -72,6 +72,6 @@ export const leaveProject = createServerFn({ method: "POST" })
       return await projectPortalApi(context).leave(data)
     } catch (error) {
       console.error(error)
-      throw new Error(projectPortalError(error, "Impossibile lasciare il progetto. Ricarica la pagina e riprova."))
+      throw projectPortalFailure(error, "Impossibile lasciare il progetto. Ricarica la pagina e riprova.")
     }
   })

@@ -2,12 +2,17 @@ import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
 
+import { TRPCClientError } from "@trpc/client"
+
 import {
+  CLAIM_ERRORS,
   PROJECT_PORTAL_ERRORS,
   projectPortalError,
+  projectPortalFailure,
   projectPortalReasonOf,
 } from "../src/features/project-portal/project-portal-errors.ts"
 import { PROJECT_PORTAL_REASONS } from "../src/features/project-portal/project-portal.contract.ts"
+import { failureMessage } from "../src/mcp/failure.ts"
 
 const preview = { sub: "agent-preview-user", name: "Preview Agent", email: "agent@polinetwork.org" }
 const itLead = ["admin:access", "projects:review"]
@@ -48,6 +53,29 @@ void test("a reason is read from the error or the error it wraps; anything else 
   assert.equal(projectPortalError(new Error('relation "x" does not exist'), "Riprova."), "Riprova.")
 })
 
+void test("a claim on a full project never tells its requester to remove an owner", () => {
+  const full = { data: { code: "CONFLICT", reason: "OWNER_LIMIT" } }
+  assert.equal(projectPortalError(full, "Riprova.", CLAIM_ERRORS), CLAIM_ERRORS.OWNER_LIMIT)
+  assert.doesNotMatch(CLAIM_ERRORS.OWNER_LIMIT, /[Rr]imuov/)
+  assert.equal(projectPortalError(full, "Riprova."), PROJECT_PORTAL_ERRORS.OWNER_LIMIT)
+})
+
+void test("a translated failure keeps its kind for the MCP, and nothing of the original for the browser", () => {
+  const lost = projectPortalFailure(new TRPCClientError("fetch failed: http://backend.internal"), "Riprova.")
+  assert.equal(lost.message, "Riprova.")
+  assert.deepEqual(new Set(Reflect.ownKeys(lost)), new Set(["message", "stack"]))
+  assert.match(failureMessage("write", lost), /^Riprova\. The change may have been applied anyway/)
+  assert.match(failureMessage("destructive", lost), /may have been applied anyway/)
+  assert.equal(failureMessage("read", lost), "Riprova.")
+  const refused = (data) =>
+    projectPortalFailure(TRPCClientError.from({ error: { code: 0, message: "x", data } }), "No.")
+  assert.match(failureMessage("write", refused({ code: "FORBIDDEN" })), /refresh_permissions.*\(No\.\)/)
+  assert.equal(
+    failureMessage("write", refused({ code: "CONFLICT", reason: "CLAIM_OPEN" })),
+    `CONFLICT: ${PROJECT_PORTAL_ERRORS.CLAIM_OPEN}`
+  )
+})
+
 void test("every Progetti mutation shows the backend's refusal in Italian", async () => {
   for (const file of ["project-portal.functions.ts", "project-review.functions.ts"]) {
     const source = await readFile(new URL(`../src/features/project-portal/${file}`, import.meta.url), "utf8")
@@ -55,7 +83,7 @@ void test("every Progetti mutation shows the backend's refusal in Italian", asyn
       if (!fn.includes('method: "POST"')) continue
       assert.match(
         fn,
-        /projectPortalError\(error, "/,
+        /throw projectPortalFailure\(\s*error,\s*"/,
         `${file}: ${fn.slice(0, fn.indexOf(" "))} shows untranslated errors`
       )
     }

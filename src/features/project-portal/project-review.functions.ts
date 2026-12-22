@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start"
 
 import { projectReviewMiddleware } from "@/server/auth.middleware"
 
-import { projectPortalError, projectPortalReasonOf } from "./project-portal-errors"
+import { projectPortalFailure, projectPortalReasonOf } from "./project-portal-errors"
 import { projectPortalApi } from "./project-portal.api.server"
 import {
   addOwnerSchema,
@@ -55,7 +55,7 @@ export const approveProjectRequest = createServerFn({ method: "POST" })
       return await projectPortalApi(context).approve(data)
     } catch (error) {
       console.error(error)
-      throw new Error(projectPortalError(error, "Impossibile approvare la richiesta. Ricarica la pagina e riprova."))
+      throw projectPortalFailure(error, "Impossibile approvare la richiesta. Ricarica la pagina e riprova.")
     }
   })
 /** Rejects a request, with the reason its requester reads. */
@@ -67,7 +67,7 @@ export const rejectProjectRequest = createServerFn({ method: "POST" })
       return await projectPortalApi(context).reject(data)
     } catch (error) {
       console.error(error)
-      throw new Error(projectPortalError(error, "Impossibile rifiutare la richiesta. Ricarica la pagina e riprova."))
+      throw projectPortalFailure(error, "Impossibile rifiutare la richiesta. Ricarica la pagina e riprova.")
     }
   })
 /** Replaces the projects' Recapiti, apart from the associations' ones. */
@@ -79,7 +79,7 @@ export const setProjectSupportContacts = createServerFn({ method: "POST" })
       return await projectPortalApi(context).setSupportContacts(data)
     } catch (error) {
       console.error(error)
-      throw new Error(projectPortalError(error, "Impossibile salvare i recapiti. Ricarica la pagina e riprova."))
+      throw projectPortalFailure(error, "Impossibile salvare i recapiti. Ricarica la pagina e riprova.")
     }
   })
 /** Makes the account that uses the address an owner at once; a claim it had waiting is approved with it. */
@@ -91,7 +91,7 @@ export const addProjectOwner = createServerFn({ method: "POST" })
       return await projectPortalApi(context).addOwner(data)
     } catch (error) {
       console.error(error)
-      throw new Error(projectPortalError(error, "Impossibile aggiungere l’owner. Ricarica la pagina e riprova."))
+      throw projectPortalFailure(error, "Impossibile aggiungere l’owner. Ricarica la pagina e riprova.")
     }
   })
 export const removeProjectOwner = createServerFn({ method: "POST" })
@@ -102,6 +102,6 @@ export const removeProjectOwner = createServerFn({ method: "POST" })
       return await projectPortalApi(context).removeOwner(data)
     } catch (error) {
       console.error(error)
-      throw new Error(projectPortalError(error, "Impossibile rimuovere l’owner. Ricarica la pagina e riprova."))
+      throw projectPortalFailure(error, "Impossibile rimuovere l’owner. Ricarica la pagina e riprova.")
     }
   })

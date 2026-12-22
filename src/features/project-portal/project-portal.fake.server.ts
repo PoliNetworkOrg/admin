@@ -44,7 +44,10 @@ type Request = {
 }
 
 /** The backend's HTTP status for each reason (`STATUS_OF` in its service). */
-const STATUS_OF: Record<C.ProjectPortalReason, "BAD_REQUEST" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT"> = {
+const STATUS_OF: Record<
+  C.ProjectPortalReason,
+  "BAD_REQUEST" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "SERVICE_UNAVAILABLE"
+> = {
   ALREADY_OWNER: "CONFLICT",
   CLAIM_OPEN: "CONFLICT",
   OWNER_LIMIT: "CONFLICT",
@@ -55,6 +58,9 @@ const STATUS_OF: Record<C.ProjectPortalReason, "BAD_REQUEST" | "FORBIDDEN" | "NO
   REQUEST_NOT_FOUND: "NOT_FOUND",
   UNLISTED_CONTACT: "BAD_REQUEST",
   ACCOUNT_NOT_FOUND: "NOT_FOUND",
+  ACCOUNT_AMBIGUOUS: "CONFLICT",
+  ACCOUNT_MERGED: "CONFLICT",
+  DIRECTORY_UNAVAILABLE: "SERVICE_UNAVAILABLE",
 }
 
 /** A refusal where the real backend puts it (`error.data.reason`), for `projectPortalReasonOf`. */
@@ -349,7 +355,7 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
       if (!row) fail("REQUEST_NOT_FOUND")
       if (row.kind !== "claim" || row.status !== "submitted") fail("REQUEST_DECIDED")
       if (row.revision !== input.revision) fail("STALE_REVISION")
-      Object.assign(row, { status: "withdrawn", updatedAt: new Date(), revision: row.revision + 1 })
+      Object.assign(row, { status: "withdrawn", verification: null, updatedAt: new Date(), revision: row.revision + 1 })
       return { id: row.id, status: row.status, revision: row.revision }
     },
     leave: (viewer: Viewer, projectId: number) => {
