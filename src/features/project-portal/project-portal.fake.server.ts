@@ -1199,6 +1199,9 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
         const index = owners.findIndex((owner) => owner.projectId === project.id && owner.sub === input.sub)
         if (index === -1) fail("NOT_OWNER", "NOT_FOUND")
         owners.splice(index, 1)
+        // As the backend: whoever is removed doesn't come back through an invitation they sent before.
+        for (const invite of openInvitesOf(project.id))
+          if (invite.invitedBy === input.sub) invite.revokedAt = new Date()
         return { projectId: project.id, sub: input.sub }
       },
     },

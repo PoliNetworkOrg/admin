@@ -252,7 +252,7 @@ export function ManagedOwnersCard({
         title="Rimuovere l’owner?"
         description={
           removing
-            ? `${removing.name} non potrà più gestire ${project.title} dal portale. Per tornare a gestirlo dovrà inviare una nuova richiesta.`
+            ? `${removing.name} non potrà più gestire ${project.title} dal portale. Per tornare a gestirlo dovrà inviare una nuova richiesta. Gli inviti ancora aperti che ha mandato per il progetto vengono revocati.`
             : ""
         }
         confirmLabel="Rimuovi owner"

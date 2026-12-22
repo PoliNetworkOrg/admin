@@ -193,6 +193,6 @@ export const projectPortalOperations = [
     guard: "projectReviewMiddleware",
     input: removeOwnerSchema,
     description:
-      "Remove one owner (sub from projects.owners.list) from a project at once; managing it again takes a new claim.",
+      "Remove one owner (sub from projects.owners.list) from a project at once; managing it again takes a new claim. The open invitations they sent for the project are revoked.",
   }),
 ]

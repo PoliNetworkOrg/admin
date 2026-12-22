@@ -634,6 +634,15 @@ void test("the fake follows the backend through invitations: who invites, the li
     refusal(() => service.invites.create(me, { projectId: 1, email: "one.more@example.org" })),
     "OWNER_LIMIT"
   )
+  // An owner the IT Lead removes takes their open invitations along; the others stay.
+  const removal = await fixture("owner")
+  const removed = removal.viewer(preview, [])
+  const theirs = removal.service.invites.create(removed, { projectId: 1, email: "secondo@example.org" })
+  const kept = removal.service.invites.create(lead, { projectId: 1, email: "altro@example.org" })
+  removal.service.owners.remove({ projectId: 1, sub: preview.sub })
+  const left = removal.service.invites.list(lead, 1)
+  assert.ok(left.some((invite) => invite.id === kept.id))
+  assert.ok(!left.some((invite) => invite.id === theirs.id || invite.invitedBy.sub === preview.sub))
 
   // The landing page: the address masked, and whether the account uses it.
   const own = service.invitation(me, AGENT_INVITE_TOKENS.sameAddress)
