@@ -1,4 +1,4 @@
-import { getRouteApi, Link } from "@tanstack/react-router"
+import { getRouteApi, Link, useRouteContext } from "@tanstack/react-router"
 import { ArrowRight, ClipboardList, FolderOpen, Pencil, Plus, Rocket, Search } from "lucide-react"
 import { useCallback, useRef, useState } from "react"
 
@@ -64,6 +64,7 @@ export function ProjectPortalIndex({
   home: LoadedProjectHome
 }) {
   const { view: selected } = indexRoute.useSearch()
+  const accountEmail = useRouteContext({ from: "/dashboard" }).user.email ?? ""
   const navigate = indexRoute.useNavigate()
   const openRequests = mine.requests.filter((request) => request.status === "submitted" || request.status === "draft")
   const view: ProjectPortalView = selected ?? (mine.projects.length || openRequests.length ? "mine" : "all")
@@ -202,7 +203,12 @@ export function ProjectPortalIndex({
                           ? { key: "Inviata", value: formatDate(request.submittedAt) }
                           : { key: "Salvata", value: formatDate(request.updatedAt) },
                         ...(request.decidedAt ? [{ key: "Decisa", value: formatDate(request.decidedAt) }] : []),
-                        ...verificationItems(request.verification, title, request.status === "submitted", request.kind),
+                        ...verificationItems(
+                          request.verification,
+                          title,
+                          request.status === "submitted" ? accountEmail : null,
+                          request.kind
+                        ),
                       ]}
                     />
                     {request.message && (

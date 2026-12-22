@@ -6,7 +6,7 @@ import { FormDialog } from "@/components/primitives"
 import { appToast } from "@/components/shell"
 
 import { TextField } from "../association-portal/portal-ui"
-import { claimMessage } from "./project-portal-ui"
+import { claimMessage } from "./project-message"
 import type { ProjectSupportContacts } from "./project-portal.contract"
 import { claimProject } from "./project-portal.functions"
 import { VerificationFields, verificationOf, verificationState } from "./project-verification"
@@ -95,7 +95,7 @@ export function ClaimDialog({
             setVerifying(next)
           }}
           contacts={contacts}
-          message={claimMessage(project.title)}
+          message={claimMessage(project.title, accountEmail)}
           error={contactError}
           onBlur={recheck}
         />
