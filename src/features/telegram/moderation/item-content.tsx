@@ -98,7 +98,7 @@ function Review({ review }: { review: ItemReview }) {
             <span className="whitespace-pre-wrap">{edit.originalText}</span>
           )}
           <span className="text-xs leading-5 text-(--pn-fg-muted) tabular-nums">
-            Edited {edit.secondsAfterPost} seconds after posting
+            Edited {edit.secondsAfterPost} {edit.secondsAfterPost === 1 ? "second" : "seconds"} after posting
           </span>
         </Fact>
       )}
@@ -118,7 +118,7 @@ function Review({ review }: { review: ItemReview }) {
       )}
       {review.hiddenLinks.length > 0 && (
         <Fact name="Links behind words">
-          {review.hiddenLinks.map((url) => (
+          {[...new Set(review.hiddenLinks)].map((url) => (
             <span key={url} className="font-mono text-xs leading-5">
               {url}
             </span>

@@ -45,6 +45,7 @@ const report = {
   openedAt: new Date("2026-12-01T10:00:00Z"),
   expiresAt: new Date("2026-12-31T10:00:00Z"),
 }
+const ended = { actions: [] }
 const answer = (error, change = {}, message = null) => ({ error, message, item: { ...report, ...change } })
 const handledBy = (by, outcome = "kicked") => ({ resolution: { outcome, at: new Date(), via: "telegram", by } })
 
@@ -106,6 +107,14 @@ void test("a pressed button settles the card only when it no longer waits", () =
     message: "Anna Moderatrice already handled this.",
   })
   assert.equal(act(answer("gone")).settled, true)
+  // The dashboard was behind: the bot refuses because someone decided in Telegram.
+  const late = act(answer("refused", { ...handledBy(anna, "banned"), ...ended }, "This report was already handled"))
+  assert.deepEqual(late, { settled: true, tone: "info", message: "Anna Moderatrice already handled this." })
+  const again = actOutcome(
+    { item: { ...report, kind: "granted_message", actions: ["delete", "interrupt"] }, action: "delete" },
+    answer("refused", { kind: "granted_message", actions: ["interrupt"], done: ["delete"] }, "Message already deleted")
+  )
+  assert.deepEqual(again, { settled: true, tone: "info", message: "Message already deleted." })
 
   for (const error of ["refused", "unavailable", "offline", "timeout"]) {
     const outcome = act(answer(error))

@@ -24,17 +24,17 @@ const PAGE = 50
 
 type Stored = Omit<ModerationItem, "actions"> & { answer?: "refused" | "ended" | "timeout" }
 
-/** The permission behind each button; null for anyone who sees the cards. */
-const PERMISSION: Record<ItemKind, Partial<Record<ItemAction, string | null>>> = {
+/** The permissions behind each button, one of which is enough. */
+const PERMISSION: Record<ItemKind, Partial<Record<ItemAction, string[]>>> = {
   report: {
-    ignore: null,
-    delete: "tg:messages:delete",
-    kick: "tg:moderate",
-    ban: "tg:moderate",
-    ban_all: "tg:moderate:global",
+    ignore: ["tg:messages:delete", "tg:moderate", "tg:moderate:global"],
+    delete: ["tg:messages:delete"],
+    kick: ["tg:moderate"],
+    ban: ["tg:moderate"],
+    ban_all: ["tg:moderate:global"],
   },
-  campaign_review: { confirm: "tg:moderate:global", release: "tg:moderate:global" },
-  granted_message: { delete: "tg:grants:manage", interrupt: "tg:grants:manage" },
+  campaign_review: { confirm: ["tg:moderate:global"], release: ["tg:moderate:global"] },
+  granted_message: { delete: ["tg:grants:manage"], interrupt: ["tg:grants:manage"] },
 }
 
 const OUTCOME: Partial<Record<ItemAction, ItemOutcome>> = {
@@ -314,9 +314,8 @@ export function fakeModerationApi(permissions: readonly string[]): ModerationApi
     ...stored,
     actions: isOpen({ ...stored })
       ? ITEM_ACTIONS.filter((action) => {
-          const permission = PERMISSION[stored.kind][action]
-          if (permission === undefined || stored.done.includes(action)) return false
-          return permission === null || permissions.includes(permission)
+          if (stored.done.includes(action)) return false
+          return PERMISSION[stored.kind][action]?.some((permission) => permissions.includes(permission)) ?? false
         })
       : [],
   })

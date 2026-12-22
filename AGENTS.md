@@ -25,7 +25,8 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   and serves `moderation.fake.server.ts` in agent mode (`AGENT_BACKEND_TOKEN` calls a local backend instead). Any of
   `MODERATION_PERMISSIONS` opens the cards; `tg:audit:read` opens the log. A button is pressed in the bot, as the
   caller's linked Telegram account and with its checks: the page shows `item.actions` and never decides who may act.
-  `act` answers with an `error` when nothing was done; after a `timeout` the bot may still do it, so never retry it
+  A new kind, action, outcome or log type goes into the contract copy here before the backend or the bot sends it, or
+  the page fails to load. `act` answers with an `error` when nothing was done; after a `timeout` the bot may still do it, so never retry it
   automatically.
 - **Microsoft 365**: read the member directory with `azure:members:read`, and list groups and their members with
   `azure:groups:read`, both read-only. Group membership is never edited from the dashboard: admitting a socio (People ›

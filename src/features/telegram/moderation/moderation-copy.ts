@@ -164,7 +164,9 @@ export type ActOutcome = { settled: boolean; tone: "success" | "info" | "error";
 
 export function actOutcome(pressed: { item: ModerationItem; action: ItemAction }, result: ActResult): ActOutcome {
   const bot = result.message ? sentence(result.message) : null
-  switch (result.error) {
+  // Whatever stopped this press, the card has ended or lost the button meanwhile: there is nothing to try again.
+  const overtaken = result.error !== null && !result.item.actions.includes(pressed.action)
+  switch (overtaken ? "ended" : result.error) {
     case null: {
       const outcome = result.item.resolution?.outcome
       const changedPlan = outcome === "already_banned" || outcome === "superseded"
@@ -180,7 +182,7 @@ export function actOutcome(pressed: { item: ModerationItem; action: ItemAction }
       return {
         settled: true,
         tone: "info",
-        message: by ? `${by} already handled this.` : "This was already handled, or is too old.",
+        message: by ? `${by} already handled this.` : (bot ?? "This was already handled, or is too old."),
       }
     }
     case "refused":
