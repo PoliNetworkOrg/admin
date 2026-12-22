@@ -82,6 +82,7 @@ import { useDialog, useDialogState } from "./people-hooks"
 import {
   ActionMenu,
   AssignmentBadge,
+  hidingIn,
   InviteMailStatus,
   type MenuAction,
   PersonAvatar,
@@ -890,11 +891,9 @@ export function PersonPage({
                       <div className="flex max-w-prose flex-col gap-1 text-[13px]">
                         <span className="font-medium">This record can't be deleted</span>
                         <span className="text-(--pn-fg-muted)">
-                          {person.deletion.message ? (
-                            <SensitiveDetails>{person.deletion.message}</SensitiveDetails>
-                          ) : (
-                            "Only a record never linked to an account, none of whose roles PoliNetwork Auth ever held, can be deleted. End their roles instead, or merge the record into the right one."
-                          )}
+                          {person.deletion.message
+                            ? hidingIn(person.deletion.message, [name])
+                            : "Only a record never linked to an account, none of whose roles PoliNetwork Auth ever held, can be deleted. End their roles instead, or merge the record into the right one."}
                         </span>
                       </div>
                     )}

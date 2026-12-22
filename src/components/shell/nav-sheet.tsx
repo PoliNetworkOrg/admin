@@ -248,7 +248,10 @@ function MenuView({ match, pending, onClose }: MenuViewProps) {
     <>
       <ServiceGlyph service={service} className="size-6" />
       <span className="max-w-full truncate">{service.short ?? service.title}</span>
-      <PendingCount count={servicePending(service.id, pending)} className="absolute top-1.5 right-1.5" />
+      <PendingCount
+        count={servicePending(service.id, pending)}
+        className={cn("absolute top-1.5 right-1.5", service.id === current && "bg-(--pn-surface)")}
+      />
     </>
   )
 

@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils"
 import { InlineAlert } from "./inline-alert"
 import { LoadingButton } from "./loading-button"
 import { buttonMotion, dialogMotion, scrimClasses } from "./motion"
-import { sensitiveDetails } from "./sensitive"
+import { sensitiveDetails, sensitiveRefusal } from "./sensitive"
 
 /**
  * Centered 14px-radius panel; below 760px a bottom sheet (full width, rounded top, sliding up). A nested dialog dims
@@ -139,7 +139,7 @@ export function ConfirmDialog({
             <div className="flex min-w-0 flex-1 flex-col gap-1">
               <AlertDialogTitle className={dialogTitleText}>{sensitiveDetails(title)}</AlertDialogTitle>
               <AlertDialogDescription className={dialogDescriptionText}>{description}</AlertDialogDescription>
-              {error && <InlineAlert className="mt-3">{sensitiveDetails(error)}</InlineAlert>}
+              {error && <InlineAlert className="mt-3">{sensitiveRefusal(error)}</InlineAlert>}
             </div>
           </CustomScrollbar>
           <div className={dialogFooter}>

@@ -138,6 +138,12 @@ export function sensitive(strings: TemplateStringsArray, ...values: Text[]): Rea
 
 const textNode = z.string()
 
+/** A backend's refusal shown word for word: it may name people, so all of it is hidden. */
+export function sensitiveRefusal(node: ReactNode) {
+  const text = textNode.safeParse(node)
+  return text.success ? <Sensitive>{text.data}</Sensitive> : node
+}
+
 /** `node` through `SensitiveDetails` when it is a plain string; an element already marks its own values. */
 export function sensitiveDetails(node: ReactNode) {
   const text = textNode.safeParse(node)

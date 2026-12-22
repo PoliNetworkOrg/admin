@@ -80,7 +80,10 @@ export function SectionItems({ service, match, pending, variant = "panel", onNav
           className={cn("size-4.5 shrink-0", active ? "text-(--pn-accent)" : "text-(--pn-fg-muted)")}
         />
         <span className="truncate">{section.title}</span>
-        <PendingCount count={sectionPending(service.id, section.id, pending)} />
+        <PendingCount
+          count={sectionPending(service.id, section.id, pending)}
+          className={active ? "bg-(--pn-surface)" : undefined}
+        />
       </Link>
     )
     if (!section.group || section.group === service.sections[index - 1]?.group) return [link]

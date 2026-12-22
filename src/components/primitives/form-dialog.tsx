@@ -28,7 +28,7 @@ import { IconButton } from "./icon-button"
 import { InlineAlert } from "./inline-alert"
 import { LoadingButton } from "./loading-button"
 import { dialogMotion, scrimClasses } from "./motion"
-import { sensitiveDetails } from "./sensitive"
+import { sensitiveDetails, sensitiveRefusal } from "./sensitive"
 
 const sizes = {
   md: "max-w-[480px]",
@@ -217,7 +217,7 @@ export function FormDialog({
             {(shownError || notice) && (
               <div className="flex shrink-0 flex-col gap-2 px-5.5 pb-4">
                 {notice}
-                {shownError && <InlineAlert>{sensitiveDetails(shownError)}</InlineAlert>}
+                {shownError && <InlineAlert>{sensitiveRefusal(shownError)}</InlineAlert>}
               </div>
             )}
             {footer ?? (
