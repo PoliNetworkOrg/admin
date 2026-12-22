@@ -36,6 +36,7 @@ import {
   creditSanctionInputSchema,
   promotionCommandSchema,
 } from "../src/features/association-portal/portal.contract.ts"
+import { createCreditService } from "../src/features/association-portal/portal.fake-credits.server.ts"
 import {
   createPortalFixture,
   SAMPLE_CATALOGUE,
@@ -344,7 +345,7 @@ void test("approval prices every other target, debits both buckets, and a reject
   assert.equal(p.cost.final.amount, 125)
   let account = await f.credits.account(f.responsible, ALFA)
   assert.deepEqual(plain(account.balance), { general: 150, bonus: 75 })
-  assert.equal(refundable(p.cost.final.period, account), true)
+  assert.equal(refundable(PRICED, account), true)
   const debits = account.entries.filter((e) => e.promotionId === PRICED)
   assert.deepEqual(debits.map((e) => [e.kind, e.bucket, e.amount, e.promotionTitle]).sort(byText), [
     ["debit", "bonus", -25, "Ripetizioni di Fondamenti di Informatica"],
@@ -376,7 +377,7 @@ void test("after the next semester opens, rejecting an approved request returns 
   })
   await f.credits.openPeriod(f.manager, { period: currentPeriod(RULES), dryRun: false })
   const approved = await f.promotions.get(f.responsible, PRICED)
-  assert.equal(refundable(approved.cost.final.period, await f.credits.account(f.responsible, ALFA)), false)
+  assert.equal(refundable(PRICED, await f.credits.account(f.responsible, ALFA)), false)
   await f.promotions.command(f.responsible, { action: "withdraw", id: PRICED, revision: approved.revision })
   const withdrawn = await f.promotions.get(f.responsible, PRICED)
   assert.equal(withdrawn.transitions.at(-1).data.credits, "notReturned")
@@ -384,6 +385,75 @@ void test("after the next semester opens, rejecting an approved request returns 
   assert.equal(account.entries.filter((e) => e.kind === "reversal").length, 0)
   // This semester's grant and bonus, the old leftovers expired.
   assert.deepEqual(plain(account.balance), { general: 300, bonus: 100 })
+})
+
+void test("after a sanction, rejecting an approved request returns nothing; a group is confirmed once per target", async () => {
+  const f = fixture()
+  const p = await f.promotions.get(f.reviewer, PRICED)
+  const exam = { targetIndex: 0, telegramId: FONDINF, title: "Fondamenti di Informatica" }
+  const approve = (exams) =>
+    f.promotions.command(f.reviewer, {
+      action: "approve",
+      id: PRICED,
+      revision: p.revision,
+      groups: [...exams, { targetIndex: 1, telegramId: null, title: "Bacheca" }],
+      otherPrices: [{ targetIndex: 1, amount: 100 }],
+    })
+  assert.equal(await refusal(approve([exam, exam])), "Choose each group once for a target")
+  await approve([exam])
+  await f.credits.sanction(f.manager, { associationId: ALFA, reason: "Spam" })
+  assert.equal(refundable(PRICED, await f.credits.account(f.responsible, ALFA)), false)
+  const { revision } = await f.promotions.get(f.reviewer, PRICED)
+  await f.promotions.command(f.reviewer, { action: "reject", id: PRICED, revision, reason: "Fuori tema" })
+  assert.equal((await f.promotions.get(f.reviewer, PRICED)).transitions.at(-1).data.credits, "notReturned")
+  assert.deepEqual(plain((await f.credits.account(f.responsible, ALFA)).balance), { general: 0, bonus: 0 })
+})
+
+/** The credits alone, over one association, before any semester was opened. */
+function alone() {
+  const f = fixture()
+  const record = {
+    id: ALFA,
+    registered: true,
+    status: "active",
+    deletedAt: null,
+    members: [],
+    profile: { name: "Alfa" },
+  }
+  const registry = { get: async () => structuredClone(record), list: async () => [structuredClone(record)] }
+  const deps = { registry, catalogue: SAMPLE_CATALOGUE, exams: [], promotions: async () => [] }
+  return { record, manager: f.manager, credits: createCreditService(deps, { rules: RULES }) }
+}
+
+void test("a sanction before any semester was opened skips the current one; credits off expect nothing", async () => {
+  const { record, manager, credits } = alone()
+  const current = currentPeriod(RULES)
+  await credits.sanction(manager, { associationId: ALFA, reason: "Spam" })
+  assert.equal((await credits.account(manager, ALFA)).sanction.fromPeriod, current)
+  assert.equal((await credits.overview(manager)).associations[0].sanctionedUntil, nextPeriod(RULES, current))
+  const opened = await credits.openPeriod(manager, { period: current, dryRun: false })
+  assert.deepEqual([opened.granted, opened.sanctioned], [0, 1])
+  // Publishing a bonus course gives nothing in the semesters it skips.
+  record.published = { courses: [531] }
+  await credits.settle(ALFA, null, manager.sub)
+  assert.deepEqual((await credits.account(manager, ALFA)).entries, [])
+  await credits.saveRules(manager, { ...RULES, enabled: false })
+  assert.equal((await credits.account(manager, ALFA)).expected, 0)
+})
+
+void test("an association registered or publishing a bonus course gets what it lacks of the open semester, once", async () => {
+  const { record, manager, credits } = alone()
+  record.registered = false
+  await credits.openPeriod(manager, { period: currentPeriod(RULES), dryRun: false })
+  let before = structuredClone(record)
+  record.registered = true
+  await credits.settle(ALFA, before, manager.sub)
+  assert.deepEqual(plain((await credits.account(manager, ALFA)).balance), { general: 300, bonus: 0 })
+  before = structuredClone(record)
+  record.published = { courses: [531] }
+  await credits.settle(ALFA, before, manager.sub)
+  await credits.settle(ALFA, null, manager.sub)
+  assert.deepEqual(plain((await credits.account(manager, ALFA)).balance), { general: 300, bonus: 100 })
 })
 
 void test("opening a semester: a dry run counts, the run expires and grants, and a second run has nothing to do", async () => {

@@ -282,18 +282,19 @@ const reasonDialogs = {
   },
 } as const
 
-/** Whether rejecting or withdrawing gives the debited credits back: only while their semester is the last opened. */
+/** Whether rejecting or withdrawing gives the debited credits back, before confirming it. */
 function refundSentence(p: Promotion, account: CreditAccount | null) {
   const final = p.cost?.final
   if (!final || final.amount === 0 || !["approved", "scheduled"].includes(p.status)) return ""
-  if (!account) return " I crediti addebitati verranno restituiti se il loro semestre non è finito."
-  return refundable(final.period, account)
+  if (!account)
+    return " I crediti addebitati verranno restituiti, salvo che il loro semestre sia finito o l’associazione sia stata sanzionata."
+  return refundable(p.id, account)
     ? " I crediti addebitati verranno restituiti."
-    : " I crediti addebitati non verranno restituiti: il semestre è finito."
+    : " I crediti addebitati non verranno restituiti: il loro semestre è finito o l’associazione è stata sanzionata."
 }
 
 /** The timeline's note on the credits of a rejection or a withdrawal after approval. */
-const creditsNote = { returned: "crediti restituiti", notReturned: "crediti non restituiti: il semestre era finito" }
+const creditsNote = { returned: "crediti restituiti", notReturned: "crediti non restituiti" }
 
 /**
  * One promotion request: the message as it will be posted, its targets in words, the confirmed groups, the cost while

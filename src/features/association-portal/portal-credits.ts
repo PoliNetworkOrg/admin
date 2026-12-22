@@ -141,10 +141,10 @@ export function previousPeriod(rules: Pick<CreditRules, "semesterStarts">, perio
 /** Whether a date is one of the rules' semester starts. */
 export const isPeriodStart = (rules: Pick<CreditRules, "semesterStarts">, period: string) =>
   startsOf(rules, Number(period.slice(0, 4))).includes(period)
-/** The `count` semesters from `from` on, `from` included. */
+/** The first `count` semesters from `from` on, `from` included while the rules still start one then. */
 export function periodsFrom(rules: Pick<CreditRules, "semesterStarts">, from: string, count: number) {
   const periods: string[] = []
-  let period = from
+  let period = isPeriodStart(rules, from) ? from : nextPeriod(rules, from)
   for (let i = 0; i < count; i++) {
     periods.push(period)
     period = nextPeriod(rules, period)
@@ -373,6 +373,18 @@ export function rulesChanges(before: CreditRules, after: CreditRules, catalogue:
   })
 }
 
-/** Whether the debit's semester is still the last one opened: rejecting or withdrawing then returns the credits. */
-export const refundable = (finalPeriod: string, account: Pick<CreditAccount, "period"> | null) =>
-  account?.period === finalPeriod
+/**
+ * Whether rejecting or withdrawing an approved promotion returns its credits: not once a later semester was opened, nor
+ * if the association was sanctioned since, nor to one merged with the association that was charged.
+ */
+export function refundable(promotionId: string, account: Pick<CreditAccount, "period" | "sanction" | "entries">) {
+  const { period, sanction, entries } = account
+  const debits = entries.filter((e) => e.kind === "debit" && e.promotionId === promotionId)
+  const sanctioned = [...entries.filter((e) => e.kind === "sanction"), ...(sanction ? [sanction] : [])]
+  return (
+    debits.length > 0 &&
+    debits.every(
+      (d) => (!period || d.period >= period) && !sanctioned.some((s) => Date.parse(s.at) >= Date.parse(d.at))
+    )
+  )
+}
