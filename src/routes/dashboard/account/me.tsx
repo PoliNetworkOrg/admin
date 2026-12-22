@@ -8,6 +8,7 @@ import { loadMyAssociations, MyAssociationsCard } from "@/features/association-p
 import { getIdpLinks } from "@/features/auth/auth.functions"
 import { MyAreaPage } from "@/features/people/my-area-page"
 import { getMyArea } from "@/features/people/people-self.functions"
+import { getProjectHome } from "@/features/project-portal/project-portal.functions"
 import { getMySocio } from "@/features/soci/soci-self.functions"
 import { linkReturnSearchSchema } from "@/lib/idp-links"
 import { hasPermission } from "@/server/permissions"
@@ -15,19 +16,23 @@ import { hasPermission } from "@/server/permissions"
 export const Route = createFileRoute("/dashboard/account/me")({
   // PoliNetwork Auth's `/link` comes back here with `linked` or `link_error` (the setup checklist).
   validateSearch: linkReturnSearchSchema,
-  // The socio record comes from Soci and the associations from Associazioni, not People: when either can't be read, My
-  // area still opens and says so in its place.
+  // The socio record comes from Soci, the associations from Associazioni and the projects from Progetti, not People: when
+  // one can't be read, My area still opens and says so in its place.
   loader: async () => {
-    const [area, socio, links, associations] = await Promise.all([
+    const [area, socio, projects, links, associations] = await Promise.all([
       getMyArea(),
       getMySocio().catch((error) => {
+        console.error(error)
+        return "error" as const
+      }),
+      getProjectHome().catch((error) => {
         console.error(error)
         return "error" as const
       }),
       getIdpLinks(),
       loadMyAssociations(),
     ])
-    return { area, socio, links, associations }
+    return { area, socio, projects, links, associations }
   },
   pendingComponent: () => (
     <>
@@ -41,7 +46,7 @@ export const Route = createFileRoute("/dashboard/account/me")({
 })
 
 function MyAreaRoute() {
-  const { area, socio, links, associations } = Route.useLoaderData()
+  const { area, socio, projects, links, associations } = Route.useLoaderData()
   const { user, permissions } = Route.useRouteContext()
   const navigate = Route.useNavigate()
   const clearSearch = useCallback(() => navigate({ search: {}, replace: true }), [navigate])
@@ -59,6 +64,7 @@ function MyAreaRoute() {
           approver={hasPermission(permissions, "associations:review")}
         />
       }
+      projects={projects}
     />
   )
 }

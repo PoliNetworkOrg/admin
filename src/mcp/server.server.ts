@@ -1,10 +1,9 @@
-import { isNotFound, isRedirect } from "@tanstack/react-router"
-import { TRPCClientError } from "@trpc/client"
 import { z } from "zod"
 
 import { runAsMcpRequest } from "@/server/mcp-request.server"
 
 import { ACCESS_TTL_MS, type McpCaller, McpCallerError, resolveCaller } from "./caller.server"
+import { failureMessage } from "./failure"
 import { areaOf, GUARDS, type Operation, type OperationKind } from "./operation"
 import { OPERATIONS } from "./operations"
 import { MCP_NAME, MCP_REFRESH_TOOL, MCP_VERSION } from "./protocol"
@@ -90,7 +89,6 @@ const fileSchema = z
   .strict()
 const formFieldsSchema = z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]))
 const filesSchema = z.record(z.string(), z.union([fileSchema, z.array(fileSchema)]))
-const trpcCodeSchema = z.object({ code: z.string() })
 
 const EMPTY_SCHEMA: JsonSchema = { type: "object", properties: {}, additionalProperties: false }
 
@@ -267,31 +265,6 @@ function formData(operation: Operation, fields: z.infer<typeof formFieldsSchema>
   return form
 }
 
-const DENIED =
-  "This account may not run this operation. If the user has just been given the permission, call refresh_permissions and try again."
-
-/** Errors the agent can act on, without stack traces or backend internals. */
-// oxlint-disable-next-line anti-slop/no-unknown-parameters
-function failure(operation: Operation, error: unknown) {
-  if (isRedirect(error)) return text(DENIED, true)
-  if (isNotFound(error)) return text("NOT_FOUND: no such record.", true)
-  const code = error instanceof TRPCClientError ? (trpcCodeSchema.safeParse(error.data).data?.code ?? null) : null
-  const message = error instanceof Error ? error.message : "The operation failed."
-  if (code === "UNAUTHORIZED" || code === "FORBIDDEN") return text(`${DENIED} (${message})`, true)
-  if (code) return text(`${code}: ${message}`, true)
-  if (message === "UNAUTHORIZED") return text(DENIED, true)
-  // The connection to the backend failed or timed out without an answer: a write may have gone through. Validation
-  // and the backend's own refusals end here too, but those changed nothing.
-  const lostConnection =
-    (error instanceof TRPCClientError && code === null) ||
-    (error instanceof Error && ["TypeError", "AbortError", "TimeoutError"].includes(error.name))
-  const uncertain =
-    operation.kind !== "read" && lostConnection
-      ? " The change may have been applied anyway: read the record before trying again."
-      : ""
-  return text(`${message}${uncertain}`, true)
-}
-
 function operationInput(operation: Operation, raw: Record<string, JsonValue>) {
   if (!operation.files) return operation.input ? operation.input.parse(raw) : undefined
   const { files, ...fields } = raw
@@ -324,7 +297,7 @@ async function runOperation(caller: McpCaller, kind: OperationKind, args: Record
     return text(serialize(await runAsMcpRequest(caller, () => operation.run(data))))
   } catch (error) {
     console.error(error)
-    return failure(operation, error)
+    return text(failureMessage(operation.kind, error), true)
   }
 }
 

@@ -99,7 +99,7 @@ export function ProjectResourceDialog({
       finalFocus={finalFocus}
       title={resource ? "Edit link" : "Add link"}
       description={resource ? undefined : "It's added at the end of the project's links on the website."}
-      noun="the link"
+      noun="link"
       dirty={dirty}
       submitLabel={resource ? "Save changes" : "Add link"}
       canSubmit={resource === null || dirty}

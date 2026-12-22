@@ -226,6 +226,16 @@ void test("the course filter shows a degree under two codes once, and finds the 
   )
 })
 
+void test("a course chosen by its other code without the catalogue stays chosen when the catalogue is back", () => {
+  const vecchio = { courses: [358], crossProgramme: false, campuses: [] }
+  const chosen = { course: 358, campus: null }
+  assert.deepEqual(offeredCourseFilter(chosen, courseFilterOptions([vecchio], null)), chosen)
+  assert.deepEqual(offeredCourseFilter(chosen, courseFilterOptions([vecchio], catalogue)), {
+    course: 531,
+    campus: null,
+  })
+})
+
 void test("a filter choice no longer offered filters nothing", () => {
   const alfa = { courses: [481], crossProgramme: false, campuses: ["Como"] }
   const chosen = { course: 481, campus: "Como" }

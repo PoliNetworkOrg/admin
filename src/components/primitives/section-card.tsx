@@ -19,7 +19,10 @@ type SectionCardProps = {
   title?: string
   count?: number
   description?: ReactNode
-  /** Right-aligned slot in the header row: a status chip or one action button. */
+  /**
+   * Right-aligned slot in the header row: a status chip or one action button. Several buttons go in a `flex-wrap` row:
+   * the slot is never wider than the card.
+   */
   action?: ReactNode
   children: ReactNode
   footer?: ReactNode
@@ -69,7 +72,7 @@ export function SectionCard({
             )}
             {description && <p className="text-[13px] leading-5 text-pretty text-(--pn-fg-muted)">{description}</p>}
           </div>
-          {action && <div className="flex shrink-0 items-center gap-2">{action}</div>}
+          {action && <div className="flex max-w-full shrink-0 items-center gap-2">{action}</div>}
         </header>
       )}
       <div className={cn(bodyPadding[padding], hasHeader && padding !== "flush" && "pt-0")}>{children}</div>
