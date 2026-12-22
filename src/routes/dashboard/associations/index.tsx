@@ -4,7 +4,12 @@ import { z } from "zod"
 import { CardsSkeleton } from "@/components/primitives"
 import { PageBar, PageContent } from "@/components/shell"
 import { PortalIndex } from "@/features/association-portal/portal-index"
-import { getPortal, getPortalDirectory, getPortalSupportContacts } from "@/features/association-portal/portal.functions"
+import {
+  getPortal,
+  getPortalCourses,
+  getPortalDirectory,
+  getPortalSupportContacts,
+} from "@/features/association-portal/portal.functions"
 
 const portalViews = z.enum(["registry", "requests", "directory", "deleted"])
 type PortalIndexSearch = { view?: z.infer<typeof portalViews> }
@@ -14,7 +19,7 @@ export const Route = createFileRoute("/dashboard/associations/")({
     view: portalViews.safeParse(search.view).data,
   }),
   loader: async () => {
-    const [portal, directory, contacts] = await Promise.all([
+    const [portal, directory, contacts, courses] = await Promise.all([
       getPortal(),
       getPortalDirectory(),
       // Without them the access dialog only lacks the option to write to PoliNetwork: the page still opens. Null, not
@@ -23,8 +28,13 @@ export const Route = createFileRoute("/dashboard/associations/")({
         console.error(error)
         return null
       }),
+      // Without them the filters offer no course and the page still opens.
+      getPortalCourses().catch((error) => {
+        console.error(error)
+        return null
+      }),
     ])
-    return { portal, directory, contacts }
+    return { portal, directory, contacts, courses }
   },
   pendingComponent: () => (
     <>
