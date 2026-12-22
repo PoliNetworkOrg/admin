@@ -17,10 +17,13 @@ import { acceptInviteSchema } from "./project-portal.contract"
 
 /** The handle of an invitation staged in this browser. */
 export const projectInvitationFlowSchema = z.object({ invite: z.uuid() })
-/** Accepting: with another account than the invited one, the claim's verification and message (as `claim`). */
+/**
+ * Accepting: `account` is the one the page showed; with another account than the invited one, the claim's verification
+ * and message (as `claim`).
+ */
 export const acceptProjectInvitationSchema = acceptInviteSchema
   .omit({ token: true })
-  .extend(projectInvitationFlowSchema.shape)
+  .extend({ ...projectInvitationFlowSchema.shape, account: z.string().min(1) })
 
 /**
  * The invitation the handle stands for, as its landing page shows it. "unavailable": it is no longer open.
@@ -47,12 +50,14 @@ export const getProjectInvitation = createServerFn()
  * Accepts the invitation: with the invited address the viewer manages the project at once; with another account it
  * opens a claim the IT Lead decides. The cookie is cleared once the backend answered, either way for good. "unverified":
  * the backend no longer takes the account for the invited one (its address changed since the page read the invitation, or
- * another account uses it too), so accepting needs the claim's verification.
+ * another account uses it too), so accepting needs the claim's verification. "account-changed": the browser has since
+ * signed in with another account than the one the page showed (in another tab), so nothing is accepted for it.
  */
 export const acceptProjectInvitation = createServerFn({ method: "POST" })
   .middleware([projectSelfMiddleware])
   .validator(acceptProjectInvitationSchema)
   .handler(async ({ context, data }) => {
+    if (context.session.user.sub !== data.account) return { status: "account-changed" } as const
     const { clearProjectInvitation, readProjectInvitation } = await import("./project-invitation.server")
     const token = await readProjectInvitation(data.invite)
     if (!token) return { status: "expired-session" } as const

@@ -1006,6 +1006,20 @@ void test("a request opens also from a backend without invitations or a draft's 
   assert.equal(requestDetailSchema.safeParse(detail).success, true)
 })
 
+void test("an invitation is accepted only by the account its page showed", async () => {
+  const read = (path) => readFile(new URL(`../src/${path}`, import.meta.url), "utf8")
+  const source = await read("features/project-portal/project-invitation.functions.ts")
+  const accept = source.slice(source.indexOf("export const acceptProjectInvitation ="))
+  const check = accept.indexOf(
+    'if (context.session.user.sub !== data.account) return { status: "account-changed" } as const'
+  )
+  assert.ok(check !== -1 && check < accept.indexOf("acceptInvite("))
+  const page = await read("routes/projects/invite.tsx")
+  // Another account starts from its own confirmation, never from what the previous one had filled in.
+  assert.match(page, /key=\{`\$\{data\.invite\}:\$\{data\.accountSub\}`\}/)
+  assert.equal(page.match(/invite: handle, account: accountSub/g).length, 2)
+})
+
 void test("an invitation's failure is logged without its token", async () => {
   const { inspect } = await import("node:util")
   const { TRPCClientError } = await import("@trpc/client")
