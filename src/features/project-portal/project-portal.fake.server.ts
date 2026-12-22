@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto"
 import type { z } from "zod"
 
 import { projectSlugFromTitle } from "../projects/projects.validation.ts"
-import { logoKind } from "./project-logo.ts"
+import { logoFormFields, logoKind } from "./project-logo.ts"
 import * as C from "./project-portal.contract.ts"
 
 type User = { sub: string; name: string; email: string }
@@ -1037,7 +1037,7 @@ export function fakeProjectPortalApi(user: User, permissions: readonly string[],
       C.requestResultSchema.parse(service.submit(viewer, C.submitSchema.parse(input))),
     // As the backend's router: the request id and the file from the form.
     uploadLogo: async (input: FormData) => {
-      const { requestId, revision } = C.uploadLogoFieldsSchema.parse({
+      const { requestId, revision } = logoFormFields.parse({
         requestId: input.get("requestId"),
         revision: input.get("revision") ?? undefined,
       })

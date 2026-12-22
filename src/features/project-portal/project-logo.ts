@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-import { MAX_PROJECT_LOGO_BYTES, uploadLogoFieldsSchema } from "./project-portal.contract.ts"
+import { MAX_PROJECT_LOGO_BYTES } from "./project-portal.contract.ts"
 
 /** What an owner may upload as a logo: PNG or JPEG only, never SVG (PoliNetworkOrg/backend#140). */
 export const PROJECT_LOGO_TYPES = ["image/png", "image/jpeg"] as const
@@ -18,9 +18,19 @@ export function projectLogoProblem(file: { type: string; size: number }) {
 /** The upload's string fields besides the file, as the MCP takes them. */
 export const logoUploadFields = z.object({ requestId: z.uuid(), revision: z.number().int().nonnegative().optional() })
 
+/** The same fields as the form carries them, all text; the backend reads them alike. */
+export const logoFormFields = z.object({
+  requestId: z.uuid(),
+  revision: z
+    .string()
+    .regex(/^\d{1,9}$/)
+    .transform(Number)
+    .optional(),
+})
+
 /** The upload: the draft's request id, its revision as the page read it, and a PNG or JPEG of at most 1 MiB, as the backend's `uploadLogo` takes it. */
 export const projectLogoFormSchema = z.instanceof(FormData).transform((form, ctx) => {
-  const fields = uploadLogoFieldsSchema.safeParse({
+  const fields = logoFormFields.safeParse({
     requestId: form.get("requestId"),
     revision: form.get("revision") ?? undefined,
   })
