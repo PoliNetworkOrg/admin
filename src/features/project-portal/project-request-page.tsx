@@ -174,13 +174,14 @@ export function ProjectRequestPage({
           )}
           {decidable && request.invite && (
             <InlineAlert tone="warning">
-              {request.requester.name} ha accettato l’invito inviato a {request.invite.email} con un account che non usa
-              quell’indirizzo: verifica che sia la stessa persona prima di approvare.
+              <Sensitive>{request.requester.name}</Sensitive> ha accettato l’invito inviato a{" "}
+              <Sensitive>{request.invite.email}</Sensitive> con un account che non usa quell’indirizzo: verifica che sia
+              la stessa persona prima di approvare.
             </InlineAlert>
           )}
           {request.kind === "creation" && request.status === "approved" && request.projectId !== null && (
             <InlineAlert tone="success" action={<ProjectLink projectId={request.projectId} />}>
-              Il progetto è online e {request.requester.name} lo gestisce dal portale.
+              Il progetto è online e <Sensitive>{request.requester.name}</Sensitive> lo gestisce dal portale.
             </InlineAlert>
           )}
           {request.duplicateOf !== null && (
@@ -244,7 +245,13 @@ export function ProjectRequestPage({
                     ? [
                         {
                           key: "Invito",
-                          value: `A ${request.invite.email}, da ${request.invite.invitedBy.name} il ${formatDate(request.invite.createdAt)}`,
+                          value: (
+                            <>
+                              A <Sensitive>{request.invite.email}</Sensitive>, da{" "}
+                              <Sensitive>{request.invite.invitedBy.name}</Sensitive> il{" "}
+                              {formatDate(request.invite.createdAt)}
+                            </>
+                          ),
                         },
                       ]
                     : []),
@@ -267,7 +274,9 @@ export function ProjectRequestPage({
               {request.message && (
                 <div className="space-y-1.5">
                   <p className={label}>{request.kind === "claim" ? "Motivazione" : "Messaggio"}</p>
-                  <p className={block}><Sensitive>{request.message}</Sensitive></p>
+                  <p className={block}>
+                    <Sensitive>{request.message}</Sensitive>
+                  </p>
                 </div>
               )}
               {request.kind === "change" && (
@@ -304,7 +313,9 @@ export function ProjectRequestPage({
                       key={owner.sub}
                       className="flex min-h-14 flex-col justify-center border-b border-(--pn-line) px-4 py-2 last:border-b-0"
                     >
-                      <p className="truncate text-sm font-medium"><Sensitive>{owner.name}</Sensitive></p>
+                      <p className="truncate text-sm font-medium">
+                        <Sensitive>{owner.name}</Sensitive>
+                      </p>
                       <p className="truncate text-xs text-(--pn-fg-muted)">
                         {owner.email && (
                           <>
@@ -415,7 +426,7 @@ function ApproveCreationDialog({
       }}
       locale="it"
       title={`Approva ${title}`}
-      description={`Il progetto va online subito, in News e per ultimo, con ${request.requester.name} come owner. Categoria e ordine si cambiano da Web › Projects.`}
+      description={sensitive`Il progetto va online subito, in News e per ultimo, con ${request.requester.name} come owner. Categoria e ordine si cambiano da Web › Projects.`}
       noun="approvazione"
       dirty={slug !== suggested}
       submitLabel="Approva e pubblica"
@@ -485,7 +496,7 @@ function DuplicateDialog({
       }}
       locale="it"
       title="Segna come duplicato"
-      description={`La proposta si chiude e diventa una richiesta di gestione del progetto scelto, con lo stesso messaggio e la stessa verifica di ${request.requester.name}.`}
+      description={sensitive`La proposta si chiude e diventa una richiesta di gestione del progetto scelto, con lo stesso messaggio e la stessa verifica di ${request.requester.name}.`}
       noun="scelta"
       dirty={projectId !== null}
       submitLabel="Segna come duplicato"

@@ -222,7 +222,9 @@ export function ProjectPortalIndex({
                         <p className="text-[13px] font-medium text-(--pn-fg-muted)">
                           {request.kind === "claim" ? "Motivazione" : "Messaggio per l’IT Lead"}
                         </p>
-                        <p className="rounded-lg bg-(--pn-muted) p-3 text-sm whitespace-pre-wrap"><Sensitive>{request.message}</Sensitive></p>
+                        <p className="rounded-lg bg-(--pn-muted) p-3 text-sm whitespace-pre-wrap">
+                          <Sensitive>{request.message}</Sensitive>
+                        </p>
                       </div>
                     )}
                     {request.decisionReason && (
