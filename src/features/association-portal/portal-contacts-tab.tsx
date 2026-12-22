@@ -24,6 +24,7 @@ import {
   compareContacts,
   type ContactRow,
   contactFunctionLabel,
+  approvedContacts,
   contactLimit,
   contactRemovedMessage,
   contactSavedMessage,
@@ -259,7 +260,7 @@ export function ContactsTab({
               : "Il contatto esce dalla proposta di scheda."
             : "Il contatto non sarà più visibile. Lo storico ne conserva l’etichetta.",
           removing && a.collaboration.contactId === removing.id
-            ? removing.visibility === "public" && online.has(removing.id)
+            ? removing.visibility === "public" && approvedContacts(a).some((c) => c.id === removing.id)
               ? "È il contatto per le collaborazioni: lo resta finché PoliNetwork non approva la proposta."
               : "È il contatto per le collaborazioni: non lo sarà più."
             : "",
@@ -301,8 +302,8 @@ function CollaborationPanel({
   const selectId = useId()
   const { open, contactId } = a.collaboration
   const chosen = contacts.find((c) => c.id === contactId)
-  // A public contact on the website, removed in the proposal, stays the contact for collaborations until the approval.
-  const leaving = chosen ? undefined : a.publishedProfile?.contacts.find((c) => c.id === contactId)
+  // A public contact already approved, removed in the proposal, stays the contact for collaborations until the approval.
+  const leaving = chosen ? undefined : approvedContacts(a).find((c) => c.id === contactId)
   const current = chosen ?? leaving
   async function save(nextOpen: boolean, nextContact: string | null) {
     if (saving) return
@@ -344,7 +345,7 @@ function CollaborationPanel({
         label="Contatto per le collaborazioni"
         hint={
           leaving
-            ? "Questo contatto esce dal sito con la proposta di scheda: resta il contatto per le collaborazioni finché PoliNetwork non la approva."
+            ? "Questo contatto esce dalla scheda con la proposta: resta il contatto per le collaborazioni finché PoliNetwork non la approva."
             : current?.visibility === "polinetwork"
               ? "Questo contatto lo vede solo PoliNetwork: le altre associazioni vedranno solo che siete aperte a collaborazioni."
               : "Le altre associazioni lo vedono se la sua visibilità lo permette."
