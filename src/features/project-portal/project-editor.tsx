@@ -36,7 +36,7 @@ import {
   resourceRow,
   type StoredResource,
 } from "./project-content"
-import { projectLogoProblem } from "./project-logo"
+import { projectLogoFileProblem } from "./project-logo"
 import { muted, ProjectMark, resourceKindLabel } from "./project-portal-ui"
 
 const SORT_TRANSITION = { duration: 160, easing: "cubic-bezier(0.45, 0, 0.2, 1)", idle: false }
@@ -90,7 +90,7 @@ export function ProjectEditor({
 
   async function upload(file: File | undefined) {
     if (!file || uploading) return
-    const problem = projectLogoProblem(file)
+    const problem = await projectLogoFileProblem(file)
     if (problem) {
       setLogoError(problem)
       return

@@ -478,6 +478,7 @@ test("event handlers integrate protected server-function redirects with the rout
       "saveProjectChange",
       "submitProjectRequest",
       "uploadProjectLogo",
+      "withdrawProjectRequest",
     ],
     "src/features/project-portal/project-portal-detail.tsx": ["submitProjectRequest"],
     "src/features/project-portal/project-owners-card.tsx": ["leaveProject", "addProjectOwner", "removeProjectOwner"],
