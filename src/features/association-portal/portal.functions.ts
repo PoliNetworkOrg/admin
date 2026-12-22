@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start"
 import { TRPCClientError } from "@trpc/client"
 import { TRPCError } from "@trpc/server"
 
+import { withoutResponse } from "@/lib/errors"
 import { associationSelfMiddleware } from "@/server/auth.middleware"
 
 import { PORTAL_COMMAND_FALLBACK, portalSubmissionError } from "./portal-errors"
@@ -23,6 +24,22 @@ export const getPortal = createServerFn()
 export const getPortalDirectory = createServerFn()
   .middleware([associationSelfMiddleware])
   .handler(({ context }) => portalApi(context).directory())
+/**
+ * Politecnico's courses and campuses a profile may name (`polimi_courses`): for the profile editor, the course names of
+ * a profile and the index's filters. Any signed-in account reads them, as the directory.
+ */
+export const getPortalCourses = createServerFn()
+  .middleware([associationSelfMiddleware])
+  .handler(async ({ context }) => {
+    try {
+      return await portalApi(context).courses()
+    } catch (error) {
+      console.error(error)
+      throw new Error(
+        portalSubmissionError(error instanceof Error ? error.message : "", "Impossibile caricare l’elenco dei corsi.")
+      )
+    }
+  })
 /** Where applicants can write to PoliNetwork, set by the Direttivo. */
 export const getPortalSupportContacts = createServerFn()
   .middleware([associationSelfMiddleware])
@@ -41,7 +58,7 @@ export const getPortalInvitation = createServerFn()
     try {
       return await portalApi(context).invitation({ token })
     } catch (error) {
-      console.error(error)
+      console.error(withoutResponse(error))
       if (portalErrorCode(error instanceof Error ? error : null) === "NOT_FOUND") return null
       throw new Error("Impossibile verificare l’invito. Riprova più tardi.")
     }
