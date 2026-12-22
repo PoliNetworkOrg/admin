@@ -481,8 +481,7 @@ const messageText = storedText(z.string().trim().max(1000))
 /**
  * A new project, saved as a draft under the id the browser generated: the same call again saves it again, and a retry
  * of one already saved answers as it did. A draft may lack the message, the verification and the descriptions; `submit`
- * needs them all.
- * `revision` is the draft's, when it already exists.
+ * needs them all. `revision` is the draft's, when it already exists.
  */
 export const saveCreationSchema = z.object({
   id: requestId,
@@ -492,7 +491,10 @@ export const saveCreationSchema = z.object({
   verification: projectVerificationSchema.nullish(),
   revision: revision.optional(),
 })
-/** Published content sent back as it was read: only its shape is checked, as `storedContentSchema`, and that it can be saved. */
+/**
+ * Published content sent back as it was read: only its shape is checked (see `storedContentSchema`), and that it can be
+ * saved.
+ */
 const startedFromSchema = z.object({
   title: storedText(z.string()),
   descriptionIt: storedText(z.string()),
@@ -532,16 +534,7 @@ export const markDuplicateResultSchema = requestResultSchema.extend({
   claim: requestResultSchema.nullable(),
 })
 /**
- * The fields of `uploadLogo`'s form data besides `file`. `revision` is the draft's as the client read it: another one is
- * `STALE_REVISION`, before anything is stored.
+ * A logo uploaded for a draft: saved in its content at once. `uploadLogo` takes form data: `requestId`, `file` and,
+ * optionally, `revision`, the draft's as the client read it (`STALE_REVISION` when it changed since).
  */
-export const uploadLogoFieldsSchema = z.object({
-  requestId,
-  revision: z
-    .string()
-    .regex(/^\d{1,9}$/)
-    .transform(Number)
-    .optional(),
-})
-/** A logo uploaded for a draft: saved in its content at once. */
 export const uploadLogoResultSchema = z.object({ url: httpUrl, revision: z.number().int() })
