@@ -28,29 +28,43 @@ type Scenario = "operator" | "responsible" | "collaborator" | "none"
 
 /**
  * A small sample of Politecnico's courses (`polimi_courses`) across the four schools and three levels, every campus
- * among the courses still offered. Computer Science and Engineering's older version (481) is no longer offered: Alfa
+ * among the courses still offered. Ingegneria Informatica is under both regulations (531 and 358). Computer Science and Engineering's older version (481) is no longer offered: Alfa
  * still lists it, so it can be removed but never chosen again.
  */
 export const SAMPLE_CATALOGUE: C.CatalogueCourse[] = [
-  course(1031, "Progettazione dell'Architettura", "bachelor", "auic", ["Milano Leonardo", "Mantova", "Piacenza"]),
-  course(1033, "Ingegneria Edile - Architettura", "single-cycle", "auic", ["Lecco"]),
-  course(507, "Ingegneria Civile", "bachelor", "icat", ["Milano Leonardo"]),
-  course(512, "Ingegneria Civile - Civil Engineering", "master", "icat", ["Milano Leonardo"]),
-  course(514, "Ingegneria Aerospaziale", "bachelor", "3i", ["Milano Bovisa"]),
-  course(531, "Ingegneria Informatica", "bachelor", "3i", ["Milano Leonardo", "Cremona"]),
-  course(542, "Computer Science and Engineering", "master", "3i", ["Milano Leonardo"]),
-  course(481, "Computer Science and Engineering - Ingegneria Informatica", "master", "3i", ["Milano Leonardo"], false),
-  course(1021, "Design della Comunicazione", "bachelor", "design", ["Milano Bovisa"]),
+  course(1031, "Progettazione dell'Architettura", "bachelor", "auic", "96/23", [
+    "Milano Leonardo",
+    "Mantova",
+    "Piacenza",
+  ]),
+  course(1033, "Ingegneria Edile - Architettura", "single-cycle", "auic", "96/23", ["Lecco"]),
+  course(507, "Ingegneria Civile", "bachelor", "icat", "96/23", ["Milano Leonardo"]),
+  course(512, "Ingegneria Civile - Civil Engineering", "master", "icat", "96/23", ["Milano Leonardo"]),
+  course(514, "Ingegneria Aerospaziale", "bachelor", "3i", "96/23", ["Milano Bovisa"]),
+  course(358, "Ingegneria Informatica", "bachelor", "3i", "270", ["Milano Leonardo", "Cremona"]),
+  course(531, "Ingegneria Informatica", "bachelor", "3i", "96/23", ["Milano Leonardo", "Cremona"]),
+  course(542, "Computer Science and Engineering", "master", "3i", "96/23", ["Milano Leonardo"]),
+  course(
+    481,
+    "Computer Science and Engineering - Ingegneria Informatica",
+    "master",
+    "3i",
+    "270",
+    ["Milano Leonardo"],
+    false
+  ),
+  course(1021, "Design della Comunicazione", "bachelor", "design", "96/23", ["Milano Bovisa"]),
 ]
 function course(
   code: number,
   name: string,
   level: C.CatalogueCourse["level"],
   school: C.CatalogueCourse["school"],
+  regulation: string,
   campuses: string[],
   active = true
 ): C.CatalogueCourse {
-  return { code, name, level, school, campuses, active }
+  return { code, name, level, school, regulation, campuses, active }
 }
 
 /** A few of this academic year's Polimi exams (`polimi_exams`), with the courses whose tracks include them. */

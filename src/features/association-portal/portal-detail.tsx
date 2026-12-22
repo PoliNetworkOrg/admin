@@ -1601,6 +1601,7 @@ export function PortalDetail({
                 <ProfileFields
                   associationId={a.id}
                   onUploadingChange={setLogoUploading}
+                  disabled={submittingDialog || !!profileAttempt.current?.saved}
                   value={edit.profile}
                   onChange={(profile) => setEdit((current) => current && { ...current, profile })}
                 />
