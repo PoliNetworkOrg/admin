@@ -6,8 +6,8 @@ import { originalError } from "../lib/translated-error.ts"
 import type { OperationKind } from "./operation.ts"
 
 const trpcCodeSchema = z.object({ code: z.string() })
-/** A refusal the backend explains (`error.data.reason`), such as managing a project no longer: no permission is missing. */
-const reasonedSchema = z.object({ reason: z.string() })
+/** A refusal the backend explains (`error.data.reason`), such as managing a project no longer: no permission is missing, unless the reason says so (People's). */
+const reasonedSchema = z.object({ reason: z.string().refine((reason) => reason !== "missing_permission") })
 
 const DENIED =
   "This account may not run this operation. If the user has just been given the permission, call refresh_permissions and try again."
