@@ -296,6 +296,7 @@ export function ProfileFields({
   associationId,
   includeName = true,
   onUploadingChange,
+  disabled = false,
 }: {
   value: Profile
   onChange: (value: Profile) => void
@@ -303,6 +304,8 @@ export function ProfileFields({
   includeName?: boolean
   /** While a logo uploads, so the dialog holds Save until the upload settles. */
   onUploadingChange?: (uploading: boolean) => void
+  /** The editor is locked, for the controls its disabled fieldset does not reach. */
+  disabled?: boolean
 }) {
   const upload = useServerFn(uploadPortalLogo)
   // An upload finishing later must apply to the profile as it is then, and never to a dialog closed meanwhile.
@@ -405,7 +408,7 @@ export function ProfileFields({
           </Button>
         </div>
       )}
-      <CourseFields value={value} onChange={onChange} />
+      <CourseFields value={value} onChange={onChange} disabled={disabled} />
       <div className="space-y-3">
         <h3 className="text-sm font-medium">Sito e social</h3>
         {value.links.map((link, index) => (

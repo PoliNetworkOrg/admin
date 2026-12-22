@@ -91,18 +91,34 @@ void test("the picker offers the courses still offered, by school then level, ma
   const offered = groups.flatMap((group) => group.items.map((course) => course.code))
   assert.equal(offered.includes(481), false, "a course no longer offered is never offered")
   const informatica = SAMPLE_CATALOGUE.find((course) => course.code === 531)
-  assert.equal(courseOptionLabel(informatica), "Ingegneria Informatica (531) · Triennale · Milano Leonardo, Cremona")
+  assert.equal(
+    courseOptionLabel(informatica),
+    "Ingegneria Informatica (531) · Triennale · DM 96/23 · Milano Leonardo, Cremona"
+  )
   assert.equal(courseMatches(informatica, "informatica"), true)
   assert.equal(courseMatches(informatica, "531"), true)
   assert.equal(courseMatches(informatica, "civile"), false)
   const architettura = SAMPLE_CATALOGUE.find((course) => course.code === 1031)
   assert.equal(courseMatches(architettura, "progettazione dell'architettura"), true)
-  // Two versions of a degree can share a name: the label keeps the code.
-  const twice = { courses: [informatica, { ...informatica, code: 999 }], campuses: [] }
+  // One degree under two regulations: the current code first, and the labels tell them apart.
+  assert.equal(SAMPLE_CATALOGUE.findIndex((c) => c.code === 358) < SAMPLE_CATALOGUE.indexOf(informatica), true)
   assert.deepEqual(
-    [courseName(twice, 531), courseName(twice, 999)],
-    ["Ingegneria Informatica (531)", "Ingegneria Informatica (999)"]
+    offered.filter((code) => code === 358 || code === 531),
+    [531, 358]
   )
+  const older = SAMPLE_CATALOGUE.find((course) => course.code === 358)
+  assert.equal(
+    courseOptionLabel(older),
+    "Ingegneria Informatica (358) · Triennale · DM 270, in esaurimento · Milano Leonardo, Cremona"
+  )
+  assert.deepEqual(
+    [courseName(catalogue, 531), courseName(catalogue, 358)],
+    ["Ingegneria Informatica (531)", "Ingegneria Informatica (358)"]
+  )
+  // From a backend that does not send the regulation yet, no claim about it.
+  const { regulation: _, ...bare } = older
+  const [parsed] = courseCatalogueSchema.parse({ courses: [bare], campuses: [] }).courses
+  assert.equal(courseOptionLabel(parsed), "Ingegneria Informatica (358) · Triennale · Milano Leonardo, Cremona")
   assert.equal(courseName(null, 531), "Corso 531")
 })
 
@@ -157,8 +173,10 @@ void test("the index filters by course and campus; cross-programme associations 
 void test("the course filter offers every course still offered, and those no longer offered a profile names", () => {
   const offered = SAMPLE_CATALOGUE.filter((course) => course.active).map((course) => course.code)
   const codes = (named) => courseFilterChoices(catalogue, new Set(named)).map((course) => course.code)
-  assert.deepEqual(codes([]), offered)
-  assert.deepEqual(new Set(codes([481])), new Set([...offered, 481]))
+  // 358 is Ingegneria Informatica's older code: the degree is offered once, as 531.
+  const degrees = offered.filter((code) => code !== 358)
+  assert.deepEqual(codes([]), degrees)
+  assert.deepEqual(new Set(codes([481])), new Set([...degrees, 481]))
   // Its list groups the inactive ones too, unlike the profile editor's.
   const inactive = SAMPLE_CATALOGUE.filter((course) => course.code === 481)
   assert.deepEqual([courseGroups(inactive).length, courseGroups(inactive, { inactive: true }).length], [0, 1])
@@ -176,6 +194,30 @@ void test("the course filter offers every course still offered, and those no lon
   // Without the catalogue, only the codes the profiles name.
   const bare = courseFilterOptions([alfa, beta], null)
   assert.deepEqual([bare.courses, bare.codes, bare.campuses], [null, [481, 531], ["Milano Leonardo", "Como"]])
+})
+
+void test("the course filter shows a degree under two codes once, and finds the associations that name either", () => {
+  const entries = [
+    { name: "Nuovo", courses: [531], crossProgramme: false, campuses: [] },
+    { name: "Vecchio", courses: [358], crossProgramme: false, campuses: [] },
+    { name: "Altro", courses: [542], crossProgramme: false, campuses: [] },
+  ]
+  const { courses } = courseFilterOptions(entries, catalogue)
+  const [degree, ...others] = courses.filter((course) => course.name === "Ingegneria Informatica")
+  assert.deepEqual([degree.code, degree.codes, others], [531, [531, 358], []])
+  assert.equal(courseOptionLabel(degree), "Ingegneria Informatica (531, 358) · Triennale · Milano Leonardo, Cremona")
+  assert.equal(courseMatches(degree, "358"), true)
+  const { results } = searchByNameAndPlace(
+    entries,
+    () => true,
+    (entry) => entry,
+    { course: 531, campus: null },
+    courses
+  )
+  assert.deepEqual(
+    results.map((entry) => entry.name),
+    ["Nuovo", "Vecchio"]
+  )
 })
 
 void test("a filter choice no longer offered filters nothing", () => {

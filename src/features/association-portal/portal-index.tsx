@@ -502,7 +502,8 @@ export function PortalIndex({
     registry,
     (a) => matches(a.name),
     (a) => placesOf.get(a.id),
-    places
+    places,
+    placeOptions.courses
   )
   const visibleAssociations = portal.operator ? registrySearch.results : registry
   // A name the course or campus filters hide is in the registry all the same: the directory says so, and does not
@@ -511,7 +512,8 @@ export function PortalIndex({
     directory,
     (a) => matches(a.name),
     (a) => a,
-    places
+    places,
+    placeOptions.courses
   )
   const directoryResults = directorySearch.results
   const hiddenByPlaces = (search: { byName: unknown[]; results: unknown[] }) =>
