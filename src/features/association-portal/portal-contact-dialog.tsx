@@ -28,7 +28,7 @@ export function ContactPrivacyNotice() {
     <InlineAlert tone="info">
       Stai inserendo dati personali di un’altra persona. Inseriscili solo con il suo consenso: con visibilità Pubblico
       saranno visibili a chiunque sul sito. Un contatto non pubblico si toglie subito; uno già sul sito ci resta finché
-      il Direttivo non approva la modifica.{" "}
+      il Direttivo non approva la modifica e, mentre una proposta è in revisione, non si può cambiare né togliere.{" "}
       <a href={PRIVACY_POLICY_URL} target="_blank" rel="noreferrer" className="font-medium underline">
         Informativa privacy
       </a>
