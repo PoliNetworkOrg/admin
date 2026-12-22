@@ -409,6 +409,12 @@ export function PortalIndex({
   const [chosenPlaces, setPlaces] = useState(NO_COURSE_FILTER)
   // "Solo aperte a collaborazioni": by the flag the directory carries.
   const [collaborating, setCollaborating] = useState(false)
+  // What the lists were narrowed by: dropped whenever a tab or a counter tile opens another view or queue.
+  const resetSearch = () => {
+    setQuery("")
+    setPlaces(NO_COURSE_FILTER)
+    setCollaborating(false)
+  }
   const focusSearch = useRef(false)
   const attachDirectorySearch = useCallback((input: HTMLInputElement | null) => {
     if (input && focusSearch.current) {
@@ -506,7 +512,9 @@ export function PortalIndex({
       r.status === "submitted" &&
       (r.kind !== "membership" || r.accepted) &&
       !awaitsResponsible(r) &&
-      (r.kind !== "content" || byId.get(r.associationId)?.registered !== false)
+      (r.kind !== "content" || byId.get(r.associationId)?.registered !== false) &&
+      // Archived: nobody can decide until it is reactivated, so the counters leave it out and it waits.
+      byId.get(r.associationId)?.status !== "archived"
   )
   const waiting = open.filter((r) => !ready.includes(r))
   const closed = requests.filter((r) => !isOpenRequest(r))
@@ -664,16 +672,7 @@ export function PortalIndex({
             ]),
       ]}
       renderLink={(id, props) => (
-        <Link
-          to="/dashboard/associations"
-          search={{ view: id }}
-          onClick={() => {
-            setQuery("")
-            setPlaces(NO_COURSE_FILTER)
-            setCollaborating(false)
-          }}
-          {...props}
-        />
+        <Link to="/dashboard/associations" search={{ view: id }} onClick={resetSearch} {...props} />
       )}
     />
   )
@@ -769,7 +768,7 @@ export function PortalIndex({
       />
       <PageContent width="wide">
         <div className="space-y-6">
-          {showHome && <HomePanel home={home} />}
+          {showHome && <HomePanel home={home} onNavigate={resetSearch} />}
           {view === "registry" && (
             <>
               {onboarding && <AssociationOnboarding onSearch={searchDirectory} />}

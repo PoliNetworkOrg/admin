@@ -7,10 +7,10 @@ import { cn } from "@/lib/utils"
 
 import { EventStatusBadge } from "./portal-calendar"
 import { formatMoment } from "./portal-dates"
-import { itemsFor, type LoadedHome } from "./portal-home"
+import { homeItemTitle, itemsFor, type LoadedHome } from "./portal-home"
 import { HOME_UNAVAILABLE, HomeItemList } from "./portal-home-ui"
 import { isOpenRequest, listStatusWidth, PortalBadge, RequestStatus, requestTitle } from "./portal-ui"
-import type { CalendarEvent, Detail, Request } from "./portal.contract"
+import type { CalendarEvent, Detail, HomeItem, Request } from "./portal.contract"
 
 const overviewPanel = "min-w-0 overflow-hidden rounded-xl border border-(--pn-line) bg-(--pn-surface)"
 const overviewRow =
@@ -52,6 +52,14 @@ export function AssociationOverview({
     .slice(0, 3)
   const active = association.members.filter((member) => member.active)
   const responsible = active.filter((member) => member.role === "responsible").length
+
+  // An item names what it is about from what this page already holds: its event, request or contact.
+  const titles = {
+    events,
+    requests: association.requests.map((request) => ({ id: request.id, title: requestTitle(request) })),
+    contacts: association.contacts,
+  }
+  const titleOf = (item: HomeItem) => homeItemTitle(item, titles)
 
   const homeAlert = homeUnavailable && (
     <div className="border-t border-(--pn-line) px-4 py-3 sm:px-5">
@@ -112,7 +120,7 @@ export function AssociationOverview({
               }
             />
             {homeAlert}
-            {items.length > 0 && <HomeItemList items={items} showAssociation={false} />}
+            {items.length > 0 && <HomeItemList items={items} showAssociation={false} titleOf={titleOf} />}
             {requests.length > 0 && (
               <ul className="divide-y divide-(--pn-line) border-t border-(--pn-line)">
                 {requests.slice(0, 3).map(requestRow)}
