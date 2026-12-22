@@ -7,6 +7,7 @@ import { projectPortalApi } from "./project-portal.api.server"
 import {
   addOwnerSchema,
   approveSchema,
+  markDuplicateSchema,
   projectRefSchema,
   projectSupportContactsSchema,
   rejectSchema,
@@ -46,7 +47,10 @@ export const getProjectOwners = createServerFn()
   .validator(projectRefSchema)
   .handler(({ context, data }) => projectPortalApi(context).owners(data))
 
-/** Approves a claim: its requester becomes an owner at once. */
+/**
+ * Approves a request: a claim's requester becomes an owner at once, a new project goes online (in News) with its
+ * requester as owner, a change applies the fields it changed.
+ */
 export const approveProjectRequest = createServerFn({ method: "POST" })
   .middleware([projectReviewMiddleware])
   .validator(approveSchema)
@@ -58,7 +62,7 @@ export const approveProjectRequest = createServerFn({ method: "POST" })
       throw projectPortalFailure(error, "Impossibile approvare la richiesta. Ricarica la pagina e riprova.")
     }
   })
-/** Rejects a request, with the reason its requester reads. */
+/** Rejects a request, with the reason its requester reads: a change goes back to its owners as a draft. */
 export const rejectProjectRequest = createServerFn({ method: "POST" })
   .middleware([projectReviewMiddleware])
   .validator(rejectSchema)
@@ -68,6 +72,18 @@ export const rejectProjectRequest = createServerFn({ method: "POST" })
     } catch (error) {
       console.error(error)
       throw projectPortalFailure(error, "Impossibile rifiutare la richiesta. Ricarica la pagina e riprova.")
+    }
+  })
+/** A new project that already exists: the request is closed and becomes a claim on that project. */
+export const markProjectDuplicate = createServerFn({ method: "POST" })
+  .middleware([projectReviewMiddleware])
+  .validator(markDuplicateSchema)
+  .handler(async ({ context, data }) => {
+    try {
+      return await projectPortalApi(context).markDuplicate(data)
+    } catch (error) {
+      console.error(error)
+      throw projectPortalFailure(error, "Impossibile segnare il duplicato. Ricarica la pagina e riprova.")
     }
   })
 /** Replaces the projects' Recapiti, apart from the associations' ones. */

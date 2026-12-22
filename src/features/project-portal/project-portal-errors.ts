@@ -1,7 +1,12 @@
 import { z } from "zod"
 
 import { translatedError } from "../../lib/translated-error.ts"
-import { MAX_PROJECT_OWNERS, type ProjectPortalReason, projectPortalReasonSchema } from "./project-portal.contract.ts"
+import {
+  MAX_OPEN_CREATIONS,
+  MAX_PROJECT_OWNERS,
+  type ProjectPortalReason,
+  projectPortalReasonSchema,
+} from "./project-portal.contract.ts"
 
 /** What the portal says for each reason the backend gives (`error.data.reason`), in Italian. */
 export const PROJECT_PORTAL_ERRORS = {
@@ -20,6 +25,16 @@ export const PROJECT_PORTAL_ERRORS = {
   ACCOUNT_MERGED:
     "L’account è stato unito a un altro. Se è il tuo, accedi di nuovo; altrimenti ricarica la pagina e riprova.",
   DIRECTORY_UNAVAILABLE: "L’elenco degli account non è disponibile. Riprova tra poco.",
+  DUPLICATE_SLUG: "Un altro progetto usa già questo indirizzo. Scegline un altro.",
+  INVALID_LOGO_TYPE: "Il logo deve essere un’immagine PNG o JPEG valida, fino a 4 megapixel.",
+  LOGO_TOO_LARGE: "Il logo non può superare 1 MiB.",
+  LOGO_NOT_UPLOADED: "Carica il logo dal portale: non si può indicare un’immagine esterna.",
+  REQUEST_SUBMITTED: "La proposta è in attesa dell’IT Lead: ritirala prima di modificarla.",
+  VERIFICATION_REQUIRED: "Scegli come l’IT Lead può verificare che il progetto è tuo.",
+  MESSAGE_REQUIRED: "Scrivi un messaggio per l’IT Lead.",
+  DESCRIPTION_REQUIRED: "Scrivi la descrizione sia in italiano sia in inglese prima di inviare.",
+  NO_CHANGES: "La proposta non cambia nulla di quello che mostra il sito.",
+  OPEN_REQUEST_LIMIT: `Puoi avere al massimo ${MAX_OPEN_CREATIONS} nuovi progetti aperti, tra bozze e proposte in attesa.`,
 } satisfies Record<ProjectPortalReason, string>
 
 type ReasonCopy = Partial<Record<ProjectPortalReason, string>>
@@ -30,6 +45,7 @@ export const CLAIM_ERRORS = {
 } satisfies ReasonCopy
 
 const reasoned = z.object({ data: z.object({ reason: projectPortalReasonSchema }) })
+const tooMany = z.object({ data: z.object({ code: z.literal("TOO_MANY_REQUESTS") }) })
 const caused = z.object({ cause: z.unknown() })
 
 /**
@@ -55,4 +71,16 @@ export function projectPortalError<Cause>(error: Cause, fallback: string, copy: 
 /** What a mutation throws: the Italian message, with the failure's kind kept on the server for the MCP. */
 export function projectPortalFailure<Cause>(error: Cause, fallback: string, copy?: ReasonCopy) {
   return translatedError(projectPortalError(error, fallback, copy), error)
+}
+
+/** Whether the backend refused a logo upload because the account uploaded too many lately (no reason of its own). */
+export function tooManyUploads<Cause>(error: Cause, depth = 0): boolean {
+  if (tooMany.safeParse(error).success) return true
+  const wrapped = caused.safeParse(error)
+  return wrapped.success && depth < 4 && tooManyUploads(wrapped.data.cause, depth + 1)
+}
+
+/** Whether a failed call's message is the one for a request changed meanwhile: the page then offers to reload. */
+export function isStaleError<Cause>(error: Cause) {
+  return error instanceof Error && error.message === PROJECT_PORTAL_ERRORS.STALE_REVISION
 }

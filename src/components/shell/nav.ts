@@ -130,6 +130,8 @@ export type PageMatch =
   | { kind: "association-event"; eventId: string }
   | { kind: "projects-portal" }
   | { kind: "projects-project"; projectId: number }
+  | { kind: "projects-new" }
+  | { kind: "projects-edit"; projectId: number }
   | { kind: "projects-requests" }
   | { kind: "projects-request"; requestId: string }
   | { kind: "account" }
@@ -665,8 +667,10 @@ export function matchPath(pathname: string): PageMatch {
     if (second === "requests" && third === undefined) return { kind: "projects-requests" }
     if (second === "requests" && third !== undefined && /^[0-9a-f-]{36}$/i.test(third))
       return { kind: "projects-request", requestId: third }
+    if (second === "new" && third === undefined) return { kind: "projects-new" }
     if (/^[1-9]\d{0,9}$/.test(second) && third === undefined)
       return { kind: "projects-project", projectId: Number(second) }
+    if (/^[1-9]\d{0,9}$/.test(second) && third === "edit") return { kind: "projects-edit", projectId: Number(second) }
     return { kind: "not-found" }
   }
   if (head === "account" && second === undefined) return { kind: "account" }
@@ -778,6 +782,8 @@ export function serviceFor(match: PageMatch): Service {
       return associations
     case "projects-portal":
     case "projects-project":
+    case "projects-new":
+    case "projects-edit":
     case "projects-requests":
     case "projects-request":
       return projects
@@ -859,6 +865,8 @@ export function sectionFor(match: PageMatch): Section | null {
       return section(associations, "events")
     case "projects-portal":
     case "projects-project":
+    case "projects-new":
+    case "projects-edit":
       return section(projects, "portal")
     case "projects-requests":
     case "projects-request":
@@ -959,6 +967,8 @@ export function isDeepPage(match: PageMatch): boolean {
     match.kind === "association-detail" ||
     match.kind === "association-event" ||
     match.kind === "projects-project" ||
+    match.kind === "projects-new" ||
+    match.kind === "projects-edit" ||
     match.kind === "projects-request" ||
     match.kind === "telegram-user" ||
     match.kind === "web-category" ||

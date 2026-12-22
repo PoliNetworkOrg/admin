@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto"
 
 import type { z } from "zod"
 
+import { projectSlugFromTitle } from "../projects/projects.validation.ts"
+import { logoFormFields, logoKind } from "./project-logo.ts"
 import * as C from "./project-portal.contract.ts"
 
 type User = { sub: string; name: string; email: string }
@@ -21,8 +23,8 @@ type Project = {
     id: number
     kind: (typeof C.PROJECT_RESOURCE_KINDS)[number]
     url: string
-    labelIt: null
-    labelEn: null
+    labelIt: string | null
+    labelEn: string | null
   }[]
 }
 type Owner = { projectId: number; sub: string; source: C.ProjectOwnerSource; addedBy: string; createdAt: Date }
@@ -34,6 +36,11 @@ type Request = {
   requesterSub: string
   message: string
   verification: C.ProjectVerification | null
+  /** What a creation or a change proposes. */
+  content: C.ProjectContent | null
+  /** For a change: the published content it was prepared against, and from `submit` the one it was sent against. */
+  base: C.PublishedProjectContent | null
+  duplicateOf: number | null
   decisionReason: string | null
   decidedBy: string | null
   revision: number
@@ -58,6 +65,16 @@ const STATUS_OF: Record<
   REQUEST_NOT_FOUND: "NOT_FOUND",
   UNLISTED_CONTACT: "BAD_REQUEST",
   ACCOUNT_NOT_FOUND: "NOT_FOUND",
+  DUPLICATE_SLUG: "CONFLICT",
+  INVALID_LOGO_TYPE: "BAD_REQUEST",
+  LOGO_TOO_LARGE: "BAD_REQUEST",
+  LOGO_NOT_UPLOADED: "BAD_REQUEST",
+  REQUEST_SUBMITTED: "CONFLICT",
+  VERIFICATION_REQUIRED: "BAD_REQUEST",
+  MESSAGE_REQUIRED: "BAD_REQUEST",
+  DESCRIPTION_REQUIRED: "BAD_REQUEST",
+  NO_CHANGES: "BAD_REQUEST",
+  OPEN_REQUEST_LIMIT: "CONFLICT",
   ACCOUNT_AMBIGUOUS: "CONFLICT",
   ACCOUNT_MERGED: "CONFLICT",
   DIRECTORY_UNAVAILABLE: "SERVICE_UNAVAILABLE",
@@ -70,16 +87,95 @@ function fail(reason: C.ProjectPortalReason, code = STATUS_OF[reason]): never {
 function forbidden(): never {
   throw Object.assign(new Error("FORBIDDEN"), { data: { code: "FORBIDDEN" } })
 }
+function badRequest(message: string): never {
+  throw Object.assign(new Error(message), { data: { code: "BAD_REQUEST" } })
+}
 
 const OPEN_STATUSES: C.ProjectRequestStatus[] = ["draft", "submitted"]
 const sameNumber = (a: string, b: string) => a.replace(/\D/g, "") === b.replace(/\D/g, "")
 const iso = (date: Date | null) => date?.toISOString() ?? null
 const byTitle = (a: { title: string; id: number }, b: { title: string; id: number }) =>
   a.title.toLowerCase().localeCompare(b.title.toLowerCase()) || a.id - b.id
+/** Two values of the same shape, built in the same key order (`published`, `proposed`), as the backend compares them. */
+const sameJson = <T extends object>(a: T, b: T) => JSON.stringify(a) === JSON.stringify(b)
+const byKey = ([a]: [string, unknown], [b]: [string, unknown]) => a.localeCompare(b)
+const sameVerification = (a: C.ProjectVerification | null, b: C.ProjectVerification | null) =>
+  JSON.stringify(a && Object.entries(a).sort(byKey)) === JSON.stringify(b && Object.entries(b).sort(byKey))
+
+/** The fields a proposal may change, in a fixed order, so that two contents compare by their JSON (as the backend). */
+const published = (c: C.PublishedProjectContent): C.PublishedProjectContent => ({
+  title: c.title,
+  descriptionIt: c.descriptionIt,
+  descriptionEn: c.descriptionEn,
+  link: c.link,
+  logo: c.logo,
+  resources: c.resources.map((r) => ({ kind: r.kind, url: r.url, labelIt: r.labelIt, labelEn: r.labelEn })),
+})
+const proposed = (c: C.ProjectContent): C.ProjectContent => {
+  const content: C.ProjectContent = published(c)
+  if (c.slug !== undefined) content.slug = c.slug
+  return content
+}
+/** The fields `review.approve` copies to the project when a change proposes them. */
+const SCALAR_FIELDS = ["title", "descriptionIt", "descriptionEn", "link", "logo"] as const
+/** What a change proposes, field by field: the resources, an ordered list, are one. */
+const CONTENT_FIELDS = [...SCALAR_FIELDS, "resources"] as const
+type ContentField = (typeof CONTENT_FIELDS)[number]
+/** As the backend: the whitespace around a text is never a change. */
+const comparable = (content: C.PublishedProjectContent, field: ContentField) =>
+  field === "resources"
+    ? published(content).resources.map((r) => ({ ...r, labelIt: r.labelIt?.trim(), labelEn: r.labelEn?.trim() }))
+    : content[field]?.trim()
+const sameField = (a: C.PublishedProjectContent, b: C.PublishedProjectContent, field: ContentField) =>
+  JSON.stringify(comparable(a, field)) === JSON.stringify(comparable(b, field))
+/** `from` with the fields `take` picks as `other` has them. */
+const takeFields = (
+  from: C.PublishedProjectContent,
+  other: C.PublishedProjectContent,
+  take: (field: ContentField) => boolean
+) => published({ ...from, ...Object.fromEntries(CONTENT_FIELDS.filter(take).map((field) => [field, other[field]])) })
+/** A change draft brought up to the website (`live`): the fields it leaves as in `base` follow the direct edits since. */
+const rebased = (
+  content: C.PublishedProjectContent,
+  base: C.PublishedProjectContent | null,
+  live: C.PublishedProjectContent
+) => takeFields(content, live, (field) => sameField(content, base ?? live, field))
+
+type Proposal = { content: C.PublishedProjectContent; base: C.PublishedProjectContent }
+/** Whether two change drafts propose the same: the same fields, each with the same value. */
+const sameProposal = (a: Proposal, b: Proposal) =>
+  CONTENT_FIELDS.every((field) => {
+    const untouched = sameField(a.content, a.base, field)
+    return untouched === sameField(b.content, b.base, field) && (untouched || sameField(a.content, b.content, field))
+  })
+
+/** The backend's `freeSlug`: `slug`, or the first of `slug-2`, `slug-3`, … not taken. */
+function freeSlug(slug: string, taken: ReadonlySet<string>) {
+  if (!taken.has(slug)) return slug
+  for (let n = 2; ; n++) {
+    const suffix = `-${n}`
+    const shortened = slug.slice(0, 100 - suffix.length).replace(/-+$/, "")
+    const candidate = `${/[a-z]/.test(shortened) ? shortened : "project"}${suffix}`
+    if (!taken.has(candidate)) return candidate
+  }
+}
+
+/**
+ * Logos the fake "uploads": the dashboard's own favicon, each upload at its own address, so that a replacement is a
+ * change, and the only images it accepts besides a project's current logo, as the backend accepts only its own uploads.
+ */
+let uploads = 0
+function fakeLogoUrl() {
+  const url = new URL("/favicon.ico", "http://localhost")
+  url.port = process.env.PORT ?? "3001"
+  url.searchParams.set("upload", String(++uploads))
+  return url.href
+}
 
 /**
  * Agent mode's stand-in for the backend's `web.projectPortal`, with its rules and refusals: three projects (one the
- * preview account owns as `owner`, one someone else owns, one nobody manages) and a claim waiting for the IT Lead.
+ * preview account owns as `owner`, one someone else owns, one nobody manages), and a claim, a new project and a change
+ * waiting for the IT Lead; an `owner` also finds a rejected change back in draft.
  * State lives for the dev server's lifetime, so changes show up on reload.
  */
 export function createProjectPortalFixture(user: User, role: ProjectRole) {
@@ -160,6 +256,9 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
       requesterSub: sub,
       message,
       verification,
+      content: null,
+      base: null,
+      duplicateOf: null,
       decisionReason: null,
       decidedBy: null,
       revision: 0,
@@ -186,6 +285,104 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
       })
     )
 
+  const resourcesOf = (project: Project) =>
+    project.resources.map(({ kind, url, labelIt, labelEn }) => ({ kind, url, labelIt, labelEn }))
+  const publishedOf = (project: Project): C.PublishedProjectContent =>
+    published({ ...project, resources: resourcesOf(project) })
+  // A new project waiting for the IT Lead, with a slug its requester suggests.
+  const creationAt = hoursAgo(5)
+  requests.push({
+    id: randomUUID(),
+    kind: "creation",
+    status: "submitted",
+    projectId: null,
+    requesterSub: "sample-colleague",
+    message: "Ho scritto io l’app con due compagni di corso: il repository è a mio nome.",
+    verification: { method: "email", email: "sara.conti@example.org" },
+    content: {
+      title: "Orari PoliMi",
+      slug: "orari-polimi",
+      descriptionIt: "Gli orari delle lezioni del Politecnico in un calendario da aggiungere al telefono.",
+      descriptionEn: "The Politecnico's lecture timetables as a calendar for your phone.",
+      link: "https://example.org/orari",
+      logo: null,
+      resources: [
+        { kind: "web", url: "https://example.org/orari", labelIt: null, labelEn: null },
+        { kind: "source", url: "https://github.com/example/orari", labelIt: null, labelEn: null },
+      ],
+    },
+    base: null,
+    duplicateOf: null,
+    decisionReason: null,
+    decidedBy: null,
+    revision: 1,
+    submittedAt: creationAt,
+    decidedAt: null,
+    createdAt: hoursAgo(7),
+    updatedAt: creationAt,
+  })
+  // A change to Polimappe sent by its owner; Web › Projects edited the English description after it was sent.
+  const polimappe = projects[1]
+  const changeAt = hoursAgo(30)
+  const polimappeBase = { ...publishedOf(polimappe), descriptionEn: "Maps of the Politecnico's classrooms." }
+  requests.push({
+    id: randomUUID(),
+    kind: "change",
+    status: "submitted",
+    projectId: polimappe.id,
+    requesterSub: "sample-owner",
+    message: "",
+    verification: null,
+    content: {
+      ...polimappeBase,
+      descriptionIt:
+        "Le mappe delle aule e degli edifici del Politecnico, con le indicazioni per arrivarci da ogni ingresso.",
+      resources: [
+        ...polimappeBase.resources,
+        { kind: "android", url: "https://example.org/polimappe/android", labelIt: null, labelEn: null },
+      ],
+    },
+    base: polimappeBase,
+    duplicateOf: null,
+    decisionReason: null,
+    decidedBy: null,
+    revision: 2,
+    submittedAt: changeAt,
+    decidedAt: null,
+    createdAt: hoursAgo(32),
+    updatedAt: changeAt,
+  })
+  // An owner finds their last proposal back in draft, with the IT Lead's reason.
+  if (role === "owner") {
+    const bot = projects[0]
+    const rejectedAt = hoursAgo(20)
+    requests.push({
+      id: randomUUID(),
+      kind: "change",
+      status: "draft",
+      projectId: bot.id,
+      requesterSub: user.sub,
+      message: "",
+      verification: null,
+      content: {
+        ...publishedOf(bot),
+        resources: [
+          ...resourcesOf(bot).filter((resource) => resource.kind !== "source"),
+          { kind: "source", url: "https://gitlab.example.org/polinetwork-bot", labelIt: null, labelEn: null },
+        ],
+      },
+      base: publishedOf(bot),
+      duplicateOf: null,
+      decisionReason: "Il nuovo link al codice sorgente punta a un repository privato: usa quello pubblico.",
+      decidedBy: "sample-it-lead",
+      revision: 3,
+      submittedAt: null,
+      decidedAt: rejectedAt,
+      createdAt: hoursAgo(28),
+      updatedAt: rejectedAt,
+    })
+  }
+
   const name = (sub: string) => accounts.get(sub)?.name ?? `Account ${sub}`
   const ownersOf = (projectId: number) =>
     owners
@@ -205,6 +402,7 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
     status: row.status,
     projectId: row.projectId,
     projectTitle: row.projectId === null ? null : (projects.find((p) => p.id === row.projectId)?.title ?? null),
+    proposedTitle: row.content?.title ?? null,
     message: row.message,
     verification: row.verification,
     decisionReason: row.decisionReason,
@@ -214,6 +412,65 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   })
+  const requestDetail = (row: Request): C.ProjectRequestDetail => ({
+    ...myRequest(row),
+    content: row.content && structuredClone(row.content),
+    // A draft keeps its base for `submit`: only what was sent says what it was sent against.
+    base: row.status === "draft" ? null : row.base && structuredClone(row.base),
+    duplicateOf: row.duplicateOf,
+  })
+  /** A change draft as its owners edit it: as `submit` would send it now, with what the website shows. */
+  const draftDetail = (row: Request, live: C.PublishedProjectContent): C.ProjectRequestDetail => ({
+    ...requestDetail({ ...row, content: row.content && rebased(row.content, row.base, live) }),
+    published: live,
+  })
+  /** The IT Lead finds only what was sent to them: never a draft, nor one discarded before it was sent. */
+  const wasSent = (row: Request) => row.status !== "draft" && row.submittedAt !== null
+  const owns = (projectId: number, sub: string) => ownersOf(projectId).some((owner) => owner.sub === sub)
+  const ownsProjectOf = (row: Request, sub: string) => row.projectId !== null && owns(row.projectId, sub)
+  /** An open proposal is its owners': its sender loses it with the project, until it is decided. */
+  const openChange = (row: Request) => row.kind === "change" && OPEN_STATUSES.includes(row.status)
+  const openChangeOf = (projectId: number) =>
+    requests.find((r) => r.projectId === projectId && r.kind === "change" && OPEN_STATUSES.includes(r.status))
+  /**
+   * A request its reader may change: a creation is its requester's, a change every owner's of its project. Anyone else
+   * finds nothing; a requester who no longer owns the project is told so.
+   */
+  const lockOwn = (viewer: Viewer, id: string) => {
+    const row = requests.find((r) => r.id === id.toLowerCase())
+    if (!row || !(row.requesterSub === viewer.sub || row.kind === "change")) fail("REQUEST_NOT_FOUND")
+    if (
+      row.kind === "change" &&
+      !(row.projectId !== null && projects.some((p) => p.id === row.projectId) && owns(row.projectId, viewer.sub))
+    )
+      fail(row.requesterSub === viewer.sub ? "NOT_OWNER" : "REQUEST_NOT_FOUND")
+    return row
+  }
+  /** Only a draft is edited or sent: a change waiting for the IT Lead is withdrawn first. */
+  const draftOnly = (row: Request) => {
+    if (row.status === "submitted") fail("REQUEST_SUBMITTED")
+    if (row.status !== "draft") fail("REQUEST_DECIDED")
+  }
+  const checkLogo = (logo: string | null, ...allowed: (string | null | undefined)[]) => {
+    if (logo !== null && !allowed.includes(logo)) fail("LOGO_NOT_UPLOADED")
+  }
+  const checkContact = (verification: C.ProjectVerification | null | undefined) => {
+    if (verification?.method !== "message") return
+    const listed =
+      verification.channel === "email"
+        ? contacts.emails.some((email) => email.toLowerCase() === verification.to.toLowerCase())
+        : contacts.whatsapp.some((number) => sameNumber(number, verification.to))
+    if (!listed) fail("UNLISTED_CONTACT")
+  }
+  const slugTaken = (slug: string) => projects.some((project) => project.slug === slug)
+  let resourceIds = 100
+  const withIds = (resources: C.ProjectContent["resources"]) =>
+    resources.map((resource) => ({ id: ++resourceIds, ...resource }))
+  const touch = (row: Request, changes: Partial<Request>) => {
+    Object.assign(row, changes, { updatedAt: new Date(), revision: row.revision + 1 })
+    return row
+  }
+  const resultOf = (row: Request) => ({ id: row.id, status: row.status, revision: row.revision })
   const reviewOwner = (owner: Owner) => ({
     sub: owner.sub,
     name: name(owner.sub),
@@ -222,7 +479,7 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
     since: owner.createdAt.toISOString(),
     addedBy: owner.addedBy,
   })
-  const published = ({ resources: _resources, ...project }: Project) => project
+  const publishedFields = ({ resources: _resources, ...project }: Project) => project
   const addOwner = (projectId: number, sub: string, source: C.ProjectOwnerSource, addedBy: string) => {
     const current = ownersOf(projectId)
     if (current.some((owner) => owner.sub === sub)) return false
@@ -230,9 +487,16 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
     owners.push({ projectId, sub, source, addedBy, createdAt: new Date() })
     return true
   }
-  const decide = (row: Request, viewer: Viewer, status: C.ProjectRequestStatus, reason: string | null = null) => {
+  const decide = (
+    row: Request,
+    viewer: Viewer,
+    status: C.ProjectRequestStatus,
+    reason: string | null = null,
+    also: Partial<Request> = {}
+  ) => {
     const now = new Date()
     Object.assign(row, {
+      ...also,
       status,
       decisionReason: reason,
       decidedBy: viewer.sub,
@@ -244,19 +508,17 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
   }
   /** A request to decide: drafts are their requester's own, so nobody else finds them. */
   const decidable = (input: { id: string; revision: number }) => {
-    const row = requests.find((r) => r.id === input.id.toLowerCase() && r.status !== "draft")
+    const row = requests.find((r) => r.id === input.id.toLowerCase() && wasSent(r))
     if (!row) fail("REQUEST_NOT_FOUND")
     if (row.status !== "submitted") fail("REQUEST_DECIDED")
     if (row.revision !== input.revision) fail("STALE_REVISION")
-    if (row.kind !== "claim")
-      throw Object.assign(new Error("Only claims can be decided for now"), { data: { code: "BAD_REQUEST" } })
     return row
   }
 
   const service = {
     directory: (viewer: Viewer): C.ProjectDirectory =>
       [...projects].sort(byTitle).map((project) => ({
-        ...published(project),
+        ...publishedFields(project),
         hasOwners: ownersOf(project.id).length > 0,
         mine: ownersOf(project.id).some((owner) => owner.sub === viewer.sub),
         openClaim: openClaim(viewer.sub, project.id),
@@ -275,7 +537,7 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
           since: owner.createdAt.toISOString(),
         })),
       requests: requests
-        .filter((r) => r.requesterSub === viewer.sub)
+        .filter((r) => r.requesterSub === viewer.sub && (!openChange(r) || ownsProjectOf(r, viewer.sub)))
         .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
         .map(myRequest),
     }),
@@ -287,7 +549,7 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
         ? requests.find((r) => r.projectId === projectId && r.kind === "change" && OPEN_STATUSES.includes(r.status))
         : undefined
       return {
-        ...published(project),
+        ...publishedFields(project),
         resources: project.resources,
         hasOwners: current.length > 0,
         mine,
@@ -311,20 +573,24 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
         openClaim: openClaim(viewer.sub, projectId),
       }
     },
+    /**
+     * One of the viewer's requests with what it proposes; a change also for every owner of its project, and only for them
+     * while it is open. A change draft reads as `submit` would send it now.
+     */
     request: (viewer: Viewer, id: string) => {
-      const row = requests.find((r) => r.id === id.toLowerCase() && r.requesterSub === viewer.sub)
-      return row ? myRequest(row) : fail("REQUEST_NOT_FOUND")
+      const row = requests.find((r) => r.id === id.toLowerCase())
+      const readable =
+        row &&
+        ((row.requesterSub === viewer.sub && !openChange(row)) ||
+          (row.kind === "change" && ownsProjectOf(row, viewer.sub)))
+      if (!readable) fail("REQUEST_NOT_FOUND")
+      const project = row.kind === "change" && row.status === "draft" && projects.find((p) => p.id === row.projectId)
+      return project ? draftDetail(row, publishedOf(project)) : requestDetail(row)
     },
     supportContacts: () => structuredClone(contacts),
     claim: (viewer: Viewer, input: z.output<typeof C.claimSchema>) => {
       const { verification } = input
-      if (verification.method === "message") {
-        const listed =
-          verification.channel === "email"
-            ? contacts.emails.some((email) => email.toLowerCase() === verification.to.toLowerCase())
-            : contacts.whatsapp.some((number) => sameNumber(number, verification.to))
-        if (!listed) fail("UNLISTED_CONTACT")
-      }
+      checkContact(verification)
       const project = projectOf(input.projectId)
       const current = ownersOf(project.id)
       if (current.some((owner) => owner.sub === viewer.sub)) fail("ALREADY_OWNER")
@@ -339,6 +605,9 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
         requesterSub: viewer.sub,
         message: input.message,
         verification,
+        content: null,
+        base: null,
+        duplicateOf: null,
         decisionReason: null,
         decidedBy: null,
         revision: 0,
@@ -350,13 +619,179 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
       requests.push(row)
       return myRequest(row)
     },
+    /**
+     * Takes a request back one step: a claim or a new project is withdrawn, a change waiting for the IT Lead goes back
+     * to a draft, and a draft change is discarded (withdrawn).
+     */
     withdraw: (viewer: Viewer, input: { id: string; revision: number }) => {
-      const row = requests.find((r) => r.id === input.id.toLowerCase() && r.requesterSub === viewer.sub)
-      if (!row) fail("REQUEST_NOT_FOUND")
-      if (row.kind !== "claim" || row.status !== "submitted") fail("REQUEST_DECIDED")
+      const row = lockOwn(viewer, input.id)
+      const open = row.kind === "claim" ? row.status === "submitted" : OPEN_STATUSES.includes(row.status)
+      if (!open) fail("REQUEST_DECIDED")
       if (row.revision !== input.revision) fail("STALE_REVISION")
-      Object.assign(row, { status: "withdrawn", verification: null, updatedAt: new Date(), revision: row.revision + 1 })
-      return { id: row.id, status: row.status, revision: row.revision }
+      const back = row.kind === "change" && row.status === "submitted"
+      touch(
+        row,
+        back
+          ? { status: "draft", submittedAt: null }
+          : {
+              status: "withdrawn",
+              base: null,
+              verification: null,
+              content: row.content && { ...row.content, logo: null },
+            }
+      )
+      return resultOf(row)
+    },
+    /** A new project, saved as a draft under the id the browser generated; the same save again changes nothing. */
+    saveCreation: (viewer: Viewer, input: z.output<typeof C.saveCreationSchema>) => {
+      const content = proposed(input.content)
+      const verification = input.verification ?? null
+      const row = requests.find((r) => r.id === input.id)
+      if (row && (row.requesterSub !== viewer.sub || row.kind !== "creation")) fail("REQUEST_NOT_FOUND")
+      if (
+        row?.content &&
+        sameJson(proposed(row.content), content) &&
+        row.message === input.message &&
+        sameVerification(row.verification, verification)
+      )
+        return requestDetail(row)
+      if (row) {
+        draftOnly(row)
+        if (row.revision !== input.revision) fail("STALE_REVISION")
+      } else {
+        const open = requests.filter(
+          (r) => r.requesterSub === viewer.sub && r.kind === "creation" && OPEN_STATUSES.includes(r.status)
+        )
+        if (open.length >= C.MAX_OPEN_CREATIONS) fail("OPEN_REQUEST_LIMIT")
+      }
+      checkLogo(content.logo, row?.content?.logo)
+      checkContact(verification)
+      if (content.slug && slugTaken(content.slug)) fail("DUPLICATE_SLUG")
+      if (row) return requestDetail(touch(row, { content, message: input.message, verification }))
+      const now = new Date()
+      const created: Request = {
+        id: input.id,
+        kind: "creation",
+        status: "draft",
+        projectId: null,
+        requesterSub: viewer.sub,
+        message: input.message,
+        verification,
+        content,
+        base: null,
+        duplicateOf: null,
+        decisionReason: null,
+        decidedBy: null,
+        revision: 0,
+        submittedAt: null,
+        decidedAt: null,
+        createdAt: now,
+        updatedAt: now,
+      }
+      requests.push(created)
+      return requestDetail(created)
+    },
+    /** Creates or updates the project's single open proposal, which all its owners share. */
+    saveChange: (viewer: Viewer, input: z.output<typeof C.saveChangeSchema>) => {
+      const sent = published(input.content)
+      const project = projectOf(input.projectId)
+      if (!owns(project.id, viewer.sub)) fail("NOT_OWNER")
+      const row = openChangeOf(project.id)
+      const live = publishedOf(project)
+      // What the editor started from tells the fields its owner edited from the ones that follow the website.
+      const from = input.startedFrom && published(input.startedFrom)
+      const content = from ? rebased(sent, from, live) : sent
+      const detail = (saved: Request) => (saved.status === "draft" ? draftDetail(saved, live) : requestDetail(saved))
+      const replay =
+        row?.content &&
+        (from
+          ? sameProposal({ content: row.content, base: row.base ?? live }, { content: sent, base: from })
+          : sameJson(published(row.content), sent))
+      if (row && replay) return detail(row)
+      if (row) {
+        draftOnly(row)
+        if (row.revision !== input.revision) fail("STALE_REVISION")
+      } else if (input.revision !== undefined) fail("STALE_REVISION")
+      checkLogo(content.logo, row?.content?.logo, project.logo)
+      const base = from && takeFields(from, live, (field) => sameField(sent, from, field))
+      if (row) {
+        // Each field it still changes keeps the base it was first prepared against.
+        const known = row.base ? takeFields(row.base, live, (field) => sameField(content, live, field)) : live
+        return detail(touch(row, { content, base: base ?? known }))
+      }
+      const now = new Date()
+      const created: Request = {
+        id: randomUUID(),
+        kind: "change",
+        status: "draft",
+        projectId: project.id,
+        requesterSub: viewer.sub,
+        message: "",
+        verification: null,
+        content,
+        base: base ?? live,
+        duplicateOf: null,
+        decisionReason: null,
+        decidedBy: null,
+        revision: 0,
+        submittedAt: null,
+        decidedAt: null,
+        createdAt: now,
+        updatedAt: now,
+      }
+      requests.push(created)
+      return detail(created)
+    },
+    /** Sends a draft to the IT Lead: a new project needs a message and a verification, a change follows the direct edits and stores its base. */
+    submit: (viewer: Viewer, input: { id: string; revision: number }) => {
+      const row = lockOwn(viewer, input.id)
+      draftOnly(row)
+      if (row.revision !== input.revision) fail("STALE_REVISION")
+      let content = row.content ?? fail("REQUEST_NOT_FOUND")
+      let base: C.PublishedProjectContent | null = null
+      if (row.kind === "creation") {
+        if (!row.message.trim()) fail("MESSAGE_REQUIRED")
+        if (!row.verification) fail("VERIFICATION_REQUIRED")
+        checkContact(row.verification)
+        if (content.slug && slugTaken(content.slug)) fail("DUPLICATE_SLUG")
+      } else {
+        const project = row.projectId === null ? undefined : projects.find((p) => p.id === row.projectId)
+        const live = project ? publishedOf(project) : fail("PROJECT_NOT_FOUND")
+        content = rebased(content, row.base, live)
+        if (CONTENT_FIELDS.every((field) => sameField(content, live, field))) fail("NO_CHANGES")
+        base = live
+      }
+      if (!content.descriptionIt.trim() || !content.descriptionEn.trim()) fail("DESCRIPTION_REQUIRED")
+      const now = new Date()
+      touch(row, {
+        status: "submitted",
+        content,
+        base,
+        requesterSub: row.kind === "change" ? viewer.sub : row.requesterSub,
+        submittedAt: now,
+        decisionReason: null,
+        decidedBy: null,
+        decidedAt: null,
+      })
+      return resultOf(row)
+    },
+    /** A draft's logo, PNG or JPEG by its bytes up to 1 MiB, saved in the draft at once. */
+    uploadLogo: async (viewer: Viewer, input: { requestId: string; file: File; revision?: number }) => {
+      const { file } = input
+      if (file.size > C.MAX_PROJECT_LOGO_BYTES) fail("LOGO_TOO_LARGE")
+      const check = (draft: Request) => {
+        draftOnly(draft)
+        if (input.revision !== undefined && draft.revision !== input.revision) fail("STALE_REVISION")
+      }
+      check(lockOwn(viewer, input.requestId))
+      const kind = logoKind(new Uint8Array(await file.slice(0, 8).arrayBuffer()))
+      if (!kind || file.type !== (kind === "png" ? "image/png" : "image/jpeg")) fail("INVALID_LOGO_TYPE")
+      const row = lockOwn(viewer, input.requestId)
+      check(row)
+      const content = row.content ?? fail("REQUEST_NOT_FOUND")
+      const url = fakeLogoUrl()
+      touch(row, { content: { ...content, logo: url } })
+      return { url, revision: row.revision }
     },
     leave: (viewer: Viewer, projectId: number) => {
       projectOf(projectId)
@@ -369,9 +804,7 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
       list: (filter: { kind?: C.ProjectRequestKind; status?: C.ProjectRequestStatus } = {}) => {
         const matching = requests.filter(
           (r) =>
-            r.status !== "draft" &&
-            (!filter.kind || r.kind === filter.kind) &&
-            (!filter.status || r.status === filter.status)
+            wasSent(r) && (!filter.kind || r.kind === filter.kind) && (!filter.status || r.status === filter.status)
         )
         const submitted = matching
           .filter((r) => r.status === "submitted")
@@ -386,6 +819,7 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
           status: row.status,
           projectId: row.projectId,
           projectTitle: myRequest(row).projectTitle,
+          proposedTitle: row.content?.title ?? null,
           requester: { sub: row.requesterSub, name: name(row.requesterSub) },
           revision: row.revision,
           submittedAt: iso(row.submittedAt),
@@ -395,12 +829,13 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
         }))
       },
       get: (id: string): C.ProjectReviewDetail => {
-        const row = requests.find((r) => r.id === id.toLowerCase() && r.status !== "draft")
+        const row = requests.find((r) => r.id === id.toLowerCase() && wasSent(r))
         if (!row) fail("REQUEST_NOT_FOUND")
         const requester = accounts.get(row.requesterSub)
         const project = row.projectId === null ? undefined : projects.find((p) => p.id === row.projectId)
         return {
-          ...myRequest(row),
+          ...requestDetail(row),
+          published: row.kind === "change" && project ? publishedOf(project) : null,
           requester: {
             sub: row.requesterSub,
             name: name(row.requesterSub),
@@ -419,16 +854,103 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
             : null,
         }
       },
-      approve: (viewer: Viewer, input: { id: string; revision: number }) => {
+      /**
+       * A claim makes its requester an owner; a new project goes online with the given, suggested or generated slug and
+       * its requester as owner; a change applies only the fields it changed from `base` (category, slug and order never).
+       */
+      approve: (viewer: Viewer, input: { id: string; revision: number; slug?: string }) => {
         const row = decidable(input)
-        if (row.projectId === null) fail("PROJECT_NOT_FOUND")
-        const project = projectOf(row.projectId)
-        // An owner already (added by the IT Lead meanwhile): the claim is granted all the same.
-        addOwner(project.id, row.requesterSub, "claim", viewer.sub)
+        if (row.kind === "claim") {
+          if (row.projectId === null) fail("PROJECT_NOT_FOUND")
+          const project = projectOf(row.projectId)
+          // An owner already (added by the IT Lead meanwhile): the claim is granted all the same.
+          addOwner(project.id, row.requesterSub, "claim", viewer.sub)
+          return decide(row, viewer, "approved")
+        }
+        const content = row.content ?? fail("REQUEST_NOT_FOUND")
+        if (row.kind === "creation") {
+          const chosen = input.slug ?? content.slug
+          if (chosen && slugTaken(chosen)) fail("DUPLICATE_SLUG")
+          const slug =
+            chosen ?? freeSlug(projectSlugFromTitle(content.title), new Set(projects.map((project) => project.slug)))
+          const created: Project = {
+            id: Math.max(0, ...projects.map((project) => project.id)) + 1,
+            title: content.title,
+            slug,
+            descriptionIt: content.descriptionIt,
+            descriptionEn: content.descriptionEn,
+            link: content.link,
+            logo: content.logo,
+            resources: withIds(content.resources),
+          }
+          projects.push(created)
+          addOwner(created.id, row.requesterSub, "creation", viewer.sub)
+          return decide(row, viewer, "approved", null, { projectId: created.id })
+        }
+        const project = row.projectId === null ? fail("PROJECT_NOT_FOUND") : projectOf(row.projectId)
+        const base = row.base ?? fail("REQUEST_NOT_FOUND")
+        const proposal = published(content)
+        for (const field of SCALAR_FIELDS)
+          if (!sameField(proposal, base, field)) Object.assign(project, { [field]: proposal[field] })
+        if (!sameField(proposal, base, "resources")) project.resources = withIds(proposal.resources)
         return decide(row, viewer, "approved")
       },
-      reject: (viewer: Viewer, input: { id: string; revision: number; reason: string }) =>
-        decide(decidable(input), viewer, "rejected", input.reason),
+      /** A change goes back to a draft its owners may fix; a claim or a new project is closed for good. */
+      reject: (viewer: Viewer, input: { id: string; revision: number; reason: string }) => {
+        const row = decidable(input)
+        return row.kind === "change"
+          ? decide(row, viewer, "draft", input.reason, { submittedAt: null })
+          : decide(row, viewer, "rejected", input.reason, { content: row.content && { ...row.content, logo: null } })
+      },
+      /** A new project that already exists: closed, and a claim on that project with its message and verification. */
+      markDuplicate: (viewer: Viewer, input: { id: string; revision: number; projectId: number }) => {
+        const project = projectOf(input.projectId)
+        const row = requests.find((r) => r.id === input.id.toLowerCase() && wasSent(r))
+        if (!row) fail("REQUEST_NOT_FOUND")
+        if (row.kind !== "creation") badRequest("Only a new project can be a duplicate")
+        if (row.status !== "submitted") fail("REQUEST_DECIDED")
+        if (row.revision !== input.revision) fail("STALE_REVISION")
+        // The claim takes the verification over: a closed request keeps none.
+        const { verification } = row
+        const result = decide(
+          row,
+          viewer,
+          "closed",
+          `Il progetto esiste già: la richiesta è diventata una richiesta di gestione di «${project.title}».`,
+          { content: row.content && { ...row.content, logo: null }, duplicateOf: project.id, verification: null }
+        )
+        const waiting = requests.find(
+          (r) =>
+            r.projectId === project.id &&
+            r.requesterSub === row.requesterSub &&
+            r.kind === "claim" &&
+            r.status === "submitted"
+        )
+        if (waiting || owns(project.id, row.requesterSub))
+          return { ...result, claim: waiting ? resultOf(waiting) : null }
+        const now = new Date()
+        const claim: Request = {
+          id: randomUUID(),
+          kind: "claim",
+          status: "submitted",
+          projectId: project.id,
+          requesterSub: row.requesterSub,
+          message: row.message,
+          verification,
+          content: null,
+          base: null,
+          duplicateOf: null,
+          decisionReason: null,
+          decidedBy: null,
+          revision: 0,
+          submittedAt: row.submittedAt,
+          decidedAt: null,
+          createdAt: now,
+          updatedAt: now,
+        }
+        requests.push(claim)
+        return { ...result, claim: resultOf(claim) }
+      },
       pendingCount: () => requests.filter((r) => r.status === "submitted").length,
       setSupportContacts: (input: C.ProjectSupportContacts) => {
         contacts.emails = [...input.emails]
@@ -500,13 +1022,29 @@ export function fakeProjectPortalApi(user: User, permissions: readonly string[],
     get: async (input: z.infer<typeof C.projectRefSchema>) =>
       C.projectDetailSchema.parse(service.get(viewer, input.projectId)),
     request: async (input: z.infer<typeof C.requestRefSchema>) =>
-      C.myRequestSchema.parse(service.request(viewer, input.id)),
+      C.requestDetailSchema.parse(service.request(viewer, input.id)),
     supportContacts: async () => C.projectSupportContactsSchema.parse(service.supportContacts()),
     claim: async (input: z.infer<typeof C.claimSchema>) =>
       C.myRequestSchema.parse(service.claim(viewer, C.claimSchema.parse(input))),
     withdraw: async (input: z.infer<typeof C.withdrawSchema>) =>
       C.requestResultSchema.parse(service.withdraw(viewer, input)),
     leave: async (input: z.infer<typeof C.projectRefSchema>) => service.leave(viewer, input.projectId),
+    saveCreation: async (input: z.input<typeof C.saveCreationSchema>) =>
+      C.requestDetailSchema.parse(service.saveCreation(viewer, C.saveCreationSchema.parse(input))),
+    saveChange: async (input: z.input<typeof C.saveChangeSchema>) =>
+      C.requestDetailSchema.parse(service.saveChange(viewer, C.saveChangeSchema.parse(input))),
+    submit: async (input: z.input<typeof C.submitSchema>) =>
+      C.requestResultSchema.parse(service.submit(viewer, C.submitSchema.parse(input))),
+    // As the backend's router: the request id and the file from the form.
+    uploadLogo: async (input: FormData) => {
+      const { requestId, revision } = logoFormFields.parse({
+        requestId: input.get("requestId"),
+        revision: input.get("revision") ?? undefined,
+      })
+      const file = input.get("file")
+      if (!(file instanceof File)) badRequest("Invalid upload")
+      return C.uploadLogoResultSchema.parse(await service.uploadLogo(viewer, { requestId, file, revision }))
+    },
     reviewList: async (input: z.infer<typeof C.reviewFilterSchema>) =>
       C.reviewListSchema.parse(review(() => service.review.list(input))),
     reviewGet: async (input: z.infer<typeof C.requestRefSchema>) =>
@@ -515,6 +1053,8 @@ export function fakeProjectPortalApi(user: User, permissions: readonly string[],
       C.requestResultSchema.parse(review(() => service.review.approve(viewer, input))),
     reject: async (input: z.infer<typeof C.rejectSchema>) =>
       C.requestResultSchema.parse(review(() => service.review.reject(viewer, input))),
+    markDuplicate: async (input: z.infer<typeof C.markDuplicateSchema>) =>
+      C.markDuplicateResultSchema.parse(review(() => service.review.markDuplicate(viewer, input))),
     pendingCount: async () => review(() => service.review.pendingCount()),
     setSupportContacts: async (input: C.ProjectSupportContacts) =>
       C.projectSupportContactsSchema.parse(review(() => service.review.setSupportContacts(input))),

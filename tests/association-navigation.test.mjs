@@ -46,6 +46,9 @@ void test("an account without permissions or roles cannot open any other dashboa
     ["/dashboard/associations/00000000-0000-4000-8000-000000000001", "association-detail"],
     ["/dashboard/associations/events/00000000-0000-4000-8000-000000000002", "association-event"],
     ["/dashboard/projects/12", "projects-project"],
+    // Anyone may propose a new project; editing one is for its owners, which the backend decides.
+    ["/dashboard/projects/new", "projects-new"],
+    ["/dashboard/projects/12/edit", "projects-edit"],
   ]) {
     assert.equal(matchPath(path).kind, kind, path)
     assert.equal(canOpenPage(matchPath(path), [], noRoles), true, path)

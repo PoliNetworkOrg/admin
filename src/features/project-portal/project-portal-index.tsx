@@ -1,5 +1,5 @@
 import { getRouteApi, Link, useRouteContext } from "@tanstack/react-router"
-import { ArrowRight, ClipboardList, FolderOpen, Rocket, Search } from "lucide-react"
+import { ArrowRight, ClipboardList, FolderOpen, Pencil, Plus, Rocket, Search } from "lucide-react"
 import { useCallback, useRef, useState } from "react"
 
 import { buttonMotion, EmptyState, KeyValueList } from "@/components/primitives"
@@ -13,8 +13,8 @@ import {
   muted,
   panelClass,
   ProjectMark,
-  requestKindLabel,
   RequestStatusBadge,
+  requestTitle,
   verificationItems,
   WithdrawRequestButton,
 } from "./project-portal-ui"
@@ -24,6 +24,21 @@ const indexRoute = getRouteApi("/dashboard/projects/")
 const outlineLink = cn(buttonVariants({ variant: "outline" }), buttonMotion)
 const manageLink = cn(outlineLink, "border-(--pn-hover-line) bg-(--pn-accent-soft) text-(--pn-accent)")
 const projectIcon = "size-10 shrink-0 rounded-lg bg-(--pn-accent-soft) p-2.5 text-(--pn-accent)"
+const newProjectLink = cn(buttonVariants(), buttonMotion)
+
+/** What a request waiting for the IT Lead is waiting for, in the requester's words. */
+function waitingText(request: ProjectMine["requests"][number]) {
+  if (request.kind === "change")
+    return "L’IT Lead sta valutando la proposta. Fino all’approvazione il sito mostra la versione pubblicata."
+  const writes = request.verification?.method === "message"
+  if (request.kind === "creation")
+    return writes
+      ? "L’IT Lead valuta la proposta quando riceve il tuo messaggio: se non l’hai ancora mandato, usa il link qui sopra."
+      : "L’IT Lead sta valutando la proposta. Il progetto andrà online appena sarà approvata, e lo gestirai dal portale."
+  return writes
+    ? "L’IT Lead verifica la richiesta quando riceve il tuo messaggio: se non l’hai ancora mandato, usa il link qui sopra."
+    : "L’IT Lead sta verificando la richiesta. Potrai gestire il progetto appena sarà approvata."
+}
 
 export type ProjectPortalView = "mine" | "requests" | "all"
 
@@ -68,10 +83,16 @@ export function ProjectPortalIndex({ directory, mine }: { directory: ProjectDire
         title={view === "all" ? "Tutti i progetti" : view === "requests" ? "Le mie richieste" : "I miei progetti"}
         description={
           view === "all"
-            ? "I progetti pubblicati sul sito di PoliNetwork. Apri il tuo per chiedere di gestirlo."
+            ? "I progetti pubblicati sul sito di PoliNetwork. Apri il tuo per chiedere di gestirlo, o proponine uno nuovo."
             : view === "requests"
               ? "Segui le richieste che hai inviato all’IT Lead."
               : "I progetti della community che gestisci dal portale."
+        }
+        right={
+          <Link className={newProjectLink} to="/dashboard/projects/new">
+            <Plus data-icon="inline-start" aria-hidden />
+            Proponi un nuovo progetto
+          </Link>
         }
         left={
           <div className="flex w-full min-w-0 flex-col gap-4">
@@ -130,13 +151,19 @@ export function ProjectPortalIndex({ directory, mine }: { directory: ProjectDire
                     <p className={muted}>
                       {openRequests.length
                         ? "Il progetto comparirà qui quando l’IT Lead avrà approvato la tua richiesta."
-                        : "Cercalo tra i progetti pubblicati e chiedi di gestirlo: l’IT Lead verifica la richiesta."}
+                        : "Cercalo tra i progetti pubblicati e chiedi di gestirlo, oppure proponi un progetto che non c’è ancora: l’IT Lead verifica la richiesta."}
                     </p>
                   </div>
-                  <Button className={buttonMotion} size="lg" onClick={searchAll}>
-                    Cerca tra i progetti
-                    <ArrowRight data-icon="inline-end" aria-hidden />
-                  </Button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button className={buttonMotion} size="lg" onClick={searchAll}>
+                      Cerca tra i progetti
+                      <ArrowRight data-icon="inline-end" aria-hidden />
+                    </Button>
+                    <Link className={cn(outlineLink, "h-10")} to="/dashboard/projects/new">
+                      <Plus data-icon="inline-start" aria-hidden />
+                      Proponi un nuovo progetto
+                    </Link>
+                  </div>
                 </div>
               </div>
             </section>
@@ -145,29 +172,37 @@ export function ProjectPortalIndex({ directory, mine }: { directory: ProjectDire
           (mine.requests.length ? (
             <div className="space-y-4">
               {mine.requests.map((request) => {
-                const title = request.projectTitle ?? "Progetto eliminato"
+                const title =
+                  request.kind === "creation"
+                    ? (request.proposedTitle ?? "Nuovo progetto")
+                    : (request.projectTitle ?? "Progetto eliminato")
+                const draft = request.status === "draft"
+                const open = draft || request.status === "submitted"
                 return (
                   <article key={request.id} className={panelClass}>
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h2 className="font-semibold break-words">
-                        {requestKindLabel[request.kind]} · {title}
-                      </h2>
+                      <h2 className="font-semibold break-words">{requestTitle(request)}</h2>
                       <RequestStatusBadge status={request.status} className="sm:w-32" />
                     </div>
                     <KeyValueList
                       items={[
-                        { key: "Inviata", value: formatDate(request.submittedAt ?? request.createdAt) },
+                        request.submittedAt
+                          ? { key: "Inviata", value: formatDate(request.submittedAt) }
+                          : { key: "Salvata", value: formatDate(request.updatedAt) },
                         ...(request.decidedAt ? [{ key: "Decisa", value: formatDate(request.decidedAt) }] : []),
                         ...verificationItems(
                           request.verification,
                           title,
-                          request.status === "submitted" ? accountEmail : null
+                          request.status === "submitted" ? accountEmail : null,
+                          request.kind
                         ),
                       ]}
                     />
                     {request.message && (
                       <div className="space-y-1.5">
-                        <p className="text-[13px] font-medium text-(--pn-fg-muted)">Motivazione</p>
+                        <p className="text-[13px] font-medium text-(--pn-fg-muted)">
+                          {request.kind === "claim" ? "Motivazione" : "Messaggio per l’IT Lead"}
+                        </p>
                         <p className="rounded-lg bg-(--pn-muted) p-3 text-sm whitespace-pre-wrap">{request.message}</p>
                       </div>
                     )}
@@ -181,17 +216,21 @@ export function ProjectPortalIndex({ directory, mine }: { directory: ProjectDire
                         </p>
                       </div>
                     )}
-                    {request.status === "submitted" && (
-                      <p className={muted}>
-                        {request.verification?.method === "message"
-                          ? "L’IT Lead verifica la richiesta quando riceve il tuo messaggio: se non l’hai ancora mandato, usa il link qui sopra."
-                          : "L’IT Lead sta verificando la richiesta. Potrai gestire il progetto appena sarà approvata."}
-                      </p>
+                    {request.status === "submitted" && <p className={muted}>{waitingText(request)}</p>}
+                    {draft && request.kind === "creation" && (
+                      <p className={muted}>Bozza non ancora inviata: l’IT Lead non la vede.</p>
                     )}
-                    {(request.projectId !== null || (request.kind === "claim" && request.status === "submitted")) && (
+                    {(request.projectId !== null || open) && (
                       <div className="flex flex-wrap items-center gap-2 border-t border-(--pn-line) pt-3">
+                        {draft && request.kind === "creation" && (
+                          <Link className={manageLink} to="/dashboard/projects/new" search={{ request: request.id }}>
+                            <Pencil data-icon="inline-start" aria-hidden />
+                            Continua la bozza
+                          </Link>
+                        )}
                         {request.projectId !== null && projectLink(request.projectId)}
-                        {request.kind === "claim" && request.status === "submitted" && (
+                        {/* A change is withdrawn from its project's page, where its owners share it. */}
+                        {open && request.kind !== "change" && (
                           <WithdrawRequestButton request={request} projectTitle={title} />
                         )}
                       </div>
@@ -204,7 +243,7 @@ export function ProjectPortalIndex({ directory, mine }: { directory: ProjectDire
             <EmptyState
               icon={ClipboardList}
               title="Nessuna richiesta"
-              text="Le richieste per gestire un progetto compariranno qui."
+              text="Le richieste per gestire un progetto e le proposte di nuovi progetti o di modifiche compariranno qui."
               action={
                 <Button variant="outline" className={buttonMotion} onClick={searchAll}>
                   Cerca tra i progetti

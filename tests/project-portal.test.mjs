@@ -91,6 +91,10 @@ void test("a translated failure keeps its kind for the MCP, and nothing of the o
 
 void test("the prepared message names the account that asked", () => {
   assert.match(claimMessage("Polimappe", "elena@example.org").text, /Polimappe .*con l’account elena@example\.org\.$/)
+  assert.match(
+    claimMessage("Orari", "elena@example.org", "creation").text,
+    /nuovo progetto Orari .*elena@example\.org\.$/
+  )
   assert.match(claimMessage("Polimappe", "").text, /nel portale Progetti\.$/)
 })
 
@@ -110,7 +114,7 @@ void test("every Progetti mutation shows the backend's refusal in Italian", asyn
       if (!fn.includes('method: "POST"')) continue
       assert.match(
         fn,
-        /throw projectPortalFailure\(\s*error,\s*"/,
+        /throw projectPortalFailure\(\s*error,/,
         `${file}: ${fn.slice(0, fn.indexOf(" "))} shows untranslated errors`
       )
     }
@@ -205,7 +209,7 @@ void test("adding an owner by address approves the claim the account had waiting
   const lead = { sub: preview.sub, reviewer: true }
   const waiting = service.review.list({ status: "submitted" })
   assert.equal(waiting.length, service.review.pendingCount())
-  const [claim] = waiting
+  const claim = waiting.find((request) => request.kind === "claim")
   const detail = service.review.get(claim.id)
   assert.equal(
     refusal(() => service.owners.add(lead, { projectId: claim.projectId, email: "nobody@example.org" })),
@@ -236,6 +240,434 @@ void test("only the IT Lead's permissions in the reviewer preview open the queue
   assert.ok((await owner.get({ projectId: mine.id })).owners.length >= 2)
 })
 
+async function refusalOf(run) {
+  try {
+    await run()
+  } catch (error) {
+    return projectPortalReasonOf(error)
+  }
+  assert.fail("expected a refusal")
+}
+
+const lead = { sub: "sample-it-lead", reviewer: true }
+const content = (overrides = {}) => ({
+  title: "Bacheca esami",
+  descriptionIt: "Le date degli esami in un solo posto.",
+  descriptionEn: "Exam dates in one place.",
+  link: "https://example.org/esami",
+  logo: null,
+  resources: [{ kind: "web", url: "https://example.org/esami", labelIt: null, labelEn: null }],
+  ...overrides,
+})
+const pngBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0])
+
+void test("a new project: a draft without verification, sent with one, approved in place with its requester as owner", async () => {
+  const portal = await fixture("none")
+  const { service } = portal
+  const me = portal.viewer(preview, [])
+  const id = crypto.randomUUID()
+  const draft = service.saveCreation(me, { id, content: content(), message: "" })
+  assert.equal(draft.status, "draft")
+  assert.equal(draft.proposedTitle, "Bacheca esami")
+  // The same save again (a retry) answers as the first did; a later save needs the draft's revision.
+  assert.equal(service.saveCreation(me, { id, content: content(), message: "" }).revision, draft.revision)
+  assert.equal(
+    refusal(() => service.saveCreation(me, { id, content: content({ title: "Altro" }), message: "" })),
+    "STALE_REVISION"
+  )
+  assert.equal(
+    refusal(() =>
+      service.saveCreation(me, { id, content: content({ slug: "polimappe" }), message: "", revision: draft.revision })
+    ),
+    "DUPLICATE_SLUG"
+  )
+  // Never in the IT Lead's queue while it is a draft.
+  assert.ok(!service.review.list().some((request) => request.id === id))
+  assert.equal(
+    refusal(() => service.submit(me, { id, revision: draft.revision })),
+    "MESSAGE_REQUIRED"
+  )
+  const withMessage = service.saveCreation(me, {
+    id,
+    content: content({ slug: "bacheca-esami" }),
+    message: "L’ho scritta io.",
+    revision: draft.revision,
+  })
+  assert.equal(
+    refusal(() => service.submit(me, { id, revision: withMessage.revision })),
+    "VERIFICATION_REQUIRED"
+  )
+  // The logo is uploaded into the saved draft, PNG or JPEG by its bytes; any other image is refused.
+  const svg = new File(["<svg/>"], "logo.svg", { type: "image/svg+xml" })
+  assert.equal(await refusalOf(() => service.uploadLogo(me, { requestId: id, file: svg })), "INVALID_LOGO_TYPE")
+  const spoofed = new File([pngBytes], "logo.jpg", { type: "image/jpeg" })
+  assert.equal(await refusalOf(() => service.uploadLogo(me, { requestId: id, file: spoofed })), "INVALID_LOGO_TYPE")
+  const logo = await service.uploadLogo(me, {
+    requestId: id,
+    file: new File([pngBytes], "logo.png", { type: "image/png" }),
+  })
+  assert.equal(service.request(me, id).content.logo, logo.url)
+  assert.equal(
+    refusal(() =>
+      service.saveCreation(me, {
+        id,
+        content: content({ logo: "https://example.org/other.png" }),
+        message: "L’ho scritta io.",
+        revision: logo.revision,
+      })
+    ),
+    "LOGO_NOT_UPLOADED"
+  )
+  const ready = service.saveCreation(me, {
+    id,
+    content: content({ slug: "bacheca-esami", logo: logo.url }),
+    message: "L’ho scritta io.",
+    verification: { method: "email", email: preview.email },
+    revision: logo.revision,
+  })
+  const sent = service.submit(me, { id, revision: ready.revision })
+  assert.equal(sent.status, "submitted")
+  assert.equal(
+    refusal(() => service.saveCreation(me, { id, content: content(), message: "x", revision: sent.revision })),
+    "REQUEST_SUBMITTED"
+  )
+  assert.equal(service.review.get(id).content.slug, "bacheca-esami")
+
+  // The IT Lead picks another address; the project goes online and its requester owns it.
+  assert.equal(
+    refusal(() => service.review.approve(lead, { id, revision: sent.revision, slug: "polimappe" })),
+    "DUPLICATE_SLUG"
+  )
+  const approved = service.review.approve(lead, { id, revision: sent.revision, slug: "esami" })
+  assert.equal(approved.status, "approved")
+  const created = service.directory(me).find((project) => project.slug === "esami")
+  assert.ok(created?.mine)
+  assert.equal(service.get(me, created.id).logo, logo.url)
+  assert.equal(service.request(me, id).projectId, created.id)
+})
+
+void test("a new project that already exists becomes a claim on it, with the same verification", async () => {
+  const portal = await fixture("reviewer")
+  const { service } = portal
+  const creation = service.review.list({ kind: "creation", status: "submitted" })[0]
+  const detail = service.review.get(creation.id)
+  const result = service.review.markDuplicate(lead, { id: creation.id, revision: creation.revision, projectId: 3 })
+  assert.equal(result.status, "closed")
+  assert.ok(result.claim)
+  const claim = service.review.get(result.claim.id)
+  assert.equal(claim.kind, "claim")
+  assert.equal(claim.projectId, 3)
+  assert.deepEqual(claim.verification, detail.verification)
+  assert.equal(service.review.get(creation.id).duplicateOf, 3)
+})
+
+void test("a change: owners only, one shared proposal, nothing changes online until approved, direct edits kept", async () => {
+  const portal = await fixture("owner")
+  const { service } = portal
+  const me = portal.viewer(preview, [])
+  const stranger = { sub: "sample-requester", reviewer: false }
+  const project = service.get(me, 1)
+  // The owner preview finds its last proposal rejected, back in draft with the reason.
+  const rejected = service.request(me, project.openChange.id)
+  assert.equal(rejected.status, "draft")
+  assert.ok(rejected.decisionReason)
+  const published = {
+    title: project.title,
+    descriptionIt: project.descriptionIt,
+    descriptionEn: project.descriptionEn,
+    link: project.link,
+    logo: project.logo,
+    resources: project.resources.map(({ kind, url, labelIt, labelEn }) => ({ kind, url, labelIt, labelEn })),
+  }
+  assert.equal(
+    refusal(() => service.saveChange(stranger, { projectId: 1, content: published })),
+    "NOT_OWNER"
+  )
+  // Without the open proposal's revision, a save would overwrite it.
+  assert.equal(
+    refusal(() => service.saveChange(me, { projectId: 1, content: published })),
+    "STALE_REVISION"
+  )
+  const same = service.saveChange(me, { projectId: 1, content: published, revision: rejected.revision })
+  assert.equal(
+    refusal(() => service.submit(me, { id: same.id, revision: same.revision })),
+    "NO_CHANGES"
+  )
+  const proposal = { ...published, title: "PoliNetwork Bot 2" }
+  const saved = service.saveChange(me, { projectId: 1, content: proposal, revision: same.revision })
+  // Every owner reads the shared proposal; another account doesn't find it.
+  assert.equal(service.request({ sub: "sample-owner", reviewer: false }, saved.id).content.title, "PoliNetwork Bot 2")
+  assert.equal(
+    refusal(() => service.request(stranger, saved.id)),
+    "REQUEST_NOT_FOUND"
+  )
+  const sent = service.submit(me, { id: saved.id, revision: saved.revision })
+  assert.equal(service.get(me, 1).title, "PoliNetwork Bot")
+  assert.equal(
+    refusal(() => service.saveChange(me, { projectId: 1, content: published, revision: sent.revision })),
+    "REQUEST_SUBMITTED"
+  )
+  // Withdrawn while waiting: a draft again; rejected: a draft with the reason.
+  const back = service.withdraw(me, { id: saved.id, revision: sent.revision })
+  assert.equal(back.status, "draft")
+  const again = service.submit(me, { id: saved.id, revision: back.revision })
+  const reason = "Il titolo resta quello del bot."
+  const draftAgain = service.review.reject(lead, { id: saved.id, revision: again.revision, reason })
+  assert.equal(draftAgain.status, "draft")
+  assert.equal(service.request(me, saved.id).decisionReason, reason)
+  assert.equal(
+    refusal(() => service.review.get(saved.id)),
+    "REQUEST_NOT_FOUND"
+  )
+})
+
+void test("approving a change applies only the fields it changed: a direct edit made since stays", async () => {
+  const { service } = await fixture("reviewer")
+  const change = service.review.list({ kind: "change", status: "submitted" })[0]
+  const detail = service.review.get(change.id)
+  // The sample change was sent before Web › Projects edited the English description.
+  assert.notEqual(detail.published.descriptionEn, detail.base.descriptionEn)
+  assert.equal(detail.content.descriptionEn, detail.base.descriptionEn)
+  service.review.approve(lead, { id: change.id, revision: change.revision })
+  const project = service.get(lead, detail.projectId)
+  assert.equal(project.descriptionIt, detail.content.descriptionIt)
+  assert.equal(project.descriptionEn, detail.published.descriptionEn)
+  assert.deepEqual(
+    project.resources.map((resource) => resource.kind),
+    detail.content.resources.map((resource) => resource.kind)
+  )
+})
+
+void test("a change sent back follows the direct edits made since, in the fields it leaves alone", async () => {
+  const { service } = await fixture("reviewer")
+  const owner = { sub: "sample-owner", reviewer: false }
+  const change = service.review.list({ kind: "change", status: "submitted" })[0]
+  const { content, published } = service.review.get(change.id)
+  assert.notEqual(content.descriptionEn, published.descriptionEn)
+  const back = service.review.reject(lead, { id: change.id, revision: change.revision, reason: "Da rivedere." })
+  const draft = service.request(owner, change.id)
+  assert.equal(draft.base, null)
+  assert.equal(draft.content.descriptionEn, published.descriptionEn)
+  assert.equal(draft.content.descriptionIt, content.descriptionIt)
+  // Sent as it is, it is compared with the website as it is now; withdrawn, it keeps following it.
+  const sent = service.submit(owner, { id: change.id, revision: back.revision })
+  const detail = service.review.get(change.id)
+  assert.deepEqual(detail.base, published)
+  assert.equal(detail.content.descriptionEn, published.descriptionEn)
+  const withdrawn = service.withdraw(owner, { id: change.id, revision: sent.revision })
+  // Only the whitespace around a text: nothing to send.
+  const spaces = { ...published, title: ` ${published.title} ` }
+  const saved = service.saveChange(owner, {
+    projectId: detail.projectId,
+    content: spaces,
+    revision: withdrawn.revision,
+  })
+  assert.equal(
+    refusal(() => service.submit(owner, { id: saved.id, revision: saved.revision })),
+    "NO_CHANGES"
+  )
+  // Whoever leaves the project no longer reads its open proposal, not even one they sent.
+  service.leave(owner, detail.projectId)
+  assert.equal(
+    refusal(() => service.request(owner, change.id)),
+    "REQUEST_NOT_FOUND"
+  )
+  assert.ok(!service.mine(owner).requests.some((request) => request.id === change.id))
+})
+
+void test("a draft discarded before it was sent never reaches the IT Lead; one sent and withdrawn does, without its verification", async () => {
+  const portal = await fixture("none")
+  const { service } = portal
+  const me = portal.viewer(preview, [])
+  const verification = { method: "phone", phone: "+39 02 0000000" }
+  const never = crypto.randomUUID()
+  const draft = service.saveCreation(me, { id: never, content: content(), message: "Privato.", verification })
+  service.withdraw(me, { id: never, revision: draft.revision })
+  assert.ok(!service.review.list().some((request) => request.id === never))
+  assert.equal(
+    refusal(() => service.review.get(never)),
+    "REQUEST_NOT_FOUND"
+  )
+  const id = crypto.randomUUID()
+  const second = service.saveCreation(me, { id, content: content(), message: "L’ho scritta io.", verification })
+  const sent = service.submit(me, { id, revision: second.revision })
+  assert.deepEqual(service.review.get(id).verification, verification)
+  service.withdraw(me, { id, revision: sent.revision })
+  assert.equal(service.review.get(id).verification, null)
+})
+
+void test("neither a new project nor a change is sent without both descriptions", async () => {
+  const portal = await fixture("owner")
+  const { service } = portal
+  const me = portal.viewer(preview, [])
+  const id = crypto.randomUUID()
+  const verification = { method: "email", email: preview.email }
+  const draft = service.saveCreation(me, { id, content: content({ descriptionEn: "" }), message: "Mio.", verification })
+  assert.equal(
+    refusal(() => service.submit(me, { id, revision: draft.revision })),
+    "DESCRIPTION_REQUIRED"
+  )
+  const { openChange } = service.get(me, 1)
+  const change = service.request(me, openChange.id)
+  const saved = service.saveChange(me, {
+    projectId: 1,
+    content: { ...change.content, descriptionIt: " " },
+    startedFrom: change.published,
+    revision: change.revision,
+  })
+  assert.equal(
+    refusal(() => service.submit(me, { id: saved.id, revision: saved.revision })),
+    "DESCRIPTION_REQUIRED"
+  )
+})
+
+void test("what the editor started from tells its owner's edits from the direct ones made meanwhile", async () => {
+  const { service } = await fixture("reviewer")
+  const owner = { sub: "sample-owner", reviewer: false }
+  // Opened when the site showed the old English description, which Web › Projects has changed since.
+  const waiting = service.review.list({ kind: "change", status: "submitted" })[0]
+  const { base: opened, published: live } = service.review.get(waiting.id)
+  const back = service.withdraw(owner, { id: waiting.id, revision: waiting.revision })
+  service.withdraw(owner, { id: waiting.id, revision: back.revision })
+  const input = { projectId: waiting.projectId, content: { ...opened, title: "Polimappe 2" }, startedFrom: opened }
+  const first = service.saveChange(owner, input)
+  assert.equal(first.content.descriptionEn, live.descriptionEn)
+  assert.deepEqual(first.published, live)
+  // The same save again answers as it did.
+  assert.equal(service.saveChange(owner, input).revision, first.revision)
+  const sent = service.submit(owner, { id: first.id, revision: first.revision })
+  const detail = service.review.get(first.id)
+  assert.deepEqual({ ...detail.content, title: detail.base.title }, detail.base)
+  // The older text put back on purpose, by someone who read the new one, is proposed.
+  const draft = service.withdraw(owner, { id: first.id, revision: sent.revision })
+  const restored = service.saveChange(owner, {
+    projectId: waiting.projectId,
+    content: { ...first.content, descriptionEn: opened.descriptionEn },
+    startedFrom: live,
+    revision: draft.revision,
+  })
+  assert.equal(restored.content.descriptionEn, opened.descriptionEn)
+  assert.equal(service.request(owner, first.id).content.descriptionEn, opened.descriptionEn)
+})
+
+void test("a logo upload with an old revision is refused before it replaces another owner's", async () => {
+  const portal = await fixture("owner")
+  const { service } = portal
+  const me = portal.viewer(preview, [])
+  const { id, revision } = service.get(me, 1).openChange
+  const file = new File([pngBytes], "logo.png", { type: "image/png" })
+  const saved = await service.uploadLogo(me, { requestId: id, file, revision })
+  assert.equal(await refusalOf(() => service.uploadLogo(me, { requestId: id, file, revision })), "STALE_REVISION")
+  assert.equal(service.request(me, id).content.logo, saved.url)
+  // The form carries it as text; a malformed one is refused.
+  const { projectLogoFormSchema } = await import("../src/features/project-portal/project-logo.ts")
+  const form = (value) => {
+    const data = new FormData()
+    data.set("requestId", id)
+    data.set("file", file)
+    if (value !== undefined) data.set("revision", value)
+    return projectLogoFormSchema.safeParse(data).success
+  }
+  assert.deepEqual([form(), form("3"), form("-1"), form("x")], [true, true, false, false])
+})
+
+void test("the saves refuse texts Web › Projects would, for the MCP too", async () => {
+  const { proposalChangeSchema, proposalCreationSchema } =
+    await import("../src/features/project-portal/project-content.ts")
+  const { slug: _slug, ...change } = content()
+  const creation = (overrides) =>
+    proposalCreationSchema.safeParse({ id: crypto.randomUUID(), content: content(overrides), message: "" }).success
+  const edit = (overrides) =>
+    proposalChangeSchema.safeParse({ projectId: 1, content: { ...change, ...overrides }, startedFrom: change }).success
+  for (const accepts of [creation, edit]) {
+    assert.equal(accepts({}), true)
+    assert.equal(accepts({ title: "a".repeat(161) }), false)
+    assert.equal(accepts({ descriptionEn: "a".repeat(5001) }), false)
+  }
+  // A longer text already published is still what the editor started from.
+  const long = { ...change, descriptionIt: "a".repeat(9000) }
+  assert.equal(proposalChangeSchema.safeParse({ projectId: 1, content: change, startedFrom: long }).success, true)
+})
+
+void test("a proposal that changes nothing is told apart, and a deleted logo is no removal", async () => {
+  const { comparedContent, proposesNothing } = await import("../src/features/project-portal/project-content.ts")
+  const published = { ...content({ logo: "https://example.org/logo.png" }), title: " Bacheca esami " }
+  const saved = { ...published, title: "Bacheca esami" }
+  assert.equal(proposesNothing(saved, published), true)
+  assert.equal(proposesNothing({ ...saved, link: null }, published), false)
+  const gone = { ...saved, title: "Altro", logo: null }
+  for (const status of ["withdrawn", "closed"])
+    assert.deepEqual(comparedContent(status, gone, published), { ...gone, logo: published.logo })
+  assert.equal(comparedContent("submitted", gone, published).logo, null)
+})
+
+void test("the comparison tells added, removed, relabelled and moved links apart", async () => {
+  const { compareResources, changedFields, contentOf, slugError } =
+    await import("../src/features/project-portal/project-content.ts")
+  const link = (kind, url, labelIt = null) => ({ kind, url, labelIt, labelEn: null })
+  const before = [
+    link("web", "https://a.example"),
+    link("windows", "https://b.example"),
+    link("source", "https://c.example"),
+  ]
+  const relabelled = compareResources(before, [
+    link("web", "https://a.example"),
+    link("windows", "https://b.example", "x64"),
+    link("android", "https://d.example"),
+  ])
+  assert.equal(relabelled.added.length, 1)
+  assert.equal(relabelled.removed.length, 1)
+  assert.equal(relabelled.changed.length, 1)
+  assert.equal(relabelled.reordered, false)
+  assert.equal(compareResources(before, [before[1], before[0], before[2]]).reordered, true)
+  // Two links to the same address, swapped: only their labels say so.
+  const swapped = [link("windows", "https://b.example", "x64"), link("windows", "https://b.example", "ARM64")]
+  const { added, removed, changed, reordered } = compareResources(swapped, swapped.toReversed())
+  assert.deepEqual([added.length, removed.length, changed.length, reordered], [0, 0, 0, true])
+  const base = { title: "A", descriptionIt: "", descriptionEn: "", link: null, logo: null, resources: before }
+  assert.deepEqual(changedFields(base, { ...base, title: "B" }), { fields: ["title"], resources: false })
+
+  const values = {
+    title: " ",
+    slug: "Bad Slug",
+    descriptionIt: "",
+    descriptionEn: "",
+    link: "ftp://x",
+    logo: null,
+    resources: [],
+  }
+  const invalid = contentOf(values, { creation: true, complete: true })
+  assert.deepEqual(Object.keys(invalid.errors).sort(), ["descriptionEn", "descriptionIt", "link", "slug", "title"])
+  // A draft needs only a title; a change never carries a slug.
+  const draft = contentOf({ ...values, title: "Ok", slug: "ok", link: "" }, { creation: false, complete: false })
+  assert.equal(draft.content.slug, undefined)
+  assert.equal(slugError("2048"), "Usa almeno una lettera: un indirizzo di sole cifre è un vecchio numero di progetto.")
+  assert.equal(slugError(""), null)
+})
+
+void test("the editor refuses what Web › Projects or the contract would, and says so in Italian", async () => {
+  const { contentOf, lengthErrors } = await import("../src/features/project-portal/project-content.ts")
+  const values = {
+    title: "Ok",
+    slug: "",
+    descriptionIt: "a".repeat(5000),
+    descriptionEn: "a",
+    link: "https://example.org",
+    logo: null,
+    resources: [],
+  }
+  const check = (changes) => contentOf({ ...values, ...changes }, { creation: false, complete: true })
+  assert.equal(check({}).errors, null)
+  assert.equal(check({ title: "a".repeat(160) }).errors, null)
+  // Published before the limits, or saved in a draft: named with its length, even in a draft not sent yet.
+  assert.match(check({ title: "a".repeat(161) }).errors.title, /al massimo 160 caratteri: ora sono 161/)
+  assert.match(lengthErrors({ ...values, descriptionIt: "a".repeat(5001) }).descriptionIt, /5000 .*5001/)
+  assert.deepEqual(lengthErrors(values), {})
+  // `new URL` reads these; the contract doesn't take the first.
+  for (const link of ["https:example.org", "ftp://example.org", "example.org"])
+    assert.match(check({ link }).errors.link, /^Inserisci un link HTTP o HTTPS valido/, link)
+})
+
 void test("a claim decided while the page loads makes it read the project once more", async () => {
   const { projectAfterClaim } = await import("../src/features/project-portal/project-claim-state.ts")
   const open = { mine: false, openClaim: { id: "a", revision: 0 } }
@@ -252,4 +684,10 @@ void test("a claim decided while the page loads makes it read the project once m
   assert.equal(reads, 0)
   for (const status of ["approved", "rejected"]) assert.equal(await projectAfterClaim(open, { status }, reread), owned)
   assert.equal(reads, 2)
+})
+
+void test("a logo over 4 megapixels is stopped before a draft is saved to hold it", async () => {
+  const { tooManyLogoPixels } = await import("../src/features/project-portal/project-logo.ts")
+  assert.equal(tooManyLogoPixels({ width: 2048, height: 2048 }), false)
+  assert.equal(tooManyLogoPixels({ width: 3000, height: 3000 }), true)
 })
