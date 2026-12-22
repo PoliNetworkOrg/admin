@@ -1,9 +1,9 @@
-import { initialsOf, LoadingButton, StatusBadge } from "@/components/primitives"
+import { initialsOf, StatusBadge } from "@/components/primitives"
 import { formatDateTime } from "@/lib/format"
-import { cn } from "@/lib/utils"
 
+import { ActionPad } from "./action-pad"
 import { ItemContent, TelegramLink } from "./item-content"
-import { actionCopy, chatName, isBan, orderedActions, personName, reviewSource, SUSPICION } from "./moderation-copy"
+import { chatName, orderedActions, personName, reviewSource, SUSPICION } from "./moderation-copy"
 import type { ItemAction, ModerationItem } from "./moderation.contract"
 import { PersonLink } from "./person-link"
 
@@ -49,67 +49,56 @@ export function ItemCard({ item, canAct, running, onAction }: ItemCardProps) {
   return (
     <article
       aria-label={`${name}, ${chatName(item.chat)}`}
-      className="overflow-hidden rounded-(--pn-r-5) border border-(--pn-line) bg-(--pn-surface) text-(--pn-fg)"
+      className="@container overflow-hidden rounded-(--pn-r-5) border border-(--pn-line) bg-(--pn-surface) text-(--pn-fg)"
     >
-      <div className="flex flex-col gap-4 p-4">
-        <header className="flex min-w-0 items-start gap-3">
-          <span
-            aria-hidden
-            className="grid size-9 shrink-0 place-items-center rounded-full bg-(--pn-muted) text-[12px] font-medium text-(--pn-fg-muted)"
-          >
-            {initialsOf(name)}
-          </span>
-          <div className="flex min-w-0 flex-1 flex-col">
-            <h3 className="flex min-w-0 items-baseline gap-2 text-[15px] leading-[22px] font-semibold">
-              <PersonLink person={item.target} />
-              {item.target.username && (
-                <span className="min-w-0 truncate text-[13px] font-normal text-(--pn-fg-muted)">
-                  @{item.target.username}
-                </span>
-              )}
-            </h3>
-            <Origin item={item} />
-          </div>
-          {item.review && (
-            <StatusBadge tone={SUSPICION[item.review.suspicion].tone}>
-              {SUSPICION[item.review.suspicion].label}
-            </StatusBadge>
-          )}
-          {item.done.map((action) =>
-            action === "delete" || action === "interrupt" ? (
-              <StatusBadge key={action} tone="neutral">
-                {DONE[action]}
+      <div className="flex flex-col @min-[560px]:flex-row">
+        <div className="flex min-w-0 flex-1 flex-col gap-4 p-4">
+          <header className="flex min-w-0 items-start gap-3">
+            <span
+              aria-hidden
+              className="grid size-9 shrink-0 place-items-center rounded-full bg-(--pn-muted) text-[12px] font-medium text-(--pn-fg-muted)"
+            >
+              {initialsOf(name)}
+            </span>
+            <div className="flex min-w-0 flex-1 flex-col">
+              <h3 className="flex min-w-0 items-baseline gap-2 text-[15px] leading-[22px] font-semibold">
+                <PersonLink person={item.target} />
+                {item.target.username && (
+                  <span className="min-w-0 truncate text-[13px] font-normal text-(--pn-fg-muted)">
+                    @{item.target.username}
+                  </span>
+                )}
+              </h3>
+              <Origin item={item} />
+            </div>
+            {item.review && (
+              <StatusBadge tone={SUSPICION[item.review.suspicion].tone}>
+                {SUSPICION[item.review.suspicion].label}
               </StatusBadge>
-            ) : null
-          )}
-        </header>
-        <ItemContent item={item} />
-      </div>
-      {(item.cardUrl || actions.length > 0 || forbidden) && (
-        <footer className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 border-t border-(--pn-line) px-4 py-3">
-          {item.cardUrl ? <TelegramLink href={item.cardUrl}>Open card in Telegram</TelegramLink> : <span />}
+            )}
+            {item.done.map((action) =>
+              action === "delete" || action === "interrupt" ? (
+                <StatusBadge key={action} tone="neutral">
+                  {DONE[action]}
+                </StatusBadge>
+              ) : null
+            )}
+          </header>
+          <ItemContent item={item} />
+          {item.cardUrl && <TelegramLink href={item.cardUrl}>Open card in Telegram</TelegramLink>}
           {forbidden && (
             <p className="text-[13px] leading-5 text-(--pn-fg-muted)">You don't have permission to decide on this.</p>
           )}
-          {actions.length > 0 && (
-            <div className="flex flex-wrap items-center justify-end gap-2 max-shell:grid max-shell:w-full max-shell:grid-cols-2">
-              {actions.map((action) => (
-                <LoadingButton
-                  key={action}
-                  variant="outline"
-                  tone={isBan(action) ? "dangerOutline" : "default"}
-                  pending={running === action}
-                  disabled={running !== null}
-                  onClick={(event) => onAction(action, event.currentTarget)}
-                  className={cn(action === "ban_all" && "max-shell:col-span-2")}
-                >
-                  {actionCopy(item, action).label}
-                </LoadingButton>
-              ))}
-            </div>
-          )}
-        </footer>
-      )}
+        </div>
+        {actions.length > 0 && (
+          <ActionPad
+            actions={actions}
+            running={running}
+            onAction={onAction}
+            className="border-t border-(--pn-line) p-3 @min-[560px]:w-56 @min-[560px]:shrink-0 @min-[560px]:border-t-0 @min-[560px]:border-l"
+          />
+        )}
+      </div>
     </article>
   )
 }

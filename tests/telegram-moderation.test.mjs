@@ -8,7 +8,6 @@ import ts from "@typescript/typescript6"
 import {
   actionCopy,
   actOutcome,
-  isBan,
   logActor,
   orderedActions,
   outcomeOf,
@@ -85,7 +84,6 @@ void test("a card's buttons run from the mildest to the strongest, and every act
 void test("only Ignore and Release run without asking", () => {
   const unasked = ITEM_ACTIONS.filter((action) => !actionCopy(report, action).confirm)
   assert.deepEqual(unasked.toSorted(), ["ignore", "release"])
-  assert.deepEqual(ITEM_ACTIONS.filter(isBan).toSorted(), ["ban", "ban_all", "confirm"])
 })
 
 void test("a pressed button settles the card only when it no longer waits", () => {

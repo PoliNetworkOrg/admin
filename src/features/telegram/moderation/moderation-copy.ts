@@ -123,11 +123,6 @@ export function orderedActions(item: Pick<ModerationItem, "actions">): ItemActio
   return BUTTON_ORDER.filter((action) => item.actions.includes(action))
 }
 
-/** Bans read in the danger color, so they stand out: whoever is banned can't come back by themselves. */
-export function isBan(action: ItemAction) {
-  return action === "ban" || action === "ban_all" || action === "confirm"
-}
-
 type Outcome = { label: string; tone: StatusTone }
 const OUTCOME = {
   ignored: { label: "Ignored", tone: "neutral" },
