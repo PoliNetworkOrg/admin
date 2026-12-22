@@ -11,6 +11,7 @@ import {
   getMyProjectRequest,
   getPortalProject,
   getProjectHome,
+  getProjectInvites,
   getProjectSupportContacts,
 } from "@/features/project-portal/project-portal.functions"
 import { getProjectOwners } from "@/features/project-portal/project-review.functions"
@@ -49,11 +50,12 @@ export const Route = createFileRoute("/dashboard/projects/$projectId/")({
           })
         : null
     // The viewer's claim waiting for the IT Lead, with how they chose to be verified, and for owners the project's open
-    // proposal with what it changes and their Home's items. Only their panels need them, and each says when it failed.
+    // proposal with what it changes and their Home's items, and for owners and the IT Lead the open invitations. Only
+    // their panels need them, and each says when it failed.
     const request = await optional(found?.openClaim?.id)
     const project = await projectAfterClaim(found, request, () => getPortalProject({ data: parsed.data }))
     if (!project) throw notFound()
-    const [change, home] = await Promise.all([
+    const [change, home, invites] = await Promise.all([
       optional(project.mine ? project.openChange?.id : undefined),
       project.mine
         ? getProjectHome().catch((error) => {
@@ -61,8 +63,14 @@ export const Route = createFileRoute("/dashboard/projects/$projectId/")({
             return "error" as const
           })
         : null,
+      project.mine || reviewer
+        ? getProjectInvites({ data: parsed.data }).catch((error) => {
+            console.error(error)
+            return null
+          })
+        : undefined,
     ])
-    return { project, request, change, contacts, owners, home }
+    return { project, request, change, contacts, owners, home, invites }
   },
   pendingComponent: () => (
     <>

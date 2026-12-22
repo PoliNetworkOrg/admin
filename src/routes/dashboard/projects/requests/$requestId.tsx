@@ -3,7 +3,7 @@ import { createFileRoute, notFound } from "@tanstack/react-router"
 import { RecordSkeleton } from "@/components/primitives"
 import { PageBar, PageContent } from "@/components/shell"
 import { requestRefSchema } from "@/features/project-portal/project-portal.contract"
-import { getProjectDirectory } from "@/features/project-portal/project-portal.functions"
+import { getProjectDirectory, getProjectInvites } from "@/features/project-portal/project-portal.functions"
 import { ProjectRequestPage } from "@/features/project-portal/project-request-page"
 import { getProjectRequest } from "@/features/project-portal/project-review.functions"
 
@@ -21,7 +21,15 @@ export const Route = createFileRoute("/dashboard/projects/requests/$requestId")(
             return null
           })
         : null
-    return { request, directory }
+    // Open invitations hold owner places: approving a claim on a full project is refused.
+    const invites =
+      request.kind === "claim" && request.status === "submitted" && request.project
+        ? await getProjectInvites({ data: { projectId: request.project.id } }).catch((error) => {
+            console.error(error)
+            return null
+          })
+        : null
+    return { request, directory, invites }
   },
   pendingComponent: () => (
     <>
@@ -34,6 +42,6 @@ export const Route = createFileRoute("/dashboard/projects/requests/$requestId")(
   component: Page,
 })
 function Page() {
-  const { request, directory } = Route.useLoaderData()
-  return <ProjectRequestPage key={request.id} request={request} directory={directory} />
+  const { request, directory, invites } = Route.useLoaderData()
+  return <ProjectRequestPage key={request.id} request={request} directory={directory} invites={invites} />
 }

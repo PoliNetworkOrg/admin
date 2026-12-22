@@ -208,6 +208,7 @@ test("dashboard server functions attach their scoped authorization middleware", 
     "src/features/association-portal/event.functions.ts",
     "src/features/association-portal/portal-review.functions.ts",
     "src/features/project-portal/project-portal.functions.ts",
+    "src/features/project-portal/project-invitation.functions.ts",
     "src/features/project-portal/project-review.functions.ts",
     "src/features/dashboard/overview.functions.ts",
     "src/features/audit-log/audit-log.functions.ts",
@@ -277,8 +278,15 @@ test("dashboard mutations enforce their exact write scope", async () => {
       ["src/features/association-portal/portal.functions.ts", "src/features/association-portal/event.functions.ts"],
     ],
     ["associationReviewMiddleware", ["src/features/association-portal/portal-review.functions.ts"]],
-    // Progetti: claims for every signed-in account (owners hold no permission), decisions for the IT Lead.
-    ["projectSelfMiddleware", ["src/features/project-portal/project-portal.functions.ts"]],
+    // Progetti: claims and invitations for every signed-in account (owners hold no permission, and `/projects/invite`
+    // is outside the dashboard: the token in its sealed cookie is the proof), decisions for the IT Lead.
+    [
+      "projectSelfMiddleware",
+      [
+        "src/features/project-portal/project-portal.functions.ts",
+        "src/features/project-portal/project-invitation.functions.ts",
+      ],
+    ],
     ["projectReviewMiddleware", ["src/features/project-portal/project-review.functions.ts"]],
     ["esignSignWriteMiddleware", ["src/features/esign/esign.functions.ts"]],
     ["esignRequestsManageMiddleware", ["src/features/esign/requests.functions.ts"]],
@@ -461,6 +469,8 @@ test("event handlers integrate protected server-function redirects with the rout
       "createPoliNetworkEvent",
     ],
     "src/routes/associations/invite.tsx": ["acceptPortalInvitation"],
+    "src/routes/projects/invite.tsx": ["acceptProjectInvitation"],
+    "src/features/project-portal/project-invites.tsx": ["inviteProjectOwner", "revokeProjectInvite"],
     "src/features/project-portal/project-portal-ui.tsx": ["withdrawProjectRequest"],
     "src/features/project-portal/project-claim-dialog.tsx": ["claimProject"],
     "src/features/project-portal/project-proposal-pages.tsx": [

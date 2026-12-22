@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto"
+import { createHash, randomBytes, randomUUID } from "node:crypto"
 
 import type { z } from "zod"
 
@@ -28,6 +28,21 @@ type Project = {
   }[]
 }
 type Owner = { projectId: number; sub: string; source: C.ProjectOwnerSource; addedBy: string; createdAt: Date }
+/** An invitation to manage a project: its token is only in the email (here, the dev server's log). */
+type Invite = {
+  id: string
+  projectId: number
+  email: string
+  tokenHash: string
+  invitedBy: string
+  expiresAt: Date
+  createdAt: Date
+  acceptedAt: Date | null
+  acceptedBy: string | null
+  revokedAt: Date | null
+  /** The claim an acceptance with another account opened. */
+  requestId: string | null
+}
 type Request = {
   id: string
   kind: C.ProjectRequestKind
@@ -55,6 +70,7 @@ const HOME_REJECTED_DAYS = 30
 /** How soon each Home item needs the viewer (`HOME_URGENCY` in the backend's service). */
 const HOME_URGENCY: Record<C.ProjectHomeItemKind, C.ProjectHomeUrgency> = {
   "change.rejected": "action",
+  "invite.pending": "action",
   "creation.draft": "todo",
   "change.draft": "todo",
   "request.submitted": "info",
@@ -82,7 +98,7 @@ const changeState = (row: Request) => {
 /** The backend's HTTP status for each reason (`STATUS_OF` in its service). */
 const STATUS_OF: Record<
   C.ProjectPortalReason,
-  "BAD_REQUEST" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "SERVICE_UNAVAILABLE"
+  "BAD_REQUEST" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "TOO_MANY_REQUESTS" | "SERVICE_UNAVAILABLE"
 > = {
   ALREADY_OWNER: "CONFLICT",
   CLAIM_OPEN: "CONFLICT",
@@ -104,6 +120,9 @@ const STATUS_OF: Record<
   DESCRIPTION_REQUIRED: "BAD_REQUEST",
   NO_CHANGES: "BAD_REQUEST",
   OPEN_REQUEST_LIMIT: "CONFLICT",
+  INVITE_NOT_FOUND: "NOT_FOUND",
+  INVITE_OPEN: "CONFLICT",
+  INVITE_LIMIT: "TOO_MANY_REQUESTS",
   ACCOUNT_AMBIGUOUS: "CONFLICT",
   ACCOUNT_MERGED: "CONFLICT",
   DIRECTORY_UNAVAILABLE: "SERVICE_UNAVAILABLE",
@@ -189,14 +208,40 @@ function freeSlug(slug: string, taken: ReadonlySet<string>) {
   }
 }
 
+const DAY_MS = 86_400_000
+/** What the backend keeps of an invitation's token: its SHA-256. */
+const tokenHash = (token: string) => createHash("sha256").update(token).digest("hex")
+/** The claim's message when an invitation accepted with another account comes without one (as the backend). */
+const INVITE_CLAIM_MESSAGE = "Ho accettato un invito a gestire il progetto con un account diverso da quello invitato."
+/** An address as the invitation's landing page shows it (the backend's `maskEmail`): `m•••@polimi.it`. */
+const maskEmail = (email: string) => {
+  const at = email.lastIndexOf("@")
+  const [first = ""] = Array.from(email.slice(0, Math.max(at, 0)))
+  return `${first}•••@${at < 0 ? "" : email.slice(at + 1)}`
+}
+/**
+ * The sample invitations' tokens, the same on every dev server, so a preview opens them without the log:
+ * `/projects/invite?token=…`. One is to the preview account's own address, one to another.
+ */
+export const AGENT_INVITE_TOKENS = {
+  sameAddress: "agent-preview-project-invite-same-address",
+  otherAddress: "agent-preview-project-invite-other-address",
+} as const
+
+/** The dashboard's address in agent mode, for the links the fake's emails would carry. */
+function dashboardUrl() {
+  const url = new URL("http://localhost")
+  url.port = process.env.PORT ?? "3001"
+  return url
+}
+
 /**
  * Logos the fake "uploads": the dashboard's own favicon, each upload at its own address, so that a replacement is a
  * change, and the only images it accepts besides a project's current logo, as the backend accepts only its own uploads.
  */
 let uploads = 0
 function fakeLogoUrl() {
-  const url = new URL("/favicon.ico", "http://localhost")
-  url.port = process.env.PORT ?? "3001"
+  const url = new URL("/favicon.ico", dashboardUrl())
   url.searchParams.set("upload", String(++uploads))
   return url.href
 }
@@ -204,8 +249,9 @@ function fakeLogoUrl() {
 /**
  * Agent mode's stand-in for the backend's `web.projectPortal`, with its rules and refusals: three projects (one the
  * preview account owns as `owner`, one someone else owns, one nobody manages), and a claim, a new project and a change
- * waiting for the IT Lead; an `owner` also finds a rejected change back in draft and a new project not sent yet.
- * State lives for the dev server's lifetime, so changes show up on reload.
+ * waiting for the IT Lead; an `owner` also finds a rejected change back in draft and a new project not sent yet. Every
+ * role has an invitation to Polimappe at its own address and one to Appunti condivisi at another
+ * (`AGENT_INVITE_TOKENS`); PoliNetwork Bot has one waiting for Giulia Bianchi. State lives for the dev server's lifetime, so changes show up on reload.
  */
 export function createProjectPortalFixture(user: User, role: ProjectRole) {
   const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000)
@@ -440,6 +486,43 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
     })
   }
 
+  const invites: Invite[] = []
+  /** Opens an invitation and logs its link, the email the backend would queue. */
+  const sendInvite = (
+    projectId: number,
+    email: string,
+    invitedBy: string,
+    createdAt = new Date(),
+    token = randomBytes(32).toString("base64url")
+  ) => {
+    const invite: Invite = {
+      id: randomUUID(),
+      projectId,
+      email,
+      tokenHash: tokenHash(token),
+      invitedBy,
+      expiresAt: new Date(createdAt.getTime() + C.PROJECT_INVITE_DAYS * DAY_MS),
+      createdAt,
+      acceptedAt: null,
+      acceptedBy: null,
+      revokedAt: null,
+      requestId: null,
+    }
+    invites.push(invite)
+    const link = new URL("/projects/invite", dashboardUrl())
+    link.searchParams.set("token", token)
+    console.info(`[agent] Mail progetti: invito a ${email} per il progetto ${projectId}: ${link.href}`)
+    return invite
+  }
+  sendInvite(2, user.email, "sample-owner", hoursAgo(4), AGENT_INVITE_TOKENS.sameAddress)
+  sendInvite(3, "appunti.condivisi@example.org", "sample-it-lead", hoursAgo(9), AGENT_INVITE_TOKENS.otherAddress)
+  sendInvite(1, "giulia.bianchi@example.org", "sample-owner", hoursAgo(50))
+  /** Not accepted, not revoked, not expired. */
+  const isOpen = (invite: Invite, now = Date.now()) =>
+    !invite.acceptedAt && !invite.revokedAt && invite.expiresAt.getTime() > now
+  const openInvitesOf = (projectId: number) =>
+    invites.filter((invite) => invite.projectId === projectId && isOpen(invite))
+
   const name = (sub: string) => accounts.get(sub)?.name ?? `Account ${sub}`
   const ownersOf = (projectId: number) =>
     owners
@@ -537,10 +620,27 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
     addedBy: owner.addedBy,
   })
   const publishedFields = ({ resources: _resources, ...project }: Project) => project
+  const inviteOut = (invite: Invite): C.ProjectInvite => ({
+    id: invite.id,
+    projectId: invite.projectId,
+    email: invite.email,
+    invitedBy: { sub: invite.invitedBy, name: name(invite.invitedBy) },
+    expiresAt: invite.expiresAt.toISOString(),
+    createdAt: invite.createdAt.toISOString(),
+  })
+  /** Revokes a project's open invitations to an account's address: it becomes, or stops being, an owner another way. */
+  const revokeSentTo = (projectId: number, sub: string) => {
+    for (const invite of openInvitesOf(projectId)) if (sentTo(invite, sub)) invite.revokedAt = new Date()
+  }
+  const sentTo = (invite: Invite, sub: string) =>
+    invite.email.toLowerCase() === accounts.get(sub)?.email.trim().toLowerCase()
+  /** The invitations to the new owner's address are revoked, and the place they held is the owner's. */
   const addOwner = (projectId: number, sub: string, source: C.ProjectOwnerSource, addedBy: string) => {
     const current = ownersOf(projectId)
     if (current.some((owner) => owner.sub === sub)) return false
-    if (current.length >= C.MAX_PROJECT_OWNERS) fail("OWNER_LIMIT")
+    const held = openInvitesOf(projectId).filter((invite) => !sentTo(invite, sub))
+    if (current.length + held.length >= C.MAX_PROJECT_OWNERS) fail("OWNER_LIMIT")
+    revokeSentTo(projectId, sub)
     owners.push({ projectId, sub, source, addedBy, createdAt: new Date() })
     return true
   }
@@ -570,6 +670,11 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
     if (row.status !== "submitted") fail("REQUEST_DECIDED")
     if (row.revision !== input.revision) fail("STALE_REVISION")
     return row
+  }
+  /** As the backend: an address more than one account uses says nothing about which one is meant. */
+  const usesAddress = (sub: string, email: string) => {
+    const found = [...accounts.values()].filter((a) => a.email.trim().toLowerCase() === email.toLowerCase())
+    return found.length === 1 && found[0].sub === sub
   }
 
   const service = {
@@ -631,6 +736,20 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
         return { ...base, change: { id: change.id, state, revision: change.revision, at: at.toISOString() } }
       })
       const ownedIds = new Set(owned.map(({ project }) => project.id))
+      // Invitations to the viewer's address, to projects they don't manage yet: the token is in the email, not here.
+      const address = accounts.get(viewer.sub)?.email.trim().toLowerCase()
+      if (address)
+        for (const invite of invites
+          .filter((i) => isOpen(i) && i.email.toLowerCase() === address && !ownedIds.has(i.projectId))
+          .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()))
+          items.push(
+            homeItem("invite.pending", invite.createdAt, {
+              projectId: invite.projectId,
+              requestId: null,
+              requestKind: null,
+              title: projectOf(invite.projectId).title,
+            })
+          )
       const own = requests.filter(
         (r) =>
           r.requesterSub === viewer.sub &&
@@ -728,7 +847,7 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
       const project = projectOf(input.projectId)
       const current = ownersOf(project.id)
       if (current.some((owner) => owner.sub === viewer.sub)) fail("ALREADY_OWNER")
-      if (current.length >= C.MAX_PROJECT_OWNERS) fail("OWNER_LIMIT")
+      if (current.length + openInvitesOf(project.id).length >= C.MAX_PROJECT_OWNERS) fail("OWNER_LIMIT")
       if (openClaim(viewer.sub, project.id)) fail("CLAIM_OPEN")
       const now = new Date()
       const row: Request = {
@@ -967,8 +1086,16 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
         if (!row) fail("REQUEST_NOT_FOUND")
         const requester = accounts.get(row.requesterSub)
         const project = row.projectId === null ? undefined : projects.find((p) => p.id === row.projectId)
+        const invite = row.kind === "claim" ? invites.find((i) => i.requestId === row.id) : undefined
         return {
           ...requestDetail(row),
+          invite: invite
+            ? {
+                email: invite.email,
+                invitedBy: { sub: invite.invitedBy, name: name(invite.invitedBy) },
+                createdAt: invite.createdAt.toISOString(),
+              }
+            : null,
           published: row.kind === "change" && project ? publishedOf(project) : null,
           requester: {
             sub: row.requesterSub,
@@ -998,7 +1125,7 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
           if (row.projectId === null) fail("PROJECT_NOT_FOUND")
           const project = projectOf(row.projectId)
           // An owner already (added by the IT Lead meanwhile): the claim is granted all the same.
-          addOwner(project.id, row.requesterSub, "claim", viewer.sub)
+          if (!addOwner(project.id, row.requesterSub, "claim", viewer.sub)) revokeSentTo(project.id, row.requesterSub)
           return decide(row, viewer, "approved")
         }
         const content = row.content ?? fail("REQUEST_NOT_FOUND")
@@ -1118,7 +1245,147 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
         const index = owners.findIndex((owner) => owner.projectId === project.id && owner.sub === input.sub)
         if (index === -1) fail("NOT_OWNER", "NOT_FOUND")
         owners.splice(index, 1)
+        // As the backend: whoever is removed doesn't come back through an invitation sent before, by them or to them.
+        revokeSentTo(project.id, input.sub)
+        for (const invite of openInvitesOf(project.id))
+          if (invite.invitedBy === input.sub) invite.revokedAt = new Date()
         return { projectId: project.id, sub: input.sub }
+      },
+    },
+    /**
+     * An open invitation, for its landing page: never the token or the full address. An owner of the project also reads
+     * one no longer open (accepted, revoked or expired), with nothing left to accept.
+     */
+    invitation: (viewer: Viewer, token: string): C.ProjectInvitation => {
+      const invite = invites.find((i) => i.tokenHash === tokenHash(token))
+      if (!invite || (!isOpen(invite) && !owns(invite.projectId, viewer.sub))) fail("INVITE_NOT_FOUND")
+      const project = projectOf(invite.projectId)
+      return {
+        projectId: project.id,
+        title: project.title,
+        slug: project.slug,
+        logo: project.logo,
+        email: maskEmail(invite.email),
+        invitedBy: name(invite.invitedBy),
+        expiresAt: invite.expiresAt.toISOString(),
+        addressMatches: usesAddress(viewer.sub, invite.email),
+        mine: owns(project.id, viewer.sub),
+      }
+    },
+    invites: {
+      /** A project's open invitations, oldest first: for its owners and the IT Lead. */
+      list: (viewer: Viewer, projectId: number): C.ProjectInvite[] => {
+        projectOf(projectId)
+        if (!viewer.reviewer && !owns(projectId, viewer.sub)) fail("NOT_OWNER")
+        return openInvitesOf(projectId)
+          .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id))
+          .map(inviteOut)
+      },
+      /**
+       * Invites an address for 14 days, holding one of the project's owner places: any owner, or the IT Lead. An address
+       * is invited to a project at most once a day, and an account sends at most 20 invitations a day.
+       */
+      create: (viewer: Viewer, input: { projectId: number; email: string }): C.ProjectInvite => {
+        const email = input.email.trim()
+        const address = email.toLowerCase()
+        const project = projectOf(input.projectId)
+        if (!viewer.reviewer && !owns(project.id, viewer.sub)) fail("NOT_OWNER")
+        const current = ownersOf(project.id)
+        if (current.some((owner) => accounts.get(owner.sub)?.email.toLowerCase() === address)) fail("ALREADY_OWNER")
+        const now = Date.now()
+        const sameAddress = (i: Invite) => i.projectId === project.id && i.email.toLowerCase() === address
+        // An expired invitation to the address gives way to the new one.
+        for (const expired of invites.filter(
+          (i) => sameAddress(i) && !i.acceptedAt && !i.revokedAt && i.expiresAt.getTime() <= now
+        ))
+          invites.splice(invites.indexOf(expired), 1)
+        const previous = invites.filter(
+          (i) => sameAddress(i) && ((!i.acceptedAt && !i.revokedAt) || i.createdAt.getTime() > now - DAY_MS)
+        )
+        if (previous.some((i) => !i.acceptedAt && !i.revokedAt)) fail("INVITE_OPEN")
+        if (previous.length) fail("INVITE_LIMIT")
+        const sent = invites.filter((i) => i.invitedBy === viewer.sub && i.createdAt.getTime() > now - DAY_MS)
+        if (sent.length >= C.MAX_DAILY_PROJECT_INVITES) fail("INVITE_LIMIT")
+        if (current.length + openInvitesOf(project.id).length >= C.MAX_PROJECT_OWNERS) fail("OWNER_LIMIT")
+        return inviteOut(sendInvite(project.id, email, viewer.sub))
+      },
+      /** Revokes an open invitation: any owner of its project, or the IT Lead. */
+      revoke: (viewer: Viewer, id: string) => {
+        const invite = invites.find((i) => i.id === id.toLowerCase())
+        if (!invite) fail("INVITE_NOT_FOUND")
+        const project = projectOf(invite.projectId)
+        if (!viewer.reviewer && !owns(project.id, viewer.sub)) fail("NOT_OWNER")
+        if (!isOpen(invite)) fail("INVITE_NOT_FOUND")
+        invite.revokedAt = new Date()
+        return { id: invite.id, projectId: project.id }
+      },
+      /**
+       * Accepts an invitation, once. The account that uses the invited address becomes an owner at once, and a claim it
+       * had waiting on the project is approved with it; any other account opens a claim for the IT Lead, with a
+       * verification. The same account accepting again gets the same answer.
+       */
+      accept: (viewer: Viewer, input: z.output<typeof C.acceptInviteSchema>): C.ProjectInviteAcceptance => {
+        const invite = invites.find((i) => i.tokenHash === tokenHash(input.token))
+        if (!invite) fail("INVITE_NOT_FOUND")
+        if (invite.acceptedBy === viewer.sub) {
+          const request = invite.requestId
+            ? requests.find((r) => r.id === invite.requestId && r.requesterSub === viewer.sub)
+            : undefined
+          return {
+            projectId: invite.projectId,
+            outcome: invite.requestId ? "claim" : "owner",
+            request: request ? myRequest(request) : null,
+          }
+        }
+        const project = projectOf(invite.projectId)
+        if (owns(project.id, viewer.sub)) fail("ALREADY_OWNER")
+        if (!isOpen(invite)) fail("INVITE_NOT_FOUND")
+        const sameAddress = usesAddress(viewer.sub, invite.email)
+        const verification = input.verification ?? null
+        if (!sameAddress) {
+          if (!verification) fail("VERIFICATION_REQUIRED")
+          checkContact(verification)
+        }
+        const now = new Date()
+        if (sameAddress) {
+          Object.assign(invite, { acceptedBy: viewer.sub, acceptedAt: now })
+          addOwner(project.id, viewer.sub, "invite", invite.invitedBy)
+          for (const row of requests)
+            if (
+              row.projectId === project.id &&
+              row.requesterSub === viewer.sub &&
+              row.kind === "claim" &&
+              row.status === "submitted"
+            )
+              decide(row, { sub: invite.invitedBy, reviewer: false }, "approved")
+          return { projectId: project.id, outcome: "owner", request: null }
+        }
+        // This invitation's place is given up: the IT Lead decides the claim within the limit, as any other.
+        if (ownersOf(project.id).length + openInvitesOf(project.id).length - 1 >= C.MAX_PROJECT_OWNERS)
+          fail("OWNER_LIMIT")
+        if (openClaim(viewer.sub, project.id)) fail("CLAIM_OPEN")
+        const claim: Request = {
+          id: randomUUID(),
+          kind: "claim",
+          status: "submitted",
+          projectId: project.id,
+          requesterSub: viewer.sub,
+          message: input.message?.trim() || INVITE_CLAIM_MESSAGE,
+          verification,
+          content: null,
+          base: null,
+          duplicateOf: null,
+          decisionReason: null,
+          decidedBy: null,
+          revision: 0,
+          submittedAt: now,
+          decidedAt: null,
+          createdAt: now,
+          updatedAt: now,
+        }
+        requests.push(claim)
+        Object.assign(invite, { acceptedBy: viewer.sub, acceptedAt: now, requestId: claim.id })
+        return { projectId: project.id, outcome: "claim", request: myRequest(claim) }
       },
     },
   }
@@ -1197,5 +1464,15 @@ export function fakeProjectPortalApi(user: User, permissions: readonly string[],
       review(() => service.owners.list(input.projectId)).map((owner) => C.reviewOwnerSchema.parse(owner)),
     addOwner: async (input: z.infer<typeof C.addOwnerSchema>) => review(() => service.owners.add(viewer, input)),
     removeOwner: async (input: z.infer<typeof C.removeOwnerSchema>) => review(() => service.owners.remove(input)),
+    invitation: async (input: z.infer<typeof C.invitationRefSchema>) =>
+      C.invitationSchema.parse(service.invitation(viewer, input.token)),
+    invites: async (input: z.infer<typeof C.projectRefSchema>) =>
+      service.invites.list(viewer, input.projectId).map((invite) => C.projectInviteSchema.parse(invite)),
+    invite: async (input: z.infer<typeof C.createInviteSchema>) =>
+      C.projectInviteSchema.parse(service.invites.create(viewer, C.createInviteSchema.parse(input))),
+    revokeInvite: async (input: z.infer<typeof C.inviteRefSchema>) =>
+      C.revokeInviteResultSchema.parse(service.invites.revoke(viewer, input.id)),
+    acceptInvite: async (input: z.input<typeof C.acceptInviteSchema>) =>
+      C.acceptInviteResultSchema.parse(service.invites.accept(viewer, C.acceptInviteSchema.parse(input))),
   }
 }

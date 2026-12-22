@@ -67,5 +67,15 @@ export function projectPortalApi(context: Context) {
       ownerResult.parse(await client.mutation("web.projectPortal.owners.add", input)),
     removeOwner: async (input: z.infer<typeof C.removeOwnerSchema>) =>
       ownerResult.parse(await client.mutation("web.projectPortal.owners.remove", input)),
+    invitation: async (input: z.infer<typeof C.invitationRefSchema>) =>
+      C.invitationSchema.parse(await client.query("web.projectPortal.invitation", input)),
+    invites: async (input: z.infer<typeof C.projectRefSchema>) =>
+      z.array(C.projectInviteSchema).parse(await client.query("web.projectPortal.invites.list", input)),
+    invite: async (input: z.infer<typeof C.createInviteSchema>) =>
+      C.projectInviteSchema.parse(await client.mutation("web.projectPortal.invites.create", input)),
+    revokeInvite: async (input: z.infer<typeof C.inviteRefSchema>) =>
+      C.revokeInviteResultSchema.parse(await client.mutation("web.projectPortal.invites.revoke", input)),
+    acceptInvite: async (input: z.input<typeof C.acceptInviteSchema>) =>
+      C.acceptInviteResultSchema.parse(await client.mutation("web.projectPortal.invites.accept", input)),
   }
 }

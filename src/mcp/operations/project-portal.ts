@@ -2,6 +2,8 @@ import { proposalChangeSchema, proposalCreationSchema } from "@/features/project
 import { logoUploadFields } from "@/features/project-portal/project-logo"
 import {
   claimSchema,
+  createInviteSchema,
+  inviteRefSchema,
   markDuplicateSchema,
   projectRefSchema,
   rejectSchema,
@@ -17,10 +19,13 @@ import {
   getMyProjectRequest,
   getMyProjects,
   getProjectHome,
+  getProjectInvites,
   getPortalProject,
   getProjectDirectory,
   getProjectSupportContacts,
+  inviteProjectOwner,
   leaveProject,
+  revokeProjectInvite,
   saveProjectChange,
   saveProjectCreation,
   submitProjectRequest,
@@ -43,8 +48,9 @@ import { destructive, read, write } from "../operation"
 /**
  * The Progetti portal (`web.projectPortal`): any signed-in account reads the published projects, claims one, proposes
  * a new one and follows its requests; owners propose changes to their projects. Owners hold no permission. The IT Lead
- * (`projects:review`) reads the queue, rejects, marks duplicates and manages owners. Approving (which grants ownership or
- * puts content online) and adding an owner stay in the dashboard: see `MCP_EXCLUDED`.
+ * (`projects:review`) reads the queue, rejects, marks duplicates and manages owners. Owners and the IT Lead invite owners
+ * by email. Approving (which grants ownership or puts content online), adding an owner and accepting an invitation stay
+ * in the dashboard: see `MCP_EXCLUDED`.
  */
 export const projectPortalOperations = [
   read("projects.directory", getProjectDirectory, {
@@ -60,7 +66,7 @@ export const projectPortalOperations = [
   read("projects.home", getProjectHome, {
     guard: "projectSelfMiddleware",
     description:
-      "What the caller should follow in the portal. items, most urgent first (urgency action, todo, info), each { kind, projectId, requestId, requestKind, title, at }: request.submitted and request.rejected (the caller's claim or new project, waiting or rejected in the last 30 days), creation.draft (a new project not sent), change.draft, change.submitted and change.rejected (the open proposal of a project the caller owns; rejected means sent back, a draft again with the IT Lead's reason); other kinds may appear. projects: the projects the caller owns, each with its open proposal (change.state draft, submitted or rejected; null if none). counters: requests waiting for the IT Lead by kind (claims, creations, changes), only for the IT Lead, null otherwise.",
+      "What the caller should follow in the portal. items, most urgent first (urgency action, todo, info), each { kind, projectId, requestId, requestKind, title, at }: request.submitted and request.rejected (the caller's claim or new project, waiting or rejected in the last 30 days), creation.draft (a new project not sent), change.draft, change.submitted and change.rejected (the open proposal of a project the caller owns; rejected means sent back, a draft again with the IT Lead's reason), invite.pending (an open invitation to manage a project, sent to the caller's address: accepted from the email's link, never here; requestId null); other kinds may appear. projects: the projects the caller owns, each with its open proposal (change.state draft, submitted or rejected; null if none). counters: requests waiting for the IT Lead by kind (claims, creations, changes), only for the IT Lead, null otherwise.",
   }),
   read("projects.get", getPortalProject, {
     guard: "projectSelfMiddleware",
@@ -116,6 +122,24 @@ export const projectPortalOperations = [
     description:
       "Upload the logo of a saved draft (requestId: a draft new project's id, or the open change's; revision: that draft's, always send it, so that another owner's save is never replaced): it is saved in the draft at once and the draft's revision moves on, so use the returned revision for the next save, with the returned url as content.logo.",
   }),
+  read("projects.invites.list", getProjectInvites, {
+    guard: "projectSelfMiddleware",
+    input: projectRefSchema,
+    description:
+      "A project's open invitations to become an owner (id, email in full, invitedBy, expiresAt, createdAt), oldest first: for its owners and the IT Lead only. Each holds one of the project's 10 owner places until it is accepted, revoked or expires.",
+  }),
+  write("projects.invites.create", inviteProjectOwner, {
+    guard: "projectSelfMiddleware",
+    input: createInviteSchema,
+    description:
+      "Invite an email address to manage a project the caller owns (or any project, for the IT Lead): the backend emails a link valid for 14 days. Accepted by the account that uses the address, it becomes an owner at once; accepted by another account, it becomes a claim the IT Lead decides. An address is invited to a project at most once a day, an account sends at most 20 invitations a day. Only with the address the user gave.",
+  }),
+  destructive("projects.invites.revoke", revokeProjectInvite, {
+    guard: "projectSelfMiddleware",
+    input: inviteRefSchema,
+    description:
+      "Revoke an open invitation (id from projects.invites.list): its link stops working at once and its owner place is freed. Only when the user asks.",
+  }),
   destructive("projects.leave", leaveProject, {
     guard: "projectSelfMiddleware",
     input: projectRefSchema,
@@ -168,6 +192,6 @@ export const projectPortalOperations = [
     guard: "projectReviewMiddleware",
     input: removeOwnerSchema,
     description:
-      "Remove one owner (sub from projects.owners.list) from a project at once; managing it again takes a new claim.",
+      "Remove one owner (sub from projects.owners.list) from a project at once; managing it again takes a new claim. The open invitations for the project that they sent, or that were sent to their address, are revoked.",
   }),
 ]

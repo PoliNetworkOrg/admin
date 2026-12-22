@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils"
 
 import { ReasonDialog } from "../association-portal/portal-ui"
 import { projectSlugFromTitle, projectWebsiteUrl } from "../projects/projects.validation"
+import { placesTaken } from "./project-claim-state"
 import { ProjectComparison, ProjectPreview } from "./project-comparison"
 import { comparedContent, slugError } from "./project-content"
 import { VERIFICATION_DELETED, verificationDeleted } from "./project-message"
@@ -39,6 +40,7 @@ import {
 import {
   type approveSchema,
   MAX_PROJECT_OWNERS,
+  type ProjectInvite,
   type ProjectDirectory,
   type ProjectReviewDetail,
 } from "./project-portal.contract"
@@ -67,10 +69,13 @@ function ProjectLink({ projectId, children = "Apri progetto" }: { projectId: num
 export function ProjectRequestPage({
   request,
   directory,
+  invites,
 }: {
   request: ProjectReviewDetail
   /** The published projects, to mark a new project as a duplicate of one; null when not needed or not read. */
   directory: ProjectDirectory | null
+  /** The open invitations of a waiting claim's project, which hold owner places; null when not needed or not read. */
+  invites: ProjectInvite[] | null
 }) {
   const router = useRouter()
   const navigate = useNavigate()
@@ -89,7 +94,10 @@ export function ProjectRequestPage({
   const owners = request.project?.owners ?? []
   const decidable = request.status === "submitted"
   const alreadyOwner = owners.some((owner) => owner.sub === request.requester.sub)
-  const full = request.kind === "claim" && owners.length >= MAX_PROJECT_OWNERS && !alreadyOwner
+  const full =
+    request.kind === "claim" &&
+    placesTaken(owners.length, invites, request.requester.email) >= MAX_PROJECT_OWNERS &&
+    !alreadyOwner
   const identity = request.requester.identity
   const fullName = [identity?.givenName, identity?.familyName].filter(Boolean).join(" ")
   const logo = request.kind === "creation" ? (request.content?.logo ?? null) : (request.project?.logo ?? null)
@@ -147,12 +155,20 @@ export function ProjectRequestPage({
           />
           {decidable && full && (
             <InlineAlert tone="warning">
-              Il progetto ha già {MAX_PROJECT_OWNERS} owner, il massimo: rimuovine uno prima di approvare.
+              {invites?.length
+                ? `Owner e inviti in attesa sono già ${MAX_PROJECT_OWNERS}, il massimo: rimuovi un owner o revoca un invito prima di approvare.`
+                : `Il progetto ha già ${MAX_PROJECT_OWNERS} owner, il massimo: rimuovine uno prima di approvare.`}
             </InlineAlert>
           )}
           {decidable && request.kind !== "change" && request.verification?.method === "message" && (
             <InlineAlert tone="info">
               Approva solo dopo aver ricevuto il messaggio del richiedente al recapito indicato.
+            </InlineAlert>
+          )}
+          {decidable && request.invite && (
+            <InlineAlert tone="warning">
+              {request.requester.name} ha accettato l’invito inviato a {request.invite.email} con un account che non usa
+              quell’indirizzo: verifica che sia la stessa persona prima di approvare.
             </InlineAlert>
           )}
           {request.kind === "creation" && request.status === "approved" && request.projectId !== null && (
@@ -217,6 +233,14 @@ export function ProjectRequestPage({
                       "Non disponibile"
                     ),
                   },
+                  ...(request.invite
+                    ? [
+                        {
+                          key: "Invito",
+                          value: `A ${request.invite.email}, da ${request.invite.invitedBy.name} il ${formatDate(request.invite.createdAt)}`,
+                        },
+                      ]
+                    : []),
                   ...verificationItems(request.verification, projectName, null, request.kind),
                   ...(verificationDeleted(request) ? [{ key: "Verifica", value: VERIFICATION_DELETED }] : []),
                   ...(request.decidedBy && request.decidedAt

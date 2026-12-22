@@ -2,6 +2,7 @@ import { z } from "zod"
 
 import { translatedError } from "../../lib/translated-error.ts"
 import {
+  MAX_DAILY_PROJECT_INVITES,
   MAX_OPEN_CREATIONS,
   MAX_PROJECT_OWNERS,
   type ProjectPortalReason,
@@ -12,7 +13,7 @@ import {
 export const PROJECT_PORTAL_ERRORS = {
   ALREADY_OWNER: "Questo account gestisce già il progetto.",
   CLAIM_OPEN: "C’è già una richiesta per gestire questo progetto in attesa dell’IT Lead.",
-  OWNER_LIMIT: `Un progetto può avere al massimo ${MAX_PROJECT_OWNERS} owner. Rimuovine prima uno.`,
+  OWNER_LIMIT: `Un progetto può avere al massimo ${MAX_PROJECT_OWNERS} owner, contando gli inviti in attesa. Rimuovine uno o revoca un invito.`,
   REQUEST_DECIDED: "La richiesta è già stata decisa, ritirata o chiusa. Ricarica la pagina.",
   STALE_REVISION: "La richiesta è cambiata nel frattempo. Ricarica la pagina e riprova.",
   NOT_OWNER: "Questo account non gestisce il progetto.",
@@ -35,13 +36,16 @@ export const PROJECT_PORTAL_ERRORS = {
   DESCRIPTION_REQUIRED: "Scrivi la descrizione sia in italiano sia in inglese prima di inviare.",
   NO_CHANGES: "La proposta non cambia nulla di quello che mostra il sito.",
   OPEN_REQUEST_LIMIT: `Puoi avere al massimo ${MAX_OPEN_CREATIONS} nuovi progetti aperti, tra bozze e proposte in attesa.`,
+  INVITE_NOT_FOUND: "L’invito è scaduto, è stato revocato o è già stato usato.",
+  INVITE_OPEN: "Questo indirizzo ha già un invito in attesa per il progetto.",
+  INVITE_LIMIT: `Troppi inviti: un indirizzo si invita al massimo una volta al giorno, e ogni account ne invia al massimo ${MAX_DAILY_PROJECT_INVITES} al giorno. Riprova domani.`,
 } satisfies Record<ProjectPortalReason, string>
 
 type ReasonCopy = Partial<Record<ProjectPortalReason, string>>
 
 /** A claim on a full project: its requester can't remove an owner, unlike whoever adds one. */
 export const CLAIM_ERRORS = {
-  OWNER_LIMIT: `Il progetto ha già il numero massimo di owner (${MAX_PROJECT_OWNERS}): chiedi a uno di loro o all’IT Lead di fare posto.`,
+  OWNER_LIMIT: `Il progetto ha già il numero massimo di owner (${MAX_PROJECT_OWNERS}, contando gli inviti in attesa): chiedi a uno di loro o all’IT Lead di fare posto.`,
 } satisfies ReasonCopy
 
 const reasoned = z.object({ data: z.object({ reason: projectPortalReasonSchema }) })
@@ -83,4 +87,20 @@ export function tooManyUploads<Cause>(error: Cause, depth = 0): boolean {
 /** Whether a failed call's message is the one for a request changed meanwhile: the page then offers to reload. */
 export function isStaleError<Cause>(error: Cause) {
   return error instanceof Error && error.message === PROJECT_PORTAL_ERRORS.STALE_REVISION
+}
+
+const coded = z.object({ data: z.object({ code: z.string() }) })
+
+/**
+ * What the server may log of a failed call about an invitation. Never the error itself: the invitation is read with a
+ * GET whose address carries the token, and a tRPC client error keeps the whole response, address included (`meta`), so
+ * logging it would write a link that still works.
+ */
+export function loggableInvitationError<Cause>(error: Cause, token: string) {
+  const message = error instanceof Error ? error.message : "Unknown error"
+  return {
+    message: message.replaceAll(token, "[token]").replaceAll(encodeURIComponent(token), "[token]"),
+    code: coded.safeParse(error).data?.data.code ?? null,
+    reason: projectPortalReasonOf(error),
+  }
 }
