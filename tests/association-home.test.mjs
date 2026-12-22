@@ -17,7 +17,11 @@ import {
   relativeDate,
 } from "../src/features/association-portal/portal-home.ts"
 import { homeItemKinds, homeSchema } from "../src/features/association-portal/portal.contract.ts"
-import { eventItems, sortHomeItems } from "../src/features/association-portal/portal.fake-home.server.ts"
+import {
+  createHomeService,
+  eventItems,
+  sortHomeItems,
+} from "../src/features/association-portal/portal.fake-home.server.ts"
 import { createPortalFixture } from "../src/features/association-portal/portal.fake.server.ts"
 
 const ALFA = "ad324998-e174-40f9-bf42-a8edb86a5b31"
@@ -334,6 +338,38 @@ void test("agent mode: a suspended association keeps only what someone waits on;
   )
   assert.deepEqual(itemsFor(items, delta), [])
   assert.deepEqual(itemsFor(items, epsilon), [])
+})
+
+void test("an event is not upcoming once its organizer is archived, which takes it off the website", async () => {
+  const member = { sub: user.sub, name: user.name, role: "responsible", active: true }
+  const record = (id, status, members) => ({
+    id,
+    status,
+    members,
+    registered: true,
+    published: {},
+    profile: { name: id, contacts: [] },
+    contacts: [],
+    requests: [],
+  })
+  const startsAt = new Date(Date.now() + 86_400_000).toISOString()
+  const event = {
+    id: randomUUID(),
+    associationId: BETA,
+    status: "approved",
+    canEdit: false,
+    organizerConsent: null,
+    coOrganizers: [],
+    content: { startsAt },
+    published: { content: { startsAt }, coOrganizers: [{ id: ALFA }] },
+  }
+  const kinds = async (status) => {
+    const records = [record(ALFA, "active", [member]), record(BETA, status, [])]
+    const service = createHomeService({ list: async () => records }, { list: async () => [event] })
+    return (await service.home({ ...user, operator: false })).items.map((i) => i.kind)
+  }
+  assert.deepEqual(await kinds("active"), ["event.upcoming"])
+  assert.deepEqual(await kinds("archived"), [])
 })
 
 void test("a representative never gets items about an association they don't deal with", async () => {

@@ -503,8 +503,11 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
           break
         }
       }
-      p.revision++
-      p.updatedAt = now
+      // Representatives must not notice an internal note, nor have to reload for a change they cannot see.
+      if (c.action !== "comment" || !c.internal) {
+        p.revision++
+        p.updatedAt = now
+      }
       if (promotions.get(p.id) !== stored) fail("CONFLICT", "The promotion changed, reload it")
       promotions.set(p.id, p)
       return { id: p.id }
