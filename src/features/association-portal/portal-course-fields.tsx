@@ -30,6 +30,7 @@ import {
   COURSES_HINT,
   courseDetail,
   type CourseFilter,
+  type FilterCourse,
   courseGroups,
   courseLabel,
   courseMatches,
@@ -119,7 +120,13 @@ export function CoursePicker({
         value={selected}
         inputValue={search}
         onInputValueChange={setSearch}
-        onValueChange={(courses: CatalogueCourse[]) => {
+        onValueChange={(courses: CatalogueCourse[], details) => {
+          // Base UI clears the selection on Escape with the list closed: here Escape belongs to the dialog.
+          if (details.reason === "escape-key") {
+            details.cancel()
+            details.allowPropagation()
+            return
+          }
           const chosen = courses.map((course) => course.code)
           const next = withKeptCourses(value, chosen, catalogue)
           // Removing is always allowed; adding stops at the limit.
@@ -130,15 +137,21 @@ export function CoursePicker({
         itemToStringValue={(course: CatalogueCourse) => String(course.code)}
         isItemEqualToValue={(course: CatalogueCourse, other: CatalogueCourse) => course.code === other.code}
         filter={(course: CatalogueCourse, query: string) => courseMatches(course, query)}
-        disabled={disabled || full}
+        autoHighlight
+        // Not when full: disabling the field under an open list would drop the focus. Its options are disabled instead.
+        disabled={disabled}
       >
         <ComboboxInput
           id={id}
           listLabel="corsi"
           triggerLabel="Mostra corsi"
           placeholder={full ? `Al massimo ${max} corsi` : "Cerca per nome o codice…"}
-          disabled={disabled || full}
+          disabled={disabled}
           aria-describedby={fieldHintId(id)}
+          // With nothing highlighted (no search, or no match) Enter would submit the form around the picker.
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.preventDefault()
+          }}
         />
         <ComboboxContent>
           <ComboboxEmpty>Nessun corso corrisponde.</ComboboxEmpty>
@@ -150,7 +163,12 @@ export function CoursePicker({
                 </ComboboxPrimitive.GroupLabel>
                 <ComboboxPrimitive.Collection>
                   {(course: CatalogueCourse) => (
-                    <ComboboxItem key={course.code} value={course} className="py-1.5">
+                    <ComboboxItem
+                      key={course.code}
+                      value={course}
+                      disabled={full && !value.includes(course.code)}
+                      className="py-1.5"
+                    >
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className="wrap-anywhere">{courseLabel(course)}</span>
                         <span className="text-xs text-(--pn-fg-muted)">{courseDetail(course)}</span>
@@ -170,9 +188,17 @@ export function CoursePicker({
 /**
  * The profile's "Corsi e sedi": its courses, or that it is cross-programme, and its campuses. Checking "Trasversale"
  * clears the courses, after a confirmation when some are chosen. Without the catalogue the profile keeps them as they
- * are.
+ * are. `disabled`: the editor is locked; its disabled fieldset does not reach the checkboxes, which are not native.
  */
-export function CourseFields({ value, onChange }: { value: Profile; onChange: (value: Profile) => void }) {
+export function CourseFields({
+  value,
+  onChange,
+  disabled = false,
+}: {
+  value: Profile
+  onChange: (value: Profile) => void
+  disabled?: boolean
+}) {
   const catalogue = useCourseCatalogue()
   const id = useId()
   const [confirming, setConfirming] = useState(false)
@@ -188,6 +214,7 @@ export function CourseFields({ value, onChange }: { value: Profile; onChange: (v
           <label className="flex items-start gap-2.5 text-[14px]">
             <Checkbox
               checked={value.crossProgramme}
+              disabled={disabled}
               onCheckedChange={(checked) => {
                 if (checked === true && value.courses.length) setConfirming(true)
                 else setCross(checked === true)
@@ -215,7 +242,7 @@ export function CourseFields({ value, onChange }: { value: Profile; onChange: (v
               catalogue={catalogue}
               value={value.courses}
               onChange={(courses) => onChange({ ...value, courses })}
-              disabled={value.crossProgramme}
+              disabled={disabled || value.crossProgramme}
             />
           </FormField>
         </>
@@ -234,7 +261,7 @@ export function CourseFields({ value, onChange }: { value: Profile; onChange: (v
                 <Checkbox
                   checked={value.campuses.includes(name)}
                   // A campus no longer offered can be removed, not chosen again.
-                  disabled={!offered && !value.campuses.includes(name)}
+                  disabled={disabled || (!offered && !value.campuses.includes(name))}
                   onCheckedChange={(checked) =>
                     onChange({
                       ...value,
@@ -280,7 +307,7 @@ export function CourseFilterMenu({
   value,
   onChange,
 }: {
-  courses: readonly CatalogueCourse[]
+  courses: readonly FilterCourse[]
   cross: boolean
   value: CourseFilter["course"]
   onChange: (value: CourseFilter["course"]) => void
@@ -297,7 +324,7 @@ export function CourseFilterMenu({
     <Combobox
       items={courseGroups(courses, { inactive: true })}
       value={selected}
-      onValueChange={(course: CatalogueCourse | null) => onChange(course?.code ?? null)}
+      onValueChange={(course: FilterCourse | null) => onChange(course?.code ?? null)}
       open={open}
       onOpenChange={(next) => {
         setOpen(next)
@@ -305,10 +332,10 @@ export function CourseFilterMenu({
       }}
       inputValue={query}
       onInputValueChange={setQuery}
-      itemToStringLabel={(course: CatalogueCourse) => course.name}
-      itemToStringValue={(course: CatalogueCourse) => String(course.code)}
-      isItemEqualToValue={(course: CatalogueCourse, other: CatalogueCourse) => course.code === other.code}
-      filter={(course: CatalogueCourse, search: string) => courseMatches(course, search)}
+      itemToStringLabel={(course: FilterCourse) => course.name}
+      itemToStringValue={(course: FilterCourse) => String(course.code)}
+      isItemEqualToValue={(course: FilterCourse, other: FilterCourse) => course.code === other.code}
+      filter={(course: FilterCourse, search: string) => courseMatches(course, search)}
       autoHighlight
     >
       <ComboboxPrimitive.Trigger
@@ -350,13 +377,13 @@ export function CourseFilterMenu({
         </div>
         <ComboboxEmpty>Nessun corso corrisponde.</ComboboxEmpty>
         <ComboboxList>
-          {(group: CourseGroup) => (
+          {(group: CourseGroup<FilterCourse>) => (
             <ComboboxPrimitive.Group key={group.value} items={group.items} className="pb-1 last:pb-0">
               <ComboboxPrimitive.GroupLabel className="px-2 pt-2 pb-1 text-xs font-medium text-(--pn-fg-muted)">
                 {group.value}
               </ComboboxPrimitive.GroupLabel>
               <ComboboxPrimitive.Collection>
-                {(course: CatalogueCourse) => (
+                {(course: FilterCourse) => (
                   <ComboboxItem key={course.code} value={course} className="py-1.5">
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="wrap-anywhere">{courseLabel(course)}</span>

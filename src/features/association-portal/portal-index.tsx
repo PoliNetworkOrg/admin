@@ -535,7 +535,7 @@ export function PortalIndex({
     name: (entry: T) => string,
     placed: (entry: T) => DirectoryEntry | undefined
   ) => {
-    const search = searchByNameAndPlace(entries, (entry) => matches(name(entry)), placed, places)
+    const search = searchByNameAndPlace(entries, (entry) => matches(name(entry)), placed, places, placeOptions.courses)
     return collaborating
       ? { ...search, results: search.results.filter((entry) => openToCollaborations(placed(entry))) }
       : search
