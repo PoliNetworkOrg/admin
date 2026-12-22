@@ -22,19 +22,23 @@ export const acceptProjectInvitationSchema = acceptInviteSchema
   .omit({ token: true })
   .extend(projectInvitationFlowSchema.shape)
 
-/** The invitation the handle stands for, as its landing page shows it; null when it is no longer open. */
+/**
+ * The invitation the handle stands for, as its landing page shows it. "unavailable": it is no longer open.
+ * "expired-session": this browser no longer holds the token (its cookie lasts an hour), which says nothing of the
+ * invitation: the email's link opens it again.
+ */
 export const getProjectInvitation = createServerFn()
   .middleware([projectSelfMiddleware])
   .validator(projectInvitationFlowSchema)
   .handler(async ({ context, data }) => {
     const { readProjectInvitation } = await import("./project-invitation.server")
     const token = await readProjectInvitation(data.invite)
-    if (!token) return null
+    if (!token) return { status: "expired-session" } as const
     try {
-      return await projectPortalApi(context).invitation({ token })
+      return { status: "open", invitation: await projectPortalApi(context).invitation({ token }) } as const
     } catch (error) {
       console.error(loggableInvitationError(error, token))
-      if (projectPortalReasonOf(error) === "INVITE_NOT_FOUND") return null
+      if (projectPortalReasonOf(error) === "INVITE_NOT_FOUND") return { status: "unavailable" } as const
       throw new Error("Impossibile verificare l’invito. Riprova più tardi.")
     }
   })
@@ -51,7 +55,7 @@ export const acceptProjectInvitation = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { clearProjectInvitation, readProjectInvitation } = await import("./project-invitation.server")
     const token = await readProjectInvitation(data.invite)
-    if (!token) return { status: "unavailable" } as const
+    if (!token) return { status: "expired-session" } as const
     try {
       const result = await projectPortalApi(context).acceptInvite({
         token,

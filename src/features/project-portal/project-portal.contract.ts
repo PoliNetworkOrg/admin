@@ -384,7 +384,8 @@ export const reviewDetailSchema = requestDetailSchema.extend({
    * For a claim opened by accepting an invitation with an account that doesn't use the invited address: the address and
    * who invited it. Null for every other request.
    */
-  invite: z.object({ email: z.string(), invitedBy: accountSchema, createdAt: z.string() }).nullable(),
+  // Unlike the backend's: a backend before invitations leaves it out, and Richieste must open all the same.
+  invite: z.object({ email: z.string(), invitedBy: accountSchema, createdAt: z.string() }).nullish(),
 })
 export type ProjectReviewItem = z.infer<typeof reviewItemSchema>
 export type ProjectReviewDetail = z.infer<typeof reviewDetailSchema>

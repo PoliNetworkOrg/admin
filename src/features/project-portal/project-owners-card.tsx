@@ -16,6 +16,7 @@ import { appToast } from "@/components/shell"
 import { Button } from "@/components/ui/button"
 
 import { TextField } from "../association-portal/portal-ui"
+import { placesTaken } from "./project-claim-state"
 import { InviteOwnerButton, PendingInvites } from "./project-invites"
 import { formatDate, ownerSourceLabel } from "./project-portal-ui"
 import { addOwnerSchema, MAX_PROJECT_OWNERS, type ProjectInvite, type ProjectOwner } from "./project-portal.contract"
@@ -82,8 +83,6 @@ function LeaveButton({ project, last }: { project: { id: number; title: string }
   )
 }
 
-/** Owners and open invitations together hold at most `MAX_PROJECT_OWNERS` places, as the backend counts them. */
-const placesTaken = (owners: number, invites: ProjectInvite[] | null) => owners + (invites?.length ?? 0)
 const fullDescription = (invites: ProjectInvite[] | null) =>
   invites?.length
     ? `Owner e inviti in attesa sono già ${MAX_PROJECT_OWNERS}, il massimo.`

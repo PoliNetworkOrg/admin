@@ -1,5 +1,6 @@
 import { createFileRoute, isRedirect, Link, useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
+import { LogOut } from "lucide-react"
 import { type ReactNode, useState } from "react"
 import { z } from "zod"
 
@@ -15,6 +16,7 @@ import type { ProjectInvitation, ProjectSupportContacts } from "@/features/proje
 import { getProjectSupportContacts } from "@/features/project-portal/project-portal.functions"
 import { VerificationFields, verificationOf, verificationState } from "@/features/project-portal/project-verification"
 import { signInRedirect } from "@/lib/sign-in"
+import { submitSignOut } from "@/lib/sign-out"
 
 /** The backend's limit for a claim's message. */
 const MESSAGE_MAX_LENGTH = 1000
@@ -50,8 +52,9 @@ export const Route = createFileRoute("/projects/invite")({
       const access = await getDashboardAccess()
       // Sign-in returns to the opaque handle, which is usable only with this browser’s cookie.
       if (access.status === "unauthenticated") throw signInRedirect(location.href)
-      const invitation = await getProjectInvitation({ data: { invite: deps.invite } })
-      if (!invitation) return { status: "unavailable" } as const
+      const read = await getProjectInvitation({ data: { invite: deps.invite } })
+      if (read.status !== "open") return read
+      const { invitation } = read
       // Another account's acceptance is a claim: it chooses how the IT Lead verifies it, possibly writing to a Recapito.
       const contacts = !invitation.addressMatches && !invitation.mine ? await readContacts() : noContacts
       return {
@@ -85,6 +88,8 @@ function Invitation() {
           <LoadFailed />
         ) : data.status === "unavailable" ? (
           <Unavailable />
+        ) : data.status === "expired-session" ? (
+          <ExpiredSession />
         ) : (
           <OpenInvitation key={data.invite} {...data} />
         )}
@@ -113,6 +118,35 @@ function Unavailable() {
         collegamento.
       </p>
     </Message>
+  )
+}
+
+/** The cookie this page relies on lasts an hour: the invitation itself may well be open still. */
+function ExpiredSession() {
+  return (
+    <Message title="Riapri l’invito dall’email">
+      <p>
+        Per sicurezza questa pagina resta valida un’ora. Riapri il collegamento dall’email dell’invito per continuare.
+        Se l’hai già accettato, trovi il progetto nel portale.
+      </p>
+    </Message>
+  )
+}
+
+function SignOutButton() {
+  const [pending, setPending] = useState(false)
+  return (
+    <Button
+      variant="outline"
+      disabled={pending}
+      onClick={() => {
+        setPending(true)
+        submitSignOut()
+      }}
+    >
+      <LogOut data-icon="inline-start" aria-hidden />
+      Usa un altro account
+    </Button>
   )
 }
 
@@ -157,7 +191,7 @@ function OpenInvitation({
   const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
   const [accepted, setAccepted] = useState<{ projectId: number; outcome: "owner" | "claim" } | null>(null)
-  const [unavailable, setUnavailable] = useState(false)
+  const [closed, setClosed] = useState<"unavailable" | "expired-session" | null>(null)
   // The backend no longer takes this account for the invited one: accepting becomes a claim, as with another account.
   const [unverified, setUnverified] = useState(false)
   const [contacts, setContacts] = useState(loadedContacts)
@@ -188,8 +222,8 @@ function OpenInvitation({
           ? { invite: handle, verification, ...(message.trim() && { message: message.trim() }) }
           : { invite: handle },
       })
-      if (answer.status === "unavailable") {
-        setUnavailable(true)
+      if (answer.status === "unavailable" || answer.status === "expired-session") {
+        setClosed(answer.status)
         setPending(false)
         return
       }
@@ -227,7 +261,7 @@ function OpenInvitation({
     }
   }
 
-  if (unavailable) return <Unavailable />
+  if (closed) return closed === "unavailable" ? <Unavailable /> : <ExpiredSession />
   return (
     <>
       <div className="flex items-center gap-3">
@@ -251,8 +285,8 @@ function OpenInvitation({
         <>
           <p>
             {invitation.invitedBy} ha invitato {invitation.email} a gestire {invitation.title}, ma hai fatto l’accesso
-            con un altro indirizzo. Se hai un account con l’indirizzo invitato, esci e accedi con quello: diventerai
-            subito owner.
+            con un altro indirizzo. Se hai un account con l’indirizzo invitato, esci, riapri il link nella mail e accedi
+            con quello: diventerai subito owner.
           </p>
           <p>
             Se accetti con questo account, l’IT Lead valuta l’invito come una richiesta di gestione: scegli come può
@@ -298,9 +332,12 @@ function OpenInvitation({
           Apri il progetto
         </Link>
       ) : (
-        <Button disabled={pending || (claiming && verifying.choice === null)} onClick={() => void confirm()}>
-          {claiming ? "Accetta e invia la richiesta" : "Accetta con questo account"}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button disabled={pending || (claiming && verifying.choice === null)} onClick={() => void confirm()}>
+            {claiming ? "Accetta e invia la richiesta" : "Accetta con questo account"}
+          </Button>
+          {claiming && !pending && <SignOutButton />}
+        </div>
       )}
       {(!pending || accepted) && (
         <Link to="/dashboard/projects" className="block text-sm underline">

@@ -47,9 +47,9 @@ Un responsabile può invitare altri responsabili dalla scheda Owner del progetto
 Il link porta a `/projects/invite`, fuori dalla dashboard: anche un account senza permessi può aprirlo. Prima dell’accesso la dashboard scambia il link con un cookie sigillato valido un’ora, così l’invito sopravvive al login e non resta nell’indirizzo della pagina; poi la pagina mostra l’account con cui si è entrati prima di accettare.
 
 - **Stesso indirizzo dell’invito**: «Accetta con questo account» rende subito responsabili, senza passare dall’IT Lead; un’eventuale richiesta di gestione dello stesso progetto ancora in attesa viene approvata.
-- **Un altro account**: la pagina spiega che l’IT Lead esaminerà l’accettazione come una richiesta di gestione e chiede come verificare il ruolo, come nella richiesta di gestione. Nel dettaglio della richiesta l’IT Lead vede a quale indirizzo era stato mandato l’invito e da chi, con l’avviso di verificare che sia la stessa persona.
+- **Un altro account**: la pagina offre «Usa un altro account», che esce (poi va riaperto il link dall’email), e spiega che l’IT Lead esaminerà l’accettazione come una richiesta di gestione e chiede come verificare il ruolo, come nella richiesta di gestione. Nel dettaglio della richiesta l’IT Lead vede a quale indirizzo era stato mandato l’invito e da chi, con l’avviso di verificare che sia la stessa persona.
 
-Chi è stato invitato e non ha ancora accettato trova l’invito tra le cose da fare. Un invito scaduto, revocato o già usato mostra «Invito non disponibile». Se la pagina non riesce a verificarlo lo dice, con «Riprova». Se l’account non risulta più quello dell’indirizzo invitato (per esempio l’email è cambiata nel frattempo), accettando la pagina passa alla richiesta di gestione, con la scelta della verifica.
+Chi è stato invitato e non ha ancora accettato trova l’invito tra le cose da fare. Un invito scaduto, revocato o già usato mostra «Invito non disponibile»; se invece è passata l’ora del cookie, la pagina chiede di riaprire il link dall’email. Se la pagina non riesce a verificarlo lo dice, con «Riprova». Se l’account non risulta più quello dell’indirizzo invitato (per esempio l’email è cambiata nel frattempo), accettando la pagina passa alla richiesta di gestione, con la scelta della verifica.
 
 ## Anteprima locale
 

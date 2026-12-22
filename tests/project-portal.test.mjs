@@ -922,6 +922,29 @@ void test("a proposal sent back reads so even when the proposal itself could not
   assert.equal(openChangeState({ id: 1, openChange: null }, home("rejected"), null), null)
 })
 
+void test("an expired cookie is not an expired invitation, and open invitations count for a claim", async () => {
+  const source = await readFile(
+    new URL("../src/features/project-portal/project-invitation.functions.ts", import.meta.url),
+    "utf8"
+  )
+  // Both functions: without the token nothing is known of the invitation.
+  assert.equal(source.match(/if \(!token\) return \{ status: "expired-session" \} as const/g).length, 2)
+  const { placesTaken } = await import("../src/features/project-portal/project-claim-state.ts")
+  assert.equal(placesTaken(8, [{}, {}]), 10)
+  assert.equal(placesTaken(8, null), 8)
+})
+
+void test("a request opens also from a backend without invitations or a draft's published content", async () => {
+  const { reviewDetailSchema, requestDetailSchema } =
+    await import("../src/features/project-portal/project-portal.contract.ts")
+  const portal = await fixture("reviewer")
+  const { invite, ...older } = portal.service.review.get(portal.service.review.list({ kind: "claim" })[0].id)
+  assert.notEqual(invite, undefined)
+  assert.equal(reviewDetailSchema.safeParse(older).success, true)
+  const { published: _published, ...detail } = older
+  assert.equal(requestDetailSchema.safeParse(detail).success, true)
+})
+
 void test("an invitation's failure is logged without its token", async () => {
   const { inspect } = await import("node:util")
   const { TRPCClientError } = await import("@trpc/client")

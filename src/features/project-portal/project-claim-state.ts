@@ -13,3 +13,9 @@ export async function projectAfterClaim<T extends Pick<ProjectDetail, "openClaim
 ): Promise<T> {
   return project?.openClaim && request && request.status !== "submitted" ? reread() : project
 }
+
+/**
+ * Owners and open invitations together hold at most `MAX_PROJECT_OWNERS` places, as the backend counts them; `invites`
+ * is null when they could not be read.
+ */
+export const placesTaken = (owners: number, invites: readonly unknown[] | null) => owners + (invites?.length ?? 0)
