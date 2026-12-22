@@ -33,6 +33,8 @@ export const PERMISSIONS = [
   "regulations:manage",
   "regulations:rectify",
   "associations:review",
+  // Deciding Progetti requests and managing owners: the IT Lead role only.
+  "projects:review",
   // Publishing a Direttivo's event before every association answered. No role grants it: only the Master Admin.
   "associations:override",
 ] as const

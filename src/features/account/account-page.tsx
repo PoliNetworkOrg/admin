@@ -20,6 +20,7 @@ import { Hint } from "@/components/primitives/hint"
 import { PageBar, PageContent, useSignOut } from "@/components/shell"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
+import { type LoadedProjectHome, MyProjectsCard } from "@/features/project-portal/project-home-ui"
 import type { DashboardUser } from "@/lib/auth"
 import { type IdpLinks, linkMethodUrl } from "@/lib/idp-links"
 
@@ -30,16 +31,25 @@ type AccountPageProps = {
   permissions: readonly string[]
   /** PoliNetwork Auth's account page (profile, passkeys, sessions) and its `/link`, which links Telegram and comes back. */
   links: IdpLinks
+  /**
+   * Progetti's Home, for «I tuoi progetti», when the account has no My area (`people:self`) to show it in: most project
+   * owners hold no permission. Null otherwise.
+   */
+  projects: LoadedProjectHome | null
 }
 
-/** Account: the IdP profile, the linked Telegram account, dashboard permissions, AI agents, sign out. */
-export function AccountPage({ user, permissions, links }: AccountPageProps) {
+/**
+ * Account: «I tuoi progetti» for an account without My area, the IdP profile, the linked Telegram account, dashboard
+ * permissions, AI agents, sign out.
+ */
+export function AccountPage({ user, permissions, links, projects }: AccountPageProps) {
   return (
     <>
       <PageBar width="settings" />
       <PageContent width="settings">
         <div className="flex flex-col gap-12">
           <div className="flex flex-col gap-6">
+            {projects && <MyProjectsCard home={projects} />}
             <ProfileCard user={user} accountUrl={links.accountUrl} />
             <TelegramCard
               telegramId={user.telegramId}

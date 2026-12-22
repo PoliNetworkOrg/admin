@@ -8,13 +8,14 @@ import { EsignSigningHost } from "@/features/esign/signing-host"
 import { getPendingGroupLinkReports } from "@/features/group-link-reports/reports.functions"
 import { getRoleApprovals } from "@/features/people/people-approvals.functions"
 import { getMyPeopleRoles } from "@/features/people/people.functions"
+import { getProjectRequestsPendingCount } from "@/features/project-portal/project-review.functions"
 import { getMyRegulations } from "@/features/regulations/regulations.functions"
 import { getFeesToReviewCount } from "@/features/soci/soci.functions"
 import { signInRedirect } from "@/lib/sign-in"
 import { hasPermission } from "@/server/permissions"
 
 export const Route = createFileRoute("/dashboard")({
-  // Every signed-in account with a fresh `me.access` can open Associazioni; every other area needs its own
+  // Every signed-in account with a fresh `me.access` can open Associazioni and Progetti; every other area needs its own
   // permission (`admin:access`, `people:self`, `regulations:read` or a draft assignment or delega). The permissions,
   // the roles from the person's People record and their way into Regolamenti go into the route context for `useCan`
   // and the navigation; pages the user can't open send them to their own area. The backend enforces every call
@@ -102,6 +103,17 @@ export const Route = createFileRoute("/dashboard")({
         hasPermission(context.permissions, "people:write")
           ? getRoleApprovals().then(
               (approvals) => approvals.length,
+              (error) => {
+                console.error(error)
+                return null
+              }
+            )
+          : Promise.resolve(null),
+      // Progetti requests waiting for the IT Lead: a count on Progetti › Richieste.
+      projectRequests:
+        hasPermission(context.permissions, "admin:access") && hasPermission(context.permissions, "projects:review")
+          ? getProjectRequestsPendingCount().then(
+              (count) => count,
               (error) => {
                 console.error(error)
                 return null

@@ -43,7 +43,7 @@ type FormDialogProps = {
   size?: keyof typeof sizes
   title: string
   description?: ReactNode
-  /** Names the record in "Your edits to this {noun} will be lost." */
+  /** Names the record in "Your edits to this {noun} will be lost."; the Italian sentence names nothing. */
   noun: string
   /** Values differ from the initial ones; closing then asks to discard. */
   dirty: boolean
@@ -92,7 +92,8 @@ const COPY = {
     cancel: "Annulla",
     close: "Chiudi",
     discardTitle: "Scartare le modifiche?",
-    discardText: (noun: string) => `Le modifiche a ${noun} andranno perse.`,
+    // No noun: it would need its own article and preposition (al file, alla bozza, ai recapiti).
+    discardText: () => "Le modifiche non salvate andranno perse.",
     discard: "Scarta",
     keepEditing: "Continua a modificare",
   },
