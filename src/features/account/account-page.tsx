@@ -21,6 +21,7 @@ import { Hint } from "@/components/primitives/hint"
 import { PageBar, PageContent, useSignOut } from "@/components/shell"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
+import { type LoadedProjectHome, MyProjectsCard } from "@/features/project-portal/project-home-ui"
 import type { DashboardUser } from "@/lib/auth"
 import { type IdpLinks, linkMethodUrl } from "@/lib/idp-links"
 
@@ -36,13 +37,15 @@ type AccountPageProps = {
    * representatives hold no permission. Null otherwise; the card itself renders nothing without associations.
    */
   associations: ReactNode
+  /** Progetti's Home, for «I tuoi progetti», for the same accounts: most project owners hold no permission. */
+  projects: LoadedProjectHome | null
 }
 
 /**
- * Account: «Le tue associazioni» for an account without My area, the IdP profile, the linked Telegram account, dashboard
- * permissions, AI agents, sign out.
+ * Account: «Le tue associazioni» and «I tuoi progetti» for an account without My area, the IdP profile, the linked
+ * Telegram account, dashboard permissions, AI agents, sign out.
  */
-export function AccountPage({ user, permissions, links, associations }: AccountPageProps) {
+export function AccountPage({ user, permissions, links, associations, projects }: AccountPageProps) {
   return (
     <>
       <PageBar width="settings" />
@@ -50,6 +53,7 @@ export function AccountPage({ user, permissions, links, associations }: AccountP
         <div className="flex flex-col gap-12">
           <div className="flex flex-col gap-6">
             {associations}
+            {projects && <MyProjectsCard home={projects} />}
             <ProfileCard user={user} accountUrl={links.accountUrl} />
             <TelegramCard
               telegramId={user.telegramId}

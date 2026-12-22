@@ -303,6 +303,33 @@ void test("a published public contact stays the contact for collaborations until
   assert.deepEqual([detail.collaboration.open, detail.collaboration.contactId], [true, null])
 })
 
+void test("a contact made non-public in a rejected proposal is the public one again, and the next save drops its copy", async () => {
+  const { send, load } = await samples(responsibleUser, "responsible")
+  const approver = { sub: "local-operator", name: "Operator", operator: true }
+  const all = withoutStale(associationContacts(await load()))
+  const presidency = all.find((c) => c.label === "Presidenza")
+  await send({ action: "contacts", contacts: withContact(all, { ...presidency, visibility: "associations" }) })
+  const proposal = (await load()).requests.find((q) => q.kind === "content" && q.status === "draft")
+  await send({ action: "submit", requestId: proposal.id })
+  await send({ action: "review", requestId: proposal.id, decision: "reject", reason: "No" }, approver)
+  // Both copies are stored; the tab shows the one on the website.
+  let detail = await load()
+  const copies = (contacts) => contacts.filter((c) => c.id === presidency.id).map((c) => c.visibility)
+  assert.deepEqual(copies(detail.contacts), ["public", "associations"])
+  assert.deepEqual(copies(associationContacts(detail)), ["public"])
+  // Saving another contact keeps the website's copy, without a new proposal, and drops the other.
+  const office = associationContacts(detail).find((c) => c.label === "Ufficio eventi")
+  const next = { ...withoutStale([office])[0], label: "Eventi" }
+  await send({ action: "contacts", contacts: withContact(withoutStale(associationContacts(detail)), next) })
+  detail = await load()
+  assert.deepEqual(copies(detail.contacts), ["public"])
+  assert.deepEqual(copies(detail.publishedProfile.contacts), ["public"])
+  assert.equal(
+    detail.requests.some((q) => q.kind === "content" && q.status === "draft"),
+    false
+  )
+})
+
 void test("relinking a public contact alone goes into the proposal, which says so", async () => {
   const { send, load } = await samples(responsibleUser, "responsible")
   const detail = await load()
