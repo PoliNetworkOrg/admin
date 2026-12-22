@@ -1,6 +1,6 @@
 # People, volontari e Soci — direzione di prodotto
 
-**Versione:** 4.0 · **Aggiornamento:** 8 dicembre 2026.
+**Versione:** 4.1 · **Aggiornamento:** 22 dicembre 2026.
 
 Fonti prevalenti: [roadmap #146](https://github.com/PoliNetworkOrg/admin/issues/146),
 [cleanup #142](https://github.com/PoliNetworkOrg/admin/issues/142),
@@ -125,8 +125,11 @@ L'ammissione passa da Soci con `soci:write`; backend#127 ha ritirato le scrittur
 La quota è 5 euro; il socio carica prova bonifico e il Direttivo conferma/rifiuta o marca pagato.
 My area usa `people:self` anche senza scheda People, con identità Microsoft 365 verificata.
 Nessuna ricevuta associativa numerata o firma CIE nel design approvato. Backend#130 implementa i compleanni.
-Cessazione/ripristino, anteprima/job di decadenza e cancellazione account sono in admin#169/backend#151.
-Admin#169 è aperta, backend#151 chiusa senza merge; servono una dipendenza backend disponibile e la decisione del Direttivo sulla decadenza automatica. Il job nel branch è disattivato di default.
+Cessazione/ripristino, anteprima di decadenza e cancellazione account sono in admin#169, in bozza; backend#151 è
+chiusa senza merge. La decadenza automatica contrasta con lo Statuto art. 11.1(a), che la affida all'Assemblea su
+proposta del Direttivo: serve la sua decisione prima di riprendere il lavoro.
+
+L'onboarding dei Group Admin (admin#189) ha concluso il pilota; resta l'invio massivo degli inviti.
 
 ## 9. Fase 3: censimento admin
 

@@ -1,59 +1,65 @@
 # Classificazione feature e roadmap
 
-**Aggiornamento:** 8 dicembre 2026 · [PRD](PRD_Admin_Dashboard_PoliNetwork.md) · [MVP](MVP.md).
+**Aggiornamento:** 22 dicembre 2026 · [PRD](PRD_Admin_Dashboard_PoliNetwork.md) · [MVP](MVP.md).
 
 ID storici conservati. P0: stabilizzazione interna; P1: completamento; P2: backlog.
-Main indica codice integrato, non deploy verificato. Baseline e fonti nel PRD §20.
+Main indica codice integrato, non deploy verificato. Baseline e fonti nel PRD §21.
 
 ## Stato per funzionalità
 
-| ID  | Funzionalità                 | Stato verificato                                                    | Priorità e prossimo passo                                   |
-| --- | ---------------------------- | ------------------------------------------------------------------- | ----------------------------------------------------------- |
-| 0   | IdP / OIDC BFF               | Main, token server-side, backend autenticato                        | P0: collaudo consumer e configurazione                      |
-| 1   | RBAC / People                | Binding Auth e sincronizzazione in main                             | P0: delega, revoche, outage e setup ambiente                |
-| 2   | Consensi                     | Processo definitivo da progettare                                   | P1: testi, prova, revoca e retention                        |
-| 2a  | Audit comune                 | Backend#90 e admin#123 main; Auth#76 chiusa senza merge             | P1 · verificare permesso e copertura eventi Auth            |
-| 2b  | eSign                        | Main, CIE/multi-documento/OneDrive                                  | P1: firma reale e Graph; nessun ponte ricevute Soci         |
-| 3   | People / Soci                | Domini separati in main                                             | P0: collaudo e completamento ciclo Soci                     |
-| 4   | Overview / ricerca           | Overview e palette in main                                          | P2: ricerca trasversale e KPI                               |
-| 5   | Admin / Capo                 | Incarichi Auth e Capo in sola lettura in main                       | P0: scoping reale; gestione Capo futura                     |
-| 6   | Quote e ciclo Soci           | Quote main; admin#169 aperta; backend#151 chiusa senza merge        | P0 · decisione Direttivo e collaudo                         |
-| 7   | Team                         | Binding, stati e Lead in main                                       | P0: verifica delega; tool team P2                           |
-| 8   | Inviti / import / censimento | Inviti e Add people CSV main; seed chiuso, censimento mockup        | P1 · collaudo inviti e design fase 3                        |
-| 9   | Compleanni                   | Backend#130 main                                                    | P1: dati, job e recapito reale                              |
-| 10  | FAQ                          | CRUD e selezione Matricole main                                     | P1: contenuti/import; editoriale avanzato P2                |
-| 11  | Operatività / CMS / M365     | Main; M365 solo lettura                                             | P1: collaudo; risorse progetto integrate                    |
-| 12  | Associazioni / promozioni    | CRUD interno main; portale e richieste in PR; pubblicazione manuale | P2 · rivedere le PR e assegnare consegna Telegram (§12 PRD) |
-| 13  | Eventi / PoliTamTam          | Eventi backend/admin in PR; web#252 integrata; PoliTamTam backlog   | P2 · completare revisione eventi e vista pubblica           |
-| 14  | Aziende                      | Scope assente                                                       | P2: definire bisogni                                        |
-| 15  | Casa                         | Backlog                                                             | P2: annunci e moderazione                                   |
-| 16  | Newsletter                   | Backlog                                                             | P2: segmenti, consenso, disiscrizione                       |
-| 17  | MCP admin                    | Admin#137 e MCP Auth in main                                        | P1 · configurazione e collaudo OAuth                        |
-| 18  | Regolamenti                  | Editor, workflow, gestione documenti/file e bozze segrete in main   | P0 · collab, worker, GitHub e notifiche                     |
-| 19  | Documenti pubblici           | Catalogo, CMS e viewer pubblico in main                             | P1 · popolare e verificare versioni approvate               |
+| ID  | Funzionalità                              | Stato al 22 dicembre                                | Priorità e prossimo passo                  |
+| --- | ----------------------------------------- | --------------------------------------------------- | ------------------------------------------ |
+| 0   | IdP / OIDC BFF                            | Main                                                | P0: collaudo consumer e configurazione     |
+| 1   | RBAC / People                             | Main; onboarding al pilota concluso (admin#189)     | P0: invio massivo degli inviti e controlli |
+| 2   | Consensi                                  | Da progettare                                       | P1: testi, prova, revoca e retention       |
+| 2a  | Audit comune                              | Main; `audit:read` presente in Auth                 | P1: copertura eventi Auth                  |
+| 2b  | eSign                                     | Main                                                | P1: firma reale e Graph                    |
+| 3   | People / Soci                             | Domini separati in main                             | P0: collaudo e ciclo Soci                  |
+| 4   | Overview / ricerca                        | Main                                                | P2: ricerca trasversale e KPI              |
+| 5   | Admin / Capo                              | Main, Capo in sola lettura                          | P0: scoping reale; gestione Capo futura    |
+| 6   | Quote e ciclo Soci                        | Quote in main; admin#169 bozza; backend#151 chiusa  | P0: decisione del Direttivo                |
+| 7   | Team                                      | Main                                                | P0: verifica delega; tool di team P2       |
+| 8   | Inviti / censimento                       | Inviti e Add people in main; censimento mockup      | P1: design fase 3                          |
+| 9   | Compleanni                                | Backend main                                        | P1: recapito reale                         |
+| 10  | FAQ                                       | Main                                                | P1: contenuti e import                     |
+| 11  | Operatività / CMS / M365                  | Main; M365 in sola lettura                          | P1: collaudo                               |
+| 12  | Associazioni                              | Portale in main; estensioni in PR, backend mancante | P0: PR backend (PRD §12.1)                 |
+| 13  | Eventi / PoliTamTam                       | Eventi in main; PoliTamTam backlog                  | P1: collaudo                               |
+| 14  | Aziende                                   | Scope assente                                       | P2: definire bisogni                       |
+| 15  | Casa                                      | Backlog                                             | P2                                         |
+| 16  | Newsletter                                | Backlog                                             | P2                                         |
+| 17  | MCP admin                                 | Main                                                | P1: collaudo OAuth                         |
+| 18  | Regolamenti                               | Main                                                | P0: collab, worker, GitHub e notifiche     |
+| 19  | Documenti pubblici                        | Main                                                | P1: popolare e verificare                  |
+| 20  | Progetti                                  | admin#251–#254 e backend#269–#273 aperte            | P1: revisione e rilascio                   |
+| 21  | Gruppi: suggerimenti, link brevi, segnali | Ricerca ordinata in main; resto in issue            | P2: admin#230, #167                        |
+| 22  | Broadcast Telegram                        | Issue aperte                                        | P2: base per le promozioni                 |
+| 23  | Firme email                               | admin#204 aperta, con conflitti                     | P2                                         |
+| 24  | Sicurezza e privacy                       | Issue aperte (PRD §16.3)                            | P0/P1                                      |
+| 25  | Ruolo Maintainer in sola lettura          | admin#41, da rivalutare con l'RBAC attuale          | P2                                         |
+
+Le proposte nuove (N1–N6) sono nel [PRD §19](PRD_Admin_Dashboard_PoliNetwork.md#19-proposte-di-nuove-funzionalità).
 
 ## PR admin aperte
 
-| PR                                                                                                                 | Prossimo passo                                                                 |
-| ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
-| [#210](https://github.com/PoliNetworkOrg/admin/pull/210), [#183](https://github.com/PoliNetworkOrg/admin/pull/183) | Portale e promozioni; coordinare backend#186/#158 e web#226                    |
-| [#169](https://github.com/PoliNetworkOrg/admin/pull/169)                                                           | Ciclo Soci; decisione Direttivo e dipendenza backend#151 chiusa senza merge    |
-| [#204](https://github.com/PoliNetworkOrg/admin/pull/204), [#223](https://github.com/PoliNetworkOrg/admin/pull/223) | Firme email e Ringraziamenti per progetto: revisione                           |
-| [#75](https://github.com/PoliNetworkOrg/admin/pull/75)                                                             | Template email: rivalutare rispetto ai template Soci già integrati             |
-| [#68](https://github.com/PoliNetworkOrg/admin/pull/68)                                                             | Questa revisione documentale                                                   |
-| [#53](https://github.com/PoliNetworkOrg/admin/pull/53)                                                             | Dipendenza Better Auth storica: admin usa openid-client, verificare pertinenza |
+| PR                                                                                                                                                                          | Stato           | Prossimo passo                                             |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | ---------------------------------------------------------- |
+| [#261](https://github.com/PoliNetworkOrg/admin/pull/261)                                                                                                                    | Aperta          | Token di invito fuori dai log: revisionare e integrare     |
+| [#249](https://github.com/PoliNetworkOrg/admin/pull/249)                                                                                                                    | Aperta          | Con backend#247                                            |
+| [#250](https://github.com/PoliNetworkOrg/admin/pull/250), [#255](https://github.com/PoliNetworkOrg/admin/pull/255)–[#258](https://github.com/PoliNetworkOrg/admin/pull/258) | In pila su #249 | Mancano le PR backend                                      |
+| [#251](https://github.com/PoliNetworkOrg/admin/pull/251)–[#254](https://github.com/PoliNetworkOrg/admin/pull/254)                                                           | In pila         | Con backend#269–#273                                       |
+| [#169](https://github.com/PoliNetworkOrg/admin/pull/169)                                                                                                                    | Bozza           | Decisione sulla decadenza; osservazioni di revisione       |
+| [#229](https://github.com/PoliNetworkOrg/admin/pull/229)                                                                                                                    | Conflitti       | Decidere l'ordine rispetto alle pile                       |
+| [#204](https://github.com/PoliNetworkOrg/admin/pull/204)                                                                                                                    | Conflitti       | Risolvere e revisionare                                    |
+| [#233](https://github.com/PoliNetworkOrg/admin/pull/233)                                                                                                                    | Aperta          | Aggiornamento tRPC, con backend#239, web#334, telegram#176 |
+| [#183](https://github.com/PoliNetworkOrg/admin/pull/183), [#75](https://github.com/PoliNetworkOrg/admin/pull/75), [#53](https://github.com/PoliNetworkOrg/admin/pull/53)    | Superate        | Proposta di chiusura                                       |
+| [#68](https://github.com/PoliNetworkOrg/admin/pull/68)                                                                                                                      | Bozza           | Questa revisione documentale                               |
 
-## Dipendenze e attività residue
+## PR aperte negli altri repository
 
-1. **People:** collaudare provisioning e inviti. Add people CSV integrato (#219); import originario stralciato e seed #153 chiuso senza merge.
-2. **Soci:** preview locale Libro Soci integrata (backend#152/admin#173). Ciclo Soci in admin#169/backend#151,
-   backend#151 è chiusa senza merge; decisione Direttivo e dipendenza backend da risolvere.
-3. **Regolamenti:** collaudare collab, compiler, legal, GitHub App e notifiche con il bot Telegram.
-4. **Documenti:** backend#132, admin#162 e web#220 in main. Popolare contenuti approvati e collaudare il sito.
-5. **Audit:** backend#90 in main. Admin#123 integrata; Auth#76 chiusa senza merge. Verificare permesso e copertura Auth.
-6. **Risorse progetto:** backend#72, admin#209/#212 e web#277/#310 integrati; collaudare.
-7. **Associazioni:** revisionare il portale e le promozioni. Il comando bot e la pianificazione backend sono il
-   lavoro residuo per la consegna automatica. [Stato e perimetro](PRD_Admin_Dashboard_PoliNetwork.md#121-richieste-di-promozione-e-consegna-telegram).
-8. **Prodotto:** censimento #145, consensi/HR, lancio web e backlog esterno.
-
-Per web, elenco e verifiche nella [checklist](Checklist_Sito_Web.md).
+- **backend:** #247 (corsi e sedi), #269–#273 (progetti), #239 (tRPC), #38 (`/warn`), #55 (email, bozza).
+- **web:** #325 (errori dal backend), #326 (link brevi, bozza), #241/#323/#339 (glass e sfondo), #251 (tema scuro),
+  #331 (tipi backend), #334 (tRPC), #145 (gioco CFU, bozza).
+- **telegram:** #172 (cache username), #171 e #174 (moderazione), #155 (recovery Redis), #152 e #135 (log e `/warn`),
+  #109 (help e menu), #176 (tRPC), #133 (docs, bozza).
+- **auth:** #68 (override dei permessi ereditati), #119 (CI).

@@ -1,6 +1,6 @@
 # Ruoli e permessi — dashboard e People
 
-**Versione:** 4.0 · **Aggiornamento:** 8 dicembre 2026.
+**Versione:** 4.1 · **Aggiornamento:** 22 dicembre 2026.
 [PRD](PRD_Admin_Dashboard_PoliNetwork.md), [People](Persone_Volontari_Soci.md),
 [IdP](IdentityProvider_Design.md), [modello dati](IdentityProvider_DataModel.md).
 
@@ -27,6 +27,13 @@ un controllo sufficiente: BFF e backend verificano le chiamate. Telegram collega
 | `people:self`, `people:read`, `people:write`, `people:appoint` | Area personale, registri, scritture e nomine attuali |
 | `people:link`, `soci:read`, `soci:write`                       | Link/unlink; registro, ammissione, dati e quote Soci |
 | `esign:sign`, `esign:requests:manage`, `esign:drives:manage`   | Firma, richieste e regole drive                      |
+| `people:delete`, `audit:read`                                  | Cancellazione schede mai collegate; audit            |
+| `regulations:read`, `:write`, `:manage`, `:rectify`            | Regolamenti (§5)                                     |
+| `associations:review`, `associations:override`                 | Approvazioni associazioni; deroga del Master Admin   |
+
+Solo nelle PR: `soci:delete` (admin#169), `associations:credits:manage` (#257),
+`associations:promotions:review` (#256, auth#120), `projects:review` (#251). L'assegnazione effettiva dei ruoli va
+confrontata con questo documento in Auth: in particolare `associations:override` non va assegnato ad alcun ruolo.
 
 `azure:groups:write` non appartiene più al catalogo della dashboard. Cambiare membership Soci concederebbe
 o revocherebbe ruoli IdP; non riproporre quel controllo. Il cambio numero passa da `soci:write`; anche `azure:members:create` e `azure:members:write` sono rimossi.
@@ -72,9 +79,10 @@ in una vecchia proposta non offre questa protezione. Il Capo non gestisce admin 
 ## 4. Cataloghi in evoluzione
 
 - Cleanup integrato: i permessi `people:members:*`, `people:fees:write`, `people:receipts:sign` non sono nel catalogo admin.
-- Audit: `audit:read` protegge la pagina admin#123 integrata e si distingue da `tg:audit:read`. Auth#76 è chiusa senza merge: verificare presenza e assegnazione del permesso nell'ambiente target.
-- Soci: `soci:read`/`soci:write` attivi; `soci.me.*` usa `people:self`. Il ciclo in admin#169 dipende dal backend#151 chiuso senza merge.
-- Portale associazioni: admin#210/backend#186 sono aperte e sostituiscono le PR base precedenti; la revisione usa `associations:review`, l'accesso del referente è limitato dalla rappresentanza approvata nel backend.
+- Audit: `audit:read` protegge la pagina admin#123 e si distingue da `tg:audit:read`; esiste nell'Auth di produzione.
+- Soci: `soci:read`/`soci:write` attivi; `soci.me.*` usa `people:self`. Il ciclo in admin#169 attende la decisione sulla decadenza.
+- Portale associazioni in main: la revisione usa `associations:review`; l'accesso del referente dipende dalla rappresentanza approvata nel backend, senza ruolo Auth.
+- Progetti: stessa regola, l'owner è un dato backend e `projects:review` serve solo a chi approva.
 - Censimento fase 3, candidature e newsletter: catalogo da definire con il processo.
 - MCP admin #137: account personale e permessi delle stesse operazioni; nessun ruolo «agente» con poteri impliciti.
   L'MCP Auth già integrato è un servizio separato.

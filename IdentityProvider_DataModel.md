@@ -1,8 +1,8 @@
 # Modello dati e contratti — Auth, backend e admin
 
-**Versione:** 4.0 · **Aggiornamento:** 27 novembre 2026.
+**Versione:** 4.0 · **Aggiornamento:** 22 dicembre 2026.
 [Design IdP](IdentityProvider_Design.md), [People](Persone_Volontari_Soci.md),
-[RBAC](RBAC_Ruoli_Permessi.md), [fonti/SHA](PRD_Admin_Dashboard_PoliNetwork.md#20-fonti-della-revisione).
+[RBAC](RBAC_Ruoli_Permessi.md), [fonti/SHA](PRD_Admin_Dashboard_PoliNetwork.md#21-fonti-della-revisione).
 
 Questo documento distingue lo schema presente dai contratti in lavorazione. Non è una migrazione SQL né
 un'autorizzazione a modificare dati. Non creare tabelle usando i nomi delle vecchie proposte.
@@ -43,7 +43,7 @@ Gli override di permessi ereditati sono in Auth#68, ancora aperta: non sono una 
 - Microsoft 365: Entra object ID per l'utente, `employeeId` per numero socio, gruppo Soci per appartenenza.
   Microsoft 365 è in sola lettura; il nuovo socio è ammesso tramite il workflow `soci.members.admit`.
 
-La dipendenza admin/lockfile è `@polinetwork/backend` 10.8.0, con `web.freshman` presente. Versione del pacchetto,
+La dipendenza admin è `@polinetwork/backend` ^14.12.0. Versione del pacchetto,
 versione dell'app backend e contratto realmente distribuito sono evidenze diverse: controllarle separatamente.
 
 ## 3. Cleanup e contratti integrati
@@ -78,7 +78,7 @@ Documenti pubblici: backend#132, admin#162 e web#220 in main. L'editor Regolamen
 - Soci fase 2 #144: completare fine appartenenza/decadenza/cancellazione sul design del 9 novembre; quote già integrate.
 - Censimento fase 3 #145: collegato alla fase 1; uscita tramite stesso comando di revoca ruolo Auth.
 - Informative, prove di consenso, retention ed export: definire policy prima del nuovo schema.
-- Audit unico: backend#90 integra `common_audit_events` e `audit.list`. Auth#76 e admin#123 sono aperte.
+- Audit unico: backend#90 integra `common_audit_events` e `audit.list`. Admin#123 è integrata; Auth#76 è chiusa senza merge.
   Non dedurre che l'audit RBAC sia già federato dal solo fatto che entrambe le tabelle esistano.
 
 ## 6. Criteri di compatibilità

@@ -1,7 +1,7 @@
 # Checklist lancio sito PoliNetwork
 
-**Aggiornamento:** 8 dicembre 2026.
-Fonte codice: [web main 1d6daee](https://github.com/PoliNetworkOrg/web/tree/1d6daee0b34922b5294f20f628088bef6749a41c).
+**Aggiornamento:** 22 dicembre 2026.
+Fonte codice: [web main e00ad9c](https://github.com/PoliNetworkOrg/web/commit/e00ad9c).
 [PRD admin](PRD_Admin_Dashboard_PoliNetwork.md), [roadmap](PRD_Classificazione_Feature.md).
 
 `[x]` codice integrato verificato; `[ ]` lavoro o verifica da completare. Non certifica il deploy né la qualità
@@ -34,8 +34,12 @@ MVP.md contiene il MVP interno admin: questa è l'unica checklist per il lancio 
       accessibilità, copy e immagini.
 - [x] Migrazione da Next.js a TanStack Start con [#266](https://github.com/PoliNetworkOrg/web/pull/266).
 - [x] Ringraziamenti da backend con web#237, backend#157 e admin#179.
+- [x] Link e portale associazioni (web#226), eventi del Direttivo (web#330), Ringraziamenti per progetto e ricerca
+      (web#324/#328), canonical e sitemap (web#327), fatti e testi IT/EN aggiornati e redirect di TOL, alloggi e
+      magistrali (web#340).
 - [ ] Verificare desktop/mobile, tastiera e movimento ridotto sul risultato finale.
-- [ ] Valutare [#269](https://github.com/PoliNetworkOrg/web/pull/269) per le prestazioni mobile. Easter egg #163 e gioco CFU #145 sono aperte.
+- [ ] Prestazioni mobile: #269 è chiusa senza merge; valutare di nuovo dopo glass e sfondo (#241, #323, #339).
+      Easter egg #163 è integrato; tema scuro #251 e gioco CFU #145 sono aperte.
 
 #223 segnala inoltre attività esterne al codice: Email Obfuscation Cloudflare con hydration su alcune pagine,
 contenuti backend mancanti/di prova e decisioni sul copy inglese. Verificare nell'ambiente target e assegnare ai
@@ -54,8 +58,8 @@ responsabili; questa revisione non modifica Cloudflare o dati di produzione.
 - [ ] **Progetti:** rivedere elenco, archiviare contenuti vecchi e aggiungere nuovi progetti tramite le funzioni esistenti.
       Verificare riferimenti pubblici a `info@polinetwork.org` invece di contatti personali.
 - [x] **Link progetto per piattaforma:** backend#72, editor admin#209 e visualizzazione web#277 integrati; slug admin#212/web#310 integrati. Resta il collaudo con contenuti effettivi.
-- [ ] **Associazioni:** rivedere profili approvati, link multipli e accesso al portale in web#226. Filtri per corso/sede
-      ed eventi sono integrati in web#252; backend#158 resta aperta. Dipendenze e promozioni nel [PRD](PRD_Admin_Dashboard_PoliNetwork.md#12-associazioni-partner).
+- [ ] **Associazioni:** rivedere i profili approvati e i link multipli. Corsi, sedi, contatti pubblici e filtri sono
+      in web#335, che dipende da backend#241 e admin#250. Vedi [PRD](PRD_Admin_Dashboard_PoliNetwork.md#12-associazioni-partner).
 - [ ] **Storia/Su di noi/Team:** dati direttivi passati, ringraziamenti, numeri coerenti e testi approvati.
       #202 condivide l'organigramma nel codice; non dedurre aggiornamento dei dati da quel refactor.
 - [ ] **Home:** numeri derivati da dati attivi o contenuti editoriali verificati, senza contatori dimostrativi.
@@ -69,8 +73,8 @@ responsabili; questa revisione non modifica Cloudflare o dati di produzione.
       [web#220](https://github.com/PoliNetworkOrg/web/pull/220) per gestione CMS, catalogo pubblico e viewer PDF.
 - [ ] Popolare statuto, regolamenti, privacy/cookie, bilanci e collegare il footer alle versioni approvate.
       Non confondere questo catalogo con l’editor collaborativo RRI già presente in admin. Donazioni/5x1000 da valutare.
-- [ ] Collaudare referenti, successione e moderazione delle richieste nel portale associazioni dopo il merge.
-      Il workflow per i progetti resta da definire.
+- [ ] Collaudare referenti e moderazione nel portale associazioni (in main). Il passaggio di consegne è in admin#258.
+      Il workflow dei progetti è definito (admin#80) e in PR.
 - [ ] Valutare il Figma della dashboard utente (riferimento precedente Enrico) e il bisogno di login personale.
       Il token di servizio del sito non offre già quel login.
 
@@ -78,9 +82,9 @@ responsabili; questa revisione non modifica Cloudflare o dati di produzione.
 
 - [ ] Inventario URL vecchi e redirect `/it/…`, `/en/…`, graduatorie, eventi; verificare destinazione e codici HTTP.
 - [ ] Piano passaggio beta → dominio principale, DNS, certificati e rollback del sito.
-- [ ] Google Search Console, sitemap, robots, canonical e anteprime social sui nuovi URL.
+- [ ] Google Search Console, robots e anteprime social; verificare in produzione canonical e sitemap (web#327).
 - [ ] Italiano coerente; decidere scope e responsabilità dell'eventuale versione inglese.
-- [ ] Backend non disponibile: messaggi e retry comprensibili sulle pagine, senza cataloghi finti.
+- [ ] Backend non disponibile: messaggi e retry comprensibili sulle pagine, senza cataloghi finti (web#325, web#126).
 - [ ] Configurare client web, chiave e risorsa `backend:public:read`; senza token il backend rifiuta la richiesta.
 - [ ] Verificare la compatibilità tra il pacchetto backend dei consumer e il servizio distribuito nell'ambiente target.
 - [ ] Controllare con i responsabili i contenuti di produzione e gli eventuali dati di prova.
