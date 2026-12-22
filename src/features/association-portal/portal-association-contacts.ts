@@ -65,6 +65,10 @@ export function associationContacts(a: Pick<Detail, "profile" | "contacts" | "re
   ])
 }
 
+/** The public contacts already approved, in the registry's profile or on the website: a proposal may be removing some. */
+export const approvedContacts = (a: Pick<Detail, "profile" | "publishedProfile">) =>
+  uniqueContacts([...a.profile.contacts, ...(a.publishedProfile?.contacts ?? [])])
+
 /**
  * Each contact once. One whose visibility changes to or from public has two copies with the same `id` until the
  * proposal is approved, rejected or withdrawn: the public one, listed first, is the one shown.

@@ -264,13 +264,16 @@ function dropReplacedContacts(r: Record) {
   const listed = new Set(r.profile.contacts.map((c) => c.id))
   r.contacts = r.contacts.filter((c) => !listed.has(c.id))
 }
+/** Every contact anywhere, with those an open proposal removes, in the registered profile or on the website until then. */
+const knownContacts = (r: Record): Contact[] =>
+  uniqueContacts([...allContacts(r), ...r.profile.contacts, ...(r.published?.contacts ?? [])])
 /**
- * The contact for collaborations, once removed everywhere, is no longer theirs to point to. A public contact on the
- * website stays theirs until the proposal that removes it is approved (or the Direttivo publishes without it).
+ * The contact for collaborations, once removed everywhere, is no longer theirs to point to. A public contact stays
+ * theirs until the proposal that removes it is approved (or the Direttivo publishes without it).
  */
 function dropRemovedCollaborationContact(r: Record) {
   const { contactId } = r.collaboration
-  if (contactId && ![...allContacts(r), ...(r.published?.contacts ?? [])].some((x) => x.id === contactId))
+  if (contactId && !knownContacts(r).some((x) => x.id === contactId))
     r.collaboration = { ...r.collaboration, contactId: null, updatedAt: new Date().toISOString() }
 }
 /**
@@ -1236,7 +1239,7 @@ export function createAssociationService(
           } else if (c.action === "collaboration") {
             if (!r.registered || r.status !== "active" || !activeMember(r, v))
               fail("FORBIDDEN", "You cannot edit this association")
-            if (c.contactId && ![...allContacts(r), ...(r.published?.contacts ?? [])].some((x) => x.id === c.contactId))
+            if (c.contactId && !knownContacts(r).some((x) => x.id === c.contactId))
               fail("BAD_REQUEST", "Choose one of the association's contacts")
             unchanged = r.collaboration.open === c.open && r.collaboration.contactId === c.contactId
             if (!unchanged) {
