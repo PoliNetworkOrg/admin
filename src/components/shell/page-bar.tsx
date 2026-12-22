@@ -16,22 +16,22 @@ import { cn } from "@/lib/utils"
 import type { DashboardPath, Section, Service } from "./nav"
 import { ServiceGlyph } from "./service-glyph"
 
-/** Template names share one desktop width so headers and page bodies keep the same edges. */
+/** Every template is 1280px wide except Overview, whose cards make use of a large screen. */
 export type ContentWidth = "wide" | "tree" | "record" | "settings" | "overview"
 
-const widthClass = {
+export const widthClass = {
   wide: "max-w-[1280px]",
   tree: "max-w-[1280px]",
   record: "max-w-[1280px]",
   settings: "max-w-[1280px]",
-  overview: "max-w-[1280px]",
+  overview: "max-w-[1280px] min-[1920px]:max-w-[1600px]",
 } satisfies Record<ContentWidth, string>
 
 /**
- * The centered column of `PageBar` and `PageContent`. Full width (`usePageWidth`) lets it fill the gutters; header and
- * content run the same transition, so their edges stay together while it grows or shrinks.
+ * The centered column of the top bar, `PageBar` and `PageContent`. Full width (`usePageWidth`) lets it fill the gutters;
+ * they run the same transition, so their edges stay together while it grows or shrinks.
  */
-const columnClass =
+export const columnClass =
   "mx-auto w-full transition-[max-width] duration-320 ease-(--pn-ease-move) full-width:max-w-full motion-reduce:transition-none"
 
 export type ShellFrame = {
@@ -67,7 +67,7 @@ export function useRenderedPathname() {
   return useRouterState({ select: (state) => state.matches.at(-1)?.pathname ?? state.location.pathname })
 }
 
-const gutter = "px-4 shell:px-6 min-[1200px]:px-9"
+export const gutter = "px-4 shell:px-6 min-[1200px]:px-9"
 
 /**
  * Centers the page content at the template width with the shell's side padding, below the page header. `fill` is for
@@ -121,10 +121,18 @@ export type PageBarProps<TRouter extends AnyRouter = RegisteredRouter, TOptions 
   contextMono?: boolean
 }
 
-/** The section panel only appears for services with more than one section; a single one would just repeat the rail. */
-export function servicePanelVisible(service: Service) {
+/** The panel and, below 1100px, the title that opens the sections: a single section would just repeat its service. */
+export function sectionPickerVisible(service: Service) {
   return service.sections.length > 1
 }
+
+/** Up to where the top bar already names the page: its `h1` is for screen readers only there. */
+function titleAbove(heading: string | undefined, service: Service, section: Section | null) {
+  if (section && sectionPickerVisible(service)) return heading === section.title ? "desk" : null
+  return heading === service.title && service.id !== "overview" ? "shell" : null
+}
+
+const hiddenTitle = { desk: "max-desk:sr-only", shell: "max-shell:sr-only" }
 
 /** Header actions are 40px like the toolbar controls; below 760px they share the full width under the title. */
 const headerActions =
@@ -157,7 +165,11 @@ export function PageBar({
   const { service, section } = useShellFrame()
   const heading = title ?? section?.title
   // A service with a single section has no panel to name it: its icon heads the page instead (WhatsApp).
-  const serviceTile = section !== null && !servicePanelVisible(service)
+  const serviceTile = section !== null && !sectionPickerVisible(service)
+
+  const above = back ? null : titleAbove(heading, service, section)
+  // With nothing else beside the title, the row goes with it.
+  const titleAlone = above !== null && !description && !right
 
   let head: ReactNode
   if (back) {
@@ -194,7 +206,8 @@ export function PageBar({
         className={cn(
           "flex flex-wrap items-end justify-between gap-x-4 gap-y-3",
           // A bare h1 (Overview, Account) sits at the top; with context or actions the row keeps 56px.
-          (description || right) && "shell:min-h-14"
+          (description || right) && (above === "desk" ? "desk:min-h-14" : "shell:min-h-14"),
+          titleAlone && hiddenTitle[above]
         )}
       >
         <div className="flex min-w-0 items-center gap-3.5">
@@ -204,7 +217,7 @@ export function PageBar({
             </span>
           ) : null}
           <div className="min-w-0">
-            <h1 className={titleText}>{heading}</h1>
+            <h1 className={cn(titleText, above && !titleAlone && hiddenTitle[above])}>{heading}</h1>
             {description ? (
               <p className="mt-0.5 text-[14px] text-(--pn-fg-muted) tabular-nums">{sensitiveDetails(description)}</p>
             ) : null}
@@ -216,7 +229,14 @@ export function PageBar({
   }
 
   return (
-    <header data-page-bar="" className={cn("pt-4.5 pb-4 shell:pt-7 shell:pb-5", gutter)}>
+    <header
+      data-page-bar=""
+      className={cn(
+        "pt-4.5 pb-4 shell:pt-7 shell:pb-5",
+        titleAlone && !left && (above === "desk" ? "max-desk:pb-0" : "max-shell:pb-0"),
+        gutter
+      )}
+    >
       <div className={cn(columnClass, "flex flex-col gap-4 shell:gap-5", widthClass[width])}>
         {head}
         {left ? <div className="flex min-w-0">{left}</div> : null}
