@@ -156,7 +156,10 @@ void test("internal notes reach reviewers only, and only reviewers write them", 
   const note = { action: "comment", id: p.id, revision: p.revision, body: "Solo per noi", internal: true }
   assert.equal(await refusal(f.promotions.command(f.responsible, note)), "Only reviewers can write internal notes")
   await f.promotions.command(f.reviewer, note)
-  assert.equal(internal(await f.promotions.get(f.responsible, SUBMITTED)).length, 0)
+  const read = await f.promotions.get(f.responsible, SUBMITTED)
+  assert.equal(internal(read).length, 0)
+  // Nor do the representatives notice that one was written.
+  assert.deepEqual([read.revision, read.updatedAt], [p.revision, p.updatedAt])
   assert.equal(internal(await f.promotions.get(f.reviewer, SUBMITTED)).length, 2)
 })
 
