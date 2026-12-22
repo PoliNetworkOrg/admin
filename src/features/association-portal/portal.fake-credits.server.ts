@@ -4,6 +4,7 @@
 // promotion copy in `portal.fake-promotions.server.ts`. Emails are only logged.
 
 import { randomUUID } from "node:crypto"
+import { isDeepStrictEqual } from "node:util"
 
 import { TRPCError } from "@trpc/server"
 
@@ -36,7 +37,7 @@ import type { Record, Viewer } from "./portal.fake-service.server.ts"
 export type StoredCreditEntry = CreditEntry & { associationId: string; actorSub: string }
 /** A row of `web_association_credit_period`: the semester's grant has run. */
 export type StoredPeriod = { period: string; openedAt: string; openedBySub: string; openedByName: string }
-/** A row of `web_association_credit_sanction`: the grants of `periods` semesters from `fromPeriod` are skipped. */
+/** A row of `web_association_credit_sanction`: the grants of `periods` semesters from `fromPeriod` on are skipped. */
 export type StoredSanction = {
   associationId: string
   fromPeriod: string
@@ -97,20 +98,39 @@ export function createCreditService(deps: CreditDependencies, seed: CreditSeed) 
       .sort()
       .at(-1) ?? null
   const ledgerPeriod = () => lastOpened() ?? currentPeriod(rules)
-  /** The semesters a sanction skips, from the one after the last opened. */
+  const openedPeriods = () => [...periods].sort((a, b) => a.period.localeCompare(b.period))
+  const sanctionsOf = (associationId: string) => sanctions.filter((s) => s.associationId === associationId)
+  /**
+   * The semesters opened since a sanction, which skips the first `periods` of them. It counts openings, not dates: the
+   * rules may move the semesters' starts while it lasts.
+   */
+  const openedSince = (s: StoredSanction) =>
+    openedPeriods()
+      .filter((o) => o.period >= s.fromPeriod || Date.parse(o.openedAt) > Date.parse(s.at))
+      .map((o) => o.period)
+  /** Whether a sanction skips `period`, the last semester opened or the one being opened; the one it came in, too. */
   const sanctionedIn = (associationId: string, period: string) =>
-    sanctions.some(
-      (s) => s.associationId === associationId && periodsFrom(rules, s.fromPeriod, s.periods).includes(period)
-    )
-  /** The sanction still skipping a grant, the latest if more than one. */
+    sanctionsOf(associationId).some((s) => {
+      const since = openedSince(s)
+      return (periods.some((o) => o.period === period) ? since.indexOf(period) : since.length) < s.periods
+    })
+  /** The sanction still skipping a semester from today's on, the one that ends last if more than one, and its last. */
   function sanctionInForce(associationId: string) {
-    const now = currentPeriod(rules)
+    const current = currentPeriod(rules)
+    const last = lastOpened()
+    const next = last ? nextPeriod(rules, last) : current
     return (
-      sanctions
-        .filter((s) => s.associationId === associationId && s.periods > 0)
-        .map((s) => ({ s, until: periodsFrom(rules, s.fromPeriod, s.periods).at(-1) ?? s.fromPeriod }))
-        .filter(({ until }) => until >= now)
-        .sort((a, b) => a.s.at.localeCompare(b.s.at))
+      sanctionsOf(associationId)
+        .flatMap((s) => {
+          const since = openedSince(s)
+          // Those still to open are expected at the rules' dates.
+          const until = [
+            ...since,
+            ...periodsFrom(rules, next > current ? next : current, Math.max(0, s.periods - since.length)),
+          ][s.periods - 1]
+          return until && until >= current ? [{ s, until }] : []
+        })
+        .sort((a, b) => a.until.localeCompare(b.until) || Date.parse(a.s.at) - Date.parse(b.s.at))
         .at(-1) ?? null
     )
   }
@@ -132,21 +152,27 @@ export function createCreditService(deps: CreditDependencies, seed: CreditSeed) 
       ...entry,
     })
   }
-  /** Writes a semester's grant (and bonus) unless the association already has it: the unique indexes' guarantee. */
-  function grant(r: Record, period: string, actorSub: string) {
-    if (sanctionedIn(r.id, period)) return { granted: false, bonus: false }
-    const has = (kind: "grant" | "bonus") =>
-      entries.some((e) => e.associationId === r.id && e.period === period && e.kind === kind)
-    const result = { granted: false, bonus: false }
-    if (!has("grant") && rules.semesterGrant > 0) {
-      post(r.id, { period, kind: "grant", bucket: "general", amount: rules.semesterGrant, reason: null, actorSub })
-      result.granted = true
+  type Owed = Pick<StoredCreditEntry, "period" | "kind" | "bucket" | "amount">
+  /**
+   * What opening `period` writes for an association: what is left of the semesters before it expires, then its grant
+   * and, for a bonus course, the bonus, which a sanction skips. Only what it still lacks, so a second run adds nothing.
+   */
+  function semesterEntries(r: Record, period: string) {
+    const own = entries.filter((e) => e.associationId === r.id)
+    const has = (kind: CreditEntry["kind"], bucket: CreditBucket) =>
+      own.some((e) => e.period === period && e.kind === kind && e.bucket === bucket)
+    const sanctioned = sanctionedIn(r.id, period)
+    const owed: Owed[] = []
+    for (const bucket of ["general", "bonus"] as const) {
+      const sum = (list: StoredCreditEntry[]) => list.reduce((n, e) => n + (e.bucket === bucket ? e.amount : 0), 0)
+      const left = Math.min(sum(own), sum(own.filter((e) => e.period < period)))
+      if (left > 0 && !has("expiry", bucket)) owed.push({ period, kind: "expiry", bucket, amount: -left })
     }
-    if (!has("bonus") && eligibleForBonus(r)) {
-      post(r.id, { period, kind: "bonus", bucket: "bonus", amount: rules.bonus.amount, reason: null, actorSub })
-      result.bonus = true
-    }
-    return result
+    if (!sanctioned && rules.semesterGrant > 0 && !has("grant", "general"))
+      owed.push({ period, kind: "grant", bucket: "general", amount: rules.semesterGrant })
+    if (!sanctioned && !has("bonus", "bonus") && eligibleForBonus(r))
+      owed.push({ period, kind: "bonus", bucket: "bonus", amount: rules.bonus.amount })
+    return { owed, sanctioned }
   }
   function estimate(targets: StoredPromotion["content"]["targets"], r: Record) {
     return promotionCost(targets, {
@@ -185,7 +211,7 @@ export function createCreditService(deps: CreditDependencies, seed: CreditSeed) 
         associationId,
         period: lastOpened(),
         balance: balanceOf(associationId),
-        expected: submitted.reduce((sum, p) => sum + estimate(p.content.targets, r).estimate, 0),
+        expected: rules.enabled ? submitted.reduce((sum, p) => sum + estimate(p.content.targets, r).estimate, 0) : 0,
         courses: [...publishedCourses(r)],
         sanction: sanction && {
           fromPeriod: sanction.s.fromPeriod,
@@ -240,16 +266,13 @@ export function createCreditService(deps: CreditDependencies, seed: CreditSeed) 
       const alreadyOpen = periods.some((p) => p.period === input.period)
       const result = { period: input.period, dryRun: input.dryRun, alreadyOpen, granted: 0, bonus: 0, sanctioned: 0 }
       const associations = (await deps.registry.list()).filter(granted)
-      for (const r of associations) {
-        if (sanctionedIn(r.id, input.period)) {
-          result.sanctioned++
-          continue
-        }
-        const has = (kind: "grant" | "bonus") =>
-          entries.some((e) => e.associationId === r.id && e.period === input.period && e.kind === kind)
-        if (!has("grant") && rules.semesterGrant > 0) result.granted++
-        if (!has("bonus") && eligibleForBonus(r)) result.bonus++
-      }
+      const owed = associations.map((r) => {
+        const semester = semesterEntries(r, input.period)
+        if (semester.sanctioned) result.sanctioned++
+        if (semester.owed.some((e) => e.kind === "grant")) result.granted++
+        if (semester.owed.some((e) => e.kind === "bonus")) result.bonus++
+        return [r.id, semester.owed] as const
+      })
       if (input.dryRun) return result
       if (!alreadyOpen)
         periods.push({
@@ -258,23 +281,7 @@ export function createCreditService(deps: CreditDependencies, seed: CreditSeed) 
           openedBySub: v.sub,
           openedByName: v.name,
         })
-      for (const r of associations) {
-        // Expiry once per association and semester, before its grant: what's left of the previous one.
-        if (!entries.some((e) => e.associationId === r.id && e.period === input.period)) {
-          const balance = balanceOf(r.id)
-          for (const bucket of ["general", "bonus"] as const)
-            if (balance[bucket] > 0)
-              post(r.id, {
-                period: input.period,
-                kind: "expiry",
-                bucket,
-                amount: -balance[bucket],
-                reason: null,
-                actorSub: v.sub,
-              })
-        }
-        grant(r, input.period, v.sub)
-      }
+      for (const [id, list] of owed) for (const e of list) post(id, { ...e, reason: null, actorSub: v.sub })
       return result
     },
     /** ± hundredths in one bucket, with a reason; never below zero. */
@@ -301,6 +308,7 @@ export function createCreditService(deps: CreditDependencies, seed: CreditSeed) 
       if (!r || r.deletedAt) fail("NOT_FOUND", "Association not found")
       if (!r.registered) fail("BAD_REQUEST", "Only registered associations have credits")
       const balance = balanceOf(r.id)
+      const last = lastOpened()
       for (const bucket of ["general", "bonus"] as const)
         if (balance[bucket] > 0)
           post(r.id, {
@@ -313,7 +321,7 @@ export function createCreditService(deps: CreditDependencies, seed: CreditSeed) 
           })
       sanctions.push({
         associationId: r.id,
-        fromPeriod: nextPeriod(rules, ledgerPeriod()),
+        fromPeriod: last ? nextPeriod(rules, last) : currentPeriod(rules),
         periods: rules.sanctionSemesters,
         reason: input.reason,
         actorSub: v.sub,
@@ -390,16 +398,21 @@ export function createCreditService(deps: CreditDependencies, seed: CreditSeed) 
       }
     },
     /**
-     * `reject` or `withdraw` after approval: the debits come back while their semester is still the last opened;
-     * after it, nothing does, since they would have expired anyway. Null when nothing was debited; otherwise what the
+     * `reject` or `withdraw` after approval: the debits come back unless a later semester was opened, when they would
+     * have expired, or the association was sanctioned since, which took all it had. After a merge they stay with the
+     * association that was charged. Null when nothing was debited; otherwise what the
      * transition records and what writes the reversals, which the command runs once nothing else can refuse it.
      */
     planRelease(v: Viewer, p: StoredPromotion) {
+      if (!finals.get(p.id)?.amount) return null
       const debits = entries.filter(
-        (e) => e.promotionId === p.id && e.kind === "debit" && !entries.some((other) => other.reversesId === e.id)
+        (e) => e.associationId === p.associationId && e.promotionId === p.id && e.kind === "debit"
       )
-      if (!debits.length) return null
-      if (debits.some((e) => e.period !== lastOpened())) return { outcome: "notReturned" as const, commit: () => {} }
+      const opened = lastOpened()
+      const kept = (d: StoredCreditEntry) =>
+        (!opened || d.period >= opened) &&
+        !sanctionsOf(d.associationId).some((s) => Date.parse(s.at) >= Date.parse(d.at))
+      if (!debits.length || !debits.every(kept)) return { outcome: "notReturned" as const, commit: () => {} }
       return {
         outcome: "returned" as const,
         commit: () => {
@@ -418,13 +431,18 @@ export function createCreditService(deps: CreditDependencies, seed: CreditSeed) 
         },
       }
     },
-    /** A registration approved mid-semester, with credits on and the current semester open: its grant now. */
-    async afterRegistration(associationId: string, actorSub: string) {
+    /**
+     * An association just registered or restored, or whose published courses changed: what it lacks of the last semester
+     * opened, or only the expiry of what it had left if that semester is over.
+     */
+    async settle(associationId: string, before: Record | null, actorSub: string) {
       const r = await deps.registry.get(associationId)
-      const current = currentPeriod(rules)
-      if (!r || !granted(r) || !rules.enabled || !periods.some((p) => p.period === current)) return
-      if (entries.some((e) => e.associationId === r.id && e.period === current && e.kind === "grant")) return
-      grant(r, current, actorSub)
+      const period = lastOpened()
+      if (!r || !granted(r) || !period || !rules.enabled) return
+      if (before && granted(before) && isDeepStrictEqual(before.published?.courses, r.published?.courses)) return
+      const over = period < currentPeriod(rules)
+      for (const e of semesterEntries(r, period).owed)
+        if (!over || e.kind === "expiry") post(r.id, { ...e, reason: null, actorSub })
     },
   }
 }

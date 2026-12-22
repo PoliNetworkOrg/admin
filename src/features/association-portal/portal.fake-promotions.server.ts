@@ -468,6 +468,9 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
             if (isGroupTarget(target) && !deps.groups.some((group) => group.telegramId === choice.telegramId))
               fail("BAD_REQUEST", "Choose a Telegram group the bot knows for each group target")
           }
+          // Each confirmed group is published to, and charged, once.
+          const chosen = c.groups.filter((g) => g.telegramId !== null).map((g) => `${g.targetIndex}:${g.telegramId}`)
+          if (new Set(chosen).size !== chosen.length) fail("BAD_REQUEST", "Choose each group once for a target")
           if (p.content.targets.some((_, index) => !c.groups.some((choice) => choice.targetIndex === index)))
             fail("BAD_REQUEST", "Confirm at least one group or channel for each target")
           await free(c.groups, effectiveAt(p))
@@ -524,8 +527,11 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
           break
         }
       }
-      p.revision++
-      p.updatedAt = now
+      // Representatives must not notice an internal note, nor have to reload for a change they cannot see.
+      if (c.action !== "comment" || !c.internal) {
+        p.revision++
+        p.updatedAt = now
+      }
       if (promotions.get(p.id) !== stored) fail("CONFLICT", "The promotion changed, reload it")
       commitCredits()
       promotions.set(p.id, p)

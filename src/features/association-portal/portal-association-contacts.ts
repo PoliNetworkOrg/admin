@@ -66,24 +66,13 @@ export function associationContacts(a: Pick<Detail, "profile" | "contacts" | "re
 }
 
 /**
- * Each contact once. One made non-public stays published until the proposal that removes it is approved, so it can come
- * twice with the same `id`: the public copy, listed first, is the one everyone sees on the website. Once that proposal is rejected or withdrawn the
- * public copy is the contact again, and the next `contacts` save, which lists each contact once, drops the other.
+ * Each contact once. One whose visibility changes to or from public has two copies with the same `id` until the
+ * proposal is approved, rejected or withdrawn: the public one, listed first, is the one shown.
  */
 export function uniqueContacts<T extends { id: string }>(contacts: readonly T[]): T[] {
   const seen = new Set<string>()
   return contacts.filter((c) => !seen.has(c.id) && seen.add(c.id))
 }
-
-/**
- * Whether saving `visibility` hides a contact that others see now: one made public leaves the non-public contacts at
- * once and waits in the proposal, unless the website already shows it.
- */
-export const hiddenUntilApproved = (
-  previous: Contact | undefined | null,
-  visibility: ContactVisibility,
-  online: ReadonlySet<string>
-) => !!previous && !isPublicContact(previous) && visibility === "public" && !online.has(previous.id)
 
 /** What one more contact of `visibility` would exceed, or null: at most 10 public contacts and 20 others. */
 export function contactLimit(contacts: Contact[], visibility: ContactVisibility, except?: string) {
@@ -158,8 +147,6 @@ const PUBLIC_ADDED = "Contatto aggiunto alla proposta di scheda: sarà pubblicat
 const PUBLIC_CHANGED = "Modifica aggiunta alla proposta di scheda: sarà pubblicata dopo l’approvazione"
 export const PUBLIC_RELINKED =
   "Collegamento aggiunto alla proposta di scheda: sul sito non cambia nulla, vale dopo l’approvazione"
-const PUBLIC_HIDDEN =
-  "Contatto spostato nella proposta di scheda: fino all’approvazione non compare né sul sito né alle altre associazioni"
 const PUBLIC_REMOVED = "Rimozione aggiunta alla proposta di scheda: il contatto resta sul sito fino all’approvazione"
 const PROPOSAL_REMOVED = "Contatto tolto dalla proposta di scheda."
 
@@ -171,8 +158,8 @@ const PROPOSAL_REMOVED = "Contatto tolto dalla proposta di scheda."
 export function contactSavedMessage(previous: Contact | undefined, next: Contact, online: ReadonlySet<string>) {
   if (previous && JSON.stringify(previous) === JSON.stringify(next)) return "Contatto salvato."
   if (isPublicContact(next)) {
-    if (!previous) return PUBLIC_ADDED
-    if (hiddenUntilApproved(previous, next.visibility, online)) return PUBLIC_HIDDEN
+    // Made public: those who saw it keep seeing it as it was until the proposal is approved.
+    if (!previous || (!isPublicContact(previous) && !online.has(previous.id))) return PUBLIC_ADDED
     const relinkOnly =
       isPublicContact(previous) &&
       previous.linkedSub !== next.linkedSub &&

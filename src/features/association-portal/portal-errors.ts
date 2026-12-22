@@ -324,6 +324,7 @@ const messages = new Map([
     "Choose a Telegram group the bot knows for each group target",
     "Per ogni destinatario che è un gruppo scegli un gruppo Telegram dall’elenco.",
   ],
+  ["Choose each group once for a target", "Scegli ogni gruppo una sola volta per destinatario."],
   [
     "Confirm at least one group or channel for each target",
     "Conferma almeno un gruppo o canale per ogni destinatario.",

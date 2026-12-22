@@ -1,7 +1,7 @@
 // Agent mode only: what the backend's `associationPortal.home` (backend#242) computes, from the sample register's
 // current state, never stored. Keep it in sync with the backend, like `portal.contract.ts`.
 
-import { workingProposal } from "./portal-association-contacts.ts"
+import { uniqueContacts, workingProposal } from "./portal-association-contacts.ts"
 import type { CalendarEvent, Home, HomeItem, HomeItemKind, Profile, Request } from "./portal.contract.ts"
 import type { StoredPromotion } from "./portal.fake-promotions.server.ts"
 import { canConfirmAccess, type Record, type Store, type Viewer } from "./portal.fake-service.server.ts"
@@ -75,13 +75,14 @@ export function eventItems(events: readonly CalendarEvent[], associationId: stri
 export function promotionItems(
   promotions: readonly StoredPromotion[],
   associationId: string,
-  viewer: { sub: string; responsible: boolean },
+  viewer: { sub: string; responsible: boolean; active: boolean },
   now = Date.now()
 ) {
   const items: { kind: HomeItemKind; targetId: string; at: string | null }[] = []
   for (const p of promotions) {
     if (p.associationId !== associationId) continue
-    if (p.status === "changes_requested")
+    // While the association is suspended no one can change it, so nothing waits on them.
+    if (p.status === "changes_requested" && viewer.active)
       items.push({ kind: "promotion.changes", targetId: p.id, at: p.content.desiredAt })
     if (p.status === "draft" && (viewer.responsible || p.authorSub === viewer.sub))
       items.push({ kind: "promotion.draft", targetId: p.id, at: p.content.desiredAt })
@@ -121,6 +122,12 @@ export function createHomeService(
       const allPromotions = await promotions.all()
       // Archived and deleted associations produce nothing.
       const records = (await store.list()).filter((r) => !r.deletedAt && r.status !== "archived")
+      const live = new Set(records.map((r) => r.id))
+      // An organizer archived or deleted takes its events off the website: none of them is upcoming.
+      const listed = async (r: Record) =>
+        (await events.list(v, r.id)).map((e) =>
+          e.associationId && !live.has(e.associationId) ? { ...e, published: null } : e
+        )
       const items: HomeItem[] = []
       for (const r of records) {
         const push = (kind: HomeItemKind, targetId: string | null, at: string | null) => {
@@ -148,7 +155,7 @@ export function createHomeService(
           // The Direttivo prepares its own events for an association (`managedBy: "polinetwork"`): an operator who can
           // edit one gets its draft, as whoever can edit an event does. Reminders of upcoming events are representatives'.
           if (v.operator && r.registered)
-            for (const item of eventItems(await events.list(v, r.id), r.id, now))
+            for (const item of eventItems(await listed(r), r.id, now))
               if (item.kind !== "event.upcoming") push(item.kind, item.targetId, item.at)
           continue
         }
@@ -166,18 +173,22 @@ export function createHomeService(
           push("handover.ongoing", r.handover.id, r.handover.startedAt)
         for (const q of r.requests) if (canConfirmAccess(r, q, v.sub)) push("access.toConfirm", q.id, q.createdAt)
         if (responsible) {
-          const contacts = [...(working?.profile ?? r.profile).contacts, ...r.contacts]
+          const contacts = uniqueContacts([...(working?.profile ?? r.profile).contacts, ...r.contacts])
           for (const c of contacts) if (c.linkedSub && !memberOf(r, c.linkedSub)) push("contact.stale", c.id, null)
         }
         if (r.registered) {
-          for (const item of eventItems(await events.list(v, r.id), r.id, now)) push(item.kind, item.targetId, item.at)
-          for (const item of promotionItems(allPromotions, r.id, { sub: v.sub, responsible }, now))
+          for (const item of eventItems(await listed(r), r.id, now)) push(item.kind, item.targetId, item.at)
+          for (const item of promotionItems(
+            allPromotions,
+            r.id,
+            { sub: v.sub, responsible, active: r.status === "active" },
+            now
+          ))
             push(item.kind, item.targetId, item.at)
         }
       }
       sortHomeItems(items)
       // Each counter only with the permission that reviews its queue: promotions apart from the rest.
-      const live = new Set(records.map((r) => r.id))
       const reviewing = allPromotions.filter((p) => live.has(p.associationId))
       const promotionCounters = v.promotionReviewer
         ? {

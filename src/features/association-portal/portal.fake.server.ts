@@ -651,6 +651,7 @@ export function createPortalFixture(
     samples ? samplePromotions(id, member, partnerId, chessPoster) : []
   )
   return {
+    store,
     service,
     events,
     promotions,
@@ -1222,8 +1223,8 @@ export function fakePortalApi(user: User, permissions: readonly string[], scenar
     get: async ({ id }: { id: string }) => C.detailSchema.parse(await service.get(viewer, id)),
     create: async (input: Parameters<typeof service.create>[1]) => {
       const created = await service.create(viewer, input)
-      // A registration the Direttivo makes directly is approved at once: its grant, if the semester is open.
-      await fixture.credits.afterRegistration(created.id, viewer.sub)
+      // A registration the Direttivo makes directly is approved at once: it gets the open semester's credits.
+      await fixture.credits.settle(created.id, null, viewer.sub)
       return created
     },
     command: async (input: C.Command) => {
@@ -1235,9 +1236,10 @@ export function fakePortalApi(user: User, permissions: readonly string[], scenar
           ? fakeSupportContacts.emails.some((email) => email.toLowerCase() === to.toLowerCase())
           : fakeSupportContacts.whatsapp.some((number) => sameNumber(number, to)))
       }
+      const before = await fixture.store.get(input.id)
       const result = await service.command(viewer, input, { unlistedContact })
-      // Approving a registration mid-semester, with credits on and the semester open, grants its credits (backend#245).
-      await fixture.credits.afterRegistration(input.id, viewer.sub)
+      // Registered, restored or publishing other courses, it gets now what it lacks of the open semester (backend#245).
+      await fixture.credits.settle(input.id, before, viewer.sub)
       return result
     },
     invitation: async ({ token }: { token: string }) => service.invitation(token),
