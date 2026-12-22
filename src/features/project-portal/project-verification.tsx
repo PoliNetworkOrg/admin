@@ -131,8 +131,8 @@ export function VerificationFields({
       {written && (
         <>
           <p className={muted}>
-            La verifica parte quando PoliNetwork riceve il tuo messaggio: scrivilo dal link qui sotto. Lo trovi anche
-            tra le tue richieste.
+            Il messaggio da solo non basta: invia anche questa richiesta, altrimenti l’IT Lead non la trova. Dopo
+            l’invio il link qui sotto resta tra le tue richieste.
           </p>
           <a
             className="inline-block text-sm break-all underline"
