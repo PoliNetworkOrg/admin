@@ -373,6 +373,9 @@ void test("a non-public contact made public stays as it was, for who saw it, unt
   // Saving the same list again changes nothing.
   await send({ action: "contacts", contacts: withoutStale(associationContacts(detail)) })
   assert.equal((await load()).revision, detail.revision)
+  // It still holds its place among the 20 others, which it takes back if withdrawn.
+  const extra = Array.from({ length: 20 }, () => contact({ visibility: "polinetwork" }))
+  await assert.rejects(send({ action: "contacts", contacts: [shown, ...extra] }), /at most 20 non-public contacts/)
   // Withdrawn, it is what it was; approved, only the public copy is left.
   const draft = () => detail.requests.find((q) => q.kind === "content" && q.status === "draft")
   await send({ action: "withdraw", requestId: draft().id })
