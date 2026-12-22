@@ -34,6 +34,7 @@ import {
   handoverChecklist,
   handoverEnded,
   isPersonalContact,
+  personalContacts,
   NO_OPEN_WORK,
   type OpenWork,
 } from "./portal.fake-handover.server.ts"
@@ -502,11 +503,16 @@ function unretire(r: Record) {
   delete r.deletedAt
   delete r.deletedReason
 }
+/** Of the handover's contacts, those the association can still correct: a copy only the website shows waits for approval. */
+const hasStaleContacts = (r: Record, h: Handover) =>
+  allContacts(r).some((c) => isPersonalContact(c, h.outgoingSub) && isStale(r, c))
+
 const roleName = (role: Member["role"]) => (role === "responsible" ? "responsabile" : "collaboratore")
 /** `work`: the association's events and promotion requests, for the outgoing responsible's checklist. */
 export function present(r: Record, v: Viewer, work: OpenWork = NO_OPEN_WORK) {
   if (!accessible(r, v)) fail("NOT_FOUND", "Association not found")
   const member = !!activeMember(r, v)
+  const now = new Date().toISOString()
   // A claimant sees their own application, never another claimant's evidence or the private working profile. The
   // profile they prepared with a registration stays theirs to read once it closes with it, so they know why.
   const requests = r.requests.filter(
@@ -540,7 +546,14 @@ export function present(r: Record, v: Viewer, work: OpenWork = NO_OPEN_WORK) {
     handover: (v.operator || member) && r.handover ? r.handover : null,
     handoverChecklist:
       member && r.handover?.outgoingSub === v.sub
-        ? handoverChecklist(r.handover, r.members, r.requests, allContacts(r), work)
+        ? handoverChecklist(
+            r.handover,
+            r.members,
+            // Never an invitation that has expired: no one can accept it any more.
+            requests.filter((q) => q.kind !== "membership" || liveMembershipRequest(r, q, now)),
+            personalContacts(allContacts(r), r.published?.contacts ?? [], r.handover.outgoingSub),
+            work
+          )
         : null,
     members: v.operator || member ? r.members : [],
     requests: requests.map((stored) => {
@@ -1403,16 +1416,14 @@ export function createAssociationService(
             } else if (c.action === "handoverConfirm") {
               // Neither step depends on the association's status (only starting does): `openItems` is always allowed.
               if (c.step === "contacts") {
-                const personal = allContacts(r)
-                  .filter((x) => isPersonalContact(x, h.outgoingSub))
-                  .map((x) => ({ ...x, stale: isStale(r, x) }))
-                const refused = contactsRefusal(personal, c.contactIds)
+                const personal = personalContacts(allContacts(r), r.published?.contacts ?? [], h.outgoingSub)
+                const refused = contactsRefusal(personal, hasStaleContacts(r, h), c.contactIds)
                 if (refused) fail("CONFLICT", refused)
                 h.contactsConfirmedAt = new Date().toISOString()
               } else h.openItemsReviewedAt = new Date().toISOString()
               event(r, v, "handover.confirmed", JSON.stringify({ step: c.step }))
             } else {
-              const refused = completeRefusal(h, r.members)
+              const refused = completeRefusal(h, r.members, hasStaleContacts(r, h))
               if (refused) fail("CONFLICT", refused)
               r.handover = null
               event(r, v, "handover.completed", JSON.stringify({ leave: c.leave }))

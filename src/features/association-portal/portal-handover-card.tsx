@@ -152,10 +152,7 @@ export function HandoverCard({
   const rows = associationContacts(a)
   const contacts = withoutStale(rows)
   const online = new Set((a.publishedProfile?.contacts ?? []).map((c) => c.id))
-  const personal = personalContactRows(rows, checklist, {
-    published: a.publishedProfile?.contacts ?? [],
-    members: a.members,
-  })
+  const personal = personalContactRows(rows, checklist, a.publishedProfile?.contacts)
   const stale = personal.filter((p) => p.source !== "unknown" && p.contact.stale)
   const proposal = workingProposal(a.requests)
   // While PoliNetwork reviews the profile proposal, its public contacts stay as they are.
@@ -184,6 +181,8 @@ export function HandoverCard({
     !progress.successor && "un altro responsabile attivo",
     !progress.contacts && "i contatti personali controllati",
     !progress.openItems && "i lavori aperti controllati",
+    // One may go stale after the contacts were confirmed: the backend refuses to complete until it's fixed.
+    progress.contacts && stale.length > 0 && "i contatti «Da aggiornare» sistemati",
   ].filter(Boolean)
 
   async function confirm(step: { step: "contacts"; contactIds: string[] } | { step: "openItems" }) {
@@ -334,10 +333,10 @@ export function HandoverCard({
           ) : (
             <p className="text-sm">Nessun contatto personale.</p>
           )}
-          {stale.length > 0 && !progress.contacts && (
+          {stale.length > 0 && (
             <InlineAlert tone="warning">
-              Aggiorna o rimuovi i contatti «Da aggiornare» prima di confermare.
-              {(blocked.has("proposal") || blocked.has("published")) && (
+              Aggiorna o rimuovi i contatti «Da aggiornare» prima di {progress.contacts ? "completare" : "confermare"}.
+              {blocked.has("proposal") && (
                 <>
                   {" "}
                   Alcuni sono nella proposta di scheda: si sbloccano quando PoliNetwork decide, o se ritiri la proposta.{" "}
@@ -398,7 +397,7 @@ export function HandoverCard({
         {missing.length > 0 && <p className={muted}>Per completare servono {missing.join(", ")}.</p>}
         <div className="flex flex-wrap gap-2">
           <Button
-            disabled={!progress.complete}
+            disabled={!progress.complete || stale.length > 0}
             onClick={() => {
               setChoice(null)
               setCompleting(true)
@@ -451,7 +450,6 @@ export function HandoverCard({
           contacts={contacts}
           members={a.members}
           publicLocked={publicLocked}
-          online={online}
           onClose={() => setEditing(null)}
           onSave={async (contact) => {
             await onSaveContacts(withContact(contacts, contact), contactSavedMessage(editing, contact, online))

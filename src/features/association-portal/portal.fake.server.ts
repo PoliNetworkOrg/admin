@@ -6,7 +6,7 @@ import { currentPeriod, DEFAULT_CREDIT_RULES, previousPeriod } from "./portal-cr
 import { withAssociationEmail } from "./portal-form.ts"
 import * as C from "./portal.contract.ts"
 import { createCreditService, type CreditSeed } from "./portal.fake-credits.server.ts"
-import { type CalendarEvent, createEventService, memoryEventStore } from "./portal.fake-events.server.ts"
+import { type CalendarEvent, createEventService, memoryEventStore, ownUpcoming } from "./portal.fake-events.server.ts"
 import { createHomeService, homeSampleRecords } from "./portal.fake-home.server.ts"
 import { createPromotionService, type SampleExam, type StoredPromotion } from "./portal.fake-promotions.server.ts"
 import {
@@ -611,11 +611,13 @@ export function createPortalFixture(
       return { email: account?.email, name: account?.name }
     },
     async () => structuredClone(catalogue),
-    // The handover's open work: the association's own events and its promotion requests, as the viewer reads them.
+    // The handover's open work: the association's own events not over yet and its promotion requests.
     async (viewer, associationId) => ({
-      events: (await events.list(viewer, associationId))
-        .filter((e) => e.associationId === associationId)
-        .map((e) => ({ id: e.id, title: e.content.title, status: e.status })),
+      events: ownUpcoming(await events.list(viewer, associationId), associationId).map((e) => ({
+        id: e.id,
+        title: e.content.title,
+        status: e.status,
+      })),
       promotions: (await promotions.list(viewer, associationId)).map((p) => ({
         id: p.id,
         title: p.content.title,

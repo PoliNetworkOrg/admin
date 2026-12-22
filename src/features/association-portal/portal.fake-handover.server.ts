@@ -1,6 +1,7 @@
 // Agent mode only: the guided handover's rules (backend#246), apart from the registry's commands so that tests can read
 // them one by one. Keep them in sync with the backend, like `portal.contract.ts`.
 
+import { uniqueContacts } from "./portal-association-contacts.ts"
 import type { Contact, Handover, HandoverChecklist, Member, Request } from "./portal.contract.ts"
 
 /** An open event or promotion request, as the checklist links it. */
@@ -26,6 +27,12 @@ const activeResponsible = (members: readonly Member[], sub: string) =>
 /** A contact the outgoing responsible reviews: linked to them, or naming a person or a phone number. */
 export const isPersonalContact = (contact: Contact, outgoingSub: string) =>
   contact.linkedSub === outgoingSub || !!contact.name.trim() || !!contact.phone.trim()
+/**
+ * What the outgoing responsible reviews: of the association's contacts, and of those only the website still shows,
+ * removed or made impersonal by a proposal PoliNetwork hasn't approved.
+ */
+export const personalContacts = (listed: readonly Contact[], published: readonly Contact[], outgoingSub: string) =>
+  uniqueContacts([...listed, ...published].filter((c) => isPersonalContact(c, outgoingSub)))
 
 /** Another active responsible, who can carry on once the outgoing one completes and, maybe, leaves. */
 export const successorReady = (members: readonly Member[], outgoingSub: string) =>
@@ -33,7 +40,7 @@ export const successorReady = (members: readonly Member[], outgoingSub: string) 
 
 /**
  * The requests that would make someone responsible, still waiting: an invitation, an access request or a role change
- * proposed for an active collaborator.
+ * proposed for an active collaborator. `requests` leave out invitations that have expired.
  */
 export function pendingSuccessors(requests: readonly Request[], outgoingSub: string) {
   return requests
@@ -60,20 +67,20 @@ export function pendingSuccessors(requests: readonly Request[], outgoingSub: str
 }
 
 /**
- * What `handoverChecklist` says, for the outgoing responsible: `contacts` are every contact of the association (the
- * working profile's public ones, then the others), `profileRequests` its open profile proposals.
+ * What `handoverChecklist` says, for the outgoing responsible. `requests` are those they may read: a request someone
+ * else sent stays between its author and PoliNetwork here too. `personal`: `personalContacts`.
  */
 export function handoverChecklist(
   h: Handover,
   members: readonly Member[],
   requests: readonly Request[],
-  contacts: readonly Contact[],
+  personal: readonly Contact[],
   work: OpenWork
 ): HandoverChecklist {
   return {
     successorReady: successorReady(members, h.outgoingSub),
     pendingSuccessors: pendingSuccessors(requests, h.outgoingSub),
-    personalContacts: contacts.filter((c) => isPersonalContact(c, h.outgoingSub)).map((c) => c.id),
+    personalContacts: personal.map((c) => c.id),
     openItems: {
       profileRequests: requests
         .filter((q) => q.kind === "content" && ["draft", "changes", "submitted"].includes(q.status))
@@ -84,12 +91,13 @@ export function handoverChecklist(
   }
 }
 
+const STALE = "Update the stale contacts before confirming the handover"
 /**
- * Why `contacts` can't be confirmed now, or null: a personal contact is still stale (linked to someone who no longer
- * represents the association), or the personal contacts are no longer the ones the client showed.
+ * Why `contacts` can't be confirmed now, or null: a personal contact the association can still correct is stale
+ * (`stale`: linked to someone who no longer represents it), or the personal contacts are no longer the ones shown.
  */
-export function contactsRefusal(personal: readonly (Contact & { stale: boolean })[], shown: readonly string[]) {
-  if (personal.some((c) => c.stale)) return "Update the stale contacts before confirming the handover"
+export function contactsRefusal(personal: readonly Pick<Contact, "id">[], stale: boolean, shown: readonly string[]) {
+  if (stale) return STALE
   const ids = new Set(personal.map((c) => c.id))
   const seen = new Set(shown.map((id) => id.toLowerCase()))
   if (ids.size !== seen.size || [...ids].some((id) => !seen.has(id)))
@@ -98,9 +106,11 @@ export function contactsRefusal(personal: readonly (Contact & { stale: boolean }
 }
 
 /** Why the outgoing responsible can't complete it now, or null. */
-export function completeRefusal(h: Handover, members: readonly Member[]) {
+export function completeRefusal(h: Handover, members: readonly Member[], stale: boolean) {
   if (!successorReady(members, h.outgoingSub)) return "Get a new responsible approved before completing the handover"
   if (!h.contactsConfirmedAt || !h.openItemsReviewedAt) return "Confirm both steps before completing the handover"
+  // One may have gone stale since the contacts were confirmed.
+  if (stale) return STALE
   return null
 }
 

@@ -24,12 +24,14 @@ import {
   isOperatorAction,
   isReviewAction,
 } from "../src/features/association-portal/portal.contract.ts"
+import { ownUpcoming } from "../src/features/association-portal/portal.fake-events.server.ts"
 import {
   completeRefusal,
   contactsRefusal,
   handoverEnded,
   isPersonalContact,
   pendingSuccessors,
+  personalContacts,
 } from "../src/features/association-portal/portal.fake-handover.server.ts"
 import { createPortalFixture } from "../src/features/association-portal/portal.fake.server.ts"
 import { eventActionLabel } from "../src/features/audit-log/audit-labels.ts"
@@ -134,13 +136,13 @@ void test("the steps' state, the personal contacts and the open work's links com
   // the published profile carries, read-only, and one the page can't show at all, as a placeholder.
   const checklist = { personalContacts: ["2", "missing", "web", "1"] }
   const published = [{ id: "web", label: "Sul sito", linkedSub: "gone", visibility: "public" }]
-  const personal = personalContactRows(rows, checklist, { published, members: [{ sub: "here", active: true }] })
+  const personal = personalContactRows(rows, checklist, published)
   assert.deepEqual(
     personal.map((p) => [p.id, p.source, p.contact?.label, p.contact?.stale]),
     [
       ["2", "listed", "B", true],
       ["missing", "unknown", undefined, undefined],
-      ["web", "published", "Sul sito", true],
+      ["web", "published", "Sul sito", false],
       ["1", "listed", "A", false],
     ]
   )
@@ -173,16 +175,28 @@ void test("the fake's rules: personal contacts, pending successors, refusals and
   assert.equal(isPersonalContact(contact({ name: "Anna" }), "a"), true)
   assert.equal(isPersonalContact(contact({ phone: "+39 02 1234" }), "a"), true)
   assert.equal(isPersonalContact(contact({ linkedSub: "b" }), "a"), false)
-  const shown = contact({ name: "Anna", stale: false })
-  assert.equal(contactsRefusal([shown], [shown.id.toUpperCase()]), null)
-  assert.match(contactsRefusal([{ ...shown, stale: true }], [shown.id]), /stale/)
-  assert.match(contactsRefusal([shown], []), /changed/)
+  const shown = contact({ name: "Anna" })
+  assert.equal(contactsRefusal([shown], false, [shown.id.toUpperCase()]), null)
+  assert.match(contactsRefusal([shown], true, [shown.id]), /stale/)
+  assert.match(contactsRefusal([shown], false, []), /changed/)
+  // A copy only the website shows is reviewed too, each contact once.
+  const web = contact({ name: "Luca" })
+  assert.deepEqual(
+    personalContacts([{ ...web, name: "" }, shown], [web, shown], "a").map((c) => c.id),
+    [shown.id, web.id]
+  )
+  const event = (startsAt, extra = {}) => ({ associationId: "x", managedBy: null, content: { startsAt }, ...extra })
+  const [soon, past] = [1, -3].map((days) => new Date(Date.now() + days * 86_400_000).toISOString())
+  const own = [event(soon), event(null)]
+  const others = [event(past), event(soon, { managedBy: "polinetwork" }), event(soon, { associationId: "y" })]
+  assert.deepEqual(ownUpcoming([...own, ...others], "x"), own)
   const members = [{ sub: "a", name: "A", role: "responsible", active: true }]
   const h = { outgoingSub: "a", contactsConfirmedAt: "x", openItemsReviewedAt: "x" }
-  assert.match(completeRefusal(h, members), /new responsible/)
+  assert.match(completeRefusal(h, members, false), /new responsible/)
   const two = [...members, { sub: "b", name: "B", role: "responsible", active: true }]
-  assert.match(completeRefusal({ ...h, openItemsReviewedAt: null }, two), /both steps/)
-  assert.equal(completeRefusal(h, two), null)
+  assert.match(completeRefusal({ ...h, openItemsReviewedAt: null }, two, false), /both steps/)
+  assert.equal(completeRefusal(h, two, false), null)
+  assert.match(completeRefusal(h, two, true), /stale/)
   assert.equal(handoverEnded({ status: "active", members }, h), false)
   assert.equal(handoverEnded({ status: "archived", members }, h), true)
   assert.equal(handoverEnded({ status: "active", deletedAt: "x", members }, h), true)

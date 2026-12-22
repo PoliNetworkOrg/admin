@@ -4,7 +4,7 @@
 import { z } from "zod"
 
 import type { ContactRow } from "./portal-association-contacts.ts"
-import type { Contact, Detail, HandoverChecklist, Member } from "./portal.contract.ts"
+import type { Contact, Detail, HandoverChecklist } from "./portal.contract.ts"
 
 /**
  * What the viewer sees of the handover on Referenti: `start` the button (an active responsible, none in progress),
@@ -40,7 +40,8 @@ export function handoverProgress(a: Pick<Detail, "handover" | "handoverChecklist
 /**
  * A personal contact the checklist names, as the page can show it: `listed` is one the Contatti tab lists (with
  * `stale`), which Modifica and Rimuovi change; `published` one only the published profile still carries (a public
- * contact the open proposal drops, on the website until PoliNetwork decides), shown without commands; `unknown` one the
+ * contact the open proposal drops, on the website until PoliNetwork decides), shown without commands and never stale,
+ * since the backend doesn't wait for it; `unknown` one the
  * page can't show at all, a placeholder row.
  */
 export type PersonalContact =
@@ -55,24 +56,15 @@ export type PersonalContact =
 export function personalContactRows(
   rows: readonly ContactRow[],
   checklist: Pick<HandoverChecklist, "personalContacts"> | null,
-  { published = [], members = [] }: { published?: readonly Contact[]; members?: readonly Member[] } = {}
+  published: readonly Contact[] = []
 ): PersonalContact[] {
   const listed = new Map(rows.map((row) => [row.id, row]))
   const onWebsite = new Map(published.map((c) => [c.id, c]))
-  // The backend flags only the contacts it lists: one on the website alone is stale as it would be, linked to someone
-  // who no longer represents the association.
-  const represents = (sub: string) => members.some((m) => m.active && m.sub === sub)
   return (checklist?.personalContacts ?? []).map((id): PersonalContact => {
     const row = listed.get(id)
     if (row) return { id, source: "listed", contact: row }
     const contact = onWebsite.get(id)
-    return contact
-      ? {
-          id,
-          source: "published",
-          contact: { ...contact, stale: !!contact.linkedSub && !represents(contact.linkedSub) },
-        }
-      : { id, source: "unknown" }
+    return contact ? { id, source: "published", contact: { ...contact, stale: false } } : { id, source: "unknown" }
   })
 }
 
