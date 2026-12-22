@@ -98,7 +98,9 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   revert on failure and toast the error.
 - **Write scope**: each file calling `useCan` is listed with its permission in the same test (test). The middleware
   checks cover only the `*.functions.ts` files listed in that test: add a new one there.
-- **Errors**: every `catch` block and `.catch(handler)` logs `console.error(error)` (test). Route errors and not-found
+- **Errors**: every `catch` block and `.catch(handler)` logs `console.error(error)` (test). A backend read whose input is
+  a secret, such as an invitation's token, logs `withoutResponse(error)` instead: a tRPC query carries its input in the
+  address, which the plain error keeps (`tests/invitation-logs.test.mjs` lists these handlers: add new ones). Route errors and not-found
   states come from the router defaults (`RouteError`, `RouteNotFound`), so routes declare no `errorComponent`, and
   `notFoundComponent` only for a specific state (Telegram user detail).
 - **MCP operations**: every new server function in a `*.functions.ts` file gets an operation in
