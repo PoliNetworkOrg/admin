@@ -46,6 +46,7 @@ import {
   saveProjectCreation,
   submitProjectRequest,
   uploadProjectLogo,
+  withdrawProjectRequest,
 } from "./project-portal.functions"
 import { VerificationFields, type VerificationState, verificationOf, verificationState } from "./project-verification"
 
@@ -385,6 +386,7 @@ export function ProjectChangePage({
   const save = useServerFn(saveProjectChange)
   const submit = useServerFn(submitProjectRequest)
   const upload = useServerFn(uploadProjectLogo)
+  const withdraw = useServerFn(withdrawProjectRequest)
   // What the website showed when the editor opened: the fields still equal to it are not proposed. A draft read from a
   // backend that doesn't say it leaves that to the backend.
   const [startedFrom] = useState(() => (change ? (change.published ?? undefined) : publishedContent(project)))
@@ -440,11 +442,28 @@ export function ProjectChangePage({
     }
   }
 
+  /**
+   * Discards a draft saved only to hold a logo that was then refused: it changes nothing, and every owner would find
+   * it open. Its revision keeps it if the logo was saved after all, or another owner saved it meanwhile.
+   */
+  async function discardEmpty(draft: Saved) {
+    const { content } = contentOf(values, { creation: false, complete: false })
+    if (!content || !proposesNothing(content, publishedContent(project))) return
+    try {
+      await withdraw({ data: { id: draft.requestId, revision: draft.revision } })
+      setProposal(null)
+    } catch (error) {
+      console.error(error)
+    }
+  }
+
   async function uploadLogo(file: File) {
     if (stale) throw new Error(PROJECT_PORTAL_ERRORS.STALE_REVISION)
     setPending("logo")
+    let created: Saved | null = null
     try {
-      const target = proposal ?? (await persist(false))
+      if (!proposal) created = await persist(false)
+      const target = proposal ?? created
       if (!target) throw new Error("Correggi prima i campi segnalati: il logo si carica nella bozza salvata.")
       const result = await uploadInto(upload, target, file)
       setProposal({ requestId: target.requestId, revision: result.revision })
@@ -454,6 +473,7 @@ export function ProjectChangePage({
     } catch (error) {
       console.error(error)
       if (isStaleError(error)) setStale(true)
+      else if (created) await discardEmpty(created)
       throw error
     } finally {
       setPending(null)

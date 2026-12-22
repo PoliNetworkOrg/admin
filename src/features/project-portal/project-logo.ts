@@ -6,6 +6,9 @@ import { MAX_PROJECT_LOGO_BYTES } from "./project-portal.contract.ts"
 export const PROJECT_LOGO_TYPES = ["image/png", "image/jpeg"] as const
 export const PROJECT_LOGO_SIZE_ERROR = "Il logo non può superare 1 MiB."
 export const PROJECT_LOGO_TYPE_ERROR = "Il logo deve essere un PNG o un JPEG."
+export const PROJECT_LOGO_PIXELS_ERROR = "Il logo non può superare 4 megapixel: riducine le dimensioni."
+/** The most pixels the backend decodes. */
+const MAX_PROJECT_LOGO_PIXELS = 4_194_304
 
 /** The checks a browser can make before uploading; `null` when the file may go. */
 export function projectLogoProblem(file: { type: string; size: number }) {
@@ -13,6 +16,24 @@ export function projectLogoProblem(file: { type: string; size: number }) {
   if (file.size === 0) return "Il file del logo è vuoto."
   if (file.size > MAX_PROJECT_LOGO_BYTES) return PROJECT_LOGO_SIZE_ERROR
   return null
+}
+
+export const tooManyLogoPixels = (image: { width: number; height: number }) =>
+  image.width * image.height > MAX_PROJECT_LOGO_PIXELS
+
+/** Every check a browser can make, the image's dimensions too. One it cannot decode is the backend's to refuse. */
+export async function projectLogoFileProblem(file: File) {
+  const problem = projectLogoProblem(file)
+  if (problem) return problem
+  try {
+    const image = await createImageBitmap(file)
+    const tooLarge = tooManyLogoPixels(image)
+    image.close()
+    return tooLarge ? PROJECT_LOGO_PIXELS_ERROR : null
+  } catch (error) {
+    console.error(error)
+    return null
+  }
 }
 
 /** The upload's string fields besides the file, as the MCP takes them. */

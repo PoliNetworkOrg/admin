@@ -680,3 +680,9 @@ void test("a claim decided while the page loads makes it read the project once m
   for (const status of ["approved", "rejected"]) assert.equal(await projectAfterClaim(open, { status }, reread), owned)
   assert.equal(reads, 2)
 })
+
+void test("a logo over 4 megapixels is stopped before a draft is saved to hold it", async () => {
+  const { tooManyLogoPixels } = await import("../src/features/project-portal/project-logo.ts")
+  assert.equal(tooManyLogoPixels({ width: 2048, height: 2048 }), false)
+  assert.equal(tooManyLogoPixels({ width: 3000, height: 3000 }), true)
+})
