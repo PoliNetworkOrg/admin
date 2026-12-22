@@ -886,6 +886,8 @@ void test("the fake follows the backend through invitations: who invites, the li
   const sameInvite = { token: AGENT_INVITE_TOKENS.sameAddress }
   assert.deepEqual(service.invites.accept(me, sameInvite), { projectId: 2, outcome: "owner", request: null })
   assert.deepEqual(service.invites.accept(me, sameInvite), { projectId: 2, outcome: "owner", request: null })
+  // The link used again still says that the project is theirs.
+  assert.equal(service.invitation(me, sameInvite.token).mine, true)
   const added = service.owners.list(2).find((o) => o.sub === preview.sub)
   assert.deepEqual([added.source, added.addedBy], ["invite", "sample-owner"])
   assert.ok(!service.home(me).items.some((item) => item.kind === "invite.pending"))

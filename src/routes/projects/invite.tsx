@@ -295,7 +295,8 @@ function OpenInvitation({
         </>
       )}
       <p className={muted}>
-        Account: {account}. L’invito scade il {formatDate(invitation.expiresAt)}.
+        Account: {account}.{/* Nothing left to accept: the invitation may be closed already. */}
+        {!invitation.mine && !accepted && ` L’invito scade il ${formatDate(invitation.expiresAt)}.`}
       </p>
       {claiming && !invitation.mine && !accepted && (
         <fieldset disabled={pending} className="space-y-4">
