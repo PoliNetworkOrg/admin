@@ -335,6 +335,38 @@
  * Base UI portals popovers, dialogs, sheets and tooltips into <body>, so they target the document, not the shell.
  */
 
+/*
+ * Privacy mode (sensitive.tsx). Text is already replaced by other characters; the blur, scaled with the type, says it is
+ * hidden. `data-private` blurs what can't be replaced: pictures, PDFs, editors.
+ */
+
+[data-sensitive] {
+  filter: blur(max(4px, 0.32em));
+  user-select: none;
+}
+
+:root[data-privacy="on"] [data-private] {
+  filter: blur(8px);
+  user-select: none;
+}
+
+/*
+ * What a field holds can't be replaced without editing it, so it shows as dots, or as a smudge where dots don't apply
+ * (dates, numbers). `data-privacy-visible` keeps readable a field that never holds personal data.
+ */
+:root[data-privacy="on"]
+  :is(
+    input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [data-privacy-visible]),
+    textarea:not([data-privacy-visible])
+  ) {
+  -webkit-text-security: disc;
+
+  &:is([type="date"], [type="time"], [type="datetime-local"], [type="number"]) {
+    color: transparent;
+    text-shadow: 0 0 0.5em var(--pn-fg);
+  }
+}
+
 /* Type */
 
 :is(h1, h2, h3) {

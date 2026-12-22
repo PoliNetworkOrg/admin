@@ -8,6 +8,7 @@ import {
 import { ArrowLeft, Search, X } from "lucide-react"
 import { createContext, type KeyboardEvent, type ReactNode, type Ref, useContext } from "react"
 
+import { SensitiveDetails, sensitiveDetails } from "@/components/primitives/sensitive"
 import { buttonVariants } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
@@ -107,11 +108,12 @@ export type PageBarProps<TRouter extends AnyRouter = RegisteredRouter, TOptions 
   right?: ReactNode
   /** The `h1`. Section pages default to the section title; Overview and Account pass theirs. */
   title?: string
-  /** One line of context under the `h1`: a count or the page's purpose. */
+  /** One line of context under the `h1`: a count (hidden in privacy mode when it is a plain string) or the page's purpose. */
   description?: ReactNode
   /** Deep pages: the back button. The record's own `h1` is in the content (`RecordHeader`). */
   back?: PageBarBack<TRouter, TOptions>
-  /** Deep pages: the parent context after the section in the breadcrumb ("Users / 5021007919"). */
+  /** Deep pages: the parent context after the section in the breadcrumb ("Users / 5021007919"), through `Sensitive` when it names a
+   * person or an ID. */
   context?: ReactNode
   /** Deep pages: the parent crumb's label, when it isn't the section's title ("People" over "Overview"). */
   crumb?: string
@@ -203,7 +205,9 @@ export function PageBar({
           ) : null}
           <div className="min-w-0">
             <h1 className={titleText}>{heading}</h1>
-            {description ? <p className="mt-0.5 text-[14px] text-(--pn-fg-muted) tabular-nums">{description}</p> : null}
+            {description ? (
+              <p className="mt-0.5 text-[14px] text-(--pn-fg-muted) tabular-nums">{sensitiveDetails(description)}</p>
+            ) : null}
           </div>
         </div>
         {right ? <div className={headerActions}>{right}</div> : null}
@@ -283,7 +287,7 @@ export function Count({ parts = [], className, locale = "en", ...first }: CountP
       aria-live="polite"
       className={cn("shrink-0 text-[13px] whitespace-nowrap text-(--pn-fg-muted) tabular-nums", className)}
     >
-      {text}
+      <SensitiveDetails>{text}</SensitiveDetails>
     </span>
   )
 }

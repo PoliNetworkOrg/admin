@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router"
 import { type KeyboardEvent, Suspense, use, useDeferredValue, useLayoutEffect, useRef } from "react"
 
 import { CustomScrollbar } from "@/components/primitives/custom-scrollbar"
+import { Sensitive } from "@/components/primitives/sensitive"
 import { formatNumber } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
@@ -33,7 +34,7 @@ export function PendingCount({ count: countPromise }: { count: Promise<number | 
   return (
     <span className="ml-auto rounded-full bg-(--pn-accent-soft) px-1.75 font-mono text-[11px] leading-4.5 font-medium text-(--pn-accent) tabular-nums">
       <span className="sr-only">, </span>
-      {formatNumber(count)}
+      <Sensitive>{formatNumber(count)}</Sensitive>
       <span className="sr-only"> pending</span>
     </span>
   )

@@ -5,6 +5,8 @@ import type { ReactNode } from "react"
 import { formatNumber } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
+import { Sensitive } from "./sensitive"
+
 export type SegmentedItem<T extends string> = {
   value: T
   label: ReactNode
@@ -73,7 +75,7 @@ export function SegmentedControl<T extends string>({
           {item.label}
           {item.count !== undefined && (
             <span className="font-mono text-[11px] font-normal text-(--pn-fg-muted) tabular-nums group-data-pressed/segment:text-(--pn-accent)">
-              {formatNumber(item.count)}
+              <Sensitive>{formatNumber(item.count)}</Sensitive>
             </span>
           )}
         </Toggle>
