@@ -1,3 +1,4 @@
+import { setChange } from "./portal-courses.ts"
 import type { Profile } from "./portal.contract"
 
 const profileFields = [
@@ -6,7 +7,7 @@ const profileFields = [
   ["descriptionEn", "Descrizione in inglese"],
   ["email", "Email pubblica"],
   ["logo", "Logo"],
-] as const satisfies readonly [Exclude<keyof Profile, "links">, string][]
+] as const satisfies readonly [Exclude<keyof Profile, "links" | "courses" | "crossProgramme" | "campuses">, string][]
 
 type ProfileLink = Profile["links"][number]
 
@@ -54,5 +55,12 @@ export function compareProfiles(published: Profile, proposed: Profile) {
     : before.length || after.length
       ? { before, after, reordered, ...counts }
       : null
-  return { fields, links }
+  // Courses and campuses are sets: what the proposal adds and removes, never their order.
+  const courses = setChange(published.courses, proposed.courses)
+  const crossProgramme =
+    published.crossProgramme === proposed.crossProgramme
+      ? null
+      : { before: published.crossProgramme, after: proposed.crossProgramme }
+  const campuses = setChange(published.campuses, proposed.campuses)
+  return { fields, links, courses, crossProgramme, campuses }
 }

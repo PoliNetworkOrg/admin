@@ -247,6 +247,9 @@ const comparisonProfile = {
   logo: null,
   email: "segreteria@example.org",
   links: [],
+  courses: [],
+  crossProgramme: false,
+  campuses: [],
 }
 
 void test("the profile comparison identifies visible changes, additions and removals", () => {
@@ -269,6 +272,9 @@ void test("the profile comparison identifies visible changes, additions and remo
       { field: "logo", label: "Logo", before: null, after: "https://example.org/logo.png" },
     ],
     links: null,
+    courses: null,
+    crossProgramme: null,
+    campuses: null,
   })
 })
 
@@ -311,7 +317,13 @@ void test("the profile comparison preserves duplicate links and recognises order
     removed: 1,
     added: 0,
   })
-  assert.deepEqual(compareProfiles(published, published), { fields: [], links: null })
+  assert.deepEqual(compareProfiles(published, published), {
+    fields: [],
+    links: null,
+    courses: null,
+    crossProgramme: null,
+    campuses: null,
+  })
 })
 
 void test("association email stays optional and separate from the public profile", () => {
@@ -1740,4 +1752,7 @@ const PROFILE = {
   logo: null,
   email: "",
   links: [],
+  courses: [],
+  crossProgramme: false,
+  campuses: [],
 }

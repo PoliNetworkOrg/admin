@@ -20,6 +20,7 @@ export function portalApi(context: Context) {
       z.object({ url: C.httpUrl }).parse(await client.mutation("associationPortal.uploadLogo", input)),
     list: async () => C.dashboardSchema.parse(await client.query("associationPortal.list")),
     directory: async () => C.directorySchema.parse(await client.query("associationPortal.directory")),
+    courses: async () => C.courseCatalogueSchema.parse(await client.query("associationPortal.courses")),
     get: async (input: z.infer<typeof C.refSchema>) =>
       C.detailSchema.parse(await client.query("associationPortal.get", input)),
     create: async (input: z.infer<typeof C.createSchema>) =>
