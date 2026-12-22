@@ -82,12 +82,20 @@ export const textLimit = (poster: string | null) => (poster ? PROMOTION_CAPTION_
 export function cutText(text: string, limit: number) {
   const trimmed = text.trim()
   if (trimmed.length <= limit) return { text: trimmed, cut: false }
-  return { text: `${trimmed.slice(0, limit - 1).trimEnd()}…`, cut: true }
+  return { text: `${withoutHalfEmoji(trimmed.slice(0, limit - 1)).trimEnd()}…`, cut: true }
+}
+/** A cut counts UTF-16 units: one that falls inside an emoji leaves a lone high surrogate, which no text accepts. */
+export function withoutHalfEmoji(text: string) {
+  const last = text.charCodeAt(text.length - 1)
+  return last >= 0xd800 && last <= 0xdbff ? text.slice(0, -1) : text
 }
 
-/** The earliest desired date a submission accepts: three days from now, on the next full hour. */
+/**
+ * The date proposed when none is known: three days from now on the next full hour, and a day more, so that it still
+ * meets the notice (`meetsNotice`, exact to the millisecond) while the form is being filled in.
+ */
 export function earliestDesiredAt(now = Date.now()) {
-  return new Date(Math.ceil((now + PROMOTION_MIN_NOTICE_DAYS * DAY) / HOUR) * HOUR).toISOString()
+  return new Date(Math.ceil((now + PROMOTION_MIN_NOTICE_DAYS * DAY) / HOUR) * HOUR + DAY).toISOString()
 }
 /** Whether a desired date is far enough ahead to be sent now. */
 export const meetsNotice = (desiredAt: string, now = Date.now()) =>
@@ -185,17 +193,21 @@ export function eventOver(content: { startsAt: string | null; endsAt: string | n
 
 /**
  * "Chiedi una promozione" from an event: for an association that represents its organizer or a co-organizer credited
- * on the website, once it has a published version, isn't cancelled and isn't over. The associations the viewer may ask for, among
+ * on the website, once it has a published version, isn't cancelled and isn't over (and, for an event of the Direttivo,
+ * unless its organizer declined). The associations the viewer may ask for, among
  * `own` (those they represent and that are active).
  */
 export function promotableFor<T extends { id: string }>(
-  event: Pick<CalendarEvent, "associationId" | "status" | "published">,
+  event: Pick<CalendarEvent, "associationId" | "status" | "published" | "managedBy" | "organizerConsent">,
   own: readonly T[],
   now = Date.now()
 ): T[] {
   if (!event.published || event.status === "cancelled" || eventOver(event.published.content, now)) return []
   const credited = new Set(event.published.coOrganizers.map((a) => a.id))
-  return own.filter((a) => a.id === event.associationId || credited.has(a.id))
+  // The Direttivo's event names its organizer on the website only with its consent: one that declined can't promote it.
+  const declined =
+    event.managedBy === "polinetwork" && event.organizerConsent?.decision === "declined" ? event.associationId : null
+  return own.filter((a) => a.id !== declined && (a.id === event.associationId || credited.has(a.id)))
 }
 
 /**
@@ -258,13 +270,14 @@ export function publishedLink(
   published: Promotion["published"],
   group: Pick<PromotionGroupChoice, "telegramId" | "title">
 ) {
-  return (
-    published?.links.find((link) =>
+  const found =
+    published?.links.filter((link) =>
       group.telegramId === null
         ? link.telegramId === null && link.title === group.title
         : link.telegramId === group.telegramId
-    ) ?? null
-  )
+    ) ?? []
+  // One group may serve two targets, each with an entry: the one that has a link says where the message is.
+  return found.find((link) => link.url) ?? found[0] ?? null
 }
 
 /** "Il gruppo X ha già una promozione il …; prima data libera …", for the reviewer before confirming. */
@@ -280,14 +293,17 @@ export const firstFreeAt = (conflicts: readonly PromotionConflict[]) =>
  * The first date free in every chosen group at once, to suggest in "Chiedi modifiche". Each conflict's `nextFreeAt`
  * reads only its own group, so the latest of them may still be within 15 days of another group's promotion: `recheck`
  * (`checkPromotionGroups` at that date) asks again until no group clashes. Each answer moves the date forward, so it
- * ends; null after `attempts` checks, or with no conflicts to start from.
+ * ends; null after `attempts` checks, or with no conflicts to start from. `notBefore` is the earliest date to suggest.
  */
 export async function jointFreeAt(
   conflicts: readonly PromotionConflict[],
   recheck: (at: string) => Promise<readonly PromotionConflict[]>,
-  attempts = 10
+  attempts = 10,
+  notBefore: string | null = null
 ) {
+  // A date the representatives couldn't follow (inside the notice) is no help: start from `notBefore` when it is later.
   let candidate = firstFreeAt(conflicts)
+  if (candidate && notBefore && Date.parse(notBefore) > Date.parse(candidate)) candidate = notBefore
   for (let attempt = 0; candidate && attempt < attempts; attempt++) {
     const more = await recheck(candidate)
     if (!more.length) return candidate
@@ -318,7 +334,7 @@ export function sortQueue<T extends Pick<Promotion, "status" | "content" | "sche
       Number(b.status === "submitted") - Number(a.status === "submitted") ||
       Number(lateB !== null) - Number(lateA !== null) ||
       (lateA !== null && lateB !== null ? lateA - lateB : 0) ||
-      a.content.desiredAt.localeCompare(b.content.desiredAt)
+      Date.parse(a.content.desiredAt) - Date.parse(b.content.desiredAt)
     )
   })
 }
@@ -335,4 +351,57 @@ export function groupsComplete(
       chosen.every((group) => group.title.trim() && (!namesGroups(target.kind) || group.telegramId !== null))
     )
   })
+}
+
+/** When the reviewers approved the promotion: the last transition into "approved", or null before it. */
+export const approvedAt = (p: Pick<Promotion, "transitions">) =>
+  p.transitions.findLast((t) => t.kind === "transition" && t.to === "approved")?.at ?? null
+
+/** What a promotion's page shows of its schedule: only while it is scheduled, since the history keeps the rest. */
+export const shownScheduledAt = (p: Pick<Promotion, "status" | "scheduledAt">) =>
+  p.status === "scheduled" ? p.scheduledAt : null
+
+/** The refusal the backend gives when the promotion changed since the revision that was sent (translated). */
+export const STALE_PROMOTION = "Nel frattempo la richiesta è cambiata. Ricarica la pagina e riprova."
+
+/** What a dialog compares to know whether a refused command may be sent again: the promotion's state and its text. */
+export type PromotionSnapshot = Pick<Promotion, "status" | "content">
+// Both sides come out of the contract's schema, which fixes the order of the keys.
+const samePromotion = (a: PromotionSnapshot, b: PromotionSnapshot) =>
+  a.status === b.status && JSON.stringify(a.content) === JSON.stringify(b.content)
+
+/**
+ * Sends a command with `revision`; if the backend answers that the promotion changed (a comment does that, with
+ * nothing the sender wrote), reads it again with `read`. A promotion in the same state with the same content, as the
+ * dialog started from (`started`), is sent the command again, once, with the new revision. Otherwise it throws what
+ * changed, so the dialog stays open with what the user typed. Returns the revision the command was sent with.
+ */
+export async function sendWithFreshRevision<T extends Pick<Promotion, "status" | "content" | "revision">>({
+  started,
+  revision,
+  read,
+  send,
+}: {
+  started: PromotionSnapshot
+  revision: number
+  read: () => Promise<T>
+  send: (revision: number) => Promise<object>
+}) {
+  try {
+    await send(revision)
+    return revision
+  } catch (error) {
+    if (!(error instanceof Error) || error.message !== STALE_PROMOTION) throw error
+    console.error(error)
+    const fresh = await read()
+    if (samePromotion(started, fresh)) {
+      await send(fresh.revision)
+      return fresh.revision
+    }
+    throw new Error(
+      fresh.status !== started.status
+        ? `Nel frattempo la richiesta è passata a «${PROMOTION_STATUS_LABEL[fresh.status]}». Ricarica la pagina per vederla: quello che hai scritto qui resta, puoi copiarlo.`
+        : "Nel frattempo qualcuno ha modificato la richiesta. Ricarica la pagina per vederla: quello che hai scritto qui resta, puoi copiarlo."
+    )
+  }
 }

@@ -52,7 +52,7 @@ export type StoredPromotion = {
   transitions: (PromotionTransition & { actorSub: string })[]
 }
 
-/** A Polimi exam of the current academic year, with the courses whose tracks include it (`polimi_track_exams`). */
+/** A Polimi exam of the newest loaded academic year not after the current one, with the courses whose tracks include it (`polimi_track_exams`). */
 export type SampleExam = PromotionExam & { courses: number[] }
 
 /** What the 15-day rule reads: one row per confirmed Telegram group of an approved, scheduled or published promotion. */
@@ -61,6 +61,7 @@ export type GroupRow = { promotionId: string; telegramId: number; title: string;
 /** The calendar event a promotion may come from, as the event store keeps it. */
 type SourceEvent = {
   associationId: string | null
+  managedBy: string
   status: string
   content: { poster: string | null }
   published: {
@@ -247,6 +248,14 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
     )
     const coOrganizer = !!e.published?.content.coOrganizerIds.includes(associationId) && confirmed
     if (e.associationId !== associationId && !coOrganizer)
+      fail("FORBIDDEN", "Promote an event of the association or one it confirmed as co-organizer")
+    // The Direttivo's event names its organizer on the website only with its consent: one that declined (in the version
+    // online) can't promote it as its own.
+    if (
+      e.managedBy === "polinetwork" &&
+      e.associationId === associationId &&
+      e.published?.collaborationDecisions[associationId] === "declined"
+    )
       fail("FORBIDDEN", "Promote an event of the association or one it confirmed as co-organizer")
     if (!e.published) fail("BAD_REQUEST", "Only a published event can be promoted")
     if (e.status === "cancelled") fail("BAD_REQUEST", "A cancelled event cannot be promoted")
@@ -446,6 +455,8 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
         case "approve": {
           review()
           from(["submitted"], "The promotion is not waiting for a decision")
+          // A suspended or archived association's promotions can still be rejected, sent back or marked published.
+          if (r.status !== "active") fail("CONFLICT", "Reactivate the association before approving")
           for (const choice of c.groups) {
             const target = p.content.targets[choice.targetIndex]
             if (!target) fail("BAD_REQUEST", "Confirm the groups of the promotion's own targets")
@@ -467,6 +478,7 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
         case "schedule":
           review()
           from(["approved", "scheduled"], "Approve the promotion before scheduling it")
+          if (r.status !== "active") fail("CONFLICT", "Reactivate the association before approving")
           if (Date.parse(c.at) < Date.now() - 60_000) fail("BAD_REQUEST", "Choose a time in the future")
           if (p.content.deadlineAt && Date.parse(c.at) > Date.parse(p.content.deadlineAt))
             fail("BAD_REQUEST", "Schedule the promotion before its deadline")
@@ -479,6 +491,10 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
           from(["approved", "scheduled"], "Approve the promotion before marking it published")
           if (Date.parse(c.at) > Date.now() + 60_000)
             fail("BAD_REQUEST", "The publication time cannot be in the future")
+          // The approval is the last transition into `approved`: nothing was posted before it.
+          const approvedAt = p.transitions.findLast((t) => t.kind === "transition" && t.to === "approved")?.at
+          if (approvedAt && Date.parse(c.at) < Date.parse(approvedAt))
+            fail("BAD_REQUEST", "The publication can't be before the approval")
           const groups = p.resolution?.groups ?? []
           const indexes = c.links.map((link) => link.resolutionIndex).sort((a, b) => a - b)
           if (

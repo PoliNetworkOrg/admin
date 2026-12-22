@@ -10,7 +10,16 @@ import { useCourseCatalogue } from "./portal-course-fields"
 import { courseName } from "./portal-courses"
 import { formatMoment, romeMoment, romeParts } from "./portal-dates"
 import { MomentFields, momentError } from "./portal-moment-fields"
-import { conflictText, describeTarget, groupsComplete, jointFreeAt, namesGroups } from "./portal-promotions"
+import {
+  approvedAt,
+  conflictText,
+  cutText,
+  describeTarget,
+  earliestDesiredAt,
+  groupsComplete,
+  jointFreeAt,
+  namesGroups,
+} from "./portal-promotions"
 import { TextField, useSubmission } from "./portal-ui"
 import {
   httpUrl,
@@ -30,7 +39,7 @@ function suggestedTitle(target: PromotionTarget, course: (code: number) => strin
     case "courseBroadcast":
       return `Canale di ${course(target.courseCode)}`
     case "other":
-      return target.description.slice(0, 200)
+      return cutText(target.description, 200).text
     default:
       return null
   }
@@ -164,8 +173,11 @@ export function ApproveDialog({
   onClose,
   onApprove,
   onRequestChanges,
+  exams = new Map(),
 }: {
   promotion: Promotion
+  /** The names of the exam codes the targets use. */
+  exams?: ReadonlyMap<string, string>
   onClose: () => void
   onApprove: (groups: PromotionGroupChoice[]) => Promise<void>
   /** Opens "Chiedi modifiche" with this reason. */
@@ -223,7 +235,13 @@ export function ApproveDialog({
             disabled={submitting}
             onClick={() =>
               onRequestChanges(
-                `Nei gruppi scelti c’è già una promozione a meno di 15 giorni dalla data desiderata. ${free ? `La prima data libera in tutti i gruppi è ${formatMoment(free)}: spostate` : "Spostate"} la data desiderata e inviate di nuovo la richiesta.`
+                `Nei gruppi scelti c’è già una promozione a meno di 15 giorni dalla data desiderata. ${
+                  free
+                    ? p.content.deadlineAt && Date.parse(free) > Date.parse(p.content.deadlineAt)
+                      ? `La prima data libera in tutti i gruppi è ${formatMoment(free)}, dopo la scadenza (${formatMoment(p.content.deadlineAt)}): spostate la data desiderata e la scadenza`
+                      : `La prima data libera in tutti i gruppi è ${formatMoment(free)}: spostate la data desiderata`
+                    : "Spostate la data desiderata"
+                } e inviate di nuovo la richiesta.`
               )
             }
           >
@@ -239,7 +257,10 @@ export function ApproveDialog({
             try {
               joint = await jointFreeAt(
                 found.conflicts,
-                async (at) => (await check({ data: { promotionId: p.id, groups, at } })).conflicts
+                async (at) => (await check({ data: { promotionId: p.id, groups, at } })).conflicts,
+                10,
+                // Whoever follows the date must be able to send it: three days' notice, with room for the answer.
+                earliestDesiredAt()
               )
             } catch (error) {
               // Only the suggestion is lost: the conflicts are shown all the same.
@@ -264,7 +285,7 @@ export function ApproveDialog({
               // oxlint-disable-next-line react/no-array-index-key
               <li key={targetIndex} className="space-y-3 rounded-lg border border-(--pn-line) p-3">
                 <div>
-                  <p className="text-sm font-medium">{describeTarget(target, catalogue)}</p>
+                  <p className="text-sm font-medium">{describeTarget(target, catalogue, exams)}</p>
                   <p className="text-xs text-(--pn-fg-muted)">
                     {group
                       ? "Scegli almeno un gruppo Telegram: vale la regola dei 15 giorni."
@@ -347,7 +368,7 @@ export function ScheduleDialog({
           const at = romeMoment(moment.day, moment.time)
           if (!at) throw new Error("Scegli giorno e ora.")
           if (Date.parse(at) < Date.now()) throw new Error("Scegli una data e un’ora future.")
-          if (p.content.deadlineAt && at > p.content.deadlineAt)
+          if (p.content.deadlineAt && Date.parse(at) > Date.parse(p.content.deadlineAt))
             throw new Error("Programma la promozione entro la scadenza indicata.")
           const found = await check({ data: { promotionId: p.id, groups: p.resolution?.groups ?? [], at } })
           setConflicts(found.conflicts)
@@ -372,6 +393,10 @@ export function ScheduleDialog({
   )
 }
 
+/** One link per distinct group, though the same group may serve two targets: its Telegram ID, or its name for a channel. */
+const groupKey = (group: { telegramId: number | null; title: string }) =>
+  group.telegramId === null ? `title:${group.title}` : `id:${group.telegramId}`
+
 /** Segna come pubblicata: when it was posted (default now) and, for each confirmed group, the message's link. */
 export function PublishedDialog({
   promotion: p,
@@ -383,8 +408,12 @@ export function PublishedDialog({
   onPublished: (at: string, links: { resolutionIndex: number; url: string | null }[]) => Promise<void>
 }) {
   const groups = p.resolution?.groups ?? []
+  const distinct = groups.filter(
+    (group, index) => groups.findIndex((other) => groupKey(other) === groupKey(group)) === index
+  )
+  const approved = approvedAt(p)
   const [moment, setMoment] = useState(() => romeParts(new Date().toISOString()))
-  const [links, setLinks] = useState(() => groups.map(() => ""))
+  const [links, setLinks] = useState<Record<string, string>>({})
   const [submitting, submission] = useSubmission()
   return (
     <FormDialog
@@ -393,13 +422,15 @@ export function PublishedDialog({
         if (!open) onClose()
       }}
       title="Segna come pubblicata"
-      description="Pubblica tu il messaggio nei gruppi confermati, poi registra quando e, se c’è, il link a ogni messaggio. I referenti lo vedono nella richiesta."
+      description={`Pubblica tu il messaggio nei gruppi confermati, poi registra quando e, se c’è, il link a ogni messaggio. I referenti lo vedono nella richiesta.${approved ? ` Non può essere prima dell’approvazione (${formatMoment(approved)}).` : ""}`}
       noun="pubblicazione"
       locale="it"
       size="lg"
-      dirty={links.some(Boolean)}
+      dirty={Object.values(links).some(Boolean)}
       submitLabel="Segna come pubblicata"
       canSubmit={!!moment.day && !!moment.time}
+      // A link left out can't be added later: only the button sends.
+      submitOnEnter={false}
       onSubmit={() =>
         submission(async () => {
           const invalid = momentError("pubblicazione", moment)
@@ -408,10 +439,12 @@ export function PublishedDialog({
           if (!at) throw new Error("Scegli giorno e ora.")
           if (Date.parse(at) > Date.now() + 60_000)
             throw new Error("La data di pubblicazione non può essere nel futuro.")
-          const parsed = links.map((link, resolutionIndex) => {
-            const url = link.trim()
+          if (approved && Date.parse(at) < Date.parse(approved))
+            throw new Error("La pubblicazione non può essere prima dell’approvazione.")
+          const parsed = groups.map((group, resolutionIndex) => {
+            const url = (links[groupKey(group)] ?? "").trim()
             if (url && !httpUrl.safeParse(url).success)
-              throw new Error(`Il link per ${groups[resolutionIndex]?.title ?? "il gruppo"} non è un indirizzo valido.`)
+              throw new Error(`Il link per ${group.title} non è un indirizzo valido.`)
             return { resolutionIndex, url: url || null }
           })
           await onPublished(at, parsed)
@@ -420,16 +453,21 @@ export function PublishedDialog({
       }
     >
       <fieldset disabled={submitting} className="contents">
-        <MomentFields label="Pubblicata il" timeLabel="Ora (Italia)" value={moment} onChange={setMoment} />
-        {groups.map((group, index) => (
+        {/* The past year too: a post from December is recorded in January. */}
+        <MomentFields
+          label="Pubblicata il"
+          timeLabel="Ora (Italia)"
+          value={moment}
+          onChange={setMoment}
+          pastYears={1}
+        />
+        {distinct.map((group) => (
           <TextField
-            // The confirmed groups are positions in the resolution: the links answer them in order.
-            // oxlint-disable-next-line react/no-array-index-key
-            key={index}
+            key={groupKey(group)}
             label={`Link al messaggio in ${group.title} (facoltativo)`}
             type="url"
-            value={links[index] ?? ""}
-            onChange={(value) => setLinks(links.map((link, at) => (at === index ? value : link)))}
+            value={links[groupKey(group)] ?? ""}
+            onChange={(value) => setLinks({ ...links, [groupKey(group)]: value })}
             maxLength={2048}
             hint="Ad esempio https://t.me/… Lascialo vuoto se il gruppo non ha un link pubblico."
           />

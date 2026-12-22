@@ -338,6 +338,7 @@ const messages = new Map([
   ["Schedule the promotion before its deadline", "Programma la promozione entro la scadenza indicata."],
   ["Approve the promotion before marking it published", "Approva la richiesta prima di segnarla come pubblicata."],
   ["The publication time cannot be in the future", "La data di pubblicazione non può essere nel futuro."],
+  ["The publication can't be before the approval", "La pubblicazione non può essere prima dell’approvazione."],
   ["Give one link for each confirmed group", "Indica un link (o nessuno) per ogni gruppo confermato."],
 ])
 

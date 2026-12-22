@@ -7,7 +7,7 @@ import { CourseCatalogueProvider } from "@/features/association-portal/portal-co
 import { PromotionPage } from "@/features/association-portal/portal-promotion-page"
 import { refSchema } from "@/features/association-portal/portal.contract"
 import { getPortalCourses } from "@/features/association-portal/portal.functions"
-import { getPortalPromotion } from "@/features/association-portal/promotion.functions"
+import { getPortalPromotion, searchPromotionExams } from "@/features/association-portal/promotion.functions"
 
 export const Route = createFileRoute("/dashboard/associations/promotions/$promotionId")({
   loader: async ({ params }) => {
@@ -28,7 +28,22 @@ export const Route = createFileRoute("/dashboard/associations/promotions/$promot
           return null
         })
       : null
-    return { promotion, courses, event: event && { startsAt: event.published?.content.startsAt ?? null } }
+    // The exams' names, so that a reviewer knows which group to look for; a lookup that fails leaves the code.
+    const codes = [
+      ...new Set(promotion.content.targets.flatMap((target) => (target.kind === "examGroup" ? [target.examCode] : []))),
+    ]
+    const found = await Promise.all(
+      codes.map((code) =>
+        searchPromotionExams({ data: { query: code } })
+          .then((exams) => exams.find((exam) => exam.examCode === code)?.nameIt)
+          .catch((error) => {
+            console.error(error)
+            return undefined
+          })
+      )
+    )
+    const exams = Object.fromEntries(codes.flatMap((code, index) => (found[index] ? [[code, found[index]]] : [])))
+    return { promotion, courses, exams, event: event && { startsAt: event.published?.content.startsAt ?? null } }
   },
   pendingComponent: () => (
     <>
@@ -41,10 +56,10 @@ export const Route = createFileRoute("/dashboard/associations/promotions/$promot
   component: Page,
 })
 function Page() {
-  const { promotion, courses, event } = Route.useLoaderData()
+  const { promotion, courses, exams, event } = Route.useLoaderData()
   return (
     <CourseCatalogueProvider value={courses}>
-      <PromotionPage key={promotion.id} promotion={promotion} event={event} />
+      <PromotionPage key={promotion.id} promotion={promotion} event={event} exams={exams} />
     </CourseCatalogueProvider>
   )
 }

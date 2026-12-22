@@ -37,6 +37,8 @@ import {
   isOverdue,
   publishedLink,
   PROMOTION_QUEUE_STATUSES,
+  sendWithFreshRevision,
+  shownScheduledAt,
   PROMOTION_STATUS_LABEL,
   PROMOTION_STATUS_TONE,
   promotionTransitionLabel,
@@ -51,7 +53,7 @@ import {
   isReviewerPromotionAction,
 } from "./portal.contract"
 import { reviewPortalPromotion } from "./promotion-review.functions"
-import { changePortalPromotion } from "./promotion.functions"
+import { changePortalPromotion, getPortalPromotion } from "./promotion.functions"
 
 /** RRI reg. 4 (Regole di condotta generale), whose art. 7 sets the rules for promotions. */
 export const PROMOTION_RULES_URL = "https://polinetwork.org/documenti/view/regolamento-per-gli-utenti"
@@ -287,8 +289,11 @@ const reasonDialogs = {
 export function PromotionPage({
   promotion: p,
   event,
+  exams = {},
 }: {
   promotion: Promotion
+  /** The names of the exam codes the targets use, where the lookup found them. */
+  exams?: Record<string, string>
   /** The event it promotes, when the viewer can open it: a reviewer of promotions alone can't. */
   event: { startsAt: string | null } | null
 }) {
@@ -296,12 +301,21 @@ export function PromotionPage({
   const catalogue = useCourseCatalogue()
   const change = useServerFn(changePortalPromotion)
   const review = useServerFn(reviewPortalPromotion)
+  const read = useServerFn(getPortalPromotion)
+  const examNames = new Map(Object.entries(exams))
   const [dialog, setDialog] = useState<Dialog | null>(null)
   async function send(action: Action) {
-    const data = parseForm(promotionCommandSchema, { ...action, id: p.id, revision: p.revision })
-    // A reviewer's decisions, and anything a reviewer comments, go through the reviewer's function.
-    if (p.reviewer && isReviewerPromotionAction(action.action)) await review({ data })
-    else await change({ data })
+    // A comment from someone else raises the revision: the same command goes again once, if nothing else changed.
+    await sendWithFreshRevision({
+      started: p,
+      revision: p.revision,
+      read: () => read({ data: { id: p.id } }),
+      send: (revision) => {
+        const data = parseForm(promotionCommandSchema, { ...action, id: p.id, revision })
+        // A reviewer's decisions, and anything a reviewer comments, go through the reviewer's function.
+        return p.reviewer && isReviewerPromotionAction(action.action) ? review({ data }) : change({ data })
+      },
+    })
   }
   async function run(action: Action, done: string) {
     await send(action)
@@ -473,7 +487,7 @@ export function PromotionPage({
                   // Targets are positions in the request; the confirmed groups point at them by index.
                   // oxlint-disable-next-line react/no-array-index-key
                   <li key={index} className="space-y-1 py-2.5 first:pt-0 last:pb-0">
-                    <p className="text-sm">{describeTarget(target, catalogue)}</p>
+                    <p className="text-sm">{describeTarget(target, catalogue, examNames)}</p>
                     {confirmed.length > 0 && (
                       <ul className="space-y-0.5 text-[13px] text-(--pn-fg-muted)">
                         {confirmed.map((group) => {
@@ -513,11 +527,11 @@ export function PromotionPage({
               <dd>{formatMoment(c.desiredAt)}</dd>
               <dt className="text-(--pn-fg-muted)">Scadenza</dt>
               <dd>{dateOrDash(c.deadlineAt)}</dd>
-              {p.scheduledAt && p.status !== "published" && (
+              {shownScheduledAt(p) && (
                 <>
                   <dt className="text-(--pn-fg-muted)">Programmata per</dt>
                   <dd>
-                    {formatMoment(p.scheduledAt)}
+                    {formatMoment(shownScheduledAt(p) ?? "")}
                     {isOverdue(p) && " · da segnare come pubblicata"}
                   </dd>
                 </>
@@ -609,7 +623,8 @@ export function PromotionPage({
           title="Modifica la richiesta"
           associationId={p.associationId}
           eventStartsAt={event?.startsAt}
-          saved={{ revision: p.revision }}
+          saved={{ revision: p.revision, status: p.status }}
+          exams={exams}
           initial={c}
           canSend={p.canSubmit}
           onClose={() => setDialog(null)}
@@ -645,6 +660,7 @@ export function PromotionPage({
       {dialog?.kind === "approve" && (
         <ApproveDialog
           promotion={p}
+          exams={examNames}
           onClose={() => setDialog(null)}
           onApprove={(chosen) => run({ action: "approve", groups: chosen }, "Promozione approvata.")}
           onRequestChanges={(reason) => setDialog({ kind: "reason", action: "requestChanges", initial: reason })}
@@ -732,7 +748,7 @@ export function PromotionQueue({ promotions, search }: { promotions: Promotion[]
       priority: 3,
       minWidth: 170,
       className: "w-px whitespace-nowrap",
-      cell: (p) => dateOrDash(p.status === "published" ? (p.published?.at ?? null) : p.scheduledAt),
+      cell: (p) => dateOrDash(p.status === "published" ? (p.published?.at ?? null) : shownScheduledAt(p)),
     },
   ]
   const filtered = search.status !== undefined || search.from !== undefined || search.to !== undefined

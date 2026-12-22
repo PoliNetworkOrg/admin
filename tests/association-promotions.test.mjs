@@ -4,6 +4,7 @@ import test from "node:test"
 
 import { portalSubmissionError } from "../src/features/association-portal/portal-errors.ts"
 import {
+  approvedAt,
   cutText,
   earliestDesiredAt,
   firstFreeAt,
@@ -14,7 +15,10 @@ import {
   promotableFor,
   promotionFromEvent,
   publishedLink,
+  sendWithFreshRevision,
+  shownScheduledAt,
   sortQueue,
+  STALE_PROMOTION,
   targetFromDraft,
   EMPTY_TARGET,
 } from "../src/features/association-portal/portal-promotions.ts"
@@ -29,6 +33,7 @@ import {
 } from "../src/features/association-portal/portal.contract.ts"
 import {
   groupConflicts,
+  createPromotionService,
   groupRows,
   nextFreeAt,
 } from "../src/features/association-portal/portal.fake-promotions.server.ts"
@@ -514,6 +519,262 @@ void test("every refusal a representative or reviewer can meet reads in Italian"
     "Only a responsible can send a promotion to PoliNetwork",
     "Choose a desired date at least 3 days ahead",
     "Unknown exam 054399",
+    "Reactivate the association before approving",
+    "The publication can't be before the approval",
   ])
     assert.notEqual(portalSubmissionError(message, "fallback"), "fallback", message)
+})
+
+void test("a comment that made a revision stale is sent again once, unless the promotion itself changed", async () => {
+  const base = content()
+  const started = { status: "changes_requested", content: base }
+  const stale = new Error(STALE_PROMOTION)
+  const run = async (fresh, failures = 1) => {
+    const sent = []
+    let reads = 0
+    const result = await sendWithFreshRevision({
+      started,
+      revision: 3,
+      read: async () => {
+        reads++
+        return fresh
+      },
+      send: async (revision) => {
+        sent.push(revision)
+        if (sent.length <= failures) throw stale
+      },
+    }).then(
+      (revision) => ({ revision }),
+      (error) => ({ error: error.message })
+    )
+    return { ...result, sent, reads }
+  }
+  // Nothing went wrong: no second read, no second send.
+  assert.deepEqual(await run(null, 0), { revision: 3, sent: [3], reads: 0 })
+  // A comment raised the revision: the same state and text are sent again with the new one.
+  assert.deepEqual(await run({ status: "changes_requested", content: base, revision: 4 }), {
+    revision: 4,
+    sent: [3, 4],
+    reads: 1,
+  })
+  // Another status, or another text, is what the user must see first.
+  const moved = await run({ status: "submitted", content: base, revision: 4 })
+  assert.deepEqual([moved.sent, moved.reads], [[3], 1])
+  assert.match(moved.error, /«Inviata»/)
+  const edited = await run({ status: "changes_requested", content: { ...base, title: "Altro" }, revision: 4 })
+  assert.deepEqual(edited.sent, [3])
+  assert.match(edited.error, /qualcuno ha modificato/)
+  // Once only: a second refusal reaches the user.
+  const twice = await run({ status: "changes_requested", content: base, revision: 4 }, 2)
+  assert.deepEqual([twice.sent, twice.error], [[3, 4], STALE_PROMOTION])
+  // Any other refusal is not retried, nor the promotion read.
+  const other = await sendWithFreshRevision({
+    started,
+    revision: 3,
+    read: async () => assert.fail("not read"),
+    send: async () => {
+      throw new Error("Altro")
+    },
+  }).catch((error) => error.message)
+  assert.equal(other, "Altro")
+})
+
+void test("text cut inside an emoji drops its half, dates compare as instants and the default date has room", () => {
+  const cut = cutText(`${"a".repeat(9)}😀bcd`, 11)
+  assert.equal(cut.text, `${"a".repeat(9)}…`)
+  assert.equal(cut.cut, true)
+  const now = Date.parse("2027-01-04T14:55:00Z")
+  assert.equal(earliestDesiredAt(now), "2027-01-08T15:00:00.000Z")
+  // Ten minutes later it still meets the three days' notice.
+  assert.equal(meetsNotice(earliestDesiredAt(now), now + 10 * 60_000), true)
+  const row = (id, desiredAt) => ({ id, status: "approved", scheduledAt: null, content: { desiredAt } })
+  assert.deepEqual(
+    sortQueue([row("b", "2027-01-10T09:30:00.000Z"), row("a", "2027-01-10T10:00:00+01:00")]).map((p) => p.id),
+    ["a", "b"]
+  )
+})
+
+void test("one group serving two targets keeps the link that was given; a rejected promotion shows no schedule", () => {
+  const group = { telegramId: INFORMATICA, title: "Informatica" }
+  const published = {
+    at: at(0),
+    links: [
+      { ...group, url: null },
+      { ...group, url: "https://t.me/c/1/2" },
+    ],
+  }
+  assert.equal(publishedLink(published, group).url, "https://t.me/c/1/2")
+  assert.equal(shownScheduledAt({ status: "scheduled", scheduledAt: at(1) }), at(1))
+  assert.equal(shownScheduledAt({ status: "rejected", scheduledAt: at(1) }), null)
+  const transition = (to, when) => ({ kind: "transition", from: null, to, at: when })
+  assert.equal(approvedAt({ transitions: [transition("submitted", "a"), transition("approved", "b")] }), "b")
+  assert.equal(approvedAt({ transitions: [transition("submitted", "a")] }), null)
+})
+
+void test("the suggested free date starts no earlier than the date a representative can still send", async () => {
+  const conflict = (nextFreeAt) => ({
+    telegramId: 1,
+    title: "G",
+    promotionId: "x",
+    associationName: "A",
+    at: at(0),
+    nextFreeAt,
+  })
+  const asked = []
+  const free = await jointFreeAt(
+    [conflict("2027-01-11T18:00:00.000Z")],
+    async (when) => {
+      asked.push(when)
+      return []
+    },
+    10,
+    "2027-01-14T10:00:00.000Z"
+  )
+  assert.deepEqual([free, asked], ["2027-01-14T10:00:00.000Z", ["2027-01-14T10:00:00.000Z"]])
+})
+
+/** The promotion service over a hand-made association and event, to try what the samples don't hold. */
+function lone({ status = "active", event = null, promotion = {} } = {}) {
+  const record = {
+    id: ALFA,
+    status,
+    registered: true,
+    deletedAt: null,
+    profile: { name: "Alfa" },
+    members: [{ sub: giulia.sub, active: true, role: "responsible" }],
+    published: { courses: [] },
+  }
+  const stored = {
+    id: randomUUID(),
+    associationId: ALFA,
+    eventId: null,
+    authorSub: giulia.sub,
+    authorName: giulia.name,
+    submittedBySub: giulia.sub,
+    status: "submitted",
+    revision: 1,
+    content: content(),
+    resolution: null,
+    scheduledAt: null,
+    published: null,
+    createdAt: at(-5),
+    updatedAt: at(-5),
+    transitions: [],
+    ...promotion,
+  }
+  const service = createPromotionService(
+    {
+      registry: { get: async () => structuredClone(record), list: async () => [structuredClone(record)] },
+      catalogue: async () => [],
+      exams: [],
+      groups: [],
+      event: async () => event,
+      isUpload: () => false,
+    },
+    [stored]
+  )
+  return { service, stored }
+}
+const reviewerViewer = { sub: "rev", name: "Laura", promotionReviewer: true }
+
+void test("a suspended association's promotions can't be approved or scheduled, only sent back, rejected or published", async () => {
+  const channel = { targetIndex: 0, telegramId: null, title: "PoliAssociazioni" }
+  const submitted = lone({ status: "suspended" })
+  const id = submitted.stored.id
+  assert.equal(
+    await refusal(submitted.service.command(reviewerViewer, { action: "approve", id, revision: 1, groups: [channel] })),
+    "Reactivate the association before approving"
+  )
+  const approved = lone({ status: "suspended", promotion: { status: "approved", resolution: { groups: [channel] } } })
+  assert.equal(
+    await refusal(
+      approved.service.command(reviewerViewer, { action: "schedule", id: approved.stored.id, revision: 1, at: at(2) })
+    ),
+    "Reactivate the association before approving"
+  )
+  await approved.service.command(reviewerViewer, {
+    action: "markPublished",
+    id: approved.stored.id,
+    revision: 1,
+    at: at(0),
+    links: [{ resolutionIndex: 0, url: null }],
+  })
+  await submitted.service.command(reviewerViewer, { action: "requestChanges", id, revision: 1, reason: "Rivedi" })
+  assert.equal(
+    portalSubmissionError("Reactivate the association before approving", "x"),
+    "Riattiva l’associazione prima di approvare."
+  )
+})
+
+void test("a publication can't be dated before the approval", async () => {
+  const channel = { targetIndex: 0, telegramId: null, title: "PoliAssociazioni" }
+  const approvedAtTime = at(-1)
+  const { service, stored } = lone({
+    promotion: {
+      status: "approved",
+      resolution: { groups: [channel] },
+      transitions: [
+        {
+          id: randomUUID(),
+          kind: "transition",
+          from: "submitted",
+          to: "approved",
+          at: approvedAtTime,
+          actorSub: "rev",
+          actorName: "Laura",
+          body: "",
+          internal: false,
+          data: null,
+        },
+      ],
+    },
+  })
+  const publish = (when) =>
+    service.command(reviewerViewer, {
+      action: "markPublished",
+      id: stored.id,
+      revision: 1,
+      at: when,
+      links: [{ resolutionIndex: 0, url: null }],
+    })
+  assert.equal(await refusal(publish(at(-2))), "The publication can't be before the approval")
+  await publish(at(-0.5))
+})
+
+void test("an organizer that declined the Direttivo's event can't promote it as its own", async () => {
+  const event = (decision) => ({
+    associationId: ALFA,
+    managedBy: "polinetwork",
+    status: "approved",
+    content: { poster: null },
+    published: { content: { poster: null, coOrganizerIds: [] }, collaborationDecisions: { [ALFA]: decision } },
+  })
+  const create = (e) =>
+    lone({ event: e }).service.create(
+      { sub: giulia.sub, name: giulia.name },
+      { id: randomUUID(), associationId: ALFA, content: content(), eventId: randomUUID() }
+    )
+  assert.equal(
+    await refusal(create(event("declined"))),
+    "Promote an event of the association or one it confirmed as co-organizer"
+  )
+  await create(event("confirmed"))
+  // An association's own event is not the Direttivo's: its decisions say nothing about the organizer.
+  await create({ ...event("declined"), managedBy: "association" })
+  // The same rule decides which associations the dashboard offers the button to.
+  const own = [{ id: ALFA }]
+  const shown = (managedBy, decision) =>
+    promotableFor(
+      {
+        associationId: ALFA,
+        managedBy,
+        organizerConsent: { decision, canRespond: false },
+        status: "approved",
+        published: { coOrganizers: [], content: { startsAt: at(20), endsAt: null } },
+      },
+      own
+    ).length
+  assert.equal(shown("polinetwork", "declined"), 0)
+  assert.equal(shown("polinetwork", "confirmed"), 1)
+  assert.equal(shown("association", "declined"), 1)
 })
