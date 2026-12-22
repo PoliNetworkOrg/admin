@@ -75,6 +75,13 @@ void test("a translated failure keeps its kind for the MCP, and nothing of the o
     failureMessage("write", refused({ code: "CONFLICT", reason: "CLAIM_OPEN" })),
     `CONFLICT: ${PROJECT_PORTAL_ERRORS.CLAIM_OPEN}`
   )
+  // Not an owner any more: no permission is missing, so nothing to refresh.
+  assert.equal(
+    failureMessage("destructive", refused({ code: "FORBIDDEN", reason: "NOT_OWNER" })),
+    `FORBIDDEN: ${PROJECT_PORTAL_ERRORS.NOT_OWNER}`
+  )
+  // An ordinary refusal has no reason (the backend sends null) and keeps the hint.
+  assert.match(failureMessage("write", refused({ code: "FORBIDDEN", reason: null })), /refresh_permissions/)
 })
 
 void test("the prepared message names the account that asked", () => {
@@ -801,4 +808,10 @@ void test("a claim decided while the page loads makes it read the project once m
   assert.equal(reads, 0)
   for (const status of ["approved", "rejected"]) assert.equal(await projectAfterClaim(open, { status }, reread), owned)
   assert.equal(reads, 2)
+})
+
+void test("a logo over 4 megapixels is stopped before a draft is saved to hold it", async () => {
+  const { tooManyLogoPixels } = await import("../src/features/project-portal/project-logo.ts")
+  assert.equal(tooManyLogoPixels({ width: 2048, height: 2048 }), false)
+  assert.equal(tooManyLogoPixels({ width: 3000, height: 3000 }), true)
 })
