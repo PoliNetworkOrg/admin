@@ -1,7 +1,7 @@
 import type { z } from "zod"
 
 import { env } from "@/env"
-import { createUntypedBackendClient } from "@/server/backend.server"
+import { createBackendClient } from "@/server/backend.server"
 
 import {
   type ActInput,
@@ -30,20 +30,24 @@ export type ModerationApi = {
   log: (input: LogInput) => Promise<LogPage>
 }
 
+/** Parses an answer the published package types as `T`: a copy of the contract that falls behind it does not compile. */
+const parse = <T>(schema: z.ZodType<T>, answer: NoInfer<T>): T => schema.parse(answer)
+
 function backendModerationApi(accessToken: string | null): ModerationApi {
-  const client = createUntypedBackendClient(accessToken)
-  const query = async <T, I>(path: string, input: I, schema: z.ZodType<T>) =>
-    schema.parse(await client.query(`tg.${path}`, input))
+  const { moderation, auditLog } = createBackendClient(accessToken).tg
 
   return {
-    list: (input) => query("moderation.list", { ...input, limit: PAGE_SIZE }, itemPageSchema),
-    openCounts: () => query("moderation.openCounts", undefined, openCountsSchema),
-    act: async (input) => actResultSchema.parse(await client.mutation("tg.moderation.act", input)),
-    log: ({ view, ...input }) =>
-      query(
-        "auditLog.list",
-        { ...input, limit: PAGE_SIZE, ...(view === "review" ? { review: true } : { by: view }) },
-        logPageSchema
+    list: async (input) => parse(itemPageSchema, await moderation.list.query({ ...input, limit: PAGE_SIZE })),
+    openCounts: async () => parse(openCountsSchema, await moderation.openCounts.query()),
+    act: async (input) => parse(actResultSchema, await moderation.act.mutate(input)),
+    log: async ({ view, ...input }) =>
+      parse(
+        logPageSchema,
+        await auditLog.list.query({
+          ...input,
+          limit: PAGE_SIZE,
+          ...(view === "review" ? { review: true } : { by: view }),
+        })
       ),
   }
 }
