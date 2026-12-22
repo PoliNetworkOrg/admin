@@ -86,6 +86,11 @@ record di più domini resta futura; non ricostruire la palette per implementarla
 Conteggi (dalle procedure di conteggio del backend, admin#248/#260), segnalazioni, grant e andamento della creazione
 utenti Telegram sono implementati secondo i permessi. Quest'ultimo non misura utenti attivi o audience. Indicatori aggregati People/quote restano un incremento da definire sui domini attuali.
 
+**Richiesto: «Da fare» unico (N1, P0).** Overview deve mostrare in un solo elenco ciò che attende chi la apre: bonifici
+da rivedere, domande di iscrizione, incarichi rifiutati, segnalazioni, richieste di associazioni e progetti, firme in
+attesa. Ogni voce porta alla pagina dove si agisce e compare solo a chi ha il permesso per farlo. I pannelli di
+admin#253 e #255 confluiscono qui.
+
 ### 2.5 Consensi
 
 La prima iterazione People non costituisce il contratto corrente né certifica un processo definitivo di informative,
@@ -158,13 +163,14 @@ rifiuta con motivo o segna pagato manualmente. My area funziona anche senza sche
 e object ID Entra nello snapshot Auth#86. Nessuna ricevuta associativa numerata o firma CIE in questa fase.
 
 Backend#129 e admin#163 implementano quote e self-service; backend#130 compleanni e template italiani.
-Cessazione/ripristino, anteprima della decadenza e cancellazione di un account in attesa sono in admin#169, in
-bozza. La controparte backend#151 è chiusa senza merge. La revisione ha rilevato che la decadenza automatica al
-1° gennaio contrasta con lo Statuto, art. 11.1(a): la perdita della qualità di socio per quota non pagata è deliberata
-dall'Assemblea su proposta del Consiglio Direttivo, non prima di un mese dal mancato pagamento. Serve la decisione del
-Direttivo; poi cambiano anche la UI (motivo `lapsed` manuale, niente cancellazione di un espulso prima dell'efficacia,
-niente ripristino di se stessi) e il [design Soci](docs/people/soci.md), che descrive ancora il job automatico.
-La preview locale CSV del Libro Soci è integrata (backend#152, admin#173).
+Cessazione/ripristino, anteprima della decadenza e cancellazione di un account in attesa sono in admin#169, in bozza.
+La controparte backend#151 è chiusa senza merge. La revisione ha rilevato che la decadenza automatica al 1° gennaio
+contrasta con lo Statuto, art. 11.1(a): la perdita della qualità di socio per quota non pagata è deliberata
+dall'Assemblea su proposta del Consiglio Direttivo, non prima di un mese dal mancato pagamento. **Confermato in
+revisione il 22 dicembre:** la decadenza è deliberata dall'Assemblea e gestita con N5 (§19), non da un job automatico.
+Cambiano quindi anche la UI (motivo `lapsed` manuale, niente cancellazione di un espulso prima dell'efficacia, niente
+ripristino di se stessi) e il [design Soci](docs/people/soci.md), che descrive ancora il job automatico. La preview
+locale CSV del Libro Soci è integrata (backend#152, admin#173).
 
 ### 6.1 Iscrizione a socio dalla dashboard
 
@@ -194,11 +200,17 @@ Admit socio resta per i casi gestiti a mano.
 dei documenti accettati. Le domande rigettate o abbandonate hanno una scadenza di conservazione. Il limite di 30/90
 giorni e gli altri termini compaiono nella coda con la data di scadenza.
 
+**Minorenni.** In linea di principio possono iscriversi. Lo Statuto e il RRI non ne parlano, quindi le regole vanno
+definite prima di aprire le domande. Proposta: la domanda chiede la data di nascita e, sotto i 18 anni, i dati di un
+genitore o tutore, che conferma il consenso da un link ricevuto via email prima che la domanda arrivi al Direttivo.
+Restano da verificare il consenso privacy e il pagamento da parte del genitore, il voto in Assemblea e l'accesso alle
+cariche.
+
 **Fasi.** (1) Domanda, coda e delibera; (2) quota e iscrizione; (3) recesso, riesame ed espulsione con opposizione
 dell'Assemblea. La decadenza per quota non pagata è la proposta N5 (§19).
 
 **Da decidere:** chi registra la delibera (permesso nuovo o `soci:write`); se la presa d'atto in pagina basta o serve
-una firma; minorenni; se un candidato può pagare prima della delibera (lo Statuto dice dopo).
+una firma; le regole per i minorenni; se un candidato può pagare prima della delibera (lo Statuto dice dopo).
 
 ## 7. Team
 
@@ -340,23 +352,23 @@ personale e permessi correnti: restano configurazione e collaudo nell'ambiente t
 
 ## 19. Proposte di nuove funzionalità
 
-Idee non ancora coperte da un'issue. N3 e N4 sono condivise in revisione; le altre sono da valutare. Nessuna è
-assegnata. L'iscrizione a socio dalla dashboard è nel §6.1.
+Idee non ancora coperte da un'issue, approvate in revisione il 22 dicembre; N1 è indispensabile. Nessuna è assegnata. L'iscrizione a socio dalla dashboard è nel §6.1.
 
-| ID  | Proposta                                                                                                                                                                         | Problema che risolve                                                              | Priorità suggerita                          |
-| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------- |
-| N1  | **«Da fare» unico in Overview**: bonifici da rivedere, incarichi rifiutati, segnalazioni, richieste di associazioni e progetti, firme in attesa; con riepilogo email facoltativo | Le code sono divise per area; admin#253 e #255 creano due pannelli separati       | P1, dopo quelle PR: riusare il loro formato |
-| N2  | **Passaggio di consegne interno e revisione accessi**: ruoli a scadenza, elenco periodico di chi ha cosa, conferma o revoca                                                      | Al cambio di Direttivo servono ruoli temporanei che oggi non scadono da soli      | P1; richiede supporto in Auth               |
-| N3  | **Stato delle consegne email**: fallite o con esito ignoto, con motivo e reinvio confermato                                                                                      | Oggi il recupero delle email delle associazioni si fa in SQL seguendo un runbook  | P1                                          |
-| N4  | **Richieste privacy**: vista dei dati di una persona tra i domini, esportazione e cancellazione tracciata                                                                        | Non c'è un percorso per le richieste di accesso o cancellazione (backend#137)     | P1, dopo la policy di retention             |
-| N5  | **Soci per l'Assemblea**: elenco dei morosi da proporre, esito della delibera registrato sulla scheda, esportazione del Libro Soci                                               | La decadenza passa dall'Assemblea (§6); l'esportazione è solo prevista nel design | P0 se il Direttivo sceglie questo flusso    |
-| N6  | **Stato integrazioni**: bot, servizio collaborativo, worker LaTeX, Graph, posta, con ultimo controllo riuscito                                                                   | I guasti si scoprono dalle pagine che non rispondono                              | P2                                          |
+| ID  | Proposta                                                                                                                                                                         | Problema che risolve                                                              | Priorità suggerita                  |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ----------------------------------- |
+| N1  | **«Da fare» unico in Overview**: bonifici da rivedere, incarichi rifiutati, segnalazioni, richieste di associazioni e progetti, firme in attesa; con riepilogo email facoltativo | Le code sono divise per area; admin#253 e #255 creano due pannelli separati       | P0: riusare il formato di quelle PR |
+| N2  | **Passaggio di consegne interno e revisione accessi**: ruoli a scadenza, elenco periodico di chi ha cosa, conferma o revoca                                                      | Al cambio di Direttivo servono ruoli temporanei che oggi non scadono da soli      | P1; richiede supporto in Auth       |
+| N3  | **Stato delle consegne email**: fallite o con esito ignoto, con motivo e reinvio confermato                                                                                      | Oggi il recupero delle email delle associazioni si fa in SQL seguendo un runbook  | P1                                  |
+| N4  | **Richieste privacy**: vista dei dati di una persona tra i domini, esportazione e cancellazione tracciata                                                                        | Non c'è un percorso per le richieste di accesso o cancellazione (backend#137)     | P1, dopo la policy di retention     |
+| N5  | **Soci per l'Assemblea**: elenco dei morosi da proporre, esito della delibera registrato sulla scheda, esportazione del Libro Soci                                               | La decadenza passa dall'Assemblea (§6); l'esportazione è solo prevista nel design | P0                                  |
+| N6  | **Stato integrazioni**: bot, servizio collaborativo, worker LaTeX, Graph, posta, con ultimo controllo riuscito                                                                   | I guasti si scoprono dalle pagine che non rispondono                              | P2                                  |
 
 ## 20. Decisioni aperte e prossimo ordine
 
 **Decisioni da prendere**
 
-1. Direttivo: decadenza dei soci (§6) e consenso ai segnali per le raccomandazioni (backend#205).
+1. Direttivo: regole per i minorenni e domande aperte sull'iscrizione (§6.1); consenso ai segnali per le
+   raccomandazioni (backend#205).
 2. Ordine tra admin#229 (tipi dal pacchetto backend, ha conflitti) e le due pile: integrarla in mezzo obbliga a
    ribasare tutte le PR e a riscrivere i contratti copiati.
 3. Chiudere le PR superate: admin#183, #75 (template email) e #53 (Better Auth, che admin non usa).
@@ -367,9 +379,10 @@ assegnata. L'iscrizione a socio dalla dashboard è nel §6.1.
 2. Associazioni: #249 con backend#247; poi aprire le PR backend #241, #242, #243 (con auth#120), #245, #246, ciascuna
    prima della PR admin corrispondente.
 3. Progetti: revisionare e integrare la pila a partire dalla base, backend prima.
-4. Soci: decisione, backend sostitutivo di #151, admin#169; poi l'iscrizione dalla dashboard (§6.1).
-5. Collaudi reali: Soci, Regolamenti, eSign, MCP, audit, portale associazioni, Documenti.
-6. Sicurezza e privacy (§16.3), censimento #145, consensi, localizzazione.
+4. «Da fare» in Overview (N1), a partire dalle code esistenti; le altre si aggiungono quando arrivano.
+5. Soci: backend sostitutivo di #151, admin#169 con la decadenza manuale (N5); poi l'iscrizione dalla dashboard (§6.1).
+6. Collaudi reali: Soci, Regolamenti, eSign, MCP, audit, portale associazioni, Documenti.
+7. Sicurezza e privacy (§16.3), censimento #145, consensi, localizzazione.
 
 ## 21. Fonti della revisione
 

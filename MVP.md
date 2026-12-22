@@ -28,9 +28,10 @@ sono traguardi distinti: le caselle seguenti non attestano produzione.
 - [ ] **Libro Soci:** collaudare la preview locale e decidere la modalità di applicazione dei dati.
 - [ ] **Soci reale:** ammissione e registrazione esistenti, numero univoco, My area senza scheda People, identità Entra,
       upload/sostituzione prova, review sul file corrente, rifiuto e pagamento manuale, annualità/esenzioni ed email.
-- [ ] **Ciclo Soci residuo:** cessazione/ripristino, decadenza automatica e coda/cancellazione account secondo il design.
-      Admin#169 è in bozza, backend#151 chiusa senza merge. La decadenza automatica contrasta con lo Statuto art. 11.1(a):
-      serve la decisione del Direttivo ([PRD §6](PRD_Admin_Dashboard_PoliNetwork.md#6-soci-e-quote)).
+- [ ] **Ciclo Soci residuo:** cessazione/ripristino, decadenza deliberata dall'Assemblea (PRD N5) e coda/cancellazione account secondo il design.
+      Admin#169 è in bozza, backend#151 chiusa senza merge. La decadenza automatica è scartata perché contrasta con lo Statuto art. 11.1(a):
+      confermata la decadenza manuale in revisione il 22 dicembre ([PRD §6](PRD_Admin_Dashboard_PoliNetwork.md#6-soci-e-quote)).
+- [ ] **«Da fare» in Overview:** un solo elenco di ciò che attende chi la apre, secondo i permessi ([PRD §2.4](PRD_Admin_Dashboard_PoliNetwork.md#24-overview)).
 - [ ] **Regolamenti reale:** collab e worker isolato, due editor, permessi per bozza/deleghe e revoche, compile/diff,
       approvazione, GitHub App, pubblicazione e destinatari notifiche, compreso il bot Telegram.
 - [ ] **Documenti pubblici:** popolare categorie e versioni approvate e verificare download e viewer PDF.

@@ -38,6 +38,7 @@ Main indica codice integrato, non deploy verificato. Baseline e fonti nel PRD §
 | 24  | Sicurezza e privacy                       | Issue aperte (PRD §16.3)                            | P0/P1                                             |
 | 25  | Ruolo Maintainer in sola lettura          | admin#41, da rivalutare con l'RBAC attuale          | P2                                                |
 | 26  | Iscrizione a socio dalla dashboard        | Da progettare (PRD §6.1)                            | P1: domanda, delibera, quota, iscrizione, recesso |
+| 27  | «Da fare» unico in Overview               | Da progettare (PRD §2.4, N1)                        | P0: indispensabile                                |
 
 Le proposte nuove (N1–N6) sono nel [PRD §19](PRD_Admin_Dashboard_PoliNetwork.md#19-proposte-di-nuove-funzionalità).
 
