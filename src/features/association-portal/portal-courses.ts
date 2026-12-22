@@ -28,14 +28,46 @@ export function coursesDiscountHint(percent: number) {
   return `Le promozioni nei gruppi del corso indicato costano il ${percent}% del prezzo.`
 }
 
-/** "Triennale · Milano Leonardo, Cremona": what tells apart two courses with the same name. */
-export function courseDetail(course: CatalogueCourse) {
-  return [LEVEL_LABEL[course.level], course.campuses.join(", ")].filter(Boolean).join(" · ")
+/** A course, or a degree the filter shows once with every code it has (`courseFilterChoices`). */
+type CourseOption = CatalogueCourse & { codes?: readonly number[] }
+
+/** Kept only until its students finish: no first year is offered any more. */
+const phasedOut = (course: CatalogueCourse) => course.regulation === "270"
+
+/** "DM 96/23" or "DM 270, in esaurimento", named as People does; empty from a backend that does not send it. */
+export function regulationLabel(course: CatalogueCourse) {
+  return course.regulation && `DM ${course.regulation}${phasedOut(course) ? ", in esaurimento" : ""}`
 }
 
-/** "Ingegneria Informatica (358)": two versions of a degree can share a name, so a label keeps the code. */
-export function courseLabel(course: CatalogueCourse) {
-  return `${course.name} (${course.code})`
+/** Polimi lists a degree once per regulation, with different codes: same name, level and school are one degree. */
+const degreeKey = (course: CatalogueCourse) => JSON.stringify([course.school, course.level, course.name])
+
+/** These course codes with the other codes of the same degrees; without the catalogue, only these. */
+export function degreeCodes(codes: readonly number[], courses: readonly CatalogueCourse[] = []) {
+  const listed = new Set(codes)
+  const degrees = new Set(courses.filter((course) => listed.has(course.code)).map(degreeKey))
+  return new Set([...codes, ...courses.filter((course) => degrees.has(degreeKey(course))).map((course) => course.code)])
+}
+
+/** The courses in their order, with the codes of one degree together: the current regulation's first. */
+function currentFirst<T extends CatalogueCourse>(courses: readonly T[]) {
+  const degrees = new Map<string, T[]>()
+  for (const course of courses) degrees.set(degreeKey(course), [...(degrees.get(degreeKey(course)) ?? []), course])
+  return [...degrees.values()].map((codes) =>
+    codes.toSorted((a, b) => Number(b.active) - Number(a.active) || Number(phasedOut(a)) - Number(phasedOut(b)))
+  )
+}
+
+/** "Triennale · DM 270, in esaurimento · Milano Leonardo, Cremona": what tells apart two courses with the same name. */
+export function courseDetail(course: CourseOption) {
+  // A degree shown once is under both regulations.
+  const regulation = (course.codes?.length ?? 1) > 1 ? "" : regulationLabel(course)
+  return [LEVEL_LABEL[course.level], regulation, course.campuses.join(", ")].filter(Boolean).join(" · ")
+}
+
+/** "Ingegneria Informatica (358)": two versions of a degree share a name, so a label keeps the code (or both). */
+export function courseLabel(course: CourseOption) {
+  return `${course.name} (${(course.codes ?? [course.code]).join(", ")})`
 }
 
 /** "Ingegneria Informatica (358) · Triennale · Milano Leonardo, Cremona", as an option reads. */
@@ -50,23 +82,28 @@ export function courseName(catalogue: CourseCatalogue | null, code: number) {
 }
 
 /** Matches a course by name or code, ignoring case and accents. */
-export function courseMatches(course: CatalogueCourse, query: string) {
+export function courseMatches(course: CourseOption, query: string) {
   const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("it")
   const needle = fold(query.trim())
   if (!needle) return true
-  return fold(course.name).includes(needle) || String(course.code).includes(needle)
+  return (
+    fold(course.name).includes(needle) || (course.codes ?? [course.code]).some((code) => String(code).includes(needle))
+  )
 }
 
-export type CourseGroup = { value: string; items: CatalogueCourse[] }
+export type CourseGroup<T extends CatalogueCourse = CatalogueCourse> = { value: string; items: T[] }
 
 /**
- * The courses that can be chosen, grouped by school, then level ("Scuola 3I · Triennale"), in the catalogue's order. A
- * course no longer offered is never offered: it stays only where a profile already lists it. The index's filter keeps
+ * The courses that can be chosen, grouped by school, then level ("Scuola 3I · Triennale"), in the catalogue's order
+ * but with a degree's current code before the one being phased out. A course no longer offered is never offered: it stays only where a profile already lists it. The index's filter keeps
  * those (`inactive`), to find the profiles that list them.
  */
-export function courseGroups(courses: readonly CatalogueCourse[], { inactive = false } = {}): CourseGroup[] {
-  const groups = new Map<string, CatalogueCourse[]>()
-  for (const course of courses) {
+export function courseGroups<T extends CatalogueCourse>(
+  courses: readonly T[],
+  { inactive = false } = {}
+): CourseGroup<T>[] {
+  const groups = new Map<string, T[]>()
+  for (const course of currentFirst(courses).flat()) {
     if (!course.active && !inactive) continue
     const label = `Scuola ${SCHOOL_LABEL[course.school]} · ${LEVEL_LABEL[course.level]}`
     groups.set(label, [...(groups.get(label) ?? []), course])
@@ -102,21 +139,29 @@ export function setChange<T>(before: readonly T[], after: readonly T[]) {
   return added.length || removed.length ? { added, removed } : null
 }
 
-/** What the index filters by: a course code, `cross` for the cross-programme associations, and a campus. */
+/** A degree as the "Corso" filter offers it: its current course, with every code it goes by. */
+export type FilterCourse = CatalogueCourse & { codes: number[] }
+
+/** What the index filters by: a course code (any of its degree's), `cross` for the cross-programme associations, and a campus. */
 export type CourseFilter = { course: number | "cross" | null; campus: string | null }
 
 type Placed = Pick<Profile, "courses" | "crossProgramme" | "campuses">
 
 /**
- * Whether an association matches the filters. A cross-programme association refers to every course, so it matches any
- * course; `cross` keeps only those.
+ * Whether an association matches the filters. A course matches by its degree: any of the codes `choices` gives it. A
+ * cross-programme association refers to every course, so it matches any course; `cross` keeps only those.
  */
-export function matchesCourseFilter(entry: Placed | undefined, filter: CourseFilter) {
+export function matchesCourseFilter(
+  entry: Placed | undefined,
+  filter: CourseFilter,
+  choices: readonly FilterCourse[] | null = null
+) {
   if (filter.course === null && filter.campus === null) return true
   if (!entry) return false
-  const course =
-    filter.course === null ||
-    (filter.course === "cross" ? entry.crossProgramme : entry.crossProgramme || entry.courses.includes(filter.course))
+  const { course: chosen } = filter
+  const names = (code: number) =>
+    code === chosen || choices?.some((choice) => choice.code === chosen && choice.codes.includes(code))
+  const course = chosen === null || entry.crossProgramme || (chosen !== "cross" && entry.courses.some(names))
   return course && (filter.campus === null || entry.campuses.includes(filter.campus))
 }
 
@@ -129,18 +174,21 @@ export function searchByNameAndPlace<T>(
   entries: readonly T[],
   named: (entry: T) => boolean,
   placed: (entry: T) => Placed | undefined,
-  filter: CourseFilter
+  filter: CourseFilter,
+  choices: readonly FilterCourse[] | null = null
 ) {
   const byName = entries.filter(named)
-  return { byName, results: byName.filter((entry) => matchesCourseFilter(placed(entry), filter)) }
+  return { byName, results: byName.filter((entry) => matchesCourseFilter(placed(entry), filter, choices)) }
 }
 
 /**
  * The courses the "Corso" filter offers: every course still offered, whether or not a published profile names it (a
- * cross-programme association matches them all), and those no longer offered that a published profile still names.
+ * cross-programme association matches them all), and those no longer offered that a published profile still names. A
+ * degree listed under two codes is one choice, and finds the associations that name either.
  */
-export function courseFilterChoices(catalogue: CourseCatalogue, named: ReadonlySet<number>) {
-  return catalogue.courses.filter((course) => course.active || named.has(course.code))
+export function courseFilterChoices(catalogue: CourseCatalogue, named: ReadonlySet<number>): FilterCourse[] {
+  const listed = catalogue.courses.filter((course) => course.active || named.has(course.code))
+  return currentFirst(listed).map((codes) => ({ ...codes[0], codes: codes.map((course) => course.code) }))
 }
 
 /**
@@ -159,7 +207,9 @@ export function courseFilterOptions(entries: readonly Placed[], catalogue: Cours
   }
 }
 
-/** The filter without a choice no longer offered (another operator changed a profile): it would hide everything unseen. */
+/**
+ * The filter without a choice no longer offered (another operator changed a profile): it would hide everything unseen.
+ */
 export function offeredCourseFilter(filter: CourseFilter, options: ReturnType<typeof courseFilterOptions>) {
   const { course, campus } = filter
   const offered =

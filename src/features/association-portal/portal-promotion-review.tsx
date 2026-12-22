@@ -217,6 +217,7 @@ export function ApproveDialog({
     ? promotionCost(p.content.targets, {
         rules: credits.rules,
         courses,
+        catalogue: catalogue?.courses,
         examCourses: exams.examCourses,
         bonusBalance: credits.account?.balance.bonus ?? 0,
         groupCount: (index) => groups.filter((group) => group.targetIndex === index).length,
