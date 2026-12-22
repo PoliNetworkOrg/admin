@@ -6,6 +6,8 @@ import { originalError } from "../lib/translated-error.ts"
 import type { OperationKind } from "./operation.ts"
 
 const trpcCodeSchema = z.object({ code: z.string() })
+/** A refusal the backend explains (`error.data.reason`), such as managing a project no longer: no permission is missing. */
+const reasonedSchema = z.object({ reason: z.string() })
 
 const DENIED =
   "This account may not run this operation. If the user has just been given the permission, call refresh_permissions and try again."
@@ -22,7 +24,8 @@ export function failureMessage(kind: OperationKind, error: unknown) {
   const original = originalError(error)
   const code = original instanceof TRPCClientError ? (trpcCodeSchema.safeParse(original.data).data?.code ?? null) : null
   const message = error instanceof Error ? error.message : "The operation failed."
-  if (code === "UNAUTHORIZED" || code === "FORBIDDEN") return `${DENIED} (${message})`
+  const reasoned = original instanceof TRPCClientError && reasonedSchema.safeParse(original.data).success
+  if (code === "UNAUTHORIZED" || (code === "FORBIDDEN" && !reasoned)) return `${DENIED} (${message})`
   if (code) return `${code}: ${message}`
   if (message === "UNAUTHORIZED") return DENIED
   // The connection to the backend failed or timed out without an answer: a write may have gone through. Validation
