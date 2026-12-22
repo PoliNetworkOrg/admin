@@ -13,6 +13,9 @@ import {
   fieldHintId,
   InlineAlert,
   SelectField,
+  Sensitive,
+  SensitiveDetails,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { appToast } from "@/components/shell"
 import { Button } from "@/components/ui/button"
@@ -103,6 +106,7 @@ export function AddPeopleDialog({ open, onOpenChange }: { open: boolean; onOpenC
   const loadCourses = useServerFn(getCourses)
   const [step, setStep] = useState<Step>({ step: "rows" })
   const [text, setText] = useState("")
+  const unlessPrivate = useUnlessPrivate()
   const [table, setTable] = useState<string[][]>([])
   const [header, setHeader] = useState(false)
   const [mapping, setMapping] = useState<ColumnMapping>([])
@@ -344,7 +348,7 @@ export function AddPeopleDialog({ open, onOpenChange }: { open: boolean; onOpenC
           end: (
             <label className="flex min-h-9 cursor-pointer items-center gap-2 text-[13px] font-medium">
               <Checkbox
-                aria-label={`Add ${row.name} anyway`}
+                aria-label={unlessPrivate(`Add ${row.name} anyway`, "Add this person anyway")}
                 checked={anyway}
                 onCheckedChange={(checked) =>
                   setAllowed((current) => {
@@ -412,7 +416,7 @@ export function AddPeopleDialog({ open, onOpenChange }: { open: boolean; onOpenC
         return (
           <>
             <p className="text-[14px]">
-              {`${pluralize(dataRows.length, "row")}. Say what each column holds; columns you don't need stay out.`}
+              <SensitiveDetails>{`${pluralize(dataRows.length, "row")}. Say what each column holds; columns you don't need stay out.`}</SensitiveDetails>
             </p>
             <label className="flex items-start gap-2.5 text-[14px]">
               <Checkbox
@@ -437,7 +441,13 @@ export function AddPeopleDialog({ open, onOpenChange }: { open: boolean; onOpenC
                         {header && table[0]?.[column] ? table[0][column] : `Column ${column + 1}`}
                       </span>
                       <span className="truncate text-xs text-(--pn-fg-muted)">
-                        {samples.length ? `e.g. ${samples.join(", ")}` : "Empty"}
+                        {samples.length ? (
+                          <>
+                            e.g. <Sensitive>{samples.join(", ")}</Sensitive>
+                          </>
+                        ) : (
+                          "Empty"
+                        )}
                       </span>
                     </label>
                     <SelectField<ColumnChoice>
@@ -473,15 +483,17 @@ export function AddPeopleDialog({ open, onOpenChange }: { open: boolean; onOpenC
         return (
           <>
             <p className="text-[14px]">
-              {[
-                ready.length ? `${pluralize(ready.length, "person")} will be added.` : "Nobody will be added.",
-                duplicates
-                  ? `${pluralize(duplicates, "row")} look${duplicates === 1 ? "s" : ""} like someone already in People or another row: tick Add anyway only for someone else.`
-                  : null,
-                refused ? `${pluralize(refused, "row")} can't be added, as each one says.` : null,
-              ]
-                .filter(Boolean)
-                .join(" ")}
+              <SensitiveDetails>
+                {[
+                  ready.length ? `${pluralize(ready.length, "person")} will be added.` : "Nobody will be added.",
+                  duplicates
+                    ? `${pluralize(duplicates, "row")} look${duplicates === 1 ? "s" : ""} like someone already in People or another row: tick Add anyway only for someone else.`
+                    : null,
+                  refused ? `${pluralize(refused, "row")} can't be added, as each one says.` : null,
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+              </SensitiveDetails>
             </p>
             {ready.length ? (
               <fieldset className="flex flex-col gap-3">
@@ -511,9 +523,11 @@ export function AddPeopleDialog({ open, onOpenChange }: { open: boolean; onOpenC
                   <span className="flex flex-col gap-0.5">
                     <span className="font-medium">Send their invites</span>
                     <span className="text-xs text-(--pn-fg-muted)">
-                      {withEmail
-                        ? `An email to each of the ${pluralize(withEmail, "person")} with a contact email, with a link to link their account. The outbox sends about 20 a minute; the results say how long it takes.`
-                        : "Nobody here has a contact email."}
+                      {withEmail ? (
+                        <SensitiveDetails>{`An email to each of the ${pluralize(withEmail, "person")} with a contact email, with a link to link their account. The outbox sends about 20 a minute; the results say how long it takes.`}</SensitiveDetails>
+                      ) : (
+                        "Nobody here has a contact email."
+                      )}
                     </span>
                   </span>
                 </label>
@@ -531,17 +545,19 @@ export function AddPeopleDialog({ open, onOpenChange }: { open: boolean; onOpenC
         return (
           <>
             <p className="text-[14px]">
-              {[
-                `${pluralize(results.created, "person")} added.`,
-                counts.skipped ? `${counts.skipped} skipped.` : null,
-                counts.failed ? `${counts.failed} not added.` : null,
-              ]
-                .filter(Boolean)
-                .join(" ")}
+              <SensitiveDetails>
+                {[
+                  `${pluralize(results.created, "person")} added.`,
+                  counts.skipped ? `${counts.skipped} skipped.` : null,
+                  counts.failed ? `${counts.failed} not added.` : null,
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+              </SensitiveDetails>
             </p>
             {results.problems.map((text) => (
               <InlineAlert key={text} tone="warning">
-                {text}
+                <SensitiveDetails>{text}</SensitiveDetails>
               </InlineAlert>
             ))}
             {results.invites ? (

@@ -2,7 +2,17 @@ import { Link, useNavigate } from "@tanstack/react-router"
 import { FileSignature, Files, Plus } from "lucide-react"
 import { useDeferredValue, useMemo, useState } from "react"
 
-import { AvatarGroup, DataTable, type DataTableColumn, EmptyState, Hint, InlineAlert } from "@/components/primitives"
+import {
+  AvatarGroup,
+  DataTable,
+  type DataTableColumn,
+  EmptyState,
+  Hint,
+  InlineAlert,
+  Sensitive,
+  SensitiveDetails,
+  useUnlessPrivate,
+} from "@/components/primitives"
 import { SegmentedControl } from "@/components/primitives/segmented-control"
 import { Count, PageBar, PageContent, Toolbar, useCan } from "@/components/shell"
 import { Button } from "@/components/ui/button"
@@ -45,10 +55,50 @@ function NewRequestButton({ variant = "default" }: { variant?: "default" | "outl
  * Whom a request in progress waits on; the viewer's own turn shows as a badge, so it keeps the progress. A lone signer
  * has no progress to show: the avatar stands alone.
  */
-function turnText(request: EsignRequest) {
-  const name = request.signers.find((s) => s.sub === request.turn[0])?.name
-  if (request.myTurn || !name) return request.signers.length > 1 ? signedProgress(request) : null
-  return request.turn.length > 1 ? `Waiting for ${name} and ${request.turn.length - 1} more` : `Waiting for ${name}`
+function turnName(request: EsignRequest) {
+  return request.signers.find((s) => s.sub === request.turn[0])?.name
+}
+
+function TurnText({ request }: { request: EsignRequest }) {
+  const name = turnName(request)
+  if (request.myTurn || !name)
+    return request.signers.length > 1 ? <SensitiveDetails>{signedProgress(request)}</SensitiveDetails> : null
+  return (
+    <>
+      Waiting for <Sensitive>{name}</Sensitive>
+      {request.turn.length > 1 && (
+        <>
+          {" "}
+          and <Sensitive>{request.turn.length - 1}</Sensitive> more
+        </>
+      )}
+    </>
+  )
+}
+
+function hasTurnText(request: EsignRequest) {
+  return (
+    request.status === "in_progress" && (request.signers.length > 1 || (!request.myTurn && Boolean(turnName(request))))
+  )
+}
+
+function SignersCell({ request }: { request: EsignRequest }) {
+  const unlessPrivate = useUnlessPrivate()
+  const text = hasTurnText(request) && <TurnText request={request} />
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <AvatarGroup
+        people={request.signers.map((s) => ({ id: s.id, name: s.name }))}
+        max={4}
+        listLabel={`Signers of ${unlessPrivate(request.title, "the document")}`}
+      />
+      {text && (
+        <Hint overflowOnly label={text}>
+          <span className="min-w-0 truncate text-[13px] text-(--pn-fg-muted) tabular-nums">{text}</span>
+        </Hint>
+      )}
+    </span>
+  )
 }
 
 const columns: DataTableColumn<EsignRequest>[] = [
@@ -59,8 +109,12 @@ const columns: DataTableColumn<EsignRequest>[] = [
     mobile: "main",
     cell: (r) => (
       <span className="flex min-w-0 flex-col">
-        <span className="truncate font-medium">{r.title}</span>
-        <span className="truncate text-xs text-(--pn-fg-muted)">Requested by {r.createdByName}</span>
+        <span className="truncate font-medium">
+          <Sensitive>{r.title}</Sensitive>
+        </span>
+        <span className="truncate text-xs text-(--pn-fg-muted)">
+          Requested by <Sensitive>{r.createdByName}</Sensitive>
+        </span>
       </span>
     ),
   },
@@ -70,23 +124,7 @@ const columns: DataTableColumn<EsignRequest>[] = [
     label: "Signers",
     width: 260,
     priority: 1,
-    cell: (r) => {
-      const text = r.status === "in_progress" ? turnText(r) : null
-      return (
-        <span className="flex min-w-0 items-center gap-2">
-          <AvatarGroup
-            people={r.signers.map((s) => ({ id: s.id, name: s.name }))}
-            max={4}
-            listLabel={`Signers of ${r.title}`}
-          />
-          {text && (
-            <Hint overflowOnly label={text}>
-              <span className="min-w-0 truncate text-[13px] text-(--pn-fg-muted) tabular-nums">{text}</span>
-            </Hint>
-          )}
-        </span>
-      )
-    },
+    cell: (r) => <SignersCell request={r} />,
   },
   {
     id: "created",
@@ -116,6 +154,7 @@ export function EsignRequestsPage({
   // Until hydration a Mac may be an iPad: both the button and the note render, and CSS shows one.
   const device = useSigningDevice()
   const navigate = useNavigate()
+  const unlessPrivate = useUnlessPrivate()
   const [query, setQuery] = useState("")
   const deferred = useDeferredValue(query.trim().toLocaleLowerCase())
   const inbox = scope === "inbox"
@@ -155,7 +194,7 @@ export function EsignRequestsPage({
                   render={<Link to="/dashboard/esign/sign" />}
                 >
                   {/* What the batch it opens holds: the first ten, which it says. */}
-                  <Files aria-hidden /> Sign {Math.min(waiting, MAX_BATCH)} together
+                  <Files aria-hidden /> Sign <Sensitive>{Math.min(waiting, MAX_BATCH)}</Sensitive> together
                 </Button>
               )
             : canManage && <NewRequestButton />
@@ -210,7 +249,7 @@ export function EsignRequestsPage({
           rows={visible}
           getRowId={(r) => r.id}
           rowHref={(r) => `/dashboard/esign/requests/${r.id}`}
-          rowLabel={(r) => r.title}
+          rowLabel={(r) => unlessPrivate(r.title, "Request")}
           onRowClick={(r) => void navigate({ to: "/dashboard/esign/requests/$requestId", params: { requestId: r.id } })}
           empty={
             requests.length === 0 ? (

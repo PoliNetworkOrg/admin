@@ -3,7 +3,15 @@ import { useServerFn } from "@tanstack/react-start"
 import { RotateCw, Undo2 } from "lucide-react"
 import { type ReactNode, useState } from "react"
 
-import { buttonMotion, ConfirmDialog, InlineAlert, type KeyValueItem, type StatusTone } from "@/components/primitives"
+import {
+  buttonMotion,
+  ConfirmDialog,
+  InlineAlert,
+  type KeyValueItem,
+  sensitive,
+  Sensitive,
+  type StatusTone,
+} from "@/components/primitives"
 import { appToast } from "@/components/shell"
 import { Button } from "@/components/ui/button"
 
@@ -113,7 +121,7 @@ export function verificationItems(
           key: "Email indicata",
           value: (
             <a className="break-all underline" href={`mailto:${encodeURIComponent(verification.email)}`}>
-              {verification.email}
+              <Sensitive>{verification.email}</Sensitive>
             </a>
           ),
         },
@@ -124,7 +132,7 @@ export function verificationItems(
           key: "Telefono indicato",
           value: (
             <a className="break-all underline" href={`tel:${verification.phone.replace(/[^+\d]/g, "")}`}>
-              {verification.phone}
+              <Sensitive>{verification.phone}</Sensitive>
             </a>
           ),
         },
@@ -143,13 +151,15 @@ export function verificationItems(
             {...(verification.channel === "whatsapp" && { target: "_blank", rel: "noreferrer" })}
           >
             {verification.channel === "email"
-              ? `Scrivi a ${verification.to}`
-              : `Scrivi su WhatsApp al ${verification.to}`}
+              ? sensitive`Scrivi a ${verification.to}`
+              : sensitive`Scrivi su WhatsApp al ${verification.to}`}
           </a>
         ) : verification.channel === "email" ? (
-          <span className="break-all">Email a {verification.to}</span>
+          <span className="break-all">
+            Email a <Sensitive>{verification.to}</Sensitive>
+          </span>
         ) : (
-          `Messaggio WhatsApp al ${verification.to}`
+          sensitive`Messaggio WhatsApp al ${verification.to}`
         )
       return [{ key: "Verifica", value: label }]
     }

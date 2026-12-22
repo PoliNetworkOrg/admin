@@ -38,7 +38,7 @@ import { DraftActions } from "../draft-actions"
 import { parseDocument, type StructureNode } from "../latex-structure"
 import { MembersDialog } from "../members-dialog"
 import { downloadPdf, PdfDialog, usePdfDialog } from "../pdf-dialog"
-import { DraftKindMark, DraftSecretMark, DraftStateBadge } from "../regulations-ui"
+import { DraftKindMark, DraftSecretMark, DraftStateBadge, DraftTitle } from "../regulations-ui"
 import type {
   Assignment,
   CommentThread,
@@ -404,7 +404,7 @@ export function EditorPage({ draft, members }: { draft: Draft; members: Assignme
       <PageBar
         back={BACK}
         crumb="Bozze"
-        context={draft.title}
+        context={<DraftTitle draft={draft} />}
         right={
           <>
             {draft.can.assign ? (
@@ -429,8 +429,10 @@ export function EditorPage({ draft, members }: { draft: Draft; members: Assignme
       <PageContent fill>
         <div className="@container/editor flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
-              <h1 className="min-w-0 truncate text-[22px]/8 font-semibold tracking-[-0.01em]">{draft.title}</h1>
+            <div className="flex min-w-0 flex-[1_1_18rem] flex-wrap items-center gap-2.5">
+              <h1 className="min-w-0 truncate text-[22px]/8 font-semibold tracking-[-0.01em]">
+                <DraftTitle draft={draft} />
+              </h1>
               <DraftStateBadge state={draft.state} label={stateLabel} />
               <DraftKindMark kind={draft.kind} />
               <DraftSecretMark secret={draft.secret} />
@@ -646,7 +648,7 @@ export function EditorPage({ draft, members }: { draft: Draft; members: Assignme
                     pdfFile
                       ? () =>
                           viewer.show({
-                            title: draft.title,
+                            title: <DraftTitle draft={draft} />,
                             description: "L'ultima compilazione riuscita della bozza.",
                             load: async () => pdfFile,
                           })

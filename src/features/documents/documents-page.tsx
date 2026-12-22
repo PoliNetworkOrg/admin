@@ -28,6 +28,8 @@ import {
   Hint,
   IconButton,
   RowActions,
+  Sensitive,
+  SensitiveDetails,
   StatusBadge,
   useFocusAfterRemoval,
 } from "@/components/primitives"
@@ -340,7 +342,8 @@ export function DocumentsPage({ categories: loaded }: { categories: DocumentCate
                 <div className="flex min-w-0 flex-1 flex-col">
                   <h2 className="truncate text-[18px] leading-6 font-semibold">{category.title}</h2>
                   <span className="truncate text-[13px] text-(--pn-fg-muted)">
-                    <span className="font-mono">{category.slug}</span>, {pluralize(documents.length, "document")}
+                    <span className="font-mono">{category.slug}</span>,{" "}
+                    <SensitiveDetails>{pluralize(documents.length, "document")}</SensitiveDetails>
                   </span>
                   {category.description ? (
                     <p className="mt-1.5 text-[14px] whitespace-pre-line wrap-anywhere text-(--pn-fg-muted)">
@@ -465,9 +468,15 @@ export function DocumentsPage({ categories: loaded }: { categories: DocumentCate
         onOpenChange={setDeleteCategoryOpen}
         title="Delete category?"
         description={
-          category && category.documents.length > 0
-            ? `${category.title} still has ${pluralize(category.documents.length, "document")}: move or delete them first, since only an empty category can be deleted.`
-            : `${category?.title ?? "This category"} is removed from the website. This cannot be undone.`
+          category && category.documents.length > 0 ? (
+            <>
+              {category.title} still has{" "}
+              <SensitiveDetails>{pluralize(category.documents.length, "document")}</SensitiveDetails>: move or delete
+              them first, since only an empty category can be deleted.
+            </>
+          ) : (
+            `${category?.title ?? "This category"} is removed from the website. This cannot be undone.`
+          )
         }
         confirmLabel="Delete category"
         onConfirm={async () => {
@@ -490,11 +499,25 @@ export function DocumentsPage({ categories: loaded }: { categories: DocumentCate
         title="Delete document?"
         finalFocus={documentFocus.target}
         description={
-          deletingDocument
-            ? deletingDocument.versions.length === 0
-              ? `${deletingDocument.title} is deleted. It has no versions, so it isn't on the website. This cannot be undone.`
-              : `${deletingDocument.title} and ${deletingDocument.versions.length === 1 ? "its only version" : `all ${pluralize(deletingDocument.versions.length, "version")}`} are deleted with their PDFs, and its link on the website stops working. This cannot be undone.`
-            : ""
+          deletingDocument ? (
+            deletingDocument.versions.length === 0 ? (
+              `${deletingDocument.title} is deleted. It has no versions, so it isn't on the website. This cannot be undone.`
+            ) : (
+              <>
+                {deletingDocument.title} and{" "}
+                {deletingDocument.versions.length === 1 ? (
+                  "its only version"
+                ) : (
+                  <>
+                    all <SensitiveDetails>{pluralize(deletingDocument.versions.length, "version")}</SensitiveDetails>
+                  </>
+                )}{" "}
+                are deleted with their PDFs, and its link on the website stops working. This cannot be undone.
+              </>
+            )
+          ) : (
+            ""
+          )
         }
         confirmLabel="Delete document"
         onConfirm={async () => {
@@ -687,7 +710,7 @@ function CategoryPill({
           {isUnlisted(category) ? <span className="sr-only"> (not on the website)</span> : null}
         </span>
         <span className="ml-auto font-mono text-xs font-normal text-(--pn-fg-muted) tabular-nums max-[1099px]:ml-1">
-          {formatNumber(category.documents.length)}
+          <Sensitive>{formatNumber(category.documents.length)}</Sensitive>
         </span>
       </button>
     </div>
@@ -789,7 +812,7 @@ function DocumentRowView({
             ref={sortableRefs.handleRef}
             type="button"
             aria-label={`Reorder ${document.title}`}
-            className="-my-2 -mr-2 -ml-4 flex size-8 shrink-0 cursor-grab items-center justify-center rounded-(--pn-r-2) text-(--pn-fg-subtle) select-none hover:text-(--pn-fg-muted) active:cursor-grabbing"
+            className="tap-target -my-2 -mr-2 -ml-4 flex size-8 shrink-0 cursor-grab items-center justify-center rounded-(--pn-r-2) text-(--pn-fg-subtle) select-none hover:text-(--pn-fg-muted) active:cursor-grabbing"
           >
             <GripVertical aria-hidden className="size-4" />
           </button>

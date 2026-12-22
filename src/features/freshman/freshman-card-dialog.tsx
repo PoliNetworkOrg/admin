@@ -95,6 +95,7 @@ export function FreshmanCardDialog({
               <InlineEditInput
                 bare
                 id={`${fieldPrefix}-${title}`}
+                data-privacy-visible=""
                 label={`${name} title`}
                 lang={lang}
                 value={values[title]}
@@ -108,6 +109,7 @@ export function FreshmanCardDialog({
               <InlineEditTextarea
                 bare
                 id={`${fieldPrefix}-${description}`}
+                data-privacy-visible=""
                 label={`${name} description`}
                 lang={lang}
                 value={values[description]}
@@ -129,6 +131,7 @@ export function FreshmanCardDialog({
       >
         <Input
           id={`${fieldPrefix}-href`}
+          data-privacy-visible=""
           value={values.href}
           maxLength={2048}
           aria-invalid={!!errors.href}
