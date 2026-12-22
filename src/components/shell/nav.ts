@@ -1,4 +1,5 @@
 import {
+  CalendarDays,
   BookOpen,
   CircleCheck,
   CircleQuestionMark,
@@ -13,6 +14,7 @@ import {
   FolderKanban,
   FolderTree,
   Globe,
+  Handshake,
   HeartHandshake,
   IdCard,
   HardDrive,
@@ -51,6 +53,7 @@ export type DashboardPath = Extract<keyof FileRoutesByTo, `/dashboard${string}`>
 
 export type ServiceId =
   | "overview"
+  | "associations"
   | "people"
   | "telegram"
   | "whatsapp"
@@ -119,6 +122,10 @@ export type Service = {
 
 export type PageMatch =
   | { kind: "overview" }
+  | { kind: "association-portal" }
+  | { kind: "association-detail"; id: string }
+  | { kind: "association-events" }
+  | { kind: "association-event"; eventId: string }
   | { kind: "account" }
   | { kind: "account-me" }
   | { kind: "people-overview" }
@@ -142,7 +149,6 @@ export type PageMatch =
   | { kind: "m365-members" }
   | { kind: "web-projects" }
   | { kind: "web-project"; projectId: number }
-  | { kind: "web-associations" }
   | { kind: "web-freshman" }
   | { kind: "web-documents" }
   | { kind: "web-faqs" }
@@ -366,13 +372,6 @@ const web: Service = {
   path: "/dashboard/web/projects",
   sections: [
     { id: "projects", title: "Projects", icon: FolderKanban, path: "/dashboard/web/projects" },
-    {
-      id: "associations",
-      title: "Associations",
-      icon: Users,
-      path: "/dashboard/web/associations",
-      searchPlaceholder: "Search associations…",
-    },
     { id: "freshman", title: "Freshman", icon: BookOpen, path: "/dashboard/web/freshman" },
     { id: "documents", title: "Documents", icon: FileText, path: "/dashboard/web/documents" },
     {
@@ -384,7 +383,7 @@ const web: Service = {
     },
     {
       id: "acknowledgements",
-      title: "Riconoscimenti",
+      title: "Ringraziamenti",
       icon: HeartHandshake,
       path: "/dashboard/web/acknowledgements",
     },
@@ -480,6 +479,31 @@ const regulations: Service = {
   ],
 }
 
+const associations: Service = {
+  id: "associations",
+  title: "Associazioni",
+  short: "Associazioni",
+  // Not People's UsersRound: the two sit side by side in the rail.
+  icon: Handshake,
+  path: "/dashboard/associations",
+  sections: [
+    {
+      id: "portal",
+      title: "Portale associazioni",
+      icon: Handshake,
+      path: "/dashboard/associations",
+      selfService: true,
+    },
+    {
+      id: "events",
+      title: "Eventi",
+      icon: CalendarDays,
+      path: "/dashboard/associations/events",
+      permission: "associations:review",
+    },
+  ],
+}
+
 const reports: Service = {
   id: "reports",
   title: "Reports",
@@ -526,6 +550,7 @@ const audit: Service = {
 /** Rail order: Overview, services with sections, then Account. */
 export const services: Service[] = [
   overview,
+  associations,
   people,
   telegram,
   whatsapp,
@@ -587,14 +612,22 @@ function section(service: Service, id: string): Section | null {
 
 /** Matches a full pathname ("/dashboard/telegram/users/123"); anything outside `/dashboard` is not found. */
 export function matchPath(pathname: string): PageMatch {
-  const [root, ...segments] = pathname
-    .split("/")
-    .filter(Boolean)
-    .map((segment) => decodeURIComponent(segment))
+  const segments = pathname.split("/").filter(Boolean)
+  try {
+    for (let i = 0; i < segments.length; i++) segments[i] = decodeURIComponent(segments[i])
+  } catch (error) {
+    console.error(error)
+    return { kind: "not-found" }
+  }
+  const [root, ...pageSegments] = segments
   if (root !== "dashboard") return { kind: "not-found" }
-  const [head, second, third, ...rest] = segments
+  const [head, second, third, ...rest] = pageSegments
 
   if (head === undefined) return { kind: "overview" }
+  if (head === "associations" && second === "events" && rest.length === 0)
+    return third === undefined ? { kind: "association-events" } : { kind: "association-event", eventId: third }
+  if (head === "associations" && third === undefined)
+    return second ? { kind: "association-detail", id: second } : { kind: "association-portal" }
   if (head === "account" && second === undefined) return { kind: "account" }
   if (head === "account" && second === "me" && third === undefined && rest.length === 0) return { kind: "account-me" }
 
@@ -648,7 +681,7 @@ export function matchPath(pathname: string): PageMatch {
   if (head === "web") {
     if (third === undefined) {
       if (second === "projects") return { kind: "web-projects" }
-      if (second === "associations") return { kind: "web-associations" }
+      if (second === "associations") return { kind: "association-portal" }
       if (second === "freshman") return { kind: "web-freshman" }
       if (second === "guides") return { kind: "web-freshman" }
       if (second === "documents") return { kind: "web-documents" }
@@ -697,6 +730,11 @@ export function matchPath(pathname: string): PageMatch {
 
 export function serviceFor(match: PageMatch): Service {
   switch (match.kind) {
+    case "association-portal":
+    case "association-detail":
+    case "association-events":
+    case "association-event":
+      return associations
     case "overview":
     case "not-found":
       return overview
@@ -728,7 +766,6 @@ export function serviceFor(match: PageMatch): Service {
       return m365
     case "web-projects":
     case "web-project":
-    case "web-associations":
     case "web-freshman":
     case "web-documents":
     case "web-faqs":
@@ -767,6 +804,13 @@ export function serviceFor(match: PageMatch): Service {
 /** The panel section a page belongs to. Deep pages return their parent section (see `isDeepPage`). */
 export function sectionFor(match: PageMatch): Section | null {
   switch (match.kind) {
+    case "association-portal":
+    case "association-detail":
+    // Representatives open their events from their association; approvers reach them from the queue too.
+    case "association-event":
+      return section(associations, "portal")
+    case "association-events":
+      return section(associations, "events")
     case "overview":
     case "not-found":
       return null
@@ -810,8 +854,6 @@ export function sectionFor(match: PageMatch): Section | null {
     case "web-projects":
     case "web-project":
       return section(web, "projects")
-    case "web-associations":
-      return section(web, "associations")
     case "web-freshman":
       return section(web, "freshman")
     case "web-documents":
@@ -862,6 +904,8 @@ export function sectionFor(match: PageMatch): Section | null {
 /** Deep pages are reached from a section but are not themselves in the panel. */
 export function isDeepPage(match: PageMatch): boolean {
   return (
+    match.kind === "association-detail" ||
+    match.kind === "association-event" ||
     match.kind === "telegram-user" ||
     match.kind === "web-category" ||
     match.kind === "web-tag" ||

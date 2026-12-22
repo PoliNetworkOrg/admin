@@ -5,7 +5,7 @@ settings and [docs/design.md](docs/design.md) for UI rules.
 
 ## Architecture
 
-- **Routes** (`src/routes/`): `/dashboard` loads `me.access` via the BFF and requires `admin:access`. The route context
+- **Routes** (`src/routes/`): `/dashboard` loads a fresh `me.access` via the BFF. Authenticated applicants can open Associazioni; internal areas retain their exact permissions. The route context
   carries display user data and permissions, never tokens. Navigation and mutation controls use exact permissions.
 - **Auth**: `/auth/login`, `/auth/callback` and POST `/auth/logout` implement OIDC with PKCE/state/nonce through
   `openid-client`. ID tokens are signature-checked. Tokens remain in the dedicated Redis server session store.
@@ -63,7 +63,8 @@ settings and [docs/design.md](docs/design.md) for UI rules.
 - **Regolamenti** (`src/features/regulations/`): every PoliNetwork document, through `regulationsApi(context)`, which
   parses the backend's `regulations.*` responses with `regulations.contract.ts` (a copy of the backend's) and, in agent
   mode, serves `regulations.fake.server.ts` with a local Hocuspocus and `xelatex` (`AGENT_BACKEND_TOKEN` calls a local
-  backend instead). Documenti groups documents by `kind`: regolamenti (the RRI's procedure `rri`), documenti generali
+  backend instead; `AGENT_REGULATIONS_ASSIGNMENTS=true` makes an account without `regulations:read` a member of the
+  sample drafts). Documenti groups documents by `kind`: regolamenti (the RRI's procedure `rri`), documenti generali
   and private ones from a template (procedure `documento`: bozza → pubblicata, "Pubblica"), uploaded PDFs (private,
   read-only, a new version is a new upload) and sola consultazione (Statuto, Elettorale: only the PDF, no drafts).
   `regulations:read` opens Documenti and every draft as a viewer, `regulations:write` creates drafts, assigns members,
@@ -83,6 +84,8 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   its own middleware. `src/mcp/client/` is the downloadable stdio bridge (`pnpm mcp:build`): Node only, nothing from
   the admin's server code; Account › Sign-in & security links it.
 - **Shared UI**: `src/components/shell`, `src/components/primitives`, `src/components/ui`.
+
+- **Associazioni** (`src/features/association-portal/`): register, representatives and review; see `docs/associations/README.md`. The shell admits every signed-in account with a fresh `me.access`, so any function using `dashboardUserMiddleware` must add its own permission check; `associationSelfMiddleware` grants none. Approver commands (`operatorActions` in `portal.contract.ts`) go through `reviewPortalAssociation` (`associationReviewMiddleware`: `admin:access` + `associations:review`, given to the Direttivo); `changePortalAssociation` accepts only `applicantActions`. The Direttivo's direct changes (`publish`, `role`, `add`, `merge`, `delete`, `restore`) are operator actions, offered from the association page's Gestione menu; deletion is logical (`deletedAt`, the index's Eliminate view). A representative acts on an association by their approved representation alone, which the backend checks on every call: PoliNetwork Auth holds no representative role, so access starts as soon as the representation is approved. Calendar events (`portal-calendar.tsx`, `event.functions.ts`, the backend's `associationEvents`) follow the backend's `can*` flags; approvers' decisions and internal notes go through `reviewPortalEvent`, and the queue (`/dashboard/associations/events`) through `getPortalEventQueue`, both behind `associationReviewMiddleware`, as is `createPoliNetworkEvent`: the Direttivo's own events (`managedBy: "polinetwork"`, organized by PoliNetwork or by an association; `submit` asks the associations involved and the last confirmation publishes it, `publish` puts it online at once, emailing no one, once every association has answered, without crediting those that declined). No association is named on the website without its answer: publishing before then is the Master Admin's bypass (`associations:override`, which no role grants; the backend exposes it only through `canPublish`, and agent mode leaves it out unless `AGENT_PERMISSIONS` lists it). UI copy is Italian.
 
 ## Conventions
 

@@ -1,54 +1,88 @@
 import { z } from "zod"
 
 import { errorHasCode } from "../../lib/errors.ts"
+import { ACKNOWLEDGEMENT_ICONS } from "./acknowledgements.contract.ts"
 
-export const ACKNOWLEDGEMENT_TITLE_MAX_LENGTH = 80
-export const ACKNOWLEDGEMENT_NAME_MAX_LENGTH = 120
-export const ACKNOWLEDGEMENT_DETAIL_MAX_LENGTH = 80
-/** The backend's icons for a role group; `acknowledgement-icon.tsx` draws each one. */
-export const ACKNOWLEDGEMENT_ICONS = ["settings", "palette", "code", "smile", "users", "megaphone"] as const
+export const ACKNOWLEDGEMENT_NAME_MAX_LENGTH = 80
+export const ACKNOWLEDGEMENT_URL_MAX_LENGTH = 500
+export const ACKNOWLEDGEMENT_PERSON_MAX_LENGTH = 120
+export const ACKNOWLEDGEMENT_TAG_MAX_LENGTH = 80
 
 const id = z.number().int().positive()
 const order = z
   .array(id)
   .min(1)
   .refine((ids) => new Set(ids).size === ids.length, "Duplicate ids")
-const title = z
-  .string()
-  .trim()
-  .min(1, "Inserisci un titolo.")
-  .max(ACKNOWLEDGEMENT_TITLE_MAX_LENGTH, `Usa al massimo ${ACKNOWLEDGEMENT_TITLE_MAX_LENGTH} caratteri.`)
-/** The title in English; empty shows the Italian one. */
-const titleEn = z
-  .string()
-  .trim()
-  .max(ACKNOWLEDGEMENT_TITLE_MAX_LENGTH, `Usa al massimo ${ACKNOWLEDGEMENT_TITLE_MAX_LENGTH} caratteri.`)
-const icon = z.enum(ACKNOWLEDGEMENT_ICONS, "Scegli un'icona.")
 const name = z
   .string()
   .trim()
   .min(1, "Inserisci un nome.")
   .max(ACKNOWLEDGEMENT_NAME_MAX_LENGTH, `Usa al massimo ${ACKNOWLEDGEMENT_NAME_MAX_LENGTH} caratteri.`)
-/** An empty detail is stored as none. */
-const detail = z
+/** The name in English; empty shows the Italian one. */
+const nameEn = z
   .string()
   .trim()
-  .max(ACKNOWLEDGEMENT_DETAIL_MAX_LENGTH, `Usa al massimo ${ACKNOWLEDGEMENT_DETAIL_MAX_LENGTH} caratteri.`)
-const list = z.discriminatedUnion("section", [
-  z.object({ section: z.literal("website"), groupId: id }).strict(),
-  z.object({ section: z.literal("projects") }).strict(),
-])
+  .max(ACKNOWLEDGEMENT_NAME_MAX_LENGTH, `Usa al massimo ${ACKNOWLEDGEMENT_NAME_MAX_LENGTH} caratteri.`)
+/** A page of the site (`/progetti/...`) or an explicit http(s) address. Empty removes the link. */
+export function isAcknowledgementUrl(value: string) {
+  if (value === "") return true
+  if (/^\/(?!\/)/.test(value)) return true
+  return /^https?:\/\//i.test(value) && URL.canParse(value)
+}
+const url = z
+  .string()
+  .trim()
+  .max(ACKNOWLEDGEMENT_URL_MAX_LENGTH, `Usa al massimo ${ACKNOWLEDGEMENT_URL_MAX_LENGTH} caratteri.`)
+  .refine(isAcknowledgementUrl, "Inserisci un indirizzo che inizia con https:// o una pagina del sito, come /progetti.")
+const icon = z.enum(ACKNOWLEDGEMENT_ICONS, "Scegli un'icona.")
+const personName = z
+  .string()
+  .trim()
+  .min(1, "Inserisci un nome.")
+  .max(ACKNOWLEDGEMENT_PERSON_MAX_LENGTH, `Usa al massimo ${ACKNOWLEDGEMENT_PERSON_MAX_LENGTH} caratteri.`)
+/** An empty tag is stored as none. */
+const tag = z
+  .string()
+  .trim()
+  .max(ACKNOWLEDGEMENT_TAG_MAX_LENGTH, `Usa al massimo ${ACKNOWLEDGEMENT_TAG_MAX_LENGTH} caratteri.`)
 
-/** `title` and `detail` are Italian; their English versions, left out, stay as they are. */
-export const acknowledgementGroupInput = z.object({ title, titleEn: titleEn.optional(), icon }).strict()
-export const updateAcknowledgementGroupInput = acknowledgementGroupInput.extend({ id }).strict()
-export const reorderAcknowledgementGroupsInput = z.object({ ids: order }).strict()
+/** `name` is Italian; `nameEn`, left out, stays as it is. */
+export const acknowledgementProjectInput = z.object({ name, nameEn: nameEn.optional(), url: url.optional() }).strict()
+export const updateAcknowledgementProjectInput = acknowledgementProjectInput.partial().extend({ id })
+export const reorderAcknowledgementProjectsInput = z.object({ ids: order }).strict()
 
-export const acknowledgementInput = z.object({ list, name, detail, detailEn: detail.optional() }).strict()
-export const updateAcknowledgementInput = z.object({ id, name, detail, detailEn: detail.optional() }).strict()
-export const reorderAcknowledgementsInput = z.object({ list, ids: order }).strict()
+export const acknowledgementSectionInput = z.object({ projectId: id, name, nameEn: nameEn.optional(), icon }).strict()
+export const updateAcknowledgementSectionInput = acknowledgementSectionInput
+  .omit({ projectId: true })
+  .partial()
+  .extend({ id })
+export const reorderAcknowledgementSectionsInput = z.object({ projectId: id, ids: order }).strict()
+
+/** A person is the name the website shows, typed in (or filled in from a People suggestion), and an optional tag. */
+export const acknowledgementCreditInput = z
+  .object({
+    projectId: id,
+    sectionId: id.nullable(),
+    name: personName,
+    tag: tag.optional(),
+    tagEn: tag.optional(),
+  })
+  .strict()
+export const updateAcknowledgementCreditInput = acknowledgementCreditInput.partial().extend({ id })
+export const reorderAcknowledgementCreditsInput = z
+  .object({ projectId: id, sectionId: id.nullable(), ids: order })
+  .strict()
 
 export const acknowledgementIdInput = z.object({ id }).strict()
+
+/** Keep a form opened before another edit from sending stale values for untouched fields. */
+export function changedAcknowledgementFields<Fields extends Record<string, string>>(initial: Fields, values: Fields) {
+  const changed: Partial<Fields> = {}
+  for (const field in values) {
+    if (values[field] !== initial[field]) changed[field] = values[field]
+  }
+  return changed
+}
 
 /** The first message of each invalid field, for the dialogs. */
 export function fieldErrors<Field extends string>(error: z.ZodError, fields: readonly Field[]) {
@@ -62,8 +96,11 @@ export function fieldErrors<Field extends string>(error: z.ZodError, fields: rea
 
 /** A clear message for every error the acknowledgements procedures and their server functions report. */
 export function acknowledgementsErrorMessage(cause: unknown, fallback: string) {
-  if (errorHasCode(cause, "UNAUTHORIZED")) return "Non hai i permessi per modificare i riconoscimenti del sito."
-  if (errorHasCode(cause, "GROUP_NOT_FOUND")) return "Il gruppo non esiste più. Ricarica la pagina."
+  if (errorHasCode(cause, "UNAUTHORIZED") || errorHasCode(cause, "FORBIDDEN")) {
+    return "Non hai i permessi per modificare i ringraziamenti del sito."
+  }
+  if (errorHasCode(cause, "PROJECT_NOT_FOUND")) return "Il progetto non esiste più. Ricarica la pagina."
+  if (errorHasCode(cause, "SECTION_NOT_FOUND")) return "La sezione non esiste più. Ricarica la pagina."
   if (errorHasCode(cause, "NOT_FOUND")) return "Non esiste più. Ricarica la pagina."
   if (errorHasCode(cause, "INVALID_ORDER")) {
     return "L'elenco è cambiato mentre lo riordinavi. Ricarica la pagina e riprova."

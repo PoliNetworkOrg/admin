@@ -128,8 +128,9 @@ compiles with the machine's `xelatex` (`regulations.dev-collab.server.ts`), on `
 `REGULATIONS_DEV_COLLAB_PORT`), only in development builds.
 
 - `PORT=1xxxx AGENT_MODE=true pnpm dev`: everything, as a Direttivo member with every permission.
-- `AGENT_PERMISSIONS=none`: no permissions; the agent is still an editor of one sample draft and a commenter of another,
-  so the dashboard opens Bozze only, as for an invited Socio.
+- `AGENT_PERMISSIONS=none`: the preview account starts without access to Regolamenti.
+- `AGENT_PERMISSIONS=none AGENT_REGULATIONS_ASSIGNMENTS=true`: preview an invited account. Bozze lists the sample drafts
+  shared with the account.
 - `REGULATIONS_DEV_LEGAL_DIR=<checkout of PoliNetworkOrg/documents or legal>`: the fake serves the real RRI sources and
   compiles them with the real class and fonts (they stay on the machine; the scripted draft edits and comments then don't apply).
   The parser test also reads the grammar's own example from there.

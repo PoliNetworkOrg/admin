@@ -16,9 +16,9 @@ function AcknowledgementsPending() {
     <>
       <PageBar />
       <PageContent>
-        {/* The people list surface: 56px rows with the name, its detail and the row actions. */}
+        {/* The people list surface: 56px rows with the name, its tag and the row actions. */}
         <div className="overflow-hidden rounded-(--pn-r-4) border border-(--pn-line) bg-(--pn-surface) px-5">
-          <SettingsListSkeleton rows={6} label="Caricamento dei riconoscimenti…" />
+          <SettingsListSkeleton rows={6} label="Caricamento dei ringraziamenti…" />
         </div>
       </PageContent>
     </>

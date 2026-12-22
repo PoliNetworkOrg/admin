@@ -10,6 +10,7 @@ export function SelectField<T extends string>({
   options,
   onChange,
   placeholder,
+  disabled,
   invalid = false,
   describedBy,
 }: {
@@ -18,12 +19,14 @@ export function SelectField<T extends string>({
   options: readonly { value: T; label: string }[]
   onChange: (value: T) => void
   placeholder?: string
+  disabled?: boolean
   invalid?: boolean
   describedBy?: string
 }) {
   return (
     <Select
       value={value}
+      disabled={disabled}
       onValueChange={(next) => {
         const option = options.find((candidate) => candidate.value === next)
         if (option) onChange(option.value)

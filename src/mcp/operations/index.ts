@@ -35,6 +35,46 @@ export const OPERATIONS: readonly Operation[] = [
 
 /** Server functions the MCP deliberately leaves out (`file#export`), each with the reason. */
 export const MCP_EXCLUDED = {
+  "src/features/acknowledgements/acknowledgements.functions.ts#getAcknowledgementPeople":
+    "People's names as suggestions for the browser's Ringraziamenti name field; people.persons.list lists People records.",
+  "src/features/association-portal/portal.functions.ts#getPortal":
+    "Association portal self-service: representatives, who usually have no PoliNetwork account, apply and edit in the browser.",
+  "src/features/association-portal/portal.functions.ts#getPortalDirectory":
+    "Association portal self-service: representatives, who usually have no PoliNetwork account, apply and edit in the browser.",
+  "src/features/association-portal/portal.functions.ts#getPortalSupportContacts":
+    "Association portal self-service: representatives, who usually have no PoliNetwork account, apply and edit in the browser.",
+  "src/features/association-portal/portal.functions.ts#getPortalAssociation":
+    "Association portal self-service: representatives, who usually have no PoliNetwork account, apply and edit in the browser.",
+  "src/features/association-portal/portal.functions.ts#getPortalInvitation":
+    "Association portal self-service: representatives, who usually have no PoliNetwork account, apply and edit in the browser.",
+  "src/features/association-portal/portal.functions.ts#createPortalAssociation":
+    "Association portal self-service: representatives, who usually have no PoliNetwork account, apply and edit in the browser.",
+  "src/features/association-portal/portal.functions.ts#changePortalAssociation":
+    "Association portal self-service: representatives, who usually have no PoliNetwork account, apply and edit in the browser.",
+  "src/features/association-portal/portal.functions.ts#acceptPortalInvitation":
+    "Association portal self-service: representatives, who usually have no PoliNetwork account, apply and edit in the browser.",
+  "src/features/association-portal/portal.functions.ts#uploadPortalLogo":
+    "Association portal self-service: representatives, who usually have no PoliNetwork account, apply and edit in the browser.",
+  "src/features/association-portal/portal-review.functions.ts#reviewPortalAssociation":
+    "Approving a representative means checking their identity through an official channel of the association: a person's decision, made in the dashboard.",
+  "src/features/association-portal/portal-review.functions.ts#setPortalSupportContacts":
+    "The contacts applicants write to are part of the association portal, set by the Direttivo in the browser.",
+  "src/features/association-portal/event.functions.ts#getPortalEvents":
+    "Association calendar events are proposed and reviewed by representatives and the Direttivo in the browser, like the rest of the association portal.",
+  "src/features/association-portal/event.functions.ts#getPortalEvent":
+    "Association calendar events are proposed and reviewed by representatives and the Direttivo in the browser, like the rest of the association portal.",
+  "src/features/association-portal/event.functions.ts#createPortalEvent":
+    "Association calendar events are proposed and reviewed by representatives and the Direttivo in the browser, like the rest of the association portal.",
+  "src/features/association-portal/event.functions.ts#changePortalEvent":
+    "Association calendar events are proposed and reviewed by representatives and the Direttivo in the browser, like the rest of the association portal.",
+  "src/features/association-portal/event.functions.ts#uploadPortalPoster":
+    "Association calendar events are proposed and reviewed by representatives and the Direttivo in the browser, like the rest of the association portal.",
+  "src/features/association-portal/portal-review.functions.ts#getPortalEventQueue":
+    "Association calendar events are proposed and reviewed by representatives and the Direttivo in the browser, like the rest of the association portal.",
+  "src/features/association-portal/portal-review.functions.ts#reviewPortalEvent":
+    "Association calendar events are proposed and reviewed by representatives and the Direttivo in the browser, like the rest of the association portal.",
+  "src/features/association-portal/portal-review.functions.ts#createPoliNetworkEvent":
+    "Association calendar events are proposed and reviewed by representatives and the Direttivo in the browser, like the rest of the association portal.",
   "src/features/auth/auth.functions.ts#getSessionState": "Browser session plumbing; whoami describes the MCP caller.",
   "src/features/auth/auth.functions.ts#getDashboardAccess":
     "Browser session plumbing; whoami describes the MCP caller.",

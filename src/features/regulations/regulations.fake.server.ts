@@ -3,6 +3,9 @@ import { randomBytes } from "node:crypto"
 import { diffWords } from "diff"
 import * as Y from "yjs"
 
+import { env } from "@/env"
+import { agentPermissions } from "@/server/permissions"
+
 import { allowedPath } from "./editor/draft-files"
 import { type FileNode, parseDocument, plainTitle } from "./latex-structure"
 import type { RegulationsApi, RegulationsViewer } from "./regulations.api.server"
@@ -226,7 +229,12 @@ function buildStore(): Store {
     entry: ENTRY_FILE,
   }
   const versionBase: DraftBase = { kind: "version", id: latest.id, label: latest.label }
-  const agent = { id: AGENT_ID, name: "Preview Agent", email: "agent@polinetwork.org" }
+  const permissions = agentPermissions(env.AGENT_PERMISSIONS)
+  const sampleParticipant =
+    env.AGENT_REGULATIONS_ASSIGNMENTS ||
+    (permissions.includes("admin:access") && permissions.includes("regulations:read"))
+      ? { id: AGENT_ID, name: "Preview Agent", email: "agent@polinetwork.org" }
+      : segretario
   const assign = (who: UserMatch, role: DraftRole, by = direttivo): Assignment => ({
     user: who,
     role,
@@ -272,7 +280,11 @@ function buildStore(): Store {
           "\\articolo[id=a5dele]{Deleghe}\nIl Segretario può delegare la rettifica a un Socio, dandone notizia al Consiglio Direttivo.\n\n\\articolo[id=a4rett]{Correzioni}"
         )
     ),
-    assignments: [assign(user("u-socio-1"), "editor"), assign(user("u-socio-2"), "commenter"), assign(agent, "editor")],
+    assignments: [
+      assign(user("u-socio-1"), "editor"),
+      assign(user("u-socio-2"), "commenter"),
+      assign(sampleParticipant, "editor"),
+    ],
     seedComments: [
       {
         file: "regolamenti/fondamentale.tex",
@@ -299,7 +311,7 @@ function buildStore(): Store {
       "regolamenti/fondamentale.tex",
       (text) => text.replace("entro \\textbf{trenta giorni}", "entro \\textbf{venti giorni lavorativi}")
     ),
-    assignments: [assign(user("u-socio-3"), "editor", presidente), assign(agent, "commenter", presidente)],
+    assignments: [assign(user("u-socio-3"), "editor", presidente), assign(sampleParticipant, "commenter", presidente)],
   })
   const emanated = draft({
     id: emanatedDraftId,
@@ -319,19 +331,22 @@ function buildStore(): Store {
     diff: { generation: 1, requestedAt: Date.parse("2026-03-10T10:00:00.000Z"), by: null },
     emanation: { startedAt: Date.parse("2026-03-13T09:10:00.000Z"), startedBy: segretario, delegaId: null },
   })
-  // Secret: the agent's, shared with one Socio, and the Presidente's, which nobody else sees.
+  // One secret draft is shared with a Socio. The Presidente's secret draft has no other members.
   const riservata = draft({
     id: "quote-riservata",
     title: "Quote associative: proposta riservata",
     secret: true,
-    createdBy: agent,
+    createdBy: sampleParticipant,
     createdAt: daysAgo(3),
     updatedAt: daysAgo(2),
     stateChangedAt: daysAgo(3),
     files: edit(PUBLISHED_FILES, "regolamenti/fondamentale.tex", (text) =>
       text.replace("entro \\textbf{trenta giorni}", "entro \\textbf{sessanta giorni}")
     ),
-    assignments: [assign(agent, "editor", agent), assign(user("u-socio-1"), "commenter", agent)],
+    assignments: [
+      assign(sampleParticipant, "editor", sampleParticipant),
+      assign(user("u-socio-1"), "commenter", sampleParticipant),
+    ],
   })
   const presidenza = draft({
     id: "presidenza-segreta",

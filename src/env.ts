@@ -11,8 +11,15 @@ export const env = createEnv({
       .transform((value) => value === "true"),
     /** Development only: comma-separated permissions for the agent-mode user (default: all of them). */
     AGENT_PERMISSIONS: z.string().optional(),
+    /** Development only: give the preview account sample draft access even without regulations:read. */
+    AGENT_REGULATIONS_ASSIGNMENTS: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((value) => value === "true"),
     /** Development only: the agent-mode user's person record in the People sample data. */
     AGENT_PERSON: z.string().default("P-0007"),
+    /** Membership fixture for the association portal in agent mode. */
+    AGENT_ASSOCIATION_ROLE: z.enum(["operator", "responsible", "collaborator", "none"]).default("operator"),
     /**
      * Development only: the member number of the socio the agent-mode user is in My area, or `none`. In the sample
      * register 7 has a rejected receipt to upload again, 4 one waiting for review, 1 has paid, 34 is exempt and 41's

@@ -1,4 +1,18 @@
-import { Code, type LucideIcon, Megaphone, Palette, Settings, Smile, Users } from "lucide-react"
+import {
+  BookOpen,
+  Camera,
+  Code,
+  Heart,
+  type LucideIcon,
+  Megaphone,
+  Palette,
+  Server,
+  Settings,
+  Shield,
+  Smile,
+  Star,
+  Users,
+} from "lucide-react"
 import type React from "react"
 
 import type { AcknowledgementIconName } from "./types"
@@ -11,6 +25,12 @@ export const ACKNOWLEDGEMENT_ICON_MAP = {
   smile: { icon: Smile, label: "Sorriso" },
   users: { icon: Users, label: "Persone" },
   megaphone: { icon: Megaphone, label: "Megafono" },
+  server: { icon: Server, label: "Server" },
+  shield: { icon: Shield, label: "Scudo" },
+  book: { icon: BookOpen, label: "Libro" },
+  camera: { icon: Camera, label: "Fotocamera" },
+  heart: { icon: Heart, label: "Cuore" },
+  star: { icon: Star, label: "Stella" },
 } as const satisfies Record<AcknowledgementIconName, { icon: LucideIcon; label: string }>
 
 export function AcknowledgementIcon({

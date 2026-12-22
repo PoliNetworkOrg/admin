@@ -3,8 +3,9 @@ import { readFileSync } from "node:fs"
 import test from "node:test"
 import { runInNewContext } from "node:vm"
 
-import { createMemoryHistory, createRootRoute, createRoute, createRouter } from "@tanstack/react-router"
 import ts from "@typescript/typescript6"
+
+import { createMemoryHistory, createRootRoute, createRoute, createRouter } from "./client-router.mjs"
 
 // Exercise the page's actual async handlers, with a real TanStack router and only the UI side effects replaced.
 const source = readFileSync(new URL("../src/features/faqs/faqs-page.tsx", import.meta.url), "utf8")
