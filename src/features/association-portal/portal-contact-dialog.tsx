@@ -165,7 +165,12 @@ export function ContactDialog({
           />
         </div>
         {personal && <ContactPrivacyNotice />}
-        <RadioCardGroup label="Visibilità" value={value.visibility} onValueChange={(next) => set("visibility", next)}>
+        <RadioCardGroup
+          label="Visibilità"
+          value={value.visibility}
+          disabled={submitting}
+          onValueChange={(next) => set("visibility", next)}
+        >
           {visibilities.map((visibility) => (
             <RadioCard
               key={visibility}
