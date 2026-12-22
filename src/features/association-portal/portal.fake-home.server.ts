@@ -1,7 +1,7 @@
 // Agent mode only: what the backend's `associationPortal.home` (backend#242) computes, from the sample register's
 // current state, never stored. Keep it in sync with the backend, like `portal.contract.ts`.
 
-import { workingProposal } from "./portal-association-contacts.ts"
+import { uniqueContacts, workingProposal } from "./portal-association-contacts.ts"
 import type { CalendarEvent, Home, HomeItem, HomeItemKind, Profile, Request } from "./portal.contract.ts"
 import { canConfirmAccess, type Record, type Store, type Viewer } from "./portal.fake-service.server.ts"
 
@@ -83,6 +83,12 @@ export function createHomeService(store: Pick<Store, "list">, events: Events) {
       const now = Date.now()
       // Archived and deleted associations produce nothing.
       const records = (await store.list()).filter((r) => !r.deletedAt && r.status !== "archived")
+      const live = new Set(records.map((r) => r.id))
+      // An organizer archived or deleted takes its events off the website: none of them is upcoming.
+      const listed = async (r: Record) =>
+        (await events.list(v, r.id)).map((e) =>
+          e.associationId && !live.has(e.associationId) ? { ...e, published: null } : e
+        )
       const items: HomeItem[] = []
       for (const r of records) {
         const push = (kind: HomeItemKind, targetId: string | null, at: string | null) => {
@@ -110,7 +116,7 @@ export function createHomeService(store: Pick<Store, "list">, events: Events) {
           // The Direttivo prepares its own events for an association (`managedBy: "polinetwork"`): an operator who can
           // edit one gets its draft, as whoever can edit an event does. Reminders of upcoming events are representatives'.
           if (v.operator && r.registered)
-            for (const item of eventItems(await events.list(v, r.id), r.id, now))
+            for (const item of eventItems(await listed(r), r.id, now))
               if (item.kind !== "event.upcoming") push(item.kind, item.targetId, item.at)
           continue
         }
@@ -125,11 +131,11 @@ export function createHomeService(store: Pick<Store, "list">, events: Events) {
         if (responsible && r.registered && !r.published && !working) push("profile.unpublished", null, null)
         for (const q of r.requests) if (canConfirmAccess(r, q, v.sub)) push("access.toConfirm", q.id, q.createdAt)
         if (responsible) {
-          const contacts = [...(working?.profile ?? r.profile).contacts, ...r.contacts]
+          const contacts = uniqueContacts([...(working?.profile ?? r.profile).contacts, ...r.contacts])
           for (const c of contacts) if (c.linkedSub && !memberOf(r, c.linkedSub)) push("contact.stale", c.id, null)
         }
         if (r.registered)
-          for (const item of eventItems(await events.list(v, r.id), r.id, now)) push(item.kind, item.targetId, item.at)
+          for (const item of eventItems(await listed(r), r.id, now)) push(item.kind, item.targetId, item.at)
       }
       sortHomeItems(items)
       if (!v.operator) return { items, counters: null }
