@@ -1195,7 +1195,9 @@ export function createAssociationService(
             const hidden = c.contacts.filter((x) => !isPublicContact(x))
             if (shown.length > MAX_PUBLIC_CONTACTS)
               fail("BAD_REQUEST", `An association can have at most ${MAX_PUBLIC_CONTACTS} public contacts`)
-            if (hidden.length > MAX_OTHER_CONTACTS)
+            // With the copies kept until the proposal is approved: withdrawn, they are back in the list.
+            const saved = [...hidden, ...awaitingPublication(r, shown)]
+            if (saved.length > MAX_OTHER_CONTACTS)
               fail("BAD_REQUEST", `An association can have at most ${MAX_OTHER_CONTACTS} non-public contacts`)
             const before = allContacts(r)
             // A link must be to an active representative when it is made: one that went stale may stay as it is.
@@ -1223,7 +1225,6 @@ export function createAssociationService(
                 requestId = q.id
               }
             }
-            const saved = [...hidden, ...awaitingPublication(r, shown)]
             unchanged = !requestId && isDeepStrictEqual(r.contacts, saved)
             if (!unchanged) {
               r.contacts = saved
