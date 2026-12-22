@@ -19,6 +19,7 @@ import {
   fieldHintId,
   InlineAlert,
   toolbarControl,
+  useFocusAfterRemoval,
 } from "@/components/primitives"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -39,7 +40,13 @@ import {
   LEVEL_LABEL,
   withKeptCourses,
 } from "./portal-courses"
-import { type CatalogueCourse, type CourseCatalogue, MAX_PROFILE_COURSES, type Profile } from "./portal.contract"
+import {
+  type CatalogueCourse,
+  type CourseCatalogue,
+  MAX_PROFILE_CAMPUSES,
+  MAX_PROFILE_COURSES,
+  type Profile,
+} from "./portal.contract"
 
 /**
  * Politecnico's courses and campuses (`getPortalCourses`), for the pages under Associazioni: null when they could not be
@@ -83,8 +90,9 @@ export function CoursePicker({
   const byCode = new Map(catalogue.courses.map((course) => [course.code, course]))
   const selected = groups.flatMap((group) => group.items).filter((course) => value.includes(course.code))
   const full = value.length >= max
+  const chipFocus = useFocusAfterRemoval<HTMLDivElement>("li")
   return (
-    <div className="flex flex-col gap-2">
+    <div ref={chipFocus.surfaceRef} className="flex flex-col gap-2">
       {value.length > 0 && (
         <ul aria-label={label} className="flex flex-wrap gap-1.5">
           {value.map((code) => {
@@ -103,7 +111,12 @@ export function CoursePicker({
                     type="button"
                     aria-label={`Rimuovi ${name}`}
                     disabled={disabled}
-                    onClick={() => onChange(value.filter((other) => other !== code))}
+                    onClick={(event) => {
+                      // The last chip takes the list with it: the search field is what remains.
+                      if (value.length === 1) document.getElementById(id)?.focus()
+                      else chipFocus.capture(event.currentTarget, { restore: true })
+                      onChange(value.filter((other) => other !== code))
+                    }}
                     className="grid size-6 shrink-0 place-items-center rounded-full text-(--pn-fg-muted) hover:bg-(--pn-hover) hover:text-(--pn-fg) disabled:pointer-events-none disabled:opacity-50"
                   >
                     <X aria-hidden className="size-3.5" />
@@ -202,6 +215,8 @@ export function CourseFields({
   const catalogue = useCourseCatalogue()
   const id = useId()
   const [confirming, setConfirming] = useState(false)
+  const campusFocus = useFocusAfterRemoval<HTMLFieldSetElement>("label")
+  const campusesFull = value.campuses.length >= MAX_PROFILE_CAMPUSES
   const setCross = (crossProgramme: boolean) =>
     onChange({ ...value, crossProgramme, courses: crossProgramme ? [] : value.courses })
   return (
@@ -253,16 +268,19 @@ export function CourseFields({
         </InlineAlert>
       )}
       {catalogue && (
-        <fieldset className="space-y-2">
+        <fieldset ref={campusFocus.surfaceRef} tabIndex={-1} className="space-y-2 outline-none">
           <legend className="mb-2 text-[13px] font-medium">Sedi</legend>
           <div className="grid gap-2 sm:grid-cols-3">
             {campusOptions(catalogue, value.campuses).map(({ name, offered }) => (
               <label key={name} className="flex items-start gap-2.5 text-[14px]">
                 <Checkbox
                   checked={value.campuses.includes(name)}
-                  // A campus no longer offered can be removed, not chosen again.
-                  disabled={disabled || (!offered && !value.campuses.includes(name))}
-                  onCheckedChange={(checked) =>
+                  // Removing is always allowed, adding stops at the limit.
+                  disabled={disabled || (campusesFull && !value.campuses.includes(name))}
+                  onCheckedChange={(checked, { event }) => {
+                    // A campus no longer offered leaves the list once unchecked.
+                    if (!offered && event.target instanceof HTMLElement)
+                      campusFocus.capture(event.target, { restore: true })
                     onChange({
                       ...value,
                       campuses:
@@ -270,7 +288,7 @@ export function CourseFields({
                           ? [...value.campuses.filter((other) => other !== name), name]
                           : value.campuses.filter((other) => other !== name),
                     })
-                  }
+                  }}
                   className={checkboxControl}
                 />
                 <span>

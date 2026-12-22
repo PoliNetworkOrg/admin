@@ -342,7 +342,7 @@ export function ProjectCard({
   const deleteButton = (
     <ConfirmDialog
       title="Delete project?"
-      description={`${project.title} is removed from the website. This cannot be undone.`}
+      description={`${project.title} is removed from the website, and its pending requests in Progetti are closed. This cannot be undone.`}
       confirmLabel="Delete project"
       onConfirm={onDelete}
       trigger={

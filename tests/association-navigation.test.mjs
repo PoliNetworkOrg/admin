@@ -23,18 +23,18 @@ async function nav() {
 
 const noRoles = { capoScope: null, leads: [] }
 
-void test("an account without permissions or roles sees only Associazioni and its own sign-in settings", async () => {
+void test("an account without permissions or roles sees only Associazioni, Progetti and its own sign-in settings", async () => {
   const { services, sectionVisible } = await nav()
   const visible = services.flatMap((service) =>
     service.sections.filter((section) => sectionVisible(section, [], noRoles)).map((s) => `${service.id}/${s.id}`)
   )
   // Arrays built inside the VM context: compare a copy made in this one.
-  assert.deepEqual(Array.from(visible), ["associations/portal", "account/security"])
+  assert.deepEqual(Array.from(visible), ["associations/portal", "projects/portal", "account/security"])
 })
 
 void test("an account without permissions or roles cannot open any other dashboard page", async () => {
   const { services, canOpenPage, matchPath } = await nav()
-  const allowed = new Set(["/dashboard/associations", "/dashboard/account"])
+  const allowed = new Set(["/dashboard/associations", "/dashboard/projects", "/dashboard/account"])
   for (const path of services.flatMap((service) => service.sections.map((section) => section.path))) {
     assert.equal(canOpenPage(matchPath(path), [], noRoles), allowed.has(path), path)
   }
@@ -46,6 +46,10 @@ void test("an account without permissions or roles cannot open any other dashboa
     ["/dashboard/associations/00000000-0000-4000-8000-000000000001", "association-detail"],
     ["/dashboard/associations/events/00000000-0000-4000-8000-000000000002", "association-event"],
     ["/dashboard/associations/promotions/00000000-0000-4000-8000-000000000003", "association-promotion"],
+    ["/dashboard/projects/12", "projects-project"],
+    // Anyone may propose a new project; editing one is for its owners, which the backend decides.
+    ["/dashboard/projects/new", "projects-new"],
+    ["/dashboard/projects/12/edit", "projects-edit"],
   ]) {
     assert.equal(matchPath(path).kind, kind, path)
     assert.equal(canOpenPage(matchPath(path), [], noRoles), true, path)
@@ -65,4 +69,26 @@ void test("an account without permissions or roles cannot open any other dashboa
     ),
     true
   )
+  assert.equal(canOpenPage(matchPath("/dashboard/projects/requests"), [], noRoles), false)
+  assert.equal(
+    canOpenPage(matchPath("/dashboard/projects/requests/00000000-0000-4000-8000-000000000003"), [], noRoles),
+    false
+  )
+})
+
+void test("only the IT Lead sees Progetti › Richieste: web:content:write decides no request", async () => {
+  const { services, sectionVisible, canOpenPage, matchPath } = await nav()
+  const projects = services.find((service) => service.id === "projects")
+  const sections = (permissions) =>
+    Array.from(projects.sections.filter((section) => sectionVisible(section, permissions, noRoles)).map((s) => s.id))
+  assert.deepEqual(sections(["admin:access", "web:content:write"]), ["portal"])
+  assert.deepEqual(sections(["projects:review"]), ["portal"])
+  assert.deepEqual(sections(["admin:access", "projects:review"]), ["portal", "requests"])
+  const request = "/dashboard/projects/requests/00000000-0000-4000-8000-000000000003"
+  assert.equal(matchPath(request).kind, "projects-request")
+  assert.equal(canOpenPage(matchPath(request), ["admin:access", "web:content:write"], noRoles), false)
+  assert.equal(canOpenPage(matchPath(request), ["admin:access", "projects:review"], noRoles), true)
+  // A project's ID is a number; anything else under Progetti is not a page.
+  assert.equal(matchPath("/dashboard/projects/new-thing").kind, "not-found")
+  assert.equal(matchPath("/dashboard/projects/12/extra").kind, "not-found")
 })
