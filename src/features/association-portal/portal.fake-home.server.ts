@@ -174,13 +174,17 @@ export function createHomeService(
         }
         if (r.registered) {
           for (const item of eventItems(await listed(r), r.id, now)) push(item.kind, item.targetId, item.at)
-          for (const item of promotionItems(allPromotions, r.id, { sub: v.sub, responsible, active: r.status === "active" }, now))
+          for (const item of promotionItems(
+            allPromotions,
+            r.id,
+            { sub: v.sub, responsible, active: r.status === "active" },
+            now
+          ))
             push(item.kind, item.targetId, item.at)
         }
       }
       sortHomeItems(items)
       // Each counter only with the permission that reviews its queue: promotions apart from the rest.
-      const live = new Set(records.map((r) => r.id))
       const reviewing = allPromotions.filter((p) => live.has(p.associationId))
       const promotionCounters = v.promotionReviewer
         ? {
