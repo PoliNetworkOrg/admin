@@ -379,7 +379,7 @@ const patterns: [RegExp, string][] = [
   [/^An association can have at most \d+ public contacts$/, "Hai raggiunto il numero massimo di contatti pubblici."],
   [
     /^An association can have at most \d+ non-public contacts$/,
-    "Hai raggiunto il numero massimo di contatti non pubblici.",
+    "Hai raggiunto il numero massimo di contatti non pubblici, contando quelli in attesa di diventare pubblici.",
   ],
 ]
 
