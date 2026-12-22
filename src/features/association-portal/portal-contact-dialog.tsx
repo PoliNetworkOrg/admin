@@ -7,7 +7,6 @@ import {
   CONTACT_VISIBILITIES,
   contactFunctionLabel,
   contactLimit,
-  hiddenUntilApproved,
   PHONE_PATTERN,
   PRIVACY_POLICY_URL,
   visibilityDescription,
@@ -51,7 +50,7 @@ const emptyContact = (): Contact => ({
  * Adds or edits one contact of an association. `contact` is the one to edit, null for a new one; `contacts` the
  * association's others, for the limits (10 public, 20 others); `members` its representatives, the active ones offered
  * for "Collegato a" (a link to someone who stopped representing it stays until changed). `publicLocked`: the profile
- * proposal is under review, so a contact cannot become public; `online`: the IDs of the contacts on the website. `onSave` gets the contact to save and throws an
+ * proposal is under review, so a contact cannot become public. `onSave` gets the contact to save and throws an
  * Italian message to show in the dialog.
  */
 export function ContactDialog({
@@ -59,7 +58,6 @@ export function ContactDialog({
   contacts,
   members,
   publicLocked = false,
-  online,
   onClose,
   onSave,
 }: {
@@ -67,7 +65,6 @@ export function ContactDialog({
   contacts: Contact[]
   members: Member[]
   publicLocked?: boolean
-  online: ReadonlySet<string>
   onClose: () => void
   onSave: (contact: Contact) => Promise<void>
 }) {
@@ -181,12 +178,6 @@ export function ContactDialog({
             />
           ))}
         </RadioCardGroup>
-        {hiddenUntilApproved(contact, value.visibility, online) && (
-          <InlineAlert tone="warning">
-            Il contatto passa nella proposta di scheda: finché PoliNetwork non la approva, non compare né sul sito né
-            alle altre associazioni.
-          </InlineAlert>
-        )}
         {publicLocked && initial.visibility !== "public" && (
           <p className="text-[13px] text-(--pn-fg-muted)">
             La proposta di scheda è in revisione da PoliNetwork: per rendere pubblico un contatto, ritirala prima dalla
