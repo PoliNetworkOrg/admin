@@ -7,36 +7,37 @@ Main indica codice integrato, non deploy verificato. Baseline e fonti nel PRD §
 
 ## Stato per funzionalità
 
-| ID  | Funzionalità                              | Stato al 22 dicembre                                | Priorità e prossimo passo                  |
-| --- | ----------------------------------------- | --------------------------------------------------- | ------------------------------------------ |
-| 0   | IdP / OIDC BFF                            | Main                                                | P0: collaudo consumer e configurazione     |
-| 1   | RBAC / People                             | Main; onboarding al pilota concluso (admin#189)     | P0: invio massivo degli inviti e controlli |
-| 2   | Consensi                                  | Da progettare                                       | P1: testi, prova, revoca e retention       |
-| 2a  | Audit comune                              | Main; `audit:read` presente in Auth                 | P1: copertura eventi Auth                  |
-| 2b  | eSign                                     | Main                                                | P1: firma reale e Graph                    |
-| 3   | People / Soci                             | Domini separati in main                             | P0: collaudo e ciclo Soci                  |
-| 4   | Overview / ricerca                        | Main                                                | P2: ricerca trasversale e KPI              |
-| 5   | Admin / Capo                              | Main, Capo in sola lettura                          | P0: scoping reale; gestione Capo futura    |
-| 6   | Quote e ciclo Soci                        | Quote in main; admin#169 bozza; backend#151 chiusa  | P0: decisione del Direttivo                |
-| 7   | Team                                      | Main                                                | P0: verifica delega; tool di team P2       |
-| 8   | Inviti / censimento                       | Inviti e Add people in main; censimento mockup      | P1: design fase 3                          |
-| 9   | Compleanni                                | Backend main                                        | P1: recapito reale                         |
-| 10  | FAQ                                       | Main                                                | P1: contenuti e import                     |
-| 11  | Operatività / CMS / M365                  | Main; M365 in sola lettura                          | P1: collaudo                               |
-| 12  | Associazioni                              | Portale in main; estensioni in PR, backend mancante | P0: PR backend (PRD §12.1)                 |
-| 13  | Eventi / PoliTamTam                       | Eventi in main; PoliTamTam backlog                  | P1: collaudo                               |
-| 14  | Aziende                                   | Scope assente                                       | P2: definire bisogni                       |
-| 15  | Casa                                      | Backlog                                             | P2                                         |
-| 16  | Newsletter                                | Backlog                                             | P2                                         |
-| 17  | MCP admin                                 | Main                                                | P1: collaudo OAuth                         |
-| 18  | Regolamenti                               | Main                                                | P0: collab, worker, GitHub e notifiche     |
-| 19  | Documenti pubblici                        | Main                                                | P1: popolare e verificare                  |
-| 20  | Progetti                                  | admin#251–#254 e backend#269–#273 aperte            | P1: revisione e rilascio                   |
-| 21  | Gruppi: suggerimenti, link brevi, segnali | Ricerca ordinata in main; resto in issue            | P2: admin#230, #167                        |
-| 22  | Broadcast Telegram                        | Issue aperte                                        | P2: base per le promozioni                 |
-| 23  | Firme email                               | admin#204 aperta, con conflitti                     | P2                                         |
-| 24  | Sicurezza e privacy                       | Issue aperte (PRD §16.3)                            | P0/P1                                      |
-| 25  | Ruolo Maintainer in sola lettura          | admin#41, da rivalutare con l'RBAC attuale          | P2                                         |
+| ID  | Funzionalità                              | Stato al 22 dicembre                                | Priorità e prossimo passo                         |
+| --- | ----------------------------------------- | --------------------------------------------------- | ------------------------------------------------- |
+| 0   | IdP / OIDC BFF                            | Main                                                | P0: collaudo consumer e configurazione            |
+| 1   | RBAC / People                             | Main; onboarding al pilota concluso (admin#189)     | P0: invio massivo degli inviti e controlli        |
+| 2   | Consensi                                  | Da progettare                                       | P1: testi, prova, revoca e retention              |
+| 2a  | Audit comune                              | Main; `audit:read` presente in Auth                 | P1: copertura eventi Auth                         |
+| 2b  | eSign                                     | Main                                                | P1: firma reale e Graph                           |
+| 3   | People / Soci                             | Domini separati in main                             | P0: collaudo e ciclo Soci                         |
+| 4   | Overview / ricerca                        | Main                                                | P2: ricerca trasversale e KPI                     |
+| 5   | Admin / Capo                              | Main, Capo in sola lettura                          | P0: scoping reale; gestione Capo futura           |
+| 6   | Quote e ciclo Soci                        | Quote in main; admin#169 bozza; backend#151 chiusa  | P0: decisione del Direttivo                       |
+| 7   | Team                                      | Main                                                | P0: verifica delega; tool di team P2              |
+| 8   | Inviti / censimento                       | Inviti e Add people in main; censimento mockup      | P1: design fase 3                                 |
+| 9   | Compleanni                                | Backend main                                        | P1: recapito reale                                |
+| 10  | FAQ                                       | Main                                                | P1: contenuti e import                            |
+| 11  | Operatività / CMS / M365                  | Main; M365 in sola lettura                          | P1: collaudo                                      |
+| 12  | Associazioni                              | Portale in main; estensioni in PR, backend mancante | P0: PR backend (PRD §12.1)                        |
+| 13  | Eventi / PoliTamTam                       | Eventi in main; PoliTamTam backlog                  | P1: collaudo                                      |
+| 14  | Aziende                                   | Scope assente                                       | P2: definire bisogni                              |
+| 15  | Casa                                      | Backlog                                             | P2                                                |
+| 16  | Newsletter                                | Backlog                                             | P2                                                |
+| 17  | MCP admin                                 | Main                                                | P1: collaudo OAuth                                |
+| 18  | Regolamenti                               | Main                                                | P0: collab, worker, GitHub e notifiche            |
+| 19  | Documenti pubblici                        | Main                                                | P1: popolare e verificare                         |
+| 20  | Progetti                                  | admin#251–#254 e backend#269–#273 aperte            | P1: revisione e rilascio                          |
+| 21  | Gruppi: suggerimenti, link brevi, segnali | Ricerca ordinata in main; resto in issue            | P2: admin#230, #167                               |
+| 22  | Broadcast Telegram                        | Issue aperte                                        | P2: base per le promozioni                        |
+| 23  | Firme email                               | admin#204 aperta, con conflitti                     | P2                                                |
+| 24  | Sicurezza e privacy                       | Issue aperte (PRD §16.3)                            | P0/P1                                             |
+| 25  | Ruolo Maintainer in sola lettura          | admin#41, da rivalutare con l'RBAC attuale          | P2                                                |
+| 26  | Iscrizione a socio dalla dashboard        | Da progettare (PRD §6.1)                            | P1: domanda, delibera, quota, iscrizione, recesso |
 
 Le proposte nuove (N1–N6) sono nel [PRD §19](PRD_Admin_Dashboard_PoliNetwork.md#19-proposte-di-nuove-funzionalità).
 

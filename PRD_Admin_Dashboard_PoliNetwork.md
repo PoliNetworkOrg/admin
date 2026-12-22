@@ -166,6 +166,40 @@ Direttivo; poi cambiano anche la UI (motivo `lapsed` manuale, niente cancellazio
 niente ripristino di se stessi) e il [design Soci](docs/people/soci.md), che descrive ancora il job automatico.
 La preview locale CSV del Libro Soci è integrata (backend#152, admin#173).
 
+### 6.1 Iscrizione a socio dalla dashboard
+
+**Da progettare.** Oggi la richiesta di ammissione avviene fuori dalla dashboard: il Direttivo ammette chi ha già
+pagato e la prima quota risulta saldata (Soci › Admit socio). L'obiettivo è gestire l'intero rapporto in dashboard,
+dalla domanda al recesso, seguendo lo Statuto (artt. su Ammissione e Recesso), che mette il pagamento **dopo**
+l'accettazione.
+
+| Passo            | Chi                      | In dashboard                                                                                                                                     | Termine da Statuto                                                                             |
+| ---------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| 1. Accesso       | Candidato                | Accede con Google, senza permessi né account PoliNetwork, come nel portale associazioni                                                          | —                                                                                              |
+| 2. Domanda       | Candidato                | Dati del Libro Soci, canale di contatto, impegno a rispettare Statuto, regolamenti e delibere, presa visione dell'informativa per candidati soci | —                                                                                              |
+| 3. Istruttoria   | Direttivo o delegato     | Coda delle domande; richiesta di integrazioni o documenti                                                                                        | La decisione ha il limite del passo 4                                                          |
+| 4. Delibera      | Consiglio Direttivo      | Accetta o rigetta, con riferimento alla delibera                                                                                                 | 30 giorni, 90 per domande di gennaio, febbraio e giugno–settembre                              |
+| 5a. Rigetto      | Direttivo                | Motivazione inviata al candidato e all'Assemblea; richiesta di riesame e suo esito                                                               | Motivazione entro 7 giorni; riesame chiesto entro 30/90 giorni, deciso nella seduta successiva |
+| 5b. Accettazione | Segretario               | Email con la decisione e le istruzioni di pagamento                                                                                              | Entro 10 giorni                                                                                |
+| 6. Quota         | Candidato, poi Direttivo | Carica la ricevuta del bonifico; conferma o rifiuto con motivo                                                                                   | —                                                                                              |
+| 7. Iscrizione    | Segretario               | Crea l'account PoliNetwork (o aggiunge quello esistente), assegna il Numero di Socio e scrive il registro                                        | Entro 7 giorni dal pagamento: da quel momento è socio                                          |
+| 8. Conferma      | Automatica               | Email con il codice di iscrizione e primo accesso                                                                                                | Entro 7 giorni dall'iscrizione                                                                 |
+| Poi              | Socio                    | My area: quota annuale, dati, recesso per iscritto                                                                                               | Recesso immediato, con copia ai Probiviri                                                      |
+
+**Riuso.** Il flusso di creazione account di `members.admit`/`admitExisting`, il caricamento e la revisione dei
+bonifici, l'outbox email, la pagina fuori shell degli inviti e l'accesso senza permessi del portale associazioni.
+Admit socio resta per i casi gestiti a mano.
+
+**Regole.** Il candidato vede solo la propria domanda; nessuno decide sulla propria. La domanda conserva le versioni
+dei documenti accettati. Le domande rigettate o abbandonate hanno una scadenza di conservazione. Il limite di 30/90
+giorni e gli altri termini compaiono nella coda con la data di scadenza.
+
+**Fasi.** (1) Domanda, coda e delibera; (2) quota e iscrizione; (3) recesso, riesame ed espulsione con opposizione
+dell'Assemblea. La decadenza per quota non pagata è la proposta N5 (§19).
+
+**Da decidere:** chi registra la delibera (permesso nuovo o `soci:write`); se la presa d'atto in pagina basta o serve
+una firma; minorenni; se un candidato può pagare prima della delibera (lo Statuto dice dopo).
+
 ## 7. Team
 
 UI, vista Lead, binding e stati degli incarichi sono in main. Chiavi del contratto People:
@@ -306,7 +340,8 @@ personale e permessi correnti: restano configurazione e collaudo nell'ambiente t
 
 ## 19. Proposte di nuove funzionalità
 
-Idee non ancora coperte da un'issue, da valutare: nessuna è approvata o assegnata.
+Idee non ancora coperte da un'issue. N3 e N4 sono condivise in revisione; le altre sono da valutare. Nessuna è
+assegnata. L'iscrizione a socio dalla dashboard è nel §6.1.
 
 | ID  | Proposta                                                                                                                                                                         | Problema che risolve                                                              | Priorità suggerita                          |
 | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------- |
@@ -332,7 +367,7 @@ Idee non ancora coperte da un'issue, da valutare: nessuna è approvata o assegna
 2. Associazioni: #249 con backend#247; poi aprire le PR backend #241, #242, #243 (con auth#120), #245, #246, ciascuna
    prima della PR admin corrispondente.
 3. Progetti: revisionare e integrare la pila a partire dalla base, backend prima.
-4. Soci: decisione, backend sostitutivo di #151, admin#169.
+4. Soci: decisione, backend sostitutivo di #151, admin#169; poi l'iscrizione dalla dashboard (§6.1).
 5. Collaudi reali: Soci, Regolamenti, eSign, MCP, audit, portale associazioni, Documenti.
 6. Sicurezza e privacy (§16.3), censimento #145, consensi, localizzazione.
 
