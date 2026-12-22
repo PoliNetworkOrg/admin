@@ -245,16 +245,40 @@ const messages = new Map([
   ],
   ["Poster upload is temporarily unavailable", "Il caricamento della locandina non è disponibile. Riprova tra poco."],
   ["Logo upload is temporarily unavailable", "Il caricamento del logo non è disponibile. Riprova tra poco."],
+  // Courses and campuses on the profile (`src/associations/courses.ts` and the profile schema in the backend).
+  [
+    "A cross-programme association lists no courses",
+    "Un’associazione trasversale a tutti i corsi non indica corsi di studio: togli i corsi o la spunta «Trasversale».",
+  ],
+  ["List each course once", "Indica ogni corso di studio una volta sola."],
+  ["List each campus once", "Indica ogni sede una volta sola."],
 ])
 
-const translated = new Set(messages.values())
+/** Refusals that name a course code or a campus: one Italian sentence each, whatever they name. */
+const patterns: [RegExp, string][] = [
+  [
+    /^Unknown course \S+$/,
+    "Uno dei corsi di studio scelti non è nel catalogo del Politecnico. Ricarica la pagina e riprova.",
+  ],
+  [
+    /^Course \S+ is no longer offered$/,
+    "Uno dei corsi di studio scelti non è più attivo e non si può aggiungere di nuovo: toglilo e riprova.",
+  ],
+  [/^Unknown campus .+$/, "Una delle sedi scelte non è più disponibile: toglila e riprova."],
+]
+
+const translated = new Set([...messages.values(), ...patterns.map(([, italian]) => italian)])
 
 /**
  * The Italian for a backend refusal, or `fallback` for any other message, which may carry implementation details. A
  * message a server function already translated passes unchanged, so the browser may translate it again.
  */
 export function portalSubmissionError(message: string, fallback: string) {
-  return messages.get(message) ?? (translated.has(message) ? message : fallback)
+  return (
+    messages.get(message) ??
+    patterns.find(([pattern]) => pattern.test(message))?.[1] ??
+    (translated.has(message) ? message : fallback)
+  )
 }
 
 /**
