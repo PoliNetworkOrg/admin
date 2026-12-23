@@ -10,6 +10,8 @@ import {
   Sensitive,
   StatusBadge,
 } from "@/components/primitives"
+import { useLiveReload } from "@/features/live/live-provider"
+import type { LiveTopic } from "@/features/live/live.types"
 import { PersonAvatar } from "@/features/people/people-ui"
 import { formatDateTime } from "@/lib/format"
 
@@ -91,6 +93,9 @@ const columns: DataTableColumn<LogRecord>[] = [
   },
 ]
 
+/** The cards too, for the tabs' counts. */
+const LIVE: readonly LiveTopic[] = ["tg.auditLog", "tg.moderation"]
+
 const readPage = (page: LogPage): OlderPage<LogRecord, number> => ({
   rows: page.records,
   next: page.nextCursor,
@@ -104,6 +109,8 @@ export function ModerationLog({ page, filters }: ModerationLogProps) {
   const { rows, more, loading, loadOlder } = useOlder(page, readPage, (cursor: number) =>
     fetchLog({ data: { ...filters, cursor } })
   )
+  // The list starts over from its newest page: not while older ones are open.
+  useLiveReload(LIVE, rows.length > page.records.length)
   const filtered = filters.type !== undefined || filters.view !== undefined
   return (
     <div className="flex flex-col gap-4">

@@ -21,6 +21,8 @@ import { appToast, Count, PageBar, PageContent, Toolbar, useCan } from "@/compon
 import { Button } from "@/components/ui/button"
 import { formatLabelBreadcrumb, labelPathToUrlSegments } from "@/features/group-labels/label-tree"
 import { dismissGroupLinkReport, resolveGroupLinkReport } from "@/features/group-link-reports/reports.functions"
+import { useLiveReload } from "@/features/live/live-provider"
+import type { LiveTopic } from "@/features/live/live.types"
 import type { GroupLinkReport } from "@/lib/api/types"
 import { formatDate, hostOf } from "@/lib/format"
 import { useUrlQuery } from "@/lib/use-url-query"
@@ -136,6 +138,7 @@ function reportTarget(report: GroupLinkReport) {
 }
 
 const LEAVE_MS = 120
+const LIVE: readonly LiveTopic[] = ["web.reports"]
 
 /** Reports › Open and Reports › Closed. */
 export function ReportsPage({
@@ -161,6 +164,7 @@ export function ReportsPage({
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set())
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set())
   const focus = useFocusAfterRemoval<HTMLDivElement>("tbody tr")
+  useLiveReload(LIVE, leaving.size > 0)
 
   const matching = useMemo(
     () => (deferredQuery === "" ? reports : reports.filter((report) => searchText(report).includes(deferredQuery))),

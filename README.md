@@ -136,6 +136,10 @@ Enable end-session support, backend resource scopes, and five-minute user access
 Better Auth sessions do not migrate; users sign in again. Rollback requires the previous dashboard image/config and
 legacy backend path; do not remove that path until all callers have migrated.
 
+The proxy in front must forward WebSockets on `/api/live`, which bring what the Telegram bot changes to the open pages;
+the server pings every 25 seconds, so an idle timeout above that is enough. Without it the dashboard still works, and
+Moderation reloads every 30 seconds.
+
 Sessions expire after seven days absolutely or 24 hours idle. A per-session Redis lock serializes refresh across
 replicas, and writes are fenced by lock ownership. A durable refresh marker prevents reuse after a process crashes
 between sending a refresh request and storing its rotated token. Such an ambiguous attempt serves an existing valid

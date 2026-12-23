@@ -20,8 +20,12 @@ import { Count, PageBar, PageContent, Toolbar, useCan } from "@/components/shell
 import { CreateGrantDialog } from "@/components/telegram/create-grant-dialog"
 import { telegramUserName } from "@/components/telegram/telegram-user"
 import { Button } from "@/components/ui/button"
+import { useLiveReload } from "@/features/live/live-provider"
+import type { LiveTopic } from "@/features/live/live.types"
 import type { getTelegramGrants } from "@/features/telegram/grants.functions"
 import { formatDate, formatDateTime } from "@/lib/format"
+
+const LIVE: readonly LiveTopic[] = ["tg.grants"]
 
 export type TelegramGrants = Awaited<ReturnType<typeof getTelegramGrants>>
 
@@ -196,6 +200,7 @@ export function TelegramGrantsPage({ grants: { ongoing, scheduled } }: { grants:
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(PAGE_SIZE)
   const [creating, setCreating] = useState(false)
+  useLiveReload(LIVE, creating)
   const deferredQuery = useDeferredValue(query)
 
   const current = useMemo(() => {

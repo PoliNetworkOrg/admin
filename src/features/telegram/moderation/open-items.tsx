@@ -14,6 +14,8 @@ import {
 import { failureText, sensitiveRefusal } from "@/components/primitives/sensitive"
 import { appToast } from "@/components/shell"
 import { useReloadWhile } from "@/features/esign/use-reload-while"
+import { useLiveConnected, useLiveReload } from "@/features/live/live-provider"
+import type { LiveTopic } from "@/features/live/live.types"
 import { errorMessage, useDialog } from "@/features/people/people-hooks"
 import { hidingIn } from "@/features/people/people-ui"
 import { OwnWordsError } from "@/lib/errors"
@@ -24,8 +26,9 @@ import { actionCopy, actOutcome, hiddenIn, KIND, newestFirst, NO_ANSWER, openTot
 import { actOnModerationItem } from "./moderation.functions"
 import type { ActRefusal, ActResult, ItemAction, ItemKind, ModerationItem, OpenCounts } from "./moderation.types"
 
-/** Someone else may decide in Telegram at any moment. */
+/** Someone else may decide in Telegram at any moment: without live updates, the page asks. */
 const RELOAD_MS = 30_000
+const LIVE: readonly LiveTopic[] = ["tg.moderation"]
 
 const dashboardRoute = getRouteApi("/dashboard")
 
@@ -44,7 +47,9 @@ export function OpenItems({ tab, counts, items }: OpenItemsProps) {
   /** The buttons being pressed without a dialog, by card: several cards can wait for the bot at once. */
   const [running, setRunning] = useState<ReadonlyMap<string, ItemAction>>(new Map())
   const focus = useFocusAfterRemoval<HTMLDivElement>("article")
-  useReloadWhile(!dialog.open && running.size === 0, RELOAD_MS)
+  const acting = dialog.open || running.size > 0
+  useLiveReload(LIVE, acting)
+  useReloadWhile(!useLiveConnected() && !acting, RELOAD_MS)
 
   /** Presses the button in the bot. Throws what to tell when the card still waits, so it can be tried again. */
   async function press(target: Press) {
