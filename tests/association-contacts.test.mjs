@@ -14,6 +14,8 @@ import {
   describeContactChanges,
   openToCollaborations,
   PUBLIC_RELINKED,
+  PUBLIC_RESTORED,
+  REMOVAL_INCLUDED,
   relinkText,
   uniqueContacts,
   withContact,
@@ -358,11 +360,14 @@ void test("a contact made non-public stays so when its proposal is rejected or w
   // Deleted, only the portal's copy is gone: the texts say so.
   detail = await load()
   const row = associationContacts(detail).find((c) => c.id === presidency.id)
-  const online = new Set(detail.publishedProfile.contacts.map((c) => c.id))
-  const approved = new Set(approvedContacts(detail).map((c) => c.id))
-  assert.match(contactRemovedMessage(row, online), /resta sul sito fino all’approvazione/)
-  const text = contactRemovalText(row, { approved, online, collaboration: true })
-  assert.match(text, /resta sul sito finché.*torna pubblico.*lo resta finché/)
+  const left = withoutStale(associationContacts(detail)).filter((c) => c.id !== row.id)
+  assert.match(contactRemovedMessage(detail, row, left), /resta sul sito fino all’approvazione/)
+  const collaborating = { ...detail, collaboration: { ...detail.collaboration, contactId: row.id } }
+  assert.match(contactRemovalText(collaborating, row), /resta sul sito finché.*torna pubblico.*lo resta finché/)
+  // With the profile off the website, the registered one still has it.
+  const unpublished = { ...detail, publishedProfile: null }
+  assert.match(contactRemovedMessage(unpublished, row, left), /resta nella scheda registrata fino/)
+  assert.match(contactRemovalText(unpublished, row), /ha ancora la versione pubblica.*non è sul sito.*torna pubblico/)
   await send({ action: "contacts", contacts: (await rows()).filter((c) => c.id !== presidency.id) })
   detail = await load()
   assert.deepEqual([copies(detail.contacts), copies(associationContacts(detail))], [[], []])
@@ -377,11 +382,82 @@ void test("a contact made non-public stays so when its proposal is rejected or w
 })
 
 void test("deleting a contact seen only in the portal says it is gone", () => {
-  const none = { approved: new Set(), online: new Set(), collaboration: false }
   const hidden = contact({ label: "Eventi" })
-  assert.equal(contactRemovedMessage(hidden, new Set()), "Contatto eliminato.")
-  assert.match(contactRemovalText(hidden, none), /non sarà più visibile/)
-  assert.match(contactRemovalText(hidden, { ...none, collaboration: true }), /non lo sarà più/)
+  const a = { profile: { contacts: [] }, publishedProfile: null, requests: [], collaboration: { contactId: null } }
+  assert.equal(contactRemovedMessage(a, hidden, []), "Contatto eliminato.")
+  assert.match(contactRemovalText(a, hidden), /non sarà più visibile/)
+  assert.match(contactRemovalText({ ...a, collaboration: { contactId: hidden.id } }, hidden), /non lo sarà più/)
+})
+
+void test("a save says when it also proposes the removal of contacts made non-public, or proposes nothing", async () => {
+  const { send, load } = await samples(responsibleUser, "responsible")
+  const rows = (detail) => withoutStale(associationContacts(detail))
+  const presidency = rows(await load()).find((c) => c.label === "Presidenza")
+  const draft = (detail) => detail.requests.find((q) => q.kind === "content" && q.status === "draft")
+  const save = async (contact) => {
+    const detail = await load()
+    const contacts = withContact(rows(detail), contact)
+    const previous = rows(detail).find((c) => c.id === contact.id)
+    const message = contactSavedMessage(detail, previous, contact, contacts)
+    await send({ action: "contacts", contacts })
+    return { message, proposal: draft(await load()) }
+  }
+  const withdraw = async () => send({ action: "withdraw", requestId: draft(await load()).id })
+  const hidden = { ...presidency, visibility: "polinetwork" }
+  assert.match((await save(hidden)).message, /^Rimozione aggiunta alla proposta/)
+  await withdraw()
+  // Another contact saved: the removal is proposed again, and the message says so.
+  const other = contact({ label: "Sala" })
+  const added = await save(other)
+  assert.equal(added.message, `Contatto aggiunto. ${REMOVAL_INCLUDED}`)
+  assert.equal(
+    added.proposal.profile.contacts.some((c) => c.id === presidency.id),
+    false
+  )
+  // With the proposal open, nothing more is proposed.
+  assert.equal((await save({ ...other, label: "Sala grande" })).message, "Contatto salvato.")
+  await withdraw()
+  // Itself edited while non-public, the removal is proposed too.
+  const edited = await save({ ...hidden, phone: "02 0000" })
+  assert.deepEqual([edited.message, !!edited.proposal], [`Contatto salvato. ${REMOVAL_INCLUDED}`, true])
+  const left = rows(await load()).filter((c) => c.id !== other.id)
+  await withdraw()
+  assert.equal(contactRemovedMessage(await load(), other, left), `Contatto eliminato. ${REMOVAL_INCLUDED}`)
+  // Public again exactly as it is registered: nothing to approve.
+  const restored = await save(presidency)
+  assert.deepEqual([restored.message, restored.proposal], [PUBLIC_RESTORED, undefined])
+})
+
+void test("a contact made non-public comes back with the contacts only, and keeps its copy until then", async () => {
+  const { send, load } = await samples(responsibleUser, "responsible")
+  const approver = { sub: "local-operator", name: "Operator", operator: true }
+  const rows = async () => withoutStale(associationContacts(await load()))
+  const presidency = (await rows()).find((c) => c.label === "Presidenza")
+  const hidden = { ...presidency, visibility: "polinetwork", email: "nuova@example.org" }
+  const old = (await load()).profile
+  const open = async () => (await load()).requests.find((q) => q.kind === "content" && q.status === "draft")
+  const has = (contacts) => contacts.some((c) => c.id === presidency.id)
+  const settle = async (decision) => {
+    const { id } = await open()
+    await send({ action: "submit", requestId: id })
+    await send({ action: "review", requestId: id, decision, reason: "Ok" }, approver)
+  }
+  await send({ action: "contacts", contacts: withContact(await rows(), hidden) })
+  // The profile as it was before, sent to the proposal that removes it, then once it is gone.
+  await send({ action: "save", profile: old, explanation: "Testi", requestId: (await open()).id })
+  assert.equal(has((await open()).profile.contacts), false)
+  await settle("reject")
+  // Its new version, rejected, leaves the non-public one.
+  await send({ action: "contacts", contacts: withContact(await rows(), { ...hidden, visibility: "public" }) })
+  await settle("reject")
+  assert.deepEqual(
+    (await rows()).find((c) => c.id === presidency.id),
+    hidden
+  )
+  await send({ action: "contacts", contacts: await rows() })
+  await settle("approve")
+  await send({ action: "publish", profile: old, note: "" }, approver)
+  assert.equal(has((await load()).publishedProfile.contacts), false)
 })
 
 void test("relinking a public contact alone goes into the proposal, which says so", async () => {
@@ -389,10 +465,11 @@ void test("relinking a public contact alone goes into the proposal, which says s
   const detail = await load()
   const presidency = withoutStale(associationContacts(detail)).find((c) => c.label === "Presidenza")
   const relinked = { ...presidency, linkedSub: responsibleUser.sub }
-  const online = new Set(detail.publishedProfile.contacts.map((c) => c.id))
-  assert.equal(contactSavedMessage(presidency, relinked, online), PUBLIC_RELINKED)
-  assert.match(contactSavedMessage(presidency, { ...relinked, email: "nuova@example.org" }, online), /^Modifica/)
-  assert.equal(contactSavedMessage(presidency, presidency, online), "Contatto salvato.")
+  const message = (next) =>
+    contactSavedMessage(detail, presidency, next, withContact(withoutStale(associationContacts(detail)), next))
+  assert.equal(message(relinked), PUBLIC_RELINKED)
+  assert.match(message({ ...relinked, email: "nuova@example.org" }), /^Modifica/)
+  assert.equal(message(presidency), "Contatto salvato.")
   await send({ action: "contacts", contacts: withContact(withoutStale(associationContacts(detail)), relinked) })
   const draft = (await load()).requests.find((q) => q.kind === "content" && q.status === "draft")
   // The proposal differs from the website only by the link: the comparison and the Contatti tab show it.
@@ -409,7 +486,8 @@ void test("a non-public contact made public stays as it was, for who saw it, unt
   const before = await load()
   const office = before.contacts.find((c) => c.visibility === "associations")
   const shown = { ...withoutStale([office])[0], visibility: "public" }
-  assert.match(contactSavedMessage(office, shown, new Set()), /^Contatto aggiunto alla proposta/)
+  const sent = withContact(withoutStale(associationContacts(before)), shown)
+  assert.match(contactSavedMessage(before, office, shown, sent), /^Contatto aggiunto alla proposta/)
   await send({ action: "contacts", contacts: withContact(withoutStale(associationContacts(before)), shown) })
   let detail = await load()
   // Listed once, as proposed; the others still find it as it was.
