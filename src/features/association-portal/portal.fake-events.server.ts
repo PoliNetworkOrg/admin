@@ -223,7 +223,7 @@ const endOf = (c: EventContent) =>
   c.endsAt ? Date.parse(c.endsAt) : c.startsAt ? Date.parse(c.startsAt) + DAY_MS : Number.NEGATIVE_INFINITY
 /**
  * The events an association still has to work on: its own, not those it only co-organizes nor PoliNetwork's, and not
- * over. A draft without a date is not over.
+ * over. A draft without any date is not over.
  */
 export const ownUpcoming = <T extends Pick<CalendarEvent, "associationId" | "managedBy" | "content">>(
   events: T[],
@@ -231,7 +231,10 @@ export const ownUpcoming = <T extends Pick<CalendarEvent, "associationId" | "man
   now = Date.now()
 ) =>
   events.filter(
-    (e) => e.associationId === associationId && !byPoliNetwork(e) && (!e.content.startsAt || endOf(e.content) >= now)
+    (e) =>
+      e.associationId === associationId &&
+      !byPoliNetwork(e) &&
+      ((!e.content.startsAt && !e.content.endsAt) || endOf(e.content) >= now)
   )
 
 /**

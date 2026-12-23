@@ -547,7 +547,10 @@ const contactCopies = (r: Record) => ({
   kept: r.contacts,
   published: r.published?.contacts ?? [],
 })
-/** Of the handover's contacts, those the association can still correct: a copy only the website shows waits for approval. */
+/**
+ * Of the handover's contacts, those stale in the version the association works on. An earlier copy, on
+ * the website or kept for other associations, goes away when PoliNetwork approves the proposal that corrected it.
+ */
 const hasStaleContacts = (r: Record, h: Handover) =>
   allContacts(r).some((c) => isPersonalContact(c, h.outgoingSub) && isStale(r, c))
 
