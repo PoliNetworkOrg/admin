@@ -11,6 +11,8 @@ import {
   InlineAlert,
   SectionCard,
   SectionEmpty,
+  Sensitive,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { appToast } from "@/components/shell"
 import { Button } from "@/components/ui/button"
@@ -40,11 +42,16 @@ function OwnerRow({ owner, you, action }: { owner: Owner; you: boolean; action?:
     <li className="flex min-h-14 items-center gap-3 border-b border-(--pn-line) px-4 py-2 last:border-b-0">
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">
-          {owner.name}
+          <Sensitive>{owner.name}</Sensitive>
           {you && <span className="font-normal text-(--pn-fg-muted)"> (tu)</span>}
         </p>
         <p className="truncate text-xs text-(--pn-fg-muted)">
-          {[owner.email, ownerSourceLabel[owner.source], `dal ${formatDate(owner.since)}`].filter(Boolean).join(" · ")}
+          {owner.email && (
+            <>
+              <Sensitive>{owner.email}</Sensitive> ·{" "}
+            </>
+          )}
+          {ownerSourceLabel[owner.source]} · dal {formatDate(owner.since)}
         </p>
       </div>
       {action}
@@ -152,6 +159,7 @@ export function ManagedOwnersCard({
   const [email, setEmail] = useState("")
   const [emailError, setEmailError] = useState<string | null>(null)
   const [removing, setRemoving] = useState<Owner | null>(null)
+  const unlessPrivate = useUnlessPrivate()
   const full = placesTaken(owners?.length ?? 0, invites) >= MAX_PROJECT_OWNERS
   return (
     <>
@@ -196,7 +204,7 @@ export function ManagedOwnersCard({
                 you={owner.sub === viewerSub}
                 action={
                   <IconButton
-                    label={`Rimuovi ${owner.name}`}
+                    label={unlessPrivate(`Rimuovi ${owner.name}`, "Rimuovi owner")}
                     icon={Trash2}
                     tone="danger"
                     onClick={() => setRemoving(owner)}
@@ -251,9 +259,15 @@ export function ManagedOwnersCard({
         }}
         title="Rimuovere l’owner?"
         description={
-          removing
-            ? `${removing.name} non potrà più gestire ${project.title} dal portale. Per tornare a gestirlo dovrà inviare una nuova richiesta. Gli inviti ancora aperti per il progetto che ha mandato, o mandati al suo indirizzo, vengono revocati.`
-            : ""
+          removing ? (
+            <>
+              <Sensitive>{removing.name}</Sensitive> non potrà più gestire {project.title} dal portale. Per tornare a
+              gestirlo dovrà inviare una nuova richiesta. Gli inviti ancora aperti per il progetto che ha mandato, o
+              mandati al suo indirizzo, vengono revocati.
+            </>
+          ) : (
+            ""
+          )
         }
         confirmLabel="Rimuovi owner"
         cancelLabel="Annulla"

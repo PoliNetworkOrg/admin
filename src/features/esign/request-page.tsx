@@ -16,8 +16,11 @@ import {
   inlineLink,
   LoadingButton,
   SectionCard,
+  Sensitive,
   Spinner,
   StatusBadge,
+  sensitive,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { appToast, PageBar, PageContent, useCan } from "@/components/shell"
 import { Button } from "@/components/ui/button"
@@ -29,6 +32,7 @@ import { cn } from "@/lib/utils"
 
 import { computerOnly, EsignActionCard } from "./action-card"
 import { declineEsignRequest, getEsignDocumentContent } from "./esign.functions"
+import { HiddenValues } from "./hidden-values"
 import { landingFor } from "./landing"
 import { type PdfFocus, PdfViewer, usePdfBytes } from "./pdf-viewer"
 import { boxProblem, placesProblem, readingOrder } from "./placement"
@@ -79,6 +83,10 @@ type Detail = Omit<EsignRequestDetail, "events"> & {
 
 /** What the action card and the Signers rows already say: the emails and the saved copy. */
 const CARD_EVENTS = new Set(["uploaded", "emailed", "notified", "notify_failed"])
+
+function EventText({ event, names }: { event: Detail["events"][number]; names: Map<string, string> }) {
+  return <HiddenValues text={eventText(event, names)} values={[...names.values(), event.data.name, event.data.path]} />
+}
 
 function eventText(event: Detail["events"][number], names: Map<string, string>) {
   const who = event.actorSub ? (names.get(event.actorSub) ?? "Someone") : null
@@ -220,6 +228,7 @@ export function EsignRequestPage({ detail }: { detail: Detail }) {
     setFocus
   )
 
+  const unlessPrivate = useUnlessPrivate()
   const card = requestCardState(detail, {
     me,
     canManage,
@@ -321,6 +330,14 @@ export function EsignRequestPage({ detail }: { detail: Detail }) {
     map.set(request.createdBySub, request.createdByName)
     return map
   }, [request])
+  /** What the card's sentences may quote: people, addresses, reasons, the saved file. */
+  const cardValues = [
+    ...names.values(),
+    ...(request.email?.to ?? []),
+    ...request.signers.map((s) => s.declineReason),
+    signingNow?.name,
+    ...events.map((e) => e.data.name),
+  ]
 
   // For each signer whose turn it is, other than the viewer: when they were emailed, or why they couldn't be.
   const turnNotes = useMemo(() => {
@@ -436,15 +453,15 @@ export function EsignRequestPage({ detail }: { detail: Detail }) {
           <div className="grid gap-4 @min-[896px]:grid-cols-[minmax(0,1fr)_360px] @min-[896px]:grid-rows-[auto_minmax(160px,1fr)]">
             <div className="min-w-0 @min-[896px]:col-start-2 @min-[896px]:row-start-1">
               <EsignActionCard
-                title={request.title}
+                title={<Sensitive>{request.title}</Sensitive>}
                 badge={<StatusBadge tone={card.badge.tone}>{card.badge.label}</StatusBadge>}
                 meta={card.meta}
-                body={card.body}
+                body={card.body && <HiddenValues text={card.body} values={cardValues} />}
                 bodyId={bodyId}
                 bodyRef={bodyRef}
                 note={card.note}
                 muted={card.muted && <ReadyLine muted={card.muted} />}
-                lock={card.lock ?? placeLock}
+                lock={card.lock ? <HiddenValues text={card.lock} values={cardValues} /> : placeLock}
                 lockId={lockId}
                 primary={
                   card.primary && (
@@ -478,14 +495,14 @@ export function EsignRequestPage({ detail }: { detail: Detail }) {
                         />
                       }
                     >
-                      <Files aria-hidden /> Sign {card.signTogether} together
+                      <Files aria-hidden /> Sign <Sensitive>{card.signTogether}</Sensitive> together
                     </Button>
                   )
                 }
                 footerEnd={danger}
                 device={device}
               >
-                <CardOutcome card={card} retrying={retrying} onRetry={retry} />
+                <CardOutcome card={card} values={cardValues} retrying={retrying} onRetry={retry} />
               </EsignActionCard>
             </div>
 
@@ -612,12 +629,14 @@ export function EsignRequestPage({ detail }: { detail: Detail }) {
                                       : "bg-(--pn-muted) text-(--pn-fg-muted)"
                                 )}
                               >
-                                {numbered ? index + 1 : initialsOf(signer.name)}
+                                {numbered ? index + 1 : <Sensitive>{initialsOf(signer.name)}</Sensitive>}
                               </span>
                               <div className="min-w-0 flex-1">
                                 <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                                   <span className="flex min-w-0 items-center gap-1.5">
-                                    <span className="truncate text-[14px] font-medium">{signer.name}</span>
+                                    <span className="truncate text-[14px] font-medium">
+                                      <Sensitive>{signer.name}</Sensitive>
+                                    </span>
                                     {signer.sub === me && <YouChip />}
                                   </span>
                                   <SignerStatusBadge
@@ -638,9 +657,18 @@ export function EsignRequestPage({ detail }: { detail: Detail }) {
                                 {signer.status === "signed" && signer.certificateIssuer && (
                                   <div
                                     className="truncate text-[12px] text-(--pn-fg-muted)"
-                                    title={signer.certificateSubject ?? undefined}
+                                    title={
+                                      signer.certificateSubject
+                                        ? unlessPrivate(signer.certificateSubject, "Certificate holder")
+                                        : undefined
+                                    }
                                   >
-                                    CIE · {signer.fiscalCode ?? signer.certificateIssuer}
+                                    CIE ·{" "}
+                                    {signer.fiscalCode ? (
+                                      <Sensitive>{signer.fiscalCode}</Sensitive>
+                                    ) : (
+                                      signer.certificateIssuer
+                                    )}
                                   </div>
                                 )}
                               </div>
@@ -658,7 +686,8 @@ export function EsignRequestPage({ detail }: { detail: Detail }) {
                           <li className="flex items-start gap-2.5">
                             <FolderUp aria-hidden className="mt-0.5 size-4 shrink-0 text-(--pn-fg-muted)" />
                             <span className="min-w-0 break-words">
-                              Will be saved to {drive}: {outputPath(request.output, request.output.fileName)}
+                              Will be saved to {drive}:{" "}
+                              <Sensitive>{outputPath(request.output, request.output.fileName)}</Sensitive>
                             </span>
                           </li>
                         )}
@@ -666,7 +695,7 @@ export function EsignRequestPage({ detail }: { detail: Detail }) {
                           <li className="flex items-start gap-2.5">
                             <Mail aria-hidden className="mt-0.5 size-4 shrink-0 text-(--pn-fg-muted)" />
                             <span className="min-w-0 break-words">
-                              Will be emailed to {request.email.to.join(", ")}
+                              Will be emailed to <Sensitive>{request.email.to.join(", ")}</Sensitive>
                             </span>
                           </li>
                         ) : null}
@@ -681,7 +710,9 @@ export function EsignRequestPage({ detail }: { detail: Detail }) {
                         .reverse()
                         .map((event) => (
                           <li key={event.id} className="flex flex-col">
-                            <span className="text-[14px] text-pretty">{eventText(event, names)}</span>
+                            <span className="text-[14px] text-pretty">
+                              <EventText event={event} names={names} />
+                            </span>
                             <span className="text-[12px] text-(--pn-fg-muted) tabular-nums">
                               {formatDateTime(new Date(event.at))}
                             </span>
@@ -706,7 +737,7 @@ export function EsignRequestPage({ detail }: { detail: Detail }) {
         description={
           request.createdBySub === me
             ? "The request stops."
-            : `The request stops. ${request.createdByName} gets an email with your reason.`
+            : sensitive`The request stops. ${request.createdByName} gets an email with your reason.`
         }
         noun="reason"
         dirty={reason.trim() !== ""}
@@ -737,7 +768,7 @@ export function EsignRequestPage({ detail }: { detail: Detail }) {
           description={
             <>
               Nobody will be able to sign it anymore. Signatures already added stay in the document.
-              {cancelHolder && ` ${cancelHolder} is signing it right now and won't be able to finish.`}
+              {cancelHolder && sensitive` ${cancelHolder} is signing it right now and won't be able to finish.`}
             </>
           }
           confirmLabel="Cancel request"
@@ -832,13 +863,15 @@ function CardPrimary({
     return <SignTrigger signing={signing} disabled={locked} describedBy={describedBy} className="w-full" />
   if (primary.kind === "next")
     return (
-      <Hint label={`Next to sign: ${primary.title}`} overflowOnly>
+      <Hint label={sensitive`Next to sign: ${primary.title}`} overflowOnly>
         <Button
           className={cn(buttonMotion, "h-10 w-full")}
           nativeButton={false}
           render={<Link to="/dashboard/esign/requests/$requestId" params={{ requestId: primary.id }} />}
         >
-          <span className="min-w-0 truncate">Next to sign: {primary.title}</span>
+          <span className="min-w-0 truncate">
+            Next to sign: <Sensitive>{primary.title}</Sensitive>
+          </span>
           <ArrowRight aria-hidden />
         </Button>
       </Hint>
@@ -855,7 +888,17 @@ function CardPrimary({
 }
 
 /** A completed request's delivery, line by line, or why it failed. */
-function CardOutcome({ card, retrying, onRetry }: { card: RequestCard; retrying: boolean; onRetry: () => void }) {
+function CardOutcome({
+  card,
+  values,
+  retrying,
+  onRetry,
+}: {
+  card: RequestCard
+  values: (string | null | undefined)[]
+  retrying: boolean
+  onRetry: () => void
+}) {
   if (card.failure)
     return (
       <InlineAlert
@@ -884,14 +927,14 @@ function CardOutcome({ card, retrying, onRetry }: { card: RequestCard; retrying:
             <Mail aria-hidden className="mt-0.5 size-4 shrink-0 text-(--pn-fg-muted)" />
           )}
           <span className="min-w-0 break-words">
-            {line.text}
+            <HiddenValues text={line.text} values={values} />
             {line.kind === "folder" &&
               (line.href ? (
                 <a className={inlineLink} href={line.href} target="_blank" rel="noreferrer">
-                  {line.file}
+                  <Sensitive>{line.file}</Sensitive>
                 </a>
               ) : (
-                line.file
+                <Sensitive>{line.file}</Sensitive>
               ))}
           </span>
         </li>

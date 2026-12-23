@@ -30,15 +30,25 @@ import {
   RowActions,
   SectionHeading,
   StatusBadge,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { appToast, PageBar, PageContent, useCan } from "@/components/shell"
 import { Button } from "@/components/ui/button"
 
 import { NewDraftDialog, type NewDraftTarget } from "./new-draft-dialog"
 import { downloadPdf, PdfDialog, usePdfDialog } from "./pdf-dialog"
-import { baseLabel, formatDay, versionOrigin } from "./regulations-format"
+import { formatDay } from "./regulations-format"
 import { failureMessage } from "./regulations-hooks"
-import { DraftKindMark, DraftSecretMark, DraftStateBadge } from "./regulations-ui"
+import {
+  BaseText,
+  DocumentTitle,
+  DraftKindMark,
+  DraftSecretMark,
+  DraftStateBadge,
+  DraftTitle,
+  isPublicDocument,
+  VersionOriginText,
+} from "./regulations-ui"
 import type { DocumentInfo, DraftSummary, VersionSummary } from "./regulations.contract"
 import { getVersionPdf } from "./regulations.functions"
 import { UploadVersionDialog } from "./upload-version-dialog"
@@ -96,11 +106,22 @@ export function DocumentPage({
   const latest = versions[0] ?? null
   const viewer = usePdfDialog()
   const description = kindDescription(document)
+  const unlessPrivate = useUnlessPrivate()
 
   function view(version: VersionSummary) {
     viewer.show({
-      title: `${document.title} · ${version.label}`,
-      description: `${version.id === latest?.id ? "In vigore · " : ""}${versionOrigin(version)} · ${formatDay(version.publishedAt)}`,
+      title: (
+        <>
+          <DocumentTitle document={document} /> · {version.label}
+        </>
+      ),
+      description: (
+        <>
+          {version.id === latest?.id ? "In vigore · " : ""}
+          <VersionOriginText version={version} /> · {formatDay(version.publishedAt)}
+        </>
+      ),
+      publicDocument: isPublicDocument(document),
       load: () => pdf({ data: { versionId: version.id } }),
       failure: "Non è stato possibile aprire il PDF.",
     })
@@ -135,9 +156,9 @@ export function DocumentPage({
             </Hint>
             {version.id === latest?.id && <StatusBadge tone="brand">In vigore</StatusBadge>}
           </span>
-          <Hint label={versionOrigin(version)} overflowOnly>
+          <Hint label={<VersionOriginText version={version} />} overflowOnly>
             <span className="truncate text-xs leading-4 font-normal text-(--pn-fg-muted)">
-              {versionOrigin(version)}
+              <VersionOriginText version={version} />
             </span>
           </Hint>
         </span>
@@ -161,8 +182,10 @@ export function DocumentPage({
       mobile: "main",
       cell: (draft) => (
         <span className="flex min-w-0 items-center gap-2">
-          <Hint label={draft.title} overflowOnly>
-            <span className="truncate font-medium">{draft.title}</span>
+          <Hint label={<DraftTitle draft={draft} />} overflowOnly>
+            <span className="truncate font-medium">
+              <DraftTitle draft={draft} />
+            </span>
           </Hint>
           <DraftKindMark kind={draft.kind} />
           <DraftSecretMark secret={draft.secret} />
@@ -183,7 +206,11 @@ export function DocumentPage({
       width: 220,
       priority: 3,
       mobile: "hidden",
-      cell: (draft) => <span className="block truncate">{baseLabel(draft.base)}</span>,
+      cell: (draft) => (
+        <span className="block truncate">
+          <BaseText base={draft.base} secret={draft.secret} />
+        </span>
+      ),
     },
     {
       id: "updated",
@@ -199,7 +226,7 @@ export function DocumentPage({
     <>
       <PageBar
         back={{ label: "documenti", link: { to: "/dashboard/regulations" } }}
-        context={document.title}
+        context={<DocumentTitle document={document} />}
         right={
           <>
             {consultazione && latest?.pdfAvailable ? (
@@ -261,7 +288,7 @@ export function DocumentPage({
       <PageContent>
         <div className="flex flex-col gap-8">
           <RecordHeader
-            title={document.title}
+            title={<DocumentTitle document={document} />}
             badge={
               document.storage === "private" ? (
                 <Chip>
@@ -276,9 +303,14 @@ export function DocumentPage({
               ) : undefined
             }
             meta={
-              latest
-                ? `In vigore: versione ${latest.label} del ${formatDay(latest.publishedAt)} · ${versionOrigin(latest)}`
-                : "Nessuna versione pubblicata"
+              latest ? (
+                <>
+                  In vigore: versione {latest.label} del {formatDay(latest.publishedAt)} ·{" "}
+                  <VersionOriginText version={latest} />
+                </>
+              ) : (
+                "Nessuna versione pubblicata"
+              )
             }
             description={description}
           />
@@ -396,7 +428,7 @@ export function DocumentPage({
                 columns={draftColumns}
                 rows={drafts}
                 getRowId={(draft) => draft.id}
-                rowLabel={(draft) => draft.title}
+                rowLabel={(draft) => (draft.secret ? unlessPrivate(draft.title, "Bozza") : draft.title)}
                 rowHref={(draft) => `/dashboard/regulations/drafts/${draft.id}`}
                 empty={
                   <EmptyState

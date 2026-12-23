@@ -3,6 +3,8 @@ import type { ReactNode } from "react"
 import { formatNumber } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
+import { Sensitive, sensitiveDetails } from "./sensitive"
+
 type SectionHeadingProps = {
   title: string
   count?: number
@@ -24,11 +26,13 @@ export function SectionHeading({ title, count, description, action, id, classNam
           {title}
           {count !== undefined && (
             <span className="font-mono text-xs font-normal tracking-normal text-(--pn-fg-muted) tabular-nums">
-              {formatNumber(count)}
+              <Sensitive>{formatNumber(count)}</Sensitive>
             </span>
           )}
         </h2>
-        {description && <p className="text-[13px] leading-5 text-pretty text-(--pn-fg-muted)">{description}</p>}
+        {description && (
+          <p className="text-[13px] leading-5 text-pretty text-(--pn-fg-muted)">{sensitiveDetails(description)}</p>
+        )}
       </div>
       {action && <div className="flex shrink-0 items-center gap-2">{action}</div>}
     </div>
