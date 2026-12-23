@@ -364,7 +364,7 @@ const REPORT_ISSUE = { broken_link: "Broken link", missing: "Missing group" } as
 const REPORT_STATUS = {
   pending: { label: "Open", tone: "warning" },
   resolved: { label: "Resolved", tone: "success" },
-  dismissed: { label: "Dismissed", tone: "neutral" },
+  dismissed: { label: "Not an issue", tone: "neutral" },
 } as const satisfies Record<GroupLinkReport["status"], { label: string; tone: StatusTone }>
 
 /** One result per group and status, as the Reports pages list them, whatever the number of people who reported it. */
