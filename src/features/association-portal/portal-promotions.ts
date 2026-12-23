@@ -212,7 +212,8 @@ export function promotableFor<T extends { id: string }>(
 
 /**
  * The form's starting point from an event's published version: its title and Italian description (cut to the limit,
- * `cut` then says so), link and poster; desired three days before it starts, or the earliest date allowed; no targets.
+ * `cut` then says so), link and poster; desired three days before it starts, or the earliest date allowed, without its
+ * day of margin when only that would fall after the start; no targets.
  */
 export function promotionFromEvent(event: Pick<CalendarEvent, "published">, now = Date.now()) {
   const content = event.published?.content
@@ -222,13 +223,16 @@ export function promotionFromEvent(event: Pick<CalendarEvent, "published">, now 
   const text = cutText(content.descriptionIt, textLimit(poster))
   const earliest = earliestDesiredAt(now)
   const targets: PromotionTarget[] = []
-  const before = content.startsAt ? Date.parse(content.startsAt) - PROMOTION_MIN_NOTICE_DAYS * DAY : Number.NaN
+  const startsAt = content.startsAt ? Date.parse(content.startsAt) : Number.NaN
+  const before = startsAt - PROMOTION_MIN_NOTICE_DAYS * DAY
+  const tight = Date.parse(earliest) - DAY
+  const soonest = Date.parse(earliest) >= startsAt && tight < startsAt ? new Date(tight).toISOString() : earliest
   return {
     title: title.text,
     text: text.text,
     link: content.link || null,
     poster,
-    desiredAt: before >= Date.parse(earliest) ? new Date(before).toISOString() : earliest,
+    desiredAt: before >= Date.parse(earliest) ? new Date(before).toISOString() : soonest,
     deadlineAt: null,
     targets,
     noteForReviewers: "",
@@ -364,19 +368,22 @@ export const shownScheduledAt = (p: Pick<Promotion, "status" | "scheduledAt">) =
 /** The refusal the backend gives when the promotion changed since the revision that was sent (translated). */
 export const STALE_PROMOTION = "Nel frattempo la richiesta è cambiata. Ricarica la pagina e riprova."
 
-/** What a dialog compares to know whether a refused command may be sent again: the promotion's state and its text. */
-export type PromotionSnapshot = Pick<Promotion, "status" | "content">
+const COPY_THEN_RELOAD =
+  "Copia quello che hai scritto qui, poi ricarica la pagina per vederla: ricaricando, il testo si perde."
+
+/** What a dialog compares to know whether a refused command may be sent again: the promotion's state, date and text. */
+export type PromotionSnapshot = Pick<Promotion, "status" | "scheduledAt" | "content">
 // Both sides come out of the contract's schema, which fixes the order of the keys.
 const samePromotion = (a: PromotionSnapshot, b: PromotionSnapshot) =>
-  a.status === b.status && JSON.stringify(a.content) === JSON.stringify(b.content)
+  a.status === b.status && a.scheduledAt === b.scheduledAt && JSON.stringify(a.content) === JSON.stringify(b.content)
 
 /**
  * Sends a command with `revision`; if the backend answers that the promotion changed (a comment does that, with
- * nothing the sender wrote), reads it again with `read`. A promotion in the same state with the same content, as the
+ * nothing the sender wrote), reads it again with `read`. One in the same state, date and content, as the
  * dialog started from (`started`), is sent the command again, once, with the new revision. Otherwise it throws what
  * changed, so the dialog stays open with what the user typed. Returns the revision the command was sent with.
  */
-export async function sendWithFreshRevision<T extends Pick<Promotion, "status" | "content" | "revision">>({
+export async function sendWithFreshRevision<T extends PromotionSnapshot & Pick<Promotion, "revision">>({
   started,
   revision,
   read,
@@ -400,8 +407,8 @@ export async function sendWithFreshRevision<T extends Pick<Promotion, "status" |
     }
     throw new Error(
       fresh.status !== started.status
-        ? `Nel frattempo la richiesta è passata a «${PROMOTION_STATUS_LABEL[fresh.status]}». Ricarica la pagina per vederla: quello che hai scritto qui resta, puoi copiarlo.`
-        : "Nel frattempo qualcuno ha modificato la richiesta. Ricarica la pagina per vederla: quello che hai scritto qui resta, puoi copiarlo."
+        ? `Nel frattempo la richiesta è passata a «${PROMOTION_STATUS_LABEL[fresh.status]}». ${COPY_THEN_RELOAD}`
+        : `Nel frattempo qualcuno ha modificato la richiesta. ${COPY_THEN_RELOAD}`
     )
   }
 }
