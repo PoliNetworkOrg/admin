@@ -200,6 +200,9 @@ const creditedWithoutAnswer = (e: CalendarEvent, id: string) =>
  */
 const sharedWithCoOrganizers = (e: CalendarEvent) =>
   e.transitions.some((t) => t.to === "submitted" || (byPoliNetwork(e) && t.to === "approved"))
+/** Whether the organizer of the Direttivo's event declined the version on the website, which doesn't name it. */
+const organizerDeclinedOnline = (e: CalendarEvent) =>
+  byPoliNetwork(e) && !!e.associationId && e.published?.collaborationDecisions[e.associationId] === "declined"
 /** The associations whose confirmation publication waits for: the co-organizers, and the organizer of a Direttivo's event. */
 const invitedIds = (e: Pick<CalendarEvent, "managedBy" | "associationId" | "content">) => [
   ...(byPoliNetwork(e) && e.associationId ? [e.associationId] : []),
@@ -390,6 +393,18 @@ export function createEventService(
       .find((r): r is Record => !!r && responsibleFor(r, v.sub))
   }
 
+  /** The association's events, each with what the viewer sees of it. */
+  async function listed(v: Viewer, associationId: string) {
+    const associations = await byId()
+    const r = associations.get(associationId)
+    if (!r || (!v.operator && !represents(r, v.sub))) fail("NOT_FOUND", "Association not found")
+    return (await store.events({ associationId })).flatMap((e) => {
+      const visibleHere = (e.associationId === associationId && !byPoliNetwork(e)) || sharedWithCoOrganizers(e)
+      const shown = visibleHere ? present(e, associations, v) : null
+      return shown ? [{ e, shown }] : []
+    })
+  }
+
   /** The content without the co-organizers that are gone (deleted associations). */
   function visible(c: EventContent, associations: Map<string, Record>): EventContent {
     return c.coOrganizerIds.every((id) => associations.has(id))
@@ -528,14 +543,14 @@ export function createEventService(
 
   return {
     async list(v: Viewer, associationId: string) {
-      const associations = await byId()
-      const r = associations.get(associationId)
-      if (!r || (!v.operator && !represents(r, v.sub))) fail("NOT_FOUND", "Association not found")
-      return (await store.events({ associationId })).flatMap((e) =>
-        (e.associationId === associationId && !byPoliNetwork(e)) || sharedWithCoOrganizers(e)
-          ? (present(e, associations, v) ?? [])
-          : []
-      )
+      return (await listed(v, associationId)).map(({ shown }) => shown)
+    },
+    /** `list` for Home, with whether the website names each event's organizer, as the backend's `forHome`. */
+    async forHome(v: Viewer, associationId: string) {
+      return (await listed(v, associationId)).map(({ e, shown }) => ({
+        ...shown,
+        organizerNamed: !organizerDeclinedOnline(e),
+      }))
     },
     async queue(v: Viewer, status?: EventStatus) {
       if (!v.operator) fail("FORBIDDEN", "PoliNetwork approval is required")

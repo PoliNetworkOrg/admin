@@ -60,7 +60,8 @@ function HomeLink({ to, className, children }: { to: HomeDestination; className:
 
 /**
  * One item: its area's icon, the sentence, the association (unless the list is one association's) and when, worded for
- * its kind. `title` names what it is about (an event, a request) where the page knows it.
+ * its kind. `title` names what it is about (an event, a request) where the page knows it; a person's name goes in
+ * `Sensitive`.
  */
 export function HomeItemRow({
   item,
@@ -69,11 +70,11 @@ export function HomeItemRow({
 }: {
   item: HomeItem
   showAssociation?: boolean
-  title?: string | null
+  title?: ReactNode
 }) {
   const copy = homeItemCopy(item)
   const Icon = AREA_ICONS[copy.area]
-  const context = [title, showAssociation ? item.associationName : null, homeItemWhen(item)].filter(Boolean)
+  const context = [showAssociation ? item.associationName : null, homeItemWhen(item)].filter(Boolean).join(" · ")
   return (
     <li>
       <HomeLink to={copy.destination(item)} className={row}>
@@ -82,10 +83,12 @@ export function HomeItemRow({
         </span>
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-medium wrap-anywhere">{copy.text}</span>
-          {context.length > 0 && (
+          {(title || context) && (
             // Relative to now: the server's render and the browser's may differ by a minute.
             <span className="block text-sm wrap-anywhere text-(--pn-fg-muted)" suppressHydrationWarning>
-              {context.join(" · ")}
+              {title}
+              {title && context && " · "}
+              {context}
             </span>
           )}
         </span>
@@ -103,7 +106,7 @@ export function HomeItemList({
 }: {
   items: HomeItem[]
   showAssociation?: boolean
-  titleOf?: (item: HomeItem) => string | null
+  titleOf?: (item: HomeItem) => ReactNode
 }) {
   const [expanded, setExpanded] = useState(false)
   return (
