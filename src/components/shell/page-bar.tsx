@@ -130,12 +130,12 @@ export function sectionPickerVisible(service: Service) {
   return service.sections.length > 1
 }
 
-/** Up to where the top bar names the section, which then has its star beside it: from there it is next to the `h1`. */
-export function starInTopBar(service: Service) {
-  return sectionPickerVisible(service) ? "desk" : "shell"
+/** The page's star is in the top bar while that names the page, then next to the `h1`: each hides where the other shows. */
+export function starVisibility(service: Service) {
+  return sectionPickerVisible(service)
+    ? { topBar: "desk:hidden", pageBar: "max-desk:hidden" }
+    : { topBar: "shell:hidden", pageBar: "max-shell:hidden" }
 }
-
-const hiddenStar = { desk: "max-desk:hidden", shell: "max-shell:hidden" }
 
 /** Up to where the top bar already names the page: its `h1` is for screen readers only there. */
 function titleAbove(heading: string | undefined, service: Service, section: Section | null) {
@@ -231,7 +231,7 @@ export function PageBar({
             <div className="flex items-center gap-1">
               <h1 className={cn(titleText, "min-w-0", above && !titleAlone && hiddenTitle[above])}>{heading}</h1>
               {/* 36px in a 32px line, which keeps its height. */}
-              <PageStar page={favoritePage} className={cn("-my-0.5", hiddenStar[starInTopBar(service)])} />
+              <PageStar page={favoritePage} className={cn("-my-0.5", starVisibility(service).pageBar)} />
             </div>
             {description ? (
               <p className="mt-0.5 text-[14px] text-(--pn-fg-muted) tabular-nums">{sensitiveDetails(description)}</p>

@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils"
 
 import { AccountAvatar, type ShellUser } from "./account-avatar"
 import type { DashboardPath, PendingCounts, Section, Service } from "./nav"
-import { columnClass, gutter, sectionPickerVisible, starInTopBar, widthClass } from "./page-bar"
+import { columnClass, gutter, sectionPickerVisible, starVisibility, widthClass } from "./page-bar"
 import { PageWidthToggle } from "./page-width"
 import { ServiceDot } from "./pending"
 import { PrivacyToggle } from "./privacy-toggle"
@@ -20,8 +20,6 @@ import { themeToggleLabel, useTheme } from "./theme"
 
 const control =
   "size-10 shrink-0 text-(--pn-fg-muted) hover:text-(--pn-fg) active:not-aria-[haspopup]:translate-y-0 max-shell:size-11"
-
-const hiddenStar = { desk: "desk:hidden", shell: "shell:hidden" }
 
 export type TopBarProps = {
   service: Service
@@ -91,7 +89,7 @@ export function TopBar({
             <span className="truncate">{overview ? "PoliNetwork" : service.title}</span>
           </span>
         )}
-        <PageStar page={favoritePage} className={cn("size-10 max-shell:size-11", hiddenStar[starInTopBar(service)])} />
+        <PageStar page={favoritePage} className={cn("size-10 max-shell:size-11", starVisibility(service).topBar)} />
 
         <button
           type="button"
