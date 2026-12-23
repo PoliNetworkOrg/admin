@@ -1,203 +1,142 @@
-import { z } from "zod"
+import type { ApiInput, ApiOutput } from "@/lib/api/types"
+import { createBackendClient } from "@/server/backend.server"
 
-import { createUntypedBackendClient } from "@/server/backend.server"
+import type { UserMatch } from "./regulations.types"
+import type { CreateDocumentInput } from "./regulations.validation"
 
-import {
-  type applyMergeInputSchema,
-  type Assignment,
-  assignmentSchema,
-  type BinaryFile,
-  binaryFileSchema,
-  type CollabTicket,
-  collabTicketSchema,
-  type commentRefInputSchema,
-  type CommentThread,
-  commentThreadSchema,
-  type CompileStatus,
-  compileStatusSchema,
-  type compilePdfInputSchema,
-  type createCommentInputSchema,
-  type CreateDocumentInput,
-  type createDelegaInputSchema,
-  type createDraftInputSchema,
-  type createSnapshotInputSchema,
-  type Delega,
-  delegaSchema,
-  type delegaRefInputSchema,
-  type Diff,
-  diffSchema,
-  type DocumentInfo,
-  documentSchema,
-  type Draft,
-  draftFilesSchema,
-  type draftRefInputSchema,
-  draftSchema,
-  type DraftSummary,
-  draftSummarySchema,
-  type Emanation,
-  emanationSchema,
-  type listDraftsInputSchema,
-  type Me,
-  meSchema,
-  type mergeInputSchema,
-  type MergePreview,
-  mergePreviewSchema,
-  type removeAssignmentInputSchema,
-  type renameDraftInputSchema,
-  type replyCommentInputSchema,
-  type setAssignmentInputSchema,
-  type Snapshot,
-  type snapshotRefInputSchema,
-  snapshotSchema,
-  snapshotWithFilesSchema,
-  type SyncResult,
-  syncResultSchema,
-  type TemplateInfo,
-  templateSchema,
-  type transitionInputSchema,
-  type UserMatch,
-  userMatchSchema,
-  type userSearchInputSchema,
-  type VersionSummary,
-  versionSummarySchema,
-} from "./regulations.contract"
-
-type In<T extends z.ZodType> = z.input<T>
-type DraftRef = In<typeof draftRefInputSchema>
-type DocumentRef = { documentKey: string }
-
-export type DraftFiles = z.infer<typeof draftFilesSchema>
-export type SnapshotWithFiles = z.infer<typeof snapshotWithFilesSchema>
+type In = ApiInput["regulations"]
+type Out = ApiOutput["regulations"]
+type DraftRef = In["drafts"]["get"]
+type DocumentRef = In["documents"]["get"]
 
 /** Who is asking, for agent mode's fake: their account and permissions. */
 export type RegulationsViewer = { user: UserMatch; permissions: readonly string[] }
 
-/** The `regulations.*` procedures (docs/regulations/contract.md), one method each. */
+/**
+ * The `regulations.*` procedures (docs/regulations/README.md), one method each, typed from the backend's `AppRouter`.
+ * Mutations whose answer no page reads resolve to nothing.
+ */
 export type RegulationsApi = {
-  getMe: () => Promise<Me>
-  listDocuments: () => Promise<DocumentInfo[]>
-  getDocument: (input: DocumentRef) => Promise<DocumentInfo>
-  syncDocuments: () => Promise<SyncResult>
-  listTemplates: () => Promise<TemplateInfo[]>
-  createDocument: (input: CreateDocumentInput) => Promise<DocumentInfo>
+  getMe: () => Promise<Out["me"]["get"]>
+  listDocuments: () => Promise<Out["documents"]["list"]>
+  getDocument: (input: DocumentRef) => Promise<Out["documents"]["get"]>
+  syncDocuments: () => Promise<Out["documents"]["sync"]>
+  listTemplates: () => Promise<Out["templates"]["list"]>
+  createDocument: (input: CreateDocumentInput) => Promise<Out["documents"]["create"]>
   /** A private, read-only document from a PDF. */
-  uploadDocument: (input: { key: string; title: string; file: File }) => Promise<DocumentInfo>
-  listVersions: (input: DocumentRef) => Promise<VersionSummary[]>
-  versionPdf: (input: { versionId: string }) => Promise<BinaryFile>
+  uploadDocument: (input: { key: string; title: string; file: File }) => Promise<Out["documents"]["upload"]>
+  listVersions: (input: In["versions"]["list"]) => Promise<Out["versions"]["list"]>
+  versionPdf: (input: In["versions"]["pdf"]) => Promise<Out["versions"]["pdf"]>
   /** A new version of an uploaded document. */
-  uploadVersion: (input: { documentKey: string; file: File }) => Promise<VersionSummary>
-  listDrafts: (input: In<typeof listDraftsInputSchema>) => Promise<DraftSummary[]>
-  getDraft: (input: DraftRef) => Promise<Draft>
-  draftFiles: (input: DraftRef) => Promise<DraftFiles>
-  createDraft: (input: In<typeof createDraftInputSchema>) => Promise<{ id: string }>
-  renameDraft: (input: In<typeof renameDraftInputSchema>) => Promise<void>
+  uploadVersion: (input: { documentKey: string; file: File }) => Promise<Out["versions"]["upload"]>
+  listDrafts: (input: In["drafts"]["list"]) => Promise<Out["drafts"]["list"]>
+  getDraft: (input: DraftRef) => Promise<Out["drafts"]["get"]>
+  draftFiles: (input: DraftRef) => Promise<Out["drafts"]["files"]>
+  createDraft: (input: In["drafts"]["create"]) => Promise<{ id: string }>
+  renameDraft: (input: In["drafts"]["rename"]) => Promise<void>
   deleteDraft: (input: DraftRef) => Promise<void>
   /** A secret draft becomes visible to `regulations:read`, for good: its creator only. */
   revealDraft: (input: DraftRef) => Promise<void>
-  transition: (input: In<typeof transitionInputSchema>) => Promise<void>
-  listAssignments: (input: DraftRef) => Promise<Assignment[]>
-  setAssignment: (input: In<typeof setAssignmentInputSchema>) => Promise<void>
-  removeAssignment: (input: In<typeof removeAssignmentInputSchema>) => Promise<void>
-  searchUsers: (input: In<typeof userSearchInputSchema>) => Promise<UserMatch[]>
-  collabTicket: (input: DraftRef) => Promise<CollabTicket>
-  compileStatus: (input: DraftRef) => Promise<CompileStatus>
-  compilePdf: (input: In<typeof compilePdfInputSchema>) => Promise<BinaryFile>
-  listSnapshots: (input: DraftRef) => Promise<Snapshot[]>
-  getSnapshot: (input: In<typeof snapshotRefInputSchema>) => Promise<SnapshotWithFiles>
-  createSnapshot: (input: In<typeof createSnapshotInputSchema>) => Promise<void>
-  restoreSnapshot: (input: In<typeof snapshotRefInputSchema>) => Promise<void>
-  listComments: (input: DraftRef) => Promise<CommentThread[]>
-  createComment: (input: In<typeof createCommentInputSchema>) => Promise<void>
-  replyComment: (input: In<typeof replyCommentInputSchema>) => Promise<void>
-  resolveComment: (input: In<typeof commentRefInputSchema>) => Promise<void>
-  reopenComment: (input: In<typeof commentRefInputSchema>) => Promise<void>
-  deleteComment: (input: In<typeof commentRefInputSchema>) => Promise<void>
-  previewMerge: (input: In<typeof mergeInputSchema>) => Promise<MergePreview>
-  applyMerge: (input: In<typeof applyMergeInputSchema>) => Promise<void>
-  getDiff: (input: DraftRef) => Promise<Diff>
+  transition: (input: In["drafts"]["transition"]) => Promise<void>
+  listAssignments: (input: DraftRef) => Promise<Out["assignments"]["list"]>
+  setAssignment: (input: In["assignments"]["set"]) => Promise<void>
+  removeAssignment: (input: In["assignments"]["remove"]) => Promise<void>
+  searchUsers: (input: In["users"]["search"]) => Promise<Out["users"]["search"]>
+  collabTicket: (input: DraftRef) => Promise<Out["collabTicket"]>
+  compileStatus: (input: DraftRef) => Promise<Out["compile"]["status"]>
+  compilePdf: (input: In["compile"]["pdf"]) => Promise<Out["compile"]["pdf"]>
+  listSnapshots: (input: DraftRef) => Promise<Out["snapshots"]["list"]>
+  getSnapshot: (input: In["snapshots"]["get"]) => Promise<Out["snapshots"]["get"]>
+  createSnapshot: (input: In["snapshots"]["create"]) => Promise<void>
+  restoreSnapshot: (input: In["snapshots"]["restore"]) => Promise<void>
+  listComments: (input: DraftRef) => Promise<Out["comments"]["list"]>
+  createComment: (input: In["comments"]["create"]) => Promise<void>
+  replyComment: (input: In["comments"]["reply"]) => Promise<void>
+  resolveComment: (input: In["comments"]["resolve"]) => Promise<void>
+  reopenComment: (input: In["comments"]["reopen"]) => Promise<void>
+  deleteComment: (input: In["comments"]["delete"]) => Promise<void>
+  previewMerge: (input: In["merge"]["preview"]) => Promise<Out["merge"]["preview"]>
+  applyMerge: (input: In["merge"]["execute"]) => Promise<void>
+  getDiff: (input: DraftRef) => Promise<Out["diff"]["get"]>
   regenerateDiff: (input: DraftRef) => Promise<void>
-  diffPdf: (input: DraftRef) => Promise<BinaryFile>
-  getEmanation: (input: DraftRef) => Promise<Emanation | null>
+  diffPdf: (input: DraftRef) => Promise<Out["diff"]["pdf"]>
+  /** The draft's emanation; the backend answers `NOT_FOUND` before one starts. */
+  getEmanation: (input: DraftRef) => Promise<Out["emanation"]["get"]>
   startEmanation: (input: DraftRef) => Promise<void>
   retryEmanation: (input: DraftRef) => Promise<void>
-  listDeleghe: () => Promise<Delega[]>
-  createDelega: (input: In<typeof createDelegaInputSchema>) => Promise<void>
-  revokeDelega: (input: In<typeof delegaRefInputSchema>) => Promise<void>
+  listDeleghe: () => Promise<Out["deleghe"]["list"]>
+  createDelega: (input: In["deleghe"]["create"]) => Promise<void>
+  revokeDelega: (input: In["deleghe"]["revoke"]) => Promise<void>
 }
 
-const createdSchema = z.object({ id: z.string() })
+/** Waits for a mutation and drops its answer. */
+async function done(answer: Promise<unknown>) {
+  await answer
+}
 
-/**
- * The backend's `regulations.*` procedures. Every response is parsed with the contract's schema: a backend that drifts
- * from the contract fails loudly here, not in a page.
- */
+/** The backend's `regulations.*` procedures, through the typed client. */
 export function backendRegulationsApi(accessToken: string | null): RegulationsApi {
-  const client = createUntypedBackendClient(accessToken)
-  const query = async <T, I>(path: string, input: I, schema: z.ZodType<T>) =>
-    schema.parse(await client.query(`regulations.${path}`, input))
-  const mutate = async <I>(path: string, input: I) => {
-    await client.mutation(`regulations.${path}`, input)
-  }
+  const r = createBackendClient(accessToken).regulations
 
   return {
-    getMe: () => query("me.get", undefined, meSchema),
-    listDocuments: () => query("documents.list", undefined, documentSchema.array()),
-    getDocument: (input) => query("documents.get", input, documentSchema),
-    syncDocuments: async () => syncResultSchema.parse(await client.mutation("regulations.documents.sync", undefined)),
-    listTemplates: () => query("templates.list", undefined, templateSchema.array()),
-    createDocument: async (input) => documentSchema.parse(await client.mutation("regulations.documents.create", input)),
+    getMe: () => r.me.get.query(),
+    listDocuments: () => r.documents.list.query(),
+    getDocument: (input) => r.documents.get.query(input),
+    syncDocuments: () => r.documents.sync.mutate(),
+    listTemplates: () => r.templates.list.query(),
+    createDocument: (input) => r.documents.create.mutate(input),
     // A FormData body travels on its own request (`httpLink`), as the backend's upload inputs parse it.
-    uploadDocument: async (input) => {
+    uploadDocument: (input) => {
       const form = new FormData()
       form.set("key", input.key)
       form.set("title", input.title)
       form.set("file", input.file)
-      return documentSchema.parse(await client.mutation("regulations.documents.upload", form))
+      return r.documents.upload.mutate(form)
     },
-    listVersions: (input) => query("versions.list", input, versionSummarySchema.array()),
-    versionPdf: (input) => query("versions.pdf", input, binaryFileSchema),
-    uploadVersion: async (input) => {
+    listVersions: (input) => r.versions.list.query(input),
+    versionPdf: (input) => r.versions.pdf.query(input),
+    uploadVersion: (input) => {
       const form = new FormData()
       form.set("documentKey", input.documentKey)
       form.set("file", input.file)
-      return versionSummarySchema.parse(await client.mutation("regulations.versions.upload", form))
+      return r.versions.upload.mutate(form)
     },
-    listDrafts: (input) => query("drafts.list", input, draftSummarySchema.array()),
-    getDraft: (input) => query("drafts.get", input, draftSchema),
-    draftFiles: (input) => query("drafts.files", input, draftFilesSchema),
-    createDraft: async (input) => createdSchema.parse(await client.mutation("regulations.drafts.create", input)),
-    renameDraft: (input) => mutate("drafts.rename", input),
-    deleteDraft: (input) => mutate("drafts.delete", input),
-    revealDraft: (input) => mutate("drafts.reveal", input),
-    transition: (input) => mutate("drafts.transition", input),
-    listAssignments: (input) => query("assignments.list", input, assignmentSchema.array()),
-    setAssignment: (input) => mutate("assignments.set", input),
-    removeAssignment: (input) => mutate("assignments.remove", input),
-    searchUsers: (input) => query("users.search", input, userMatchSchema.array()),
-    collabTicket: async (input) => collabTicketSchema.parse(await client.mutation("regulations.collabTicket", input)),
-    compileStatus: (input) => query("compile.status", input, compileStatusSchema),
-    compilePdf: (input) => query("compile.pdf", input, binaryFileSchema),
-    listSnapshots: (input) => query("snapshots.list", input, snapshotSchema.array()),
-    getSnapshot: (input) => query("snapshots.get", input, snapshotWithFilesSchema),
-    createSnapshot: (input) => mutate("snapshots.create", input),
-    restoreSnapshot: (input) => mutate("snapshots.restore", input),
-    listComments: (input) => query("comments.list", input, commentThreadSchema.array()),
-    createComment: (input) => mutate("comments.create", input),
-    replyComment: (input) => mutate("comments.reply", input),
-    resolveComment: (input) => mutate("comments.resolve", input),
-    reopenComment: (input) => mutate("comments.reopen", input),
-    deleteComment: (input) => mutate("comments.delete", input),
-    previewMerge: (input) => query("merge.preview", input, mergePreviewSchema),
-    applyMerge: (input) => mutate("merge.execute", input),
-    getDiff: (input) => query("diff.get", input, diffSchema),
-    regenerateDiff: (input) => mutate("diff.regenerate", input),
-    diffPdf: (input) => query("diff.pdf", input, binaryFileSchema),
-    getEmanation: (input) => query("emanation.get", input, emanationSchema.nullable()),
-    startEmanation: (input) => mutate("emanation.start", input),
-    retryEmanation: (input) => mutate("emanation.retry", input),
-    listDeleghe: () => query("deleghe.list", undefined, delegaSchema.array()),
-    createDelega: (input) => mutate("deleghe.create", input),
-    revokeDelega: (input) => mutate("deleghe.revoke", input),
+    listDrafts: (input) => r.drafts.list.query(input),
+    getDraft: (input) => r.drafts.get.query(input),
+    draftFiles: (input) => r.drafts.files.query(input),
+    createDraft: async (input) => ({ id: (await r.drafts.create.mutate(input)).id }),
+    renameDraft: (input) => done(r.drafts.rename.mutate(input)),
+    deleteDraft: (input) => done(r.drafts.delete.mutate(input)),
+    revealDraft: (input) => done(r.drafts.reveal.mutate(input)),
+    transition: (input) => done(r.drafts.transition.mutate(input)),
+    listAssignments: (input) => r.assignments.list.query(input),
+    setAssignment: (input) => done(r.assignments.set.mutate(input)),
+    removeAssignment: (input) => done(r.assignments.remove.mutate(input)),
+    searchUsers: (input) => r.users.search.query(input),
+    collabTicket: (input) => r.collabTicket.mutate(input),
+    compileStatus: (input) => r.compile.status.query(input),
+    compilePdf: (input) => r.compile.pdf.query(input),
+    listSnapshots: (input) => r.snapshots.list.query(input),
+    getSnapshot: (input) => r.snapshots.get.query(input),
+    createSnapshot: (input) => done(r.snapshots.create.mutate(input)),
+    restoreSnapshot: (input) => done(r.snapshots.restore.mutate(input)),
+    listComments: (input) => r.comments.list.query(input),
+    createComment: (input) => done(r.comments.create.mutate(input)),
+    replyComment: (input) => done(r.comments.reply.mutate(input)),
+    resolveComment: (input) => done(r.comments.resolve.mutate(input)),
+    reopenComment: (input) => done(r.comments.reopen.mutate(input)),
+    deleteComment: (input) => done(r.comments.delete.mutate(input)),
+    previewMerge: (input) => r.merge.preview.query(input),
+    applyMerge: (input) => done(r.merge.execute.mutate(input)),
+    getDiff: (input) => r.diff.get.query(input),
+    regenerateDiff: (input) => done(r.diff.regenerate.mutate(input)),
+    diffPdf: (input) => r.diff.pdf.query(input),
+    getEmanation: (input) => r.emanation.get.query(input),
+    startEmanation: (input) => done(r.emanation.start.mutate(input)),
+    retryEmanation: (input) => done(r.emanation.retry.mutate(input)),
+    listDeleghe: () => r.deleghe.list.query(),
+    createDelega: (input) => done(r.deleghe.create.mutate(input)),
+    revokeDelega: (input) => done(r.deleghe.revoke.mutate(input)),
   }
 }
 

@@ -33,14 +33,6 @@ import { ProjectEditor } from "./project-editor"
 import { claimMessage } from "./project-message"
 import { isStaleError, PROJECT_PORTAL_ERRORS } from "./project-portal-errors"
 import { muted, ProjectMark, RequestStatusBadge, StaleNotice } from "./project-portal-ui"
-import type {
-  ProjectContent,
-  ProjectDetail,
-  ProjectRequestDetail,
-  ProjectSupportContacts,
-  saveChangeSchema,
-  saveCreationSchema,
-} from "./project-portal.contract"
 import {
   saveProjectChange,
   saveProjectCreation,
@@ -48,6 +40,8 @@ import {
   uploadProjectLogo,
   withdrawProjectRequest,
 } from "./project-portal.functions"
+import type { ProjectDetail, ProjectRequestDetail, ProjectSupportContacts } from "./project-portal.types"
+import type { ProjectContent, saveChangeSchema, saveCreationSchema } from "./project-portal.validation"
 import { VerificationFields, type VerificationState, verificationOf, verificationState } from "./project-verification"
 
 type SaveCreationInput = z.input<typeof saveCreationSchema>

@@ -22,8 +22,8 @@ import { type Choice, ConflictCard } from "./merge-conflict"
 import { failureMessage } from "./regulations-hooks"
 import { DraftTitle } from "./regulations-ui"
 import { applyMerge } from "./regulations-write.functions"
-import type { Draft, DraftSummary, MergePreview, VersionSummary } from "./regulations.contract"
 import { getMergePreview } from "./regulations.functions"
+import type { Draft, DraftSummary, MergePreview, VersionSummary } from "./regulations.types"
 
 const BACK = { label: "bozze", link: { to: "/dashboard/regulations/drafts" } } as const
 

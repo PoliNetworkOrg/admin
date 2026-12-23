@@ -6,7 +6,7 @@ import { PdfViewer } from "@/features/esign/pdf-viewer"
 import { cn } from "@/lib/utils"
 
 import { formatDayTime } from "../regulations-format"
-import type { CompileStatus } from "../regulations.contract"
+import type { CompileStatus } from "../regulations.types"
 
 /**
  * The live preview: the compile worker's last good PDF, kept on screen while a newer compile runs or after it fails,

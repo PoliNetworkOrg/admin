@@ -4,15 +4,15 @@ import { z } from "zod"
 import { regulationsManageMiddleware } from "@/server/auth.middleware"
 
 import { regulationsApi } from "./regulations.api.server"
+import { MAX_UPLOAD_BYTES } from "./regulations.types"
 import {
   createDocumentInputSchema,
   draftRefInputSchema,
-  MAX_UPLOAD_BYTES,
   stateKeySchema,
   transitionInputSchema,
   uploadDocumentFieldsSchema,
   uploadVersionFieldsSchema,
-} from "./regulations.contract"
+} from "./regulations.validation"
 
 /** Regolamenti steps of the Presidente and the Segretario (`regulations:manage`). */
 

@@ -10,7 +10,7 @@ import {
   TEAM_IDS,
   type TeamId,
   type Telegram,
-} from "./people.contract"
+} from "./types"
 
 /**
  * Agent mode's sample register. Deterministic, so the same records come back after a dev server restart. It covers

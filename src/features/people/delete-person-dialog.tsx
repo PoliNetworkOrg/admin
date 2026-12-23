@@ -11,7 +11,7 @@ import { deletePerson } from "./people-delete.functions"
 import { errorMessage, useLoaded, useRefreshAfter } from "./people-hooks"
 import { peopleReasonOf } from "./people-reasons"
 import { hidingIn } from "./people-ui"
-import type { DeletedPerson, PeopleReason } from "./people.contract"
+import type { DeletedPerson, PeopleReason } from "./types"
 
 /** What the backend's dry run answered: what goes with the record, or why it can't go. */
 type Check = { ok: true; deleted: DeletedPerson } | { ok: false; reason: PeopleReason | null; message: string }

@@ -22,7 +22,7 @@ import {
   type ProjectRequestStatus,
   type ProjectReviewItem,
   type ProjectSupportContacts,
-} from "./project-portal.contract"
+} from "./project-portal.types"
 
 const requestsRoute = getRouteApi("/dashboard/projects/requests/")
 /** Drafts are their requester's own: the queue never lists them. */

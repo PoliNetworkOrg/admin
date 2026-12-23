@@ -3,7 +3,7 @@ import { createServerFn } from "@tanstack/react-start"
 import { regulationsRectifyMiddleware } from "@/server/auth.middleware"
 
 import { regulationsApi } from "./regulations.api.server"
-import { createDelegaInputSchema, delegaRefInputSchema } from "./regulations.contract"
+import { createDelegaInputSchema, delegaRefInputSchema } from "./regulations.validation"
 
 /**
  * The Segretario's deleghe to rectify (`regulations:rectify`). The backend emails direttivo@polinetwork.org on each

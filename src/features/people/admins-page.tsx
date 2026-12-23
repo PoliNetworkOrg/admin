@@ -53,9 +53,9 @@ import {
   StateBadge,
   TruncatedChip,
 } from "./people-ui"
-import type { AdminSummary, CapoSummary, Invite, PersonRow } from "./people.contract"
 import { SelectionBar } from "./selection-bar"
 import { OpenInTelegramButton, TelegramAccount } from "./telegram-ui"
+import type { AdminSummary, CapoSummary, Invite, PersonRow } from "./types"
 
 type Tab = "admins" | "capos"
 type AdminDialog = { kind: "end" | "capoRef" | "appointCapo"; row: AdminSummary }

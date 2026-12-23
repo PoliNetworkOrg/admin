@@ -3,7 +3,7 @@ import { createServerFn } from "@tanstack/react-start"
 import { peopleLinkMiddleware } from "@/server/auth.middleware"
 
 import { peopleApi } from "./people.api.server"
-import { linkAccountInputSchema, searchAccountsInputSchema, unlinkAccountInputSchema } from "./people.contract"
+import { linkAccountInputSchema, searchAccountsInputSchema, unlinkAccountInputSchema } from "./people.validation"
 
 /** Sign-in accounts in the IdP directory, with the record each is linked to. */
 export const searchPeopleAccounts = createServerFn({ method: "GET" })

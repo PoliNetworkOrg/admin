@@ -3,8 +3,8 @@ import { useState } from "react"
 
 import { RecordSkeleton } from "@/components/primitives"
 import { PageBar, PageContent } from "@/components/shell"
-import { projectRefSchema } from "@/features/project-portal/project-portal.contract"
 import { getMyProjectRequest, getPortalProject } from "@/features/project-portal/project-portal.functions"
+import { projectRefSchema } from "@/features/project-portal/project-portal.validation"
 import { ProjectChangePage } from "@/features/project-portal/project-proposal-pages"
 
 export const Route = createFileRoute("/dashboard/projects/$projectId/edit")({

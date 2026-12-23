@@ -5,11 +5,8 @@ import { RadioCard, RadioCardGroup, sensitive } from "@/components/primitives"
 import { mailtoHref, whatsappHref } from "../association-portal/portal-contacts"
 import { TextField } from "../association-portal/portal-ui"
 import { muted } from "./project-portal-ui"
-import {
-  type ProjectSupportContacts,
-  type ProjectVerification,
-  projectVerificationSchema,
-} from "./project-portal.contract"
+import type { ProjectSupportContacts } from "./project-portal.types"
+import { type ProjectVerification, projectVerificationSchema } from "./project-portal.validation"
 
 /** The choice as typed: a Recapito to write to (`write-email:<to>`), or `email`/`phone` to be contacted at. */
 export type VerificationState = { choice: string | null; email: string; phone: string }

@@ -6,13 +6,29 @@ import { foldName } from "./people-format"
 import { peopleReasonOf } from "./people-reasons"
 import type { PeopleApi, PeopleViewer } from "./people.api.server"
 import {
+  addDays,
+  assignmentId,
+  BOUND_TEAM_ROLES,
+  buildPeopleStore,
+  type DirectoryAccount,
+  LOST_PERMISSION,
+  type PeopleStore,
+  REFUSAL,
+  AGENT_ACCOUNT_TELEGRAM,
+  REFUSING_ACCOUNTS,
+  SAMPLE_COURSES,
+  type StoredAssignment,
+  type StoredInvite,
+  type StoredPerson,
+} from "./people.fixtures.server"
+import type { CreatePersonInput } from "./people.validation"
+import {
   type Account,
   type Assignment,
   type AssignmentIssue,
   type BulkRow,
   type BatchRow,
   CAMPUSES,
-  type CreatePersonInput,
   type DeletedPerson,
   type Deletion,
   type Identity,
@@ -34,23 +50,7 @@ import {
   type TeamRole,
   type Telegram,
   type Volunteer,
-} from "./people.contract"
-import {
-  addDays,
-  assignmentId,
-  BOUND_TEAM_ROLES,
-  buildPeopleStore,
-  type DirectoryAccount,
-  LOST_PERMISSION,
-  type PeopleStore,
-  REFUSAL,
-  AGENT_ACCOUNT_TELEGRAM,
-  REFUSING_ACCOUNTS,
-  SAMPLE_COURSES,
-  type StoredAssignment,
-  type StoredInvite,
-  type StoredPerson,
-} from "./people.fixtures.server"
+} from "./types"
 
 /** An error carrying a reason code where the real backend puts it (`error.data.reason`), for `peopleReasonOf`. */
 function reasoned(reason: PeopleReason, message: string) {
@@ -500,6 +500,8 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
       assignments: person.assignments.map(assignmentView),
       course: courseOf(person.courseCode),
       campus: person.campus,
+      // The backend's attention flags (`linking.attention`) aren't sampled here.
+      needsAttention: null,
     }
   }
 

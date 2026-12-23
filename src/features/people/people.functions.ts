@@ -4,7 +4,7 @@ import { z } from "zod"
 import { peopleReadMiddleware, peopleSelfMiddleware } from "@/server/auth.middleware"
 
 import { peopleApi } from "./people.api.server"
-import { personIdSchema } from "./people.contract"
+import { personIdSchema } from "./people.validation"
 
 /** The Capo Admin scope and led teams on the signed-in person's record; they open Capo Admin and their team page. */
 export const getMyPeopleRoles = createServerFn({ method: "GET" })

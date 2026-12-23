@@ -2,7 +2,6 @@ import { getRouteApi, Link, useRouteContext, useRouter } from "@tanstack/react-r
 import { useServerFn } from "@tanstack/react-start"
 import { ClipboardList, ExternalLink, Globe, House, Link2, Pencil, Send, UserPlus, UsersRound } from "lucide-react"
 import { useState } from "react"
-import type { z } from "zod"
 
 import {
   buttonMotion,
@@ -38,15 +37,15 @@ import {
   verificationItems,
   WithdrawRequestButton,
 } from "./project-portal-ui"
+import { submitProjectRequest } from "./project-portal.functions"
 import type {
   MyProjectRequest,
   ProjectDetail,
   ProjectInvite,
   ProjectRequestDetail,
   ProjectSupportContacts,
-  reviewOwnerSchema,
-} from "./project-portal.contract"
-import { submitProjectRequest } from "./project-portal.functions"
+  ProjectReviewOwner,
+} from "./project-portal.types"
 
 const detailRoute = getRouteApi("/dashboard/projects/$projectId/")
 const linkClass =
@@ -73,7 +72,7 @@ export function ProjectPortalDetail({
   change: ProjectRequestDetail | null
   contacts: ProjectSupportContacts
   /** The IT Lead's list, with addresses: undefined for everyone else, null when it could not be read. */
-  owners: z.infer<typeof reviewOwnerSchema>[] | null | undefined
+  owners: ProjectReviewOwner[] | null | undefined
   /** For owners: their Home, whose items about this project its Home lists. Null for everyone else. */
   home: LoadedProjectHome | null
   /** For owners and the IT Lead: the open invitations. Undefined for everyone else, null when they could not be read. */
