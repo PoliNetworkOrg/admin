@@ -6,6 +6,7 @@ import { withoutResponse } from "@/lib/errors"
 import { associationSelfMiddleware } from "@/server/auth.middleware"
 
 import { PORTAL_COMMAND_FALLBACK, portalSubmissionError } from "./portal-errors"
+import { myPortal } from "./portal-home"
 import { portalApi } from "./portal.api.server"
 import {
   assertLogoBytes,
@@ -21,6 +22,13 @@ import {
 export const getPortal = createServerFn()
   .middleware([associationSelfMiddleware])
   .handler(({ context }) => portalApi(context).list())
+/**
+ * «Le tue associazioni» in My area: only the account's own associations (id, name, role) and whether it approves,
+ * filtered here so the browser never receives the register and its requests.
+ */
+export const getMyPortalAssociations = createServerFn()
+  .middleware([associationSelfMiddleware])
+  .handler(async ({ context }) => myPortal(await portalApi(context).list(), context.session.user.sub))
 /**
  * "Da fare" across every association the account deals with, and the approvers' queue counters. The backend computes
  * it from current state and scopes it to the viewer: a representative of A never learns anything about B.

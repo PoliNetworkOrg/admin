@@ -376,6 +376,10 @@ test("dashboard mutations enforce their exact write scope", async () => {
 
 test("dashboard mutation controls use their server's write scope", async () => {
   const scopes = {
+    "src/features/association-portal/portal-credits-page.tsx": [
+      "associations:review",
+      "associations:promotions:review",
+    ],
     "src/features/association-portal/portal-promotion-page.tsx": "associations:promotions:review",
     "src/features/azure/members-page.tsx": "soci:read",
     "src/features/dashboard/overview-page.tsx": ["soci:read", "people:read", "associations:review"],

@@ -12,12 +12,15 @@ export function MomentFields({
   value,
   onChange,
   optional = false,
+  pastYears = 0,
 }: {
   label: string
   timeLabel: string
   value: { day: string; time: string }
   onChange: (value: { day: string; time: string }) => void
   optional?: boolean
+  /** How many past years the day menu offers: none for a future date, one to record a recent one. */
+  pastYears?: number
 }) {
   const id = useId()
   return (
@@ -28,7 +31,7 @@ export function MomentFields({
           value={value.day}
           onChange={(day) => onChange({ ...value, day })}
           locale="it"
-          pastYears={0}
+          pastYears={pastYears}
           futureYears={2}
         />
       </FormField>

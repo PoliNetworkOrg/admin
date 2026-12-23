@@ -339,6 +339,7 @@ const messages = new Map([
   ["Schedule the promotion before its deadline", "Programma la promozione entro la scadenza indicata."],
   ["Approve the promotion before marking it published", "Approva la richiesta prima di segnarla come pubblicata."],
   ["The publication time cannot be in the future", "La data di pubblicazione non può essere nel futuro."],
+  ["The publication can't be before the approval", "La pubblicazione non può essere prima dell’approvazione."],
   ["Give one link for each confirmed group", "Indica un link (o nessuno) per ogni gruppo confermato."],
   // Promotion credits (backend#245).
   [
@@ -358,6 +359,18 @@ const messages = new Map([
   ["Choose the first day of a semester in the rules", "Scegli il primo giorno di un semestre previsto dalle regole."],
   ["This semester has not started yet", "Il semestre non è ancora iniziato."],
   ["A later semester is already open", "È già aperto un semestre successivo."],
+  [
+    "This semester is already open, from its start before the rules changed",
+    "Questo semestre è già aperto, con la data di inizio di prima che cambiassero le regole.",
+  ],
+  [
+    "The credit rules changed in the meantime",
+    "Nel frattempo qualcuno ha cambiato le regole dei crediti. Ricarica la pagina, controllale e riprova.",
+  ],
+  [
+    "This adjustment was already recorded with other values",
+    "Questa rettifica è già stata registrata, con altri valori. Chiudi, controlla i movimenti e fanne un’altra se serve.",
+  ],
   ["Semester starts must be different", "Le date di inizio dei semestri devono essere diverse."],
   ["Give an amount", "Indica un importo diverso da zero."],
   ["Choose a day every year has", "Scegli un giorno che esiste in ogni anno (non il 29 febbraio)."],

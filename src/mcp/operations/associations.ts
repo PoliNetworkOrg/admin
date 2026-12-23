@@ -82,6 +82,6 @@ export const associationsOperations = [
     guard: "associationSelfMiddleware",
     input: creditAccountInputSchema,
     description:
-      "An association's promotion credits, for its representatives, approvers, promotion reviewers and credit managers: { period (last semester opened), balance: { general, bonus }, expected (estimates of its submitted requests), courses, sanction, entries: [{ period, kind: grant | bonus | expiry | debit | reversal | adjustment | sanction, bucket, amount (signed hundredths), promotionId, promotionTitle, reason, at }] } newest first.",
+      "An association's promotion credits, for its representatives, approvers, promotion reviewers and credit managers: { period (last semester opened), balance: { general, bonus }, expected: { general, bonus } (what its submitted requests are estimated to take from each), courses, sanction, entries: [{ period, kind: grant | bonus | expiry | debit | reversal | adjustment | sanction, bucket, amount (signed hundredths), promotionId, promotionTitle, reason, at }] } newest first.",
   }),
 ]

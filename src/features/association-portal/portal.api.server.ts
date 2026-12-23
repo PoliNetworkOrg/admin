@@ -115,7 +115,7 @@ export function portalCreditsApi(context: Context) {
     account: async (input: z.infer<typeof C.creditAccountInputSchema>) =>
       C.creditAccountSchema.parse(await client.query("associationCredits.account", input)),
     overview: async () => C.creditOverviewSchema.parse(await client.query("associationCredits.overview")),
-    saveRules: async (input: C.CreditRules) =>
+    saveRules: async (input: z.infer<typeof C.creditSaveRulesSchema>) =>
       C.creditRulesSchema.parse(await client.mutation("associationCredits.saveRules", input)),
     openPeriod: async (input: z.infer<typeof C.creditOpenPeriodSchema>) =>
       C.creditOpenPeriodResultSchema.parse(await client.mutation("associationCredits.openPeriod", input)),

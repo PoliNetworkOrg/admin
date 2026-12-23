@@ -13,8 +13,10 @@ import {
   currentPeriod,
   DEFAULT_CREDIT_RULES,
   formatCredits,
+  followingPeriod,
   formatSignedCredits,
   isPeriodStart,
+  isSamePrice,
   loadCreditContext,
   nextPeriod,
   openedText,
@@ -24,9 +26,11 @@ import {
   periodOf,
   periodsFrom,
   previousPeriod,
+  pricedPerGroup,
   promotionCost,
   refundable,
   rulesChanges,
+  runningPeriod,
 } from "../src/features/association-portal/portal-credits.ts"
 import { portalSubmissionError } from "../src/features/association-portal/portal-errors.ts"
 import {
@@ -239,7 +243,7 @@ void test("the fake charges what the form estimates, for every target kind", asy
 })
 
 void test("a request that costs nothing is never over the balance, whatever the others are expected to use", () => {
-  const account = { balance: { general: 100, bonus: 0 }, expected: 250 }
+  const account = { balance: { general: 100, bonus: 0 }, expected: { general: 250, bonus: 0 } }
   assert.equal(affordability(costOf([{ kind: "poliassociazioni" }]).breakdown, account).over, false)
   assert.equal(affordability(costOf([{ kind: "courseBroadcast", courseCode: 1021 }]).breakdown, account).over, true)
 })
@@ -247,14 +251,59 @@ void test("a request that costs nothing is never over the balance, whatever the 
 void test("a cost is provisional while an exam that may be of the association's courses isn't resolved", () => {
   const exam = { kind: "examGroup", examCode: "052500", courseCode: null }
   const unknown = () => false
-  assert.equal(costProvisional([exam], COURSES, unknown), true)
+  const input = { rules: RULES, courses: COURSES, catalogue: SAMPLE_CATALOGUE.courses, bonusBalance: 100 }
+  assert.equal(costProvisional([exam], input, unknown), true)
   assert.equal(
-    costProvisional([exam], COURSES, () => true),
+    costProvisional([exam], input, () => true),
     false
   )
   // The course is given, or there is no course to match: the price can't change.
-  assert.equal(costProvisional([{ ...exam, courseCode: 531 }], COURSES, unknown), false)
-  assert.equal(costProvisional([exam], [], unknown), false)
+  assert.equal(costProvisional([{ ...exam, courseCode: 531 }], input, unknown), false)
+  assert.equal(costProvisional([exam], { ...input, courses: [] }, unknown), false)
+})
+
+void test("without the course list, a course that may be the other code of a listed degree is provisional", () => {
+  const input = { rules: RULES, courses: [531], catalogue: undefined, bonusBalance: 100 }
+  const provisional = (target, more) => costProvisional([target], { ...input, ...more }, () => true)
+  // 358 is the same degree as 531, which only the catalogue says.
+  assert.equal(provisional({ kind: "courseAll", courseCode: 358 }), true)
+  assert.equal(provisional({ kind: "courseAll", courseCode: 358 }, { catalogue: SAMPLE_CATALOGUE.courses }), false)
+  assert.equal(provisional({ kind: "courseAll", courseCode: 531 }), false)
+  assert.equal(provisional({ kind: "poliassociazioni" }), false)
+  // Listed itself, but whether the bonus pays it isn't known.
+  const listed = { kind: "courseAll", courseCode: 481 }
+  assert.equal(provisional(listed, { courses: [481] }), true)
+  assert.equal(provisional(listed, { courses: [481], bonusBalance: 0 }), false)
+})
+
+void test("the estimate says when more groups cost more, and a price is the same only from the same buckets", () => {
+  assert.equal(pricedPerGroup([null, { kind: "courseAll", courseCode: 531 }, { kind: "poliassociazioni" }]), false)
+  assert.equal(pricedPerGroup([{ kind: "examGroup", examCode: "052500", courseCode: null }]), true)
+  const price = (general, bonus) => ({ needs: { general, bonus } })
+  assert.equal(isSamePrice(price(100, 0), price(100, 0)), true)
+  assert.equal(isSamePrice(price(100, 0), price(0, 100)), false)
+  assert.equal(isSamePrice(null, price(0, 0)), false)
+  assert.equal(isSamePrice(null, null), true)
+})
+
+void test("an opened semester runs until another one starts, also when the rules move its start", () => {
+  const starts = (...days) => ({ semesterStarts: days.map(([month, day]) => ({ month, day })) })
+  const noon = (day) => Date.parse(`${day}T12:00:00Z`)
+  for (const [first, second, next] of [
+    [[9, 1], [2, 1], "2028-02-01"],
+    [[9, 15], [2, 1], "2028-02-01"],
+    [[8, 25], [2, 1], "2028-02-01"],
+    [[9, 15], [1, 20], "2028-01-20"],
+  ]) {
+    const rules = starts(second, first)
+    for (const day of ["2027-09-02", "2027-09-20", "2027-12-31"])
+      assert.equal(runningPeriod(rules, "2027-09-01", noon(day)), "2027-09-01")
+    assert.equal(followingPeriod(rules, "2027-09-01"), next)
+    assert.equal(runningPeriod(rules, "2027-09-01", noon(next)), next)
+  }
+  assert.equal(followingPeriod(starts([1, 1]), "2027-09-01"), "2028-01-01")
+  assert.equal(followingPeriod(starts([2, 1], [9, 1], [10, 1]), "2027-09-01"), "2027-10-01")
+  assert.equal(runningPeriod(starts([2, 1]), null, noon("2027-09-02")), "2027-02-01")
 })
 
 void test("opening a semester says what was assigned, also when only the bonus was missing", () => {
@@ -284,7 +333,7 @@ void test("sending is refused over the balance, less what the submitted requests
   const account = await f.credits.account(f.responsible, ALFA)
   // 3 granted, 1,5 for the Torneo di Go, 1 back by hand; 1,5 + 0,25 expected by the two submitted requests.
   assert.deepEqual(plain(account.balance), { general: 250, bonus: 100 })
-  assert.equal(account.expected, 175)
+  assert.deepEqual(plain(account.expected), { general: 100, bonus: 75 })
   assert.deepEqual(plain(account.courses), [531, 481])
   assert.equal(account.period, previousPeriod(RULES, currentPeriod(RULES)))
   assert.deepEqual(account.entries.map((e) => e.kind).sort(byText), ["adjustment", "bonus", "debit", "grant"])
@@ -311,7 +360,7 @@ void test("sending is refused over the balance, less what the submitted requests
   await send([{ kind: "examGroup", examCode: "052500", courseCode: null }])
   // The bonus pays for its own course's channel, whatever the general credits.
   await send([{ kind: "courseBroadcast", courseCode: 531 }])
-  assert.equal((await f.credits.account(f.responsible, ALFA)).expected, 275)
+  assert.deepEqual(plain((await f.credits.account(f.responsible, ALFA)).expected), { general: 200, bonus: 75 })
 })
 
 void test("approval prices every other target, debits both buckets, and a rejection gives them back", async () => {
@@ -401,7 +450,7 @@ void test("after a sanction, rejecting an approved request returns nothing; a gr
     })
   assert.equal(await refusal(approve([exam, exam])), "Choose each group once for a target")
   await approve([exam])
-  await f.credits.sanction(f.manager, { associationId: ALFA, reason: "Spam" })
+  await f.credits.sanction(f.manager, { id: randomUUID(), associationId: ALFA, reason: "Spam" })
   assert.equal(refundable(PRICED, await f.credits.account(f.responsible, ALFA)), false)
   const { revision } = await f.promotions.get(f.reviewer, PRICED)
   await f.promotions.command(f.reviewer, { action: "reject", id: PRICED, revision, reason: "Fuori tema" })
@@ -428,7 +477,7 @@ function alone() {
 void test("a sanction before any semester was opened skips the current one; credits off expect nothing", async () => {
   const { record, manager, credits } = alone()
   const current = currentPeriod(RULES)
-  await credits.sanction(manager, { associationId: ALFA, reason: "Spam" })
+  await credits.sanction(manager, { id: randomUUID(), associationId: ALFA, reason: "Spam" })
   assert.equal((await credits.account(manager, ALFA)).sanction.fromPeriod, current)
   assert.equal((await credits.overview(manager)).associations[0].sanctionedUntil, nextPeriod(RULES, current))
   const opened = await credits.openPeriod(manager, { period: current, dryRun: false })
@@ -437,8 +486,8 @@ void test("a sanction before any semester was opened skips the current one; cred
   record.published = { courses: [531] }
   await credits.settle(ALFA, null, manager.sub)
   assert.deepEqual((await credits.account(manager, ALFA)).entries, [])
-  await credits.saveRules(manager, { ...RULES, enabled: false })
-  assert.equal((await credits.account(manager, ALFA)).expected, 0)
+  await credits.saveRules(manager, { rules: { ...RULES, enabled: false }, from: RULES })
+  assert.deepEqual(plain((await credits.account(manager, ALFA)).expected), { general: 0, bonus: 0 })
 })
 
 void test("an association registered or publishing a bonus course gets what it lacks of the open semester, once", async () => {
@@ -515,10 +564,17 @@ void test("only credit managers see the overview, save the rules, adjust and san
   for (const viewer of [f.reviewer, f.approver, f.responsible])
     for (const call of [
       () => f.credits.overview(viewer),
-      () => f.credits.saveRules(viewer, RULES),
+      () => f.credits.saveRules(viewer, { rules: RULES, from: RULES }),
       () => f.credits.openPeriod(viewer, { period: currentPeriod(RULES), dryRun: true }),
-      () => f.credits.adjust(viewer, { associationId: ALFA, bucket: "general", amount: 100, reason: "Regalo" }),
-      () => f.credits.sanction(viewer, { associationId: ALFA, reason: "Spam" }),
+      () =>
+        f.credits.adjust(viewer, {
+          id: randomUUID(),
+          associationId: ALFA,
+          bucket: "general",
+          amount: 100,
+          reason: "Regalo",
+        }),
+      () => f.credits.sanction(viewer, { id: randomUUID(), associationId: ALFA, reason: "Spam" }),
     ])
       assert.equal(await refusal(call()), "Credit management permission is required")
   // The balance: Alfa's representatives and PoliNetwork's roles, never another association's.
@@ -526,24 +582,41 @@ void test("only credit managers see the overview, save the rules, adjust and san
   for (const viewer of [f.reviewer, f.approver, f.manager]) await f.credits.account(viewer, ALFA)
 
   assert.equal(
-    await refusal(f.credits.saveRules(f.manager, { ...RULES, bonus: { amount: 100, courseCodes: [999999] } })),
+    await refusal(
+      f.credits.saveRules(f.manager, {
+        rules: { ...RULES, bonus: { amount: 100, courseCodes: [999999] } },
+        from: RULES,
+      })
+    ),
     "Unknown course 999999"
   )
-  await f.credits.saveRules(f.manager, { ...RULES, semesterGrant: 400 })
+  await f.credits.saveRules(f.manager, { rules: { ...RULES, semesterGrant: 400 }, from: RULES })
   assert.equal((await f.credits.rules()).semesterGrant, 400)
 
   assert.equal(
     await refusal(
-      f.credits.adjust(f.manager, { associationId: ALFA, bucket: "bonus", amount: -200, reason: "Errore" })
+      f.credits.adjust(f.manager, {
+        id: randomUUID(),
+        associationId: ALFA,
+        bucket: "bonus",
+        amount: -200,
+        reason: "Errore",
+      })
     ),
     "A balance cannot go below zero"
   )
-  await f.credits.adjust(f.manager, { associationId: ALFA, bucket: "bonus", amount: -50, reason: "Bonus in eccesso" })
+  await f.credits.adjust(f.manager, {
+    id: randomUUID(),
+    associationId: ALFA,
+    bucket: "bonus",
+    amount: -50,
+    reason: "Bonus in eccesso",
+  })
   let account = await f.credits.account(f.responsible, ALFA)
   assert.equal(account.balance.bonus, 50)
   assert.equal(account.entries[0].reason, "Bonus in eccesso")
 
-  await f.credits.sanction(f.manager, { associationId: ALFA, reason: "Promozione fuori dal portale" })
+  await f.credits.sanction(f.manager, { id: randomUUID(), associationId: ALFA, reason: "Promozione fuori dal portale" })
   account = await f.credits.account(f.responsible, ALFA)
   assert.deepEqual(plain(account.balance), { general: 0, bonus: 0 })
   assert.deepEqual(
@@ -555,6 +628,38 @@ void test("only credit managers see the overview, save the rules, adjust and san
     overview.associations.find((a) => a.associationId === ALFA).sanctionedUntil,
     periodsFrom(RULES, account.sanction.fromPeriod, 2).at(-1)
   )
+})
+
+void test("rules saved from an old copy are refused, so nobody's change is undone in silence", async () => {
+  const f = fixture()
+  const mine = { ...RULES, enabled: false }
+  const theirs = { ...RULES, semesterGrant: 400 }
+  await f.credits.saveRules(f.manager, { rules: theirs, from: RULES })
+  const message = await refusal(f.credits.saveRules(f.manager, { rules: mine, from: RULES }))
+  assert.equal(message, "The credit rules changed in the meantime")
+  assert.match(portalSubmissionError(message), /ha cambiato le regole/)
+  assert.equal((await f.credits.rules()).enabled, true)
+  // The same rules again (a retry) change nothing and pass.
+  await f.credits.saveRules(f.manager, { rules: theirs, from: RULES })
+  await f.credits.saveRules(f.manager, { rules: { ...theirs, enabled: false }, from: theirs })
+  assert.deepEqual(plain(await f.credits.rules()), plain({ ...theirs, enabled: false }))
+})
+
+void test("an adjustment or a sanction sent again with its id counts once", async () => {
+  const f = fixture()
+  const adjustment = { id: randomUUID(), associationId: ALFA, bucket: "general", amount: 100, reason: "Regalo" }
+  const { balance } = await f.credits.account(f.manager, ALFA)
+  await f.credits.adjust(f.manager, adjustment)
+  await f.credits.adjust(f.manager, adjustment)
+  assert.equal((await f.credits.account(f.manager, ALFA)).balance.general, balance.general + 100)
+  const message = await refusal(f.credits.adjust(f.manager, { ...adjustment, amount: 200 }))
+  assert.equal(message, "This adjustment was already recorded with other values")
+  assert.match(portalSubmissionError(message), /già stata registrata, con altri valori/)
+  const sanction = { id: randomUUID(), associationId: ALFA, reason: "Spam" }
+  await f.credits.sanction(f.manager, sanction)
+  const before = await f.credits.account(f.manager, ALFA)
+  await f.credits.sanction(f.manager, sanction)
+  assert.deepEqual(plain(await f.credits.account(f.manager, ALFA)), plain(before))
 })
 
 void test("with credits off nothing costs, nothing is checked and nothing is debited", async () => {
@@ -630,7 +735,7 @@ void test("the form's notes, the rules' diff and the contract's checks", () => {
     ],
   }
   assert.equal(creditRulesSchema.safeParse(leapDay).error.issues[0].message, "Choose a day every year has")
-  const adjustment = { associationId: ALFA, bucket: "general", amount: 0, reason: "Errore" }
+  const adjustment = { id: randomUUID(), associationId: ALFA, bucket: "general", amount: 0, reason: "Errore" }
   assert.equal(creditAdjustSchema.safeParse(adjustment).error.issues[0].message, "Give an amount")
   assert.equal(creditAdjustSchema.safeParse({ ...adjustment, amount: 50, reason: "" }).success, false)
   // Approving without credits sends no prices.
@@ -693,7 +798,8 @@ void test("the request form says nothing about credits unless the rules say they
 })
 
 void test("a sanction's reason has the adjustment's limit", () => {
-  const sanction = (reason) => creditSanctionInputSchema.safeParse({ associationId: ALFA, reason }).success
+  const sanction = (reason) =>
+    creditSanctionInputSchema.safeParse({ id: randomUUID(), associationId: ALFA, reason }).success
   assert.equal(sanction("x".repeat(CREDIT_REASON_MAX)), true)
   assert.equal(sanction("x".repeat(CREDIT_REASON_MAX + 1)), false)
 })

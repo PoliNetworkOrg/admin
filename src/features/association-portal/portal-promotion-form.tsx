@@ -1,7 +1,7 @@
 import { useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
 import { Plus, Search, X } from "lucide-react"
-import { useEffect, useId, useRef, useState } from "react"
+import { useId, useRef, useState } from "react"
 
 import {
   buttonTones,
@@ -28,6 +28,7 @@ import {
   EMPTY_TARGET,
   meetsNotice,
   PROMOTION_LEVEL_LABEL,
+  sendWithFreshRevision,
   TARGET_KIND_LABEL,
   type TargetDraft,
   targetDraft,
@@ -47,6 +48,7 @@ import {
   promotionCreateSchema,
   type PromotionExam,
   type PromotionLevel,
+  type PromotionStatus,
   type PromotionTarget,
   type PromotionTargetKind,
   promotionTargetKinds,
@@ -283,6 +285,7 @@ export function PromotionDialog({
   title,
   associationId: initialAssociation,
   associations = [],
+  exams = {},
   eventId,
   eventStartsAt = null,
   saved,
@@ -298,7 +301,9 @@ export function PromotionDialog({
   eventId?: string
   eventStartsAt?: string | null
   /** The saved promotion's revision: absent for a new one, which the first save creates. */
-  saved?: { revision: number }
+  saved?: { revision: number; status: PromotionStatus }
+  /** The names of the exam codes `initial` uses, where the lookup found them. */
+  exams?: Record<string, string>
   initial: PromotionStart
   canSend: boolean
   cut?: boolean
@@ -321,7 +326,10 @@ export function PromotionDialog({
     noteForReviewers: initial.noteForReviewers,
   }))
   // A new request starts with no target, so none is chosen for the representative: "Aggiungi destinatario" adds one.
-  const initialTargets = initial.targets.map(targetDraft)
+  const initialTargets = initial.targets.map((target) => ({
+    ...targetDraft(target),
+    examName: (target.kind === "examGroup" && exams[target.examCode]) || "",
+  }))
   // Each row with a key of its own, so that removing one keeps the others' searches as they are.
   const [rows, setRows] = useState(() => initialTargets.map((draft) => ({ key: crypto.randomUUID(), draft })))
   const targets = rows.map((row) => row.draft)
@@ -336,11 +344,11 @@ export function PromotionDialog({
       label: `${index + 1}. ${target ? describeTarget(target, catalogue, examNames) : "Destinatario da completare"}`,
     }
   })
-  const exams = useExamCourses(
+  const examLookup = useExamCourses(
     priced.map((row) => row.target),
     credit.state === "ready"
   )
-  const overBalance = canSend && credit.state === "ready" && creditEstimate(credit, priced, exams, catalogue).over
+  const overBalance = canSend && credit.state === "ready" && creditEstimate(credit, priced, examLookup, catalogue).over
   const [desired, setDesired] = useState(() => romeParts(initial.desiredAt))
   const [deadline, setDeadline] = useState(() => romeParts(initial.deadlineAt))
   const [uploading, setUploading] = useState(false)
@@ -350,14 +358,14 @@ export function PromotionDialog({
   const [submitting, submission] = useSubmission()
   // Once the draft exists, its association can't change: only the first save sends it.
   const [created, setCreated] = useState(!!saved)
-  // Whether the promotion exists yet, and its revision when known: after a save, the next command reads it again.
-  const state = useRef<{ created: boolean; revision: number | null }>({
+  // The promotion as this dialog last knew it: the revision the next command is sent with (a save adds one, a new
+  // draft starts at 0), the state and the content it was in. A colleague's change in between is refused, never overwritten.
+  const state = useRef<{ created: boolean; revision: number; status: PromotionStatus; content: PromotionContent }>({
     created: !!saved,
-    revision: saved?.revision ?? null,
+    revision: saved?.revision ?? 0,
+    status: saved?.status ?? "draft",
+    content: initial,
   })
-  useEffect(() => {
-    state.current = { created: !!saved, revision: saved?.revision ?? null }
-  }, [saved])
   const set = <K extends keyof typeof value>(key: K, next: (typeof value)[K]) =>
     setValue((current) => ({ ...current, [key]: next }))
   const limit = textLimit(value.poster)
@@ -396,7 +404,7 @@ export function PromotionDialog({
     if (invalid) throw new Error(invalid)
     const desiredAt = momentFrom(initial.desiredAt, desired)
     const deadlineAt = momentFrom(initial.deadlineAt, deadline)
-    if (desiredAt && deadlineAt && deadlineAt < desiredAt)
+    if (desiredAt && deadlineAt && Date.parse(deadlineAt) < Date.parse(desiredAt))
       throw new Error("La scadenza non può essere prima della data desiderata.")
     if (sending && desiredAt && !meetsNotice(desiredAt))
       throw new Error("Scegli una data desiderata ad almeno 3 giorni da oggi: PoliNetwork deve poterla valutare.")
@@ -411,7 +419,21 @@ export function PromotionDialog({
       noteForReviewers: value.noteForReviewers,
     })
   }
-  const revision = async () => state.current.revision ?? (await load({ data: { id: promotionId } })).revision
+  /** Sends a command with the revision known, and once more with the new one if only a comment made it stale. */
+  async function command(action: { action: "save"; content: PromotionContent } | { action: "submit" }) {
+    const known = state.current
+    const used = await sendWithFreshRevision({
+      started: { status: known.status, content: known.content },
+      revision: known.revision,
+      read: () => load({ data: { id: promotionId } }),
+      send: (revision) => change({ data: parseForm(promotionCommandSchema, { ...action, id: promotionId, revision }) }),
+    })
+    // Both commands raise the revision by one.
+    state.current =
+      action.action === "save"
+        ? { ...known, revision: used + 1, content: action.content }
+        : { ...known, revision: used + 1, status: "submitted" }
+  }
   async function persist(next: PromotionContent) {
     if (!state.current.created) {
       await create({
@@ -422,19 +444,11 @@ export function PromotionDialog({
           eventId,
         }),
       })
-      state.current = { created: true, revision: null }
+      state.current = { created: true, revision: 0, status: "draft", content: next }
       setCreated(true)
       return
     }
-    await change({
-      data: parseForm(promotionCommandSchema, {
-        action: "save",
-        id: promotionId,
-        revision: await revision(),
-        content: next,
-      }),
-    })
-    state.current = { created: true, revision: null }
+    await command({ action: "save", content: next })
   }
   async function finish(done: string) {
     let refreshed = true
@@ -457,9 +471,7 @@ export function PromotionDialog({
     if (overBalance) throw new Error("Il costo stimato supera i crediti disponibili: togli qualche destinatario.")
     await persist(content(true))
     try {
-      await change({
-        data: parseForm(promotionCommandSchema, { action: "submit", id: promotionId, revision: await revision() }),
-      })
+      await command({ action: "submit" })
     } catch (error) {
       console.error(error)
       // The save went through: the page behind reloads, so it lists the new draft or holds its new revision, and the
@@ -491,6 +503,8 @@ export function PromotionDialog({
       dirty={dirty}
       canSubmit={!uploading && !savingDraft && !tooLong && !overBalance}
       submitLabel={canSend ? "Invia a PoliNetwork" : "Salva bozza"}
+      // Sending is final: the page asks for a confirmation, so Enter in a field must not do it.
+      submitOnEnter={false}
       error={draftError ?? undefined}
       footerStart={
         canSend ? (
@@ -666,7 +680,7 @@ export function PromotionDialog({
                   setRows(rows.map((other) => (other.key === row.key ? { ...other, draft } : other)))
                 }
                 onRemove={() => setRows(rows.filter((other) => other.key !== row.key))}
-                onExamCourses={exams.remember}
+                onExamCourses={examLookup.remember}
               />
             ))}
           </ul>
@@ -678,7 +692,7 @@ export function PromotionDialog({
             <Plus data-icon="inline-start" aria-hidden />
             Aggiungi destinatario
           </Button>
-          <CostEstimate context={credit} rows={priced} exams={exams} />
+          <CostEstimate context={credit} rows={priced} exams={examLookup} />
         </fieldset>
         <MomentFields label="Data desiderata" timeLabel="Ora (Italia)" value={desired} onChange={setDesired} />
         <p className="-mt-2 text-sm text-(--pn-fg-muted)">

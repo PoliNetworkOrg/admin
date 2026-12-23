@@ -1,7 +1,7 @@
 import { Link, useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
-import { Coins, Gavel, SlidersHorizontal } from "lucide-react"
-import { useId, useState } from "react"
+import { Coins, Gavel, List, SlidersHorizontal } from "lucide-react"
+import { useEffect, useId, useState } from "react"
 
 import {
   checkboxControl,
@@ -18,18 +18,27 @@ import {
   Sensitive,
   sensitive,
   SensitiveDetails,
+  Spinner,
 } from "@/components/primitives"
-import { appToast, PageBar, PageContent } from "@/components/shell"
+import { appToast, PageBar, PageContent, useCan } from "@/components/shell"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 
-import { adjustCredits, openCreditPeriod, sanctionCredits, saveCreditRules } from "./credit.functions"
+import {
+  adjustCredits,
+  getCreditAccount,
+  getCreditOverview,
+  openCreditPeriod,
+  sanctionCredits,
+  saveCreditRules,
+} from "./credit.functions"
 import { CoursePicker, useCourseCatalogue } from "./portal-course-fields"
 import {
   CREDIT_BUCKET_LABEL,
   CREDIT_RULES_CITATION,
   CREDIT_UNCERTAIN,
+  creditsText,
   formatCredits,
   formatDay,
   MONTH_NAMES,
@@ -39,6 +48,7 @@ import {
   periodLabel,
   rulesChanges,
 } from "./portal-credits"
+import { CreditMovements } from "./portal-credits-ui"
 import { formatMoment } from "./portal-dates"
 import { portalSubmissionError } from "./portal-errors"
 import { PROMOTION_RULES_URL } from "./portal-promotions"
@@ -46,6 +56,7 @@ import { panelClass, PortalBadge, ReasonDialog, TextField } from "./portal-ui"
 import {
   CREDIT_MAX,
   CREDIT_REASON_MAX,
+  type CreditAccount,
   type CreditBucket,
   creditBuckets,
   type CreditOpenPeriodResult,
@@ -69,12 +80,16 @@ async function reload(router: Router, done: string) {
   appToast.success(done)
 }
 
-/** A command that must not be sent twice: the backend's refusals as they are, any other failure as `uncertain`. */
-async function settled(command: Promise<unknown>, uncertain: string) {
+/**
+ * A command whose outcome a failure may leave unknown: the backend's refusals as they are, any other failure as
+ * `uncertain`. `refresh` first, so that the balances behind the message are the ones after it.
+ */
+async function settled(command: Promise<unknown>, uncertain: string, refresh: () => Promise<void>) {
   try {
     await command
   } catch (error) {
     console.error(error)
+    await refresh()
     throw new Error(portalSubmissionError(error instanceof Error ? error.message : "", uncertain))
   }
 }
@@ -216,7 +231,7 @@ function RulesSection({ rules }: { rules: CreditRules }) {
         cancelLabel="Annulla"
         tone={rules.enabled ? "danger" : "primary"}
         onConfirm={async () => {
-          await save({ data: { ...rules, enabled: !rules.enabled } })
+          await save({ data: { rules: { ...rules, enabled: !rules.enabled }, from: rules } })
           await reload(router, rules.enabled ? "Crediti disattivati." : "Crediti attivati.")
         }}
       />
@@ -362,7 +377,7 @@ function RulesSection({ rules }: { rules: CreditRules }) {
           submitLabel="Salva regole"
           canSubmit={diff.changes.length > 0}
           onSubmit={async () => {
-            await save({ data: diff.next })
+            await save({ data: { rules: diff.next, from: rules } })
             await reload(router, "Regole salvate.")
             setDiff(null)
           }}
@@ -491,9 +506,81 @@ function SemesterSection({ overview, rules }: { overview: CreditOverview; rules:
 
 const bucketOptions = creditBuckets.map((value) => ({ value, label: CREDIT_BUCKET_LABEL[value] }))
 
-/** Rettifica: one bucket, ± an amount, and the reason the association's representatives read. */
-function AdjustDialog({ association, onClose }: { association: Association; onClose: () => void }) {
+/** An association's balance and movements, for a credit manager who may not open its page. */
+function MovementsDialog({ association, onClose }: { association: Association; onClose: () => void }) {
+  const load = useServerFn(getCreditAccount)
+  const [account, setAccount] = useState<CreditAccount | "loading" | "unavailable">("loading")
+  const canOpenAssociation = useCan("associations:review")
+  const canReviewPromotions = useCan("associations:promotions:review")
+  const { associationId } = association
+  useEffect(() => {
+    let current = true
+    load({ data: { associationId } }).then(
+      (loaded) => {
+        if (current) setAccount(loaded)
+      },
+      (error: unknown) => {
+        console.error(error)
+        if (current) setAccount("unavailable")
+      }
+    )
+    return () => {
+      current = false
+    }
+  }, [associationId, load])
+  return (
+    <FormDialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose()
+      }}
+      size="lg"
+      title={`Movimenti di ${association.name}`}
+      description={
+        account !== "loading" && account !== "unavailable"
+          ? sensitive`Saldo: ${formatCredits(account.balance.general)} disponibili e ${formatCredits(account.balance.bonus)} bonus.`
+          : undefined
+      }
+      noun="movimenti"
+      locale="it"
+      dirty={false}
+      onSubmit={onClose}
+      footer={
+        <Button variant="outline" onClick={onClose}>
+          Chiudi
+        </Button>
+      }
+    >
+      {account === "loading" ? (
+        <div className="flex justify-center p-6">
+          <Spinner />
+        </div>
+      ) : account === "unavailable" ? (
+        <InlineAlert tone="danger">Impossibile caricare i movimenti. Chiudi e riprova tra poco.</InlineAlert>
+      ) : (
+        <CreditMovements entries={account.entries} linkRequests={canOpenAssociation || canReviewPromotions} />
+      )}
+    </FormDialog>
+  )
+}
+
+/**
+ * Rettifica: one bucket, ± an amount, and the reason the association's representatives read. `refresh` reads the
+ * balances again after a failure.
+ */
+function AdjustDialog({
+  association,
+  refresh,
+  onClose,
+}: {
+  association: Association
+  refresh: () => Promise<void>
+  onClose: () => void
+}) {
   const id = useId()
+  // The adjustment's own name: sent again from this dialog, the backend records it once.
+  const [command] = useState(() => crypto.randomUUID())
+  const [sent, setSent] = useState(false)
   const router = useRouter()
   const adjust = useServerFn(adjustCredits)
   const [bucket, setBucket] = useState<CreditBucket>("general")
@@ -502,6 +589,9 @@ function AdjustDialog({ association, onClose }: { association: Association; onCl
   const parsed = parseCredits(amount)
   const balance = association[bucket]
   const after = parsed === null ? null : balance + parsed
+  const tooMuch = parsed !== null && Math.abs(parsed) > CREDIT_MAX
+  // Once sent, the balance may already count it: then only the backend knows whether it goes below zero.
+  const below = after !== null && after < 0 && !sent
   return (
     <FormDialog
       open
@@ -514,12 +604,14 @@ function AdjustDialog({ association, onClose }: { association: Association; onCl
       locale="it"
       dirty={!!amount || !!reason}
       submitLabel="Registra la rettifica"
-      canSubmit={parsed !== null && parsed !== 0 && after !== null && after >= 0 && !!reason.trim()}
+      canSubmit={parsed !== null && parsed !== 0 && !tooMuch && !below && !!reason.trim()}
       onSubmit={async () => {
         if (parsed === null || parsed === 0) throw new Error("Scrivi un importo diverso da zero, ad esempio +1 o -0,5.")
+        setSent(true)
         await settled(
-          adjust({ data: { associationId: association.associationId, bucket, amount: parsed, reason } }),
-          CREDIT_UNCERTAIN.adjust
+          adjust({ data: { id: command, associationId: association.associationId, bucket, amount: parsed, reason } }),
+          CREDIT_UNCERTAIN.adjust,
+          refresh
         )
         await reload(router, "Rettifica registrata.")
         onClose()
@@ -536,15 +628,17 @@ function AdjustDialog({ association, onClose }: { association: Association; onCl
         hint={
           <>
             Ad esempio +1 o -0,5. {sensitive`Saldo attuale: ${formatCredits(balance)}`}
-            {after !== null && parsed !== 0 && sensitive`, dopo: ${formatCredits(after)}`}.
+            {after !== null && parsed !== 0 && !sent && sensitive`, dopo: ${formatCredits(after)}`}.
           </>
         }
         error={
           amount.trim() && parsed === null
             ? "Scrivi un numero di crediti, ad esempio +1 o -0,5."
-            : after !== null && after < 0
-              ? "Il saldo non può scendere sotto zero."
-              : undefined
+            : tooMuch
+              ? `Al massimo ${creditsText(CREDIT_MAX)} per volta.`
+              : below
+                ? "Il saldo non può scendere sotto zero."
+                : undefined
         }
       />
       <TextField label="Motivazione" value={reason} onChange={setReason} multiline maxLength={CREDIT_REASON_MAX} />
@@ -552,12 +646,32 @@ function AdjustDialog({ association, onClose }: { association: Association; onCl
   )
 }
 
-/** Associazioni: every registered association's balance, with Rettifica and Sanziona. */
+/** Associazioni: every registered association's balance, with Movimenti, Rettifica and Sanziona. */
 function AssociationsSection({ overview, rules }: { overview: CreditOverview; rules: CreditRules }) {
   const router = useRouter()
   const sanction = useServerFn(sanctionCredits)
-  const [adjusting, setAdjusting] = useState<Association | null>(null)
-  const [sanctioning, setSanctioning] = useState<Association | null>(null)
+  const loadOverview = useServerFn(getCreditOverview)
+  const canOpenAssociation = useCan("associations:review")
+  const [dialog, setDialog] = useState<{
+    kind: "movements" | "adjust" | "sanction"
+    id: string
+    command: string
+  } | null>(null)
+  // `command` names the sanction this dialog sends, so that sent again it counts once.
+  const openDialog = (kind: "movements" | "adjust" | "sanction", a: Association) =>
+    setDialog({ kind, id: a.associationId, command: crypto.randomUUID() })
+  // From the overview as it is now: its balances change under an open dialog.
+  const chosen = dialog && overview.associations.find((a) => a.associationId === dialog.id)
+  const closeDialog = () => setDialog(null)
+  /** After a failure: the balances again, only if they can be read, so that the dialog and its message stay. */
+  const refresh = async () => {
+    try {
+      await loadOverview()
+      await router.invalidate({ sync: true })
+    } catch (error) {
+      console.error(error)
+    }
+  }
   const columns: DataTableColumn<Association>[] = [
     {
       id: "name",
@@ -566,14 +680,19 @@ function AssociationsSection({ overview, rules }: { overview: CreditOverview; ru
       mobile: "main",
       cell: (a) => (
         <span className="flex min-w-0 flex-wrap items-center gap-2">
-          <Link
-            to="/dashboard/associations/$id"
-            params={{ id: a.associationId }}
-            search={{ tab: "crediti" }}
-            className="truncate font-medium hover:underline"
-          >
-            {a.name}
-          </Link>
+          {/* The association's page is the approvers': the other managers read the same movements from Movimenti. */}
+          {canOpenAssociation ? (
+            <Link
+              to="/dashboard/associations/$id"
+              params={{ id: a.associationId }}
+              search={{ tab: "crediti" }}
+              className="truncate font-medium hover:underline"
+            >
+              {a.name}
+            </Link>
+          ) : (
+            <span className="truncate font-medium">{a.name}</span>
+          )}
           {a.sanctionedUntil && <PortalBadge tone="danger">Sanzionata</PortalBadge>}
         </span>
       ),
@@ -623,11 +742,12 @@ function AssociationsSection({ overview, rules }: { overview: CreditOverview; ru
         getRowId={(a) => a.associationId}
         actions={(a) => (
           <>
-            <IconButton label="Rettifica" icon={SlidersHorizontal} onClick={() => setAdjusting(a)} />
-            <IconButton label="Sanziona" icon={Gavel} tone="danger" onClick={() => setSanctioning(a)} />
+            <IconButton label="Movimenti" icon={List} onClick={() => openDialog("movements", a)} />
+            <IconButton label="Rettifica" icon={SlidersHorizontal} onClick={() => openDialog("adjust", a)} />
+            <IconButton label="Sanziona" icon={Gavel} tone="danger" onClick={() => openDialog("sanction", a)} />
           </>
         )}
-        actionsWidth={104}
+        actionsWidth={140}
         empty={
           <EmptyState
             icon={Coins}
@@ -636,24 +756,28 @@ function AssociationsSection({ overview, rules }: { overview: CreditOverview; ru
           />
         }
       />
-      {adjusting && <AdjustDialog association={adjusting} onClose={() => setAdjusting(null)} />}
-      {sanctioning && (
+      {chosen && dialog.kind === "movements" && <MovementsDialog association={chosen} onClose={closeDialog} />}
+      {chosen && dialog.kind === "adjust" && (
+        <AdjustDialog association={chosen} refresh={refresh} onClose={closeDialog} />
+      )}
+      {chosen && dialog.kind === "sanction" && (
         <ReasonDialog
-          title={`Sanzionare ${sanctioning.name}?`}
+          title={`Sanzionare ${chosen.name}?`}
           description={`I crediti dell’associazione vanno a zero e per ${rules.sanctionSemesters} ${
             rules.sanctionSemesters === 1 ? "semestre" : "semestri"
           } non riceve l’assegnazione (RRI, reg. 4 art. 7 c. 10). I responsabili ricevono un’email con la motivazione, che vedono anche nella scheda Crediti. Non si può annullare.`}
           label="Sanziona"
           danger
-          confirmName={sanctioning.name}
+          confirmName={chosen.name}
           maxLength={CREDIT_REASON_MAX}
-          onClose={() => setSanctioning(null)}
+          onClose={closeDialog}
           onSubmit={async (reason) => {
             await settled(
-              sanction({ data: { associationId: sanctioning.associationId, reason } }),
-              CREDIT_UNCERTAIN.sanction
+              sanction({ data: { id: dialog.command, associationId: chosen.associationId, reason } }),
+              CREDIT_UNCERTAIN.sanction,
+              refresh
             )
-            await reload(router, `${sanctioning.name} sanzionata.`)
+            await reload(router, `${chosen.name} sanzionata.`)
           }}
         />
       )}
@@ -663,7 +787,7 @@ function AssociationsSection({ overview, rules }: { overview: CreditOverview; ru
 
 /**
  * Associazioni › Crediti, for the credit managers (`associations:credits:manage`): the rules, the semesters' grants
- * and every association's balance, with adjustments and sanctions.
+ * and every association's balance and movements, with adjustments and sanctions.
  */
 export function CreditsPage({ overview, rules }: { overview: CreditOverview; rules: CreditRules }) {
   return (

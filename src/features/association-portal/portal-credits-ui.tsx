@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
 import { Coins } from "lucide-react"
-import { useEffect, useId, useState } from "react"
+import { type ReactNode, useEffect, useId, useState } from "react"
 
 import {
   DataTable,
@@ -19,6 +19,7 @@ import { useCourseCatalogue } from "./portal-course-fields"
 import {
   affordability,
   bonusCourses,
+  bonusLeft,
   breakdownNotes,
   CREDIT_ENTRY_LABEL,
   CREDIT_RULES_CITATION,
@@ -31,6 +32,7 @@ import {
   loadCreditContext,
   periodLabel,
   periodsFrom,
+  pricedPerGroup,
   promotionCost,
   semesterStartLabel,
 } from "./portal-credits"
@@ -51,7 +53,7 @@ import { searchPromotionExams } from "./promotion.functions"
 const tile = "flex min-w-0 flex-col gap-1 rounded-(--pn-r-5) border border-(--pn-line) bg-(--pn-surface) p-4"
 
 /** One figure of the balance, as Home's counters. */
-function StatTile({ value, label, description }: { value: string; label: string; description?: string }) {
+function StatTile({ value, label, description }: { value: string; label: string; description?: ReactNode }) {
   return (
     <li className={tile}>
       <span className="text-[28px] leading-8.5 font-semibold tabular-nums max-shell:text-[22px] max-shell:leading-7">
@@ -105,19 +107,16 @@ export function CreditRulesNote({ rules }: { rules: CreditRules }) {
 }
 
 /**
- * The association's Crediti tab, shown only while credits are on: the balance per bucket and what its submitted
- * requests are expected to use, the semester, any sanction, the movements, and how the credits work.
+ * An association's movements, newest first. `linkRequests`: whether the viewer can open the promotions they come from
+ * (a credit manager alone can't).
  */
-export function CreditsTab({ account, rules }: { account: CreditAccount | "unavailable"; rules: CreditRules }) {
-  const catalogue = useCourseCatalogue()
-  if (account === "unavailable")
-    return (
-      <div className="space-y-5">
-        <InlineAlert tone="danger">Impossibile caricare i crediti. Ricarica la pagina tra poco.</InlineAlert>
-        <CreditRulesNote rules={rules} />
-      </div>
-    )
-  const bonus = bonusCourses(rules, account.courses, catalogue)
+export function CreditMovements({
+  entries,
+  linkRequests,
+}: {
+  entries: CreditAccount["entries"]
+  linkRequests: boolean
+}) {
   const columns: DataTableColumn<CreditEntry>[] = [
     {
       id: "at",
@@ -174,7 +173,9 @@ export function CreditsTab({ account, rules }: { account: CreditAccount | "unava
       priority: 1,
       minWidth: 180,
       cell: (e) =>
-        e.promotionId ? (
+        e.promotionId && !linkRequests ? (
+          <span className="truncate">{e.promotionTitle ?? "Promozione"}</span>
+        ) : e.promotionId ? (
           <Link
             to="/dashboard/associations/promotions/$promotionId"
             params={{ promotionId: e.promotionId }}
@@ -187,6 +188,38 @@ export function CreditsTab({ account, rules }: { account: CreditAccount | "unava
         ),
     },
   ]
+  return (
+    <DataTable
+      label="Movimenti dei crediti"
+      locale="it"
+      columns={columns}
+      rows={entries}
+      getRowId={(e) => e.id}
+      empty={
+        <EmptyState
+          icon={Coins}
+          title="Nessun movimento"
+          text="Le assegnazioni del semestre e gli addebiti delle promozioni approvate compaiono qui."
+        />
+      }
+    />
+  )
+}
+
+/**
+ * The association's Crediti tab, shown only while credits are on: the balance per bucket and what its submitted
+ * requests are expected to use, the semester, any sanction, the movements, and how the credits work.
+ */
+export function CreditsTab({ account, rules }: { account: CreditAccount | "unavailable"; rules: CreditRules }) {
+  const catalogue = useCourseCatalogue()
+  if (account === "unavailable")
+    return (
+      <div className="space-y-5">
+        <InlineAlert tone="danger">Impossibile caricare i crediti. Ricarica la pagina tra poco.</InlineAlert>
+        <CreditRulesNote rules={rules} />
+      </div>
+    )
+  const bonus = bonusCourses(rules, account.courses, catalogue)
   return (
     <div className="space-y-5">
       <section className="space-y-3" aria-labelledby="credits-balance">
@@ -212,9 +245,13 @@ export function CreditsTab({ account, rules }: { account: CreditAccount | "unava
             description="Si usano prima dei crediti disponibili, nei gruppi di quei corsi."
           />
           <StatTile
-            value={formatCredits(account.expected)}
+            value={formatCredits(account.expected.general + account.expected.bonus)}
             label="Uso previsto"
-            description="Il costo stimato delle richieste inviate e non ancora approvate."
+            description={
+              account.expected.bonus > 0
+                ? sensitive`Il costo stimato delle richieste inviate e non ancora approvate, di cui ${formatCredits(account.expected.bonus)} dal bonus.`
+                : "Il costo stimato delle richieste inviate e non ancora approvate."
+            }
           />
         </ul>
         {account.sanction && (
@@ -235,20 +272,7 @@ export function CreditsTab({ account, rules }: { account: CreditAccount | "unava
         <h2 id="credits-movements" className="text-[17px] leading-6 font-semibold">
           Movimenti
         </h2>
-        <DataTable
-          label="Movimenti dei crediti"
-          locale="it"
-          columns={columns}
-          rows={account.entries}
-          getRowId={(e) => e.id}
-          empty={
-            <EmptyState
-              icon={Coins}
-              title="Nessun movimento"
-              text="Le assegnazioni del semestre e gli addebiti delle promozioni approvate compaiono qui."
-            />
-          }
-        />
+        <CreditMovements entries={account.entries} linkRequests />
       </section>
       <CreditRulesNote rules={rules} />
     </div>
@@ -337,6 +361,10 @@ function BreakdownLine({ label, item, percent }: { label: string; item: CreditBr
   )
 }
 
+/** What the estimate counts for a target that costs per confirmed group. */
+const PER_GROUP =
+  "I gruppi di livello e di esame costano per gruppo: la stima ne conta uno per destinatario, con più gruppi il costo sale."
+
 /**
  * Under Destinatari, while credits are on: "Costo stimato: 1,5 crediti", each target's cost, and the balance after.
  * Targets not complete yet show no cost. `over`: the estimate exceeds what the association can spend now.
@@ -362,6 +390,7 @@ export function CostEstimate({
     )
   const estimate = creditEstimate(context, rows, exams, catalogue)
   const { cost, items, fit, provisional, over } = estimate
+  const expected = context.account.expected.general + context.account.expected.bonus
   return (
     <div className="space-y-2 rounded-lg border border-(--pn-line) p-3 text-sm" aria-live="polite">
       <p className="font-medium">
@@ -389,13 +418,12 @@ export function CostEstimate({
           ? sensitive`Dopo l’approvazione restano ${creditsText(fit.after.general)} disponibili`
           : sensitive`Disponibili ora: ${creditsText(Math.max(0, fit.available))}`}
         {context.account.balance.bonus > 0 ? sensitive` e ${formatCredits(Math.max(0, fit.after.bonus))} bonus` : null}
-        {context.account.expected > 0
-          ? sensitive`, contando ${creditsText(context.account.expected)} già previsti per le richieste inviate.`
-          : "."}
+        {expected > 0 ? sensitive`, contando ${creditsText(expected)} già previsti per le richieste inviate.` : "."}
       </p>
+      {pricedPerGroup(rows.map((row) => row.target)) && <p className="text-(--pn-fg-muted)">{PER_GROUP}</p>}
       {provisional && (
         <p className="text-(--pn-fg-muted)">
-          Non sappiamo ancora se un esame scelto è di un vostro corso, quindi è contato a prezzo pieno: il costo può
+          Non sappiamo ancora se un corso o un esame scelto è dei vostri, quindi è contato a prezzo pieno: il costo può
           essere più basso. PoliNetwork lo controlla all’invio.
         </p>
       )}
@@ -420,26 +448,21 @@ export function creditEstimate(
   catalogue: CourseCatalogue | null
 ) {
   const complete = rows.flatMap((row, index) => (row.target ? [{ target: row.target, index }] : []))
-  const cost = promotionCost(
-    complete.map((c) => c.target),
-    {
-      rules: context.rules,
-      courses: context.account.courses,
-      catalogue: catalogue?.courses,
-      examCourses: exams.examCourses,
-      bonusBalance: context.account.balance.bonus,
-    }
-  )
+  const targets = complete.map((c) => c.target)
+  const input = {
+    rules: context.rules,
+    courses: context.account.courses,
+    catalogue: catalogue?.courses,
+    examCourses: exams.examCourses,
+    bonusBalance: bonusLeft(context.account),
+  }
+  const cost = promotionCost(targets, input)
   const items: (CreditBreakdown | null)[] = rows.map(() => null)
   cost.breakdown.forEach((item, i) => {
     items[complete[i].index] = item
   })
   const fit = affordability(cost.breakdown, context.account)
-  const provisional = costProvisional(
-    complete.map((c) => c.target),
-    context.account.courses,
-    exams.examKnown
-  )
+  const provisional = costProvisional(targets, input, exams.examKnown)
   return { cost, items, fit, provisional, over: fit.over && !provisional }
 }
 
@@ -450,11 +473,14 @@ export function creditEstimate(
 export function PromotionCostPanel({
   cost,
   targets,
+  exams,
   percent,
   title,
 }: {
   cost: PromotionCost
   targets: readonly PromotionTarget[]
+  /** The names of the exam codes the targets use. */
+  exams?: ReadonlyMap<string, string>
   percent: number | null
   /** In place of the heading the cost gives itself, as the approval dialog words it. */
   title?: string
@@ -478,13 +504,14 @@ export function PromotionCostPanel({
           I destinatari «Altro» li valuta PoliNetwork quando approva: il costo finale può essere più alto.
         </p>
       )}
+      {!cost.final && pricedPerGroup(targets) && !title && <p className="text-sm text-(--pn-fg-muted)">{PER_GROUP}</p>}
       <ul className="divide-y divide-(--pn-line) text-sm">
         {shown.breakdown.map((item) => {
           const target = targets[item.targetIndex]
           return (
             <BreakdownLine
               key={item.targetIndex}
-              label={target ? describeTarget(target, catalogue) : `Destinatario ${item.targetIndex + 1}`}
+              label={target ? describeTarget(target, catalogue, exams) : `Destinatario ${item.targetIndex + 1}`}
               item={item}
               percent={percent ?? 50}
             />

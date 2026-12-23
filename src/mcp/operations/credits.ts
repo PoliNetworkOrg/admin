@@ -8,8 +8,8 @@ import {
 import {
   creditAdjustSchema,
   creditOpenPeriodSchema,
-  creditRulesSchema,
   creditSanctionInputSchema,
+  creditSaveRulesSchema,
 } from "@/features/association-portal/portal.contract"
 
 import { destructive, read, write } from "../operation"
@@ -23,13 +23,13 @@ export const creditsOperations = [
   read("credits.overview.get", getCreditOverview, {
     guard: "associationCreditsManageMiddleware",
     description:
-      "Every registered association's credits: { current (the semester today falls in, by its first day), open, periods: [{ period, openedAt, openedByName }], associations: [{ associationId, name, general, bonus, lastGrant, sanctionedUntil }] }.",
+      "Every registered association's credits: { current (the semester running today, by its first day), open, periods: [{ period, openedAt, openedByName }], associations: [{ associationId, name, general, bonus, lastGrant, sanctionedUntil }] }.",
   }),
   write("credits.rules.save", saveCreditRules, {
     guard: "associationCreditsManageMiddleware",
-    input: creditRulesSchema,
+    input: creditSaveRulesSchema,
     description:
-      "Save the whole credit rules as associations.credits.rules.get returns them (enabled turns credits on or off). A new version: past movements are not recalculated.",
+      "Save the whole credit rules (rules) in place of the ones the change was made on (from, exactly as associations.credits.rules.get returned them; enabled turns credits on or off). Refused with a conflict if the rules changed meanwhile: read them again and redo the change. A new version: past movements are not recalculated.",
   }),
   destructive("credits.periods.open", openCreditPeriod, {
     guard: "associationCreditsManageMiddleware",
@@ -41,12 +41,12 @@ export const creditsOperations = [
     guard: "associationCreditsManageMiddleware",
     input: creditAdjustSchema,
     description:
-      "Add or remove credits in one bucket (general or bonus) of an association, in signed hundredths, with a reason its representatives read. Never below zero.",
+      "Add or remove credits in one bucket (general or bonus) of an association, in signed hundredths, with a reason its representatives read. Never below zero. id: a new UUID per adjustment; retry an uncertain outcome with the same id and values, recorded once.",
   }),
   destructive("credits.sanction", sanctionCredits, {
     guard: "associationCreditsManageMiddleware",
     input: creditSanctionInputSchema,
     description:
-      "Sanction an association (RRI reg. 4 art. 7 c. 10): its credits go to zero now and the next sanctionSemesters grants are skipped; its responsibles are emailed with the reason. It can't be undone.",
+      "Sanction an association (RRI reg. 4 art. 7 c. 10): its credits go to zero now and the next sanctionSemesters grants are skipped; its responsibles are emailed with the reason. id: a new UUID per sanction; retry an uncertain outcome with the same id, which counts once. It can't be undone.",
   }),
 ]

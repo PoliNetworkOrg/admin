@@ -9,8 +9,8 @@ import {
   creditAccountInputSchema,
   creditAdjustSchema,
   creditOpenPeriodSchema,
-  creditRulesSchema,
   creditSanctionInputSchema,
+  creditSaveRulesSchema,
 } from "./portal.contract"
 
 // Promotion credits (backend#245, RRI reg. 4 art. 7). The rules and an association's account reach every signed-in
@@ -33,10 +33,10 @@ export const getCreditAccount = createServerFn()
 export const getCreditOverview = createServerFn()
   .middleware([associationCreditsManageMiddleware])
   .handler(({ context }) => portalCreditsApi(context).overview())
-/** A new version of the rules: past movements keep what they were. */
+/** A new version of the rules, refused if they changed since `from`: past movements keep what they were. */
 export const saveCreditRules = createServerFn({ method: "POST" })
   .middleware([associationCreditsManageMiddleware])
-  .validator(creditRulesSchema)
+  .validator(creditSaveRulesSchema)
   .handler(async ({ context, data }) => {
     try {
       return await portalCreditsApi(context).saveRules(data)
@@ -63,7 +63,10 @@ export const openCreditPeriod = createServerFn({ method: "POST" })
       )
     }
   })
-/** ± credits in one bucket, with a reason the association's representatives read; never below zero. */
+/**
+ * ± credits in one bucket, with a reason the association's representatives read; never below zero. Sent again with the
+ * same `id`, it is recorded once.
+ */
 export const adjustCredits = createServerFn({ method: "POST" })
   .middleware([associationCreditsManageMiddleware])
   .validator(creditAdjustSchema)
@@ -75,7 +78,7 @@ export const adjustCredits = createServerFn({ method: "POST" })
       throw failure(error instanceof Error ? error.message : "", CREDIT_UNCERTAIN.adjust)
     }
   })
-/** RRI c. 10: zeroes the association's credits and skips its next grants. Emails its responsibles. */
+/** RRI c. 10: zeroes the association's credits and skips its next grants. Emails its responsibles, once per `id`. */
 export const sanctionCredits = createServerFn({ method: "POST" })
   .middleware([associationCreditsManageMiddleware])
   .validator(creditSanctionInputSchema)
