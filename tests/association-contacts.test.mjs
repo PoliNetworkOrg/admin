@@ -447,6 +447,16 @@ void test("a contact made non-public comes back with the contacts only, and keep
     (await rows()).find((c) => c.id === presidency.id),
     hidden
   )
+  // So it does when the Direttivo publishes something else before deciding.
+  await send({ action: "contacts", contacts: withContact(await rows(), { ...hidden, visibility: "public" }) })
+  const { publishedProfile } = await load()
+  await send({ action: "publish", profile: { ...publishedProfile, acronym: "NEW" }, note: "" }, approver)
+  await settle("reject")
+  assert.equal((await load()).publishedProfile.acronym, "NEW")
+  assert.deepEqual(
+    (await rows()).find((c) => c.id === presidency.id),
+    hidden
+  )
   await send({ action: "contacts", contacts: await rows() })
   await settle("approve")
   await send({ action: "publish", profile: old, note: "" }, approver)
