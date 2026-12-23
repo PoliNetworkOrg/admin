@@ -85,8 +85,8 @@ function Invitation() {
   const [accountChanged, setAccountChanged] = useState(false)
   // The page starts over for the account signed in now, which has to confirm for itself.
   async function startOver() {
-    setAccountChanged(true)
     await router.invalidate({ sync: true })
+    setAccountChanged(true)
   }
   return (
     <main className="min-h-dvh bg-background p-6">
@@ -99,15 +99,12 @@ function Invitation() {
         ) : data.status === "expired-session" ? (
           <ExpiredSession />
         ) : (
-          <>
-            {accountChanged && (
-              <p role="alert">
-                Nel frattempo hai fatto l’accesso con un altro account, quindi non abbiamo accettato l’invito. Controlla
-                l’account qui sotto e conferma di nuovo.
-              </p>
-            )}
-            <OpenInvitation key={`${data.invite}:${data.accountSub}`} {...data} onAccountChanged={startOver} />
-          </>
+          <OpenInvitation
+            key={`${data.invite}:${data.accountSub}`}
+            {...data}
+            accountChanged={accountChanged}
+            onAccountChanged={startOver}
+          />
         )}
       </section>
     </main>
@@ -196,6 +193,7 @@ function OpenInvitation({
   account,
   accountEmail,
   contacts: loadedContacts,
+  accountChanged,
   onAccountChanged,
 }: {
   invite: string
@@ -204,6 +202,8 @@ function OpenInvitation({
   account: string
   accountEmail: string
   contacts: ProjectSupportContacts
+  /** This page started over for `accountSub`, after another account's confirmation was not accepted. */
+  accountChanged: boolean
   /** The browser is signed in with another account than `accountSub`: reads the page again for that one. */
   onAccountChanged: () => Promise<void>
 }) {
@@ -290,6 +290,13 @@ function OpenInvitation({
   if (closed) return closed === "unavailable" ? <Unavailable /> : <ExpiredSession />
   return (
     <>
+      {/* Only while there is something to confirm: not once accepted, nor for an account that owns the project already. */}
+      {accountChanged && !invitation.mine && !accepted && (
+        <p role="alert">
+          Nel frattempo hai fatto l’accesso con un altro account, quindi non abbiamo accettato l’invito. Controlla
+          l’account qui sotto e conferma di nuovo.
+        </p>
+      )}
       <div className="flex items-center gap-3">
         <ProjectMark title={invitation.title} logo={invitation.logo} className="size-12 shrink-0 rounded-(--pn-r-4)" />
         <h1 className="text-2xl font-semibold">Gestisci {invitation.title}</h1>
