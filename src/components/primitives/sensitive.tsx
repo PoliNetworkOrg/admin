@@ -3,6 +3,7 @@ import { getRequestHeader } from "@tanstack/react-start/server"
 import { Fragment, type ReactNode, useCallback, useSyncExternalStore } from "react"
 import { z } from "zod"
 
+import { OwnWordsError } from "@/lib/errors"
 import {
   PRIVACY_ATTRIBUTE,
   PRIVACY_COOKIE,
@@ -151,6 +152,12 @@ const textNode = z.string()
 export function sensitiveRefusal(node: ReactNode) {
   const text = textNode.safeParse(node)
   return text.success ? <Sensitive>{text.data}</Sensitive> : node
+}
+
+/** What a failure says: the dashboard's own words as they are, anyone else's hidden whole. */
+export function failureText(cause: unknown, fallback: string): ReactNode {
+  if (!(cause instanceof Error) || !cause.message) return fallback
+  return cause instanceof OwnWordsError ? cause.message : sensitiveRefusal(cause.message)
 }
 
 /** `node` through `SensitiveDetails` when it is a plain string; an element already marks its own values. */

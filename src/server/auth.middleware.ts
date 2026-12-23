@@ -3,7 +3,7 @@ import { createMiddleware } from "@tanstack/react-start"
 
 import type { DashboardAccessState } from "@/lib/auth"
 import { signInRedirect } from "@/lib/sign-in"
-import { hasPermission, type Permission } from "@/server/permissions"
+import { canModerateTelegram, hasPermission, type Permission } from "@/server/permissions"
 
 /** The session and a backend client that calls with the user's access token (RFC v3 §11). */
 export const sessionMiddleware = createMiddleware({ type: "function" }).server(async ({ next }) => {
@@ -304,6 +304,25 @@ export const esignRequestsManageMiddleware = createMiddleware({ type: "function"
   .server(({ next, context }) => {
     requirePermission(context.permissions, "esign:sign")
     requirePermission(context.permissions, "esign:requests:manage")
+    return next()
+  })
+
+/**
+ * Telegram moderation: see the bot's cards and press their buttons, with any of the permissions behind them. The
+ * backend and the bot check the one each button needs.
+ */
+export const telegramModerationManageMiddleware = createMiddleware({ type: "function" })
+  .middleware([adminMiddleware])
+  .server(({ next, context }) => {
+    if (!canModerateTelegram(context.permissions)) throw new Error("UNAUTHORIZED")
+    return next()
+  })
+
+/** Telegram moderation: the log of bans, kicks and mutes. */
+export const telegramModerationLogReadMiddleware = createMiddleware({ type: "function" })
+  .middleware([adminMiddleware])
+  .server(({ next, context }) => {
+    requirePermission(context.permissions, "tg:audit:read")
     return next()
   })
 

@@ -42,7 +42,14 @@ import { awaitsResponsible } from "./portal-queue"
 import { LOGO_MAX_BYTES, type Profile, type Request } from "./portal.contract"
 import { uploadPortalLogo } from "./portal.functions"
 
-export type PortalTab<T extends string> = { id: T; label: string; icon: LucideIcon; count?: number }
+export type PortalTab<T extends string> = {
+  id: T
+  label: string
+  icon: LucideIcon
+  count?: number
+  /** Sends this tab and those after it to the row's far end. */
+  apart?: boolean
+}
 
 /**
  * The portal's section tabs (an association's pages, the index's views): links, so each tab has its own URL.
@@ -59,11 +66,18 @@ export function PortalTabs<T extends string>({
   current: T
   renderLink: (id: T, props: { className: string; "aria-current"?: "page"; children: ReactNode }) => ReactNode
 }) {
+  // A row with a far end is one line or the grid, never a last tab alone on a second line.
+  const split = tabs.some((tab) => tab.apart)
   return (
-    <nav aria-label={label} className="w-full border-b border-(--pn-line)">
-      <ul className="grid grid-cols-3 gap-x-1 gap-y-1 sm:flex sm:flex-wrap sm:gap-x-5">
-        {tabs.map(({ id, label, icon: Icon, count }) => (
-          <li key={id} className="min-w-0">
+    <nav aria-label={label} className={cn("w-full border-b border-(--pn-line)", split && "@container")}>
+      <ul
+        className={cn(
+          "grid grid-cols-3 gap-x-1 gap-y-1",
+          split ? "@min-[700px]:flex @min-[700px]:gap-x-5" : "sm:flex sm:flex-wrap sm:gap-x-5"
+        )}
+      >
+        {tabs.map(({ id, label, icon: Icon, count, apart }) => (
+          <li key={id} className={cn("min-w-0", apart && "@min-[700px]:ml-auto")}>
             {renderLink(id, {
               "aria-current": current === id ? "page" : undefined,
               className: cn(

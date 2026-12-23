@@ -39,6 +39,8 @@ export const OPERATIONS: readonly Operation[] = [
 
 /** Server functions the MCP deliberately leaves out (`file#export`), each with the reason. */
 export const MCP_EXCLUDED = {
+  "src/features/telegram/moderation/moderation.functions.ts#getModerationOpenCounts":
+    "The counts on the browser's Moderation tabs; telegram.moderation.open returns them with the cards.",
   "src/features/acknowledgements/acknowledgements.functions.ts#getAcknowledgementPeople":
     "People's names as suggestions for the browser's Ringraziamenti name field; people.persons.list lists People records.",
   "src/features/association-portal/portal.functions.ts#getPortal":
