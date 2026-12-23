@@ -97,6 +97,7 @@ const ACTIONS = new Map([
   ["associationPromotions.uploadPoster", "Uploaded promotion poster"],
   ["associationCredits.saveRules", "Saved credit rules"],
   ["associationCredits.openPeriod", "Opened credit semester"],
+  ["associationCredits.renew", "Renewed credits with a semester"],
   ["associationCredits.adjust", "Adjusted association credits"],
   ["associationCredits.sanction", "Sanctioned association credits"],
   ["web.acknowledgements.projects.create", "Added Ringraziamenti project"],
