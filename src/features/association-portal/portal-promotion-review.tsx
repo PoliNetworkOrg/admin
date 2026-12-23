@@ -45,15 +45,16 @@ import {
 } from "./portal.contract"
 import { checkPromotionGroups, searchPromotionGroups } from "./promotion-review.functions"
 
-/** A channel's name the reviewer can start from: PoliAssociazioni, the course's broadcast channel, "other"'s words. */
+/**
+ * A channel's name the reviewer can start from: PoliAssociazioni, the course's broadcast channel. None for "other":
+ * it may be a Telegram group, and a name confirmed for it would skip the 15-day rule.
+ */
 function suggestedTitle(target: PromotionTarget, course: (code: number) => string) {
   switch (target.kind) {
     case "poliassociazioni":
       return "PoliAssociazioni"
     case "courseBroadcast":
       return `Canale di ${course(target.courseCode)}`
-    case "other":
-      return cutText(target.description, 200).text
     default:
       return null
   }
@@ -155,9 +156,18 @@ function GroupSearch({ label, onPick }: { label: string; onPick: (group: Promoti
 }
 
 /** A channel the bot may not know, or an "other" that is no Telegram group, by its name. */
-function ChannelName({ label, onAdd }: { label: string; onAdd: (title: string) => void }) {
+function ChannelName({
+  label,
+  initial = "",
+  onAdd,
+}: {
+  label: string
+  /** Written in the field to start from: it counts only once added. */
+  initial?: string
+  onAdd: (title: string) => void
+}) {
   const id = useId()
-  const [name, setName] = useState("")
+  const [name, setName] = useState(initial)
   return (
     <FormField htmlFor={id} label={label}>
       <div className="flex gap-2">
@@ -410,6 +420,7 @@ export function ApproveDialog({
                 {!group && (
                   <ChannelName
                     label={target.kind === "other" ? "Oppure scrivi il nome" : "Oppure scrivi il nome del canale"}
+                    initial={target.kind === "other" ? cutText(target.description, 200).text : undefined}
                     onAdd={(title) => add({ targetIndex, telegramId: null, title })}
                   />
                 )}
