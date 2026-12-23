@@ -246,17 +246,20 @@ further apart, without a red border.
 **Overview.** Three parts, in this order:
 
 1. **Key figures.** The Telegram users total, its growth over the chosen range and the chart (3M per day, 1Y per week,
-   All per month: a 2px accent line over its tinted area, from zero), then up to four totals as links. Without
+   All per month: a 2px accent line over its tinted area, from zero), then up to four totals as links. Volunteers and
+   Telegram groups add their change in a year and, from 1100px, their last 12 month ends as small bars from zero. Without
    `tg:users:read` the Telegram and WhatsApp groups lead, as one split bar.
 2. **Needs your attention.** The To do list, one cell each. Hidden from someone whose permissions have no such counts.
 3. **Areas.** One card per area the user can open, the whole card a link: one number, what it counts and one small
-   chart (`area-chart.tsx`): months, parts of a whole, amounts side by side or plain totals. Three columns, two below
+   chart (`area-chart.tsx`): months, days, parts of a whole, amounts side by side or plain totals. Three columns, two below
    1100px, four from 1920px; on phones one, and the lesser areas half a row with the number alone.
 
 A number appears once: a total among the key figures isn't repeated on its area's card. Each card streams on its own
 (`getOverviewArea`), aggregated on the server without names; without the permission for its numbers it lists the
 sections it opens, and a failed one says so. A new area adds an entry to `OVERVIEW_AREAS`, its loader and its card. Charts
-show only what the backend returns: no estimates, no invented trends.
+show only what the backend returns: no estimates, no invented trends. Telegram's messages start at the first day the
+backend counted, since the earlier ones are unknown, not zero. Every number comes from a procedure that counts in the
+backend: no loader reads a list to count it.
 
 **States.** While a route loads, its `pendingComponent` renders `PageBar`, `PageContent` and the template's skeleton
 (`TableSkeleton`, `CardsSkeleton`, `RecordSkeleton`, `SettingsListSkeleton`, labelled "Loading {things}…"), so nothing
@@ -538,7 +541,8 @@ Italian ("Crea bozza", "Bozza creata.", "Non è stato possibile creare la bozza.
   buttons. The buttons have an icon and a label and run from the mildest to the strongest, one color per strength:
   outlines (`--pn-act-*`) in green Ignore and Release, blue Delete, yellow Kick and End grant, orange Ban, then Ban
   all filled in red (`--pn-ban-all-*`). They are a 40px row, or two columns of 44px under 500px. Every button but
-  Ignore and Release asks first. The bot's own answer shows in the dialog when it refuses, and a card someone else
+  Ignore and Release asks first, in a dialog that leads with the button's icon in the button's color and a
+  title that starts with the action in capitals ("BAN ALL Marco Esempio?"); Ban all's is red all over (`tone="alarm"`). The bot's own answer shows in the dialog when it refuses, and a card someone else
   decided leaves with a notice. After an answer that got lost, like after a timeout, it says to check the card in
   Telegram first. Without a linked Telegram account the cards have no buttons and one notice says why. The page
   reloads every 30 seconds. A Handled row opens its card in a dialog that reads in the same order: a band in the color

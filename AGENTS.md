@@ -99,8 +99,9 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   copy the backend's shapes. Zod schemas validate the dashboard's own inputs, `satisfies z.ZodType<ApiInput[…]>`, and a
   list the UI iterates uses `everyMember` (`src/lib/api/every-member.ts`), so a backend change fails the build.
 - **Overview** (`src/features/dashboard/`): key figures, what waits for the user, and a card per area. `getOverviewArea`
-  aggregates one area on the server (`overview-areas.server.ts` loads, `overview-areas.ts` counts) and returns only
-  totals. What waits comes from `loadPendingCounts`, which the shell's badges and To do share.
+  aggregates one area on the server (`overview-areas.server.ts` calls the backend's count procedures, never its lists;
+  `overview-areas.ts` turns them into a card) and returns only totals. What waits comes from `loadPendingCounts`, which
+  the shell's badges and To do share.
 - **Search** (`src/features/search/`, `⌘K`): an overlay searching the records the user may read. Opening it loads
   each kind (`SEARCH_KINDS` in `search-kinds.ts`) once through `getSearchSource`, as a compact list kept only in memory,
   and the browser searches those lists as the user types (`search-engine.ts`, no request per keystroke). A kind is

@@ -32,6 +32,7 @@ export function portalApi(context: Context): PortalApi {
     uploadLogo: (input) => portal.uploadLogo.mutate(input),
     list: () => portal.list.query(),
     directory: () => portal.directory.query(),
+    count: () => portal.count.query(),
     courses: () => portal.courses.query(),
     get: (input) => portal.get.query(input),
     create: (input) => portal.create.mutate(input),
@@ -55,6 +56,7 @@ export function portalEventsApi(context: Context): PortalEventsApi {
   return {
     list: (input) => events.list.query(input),
     queue: (input) => events.queue.query(input),
+    approvedByMonth: (input) => events.approvedByMonth.query(input),
     get: (input) => events.get.query(input),
     create: (input) => events.create.mutate(input),
     createAsPoliNetwork: (input) => events.createAsPoliNetwork.mutate(input),

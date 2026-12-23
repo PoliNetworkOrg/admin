@@ -1,3 +1,4 @@
+import type { ApiOutput } from "@/lib/api/types"
 import { createBackendClient } from "@/server/backend.server"
 
 import type {
@@ -62,8 +63,14 @@ type PersonRef = { personId: string }
 type Token = { token: string }
 
 /** The `people.*` procedures (docs/people/contract.md), one method each. */
+type Persons = ApiOutput["people"]["persons"]
+
 export type PeopleApi = {
   listPeople: () => Promise<PersonRow[]>
+  /** The volunteers now, by team. */
+  countPeople: () => Promise<Persons["counts"]>
+  /** The volunteers at the end of each of the last `months` months (now, for the current one). */
+  volunteersByMonth: (input: { months: number }) => Promise<Persons["history"]>
   /** The record, its linked account and, for viewers with `soci:read`, its socio record. */
   getPerson: (id: string) => Promise<PersonDetail>
   createPerson: (input: CreatePersonInput) => Promise<{ id: string }>
@@ -111,6 +118,8 @@ export type PeopleApi = {
   updateMyChecklist: (input: UpdateMyChecklistInput) => Promise<MyChecklist>
   /** Roles waiting for someone who may give them: their assigner couldn't when the record was linked. */
   listApprovals: () => Promise<AssignmentIssue[]>
+  /** How many `listApprovals` returns. */
+  countApprovals: () => Promise<number>
   /** Gives them acting as the viewer, row by row; `dryRun` only checks. */
   approveAssignments: (input: AssignmentsInput) => Promise<BulkRow[]>
   /** Pending roles on records not linked yet that their assigner couldn't give now. */
@@ -142,6 +151,8 @@ function backendPeopleApi(accessToken: string | null): PeopleApi {
   // Inputs with a default (`dryRun`, `allowDuplicates`…) reach the API parsed by the server function's schema.
   return {
     listPeople: () => persons.list.query(),
+    countPeople: () => persons.counts.query(),
+    volunteersByMonth: (input) => persons.history.query(input),
     getPerson: (id) => persons.get.query({ id }),
     createPerson: (input) => persons.create.mutate(input),
     updatePerson: (input) => persons.update.mutate(input),
@@ -175,6 +186,7 @@ function backendPeopleApi(accessToken: string | null): PeopleApi {
     getMyArea: () => me.get.query(),
     updateMyChecklist: (input) => me.updateChecklist.mutate(input),
     listApprovals: () => linking.approvals.query(),
+    countApprovals: async () => (await linking.approvalsCount.query()).count,
     approveAssignments: (input) => assignments.approve.mutate(input),
     checkPending: () => assignments.checkPending.query(),
     adoptAssignments: (input) => assignments.adopt.mutate(input),

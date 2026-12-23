@@ -61,7 +61,7 @@ export const getEsignSignedFiles = createServerFn()
 /** How many requests wait for the caller's signature, for the navigation badge. */
 export const getEsignPendingCount = createServerFn()
   .middleware([esignReadMiddleware])
-  .handler(async ({ context }) => (await context.backend.esign.requests.list.query({ scope: "inbox" })).length)
+  .handler(async ({ context }) => (await context.backend.esign.requests.inboxCount.query()).count)
 
 /** A request with its audit trail and the pages and signatures of its current PDF. */
 async function requestDetail(backend: BackendClient, id: string) {

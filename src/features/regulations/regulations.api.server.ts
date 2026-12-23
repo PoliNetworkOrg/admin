@@ -30,6 +30,8 @@ export type RegulationsApi = {
   /** A new version of an uploaded document. */
   uploadVersion: (input: { documentKey: string; file: File }) => Promise<Out["versions"]["upload"]>
   listDrafts: (input: In["drafts"]["list"]) => Promise<Out["drafts"]["list"]>
+  /** How many of the open drafts `listDrafts` returns are in each state. */
+  countDrafts: () => Promise<Out["drafts"]["counts"]>
   getDraft: (input: DraftRef) => Promise<Out["drafts"]["get"]>
   draftFiles: (input: DraftRef) => Promise<Out["drafts"]["files"]>
   createDraft: (input: In["drafts"]["create"]) => Promise<{ id: string }>
@@ -102,6 +104,7 @@ export function backendRegulationsApi(accessToken: string | null): RegulationsAp
       return r.versions.upload.mutate(form)
     },
     listDrafts: (input) => r.drafts.list.query(input),
+    countDrafts: () => r.drafts.counts.query(),
     getDraft: (input) => r.drafts.get.query(input),
     draftFiles: (input) => r.drafts.files.query(input),
     createDraft: async (input) => ({ id: (await r.drafts.create.mutate(input)).id }),

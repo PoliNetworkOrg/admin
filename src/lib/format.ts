@@ -13,6 +13,11 @@ export const SHORT_MONTHS = [
   "Dec",
 ] as const
 
+/** "2026-12" as "Dec". */
+export function shortMonth(month: string): string {
+  return SHORT_MONTHS[Number(month.slice(5, 7)) - 1] ?? month
+}
+
 const dateOptions = { day: "numeric", month: "numeric", year: "numeric", timeZone: "Europe/Rome" } as const
 const dateFormat = new Intl.DateTimeFormat("en-GB", dateOptions)
 const dateTimeFormat = new Intl.DateTimeFormat("en-GB", {

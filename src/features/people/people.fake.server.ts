@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto"
 
 import { fakeAccountSocio, fakeSocioAccount } from "@/features/soci/soci.fake.server"
+import { addMonths, dayOf, lastMonths } from "@/lib/calendar"
 
 import { foldName } from "./people-format"
 import { peopleReasonOf } from "./people-reasons"
@@ -745,6 +746,30 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
       require(viewer, "people:read")
       return data().people.map((person) => withSocioNumber(row(person), person))
     },
+    countPeople: async () => {
+      require(viewer, "people:read")
+      const teamsOf = data().people.map((person) => ({
+        volunteer: person.assignments.some((assignment) => assignment.endedOn === null),
+        teams: new Set(person.assignments.flatMap(({ team, endedOn }) => (team && endedOn === null ? [team] : []))),
+      }))
+      return {
+        volunteers: teamsOf.filter(({ volunteer }) => volunteer).length,
+        inTeams: teamsOf.filter(({ teams }) => teams.size > 0).length,
+        teams: TEAM_IDS.map((team) => ({ team, people: teamsOf.filter(({ teams }) => teams.has(team)).length })),
+      }
+    },
+    volunteersByMonth: async ({ months }) => {
+      require(viewer, "people:read")
+      const now = new Date()
+      const today = dayOf(now)
+      return lastMonths(now, months).map((month) => {
+        const end = addDays(`${addMonths(month, 1)}-01`, -1)
+        const day = end < today ? end : today
+        const held = ({ since, endedOn }: { since: string; endedOn: string | null }) =>
+          since.slice(0, 10) <= day && (endedOn === null || endedOn.slice(0, 10) > day)
+        return { month, count: data().people.filter((person) => person.assignments.some(held)).length }
+      })
+    },
     getPerson: async (id) => {
       require(viewer, "people:read")
       return detail(find(id))
@@ -1250,6 +1275,7 @@ export function fakePeopleApi(viewer: PeopleViewer): PeopleApi {
           .map((assignment) => issue(person, assignment, assignment.refusal ?? ""))
       )
     },
+    countApprovals: async () => (await api.listApprovals()).length,
     approveAssignments: async (input) =>
       bulk(
         input.assignmentIds,

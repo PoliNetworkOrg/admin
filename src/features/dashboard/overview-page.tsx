@@ -15,11 +15,10 @@ import {
   useShellFrame,
 } from "@/components/shell"
 import { useCan, useVisibleServices } from "@/components/shell/use-can"
-import { actionLabel } from "@/features/audit-log/audit-labels"
-import { formatDate, formatNumber, formatWhen } from "@/lib/format"
+import { formatNumber } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
-import { AreaChart, ShareChart } from "./area-chart"
+import { AreaChart, ShareChart, TrendBars } from "./area-chart"
 import type { AreaResults, AreaSummary, OverviewArea, OverviewAreaResult } from "./overview-areas"
 import { type OverviewCard, overviewCards } from "./overview-cards"
 import type { OverviewCount, OverviewTotals, UsersDefinition } from "./overview-counts"
@@ -133,6 +132,8 @@ type Stat = {
   to: DashboardPath
   /** A count already loaded, or the area it streams in with. */
   value: number | null | Promise<OverviewAreaResult>
+  /** The area whose summary has the figure's months. */
+  trend?: Promise<OverviewAreaResult>
 }
 
 /** The most figures beside the chart. */
@@ -152,10 +153,15 @@ function Hero({ counts, userHistory, areas }: Pick<OverviewPageProps, "counts" |
   }
   // Without the users, the groups lead.
   if (hasUsers && telegramGroups !== undefined) {
-    stats.push({ label: "Telegram groups", to: "/dashboard/telegram/groups", value: telegramGroups })
+    stats.push({
+      label: "Telegram groups",
+      to: "/dashboard/telegram/groups",
+      value: telegramGroups,
+      trend: areas.telegram,
+    })
   }
   if (canReadPeople && areas.people) {
-    stats.push({ label: "Volunteers", to: "/dashboard/people", value: areas.people })
+    stats.push({ label: "Volunteers", to: "/dashboard/people", value: areas.people, trend: areas.people })
   }
   // Anyone else reads this total on the card, which has no events to count.
   if (canReviewAssociations && areas.associations) {
@@ -195,6 +201,11 @@ function Hero({ counts, userHistory, areas }: Pick<OverviewPageProps, "counts" |
                   ) : (
                     <Figure value={stat.value} className="" />
                   )}
+                  {stat.trend ? (
+                    <Suspense>
+                      <StreamedTrend result={stat.trend} />
+                    </Suspense>
+                  ) : null}
                 </span>
               </Link>
             </li>
@@ -207,6 +218,29 @@ function Hero({ counts, userHistory, areas }: Pick<OverviewPageProps, "counts" |
 
 function StreamedFigure({ result }: { result: Promise<OverviewAreaResult> }) {
   return <Figure value={keyOf(use(useDeferredValue(result)))} className="" />
+}
+
+/** How a figure changed in a year, and its months. Nothing when they couldn't be loaded: the figure still shows. */
+function StreamedTrend({ result: promise }: { result: Promise<OverviewAreaResult> }) {
+  const result = use(useDeferredValue(promise))
+  const months = result.status === "ok" ? result.summary.trend : undefined
+  const [first, last] = [months?.[0], months?.at(-1)]
+  if (!months || !first || !last) return null
+  const change = last.count - first.count
+  return (
+    <span className="ml-auto flex items-center gap-2.5 pl-3">
+      {change === 0 ? null : (
+        <span className="text-[13px] leading-5 font-normal whitespace-nowrap text-(--pn-fg-muted) tabular-nums">
+          {change > 0 ? "+" : "−"}
+          {formatNumber(Math.abs(change))} <span aria-hidden>in 1Y</span>
+          <span className="sr-only">in 12 months</span>
+        </span>
+      )}
+      <span className="max-desk:hidden">
+        <TrendBars months={months} />
+      </span>
+    </span>
+  )
 }
 
 const heroFigure = "text-[44px] leading-12 font-semibold tracking-[-0.02em] max-shell:text-[38px] max-shell:leading-11"
@@ -462,7 +496,6 @@ const areaFigure = "text-[28px] leading-8.5 font-semibold tracking-[-0.01em] tab
 
 function AreaNumbers({ card, summary }: { card: OverviewCard; summary: AreaSummary }) {
   const { figure, caption, chart } = summary
-  if (chart.kind === "changes") return <LatestChanges changes={chart.changes} />
   const empty = chart.kind === "totals" && chart.rows.length === 0
   return (
     <>
@@ -485,43 +518,28 @@ function AreaNumbers({ card, summary }: { card: OverviewCard; summary: AreaSumma
           className={cn(
             // The card's link lies under the chart: the pointer goes through to it.
             "pointer-events-none mt-auto flex flex-col justify-end",
-            chart.kind === "months" && "h-26",
+            (chart.kind === "months" || chart.kind === "days") && "h-26",
             card.compact && "max-shell:hidden"
           )}
         >
-          <AreaChart chart={chart} label={CHART_LABELS[card.area] ?? card.title} />
+          <AreaChart chart={chart} label={chartLabel(card, chart)} />
         </div>
       )}
     </>
   )
 }
 
-/** What the months count, for screen readers. */
+/** What a chart over time counts, for screen readers. */
+function chartLabel({ area, title }: OverviewCard, { kind }: AreaSummary["chart"]) {
+  // Telegram's chart is by day for the messages, by month for the new users.
+  if (area === "telegram" && kind === "days") return "Messages"
+  return CHART_LABELS[area] ?? title
+}
+
 const CHART_LABELS: Partial<Record<OverviewArea, string>> = {
   associations: "Events",
   telegram: "New users",
   esign: "Signed documents",
   reports: "Reports",
-}
-
-/** The latest changes by what they did, never who did them; their page has the names. */
-function LatestChanges({ changes }: { changes: Extract<AreaSummary["chart"], { kind: "changes" }>["changes"] }) {
-  const now = new Date()
-  if (changes.length === 0) return <p className="text-[14px] text-(--pn-fg-muted)">No changes yet.</p>
-  return (
-    <ul className="flex flex-1 flex-col justify-between gap-2 text-[14px] leading-5">
-      {changes.map(({ id, action, at }) => {
-        const date = new Date(at)
-        const when = formatWhen(date, now)
-        return (
-          <li key={id} className="flex min-w-0 flex-col max-shell:not-first:hidden">
-            <span className="truncate font-medium">{actionLabel(action)}</span>
-            <time dateTime={at} className="text-[13px] text-(--pn-fg-muted)">
-              {formatDate(date) === formatDate(now) ? `Today ${when}` : when.replace(/^on /, "")}
-            </time>
-          </li>
-        )
-      })}
-    </ul>
-  )
+  audit: "Changes",
 }

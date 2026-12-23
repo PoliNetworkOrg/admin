@@ -1,7 +1,7 @@
 import { TRPCClientError } from "@trpc/client"
 
 import { env } from "@/env"
-import type { ApiInput } from "@/lib/api/types"
+import type { ApiInput, ApiOutput } from "@/lib/api/types"
 import { createBackendClient } from "@/server/backend.server"
 
 import type {
@@ -38,6 +38,8 @@ export type ReceiptUpload = { file: File; transferDate: string; declaredCents: n
 /** The backend's `soci.*` procedures, one method each. */
 export type SociApi = {
   list: () => Promise<SociList>
+  /** How many socio records are active. */
+  countActive: () => Promise<number>
   /** The register entry and, for viewers with `people:read`, the socio's People record. */
   get: (input: NumberInput) => Promise<SocioDetail>
   unregistered: () => Promise<Unregistered[]>
@@ -50,6 +52,8 @@ export type SociApi = {
   setNumber: (input: SetNumberInput) => Promise<SetNumberResult>
   fees: {
     list: (input: FeesListInput) => Promise<FeesList>
+    /** The current fee year's totals, without its fees. */
+    totals: () => Promise<ApiOutput["soci"]["fees"]["totals"]>
     file: (input: { fileId: string }) => Promise<FeeFile>
     confirm: (input: ReviewInput) => Promise<void>
     reject: (input: RejectInput) => Promise<void>
@@ -69,6 +73,7 @@ function backendSociApi(accessToken: string | null): SociApi {
 
   return {
     list: () => members.list.query(),
+    countActive: async () => (await members.activeCount.query()).count,
     get: (input) => members.get.query(input),
     unregistered: () => members.unregistered.query(),
     admit: (input) => members.admit.mutate(input),
@@ -79,6 +84,7 @@ function backendSociApi(accessToken: string | null): SociApi {
     setNumber: (input) => members.setNumber.mutate(input),
     fees: {
       list: (input) => fees.list.query(input),
+      totals: () => fees.totals.query(),
       file: (input) => fees.file.query(input),
       confirm: (input) => fees.confirm.mutate(input),
       reject: (input) => fees.reject.mutate(input),

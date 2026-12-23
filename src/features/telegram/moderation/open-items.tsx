@@ -18,6 +18,7 @@ import { errorMessage, useDialog } from "@/features/people/people-hooks"
 import { hidingIn } from "@/features/people/people-ui"
 import { OwnWordsError } from "@/lib/errors"
 
+import { BUTTON, ICON_COLOR } from "./item-actions"
 import { ItemCard } from "./item-card"
 import { actionCopy, actOutcome, hiddenIn, KIND, newestFirst, NO_ANSWER, openTotal, REFUSED } from "./moderation-copy"
 import { actOnModerationItem } from "./moderation.functions"
@@ -101,6 +102,7 @@ export function OpenItems({ tab, counts, items }: OpenItemsProps) {
   const total = openTotal(counts)
   const shown = tab === "all" ? newestFirst(items) : items[tab]
   const waiting = tab === "all" ? total : counts[tab]
+  const button = dialog.target && BUTTON[dialog.target.action]
   const asked = dialog.target && actionCopy(dialog.target.item, dialog.target.action)
 
   return (
@@ -153,6 +155,9 @@ export function OpenItems({ tab, counts, items }: OpenItemsProps) {
           title={hidingIn(asked.confirm.title, hiddenIn(dialog.target.item))}
           description={hidingIn(asked.confirm.description, hiddenIn(dialog.target.item))}
           confirmLabel={asked.label}
+          icon={button?.icon}
+          iconClassName={button ? ICON_COLOR[button.color] : undefined}
+          tone={button?.color === "red" ? "alarm" : "danger"}
           finalFocus={focus.target}
           onConfirm={() => (dialog.target ? press(dialog.target) : Promise.resolve())}
         />
