@@ -15,6 +15,9 @@ import {
   InlineAlert,
   inlineLink,
   SelectField,
+  Sensitive,
+  sensitive,
+  SensitiveDetails,
 } from "@/components/primitives"
 import { appToast, PageBar, PageContent } from "@/components/shell"
 import { Button } from "@/components/ui/button"
@@ -407,9 +410,13 @@ function SemesterSection({ overview, rules }: { overview: CreditOverview; rules:
             </PortalBadge>
           </p>
           <p className="text-sm text-(--pn-fg-muted)">
-            {opened
-              ? `Aperto il ${formatMoment(opened.openedAt)} da ${opened.openedByName}.`
-              : "Aprendolo, i crediti rimasti del semestre precedente scadono e ogni associazione registrata riceve quelli nuovi."}
+            {opened ? (
+              <>
+                Aperto il {formatMoment(opened.openedAt)} da <Sensitive>{opened.openedByName}</Sensitive>.
+              </>
+            ) : (
+              "Aprendolo, i crediti rimasti del semestre precedente scadono e ogni associazione registrata riceve quelli nuovi."
+            )}
           </p>
         </div>
         <Button
@@ -441,7 +448,7 @@ function SemesterSection({ overview, rules }: { overview: CreditOverview; rules:
               <li key={p.period}>
                 {periodLabel(p.period)}{" "}
                 <span className="text-(--pn-fg-muted)">
-                  · aperto il {formatMoment(p.openedAt)} da {p.openedByName}
+                  · aperto il {formatMoment(p.openedAt)} da <Sensitive>{p.openedByName}</Sensitive>
                 </span>
               </li>
             ))}
@@ -460,11 +467,13 @@ function SemesterSection({ overview, rules }: { overview: CreditOverview; rules:
               : `Aprire il ${periodLabel(preview.period).toLowerCase()}?`
           }
           description={
-            nothingToDo
-              ? "Ogni associazione ha già ricevuto i crediti di questo semestre: non c’è niente da assegnare."
-              : preview.alreadyOpen
-                ? `Alcune associazioni non hanno ancora i crediti di questo semestre: ${openSummary(preview, rules)}.`
-                : `${openSummary(preview, rules)}. I crediti rimasti del semestre precedente scadono. Non si può annullare.`
+            nothingToDo ? (
+              "Ogni associazione ha già ricevuto i crediti di questo semestre: non c’è niente da assegnare."
+            ) : preview.alreadyOpen ? (
+              <SensitiveDetails>{`Alcune associazioni non hanno ancora i crediti di questo semestre: ${openSummary(preview, rules)}.`}</SensitiveDetails>
+            ) : (
+              <SensitiveDetails>{`${openSummary(preview, rules)}. I crediti rimasti del semestre precedente scadono. Non si può annullare.`}</SensitiveDetails>
+            )
           }
           confirmLabel={nothingToDo ? "Chiudi" : preview.alreadyOpen ? "Assegna" : "Apri il semestre"}
           cancelLabel="Annulla"
@@ -524,9 +533,12 @@ function AdjustDialog({ association, onClose }: { association: Association; onCl
         value={amount}
         onChange={setAmount}
         maxLength={10}
-        hint={`Ad esempio +1 o -0,5. Saldo attuale: ${formatCredits(balance)}${
-          after !== null && parsed !== 0 ? `, dopo: ${formatCredits(after)}` : ""
-        }.`}
+        hint={
+          <>
+            Ad esempio +1 o -0,5. {sensitive`Saldo attuale: ${formatCredits(balance)}`}
+            {after !== null && parsed !== 0 && sensitive`, dopo: ${formatCredits(after)}`}.
+          </>
+        }
         error={
           amount.trim() && parsed === null
             ? "Scrivi un numero di crediti, ad esempio +1 o -0,5."
@@ -572,7 +584,7 @@ function AssociationsSection({ overview, rules }: { overview: CreditOverview; ru
       align: "end",
       minWidth: 110,
       className: "w-px whitespace-nowrap tabular-nums",
-      cell: (a) => formatCredits(a.general),
+      cell: (a) => <Sensitive>{formatCredits(a.general)}</Sensitive>,
     },
     {
       id: "bonus",
@@ -580,7 +592,7 @@ function AssociationsSection({ overview, rules }: { overview: CreditOverview; ru
       align: "end",
       minWidth: 90,
       className: "w-px whitespace-nowrap tabular-nums",
-      cell: (a) => formatCredits(a.bonus),
+      cell: (a) => <Sensitive>{formatCredits(a.bonus)}</Sensitive>,
     },
     {
       id: "lastGrant",

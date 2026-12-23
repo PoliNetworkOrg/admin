@@ -74,6 +74,15 @@ export {
   TableSkeleton,
   WorkspaceSkeleton,
 } from "./skeletons"
+export {
+  isPrivacyOn,
+  Sensitive,
+  sensitive,
+  sensitiveDetails,
+  SensitiveDetails,
+  usePrivacy,
+  useUnlessPrivate,
+} from "./sensitive"
 export { Spinner } from "./spinner"
 export { StatusBadge, type StatusTone } from "./status-badge"
 export { PAGE_SIZES, TablePaginationBar, type TablePagination } from "./table-pagination"

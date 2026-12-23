@@ -3,7 +3,15 @@ import { useServerFn } from "@tanstack/react-start"
 import { Coins } from "lucide-react"
 import { useEffect, useId, useState } from "react"
 
-import { DataTable, type DataTableColumn, EmptyState, InlineAlert, inlineLink } from "@/components/primitives"
+import {
+  DataTable,
+  type DataTableColumn,
+  EmptyState,
+  InlineAlert,
+  inlineLink,
+  Sensitive,
+  sensitive,
+} from "@/components/primitives"
 import { cn } from "@/lib/utils"
 
 import { getCreditAccount, getCreditRules } from "./credit.functions"
@@ -47,7 +55,7 @@ function StatTile({ value, label, description }: { value: string; label: string;
   return (
     <li className={tile}>
       <span className="text-[28px] leading-8.5 font-semibold tabular-nums max-shell:text-[22px] max-shell:leading-7">
-        {value}
+        <Sensitive>{value}</Sensitive>
       </span>
       <span className="text-sm font-medium">{label}</span>
       {description && <span className="text-xs text-(--pn-fg-muted)">{description}</span>}
@@ -139,7 +147,11 @@ export function CreditsTab({ account, rules }: { account: CreditAccount | "unava
       mobile: "end",
       minWidth: 90,
       className: "w-px whitespace-nowrap tabular-nums",
-      cell: (e) => <span className={cn(e.amount < 0 && "text-(--pn-danger-fg)")}>{formatSignedCredits(e.amount)}</span>,
+      cell: (e) => (
+        <span className={cn(e.amount < 0 && "text-(--pn-danger-fg)")}>
+          <Sensitive>{formatSignedCredits(e.amount)}</Sensitive>
+        </span>
+      ),
     },
     {
       id: "reason",
@@ -149,7 +161,9 @@ export function CreditsTab({ account, rules }: { account: CreditAccount | "unava
       mobile: "text",
       cell: (e) =>
         e.reason ? (
-          <span className="whitespace-pre-wrap">{e.reason}</span>
+          <span className="whitespace-pre-wrap">
+            <Sensitive>{e.reason}</Sensitive>
+          </span>
         ) : (
           <span className="text-(--pn-fg-muted)">—</span>
         ),
@@ -211,7 +225,9 @@ export function CreditsTab({ account, rules }: { account: CreditAccount | "unava
                 : "Sanzione: nessuna assegnazione nei semestri che iniziano il "}
               {periodsFrom(rules, account.sanction.fromPeriod, account.sanction.periods).map(formatDay).join(" e il ")}.
             </span>
-            <span className="whitespace-pre-wrap">{account.sanction.reason}</span>
+            <span className="whitespace-pre-wrap">
+              <Sensitive>{account.sanction.reason}</Sensitive>
+            </span>
           </InlineAlert>
         )}
       </section>
@@ -370,11 +386,11 @@ export function CostEstimate({
       )}
       <p className="text-(--pn-fg-muted)">
         {fit.after.general >= 0
-          ? `Dopo l’approvazione restano ${creditsText(fit.after.general)} disponibili`
-          : `Disponibili ora: ${creditsText(Math.max(0, fit.available))}`}
-        {context.account.balance.bonus > 0 ? ` e ${formatCredits(Math.max(0, fit.after.bonus))} bonus` : ""}
+          ? sensitive`Dopo l’approvazione restano ${creditsText(fit.after.general)} disponibili`
+          : sensitive`Disponibili ora: ${creditsText(Math.max(0, fit.available))}`}
+        {context.account.balance.bonus > 0 ? sensitive` e ${formatCredits(Math.max(0, fit.after.bonus))} bonus` : null}
         {context.account.expected > 0
-          ? `, contando ${creditsText(context.account.expected)} già previsti per le richieste inviate.`
+          ? sensitive`, contando ${creditsText(context.account.expected)} già previsti per le richieste inviate.`
           : "."}
       </p>
       {provisional && (

@@ -10,14 +10,16 @@ import {
   IconButton,
   RowActions,
   SegmentedControl,
+  Sensitive,
   useOpenGeneration,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { Count, PageBar, PageContent, Toolbar, useCan } from "@/components/shell"
 import { Button } from "@/components/ui/button"
 
 import { NewDraftDialog, type NewDraftTarget } from "./new-draft-dialog"
-import { baseLabel, formatDay, isFinalState, ROLE_LABELS } from "./regulations-format"
-import { DraftKindMark, DraftSecretMark, DraftStateBadge } from "./regulations-ui"
+import { formatDay, isFinalState, ROLE_LABELS } from "./regulations-format"
+import { BaseText, DraftKindMark, DraftSecretMark, DraftStateBadge, DraftTitle } from "./regulations-ui"
 import type { DocumentInfo, DraftSummary, Me } from "./regulations.contract"
 
 type Filter = "open" | "closed"
@@ -28,6 +30,7 @@ type Filter = "open" | "closed"
  */
 export function DraftsPage({ drafts, me, documents }: { drafts: DraftSummary[]; me: Me; documents: DocumentInfo[] }) {
   const canWrite = useCan("regulations:write")
+  const unlessPrivate = useUnlessPrivate()
   const [filter, setFilter] = useState<Filter>("open")
   const [query, setQuery] = useState("")
   const deferredQuery = useDeferredValue(query.trim().toLocaleLowerCase())
@@ -55,11 +58,15 @@ export function DraftsPage({ drafts, me, documents }: { drafts: DraftSummary[]; 
       cell: (draft) => (
         <span className="flex min-w-0 flex-col">
           <span className="flex min-w-0 items-center gap-2">
-            <span className="truncate font-medium">{draft.title}</span>
+            <span className="truncate font-medium">
+              <DraftTitle draft={draft} />
+            </span>
             <DraftKindMark kind={draft.kind} />
             <DraftSecretMark secret={draft.secret} />
           </span>
-          <span className="truncate text-xs text-(--pn-fg-muted)">di {draft.createdBy.name}</span>
+          <span className="truncate text-xs text-(--pn-fg-muted)">
+            di <Sensitive>{draft.createdBy.name}</Sensitive>
+          </span>
         </span>
       ),
     },
@@ -87,7 +94,11 @@ export function DraftsPage({ drafts, me, documents }: { drafts: DraftSummary[]; 
       width: 220,
       priority: 3,
       mobile: "hidden",
-      cell: (draft) => <span className="block truncate">{baseLabel(draft.base)}</span>,
+      cell: (draft) => (
+        <span className="block truncate">
+          <BaseText base={draft.base} secret={draft.secret} />
+        </span>
+      ),
     },
     {
       id: "updated",
@@ -124,7 +135,10 @@ export function DraftsPage({ drafts, me, documents }: { drafts: DraftSummary[]; 
                 onClick={() =>
                   setDialog({
                     open: true,
-                    target: { kind: "modifica", documents: draftable.map(({ key, title }) => ({ key, title })) },
+                    target: {
+                      kind: "modifica",
+                      documents: draftable.map(({ key, title, kind }) => ({ key, title, kind })),
+                    },
                   })
                 }
               >
@@ -163,14 +177,14 @@ export function DraftsPage({ drafts, me, documents }: { drafts: DraftSummary[]; 
           columns={columns}
           rows={rows}
           getRowId={(draft) => draft.id}
-          rowLabel={(draft) => draft.title}
+          rowLabel={(draft) => (draft.secret ? unlessPrivate(draft.title, "Bozza") : draft.title)}
           rowHref={(draft) => `/dashboard/regulations/drafts/${draft.id}`}
           actionsWidth={64}
           actions={(draft) => (
             <RowActions>
               <IconButton
                 label="Procedura"
-                ariaLabel={`Procedura di ${draft.title}`}
+                ariaLabel={`Procedura di ${draft.secret ? unlessPrivate(draft.title, "questa bozza") : draft.title}`}
                 icon={ListChecks}
                 nativeButton={false}
                 render={<Link to="/dashboard/regulations/drafts/$draftId/procedure" params={{ draftId: draft.id }} />}

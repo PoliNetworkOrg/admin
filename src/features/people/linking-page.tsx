@@ -10,9 +10,11 @@ import {
   IconButton,
   RowActions,
   SegmentedControl,
+  Sensitive,
   StatusBadge,
   Unset,
   useOpenGeneration,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { Count, PageBar, PageContent, Toolbar, useCan } from "@/components/shell"
 import { Button } from "@/components/ui/button"
@@ -78,6 +80,7 @@ export function LinkingPage({
 }) {
   const canWrite = useCan("people:write")
   const canLink = useCan("people:link")
+  const unlessPrivate = useUnlessPrivate()
   const [tab, setTab] = useState<Tab>(initialTab)
   const [review, setReview] = useState<{ approvals: AssignmentIssue[] | null } | null>(null)
   const [reviewOpen, setReviewOpen] = useState(false)
@@ -151,7 +154,7 @@ export function LinkingPage({
     canLink && person ? (
       <IconButton
         label="Link account"
-        ariaLabel={`Link an account to ${name}`}
+        ariaLabel={unlessPrivate(`Link an account to ${name}`, "Link an account to the person")}
         icon={Link2}
         onClick={() => openLink(person)}
       />
@@ -164,7 +167,13 @@ export function LinkingPage({
       fill: true,
       minWidth: 220,
       mobile: "main",
-      cell: (person) => <PersonCell name={personName(person)} secondary={person.contactEmail ?? "No contact email"} />,
+      cell: (person) => (
+        <PersonCell
+          name={personName(person)}
+          secondary={person.contactEmail ?? "No contact email"}
+          secondaryPublic={!person.contactEmail}
+        />
+      ),
     },
     {
       id: "roles",
@@ -201,7 +210,9 @@ export function LinkingPage({
       cell: (invite) => (
         <span className="flex min-w-0 flex-col">
           <span className="whitespace-nowrap">{formatDay(invite.sentOn)}</span>
-          <span className="truncate text-xs text-(--pn-fg-muted)">by {actorName(invite.sentBy, people)}</span>
+          <span className="truncate text-xs text-(--pn-fg-muted)">
+            by <Sensitive>{actorName(invite.sentBy, people)}</Sensitive>
+          </span>
         </span>
       ),
     },
@@ -242,8 +253,8 @@ export function LinkingPage({
       width: 248,
       mobile: "full",
       cell: (link) => (
-        <span className="block truncate font-mono text-[13px]" title={link.sub}>
-          {link.email ?? link.sub}
+        <span className="block truncate font-mono text-[13px]" title={unlessPrivate(link.sub, "Account")}>
+          <Sensitive>{link.email ?? link.sub}</Sensitive>
         </span>
       ),
     },
@@ -264,7 +275,13 @@ export function LinkingPage({
         <span className="flex min-w-0 flex-col">
           <span className="whitespace-nowrap">{formatDay(link.linkedOn)}</span>
           <span className="truncate text-xs text-(--pn-fg-muted)">
-            {link.linkedBy ? `by ${actorName(link.linkedBy, people)}` : "by an unknown account"}
+            {link.linkedBy ? (
+              <>
+                by <Sensitive>{actorName(link.linkedBy, people)}</Sensitive>
+              </>
+            ) : (
+              "by an unknown account"
+            )}
           </span>
         </span>
       ),
@@ -349,7 +366,7 @@ export function LinkingPage({
             columns={unlinkedColumns}
             rows={unlinked}
             getRowId={(person) => person.id}
-            rowLabel={personName}
+            rowLabel={(person) => unlessPrivate(personName(person), "person")}
             rowHref={(person) => `/dashboard/people/${person.id}`}
             actions={
               canWrite || canLink
@@ -358,7 +375,7 @@ export function LinkingPage({
                       {canWrite && person.contactEmail ? (
                         <IconButton
                           label="Send invite"
-                          ariaLabel={`Send invite to ${personName(person)}`}
+                          ariaLabel={unlessPrivate(`Send invite to ${personName(person)}`, "Send invite to the person")}
                           icon={Mail}
                           onClick={() => openInvite("invite", person.id, personName(person), person.contactEmail ?? "")}
                         />
@@ -389,7 +406,7 @@ export function LinkingPage({
             columns={inviteColumns}
             rows={inviteRows}
             getRowId={(invite) => invite.personId}
-            rowLabel={(invite) => invite.name}
+            rowLabel={(invite) => unlessPrivate(invite.name, "person")}
             rowHref={(invite) => `/dashboard/people/${invite.personId}`}
             actions={
               canWrite || canLink
@@ -399,13 +416,13 @@ export function LinkingPage({
                         <>
                           <IconButton
                             label="Resend invite"
-                            ariaLabel={`Resend invite to ${invite.name}`}
+                            ariaLabel={unlessPrivate(`Resend invite to ${invite.name}`, "Resend invite to the person")}
                             icon={RefreshCw}
                             onClick={() => openInvite("resend", invite.personId, invite.name, invite.email)}
                           />
                           <IconButton
                             label="Revoke invite"
-                            ariaLabel={`Revoke invite to ${invite.name}`}
+                            ariaLabel={unlessPrivate(`Revoke invite to ${invite.name}`, "Revoke invite to the person")}
                             icon={X}
                             tone="danger"
                             onClick={() => openInvite("revoke", invite.personId, invite.name, invite.email)}
@@ -436,7 +453,7 @@ export function LinkingPage({
             columns={recentColumns}
             rows={recentRows}
             getRowId={(link) => `${link.person.id}-${link.sub}`}
-            rowLabel={(link) => link.person.name}
+            rowLabel={(link) => unlessPrivate(link.person.name, "person")}
             rowHref={(link) => `/dashboard/people/${link.person.id}`}
             actions={
               canLink
@@ -447,7 +464,10 @@ export function LinkingPage({
                         {person && !waitingForAuth(person) ? (
                           <IconButton
                             label="Unlink"
-                            ariaLabel={`Unlink the account of ${link.person.name}`}
+                            ariaLabel={unlessPrivate(
+                              `Unlink the account of ${link.person.name}`,
+                              "Unlink the person's account"
+                            )}
                             icon={Unlink}
                             tone="danger"
                             onClick={() => {

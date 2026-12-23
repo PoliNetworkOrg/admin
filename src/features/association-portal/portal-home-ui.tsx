@@ -12,7 +12,7 @@ import {
 } from "lucide-react"
 import { type ReactNode, useState } from "react"
 
-import { buttonMotion, InlineAlert, SectionCard } from "@/components/primitives"
+import { buttonMotion, InlineAlert, SectionCard, Sensitive, SensitiveDetails } from "@/components/primitives"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
@@ -116,7 +116,7 @@ export function HomeItemList({ items, showAssociation = true }: { items: HomeIte
             aria-expanded={expanded}
             onClick={() => setExpanded(!expanded)}
           >
-            {expanded ? "Mostra meno" : `Mostra tutto (${items.length})`}
+            <SensitiveDetails>{expanded ? "Mostra meno" : `Mostra tutto (${items.length})`}</SensitiveDetails>
           </Button>
         </div>
       )}
@@ -135,7 +135,7 @@ export function CounterTiles({ counters }: { counters: HomeCounters | null }) {
         const body = (
           <>
             <span className="text-[28px] leading-8.5 font-semibold tabular-nums max-shell:text-[22px] max-shell:leading-7">
-              {counters[key]}
+              <Sensitive>{counters[key]}</Sensitive>
             </span>
             <span className="text-sm font-medium">{label}</span>
             <span className="text-xs text-(--pn-fg-muted)">{description}</span>
@@ -288,7 +288,7 @@ export function MyAssociationsCard({ data, sub, approver }: { data: MyAssociatio
                 {association.items.length > 3 && (
                   <li className="px-4 py-2 sm:px-5">
                     <Link to="/dashboard/associations" className={cn(muted, "hover:underline")}>
-                      {`Altre ${association.items.length - 3} in Associazioni`}
+                      <SensitiveDetails>{`Altre ${association.items.length - 3} in Associazioni`}</SensitiveDetails>
                     </Link>
                   </li>
                 )}

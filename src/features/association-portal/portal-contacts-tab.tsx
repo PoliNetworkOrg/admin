@@ -14,6 +14,7 @@ import {
   RowActions,
   SectionHeading,
   SelectField,
+  Sensitive,
 } from "@/components/primitives"
 import { appToast } from "@/components/shell"
 import { Button } from "@/components/ui/button"
@@ -118,11 +119,11 @@ export function ContactsTab({
       cell: (row) => (
         <span className="block min-w-0">
           <a href={`mailto:${row.email}`} className="wrap-anywhere text-(--pn-accent) underline">
-            {row.email}
+            <Sensitive>{row.email}</Sensitive>
           </a>
           {(row.name || row.phone) && (
             <span className="block text-xs wrap-anywhere text-(--pn-fg-muted)">
-              {[row.name, row.phone].filter(Boolean).join(" · ")}
+              <Sensitive>{[row.name, row.phone].filter(Boolean).join(" · ")}</Sensitive>
             </span>
           )}
         </span>
@@ -144,7 +145,9 @@ export function ContactsTab({
       mobile: "meta",
       cell: (row) =>
         row.linkedSub ? (
-          <span className={cn(row.stale && "text-(--pn-fg-muted)")}>{memberName(row.linkedSub)}</span>
+          <span className={cn(row.stale && "text-(--pn-fg-muted)")}>
+            <Sensitive>{memberName(row.linkedSub)}</Sensitive>
+          </span>
         ) : (
           <span className="text-(--pn-fg-muted)">Nessuno</span>
         ),
@@ -360,7 +363,7 @@ function CollaborationPanel({
           disabled={!enabled || !open || saving}
           options={[
             { value: NO_CONTACT, label: "Nessuno" },
-            ...contacts.map((c) => ({ value: c.id, label: `${c.label} · ${c.email}` })),
+            ...contacts.map((c) => ({ value: c.id, label: `${c.label} · ${c.email}`, sensitive: true })),
             // The select always shows what is chosen, even a contact no longer among the rows.
             ...(contactId && !chosen
               ? [
@@ -369,6 +372,7 @@ function CollaborationPanel({
                     label: leaving
                       ? `${leaving.label} · ${leaving.email} (in uscita con la proposta)`
                       : "Contatto non più disponibile",
+                    sensitive: !!leaving,
                   },
                 ]
               : []),

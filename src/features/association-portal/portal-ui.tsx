@@ -25,6 +25,7 @@ import {
   FormField,
   SegmentedControl,
   SelectField,
+  Sensitive,
   StatusBadge,
   type StatusTone,
   fieldControl,
@@ -39,6 +40,7 @@ import { contactFunctionLabel, visibilityLabel, uniqueContacts } from "./portal-
 import { CourseFields, ProfilePlaces } from "./portal-course-fields"
 import { sameTypedName, validAssociationEmail } from "./portal-form"
 import { AssociationMark } from "./portal-media"
+import { awaitsResponsible } from "./portal-queue"
 import { type Contact, LOGO_MAX_BYTES, type Profile, type Request } from "./portal.contract"
 import { uploadPortalLogo } from "./portal.functions"
 
@@ -139,9 +141,6 @@ export function PortalBadge({ className, ...props }: Omit<ComponentProps<typeof 
   return <StatusBadge {...props} dot={false} className={cn("justify-center", className)} />
 }
 
-/** Waiting for a responsible who can still answer: once none can, the backend leaves it to PoliNetwork. */
-export const awaitsResponsible = (request: Request) => request.status === "submitted" && !!request.awaitingResponsible
-
 export function RequestStatus({ request, className }: { request: Request; className?: string }) {
   const waitingForInvite = request.status === "submitted" && request.kind === "membership" && !request.accepted
   const waitingForResponsible = awaitsResponsible(request)
@@ -226,7 +225,7 @@ export function TextField({
   value: string
   onChange: (value: string) => void
   multiline?: boolean
-  hint?: string
+  hint?: ReactNode
   type?: string
   maxLength?: number
   /** Shown in place of the hint, with the field marked invalid. */
@@ -602,7 +601,7 @@ export function ContactList({
                 )}
               </span>
               <span className="block text-xs wrap-anywhere text-(--pn-fg-muted)">
-                {[c.email, c.name, c.phone].filter(Boolean).join(" · ")}
+                <Sensitive>{[c.email, c.name, c.phone].filter(Boolean).join(" · ")}</Sensitive>
               </span>
             </span>
             {c.visibility && c.visibility !== "public" && (
@@ -650,7 +649,7 @@ export function ReasonDialog({
   onSubmit,
 }: {
   title: string
-  description?: string
+  description?: ReactNode
   label?: string
   danger?: boolean
   initial?: string

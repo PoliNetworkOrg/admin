@@ -11,6 +11,7 @@ import {
   EmptyState,
   PlatformGlyph,
   SegmentedControl,
+  Sensitive,
   StatusBadge,
   Unset,
   useFocusAfterRemoval,
@@ -304,9 +305,9 @@ export function ReportsPage({ status, reports }: { status: ReportStatus; reports
         const text = link ?? latest.details
         if (!text) return open ? <Unset /> : null
         return (
-          <Hint overflowOnly label={text}>
+          <Hint overflowOnly label={<Sensitive>{text}</Sensitive>}>
             <span className={cn("block max-w-[320px] truncate", link && "font-mono")}>
-              {link ? shortLink(link) : text}
+              <Sensitive>{link ? shortLink(link) : text}</Sensitive>
             </span>
           </Hint>
         )
