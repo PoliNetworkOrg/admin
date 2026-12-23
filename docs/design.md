@@ -484,7 +484,8 @@ Italian ("Crea bozza", "Bozza creata.", "Non è stato possibile creare la bozza.
   under 560px of card width). They run from the mildest to the strongest, each strength with its color: green Ignore and
   Release, gray Delete, yellow Kick and End grant, orange Ban, red Ban all. The fill stays on hover. Every button but Ignore and Release asks first. The bot's own answer shows in the dialog when it
   refuses, and a card someone else decided leaves with a notice. Without a linked Telegram account the cards have no
-  buttons and one notice says why. The page reloads every 30 seconds. Handled opens a card in a dialog; Log is a List.
+  buttons and one notice says why. After an answer that got lost, like after a timeout, it says to check
+  the card in Telegram first. The page reloads every 30 seconds. Handled opens a card in a dialog; Log is a List.
 - **Telegram user messages**: a spaced feed with the group above each message, a borderless message bubble, and
   the timestamp and Telegram link below. Chat IDs stay in the group tooltip; message IDs name the accessible link.
   Message text preserves line breaks and wraps long words and URLs.

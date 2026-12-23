@@ -345,12 +345,21 @@ export function fakeModerationApi(permissions: readonly string[]): ModerationApi
       }
     },
     act: async ({ id, action }) => {
-      const stored = items.find((candidate) => candidate.id === id)
-      if (!stored) throw new Error("This item does not exist")
-      if (!view(stored).actions.includes(action) && isOpen(stored)) throw new Error("Missing permission")
-      if (!isOpen(stored)) return { error: "ended", message: null, item: view(stored) }
-      // As long as the bot takes to answer.
+      const find = () => {
+        const stored = items.find((candidate) => candidate.id === id)
+        if (!stored) throw new Error("This item does not exist")
+        return stored
+      }
+      const asked = find()
+      if (!view(asked).actions.includes(action) && isOpen(asked)) throw new Error("Missing permission")
+      if (!isOpen(asked)) return { error: "ended", message: null, item: view(asked) }
+      // As long as the bot takes to answer: another tab may act on the card meanwhile.
       await new Promise((resolve) => setTimeout(resolve, 600))
+      const stored = find()
+      if (!view(stored).actions.includes(action)) {
+        const error = isOpen(stored) ? "refused" : "ended"
+        return { error, message: null, item: view(stored) }
+      }
       if (stored.answer === "refused" && action === "delete") {
         const message = "Message older than 48h, bots cannot delete it: delete it manually"
         return { error: "refused", message, item: view(stored) }

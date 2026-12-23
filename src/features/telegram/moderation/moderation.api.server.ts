@@ -1,8 +1,10 @@
+import { TRPCClientError } from "@trpc/client"
 import type { z } from "zod"
 
 import { env } from "@/env"
 import { createBackendClient } from "@/server/backend.server"
 
+import { NO_ANSWER } from "./moderation-copy"
 import {
   type ActInput,
   type ActResult,
@@ -30,6 +32,9 @@ export type ModerationApi = {
   log: (input: LogInput) => Promise<LogPage>
 }
 
+/** The backend answers with these before it asks the bot, so nothing happened and its message says why. */
+const REFUSALS = ["BAD_REQUEST", "UNAUTHORIZED", "FORBIDDEN", "NOT_FOUND", "PRECONDITION_FAILED"]
+
 /** Parses an answer the published package types as `T`: a copy of the contract that falls behind it does not compile. */
 const parse = <T>(schema: z.ZodType<T>, answer: NoInfer<T>): T => schema.parse(answer)
 
@@ -39,7 +44,15 @@ function backendModerationApi(accessToken: string | null): ModerationApi {
   return {
     list: async (input) => parse(itemPageSchema, await moderation.list.query({ ...input, limit: PAGE_SIZE })),
     openCounts: async () => parse(openCountsSchema, await moderation.openCounts.query()),
-    act: async (input) => parse(actResultSchema, await moderation.act.mutate(input)),
+    act: async (input) => {
+      try {
+        return parse(actResultSchema, await moderation.act.mutate(input))
+      } catch (error) {
+        if (error instanceof TRPCClientError && REFUSALS.includes(error.data?.code)) throw error
+        console.error(error)
+        throw new Error(NO_ANSWER)
+      }
+    },
     log: async ({ view, ...input }) =>
       parse(
         logPageSchema,

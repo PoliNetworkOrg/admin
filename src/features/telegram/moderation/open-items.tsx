@@ -9,15 +9,18 @@ import {
   InlineAlert,
   inlineLink,
   SectionHeading,
+  SensitiveDetails,
   useFocusAfterRemoval,
 } from "@/components/primitives"
+import { sensitiveRefusal } from "@/components/primitives/sensitive"
 import { appToast } from "@/components/shell"
 import { useReloadWhile } from "@/features/esign/use-reload-while"
 import { errorMessage, useDialog } from "@/features/people/people-hooks"
+import { hidingIn } from "@/features/people/people-ui"
 
 import { ItemCard } from "./item-card"
-import { actionCopy, type ActOutcome, actOutcome, KIND, KIND_ORDER } from "./moderation-copy"
-import type { ItemAction, ItemKind, ModerationItem, OpenCounts } from "./moderation.contract"
+import { actionCopy, actOutcome, hiddenIn, KIND, KIND_ORDER, NO_ANSWER } from "./moderation-copy"
+import type { ActResult, ItemAction, ItemKind, ModerationItem, OpenCounts } from "./moderation.contract"
 import { actOnModerationItem } from "./moderation.functions"
 
 /** Someone else may decide in Telegram at any moment. */
@@ -35,26 +38,39 @@ export function OpenItems({ counts, items }: OpenItemsProps) {
   const act = useServerFn(actOnModerationItem)
   const linked = dashboardRoute.useRouteContext({ select: (context) => context.user.telegramId !== null })
   const dialog = useDialog<Press>()
-  const [running, setRunning] = useState<Press | null>(null)
+  /** The buttons being pressed without a dialog, by card: several cards can wait for the bot at once. */
+  const [running, setRunning] = useState<ReadonlyMap<string, ItemAction>>(new Map())
   const focus = useFocusAfterRemoval<HTMLDivElement>("article")
-  useReloadWhile(!dialog.open && running === null, RELOAD_MS)
+  useReloadWhile(!dialog.open && running.size === 0, RELOAD_MS)
 
   /** Presses the button in the bot. Throws what to tell when the card still waits, so it can be tried again. */
   async function press(target: Press) {
-    let outcome: ActOutcome
+    let result: ActResult
     try {
-      outcome = actOutcome(target, await act({ data: { id: target.item.id, action: target.action } }))
+      result = await act({ data: { id: target.item.id, action: target.action } })
     } catch (error) {
       console.error(error)
-      throw new Error(errorMessage(error, "Couldn't reach the bot. Check your connection and try again."))
+      void reload()
+      // A TypeError is the browser's own: the request or its answer was lost on the way.
+      throw new Error(error instanceof TypeError ? NO_ANSWER : errorMessage(error, NO_ANSWER))
     }
-    if (!outcome.settled) throw new Error(outcome.message)
+    const outcome = actOutcome(target, result)
+    if (!outcome.settled) {
+      if (result.error === "timeout") void reload()
+      throw new Error(outcome.message)
+    }
+    await reload()
+    appToast[outcome.tone](
+      result.message ? sensitiveRefusal(outcome.message) : hidingIn(outcome.message, hiddenIn(result.item))
+    )
+  }
+
+  async function reload() {
     try {
       await router.invalidate({ sync: true })
     } catch (error) {
       console.error(error)
     }
-    appToast[outcome.tone](outcome.message)
   }
 
   async function start(target: Press, trigger: HTMLElement) {
@@ -64,14 +80,15 @@ export function OpenItems({ counts, items }: OpenItemsProps) {
       return
     }
     focus.capture(trigger, { restore: true })
-    setRunning(target)
+    const { id } = target.item
+    setRunning((current) => new Map(current).set(id, target.action))
     try {
       await press(target)
     } catch (error) {
       console.error(error)
-      appToast.error(errorMessage(error, "Couldn't reach the bot. Try again."))
+      appToast.error(sensitiveRefusal(errorMessage(error, NO_ANSWER)))
     } finally {
-      setRunning(null)
+      setRunning((current) => new Map([...current].filter(([other]) => other !== id)))
     }
   }
 
@@ -107,14 +124,16 @@ export function OpenItems({ counts, items }: OpenItemsProps) {
                   key={item.id}
                   item={item}
                   canAct={linked}
-                  running={running?.item.id === item.id ? running.action : null}
+                  running={running.get(item.id) ?? null}
                   onAction={(action, trigger) => void start({ item, action }, trigger)}
                 />
               ))
             )}
             {counts[kind] > items[kind].length && items[kind].length > 0 && (
               <p className="text-[13px] leading-5 text-(--pn-fg-muted)">
-                The newest {items[kind].length} are shown. Older ones appear as these are handled.
+                <SensitiveDetails>
+                  {`The newest ${items[kind].length} are shown. Older ones appear as these are handled.`}
+                </SensitiveDetails>
               </p>
             )}
           </section>
@@ -125,8 +144,8 @@ export function OpenItems({ counts, items }: OpenItemsProps) {
           key={dialog.key}
           open={dialog.open}
           onOpenChange={dialog.onOpenChange}
-          title={asked.confirm.title}
-          description={asked.confirm.description}
+          title={hidingIn(asked.confirm.title, hiddenIn(dialog.target.item))}
+          description={hidingIn(asked.confirm.description, hiddenIn(dialog.target.item))}
           confirmLabel={asked.label}
           finalFocus={focus.target}
           onConfirm={() => (dialog.target ? press(dialog.target) : Promise.resolve())}
