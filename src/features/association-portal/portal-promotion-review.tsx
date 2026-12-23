@@ -168,18 +168,26 @@ function ChannelName({
 }) {
   const id = useId()
   const [name, setName] = useState(initial)
+  const add = () => {
+    if (!name.trim()) return
+    onAdd(name.trim())
+    setName("")
+  }
   return (
     <FormField htmlFor={id} label={label}>
       <div className="flex gap-2">
-        <Input id={id} value={name} maxLength={200} onChange={(e) => setName(e.target.value)} />
-        <Button
-          variant="outline"
-          disabled={!name.trim()}
-          onClick={() => {
-            onAdd(name.trim())
-            setName("")
+        <Input
+          id={id}
+          value={name}
+          maxLength={200}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter") return
+            e.preventDefault()
+            add()
           }}
-        >
+        />
+        <Button variant="outline" disabled={!name.trim()} onClick={add}>
           <Plus data-icon="inline-start" aria-hidden />
           Aggiungi
         </Button>
@@ -389,7 +397,7 @@ export function ApproveDialog({
                     {group
                       ? "Scegli almeno un gruppo Telegram: vale la regola dei 15 giorni."
                       : target.kind === "other"
-                        ? "Se è un gruppo Telegram cercalo e sceglilo: vale la regola dei 15 giorni. Altrimenti basta il nome."
+                        ? "Se è un gruppo Telegram cercalo e sceglilo: vale la regola dei 15 giorni. Altrimenti controlla il nome e premi “Aggiungi”."
                         : "Un canale: cercalo tra i gruppi o scrivine il nome. La regola dei 15 giorni non vale."}
                   </p>
                 </div>
