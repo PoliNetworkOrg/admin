@@ -62,7 +62,12 @@ export function AssociationOverview({
     promotions: promotions === "unavailable" ? [] : promotions,
     contacts: association.contacts,
   }
-  const titleOf = (item: HomeItem) => homeItemTitle(item, titles)
+  const titleOf = (item: HomeItem) => {
+    // Access requests all have the same title: the requester tells them apart.
+    const requester =
+      item.kind === "access.toConfirm" && association.requests.find((request) => request.id === item.targetId)?.byName
+    return requester ? <Sensitive>{requester}</Sensitive> : homeItemTitle(item, titles)
+  }
 
   const homeAlert = homeUnavailable && (
     <div className="border-t border-(--pn-line) px-4 py-3 sm:px-5">

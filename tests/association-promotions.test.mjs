@@ -482,6 +482,12 @@ void test("only the organizer and the co-organizers credited online promote an e
   const late = promotionFromEvent(event, Date.parse("2027-02-16T10:30:00Z"))
   assert.equal(late.desiredAt, earliestDesiredAt(Date.parse("2027-02-16T10:30:00Z")))
   assert.equal(meetsNotice(late.desiredAt, Date.parse("2027-02-16T10:30:00Z")), true)
+  // The extra day of margin is dropped when only that would put the date after the start.
+  const close = promotionFromEvent(event, Date.parse("2027-02-17T10:30:00Z"))
+  assert.equal(close.desiredAt, "2027-02-20T11:00:00.000Z")
+  // No date in time is left: the earliest one, which the form warns about.
+  const missed = Date.parse("2027-02-18T10:30:00Z")
+  assert.equal(promotionFromEvent(event, missed).desiredAt, earliestDesiredAt(missed))
 })
 
 void test("the form's helpers: cut text, targets in words or an error, complete groups, overdue schedules", () => {
@@ -527,7 +533,7 @@ void test("every refusal a representative or reviewer can meet reads in Italian"
 
 void test("a comment that made a revision stale is sent again once, unless the promotion itself changed", async () => {
   const base = content()
-  const started = { status: "changes_requested", content: base }
+  const started = { status: "changes_requested", scheduledAt: null, content: base }
   const stale = new Error(STALE_PROMOTION)
   const run = async (fresh, failures = 1) => {
     const sent = []
@@ -552,20 +558,30 @@ void test("a comment that made a revision stale is sent again once, unless the p
   // Nothing went wrong: no second read, no second send.
   assert.deepEqual(await run(null, 0), { revision: 3, sent: [3], reads: 0 })
   // A comment raised the revision: the same state and text are sent again with the new one.
-  assert.deepEqual(await run({ status: "changes_requested", content: base, revision: 4 }), {
+  assert.deepEqual(await run({ status: "changes_requested", scheduledAt: null, content: base, revision: 4 }), {
     revision: 4,
     sent: [3, 4],
     reads: 1,
   })
   // Another status, or another text, is what the user must see first.
-  const moved = await run({ status: "submitted", content: base, revision: 4 })
+  const moved = await run({ status: "submitted", scheduledAt: null, content: base, revision: 4 })
   assert.deepEqual([moved.sent, moved.reads], [[3], 1])
   assert.match(moved.error, /«Inviata»/)
-  const edited = await run({ status: "changes_requested", content: { ...base, title: "Altro" }, revision: 4 })
+  const edited = await run({
+    status: "changes_requested",
+    scheduledAt: null,
+    content: { ...base, title: "Altro" },
+    revision: 4,
+  })
   assert.deepEqual(edited.sent, [3])
   assert.match(edited.error, /qualcuno ha modificato/)
+  assert.match(edited.error, /Copia quello che hai scritto qui, poi ricarica/)
+  // Rescheduled meanwhile: a date chosen from the old one is not sent over it.
+  const rescheduled = await run({ ...started, scheduledAt: at(2), revision: 4 })
+  assert.deepEqual(rescheduled.sent, [3])
+  assert.match(rescheduled.error, /qualcuno ha modificato/)
   // Once only: a second refusal reaches the user.
-  const twice = await run({ status: "changes_requested", content: base, revision: 4 }, 2)
+  const twice = await run({ status: "changes_requested", scheduledAt: null, content: base, revision: 4 }, 2)
   assert.deepEqual([twice.sent, twice.error], [[3, 4], STALE_PROMOTION])
   // Any other refusal is not retried, nor the promotion read.
   const other = await sendWithFreshRevision({
