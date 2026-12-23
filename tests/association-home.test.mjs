@@ -374,13 +374,14 @@ void test("an event is not upcoming once its organizer is archived, which takes 
     status: "approved",
     canEdit: false,
     organizerConsent: null,
+    organizerNamed: true,
     coOrganizers: [],
     content: { startsAt },
     published: { content: { startsAt }, coOrganizers: [{ id: ALFA }] },
   }
   const kinds = async (status) => {
     const records = [record(ALFA, "active", [member]), record(BETA, status, [])]
-    const service = createHomeService({ list: async () => records }, { list: async () => [event] })
+    const service = createHomeService({ list: async () => records }, { forHome: async () => [event] })
     return (await service.home({ ...user, operator: false })).items.map((i) => i.kind)
   }
   assert.deepEqual(await kinds("active"), ["event.upcoming"])
@@ -408,6 +409,7 @@ void test("the event items port the former eventsNeedingAttention case by case",
     canEdit: true,
     published: null,
     content: { startsAt: at(10) },
+    organizerNamed: true,
     ...fields,
   })
   const published = (days, coOrganizers = []) => ({ content: { startsAt: at(days) }, coOrganizers })
@@ -465,8 +467,8 @@ void test("a row names what it is about where the page knows it: an event, a req
   const [a, b, c, d, e] = Array.from({ length: 5 }, () => randomUUID())
   const named = {
     events: [
-      { id: a, content: { title: "Cena sociale" } },
-      { id: b, content: { title: " " } },
+      { id: a, content: { title: "Cena sociale" }, published: { content: { title: "Cena di Natale" } } },
+      { id: b, content: { title: " " }, published: null },
     ],
     requests: [{ id: c, title: "Richiesta di accesso" }],
     promotions: [{ id: e, content: { title: "Aperitivo" } }],
@@ -474,6 +476,8 @@ void test("a row names what it is about where the page knows it: an event, a req
   }
   const title = (kind, targetId) => homeItemTitle(item({ kind, targetId }), named)
   assert.equal(title("event.draft", a), "Cena sociale")
+  // The reminder names the event as the website does, not as a change in review would.
+  assert.equal(title("event.upcoming", a), "Cena di Natale")
   assert.equal(title("event.upcoming", b), "Evento senza titolo")
   assert.equal(title("event.changes", randomUUID()), null)
   assert.equal(title("access.toConfirm", c), "Richiesta di accesso")
@@ -490,9 +494,20 @@ void test("each kind words its date for what `at` is", () => {
   assert.equal(homeItemWhen(item({ kind: "event.draft", at: "2026-12-19T12:00:00Z" }), now), "inizia tra 3 giorni")
   assert.equal(
     homeItemWhen(item({ kind: "profile.changes", at: "2026-10-16T12:00:00Z" }), now),
-    "proposta di 2 mesi fa"
+    "proposta creata 2 mesi fa"
   )
-  assert.equal(homeItemWhen(item({ kind: "request.changes", at: "2026-12-15T12:00:00Z" }), now), "richiesta di ieri")
+  assert.equal(
+    homeItemWhen(item({ kind: "request.changes", at: "2026-12-15T12:00:00Z" }), now),
+    "richiesta inviata ieri"
+  )
+  assert.equal(
+    homeItemWhen(item({ kind: "profile.draft", at: "2026-12-14T12:00:00Z" }), now),
+    "bozza creata l’altro ieri"
+  )
+  assert.equal(
+    homeItemWhen(item({ kind: "event.draft", at: "2026-12-13T12:00:00Z" }), now),
+    "inizio previsto 3 giorni fa"
+  )
   assert.equal(homeItemWhen(item({ kind: "contact.stale", at: null }), now), null)
   for (const kind of homeItemKinds) assert.ok(HOME_ITEMS[kind].date("ieri").includes("ieri"), kind)
 })
@@ -558,7 +573,7 @@ void test("agent mode: an applicant also integrates a proposal sent back, until 
   const request = (by, status) => ({ id: randomUUID(), kind: "content", status, by, createdAt: at })
   const kinds = async (records, as = user) =>
     (
-      await createHomeService({ list: async () => records }, { list: async () => [], queue: async () => [] }).home({
+      await createHomeService({ list: async () => records }, { forHome: async () => [], queue: async () => [] }).home({
         ...as,
         operator: false,
       })
@@ -584,11 +599,12 @@ void test("agent mode: an applicant also integrates a proposal sent back, until 
 void test("agent mode: the organizer that declined the Direttivo's event is not reminded of it", () => {
   const now = Date.parse("2026-12-16T12:00:00Z")
   const startsAt = new Date(now + 86_400_000).toISOString()
-  const event = (decision) => ({
+  const event = (organizerNamed) => ({
     id: randomUUID(),
     associationId: ALFA,
     managedBy: "polinetwork",
-    organizerConsent: decision === undefined ? null : { decision, canRespond: false },
+    organizerConsent: null,
+    organizerNamed,
     coOrganizers: [],
     status: "approved",
     canEdit: false,
@@ -596,14 +612,53 @@ void test("agent mode: the organizer that declined the Direttivo's event is not 
     published: { content: { startsAt }, coOrganizers: [] },
   })
   const kinds = (e, id = ALFA) => eventItems([e], id, now).map((i) => i.kind)
-  assert.deepEqual(kinds(event("confirmed")), ["event.upcoming"])
-  assert.deepEqual(kinds(event(null)), ["event.upcoming"])
-  assert.deepEqual(kinds(event("declined")), [])
-  // An association's own event has no consent to decline; a declining co-organizer's rule is unchanged.
-  assert.deepEqual(kinds(event(undefined)), ["event.upcoming"])
-  const co = { ...event("declined"), associationId: BETA, organizerConsent: null }
+  assert.deepEqual(kinds(event(true)), ["event.upcoming"])
+  assert.deepEqual(kinds(event(false)), [])
+  // An answer to a later version doesn't change what the website says.
+  const later = { ...event(true), organizerConsent: { decision: "declined", canRespond: false } }
+  assert.deepEqual(kinds(later), ["event.upcoming"])
+  // A co-organizer the website credits is reminded whatever the organizer answered.
+  const co = { ...event(false), associationId: BETA }
   co.published.coOrganizers = [{ id: ALFA }]
   assert.deepEqual(kinds(co), ["event.upcoming"])
+})
+
+void test("agent mode: the organizer of a Direttivo's event declines a later version, not the one online", async () => {
+  const { fixture } = home("operator", OPERATOR)
+  const operator = fixture.viewer(user, OPERATOR)
+  const responsible = { sub: "sample-responsible", name: "Giulia Bianchi", operator: false }
+  const id = randomUUID()
+  const day = 86_400_000
+  const content = {
+    title: "Serata informativa",
+    descriptionIt: "Descrizione",
+    descriptionEn: "Description",
+    startsAt: new Date(Date.now() + day).toISOString(),
+    endsAt: new Date(Date.now() + day + 3_600_000).toISOString(),
+    online: false,
+    venue: "Aula",
+    link: "",
+    poster: null,
+    coOrganizerIds: [],
+  }
+  const run = async (command, viewer = operator) =>
+    fixture.events.command(viewer, { ...command, id, revision: (await fixture.events.get(viewer, id)).revision })
+  const answer = (accept) => run({ action: "respondCollaboration", associationId: ALFA, accept }, responsible)
+  await fixture.events.createAsPoliNetwork(operator, { id, associationId: ALFA, content })
+  await run({ action: "submit" })
+  await answer(true)
+  // A new co-organizer to ask, then everyone again.
+  await run({ action: "save", content: { ...content, title: "Serata spostata", coOrganizerIds: [BETA] } })
+  await run({ action: "withdraw" })
+  await run({ action: "submit" })
+  await answer(false)
+  const event = (await fixture.events.forHome(responsible, ALFA)).find((e) => e.id === id)
+  assert.equal(event.organizerConsent.decision, "declined")
+  assert.equal(event.published.content.title, "Serata informativa")
+  assert.deepEqual(
+    eventItems([event], ALFA).map((i) => i.kind),
+    ["event.upcoming"]
+  )
 })
 
 void test("agent mode: a suspended association gives no stale contact, proposal to integrate or access request back", async () => {
@@ -633,7 +688,7 @@ void test("agent mode: a suspended association gives no stale contact, proposal 
         requests: [access, registration, proposal],
       },
     ]
-    const service = createHomeService({ list: async () => records }, { list: async () => [], queue: async () => [] })
+    const service = createHomeService({ list: async () => records }, { forHome: async () => [], queue: async () => [] })
     return (await service.home({ ...user, operator: false })).items.map((i) => i.kind).sort()
   }
   assert.deepEqual(await kinds("active"), ["contact.stale", "profile.changes", "request.changes", "request.changes"])

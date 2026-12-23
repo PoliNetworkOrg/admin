@@ -423,7 +423,8 @@ export function PromotionDialog({
   async function command(action: { action: "save"; content: PromotionContent } | { action: "submit" }) {
     const known = state.current
     const used = await sendWithFreshRevision({
-      started: { status: known.status, content: known.content },
+      // Only a draft or a promotion sent back is edited here: neither is scheduled.
+      started: { status: known.status, scheduledAt: null, content: known.content },
       revision: known.revision,
       read: () => load({ data: { id: promotionId } }),
       send: (revision) => change({ data: parseForm(promotionCommandSchema, { ...action, id: promotionId, revision }) }),

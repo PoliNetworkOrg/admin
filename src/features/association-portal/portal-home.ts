@@ -48,14 +48,15 @@ const promotion = (item: HomeItem): HomeDestination =>
 type HomeItemCopy = {
   area: HomeArea
   text: string
-  /** What `at` is for this kind, worded around the relative date ("inizia tra 3 giorni", "proposta di 2 mesi fa"). */
-  date: (when: string) => string
+  /** What `at` is for this kind, worded around the relative date ("inizia tra 3 giorni", "proposta creata ieri"). */
+  date: (when: string, past: boolean) => string
   destination: (item: HomeItem) => HomeDestination
 }
-const starts = (when: string) => `inizia ${when}`
-const proposal = (when: string) => `proposta di ${when}`
-const request = (when: string) => `richiesta di ${when}`
-const draft = (when: string) => `bozza di ${when}`
+// A draft's or an invitation's start may have passed. "Creata" and "inviata" read well before any date ("l’altro ieri").
+const starts = (when: string, past: boolean) => (past ? `inizio previsto ${when}` : `inizia ${when}`)
+const proposal = (when: string) => `proposta creata ${when}`
+const request = (when: string) => `richiesta inviata ${when}`
+const draft = (when: string) => `bozza creata ${when}`
 const asked = (when: string) => `data chiesta: ${when}`
 
 /**
@@ -144,7 +145,7 @@ export const HOME_ITEMS = {
   "promotion.scheduled": {
     area: "promotions",
     text: "Una vostra promozione sarà pubblicata a breve",
-    date: (when) => `esce ${when}`,
+    date: (when, past) => (past ? `uscita prevista ${when}` : `esce ${when}`),
     destination: promotion,
   },
   "promotion.published": {
@@ -170,7 +171,7 @@ export const homeItemCopy = (item: HomeItem): HomeItemCopy =>
 /** The item's date worded for its kind, null without a valid one. */
 export function homeItemWhen(item: HomeItem, now = Date.now()) {
   const when = relativeDate(item.at, now)
-  return when ? homeItemCopy(item).date(when) : null
+  return when ? homeItemCopy(item).date(when, !!item.at && Date.parse(item.at) < now) : null
 }
 export const homeItemKey = (item: HomeItem) => `${item.kind}:${item.associationId}:${item.targetId ?? ""}`
 
@@ -181,7 +182,7 @@ export const homeItemKey = (item: HomeItem) => `${item.kind}:${item.associationI
 export function homeItemTitle(
   item: HomeItem,
   named: {
-    events: readonly { id: string; content: { title: string } }[]
+    events: readonly { id: string; content: { title: string }; published: { content: { title: string } } | null }[]
     requests: readonly { id: string; title: string }[]
     promotions: readonly { id: string; content: { title: string } }[]
     contacts: readonly { id: string; label: string }[]
@@ -190,7 +191,10 @@ export function homeItemTitle(
   if (!item.targetId) return null
   if (item.kind.startsWith("event.")) {
     const event = named.events.find((e) => e.id === item.targetId)
-    return event ? event.content.title.trim() || "Evento senza titolo" : null
+    if (!event) return null
+    // A reminder is about the event on the website, whatever a change being prepared calls it.
+    const { content } = (item.kind === "event.upcoming" && event.published) || event
+    return content.title.trim() || "Evento senza titolo"
   }
   if (item.kind.startsWith("promotion.")) {
     const promotion = named.promotions.find((p) => p.id === item.targetId)
