@@ -1807,7 +1807,7 @@ export function PortalDetail({
           open={merging}
           onOpenChange={setMerging}
           title="Unisci a un’altra associazione"
-          description={`${a.name} viene eliminata: i suoi referenti e i suoi eventi passano all’associazione che scegli, che tiene la propria scheda. I suoi contatti non vengono trasferiti. Non si può annullare.`}
+          description={`${a.name} viene eliminata: i suoi referenti e i suoi eventi passano all’associazione che scegli, che tiene la propria scheda. I suoi contatti vengono cancellati, anche dalle proposte già chiuse. Non si può annullare.`}
           noun="unione"
           locale="it"
           tone="danger"
