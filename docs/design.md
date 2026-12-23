@@ -496,7 +496,9 @@ Italian ("Crea bozza", "Bozza creata.", "Non è stato possibile creare la bozza.
   Without a linked Telegram account the cards have no buttons and one notice says why. The page reloads every 30
   seconds. A Handled row opens its card in a dialog that reads in the same order: a band in the color of the outcome
   says how it ended, by whom, when and where; then the person, the group and the message as on the card; then why the
-  card was there. No label and value rows. Log is a List.
+  card was there. No label and value rows. Handled and Log are Lists built alike: the person with their
+  avatar, what belongs together on two lines in one column (the kind over the group, the group over the reason, the
+  time over a mute's end), and last the outcome or action as a badge as wide as its column, the only color in the row.
 - **Telegram user messages**: a spaced feed with the group above each message, a borderless message bubble, and
   the timestamp and Telegram link below. Chat IDs stay in the group tooltip; message IDs name the accessible link.
   Message text preserves line breaks and wraps long words and URLs.

@@ -1,5 +1,5 @@
 import { useServerFn } from "@tanstack/react-start"
-import { History, ScrollText } from "lucide-react"
+import { History, ScrollText, TriangleAlert } from "lucide-react"
 
 import {
   DataTable,
@@ -9,105 +9,84 @@ import {
   LoadingButton,
   Sensitive,
   StatusBadge,
-  Unset,
 } from "@/components/primitives"
+import { PersonAvatar } from "@/features/people/people-ui"
 import { formatDateTime } from "@/lib/format"
 
-import { LOG_REVIEW_HINT, LOG_TYPE_LABEL, logActor } from "./moderation-copy"
+import { LOG_REVIEW_HINT, LOG_TYPE_LABEL, LOG_TYPE_TONE, logActor, personName } from "./moderation-copy"
 import type { LogInput, LogPage, LogRecord } from "./moderation.contract"
 import { getModerationLog } from "./moderation.functions"
 import { ChatName, PersonLink } from "./person-link"
+import { TwoLines } from "./two-lines"
 import { type OlderPage, useOlder } from "./use-older"
 
 const columns: DataTableColumn<LogRecord>[] = [
   {
     id: "person",
     label: "Person",
-    minWidth: 170,
+    minWidth: 190,
     fill: true,
     cell: ({ target }) => (
-      <span className="flex min-w-0 font-medium">
+      <span className="flex min-w-0 items-center gap-3 font-medium">
+        <PersonAvatar name={personName(target)} />
         <PersonLink person={target} />
       </span>
     ),
   },
   {
-    id: "action",
-    label: "Action",
-    minWidth: 200,
+    id: "group",
+    label: "Group and reason",
+    priority: 2,
+    width: 260,
     mobile: "full",
-    cell: ({ type, review }) => (
-      <span className="flex items-center gap-2 whitespace-nowrap">
-        {LOG_TYPE_LABEL[type]}
-        {review && (
-          <Hint label={LOG_REVIEW_HINT[review]}>
-            <StatusBadge tone="warning" tabIndex={0}>
+    cell: ({ group, reason }) => (
+      <TwoLines
+        first={group ? <ChatName chat={group} /> : "All groups"}
+        second={reason && <Sensitive>{reason}</Sensitive>}
+      />
+    ),
+  },
+  {
+    id: "by",
+    label: "By",
+    priority: 3,
+    width: 170,
+    mobile: "meta",
+    cell: (record) => (
+      <span className="flex min-w-0 flex-col items-start gap-1 max-shell:flex-row max-shell:items-center max-shell:gap-2">
+        <TwoLines first={record.actor ? <Sensitive>{logActor(record)}</Sensitive> : logActor(record)} />
+        {record.review && (
+          <Hint label={LOG_REVIEW_HINT[record.review]}>
+            <span tabIndex={0} className="flex items-center gap-1 text-xs font-medium text-(--pn-warning-fg)">
+              <TriangleAlert aria-hidden className="size-3.5" />
               To check
-            </StatusBadge>
+            </span>
           </Hint>
         )}
       </span>
     ),
   },
   {
-    id: "group",
-    label: "Group",
-    priority: 2,
-    minWidth: 190,
-    mobile: "meta",
-    className: "max-w-[200px]",
-    cell: ({ group }) => {
-      const name = group ? <ChatName chat={group} /> : "All groups"
-      return (
-        <Hint overflowOnly label={name}>
-          <span className="block truncate">{name}</span>
-        </Hint>
-      )
-    },
-  },
-  {
-    id: "until",
-    label: "Until",
-    priority: 6,
-    minWidth: 150,
-    mobile: "hidden",
-    className: "whitespace-nowrap tabular-nums",
-    cell: ({ until }) => (until ? formatDateTime(until) : <Unset />),
-  },
-  {
-    id: "by",
-    label: "By",
-    priority: 3,
-    minWidth: 150,
-    mobile: "meta",
-    cell: (record) => (record.actor ? <Sensitive>{logActor(record)}</Sensitive> : logActor(record)),
-  },
-  {
-    id: "reason",
-    label: "Reason",
-    priority: 5,
-    minWidth: 190,
-    mobile: "text",
-    className: "max-w-[200px]",
-    cell: ({ reason }) =>
-      reason ? (
-        <Hint overflowOnly label={<Sensitive>{reason}</Sensitive>}>
-          <span className="block truncate max-shell:whitespace-normal">
-            <Sensitive>{reason}</Sensitive>
-          </span>
-        </Hint>
-      ) : (
-        <Unset />
-      ),
-  },
-  {
     id: "when",
     label: "When",
     priority: 1,
-    minWidth: 150,
+    width: 175,
     mobile: "meta",
     className: "whitespace-nowrap tabular-nums",
-    cell: ({ createdAt }) => formatDateTime(createdAt),
+    cell: ({ createdAt, until }) => (
+      <TwoLines first={formatDateTime(createdAt)} second={until && `until ${formatDateTime(until)}`} />
+    ),
+  },
+  {
+    id: "action",
+    label: "Action",
+    width: 185,
+    mobile: "meta",
+    cell: ({ type }) => (
+      <StatusBadge tone={LOG_TYPE_TONE[type]} dot={false} className="justify-center shell:w-full">
+        {LOG_TYPE_LABEL[type]}
+      </StatusBadge>
+    ),
   },
 ]
 

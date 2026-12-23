@@ -223,6 +223,17 @@ export const LOG_TYPE_LABEL = {
   unban_all: "Unban from all groups",
 } satisfies Record<LogType, string>
 
+/** What takes someone out is red, what holds them back amber, what gives them back their place green. */
+export const LOG_TYPE_TONE = {
+  ban: "danger",
+  unban: "success",
+  kick: "warning",
+  mute: "warning",
+  unmute: "success",
+  ban_all: "danger",
+  unban_all: "success",
+} as const satisfies Record<LogType, StatusTone>
+
 export const LOG_REVIEW_HINT = {
   permission_missing: "The moderator didn't hold the permission for this action.",
   unverified: "The moderator's permission couldn't be checked at the time.",

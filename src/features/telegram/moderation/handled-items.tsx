@@ -2,11 +2,9 @@ import { useServerFn } from "@tanstack/react-start"
 import { History } from "lucide-react"
 
 import {
-  Chip,
   DataTable,
   type DataTableColumn,
   EmptyState,
-  Hint,
   LoadingButton,
   Sensitive,
   StatusBadge,
@@ -22,70 +20,60 @@ import { decidedBy, endedAt, KIND, outcomeOf, personName } from "./moderation-co
 import type { ItemCursor, ItemKind, ItemPage, ModerationItem } from "./moderation.contract"
 import { getModerationItems } from "./moderation.functions"
 import { ChatName } from "./person-link"
+import { TwoLines } from "./two-lines"
 import { type OlderPage, useOlder } from "./use-older"
 
 const columns: DataTableColumn<ModerationItem>[] = [
   {
     id: "person",
     label: "Person",
-    minWidth: 220,
+    minWidth: 190,
     fill: true,
     cell: ({ target }) => (
       <PersonCell name={personName(target)} secondary={target.username ? `@${target.username}` : null} />
     ),
   },
   {
-    id: "outcome",
-    label: "Outcome",
-    minWidth: 180,
-    mobile: "meta",
-    cell: (item) => {
-      const { label, tone } = outcomeOf(item)
-      return <StatusBadge tone={tone}>{label}</StatusBadge>
-    },
-  },
-  {
-    id: "kind",
-    label: "Type",
-    priority: 3,
-    minWidth: 130,
-    mobile: "meta",
-    cell: ({ kind }) => <Chip>{KIND[kind].one}</Chip>,
-  },
-  {
-    id: "group",
-    label: "Group",
+    id: "card",
+    label: "Card",
     priority: 2,
-    minWidth: 200,
+    width: 260,
     mobile: "full",
-    className: "max-w-[260px] max-shell:text-xs max-shell:text-(--pn-fg-muted)",
-    cell: ({ chat }) => (
-      <Hint overflowOnly label={<ChatName chat={chat} />}>
-        <span className="block truncate">
-          <ChatName chat={chat} />
-        </span>
-      </Hint>
-    ),
+    cell: ({ kind, chat }) => <TwoLines first={KIND[kind].one} second={<ChatName chat={chat} />} />,
   },
   {
     id: "by",
     label: "By",
-    priority: 4,
-    minWidth: 150,
+    priority: 3,
+    width: 170,
     mobile: "meta",
     cell: (item) => {
       const by = decidedBy(item)
-      return by ? <Sensitive>{by}</Sensitive> : <Unset />
+      return by ? <TwoLines first={<Sensitive>{by}</Sensitive>} /> : <Unset />
     },
   },
   {
     id: "ended",
     label: "Ended",
     priority: 1,
-    minWidth: 150,
+    width: 170,
     mobile: "meta",
     className: "whitespace-nowrap tabular-nums",
     cell: (item) => formatDateTime(endedAt(item)),
+  },
+  {
+    id: "outcome",
+    label: "Outcome",
+    width: 185,
+    mobile: "meta",
+    cell: (item) => {
+      const { label, tone } = outcomeOf(item)
+      return (
+        <StatusBadge tone={tone} dot={false} className="justify-center shell:w-full">
+          {label}
+        </StatusBadge>
+      )
+    },
   },
 ]
 
