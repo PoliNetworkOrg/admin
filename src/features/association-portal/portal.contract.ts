@@ -132,7 +132,7 @@ export const supportContactsSchema = z.object({
     .array(whatsappNumberSchema)
     .max(5)
     .refine((values) => new Set(values.map((value) => value.replace(/\D/g, ""))).size === values.length),
-})
+}) satisfies z.ZodType<PortalInput["setSupportContacts"]>
 export const accessVerificationSchema = z.discriminatedUnion("method", [
   z.object({ method: z.literal("responsible") }),
   z.object({ method: z.literal("email"), email: z.email().max(320) }),
