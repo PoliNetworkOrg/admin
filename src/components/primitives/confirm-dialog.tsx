@@ -52,7 +52,6 @@ const TILE = {
 
 /** `alarm`, over the red panel: white outlines, and a white button with red text. */
 const ALARM = {
-  scrim: "[--pn-scrim:var(--pn-scrim-alarm)]",
   panel: "[--pn-focus:var(--pn-ban-all-fg)] bg-(--pn-ban-all-bg) text-(--pn-ban-all-fg)",
   description: "text-(--pn-ban-all-fg)",
   footer: "border-white/25",
@@ -71,7 +70,7 @@ type ConfirmDialogProps = {
   description: ReactNode
   confirmLabel: string
   cancelLabel?: string
-  /** `alarm` turns the panel and the page behind it red: only for what reaches every group at once. */
+  /** `alarm` turns the panel red: only for what reaches every group at once. */
   tone?: ConfirmTone
   /**
    * May throw; the message is shown inside the dialog and it stays open. Privacy mode hides it, as it may name someone,
@@ -83,6 +82,8 @@ type ConfirmDialogProps = {
   finalFocus?: () => HTMLElement | null
   /** The tile before the title; destructive confirmations default to a warning sign. */
   icon?: LucideIcon
+  /** The tile's colors, when the action has its own instead of the tone's. */
+  iconClassName?: string
 }
 
 /**
@@ -101,6 +102,7 @@ export function ConfirmDialog({
   trigger,
   finalFocus,
   icon,
+  iconClassName,
 }: ConfirmDialogProps) {
   const alarm = tone === "alarm" ? ALARM : null
   const Icon = icon ?? (tone === "primary" ? null : TriangleAlert)
@@ -141,7 +143,7 @@ export function ConfirmDialog({
     >
       {trigger && <AlertDialogTrigger render={trigger} />}
       <AlertDialogPortal>
-        <AlertDialogOverlay className={cn(scrimClasses, alarm?.scrim)} />
+        <AlertDialogOverlay className={scrimClasses} />
         <AlertDialogPrimitive.Popup
           initialFocus={cancelRef}
           finalFocus={finalFocus ? () => finalFocus() ?? true : undefined}
@@ -149,7 +151,7 @@ export function ConfirmDialog({
         >
           <CustomScrollbar className="min-h-0 flex-1" viewportClassName="flex items-start gap-3.5 px-5.5 pt-5 pb-5">
             {Icon ? (
-              <span aria-hidden className={TILE[tone]}>
+              <span aria-hidden className={cn(TILE[tone], iconClassName)}>
                 <Icon strokeWidth={1.75} className="size-4.5" />
               </span>
             ) : null}

@@ -498,8 +498,8 @@ Italian ("Crea bozza", "Bozza creata.", "Non è stato possibile creare la bozza.
   buttons. The buttons have an icon and a label and run from the mildest to the strongest, one color per strength:
   outlines (`--pn-act-*`) in green Ignore and Release, blue Delete, yellow Kick and End grant, orange Ban, then Ban
   all filled in red (`--pn-ban-all-*`). They are a 40px row, or two columns of 44px under 500px. Every button but
-  Ignore and Release asks first, in a dialog that leads with the button's icon; Ban all's is red all over, and so is
-  the page behind it (`tone="alarm"`). The bot's own answer shows in the dialog when it refuses, and a card someone else
+  Ignore and Release asks first, in a dialog that leads with the button's icon in the button's color and a
+  title that starts with the action in capitals ("BAN ALL Marco Esempio?"); Ban all's is red all over (`tone="alarm"`). The bot's own answer shows in the dialog when it refuses, and a card someone else
   decided leaves with a notice. After an answer that got lost, like after a timeout, it says to check the card in
   Telegram first. Without a linked Telegram account the cards have no buttons and one notice says why. The page
   reloads every 30 seconds. A Handled row opens its card in a dialog that reads in the same order: a band in the color
