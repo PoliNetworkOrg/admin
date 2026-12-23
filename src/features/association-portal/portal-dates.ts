@@ -54,3 +54,28 @@ export function romeTimeExists(day: string, time: string) {
 
 /** "12 dic 2026, 18:00", in Rome. */
 export const formatMoment = (iso: string) => momentFormat.format(new Date(iso))
+const offsetFormat = new Intl.DateTimeFormat("it-IT", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: TIME_ZONE,
+  timeZoneName: "shortOffset",
+})
+/** "25 ott 2026, 02:30 GMT+2": the hour repeated when clocks go back reads the same without its offset. */
+export const formatMomentWithOffset = (iso: string) => offsetFormat.format(new Date(iso))
+
+const spanFormat = new Intl.DateTimeFormat("it-IT", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: TIME_ZONE,
+})
+
+/** "mercoledì 23 dicembre 2026, 17:00–20:00", or both dates when it ends on another day, in Rome. */
+export const formatSpan = (start: string, end: string | null) =>
+  end ? spanFormat.formatRange(new Date(start), new Date(end)) : spanFormat.format(new Date(start))

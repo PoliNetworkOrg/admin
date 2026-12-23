@@ -11,10 +11,16 @@ const messages = new Map([
     "Approva prima un nuovo responsabile; per una rimozione urgente usa la revoca.",
   ],
   ["Association not found", "Associazione non trovata."],
+  ["No responsible is available for confirmation", "Nessun responsabile è raggiungibile. Scegli come contattarti."],
+  ["Only an active responsible can answer this access request", "La richiesta non attende più la tua conferma."],
   ["Choose a different association", "Scegli un’altra associazione."],
   ["Reactivate the association first", "Riattiva prima l’associazione."],
   ["The representative already has this role", "Il referente ha già questo ruolo."],
   ["Name another responsible first", "Nomina prima un altro responsabile."],
+  [
+    "Name another responsible before leaving",
+    "Sei l’ultimo responsabile: nomina prima un altro responsabile. Per chiudere l’associazione, scrivi al Direttivo.",
+  ],
   [
     "No account uses this address: send an invitation instead",
     "Nessun account usa questo indirizzo: invia un invito per email.",
@@ -61,6 +67,7 @@ const messages = new Map([
   ["PoliNetwork approval is required", "Serve l’approvazione di PoliNetwork."],
   ["Reactivate the association before approving changes", "Riattiva l’associazione prima di approvare modifiche."],
   ["Register the association first", "Registra prima l’associazione."],
+  ["Send the registration first", "Invia prima la registrazione: la scheda la segue."],
   ["Reload the request before continuing", "Ricarica la richiesta prima di continuare."],
   ["Representative not found", "Referente non trovato."],
   ["Request not found", "Richiesta non trovata."],
@@ -111,9 +118,13 @@ const messages = new Map([
   ["Only an active responsible can manage this proposal", "Solo un responsabile attivo può gestire questa proposta."],
   [
     "Only a responsible or approver can propose representatives for an active association",
-    "Solo un responsabile o il Direttivo può proporre referenti per un’associazione attiva.",
+    "Solo un responsabile o PoliNetwork può proporre referenti per un’associazione attiva.",
   ],
   ["The proposer is no longer a responsible", "Chi ha fatto la proposta non è più responsabile."],
+  [
+    "Choose one of PoliNetwork's contacts",
+    "Questo recapito di PoliNetwork non è più disponibile. Ricarica la pagina e scegline un altro.",
+  ],
   [
     "Use an explicit role change for an existing representative",
     "Proponi un cambio di ruolo per la persona che è già referente.",
@@ -234,16 +245,40 @@ const messages = new Map([
   ],
   ["Poster upload is temporarily unavailable", "Il caricamento della locandina non è disponibile. Riprova tra poco."],
   ["Logo upload is temporarily unavailable", "Il caricamento del logo non è disponibile. Riprova tra poco."],
+  // Courses and campuses on the profile (`src/associations/courses.ts` and the profile schema in the backend).
+  [
+    "A cross-programme association lists no courses",
+    "Un’associazione trasversale a tutti i corsi non indica corsi di studio: togli i corsi o la spunta «Trasversale».",
+  ],
+  ["List each course once", "Indica ogni corso di studio una volta sola."],
+  ["List each campus once", "Indica ogni sede una volta sola."],
 ])
 
-const translated = new Set(messages.values())
+/** Refusals that name a course code or a campus: one Italian sentence each, whatever they name. */
+const patterns: [RegExp, string][] = [
+  [
+    /^Unknown course \S+$/,
+    "Uno dei corsi di studio scelti non è nel catalogo del Politecnico. Ricarica la pagina e riprova.",
+  ],
+  [
+    /^Course \S+ is no longer offered$/,
+    "Uno dei corsi di studio scelti non è più attivo e non si può aggiungere di nuovo: toglilo e riprova.",
+  ],
+  [/^Unknown campus .+$/, "Una delle sedi scelte non è più disponibile: toglila e riprova."],
+]
+
+const translated = new Set([...messages.values(), ...patterns.map(([, italian]) => italian)])
 
 /**
  * The Italian for a backend refusal, or `fallback` for any other message, which may carry implementation details. A
  * message a server function already translated passes unchanged, so the browser may translate it again.
  */
 export function portalSubmissionError(message: string, fallback: string) {
-  return messages.get(message) ?? (translated.has(message) ? message : fallback)
+  return (
+    messages.get(message) ??
+    patterns.find(([pattern]) => pattern.test(message))?.[1] ??
+    (translated.has(message) ? message : fallback)
+  )
 }
 
 /**

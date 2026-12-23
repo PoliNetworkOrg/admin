@@ -370,3 +370,19 @@ export const associationReviewMiddleware = createMiddleware({ type: "function" }
     requirePermission(context.permissions, "associations:review")
     return next()
   })
+
+/**
+ * Progetti portal: open to every signed-in account, so anyone can see the projects and claim one. Owners hold no
+ * permission: the backend checks ownership on every call.
+ */
+export const projectSelfMiddleware = createMiddleware({ type: "function" })
+  .middleware([authenticatedMiddleware])
+  .server(({ next }) => next())
+
+/** Progetti portal: decide requests, manage owners and the projects' Recapiti (the IT Lead). */
+export const projectReviewMiddleware = createMiddleware({ type: "function" })
+  .middleware([adminMiddleware])
+  .server(({ next, context }) => {
+    requirePermission(context.permissions, "projects:review")
+    return next()
+  })

@@ -10,14 +10,18 @@ import {
   SectionCard,
   SectionHeading,
   SelectField,
+  Sensitive,
   Spinner,
   StatusBadge,
   type StatusTone,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { appToast, PageBar, PageContent } from "@/components/shell"
+import { HiddenValues } from "@/features/esign/hidden-values"
 
 import { type Choice, ConflictCard } from "./merge-conflict"
 import { failureMessage } from "./regulations-hooks"
+import { DraftTitle } from "./regulations-ui"
 import { applyMerge } from "./regulations-write.functions"
 import { getMergePreview } from "./regulations.functions"
 import type { Draft, DraftSummary, MergePreview, VersionSummary } from "./regulations.types"
@@ -55,6 +59,7 @@ export function MergePage({
   from: string | null
 }) {
   const navigate = useNavigate()
+  const unlessPrivate = useUnlessPrivate()
   const preview = useServerFn(getMergePreview)
   const apply = useServerFn(applyMerge)
   const source = useMemo(() => parseSource(from), [from])
@@ -66,14 +71,21 @@ export function MergePage({
   const [applyError, setApplyError] = useState<string | null>(null)
 
   const options = [
-    ...drafts.map((other) => ({ value: `draft:${other.id}`, label: `Bozza: ${other.title}` })),
+    ...drafts.map((other) => ({
+      value: `draft:${other.id}`,
+      label: `Bozza: ${other.secret ? unlessPrivate(other.title, "segreta") : other.title}`,
+    })),
     ...versions.map((version) => ({ value: `version:${version.id}`, label: `Versione ${version.label}` })),
   ]
+  const sourceDraft = source?.kind === "draft" ? drafts.find((other) => other.id === source.id) : undefined
   const sourceName = source
     ? source.kind === "draft"
-      ? (drafts.find((other) => other.id === source.id)?.title ?? "L'altra bozza")
+      ? (sourceDraft?.title ?? "L'altra bozza")
       : `Versione ${versions.find((version) => version.id === source.id)?.label ?? source.id}`
     : ""
+  const sourceLabel = sourceDraft ? <DraftTitle draft={sourceDraft} /> : sourceName
+  /** Secret drafts' titles, which privacy mode hides in the toast. */
+  const secretTitles = [draft, ...drafts].filter((one) => one.secret).map((one) => one.title)
 
   useEffect(() => {
     if (!source) return
@@ -126,17 +138,17 @@ export function MergePage({
       return
     }
     await navigate({ to: "/dashboard/regulations/drafts/$draftId", params: { draftId: draft.id } })
-    appToast.success(`${sourceName} unita a «${draft.title}».`)
+    appToast.success(<HiddenValues text={`${sourceName} unita a «${draft.title}».`} values={secretTitles} />)
   }
 
   return (
     <>
-      <PageBar back={BACK} crumb="Bozze" context={draft.title} />
+      <PageBar back={BACK} crumb="Bozze" context={<DraftTitle draft={draft} />} />
       <PageContent>
         <div className="flex flex-col gap-6">
           <header className="flex flex-col gap-1">
             <h1 className="text-[24px]/8 font-semibold tracking-[-0.015em] text-(--pn-fg) shell:text-[28px]/9">
-              Unisci in «{draft.title}»
+              Unisci in «<DraftTitle draft={draft} />»
             </h1>
             <p className="text-[14px] text-pretty text-(--pn-fg-muted)">
               Le modifiche dell'altra bozza entrano in questa. Commi diversi si uniscono da soli; dove entrambe hanno
@@ -198,7 +210,7 @@ export function MergePage({
               ))}
               {nothing ? (
                 <InlineAlert tone="info">
-                  Niente da unire: {sourceName} non ha modifiche che questa bozza non abbia.
+                  Niente da unire: {sourceLabel} non ha modifiche che questa bozza non abbia.
                 </InlineAlert>
               ) : null}
 
@@ -227,7 +239,7 @@ export function MergePage({
                     <ConflictCard
                       key={conflict.nodeId}
                       conflict={conflict}
-                      sourceName={sourceName}
+                      sourceName={sourceLabel}
                       choice={choices[conflict.nodeId] ?? null}
                       onChoice={(choice) => setChoices((all) => ({ ...all, [conflict.nodeId]: choice }))}
                     />
@@ -240,7 +252,8 @@ export function MergePage({
                   {applyError ? <InlineAlert className="basis-full">{applyError}</InlineAlert> : null}
                   {plan.conflicts.length ? (
                     <p className="text-[13px] text-(--pn-fg-muted) tabular-nums" aria-live="polite">
-                      {resolved} di {plan.conflicts.length} conflitti risolti
+                      <Sensitive>{resolved}</Sensitive> di <Sensitive>{plan.conflicts.length}</Sensitive> conflitti
+                      risolti
                     </p>
                   ) : null}
                   <LoadingButton

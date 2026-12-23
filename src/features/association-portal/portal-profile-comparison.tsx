@@ -1,11 +1,13 @@
 import { diffWordsWithSpace } from "diff"
 import type { ReactNode } from "react"
 
-import { StatusBadge } from "@/components/primitives"
+import { Sensitive } from "@/components/primitives"
 
+import { useCourseCatalogue } from "./portal-course-fields"
+import { courseName, courseOptionLabel } from "./portal-courses"
 import { compareProfiles } from "./portal-profile-changes"
-import { platformLabel, ProfilePreview } from "./portal-ui"
-import type { Profile } from "./portal.contract"
+import { platformLabel, PortalBadge, ProfilePreview } from "./portal-ui"
+import type { CourseCatalogue, Profile } from "./portal.contract"
 
 const absent = <span className="text-sm text-(--pn-fg-muted)">Assente</span>
 
@@ -28,9 +30,17 @@ function Mark({ before = false, children }: { before?: boolean; children: ReactN
   )
 }
 
-function TextChange({ field, before, after }: ReturnType<typeof compareProfiles>["fields"][number]) {
-  const language = field === "descriptionEn" ? "en" : field === "descriptionIt" ? "it" : undefined
-  const parts = language && before && after ? diffWordsWithSpace(before, after, { maxEditLength: 300 }) : undefined
+type Change = {
+  label: string
+  before: string | null
+  after: string | null
+  /** Mark the changed words rather than the whole value. */
+  words?: boolean
+  language?: "it" | "en"
+}
+
+function TextChange({ before, after, words, language }: Change) {
+  const parts = words && before && after ? diffWordsWithSpace(before, after, { maxEditLength: 300 }) : undefined
   return (
     <div className={sides}>
       <Side heading="Online">
@@ -100,43 +110,117 @@ function ChangedLinks({ links, ordered }: { links: Profile["links"]; ordered: bo
   )
 }
 
+/** One changed field: its name and whether it is added, changed or removed, then what is online next to the proposal. */
+export function FieldChange(change: Change) {
+  return (
+    <div className="overflow-hidden rounded-lg border border-(--pn-line)">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-(--pn-line) bg-(--pn-muted) px-4 py-2.5">
+        <h4 className="text-sm font-semibold">{change.label}</h4>
+        {change.before ? (
+          change.after ? (
+            <PortalBadge tone="brand">Modifica</PortalBadge>
+          ) : (
+            <PortalBadge tone="danger">Rimozione</PortalBadge>
+          )
+        ) : (
+          <PortalBadge tone="success">Aggiunta</PortalBadge>
+        )}
+      </div>
+      <TextChange {...change} />
+    </div>
+  )
+}
+
+const CROSS_PROGRAMME_ENTRY: SetEntry = { key: "cross-programme", name: "Trasversale a tutti i corsi" }
+
+const campusEntry = (campus: string): SetEntry => ({ key: campus, name: campus })
+
+/** A course by its code, with what tells it apart from another of the same name ("Triennale · Milano Leonardo"). */
+function courseEntry(catalogue: CourseCatalogue | null, code: number): SetEntry {
+  const course = catalogue?.courses.find((candidate) => candidate.code === code)
+  return { key: `course-${code}`, name: course ? courseOptionLabel(course) : courseName(catalogue, code) }
+}
+
+/** Names added and removed, side by side, under the set's name: for courses and campuses, which have no order. */
+type SetEntry = { key: string; name: string }
+
+function SetChange({ label, added, removed }: { label: string; added: SetEntry[]; removed: SetEntry[] }) {
+  const list = (entries: SetEntry[], before = false) =>
+    entries.length ? (
+      <ul className="space-y-1 text-sm">
+        {entries.map(({ key, name }) => (
+          <li key={key} className="wrap-anywhere">
+            <Mark before={before}>{name}</Mark>
+          </li>
+        ))}
+      </ul>
+    ) : (
+      <span className="text-sm text-(--pn-fg-muted)">Nessuno</span>
+    )
+  return (
+    <div className="overflow-hidden rounded-lg border border-(--pn-line)">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-(--pn-line) bg-(--pn-muted) px-4 py-2.5">
+        <h4 className="text-sm font-semibold">{label}</h4>
+        <div className="flex flex-wrap gap-2">
+          {!!removed.length && (
+            <PortalBadge tone="danger">
+              <Sensitive>{removed.length}</Sensitive> da rimuovere
+            </PortalBadge>
+          )}
+          {!!added.length && (
+            <PortalBadge tone="success">
+              <Sensitive>{added.length}</Sensitive> da aggiungere
+            </PortalBadge>
+          )}
+        </div>
+      </div>
+      <div className={sides}>
+        <Side heading="Rimossi">{list(removed, true)}</Side>
+        <Side heading="Aggiunti">{list(added)}</Side>
+      </div>
+    </div>
+  )
+}
+
 export function ProfileComparison({ published, proposed }: { published: Profile; proposed: Profile }) {
-  const { fields, links } = compareProfiles(published, proposed)
+  const catalogue = useCourseCatalogue()
+  const { fields, links, courses, crossProgramme, campuses } = compareProfiles(published, proposed)
+  // "Trasversale" reads as one more entry among the courses: added or removed with them.
+  const courseChange = (courses || crossProgramme) && {
+    added: [
+      ...(crossProgramme?.after ? [CROSS_PROGRAMME_ENTRY] : []),
+      ...(courses?.added ?? []).map((code) => courseEntry(catalogue, code)),
+    ],
+    removed: [
+      ...(crossProgramme?.before ? [CROSS_PROGRAMME_ENTRY] : []),
+      ...(courses?.removed ?? []).map((code) => courseEntry(catalogue, code)),
+    ],
+  }
+  const changed = fields.length || links || courseChange || campuses
   return (
     <div className="space-y-3">
       <header className="space-y-1">
         <h3 className="font-semibold">Modifiche proposte</h3>
         <p className="text-sm text-(--pn-fg-muted)">
-          {fields.length || links
+          {changed
             ? "Differenze rispetto alla scheda attualmente pubblicata sul sito."
             : "La proposta coincide con la scheda attualmente pubblicata sul sito."}
         </p>
       </header>
-      {fields.map((change) => (
-        <div key={change.field} className="overflow-hidden rounded-lg border border-(--pn-line)">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-(--pn-line) bg-(--pn-muted) px-4 py-2.5">
-            <h4 className="text-sm font-semibold">{change.label}</h4>
-            {change.before ? (
-              change.after ? (
-                <StatusBadge tone="brand">Modifica</StatusBadge>
-              ) : (
-                <StatusBadge tone="danger">Rimozione</StatusBadge>
-              )
-            ) : (
-              <StatusBadge tone="success">Aggiunta</StatusBadge>
-            )}
-          </div>
-          <TextChange {...change} />
-        </div>
-      ))}
+      {fields.map(({ field, label, before, after }) => {
+        const language = field === "descriptionEn" ? "en" : field === "descriptionIt" ? "it" : undefined
+        return (
+          <FieldChange key={field} label={label} before={before} after={after} words={!!language} language={language} />
+        )
+      })}
       {links && (
         <div className="overflow-hidden rounded-lg border border-(--pn-line)">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-(--pn-line) bg-(--pn-muted) px-4 py-2.5">
             <h4 className="text-sm font-semibold">Sito e social</h4>
             <div className="flex flex-wrap gap-2">
-              {links.reordered && <StatusBadge tone="brand">Ordine modificato</StatusBadge>}
-              {!!links.removed && <StatusBadge tone="danger">{links.removed} da rimuovere</StatusBadge>}
-              {!!links.added && <StatusBadge tone="success">{links.added} da aggiungere</StatusBadge>}
+              {links.reordered && <PortalBadge tone="brand">Ordine modificato</PortalBadge>}
+              {!!links.removed && <PortalBadge tone="danger">{links.removed} da rimuovere</PortalBadge>}
+              {!!links.added && <PortalBadge tone="success">{links.added} da aggiungere</PortalBadge>}
             </div>
           </div>
           <div className={sides}>
@@ -148,6 +232,10 @@ export function ProfileComparison({ published, proposed }: { published: Profile;
             </Side>
           </div>
         </div>
+      )}
+      {courseChange && <SetChange label="Corsi di studio" {...courseChange} />}
+      {campuses && (
+        <SetChange label="Sedi" added={campuses.added.map(campusEntry)} removed={campuses.removed.map(campusEntry)} />
       )}
       <details className="rounded-lg border border-(--pn-line) px-4 py-3">
         <summary className="cursor-pointer text-sm font-medium">Confronta le schede complete</summary>

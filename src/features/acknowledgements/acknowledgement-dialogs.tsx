@@ -13,6 +13,7 @@ import {
   FormField,
   Hint,
   SelectField,
+  Sensitive,
 } from "@/components/primitives"
 import { useCan } from "@/components/shell"
 import { Input } from "@/components/ui/input"
@@ -512,7 +513,7 @@ export function AcknowledgementCreditDialog({
               <ComboboxList>
                 {(name: string) => (
                   <ComboboxItem key={name} value={name}>
-                    {name}
+                    <Sensitive>{name}</Sensitive>
                   </ComboboxItem>
                 )}
               </ComboboxList>

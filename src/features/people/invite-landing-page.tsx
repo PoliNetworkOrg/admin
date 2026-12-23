@@ -1,10 +1,10 @@
 import { useNavigate, useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
 import { CircleCheck, Link2, LinkIcon, LogOut, RefreshCw, TriangleAlert } from "lucide-react"
-import { useEffect, useState } from "react"
+import { type ReactNode, useEffect, useState } from "react"
 
 import { AppMark } from "@/components/app-mark"
-import { InlineAlert, LoadingButton } from "@/components/primitives"
+import { InlineAlert, LoadingButton, Sensitive, sensitive, SensitiveDetails } from "@/components/primitives"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -21,7 +21,7 @@ import {
   type InviteOutcome,
 } from "./people-invite-landing.functions"
 import { closedInviteCopy, isClosedInviteReason, linkedElsewhereText } from "./people-reasons"
-import { RefusalText } from "./people-ui"
+import { hidingIn, RefusalText } from "./people-ui"
 import type { PeopleReason } from "./types"
 
 export type InviteLandingState =
@@ -65,8 +65,8 @@ function Heading({
   announce = false,
 }: {
   icon: typeof Link2
-  title: string
-  text?: string
+  title: ReactNode
+  text?: ReactNode
   announce?: boolean
 }) {
   return (
@@ -87,7 +87,10 @@ function Heading({
 function SignedInAs({ account }: { account: string }) {
   return (
     <p className="text-xs text-muted-foreground">
-      Accesso effettuato come <span className="[overflow-wrap:anywhere]">{account}</span>
+      Accesso effettuato come{" "}
+      <span className="[overflow-wrap:anywhere]">
+        <Sensitive>{account}</Sensitive>
+      </span>
     </p>
   )
 }
@@ -119,7 +122,7 @@ function Invalid({ reason, message, account }: { reason: PeopleReason | null; me
       <Heading
         icon={copy.setUp ? CircleCheck : TriangleAlert}
         title={copy.title}
-        text={isClosedInviteReason(reason) ? undefined : message}
+        text={isClosedInviteReason(reason) ? undefined : <SensitiveDetails>{message}</SensitiveDetails>}
       />
       <CardContent className="space-y-4">
         <p className="text-sm leading-6 text-muted-foreground">{copy.next}</p>
@@ -175,10 +178,13 @@ function Confirm({ token, check }: { token: string; check: Extract<InviteCheck, 
 
   return (
     <>
-      <Heading icon={Link2} title={`Collegare questo account alla scheda di ${preview.name}?`} />
+      <Heading icon={Link2} title={sensitive`Collegare questo account alla scheda di ${preview.name}?`} />
       <CardContent className="space-y-4">
         <div className="space-y-2 text-sm leading-6 text-muted-foreground">
-          <p>Collegando l’account riceverai i ruoli assegnati alla scheda di {preview.name} in People.</p>
+          <p>
+            Collegando l’account riceverai i ruoli assegnati alla scheda di <Sensitive>{preview.name}</Sensitive> in
+            People.
+          </p>
           <p>
             Se sei socio, usa il tuo account PoliNetwork. Altrimenti puoi usare un account Google, anche con un
             indirizzo diverso da quello dell’invito. Per cambiare account, esci e riapri il link nella mail.
@@ -193,8 +199,14 @@ function Confirm({ token, check }: { token: string; check: Extract<InviteCheck, 
           </p>
         </div>
         <SignedInAs account={account} />
-        {linkedTo ? <InlineAlert tone="warning">{linkedElsewhereText(linkedTo.name)}</InlineAlert> : null}
-        {error ? <InlineAlert tone="danger">{error}</InlineAlert> : null}
+        {linkedTo ? (
+          <InlineAlert tone="warning">{hidingIn(linkedElsewhereText(linkedTo.name), [linkedTo.name])}</InlineAlert>
+        ) : null}
+        {error ? (
+          <InlineAlert tone="danger">
+            <SensitiveDetails>{error}</SensitiveDetails>
+          </InlineAlert>
+        ) : null}
         <div className="flex flex-wrap gap-2">
           <LoadingButton
             size="default"
@@ -280,7 +292,7 @@ function Outcome({ outcome }: { outcome: InviteOutcome | null }) {
       <Heading
         icon={Link2}
         announce
-        title={person ? `Account collegato alla scheda di ${person.name}` : "Collegamento dell’account"}
+        title={person ? sensitive`Account collegato alla scheda di ${person.name}` : "Collegamento dell’account"}
         text={outcomeMessage}
       />
       <CardContent className="space-y-4">

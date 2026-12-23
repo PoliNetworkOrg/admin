@@ -14,14 +14,14 @@ export const AUDIT_AREAS = everyMember<Exclude<AuditArea, "me">>()([
   "tg",
   "wa",
   "web",
+  "associationPortal",
+  "associationEvents",
   "groups",
   "azure",
   "esign",
   "people",
   "soci",
   "regulations",
-  "associationPortal",
-  "associationEvents",
 ])
 /** The longest search the backend takes. */
 export const SEARCH_MAX = 100

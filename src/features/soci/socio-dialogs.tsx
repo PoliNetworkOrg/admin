@@ -16,6 +16,9 @@ import {
   LoadingButton,
   SegmentedControl,
   SelectField,
+  Sensitive,
+  sensitive,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
@@ -331,8 +334,10 @@ export function AdmitSocioDialog({
               fixedNumber ? (
                 <p className="text-[13px] text-(--pn-fg-muted)">
                   Member number{" "}
-                  <span className="font-mono text-(--pn-fg)">{formatMemberNumber(Number(fixedNumber))}</span>, from
-                  Microsoft 365. Change it after admitting, if needed.
+                  <span className="font-mono text-(--pn-fg)">
+                    <Sensitive>{formatMemberNumber(Number(fixedNumber))}</Sensitive>
+                  </span>
+                  , from Microsoft 365. Change it after admitting, if needed.
                 </p>
               ) : (
                 <FormField
@@ -341,7 +346,9 @@ export function AdmitSocioDialog({
                   hint={`The account has none in Microsoft 365: it gets this one.${suggested !== "" && number === suggested ? ` ${SUGGESTED_NUMBER_HINT}` : ""}`}
                   error={
                     numberError ??
-                    (takenNumber ? `Already given to ${socioName(takenNumber)}: numbers are never reused.` : undefined)
+                    (takenNumber
+                      ? sensitive`Already given to ${socioName(takenNumber)}: numbers are never reused.`
+                      : undefined)
                   }
                 >
                   <Input
@@ -408,7 +415,7 @@ export function AdmitSocioDialog({
                     address ? "text-(--pn-fg)" : "text-(--pn-fg-subtle)"
                   )}
                 >
-                  {address ?? `firstname.lastname@${MAIL_DOMAIN}`}
+                  {address ? <Sensitive>{address}</Sensitive> : `firstname.lastname@${MAIL_DOMAIN}`}
                 </output>
               ) : (
                 <div className="flex items-center gap-2">
@@ -462,7 +469,9 @@ export function AdmitSocioDialog({
                 hint={suggested !== "" && number === suggested ? SUGGESTED_NUMBER_HINT : undefined}
                 error={
                   numberError ??
-                  (takenNumber ? `Already given to ${socioName(takenNumber)}: numbers are never reused.` : undefined)
+                  (takenNumber
+                    ? sensitive`Already given to ${socioName(takenNumber)}: numbers are never reused.`
+                    : undefined)
                 }
               >
                 <Input
@@ -506,8 +515,14 @@ export function AdmitSocioDialog({
         title="Send credentials to a PoliNetwork address?"
         description={
           <>
-            <span className="font-mono break-all">{recipient}</span> will receive the sign-in details for{" "}
-            <span className="font-mono break-all">{address}</span>.
+            <span className="font-mono break-all">
+              <Sensitive>{recipient}</Sensitive>
+            </span>{" "}
+            will receive the sign-in details for{" "}
+            <span className="font-mono break-all">
+              <Sensitive>{address}</Sensitive>
+            </span>
+            .
           </>
         }
         confirmLabel="Send to this address"
@@ -635,26 +650,35 @@ function ExistingAccountLookup({
       </FormField>
       {result?.status === "admissible" && account ? (
         <InlineAlert tone="success">
-          <span className="font-medium">{account.displayName ?? account.mail}</span>
+          <span className="font-medium">
+            <Sensitive>{account.displayName ?? account.mail}</Sensitive>
+          </span>
           {" · "}
-          <span className="font-mono break-all">{account.mail}</span>
+          <span className="font-mono break-all">
+            <Sensitive>{account.mail}</Sensitive>
+          </span>
           {". Not in Soci yet: it joins when you admit them."}
         </InlineAlert>
       ) : result?.status === "in_soci" ? (
         <InlineAlert tone="warning">
-          <span className="font-mono break-all">{account?.mail}</span> is already in Soci without a record. Close this
-          and use Register in the alert above the register.
+          <span className="font-mono break-all">
+            <Sensitive>{account?.mail}</Sensitive>
+          </span>{" "}
+          is already in Soci without a record. Close this and use Register in the alert above the register.
         </InlineAlert>
       ) : result?.status === "has_record" && result.socioNumber !== null ? (
         <InlineAlert tone="warning">
-          <span className="font-mono break-all">{account?.mail}</span> already has a record:{" "}
+          <span className="font-mono break-all">
+            <Sensitive>{account?.mail}</Sensitive>
+          </span>{" "}
+          already has a record:{" "}
           <Link
             to="/dashboard/people/soci/$number"
             params={{ number: String(result.socioNumber) }}
             className={inlineLink}
             onClick={() => onOpenChange(false)}
           >
-            {formatMemberNumber(result.socioNumber)}
+            <Sensitive>{formatMemberNumber(result.socioNumber)}</Sensitive>
           </Link>
           . To admit them again, ask IT.
         </InlineAlert>
@@ -681,6 +705,7 @@ export function RegisterSocioDialog({
   const suggested = suggestedNumber(nextNumber)
   const registerSocioFn = useServerFn(registerSocio)
   const refresh = useRefreshAfter()
+  const unlessPrivate = useUnlessPrivate()
   const [accountId, setAccountId] = useState<string | null>(
     accounts.length === 1 ? (accounts[0]?.entraObjectId ?? null) : null
   )
@@ -727,7 +752,11 @@ export function RegisterSocioDialog({
     try {
       const result = await registerSocioFn({ data: parsed.data })
       onOpenChange(false)
-      await refresh(`${account.displayName ?? "Socio"} registered as ${formatMemberNumber(result.number)}.`)
+      await refresh(
+        `${account.displayName ?? "Socio"} registered as ${formatMemberNumber(result.number)}.`,
+        "success",
+        [account.displayName ?? ""]
+      )
     } catch (caught) {
       console.error(caught)
       throw new Error(errorMessage(caught, "Couldn't register the socio. Check the values and try again."), {
@@ -760,9 +789,12 @@ export function RegisterSocioDialog({
             id="register-account"
             value={accountId}
             placeholder="Choose an account in Soci"
-            options={accounts.map((candidate) => ({
+            options={accounts.map((candidate, index) => ({
               value: candidate.entraObjectId,
-              label: `${candidate.displayName ?? "Unnamed"} · ${candidate.mail ?? candidate.entraObjectId}`,
+              label: unlessPrivate(
+                `${candidate.displayName ?? "Unnamed"} · ${candidate.mail ?? candidate.entraObjectId}`,
+                `Account ${index + 1}`
+              ),
             }))}
             onChange={choose}
             invalid={!!errors.account}
@@ -771,8 +803,11 @@ export function RegisterSocioDialog({
         {account ? (
           fixedNumber ? (
             <p className="text-[13px] text-(--pn-fg-muted)">
-              Member number <span className="font-mono text-(--pn-fg)">{formatMemberNumber(Number(fixedNumber))}</span>,
-              from Microsoft 365. Change it after registering, if needed.
+              Member number{" "}
+              <span className="font-mono text-(--pn-fg)">
+                <Sensitive>{formatMemberNumber(Number(fixedNumber))}</Sensitive>
+              </span>
+              , from Microsoft 365. Change it after registering, if needed.
             </p>
           ) : (
             <FormField
@@ -871,7 +906,7 @@ export function EditSocioDialog({
       onOpenChange={onOpenChange}
       size="lg"
       title="Edit socio"
-      description={`${formatMemberNumber(socio.number)} · ${socioName(socio)}`}
+      description={sensitive`${formatMemberNumber(socio.number)} · ${socioName(socio)}`}
       noun="socio"
       dirty={JSON.stringify(details) !== JSON.stringify(initial) || admittedOn !== socio.admittedOn}
       submitLabel="Save"
@@ -956,7 +991,7 @@ export function ChangeNumberDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Change number"
-      description={`${socioName(socio)} · now ${formatMemberNumber(socio.number)}`}
+      description={sensitive`${socioName(socio)} · now ${formatMemberNumber(socio.number)}`}
       noun="number"
       dirty={number !== "" || !notify || email !== socio.mailbox}
       canSubmit={number !== "" && (!notify || recipient !== "")}
@@ -1005,14 +1040,19 @@ export function ChangeNumberDialog({
         title="Change number?"
         description={
           <>
-            {socioName(socio)} goes from {formatMemberNumber(socio.number)} to{" "}
+            {sensitive`${socioName(socio)} goes from ${formatMemberNumber(socio.number)} to `}
             <strong className="font-semibold text-(--pn-fg)">
-              {isMemberNumber(number) ? formatMemberNumber(Number(number)) : number}
+              <Sensitive>{isMemberNumber(number) ? formatMemberNumber(Number(number)) : number}</Sensitive>
             </strong>
-            , in Microsoft 365 too. {formatMemberNumber(socio.number)} won't be given to anyone else.{" "}
+            , in Microsoft 365 too. <Sensitive>{formatMemberNumber(socio.number)}</Sensitive> won't be given to anyone
+            else.{" "}
             {notify ? (
               <>
-                An email goes to <span className="font-mono break-all">{recipient}</span>.
+                An email goes to{" "}
+                <span className="font-mono break-all">
+                  <Sensitive>{recipient}</Sensitive>
+                </span>
+                .
               </>
             ) : (
               "No email is sent."

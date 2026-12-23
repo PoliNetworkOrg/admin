@@ -12,10 +12,13 @@ import {
   InlineAlert,
   LoadingButton,
   SelectField,
+  Sensitive,
   Spinner,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { SearchField } from "@/components/shell"
 import { Button } from "@/components/ui/button"
+import { HiddenValues } from "@/features/esign/hidden-values"
 
 import { ROLE_LABELS } from "./regulations-format"
 import { failureMessage, useRefreshAfter } from "./regulations-hooks"
@@ -32,7 +35,7 @@ function Avatar({ name }: { name: string }) {
       aria-hidden
       className="grid size-8 shrink-0 place-items-center rounded-full border border-(--pn-line-strong) bg-(--pn-muted) text-xs font-semibold text-(--pn-fg-muted)"
     >
-      {initialsOf(name)}
+      <Sensitive>{initialsOf(name)}</Sensitive>
     </span>
   )
 }
@@ -42,8 +45,12 @@ function Person({ user }: { user: UserMatch }) {
     <span className="flex min-w-0 items-center gap-3">
       <Avatar name={user.name} />
       <span className="flex min-w-0 flex-col">
-        <span className="truncate text-[14px] font-medium text-(--pn-fg)">{user.name}</span>
-        <span className="truncate font-mono text-xs text-(--pn-fg-muted)">{user.email ?? "Senza email"}</span>
+        <span className="truncate text-[14px] font-medium text-(--pn-fg)">
+          <Sensitive>{user.name}</Sensitive>
+        </span>
+        <span className="truncate font-mono text-xs text-(--pn-fg-muted)">
+          {user.email ? <Sensitive>{user.email}</Sensitive> : "Senza email"}
+        </span>
       </span>
     </span>
   )
@@ -79,6 +86,8 @@ export function MembersDialog({
   const [error, setError] = useState<string | null>(null)
   const [removing, setRemoving] = useState<Assignment | null>(null)
   const [removeOpen, setRemoveOpen] = useState(false)
+  const unlessPrivate = useUnlessPrivate()
+  const names = [...members.map((member) => member.user.name), ...(results?.users.map((user) => user.name) ?? [])]
 
   // Debounced search: at least two characters, the latest answer wins.
   useEffect(() => {
@@ -117,7 +126,7 @@ export function MembersDialog({
       setBusy(null)
       return
     }
-    await refresh(done)
+    await refresh(done, undefined, names)
     setBusy(null)
   }
 
@@ -150,7 +159,7 @@ export function MembersDialog({
         cause: caught,
       })
     }
-    await refresh(`${removing.user.name} rimosso dalla bozza.`)
+    await refresh(`${removing.user.name} rimosso dalla bozza.`, undefined, [removing.user.name])
   }
 
   return (
@@ -164,8 +173,8 @@ export function MembersDialog({
         description={
           draft.secret ? (
             <>
-              «{draft.title}» è segreta: la vedono solo i membri, in Regolamenti › Bozze, con il ruolo che scegli qui,
-              anche se sono nel Direttivo.
+              «<Sensitive>{draft.title}</Sensitive>» è segreta: la vedono solo i membri, in Regolamenti › Bozze, con il
+              ruolo che scegli qui, anche se sono nel Direttivo.
             </>
           ) : (
             <>
@@ -178,7 +187,7 @@ export function MembersDialog({
         dirty={false}
         onSubmit={() => undefined}
         submitOnEnter={false}
-        error={error}
+        error={error && <HiddenValues text={error} values={names} />}
         footer={
           <div className={dialogFooter}>
             <Button type="button" className={buttonMotion} onClick={() => onOpenChange(false)}>
@@ -262,7 +271,7 @@ export function MembersDialog({
                         {busy === `role:${member.user.id}` ? <Spinner className="size-4" /> : null}
                         <div className="w-44">
                           <label htmlFor={`member-role-${member.user.id}`} className="sr-only">
-                            Ruolo di {member.user.name}
+                            Ruolo di <Sensitive>{member.user.name}</Sensitive>
                           </label>
                           <SelectField
                             id={`member-role-${member.user.id}`}
@@ -273,7 +282,7 @@ export function MembersDialog({
                         </div>
                         <IconButton
                           label="Rimuovi"
-                          ariaLabel={`Rimuovi ${member.user.name}`}
+                          ariaLabel={`Rimuovi ${unlessPrivate(member.user.name, "il membro")}`}
                           icon={UserMinus}
                           tone="danger"
                           disabled={busy !== null}
@@ -294,7 +303,7 @@ export function MembersDialog({
       <ConfirmDialog
         open={removeOpen}
         onOpenChange={setRemoveOpen}
-        title={`Rimuovere ${removing?.user.name ?? "il membro"}?`}
+        title={`Rimuovere ${removing ? unlessPrivate(removing.user.name, "il membro") : "il membro"}?`}
         description="Non vedrà più questa bozza. Se era il suo unico accesso, non entrerà più nella dashboard. I commenti che ha scritto restano."
         confirmLabel="Rimuovi membro"
         cancelLabel="Annulla"

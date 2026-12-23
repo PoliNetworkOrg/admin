@@ -1,6 +1,6 @@
 import type { ReactNode, Ref } from "react"
 
-import { SectionCard, Spinner } from "@/components/primitives"
+import { SectionCard, SensitiveDetails, Spinner } from "@/components/primitives"
 import { cn } from "@/lib/utils"
 
 import type { SigningDevice } from "./signing-device"
@@ -13,7 +13,7 @@ export const computerOnly = "[@media(hover:none)_and_(pointer:coarse)]:hidden"
 export const phoneOnly = "hidden [@media(hover:none)_and_(pointer:coarse)]:block"
 
 type EsignActionCardProps = {
-  title: string
+  title: ReactNode
   /** Beside the title, e.g. an icon button that opens the request. */
   titleAction?: ReactNode
   badge?: ReactNode
@@ -31,7 +31,7 @@ type EsignActionCardProps = {
   /** One muted line under the body. */
   muted?: ReactNode
   /** Why the primary is disabled; `lockId` is for its `aria-describedby`. */
-  lock?: string | null
+  lock?: ReactNode
   lockId?: string
   /** One full-width button. */
   primary?: ReactNode
@@ -89,7 +89,11 @@ export function EsignActionCard({
       {(badge || meta) && (
         <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px] leading-5 text-(--pn-fg-muted) tabular-nums">
           {badge}
-          {meta && <span className="min-w-0">{meta}</span>}
+          {meta && (
+            <span className="min-w-0">
+              <SensitiveDetails>{meta}</SensitiveDetails>
+            </span>
+          )}
         </div>
       )}
       {/* Focus lands here after an action, for screen readers; it is text, so it draws no ring. */}

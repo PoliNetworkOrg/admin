@@ -10,6 +10,8 @@ import {
   IconButton,
   initialsOf,
   scrimClasses,
+  Sensitive,
+  SensitiveDetails,
 } from "@/components/primitives"
 import { dialogTitleText, dialogDescriptionText } from "@/components/primitives/confirm-dialog"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
@@ -80,11 +82,14 @@ export function GroupMembersDialog({ group, directoryMembers, open, onOpenChange
           <header className="relative flex shrink-0 flex-col gap-1.5 px-5 pt-5 pr-14">
             <DialogTitle className={dialogTitleText}>Members of {group.displayName}</DialogTitle>
             <DialogDescription className={dialogDescriptionText}>
-              {pluralize(group.members.length, "member")}
+              <SensitiveDetails>{pluralize(group.members.length, "member")}</SensitiveDetails>
               {group.mailAddress ? (
                 <>
                   {" "}
-                  on <span className="font-medium text-(--pn-fg)">{group.mailAddress}</span>
+                  on{" "}
+                  <span className="font-medium text-(--pn-fg)">
+                    <Sensitive>{group.mailAddress}</Sensitive>
+                  </span>
                 </>
               ) : null}
               .
@@ -141,13 +146,17 @@ function PersonLine({ person }: { person: Person }) {
     <>
       <Avatar size="sm" className="size-8 shrink-0">
         <AvatarFallback className="bg-(--pn-muted) text-[11px] font-medium text-(--pn-fg-muted)">
-          {initialsOf(name)}
+          <Sensitive>{initialsOf(name)}</Sensitive>
         </AvatarFallback>
       </Avatar>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="text-[14px] leading-5 break-words text-(--pn-fg)">{name}</span>
+        <span className="text-[14px] leading-5 break-words text-(--pn-fg)">
+          <Sensitive>{name}</Sensitive>
+        </span>
         {person.mail ? (
-          <span className="font-mono text-xs leading-4 break-all text-(--pn-fg-muted)">{person.mail}</span>
+          <span className="font-mono text-xs leading-4 break-all text-(--pn-fg-muted)">
+            <Sensitive>{person.mail}</Sensitive>
+          </span>
         ) : null}
       </span>
     </>

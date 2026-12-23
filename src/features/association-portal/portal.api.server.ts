@@ -19,7 +19,7 @@ type Procedures<Input, Output> = {
 export type PortalApi = Omit<
   Procedures<ApiInput["associationPortal"], ApiOutput["associationPortal"]>,
   // Unused by the dashboard.
-  "lookup"
+  "lookup" | "delivery"
 >
 /** The backend's `associationEvents` router. */
 export type PortalEventsApi = Procedures<ApiInput["associationEvents"], ApiOutput["associationEvents"]>
@@ -32,11 +32,14 @@ export function portalApi(context: Context): PortalApi {
     uploadLogo: (input) => portal.uploadLogo.mutate(input),
     list: () => portal.list.query(),
     directory: () => portal.directory.query(),
+    courses: () => portal.courses.query(),
     get: (input) => portal.get.query(input),
     create: (input) => portal.create.mutate(input),
     command: (input) => portal.command.mutate(input),
     invitation: (input) => portal.invitation.query(input),
     accept: (input) => portal.accept.mutate(input),
+    supportContacts: () => portal.supportContacts.query(),
+    setSupportContacts: (input) => portal.setSupportContacts.mutate(input),
   }
 }
 

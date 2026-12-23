@@ -5,14 +5,23 @@ import { LogOut, type LucideIcon, Moon, Search, Sun, UserRound } from "lucide-re
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 
 import { CustomScrollbar } from "@/components/primitives/custom-scrollbar"
+import { Sensitive } from "@/components/primitives/sensitive"
 import { Dialog, DialogOverlay, DialogPortal } from "@/components/ui/dialog"
 import { suppressNextFocusTooltip } from "@/components/ui/tooltip"
 
+import { GithubIcon, REPOSITORY_URL } from "./github-icon"
 import { ServiceGlyph } from "./service-glyph"
 import { useTheme } from "./theme"
 import { useVisibleServices } from "./use-can"
 
-type PaletteEntry = { id: string; label: string; glyph: ReactNode; run: () => void }
+type PaletteEntry = {
+  id: string
+  /** What the query is matched against, and the row's text unless it has its own. */
+  label: string
+  text?: ReactNode
+  glyph: ReactNode
+  run: () => void
+}
 type PaletteGroup = { heading: string; entries: PaletteEntry[] }
 
 function normalize(text: string) {
@@ -93,6 +102,12 @@ export function CommandPalette({ open, onOpenChange, onSignOut }: CommandPalette
         glyph: actionGlyph(UserRound),
         run: () => void navigate({ to: "/dashboard/account" }),
       },
+      {
+        id: "action:github",
+        label: "Open the GitHub repository",
+        glyph: <GithubIcon aria-hidden className={glyphClass} />,
+        run: () => void window.open(REPOSITORY_URL, "_blank", "noopener"),
+      },
       { id: "action:sign-out", label: "Sign out", glyph: actionGlyph(LogOut), run: onSignOut },
     ]
 
@@ -104,7 +119,12 @@ export function CommandPalette({ open, onOpenChange, onSignOut }: CommandPalette
             .filter((section) => section.queryable)
             .map((section) => ({
               id: `find:${service.id}:${section.id}`,
-              label: `Find “${trimmed}” in ${service.title} › ${section.title}`,
+              label: trimmed,
+              text: (
+                <>
+                  Find “<Sensitive>{trimmed}</Sensitive>” in {service.title} › {section.title}
+                </>
+              ),
               glyph: actionGlyph(Search),
               run: () => void navigate({ href: `${section.path}?q=${encodeURIComponent(trimmed)}` }),
             }))
@@ -118,6 +138,8 @@ export function CommandPalette({ open, onOpenChange, onSignOut }: CommandPalette
     ].filter((group) => group.entries.length > 0)
   }, [query, normalizedQuery, navigate, theme, toggleTheme, onSignOut])
 
+  const namesPage = groups.some((group) => group.heading !== "Search")
+
   function run(entry: PaletteEntry) {
     ranEntry.current = true
     setOpen(false)
@@ -125,7 +147,7 @@ export function CommandPalette({ open, onOpenChange, onSignOut }: CommandPalette
   }
 
   /**
-   * Dismissing (Esc, outside press) returns focus to where it was, without opening that element's tooltip (the rail
+   * Dismissing (Esc, outside press) returns focus to where it was, without opening that element's tooltip (the
    * Search button would otherwise announce "Search ⌘K" again). After an entry ran, the user has moved on (a new page,
    * a new theme), so focus is left alone rather than lighting up the trigger on the next page.
    */
@@ -155,7 +177,9 @@ export function CommandPalette({ open, onOpenChange, onSignOut }: CommandPalette
               <Command.Input
                 value={query}
                 onValueChange={setQuery}
-                placeholder="Search pages, users, groups and members…"
+                placeholder="Find a page, a user or a group…"
+                // Privacy mode shows a typed name as dots, but not the name of a page.
+                data-privacy-visible={namesPage ? "" : undefined}
                 data-focus-ring="none"
                 className="h-full min-w-0 flex-1 bg-transparent text-[14px] text-(--pn-fg) outline-none placeholder:text-(--pn-fg-subtle)"
               />
@@ -167,7 +191,7 @@ export function CommandPalette({ open, onOpenChange, onSignOut }: CommandPalette
             >
               <Command.List className="outline-none">
                 <Command.Empty className="p-8 text-center text-[13px] text-(--pn-fg-muted)">
-                  Nothing matches “{query}”.
+                  Nothing matches “<Sensitive>{query}</Sensitive>”.
                 </Command.Empty>
                 {groups.map((group) => (
                   <Command.Group
@@ -183,7 +207,7 @@ export function CommandPalette({ open, onOpenChange, onSignOut }: CommandPalette
                         className="flex h-10 cursor-default items-center gap-3 rounded-(--pn-r-2) px-2 text-[14px] select-none data-[selected=true]:bg-(--pn-muted)"
                       >
                         {entry.glyph}
-                        <span className="min-w-0 flex-1 truncate">{entry.label}</span>
+                        <span className="min-w-0 flex-1 truncate">{entry.text ?? entry.label}</span>
                       </Command.Item>
                     ))}
                   </Command.Group>

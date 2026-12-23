@@ -26,9 +26,25 @@ export type Summary = Dashboard["associations"][number]
 /** A request in the dashboard's list, with its association. */
 export type DashboardRequest = Dashboard["requests"][number]
 export type Directory = PortalOutput["directory"]
+export type DirectoryEntry = Directory[number]
+/**
+ * Politecnico's courses, as the profile editor offers them: those still offered (`active`) and those no longer offered
+ * that a profile the viewer can see lists, which stay on it but cannot be chosen again. The campuses are those of the
+ * courses still offered.
+ */
+export type CourseCatalogue = PortalOutput["courses"]
+/**
+ * A Politecnico course. `regulation`, as in People: "96/23" for the current courses, "270" for the older ones, kept until
+ * their students finish. A profile refers to the degree: codes with the same name, level and school are one degree.
+ */
+export type CatalogueCourse = CourseCatalogue["courses"][number]
+/** Where applicants can write to PoliNetwork, set by the Direttivo: none until set. */
+export type SupportContacts = PortalOutput["supportContacts"]
 export type Detail = PortalOutput["get"]
 export type Profile = Detail["profile"]
 export type Request = Detail["requests"][number]
+export type AccessVerification = NonNullable<Request["verification"]>
+export type RequesterIdentity = NonNullable<Request["requesterIdentity"]>
 export type Member = Detail["members"][number]
 /** An entry of the association's history. */
 export type Event = Detail["events"][number]
@@ -62,6 +78,8 @@ export const linkSchema = z.object({
   label: storedText(z.string().trim().min(1).max(100)),
   url: httpUrl,
 })
+export const MAX_PROFILE_COURSES = 20
+export const MAX_PROFILE_CAMPUSES = 6
 export const profileSchema = z.object({
   name: storedText(z.string().trim().min(1).max(200)),
   acronym: storedText(z.string().trim().max(50)),
@@ -70,8 +88,69 @@ export const profileSchema = z.object({
   logo: httpUrl.nullable(),
   email: z.union([z.literal(""), z.email().max(320)]),
   links: z.array(linkSchema).max(30),
+  // Courses and campuses: defaults, for a form or a tab that leaves them out.
+  /** Polimi course codes (`polimi_courses.code`), at most 20, no duplicates. Empty when `crossProgramme`. */
+  courses: z
+    .array(z.number().int().positive())
+    .max(MAX_PROFILE_COURSES)
+    .refine((values) => new Set(values).size === values.length, "List each course once")
+    .default([]),
+  /** True when the association refers to every course: `courses` must then be empty. */
+  crossProgramme: z.boolean().default(false),
+  /** Campus names exactly as in `polimi_courses.campuses`, at most 6, no duplicates. */
+  campuses: z
+    .array(z.string().min(1).max(64))
+    .max(MAX_PROFILE_CAMPUSES)
+    .refine((values) => new Set(values).size === values.length, "List each campus once")
+    .default([]),
 })
 export const roleSchema = z.enum(everyMember<Role>()(["responsible", "collaborator"]))
+/**
+ * A profile as `save` and `publish` send it. A dashboard tab opened before courses existed leaves them out: they reach
+ * the backend left out, which keeps the association's current ones. An empty list clears them.
+ */
+export const profileInputSchema = profileSchema.extend({
+  courses: profileSchema.shape.courses.removeDefault().optional(),
+  crossProgramme: profileSchema.shape.crossProgramme.removeDefault().optional(),
+  campuses: profileSchema.shape.campuses.removeDefault().optional(),
+})
+const digitCount = (value: string) => value.replace(/\D/g, "").length
+/** An international number WhatsApp can open (`wa.me/<digits>`): a leading +, then digits and spaces. */
+export const whatsappNumberSchema = z
+  .string()
+  .trim()
+  .max(40)
+  .regex(/^\+[0-9 ]+$/)
+  .refine((value) => digitCount(value) >= 8 && digitCount(value) <= 15)
+/** Where applicants can write to PoliNetwork, set by the Direttivo: none until set. */
+export const supportContactsSchema = z.object({
+  emails: z
+    .array(z.email().max(320))
+    .max(5)
+    .refine((values) => new Set(values.map((value) => value.toLowerCase())).size === values.length),
+  whatsapp: z
+    .array(whatsappNumberSchema)
+    .max(5)
+    .refine((values) => new Set(values.map((value) => value.replace(/\D/g, ""))).size === values.length),
+})
+export const accessVerificationSchema = z.discriminatedUnion("method", [
+  z.object({ method: z.literal("responsible") }),
+  z.object({ method: z.literal("email"), email: z.email().max(320) }),
+  z.object({
+    method: z.literal("phone"),
+    phone: z
+      .string()
+      .trim()
+      .max(40)
+      .regex(/^\+?[0-9(). -]+$/)
+      .refine((value) => {
+        const digits = digitCount(value)
+        return digits >= 6 && digits <= 15
+      }),
+  }),
+  // The applicant writes to one of PoliNetwork's support contacts, as they were when the request was sent.
+  z.object({ method: z.literal("message"), channel: z.enum(["email", "whatsapp"]), to: z.string().trim().max(320) }),
+])
 const commandUuid = z.uuid().transform((id) => id.toLowerCase())
 export const refSchema = z.object({ id: commandUuid }) satisfies z.ZodType<PortalInput["get"]>
 /** The logo upload: the association's id and a PNG or JPEG of at most 1 MiB. */
@@ -119,7 +198,7 @@ export const saveProfileSchema = z.object({
   ...base,
   action: z.literal("save"),
   requestId: commandUuid.nullable(),
-  profile: profileSchema,
+  profile: profileInputSchema,
   explanation: text,
 })
 export const commandSchema = z.discriminatedUnion("action", [
@@ -127,7 +206,18 @@ export const commandSchema = z.discriminatedUnion("action", [
   z.object({ ...base, action: z.literal("submit"), requestId: commandUuid }),
   z.object({ ...base, action: z.literal("reply"), requestId: commandUuid, explanation: reason }),
   z.object({ ...base, action: z.literal("withdraw"), requestId: commandUuid }),
-  z.object({ ...base, action: z.literal("access"), explanation: reason }),
+  z.object({
+    ...base,
+    action: z.literal("access"),
+    explanation: reason,
+    verification: accessVerificationSchema.optional(),
+  }),
+  z.object({
+    ...base,
+    action: z.literal("confirmAccess"),
+    requestId: commandUuid,
+    decision: z.enum(["confirm", "decline"]),
+  }),
   z.object({ ...base, action: z.literal("invite"), email: z.email().max(320), role: roleSchema, explanation: reason }),
   z.object({
     ...base,
@@ -159,7 +249,7 @@ export const commandSchema = z.discriminatedUnion("action", [
   z.object({ ...base, action: z.literal("revoke"), sub: z.string().min(1).max(200), reason }),
   // The Direttivo's direct changes, without a request to approve.
   /** Saves and publishes the profile at once. */
-  z.object({ ...base, action: z.literal("publish"), profile: profileSchema, note: text }),
+  z.object({ ...base, action: z.literal("publish"), profile: profileInputSchema, note: text }),
   /** Changes an active representative's role. */
   z.object({ ...base, action: z.literal("role"), sub: z.string().min(1).max(200), role: roleSchema, reason }),
   /** Adds the account that uses `email` as a representative at once, without an invitation to accept. */
@@ -192,6 +282,7 @@ export const applicantActions = [
   "reply",
   "withdraw",
   "access",
+  "confirmAccess",
   "invite",
   "membership",
   "leave",
@@ -261,12 +352,16 @@ export const EVENT_STATUSES = everyMember<EventStatus>()([
   "cancelled",
 ])
 export const eventStatus = z.enum(EVENT_STATUSES)
+/** At most milliseconds, as the backend stores them. */
+const eventTime = z.iso
+  .datetime({ offset: true })
+  .refine((s) => !/\.\d{4,}/.test(s), "Give the time to the millisecond at most")
 export const eventContentSchema = z.object({
   title: storedText(z.string().trim().max(200)),
   descriptionIt: storedText(z.string().trim().max(5000)),
   descriptionEn: storedText(z.string().trim().max(5000)),
-  startsAt: z.iso.datetime({ offset: true }).nullable(),
-  endsAt: z.iso.datetime({ offset: true }).nullable(),
+  startsAt: eventTime.nullable(),
+  endsAt: eventTime.nullable(),
   online: z.boolean(),
   /** Where it takes place, as the association writes it (a room, an address). */
   venue: storedText(z.string().trim().max(300)),
@@ -381,5 +476,6 @@ export const posterFormSchema = z.instanceof(FormData).transform((form, ctx) => 
   }
   return form
 })
+export type ProfileInput = z.infer<typeof profileInputSchema>
 export type Command = z.infer<typeof commandSchema>
 export type EventCommand = z.infer<typeof eventCommandSchema>

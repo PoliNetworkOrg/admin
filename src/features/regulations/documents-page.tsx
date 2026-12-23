@@ -21,6 +21,8 @@ import {
   IconButton,
   InlineAlert,
   SectionHeading,
+  Sensitive,
+  SensitiveDetails,
   Spinner,
   StatusBadge,
   useOpenGeneration,
@@ -34,6 +36,7 @@ import { NewDocumentDialog } from "./new-document-dialog"
 import { DOCUMENT_KIND_LABELS, formatDay } from "./regulations-format"
 import { failureMessage, useRefreshAfter } from "./regulations-hooks"
 import { createRegulationDocument, syncRegulationDocuments } from "./regulations-manage.functions"
+import { DocumentTitle } from "./regulations-ui"
 import { DOCUMENT_KINDS, type DocumentInfo, type DocumentKind, type SyncResult } from "./regulations.types"
 
 /** One line under each section's title: the kinds are easy to confuse. */
@@ -241,7 +244,10 @@ function SkippedAlert({ result }: { result: SyncResult }) {
   return (
     <InlineAlert tone="warning">
       <p className="font-medium">
-        {plural(result.skipped.length, "documento non importato", "documenti non importati")}:
+        <SensitiveDetails>
+          {plural(result.skipped.length, "documento non importato", "documenti non importati")}
+        </SensitiveDetails>
+        :
       </p>
       <ul className="mt-0.5 flex flex-col gap-0.5">
         {result.skipped.map((item) => (
@@ -272,17 +278,24 @@ function KindTile({ icon: Icon }: { icon: typeof Landmark }) {
 const keep = (text: string) => text.replaceAll(" ", "\u00a0")
 
 /** The version in force and the drafts, in one line that wraps between phrases. */
-function documentMeta(document: DocumentInfo) {
+function DocumentMeta({ document }: { document: DocumentInfo }) {
   const latest = document.latestVersion
-  const parts = [
-    latest
-      ? `${document.origin === "upload" ? "PDF caricato, " : ""}${keep(`versione ${latest.label}`)} ${keep(`del ${formatDay(latest.publishedAt)}`)}`
-      : "Nessuna versione pubblicata",
-    document.openDrafts ? keep(plural(document.openDrafts, "bozza aperta", "bozze aperte")) : null,
-    document.inApproval ? keep("una in approvazione") : null,
-  ].filter((part) => part !== null)
-  const line = parts.join("\u00a0· ")
-  return line.charAt(0).toUpperCase() + line.slice(1)
+  const version = latest
+    ? `${document.origin === "upload" ? "PDF caricato, " : ""}${keep(`versione ${latest.label}`)} ${keep(`del ${formatDay(latest.publishedAt)}`)}`
+    : "Nessuna versione pubblicata"
+  return (
+    <>
+      {version.charAt(0).toUpperCase() + version.slice(1)}
+      {document.openDrafts ? (
+        <>
+          {"\u00a0· "}
+          <Sensitive>{document.openDrafts}</Sensitive>
+          {keep(document.openDrafts === 1 ? " bozza aperta" : " bozze aperte")}
+        </>
+      ) : null}
+      {document.inApproval ? `\u00a0· ${keep("una in approvazione")}` : null}
+    </>
+  )
 }
 
 /** An active document: the whole card opens it. */
@@ -295,8 +308,12 @@ function DocumentCard({ document }: { document: DocumentInfo }) {
     >
       <KindTile icon={KIND_ICONS[document.kind]} />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="truncate text-sm leading-5 font-medium text-(--pn-fg)">{document.title}</span>
-        <span className="text-xs leading-4 text-pretty text-(--pn-fg-muted)">{documentMeta(document)}</span>
+        <span className="truncate text-sm leading-5 font-medium text-(--pn-fg)">
+          <DocumentTitle document={document} />
+        </span>
+        <span className="text-xs leading-4 text-pretty text-(--pn-fg-muted)">
+          <DocumentMeta document={document} />
+        </span>
       </span>
       <ChevronRight aria-hidden className="size-4 shrink-0 text-(--pn-fg-muted)" />
     </Link>
@@ -325,7 +342,9 @@ function CreationCard({ document, onRetry }: { document: DocumentInfo; onRetry: 
       <KindTile icon={GitPullRequest} />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="min-w-0 text-sm leading-5 font-medium break-words text-(--pn-fg)">{document.title}</span>
+          <span className="min-w-0 text-sm leading-5 font-medium break-words text-(--pn-fg)">
+            <DocumentTitle document={document} />
+          </span>
           <StatusBadge tone={failed ? "danger" : creation?.error ? "warning" : "brand"} className="shrink-0">
             {failed ? "Non creato" : "In creazione"}
           </StatusBadge>
@@ -334,9 +353,14 @@ function CreationCard({ document, onRetry }: { document: DocumentInfo; onRetry: 
           <p className="text-xs leading-4 text-pretty text-(--pn-danger-fg)">{creation.error}</p>
         ) : (
           <p className="text-xs leading-4 text-pretty text-(--pn-fg-muted)">
-            {creation
-              ? `${keep(pr)} di ${keep(creation.startedBy.name)}, ${formatDay(creation.startedAt)}: compare qui appena viene unita.`
-              : "In attesa della pull request."}
+            {creation ? (
+              <>
+                {keep(pr)} di <Sensitive>{keep(creation.startedBy.name)}</Sensitive>, {formatDay(creation.startedAt)}:
+                compare qui appena viene unita.
+              </>
+            ) : (
+              "In attesa della pull request."
+            )}
           </p>
         )}
       </div>

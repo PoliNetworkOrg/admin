@@ -15,6 +15,8 @@ const adminWith =
 
 export const GUARDS = {
   dashboardUserMiddleware: () => true,
+  // Any signed-in account: the association portal's self-service reads. The backend scopes what each one returns.
+  associationSelfMiddleware: () => true,
   adminMiddleware: admin,
   peopleSelfMiddleware: (permissions: readonly string[]) => hasPermission(permissions, "people:self"),
   peopleReadMiddleware: adminWith("people:read"),
@@ -51,6 +53,8 @@ export const GUARDS = {
   regulationsWriteMiddleware: adminWith("regulations:write"),
   regulationsManageMiddleware: adminWith("regulations:manage"),
   regulationsRectifyMiddleware: adminWith("regulations:rectify"),
+  projectSelfMiddleware: () => true,
+  projectReviewMiddleware: adminWith("projects:review"),
 } satisfies Record<string, (permissions: readonly string[]) => boolean>
 
 export type Guard = keyof typeof GUARDS

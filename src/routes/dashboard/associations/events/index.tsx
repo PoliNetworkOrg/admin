@@ -7,7 +7,7 @@ import { EventQueue } from "@/features/association-portal/portal-calendar"
 import { getPortalEventQueue } from "@/features/association-portal/portal-review.functions"
 import { eventStatus } from "@/features/association-portal/portal.contract"
 
-// By default the queue opens on what waits for a decision; "all" lists every status.
+// By default the queue lists every status, what waits for a decision first.
 const statusFilter = z.union([eventStatus, z.literal("all")])
 
 export const Route = createFileRoute("/dashboard/associations/events/")({
@@ -15,7 +15,7 @@ export const Route = createFileRoute("/dashboard/associations/events/")({
     const status = statusFilter.safeParse(search.status)
     return status.success ? { status: status.data } : {}
   },
-  loaderDeps: ({ search }) => ({ status: search.status ?? "submitted" }),
+  loaderDeps: ({ search }) => ({ status: search.status ?? "all" }),
   loader: async ({ deps }) => ({
     status: deps.status,
     events: await getPortalEventQueue({ data: deps.status === "all" ? {} : { status: deps.status } }),

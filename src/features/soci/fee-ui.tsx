@@ -1,8 +1,8 @@
 import { useServerFn } from "@tanstack/react-start"
 import { CircleCheck, CircleX, Copy, ExternalLink } from "lucide-react"
-import { useEffect, useMemo, useState } from "react"
+import { type ReactNode, useEffect, useMemo, useState } from "react"
 
-import { IconButton, InlineAlert, Spinner } from "@/components/primitives"
+import { IconButton, InlineAlert, Sensitive, sensitive, Spinner, useUnlessPrivate } from "@/components/primitives"
 import { appToast } from "@/components/shell"
 import { PdfViewer, usePdfBytes } from "@/features/esign/pdf-viewer"
 import { formatDay } from "@/features/people/people-format"
@@ -24,7 +24,7 @@ export function FeeBadge({ status }: { status: Fee["status"] | null }) {
 }
 
 /** One line on what happened to a fee: the payment, the upload waiting for review, or the last rejection. */
-export function feeSummary(fee: Fee) {
+export function feeSummaryText(fee: Fee) {
   if (fee.status === "paid" && fee.payment) {
     const method = PAYMENT_METHOD[fee.payment.method]
     return `${fee.payment.method === "admission" ? method : `Paid ${formatDay(fee.payment.paidOn)} · ${method}`}${
@@ -36,6 +36,33 @@ export function feeSummary(fee: Fee) {
   if (fee.status === "exempt") return "Admitted in the summer: no fee this year"
   if (fee.lastRejection) return `Receipt rejected ${formatDay(fee.lastRejection.at)}: ${fee.lastRejection.reason}`
   return `${formatEuro(fee.amountCents)} to pay`
+}
+
+/** `feeSummaryText` with the amount declared, the payment's note and the rejection's reason hidden in privacy mode. */
+export function feeSummary(fee: Fee): ReactNode {
+  if (fee.status === "paid" && fee.payment) {
+    const method = PAYMENT_METHOD[fee.payment.method]
+    return (
+      <>
+        {fee.payment.method === "admission" ? method : `Paid ${formatDay(fee.payment.paidOn)} · ${method}`}
+        {fee.payment.note ? sensitive` · ${fee.payment.note}` : null}
+      </>
+    )
+  }
+  if (fee.status === "uploaded" && fee.upload)
+    return (
+      <>
+        {sensitive`Transfer of ${formatEuro(fee.upload.declaredCents)} on ${formatDay(fee.upload.transferDate)}`} ·
+        uploaded {formatDay(fee.upload.uploadedAt)}
+      </>
+    )
+  if (fee.lastRejection && fee.status !== "exempt")
+    return (
+      <>
+        Receipt rejected {formatDay(fee.lastRejection.at)}: <Sensitive>{fee.lastRejection.reason}</Sensitive>
+      </>
+    )
+  return feeSummaryText(fee)
 }
 
 /** The declared amount, when it isn't the fee's: the Direttivo checks it against the receipt. */
@@ -59,6 +86,7 @@ function openInNewTab(file: FeeFile) {
  */
 export function ReceiptPreview({ fileId, fileName }: { fileId: string; fileName: string }) {
   const fetchFile = useServerFn(getFeeFile)
+  const unlessPrivate = useUnlessPrivate()
   const load = useMemo(() => () => fetchFile({ data: { fileId } }), [fetchFile, fileId])
   const { data: file, failed } = useLoaded(load)
   const bytes = usePdfBytes(file?.contentType === "application/pdf" ? file.base64 : null)
@@ -77,7 +105,7 @@ export function ReceiptPreview({ fileId, fileName }: { fileId: string; fileName:
   const open = (
     <IconButton
       label="Open in a new tab"
-      ariaLabel={`Open ${fileName} in a new tab`}
+      ariaLabel={unlessPrivate(`Open ${fileName} in a new tab`, "Open the receipt in a new tab")}
       icon={ExternalLink}
       onClick={() => openInNewTab(file)}
     />
@@ -87,13 +115,16 @@ export function ReceiptPreview({ fileId, fileName }: { fileId: string; fileName:
     <figure className="flex flex-col gap-2">
       <div className="grid h-80 place-items-center overflow-auto rounded-(--pn-r-4) border border-(--pn-line) bg-(--pn-sunken) p-2">
         <img
+          data-private=""
           src={`data:${file.contentType};base64,${file.base64}`}
-          alt={`Transfer receipt ${fileName}`}
+          alt={unlessPrivate(`Transfer receipt ${fileName}`, "Transfer receipt")}
           className="max-h-full max-w-full rounded-(--pn-r-2) object-contain"
         />
       </div>
       <figcaption className="flex items-center justify-between gap-2 text-xs text-(--pn-fg-muted)">
-        <span className="truncate">{fileName}</span>
+        <span className="truncate">
+          <Sensitive>{fileName}</Sensitive>
+        </span>
         {open}
       </figcaption>
     </figure>

@@ -1,6 +1,6 @@
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { Download, X } from "lucide-react"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 
 import {
   buttonMotion,
@@ -10,6 +10,7 @@ import {
   InlineAlert,
   scrimClasses,
   Spinner,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { dialogDescriptionText, dialogPanel, dialogTitleText } from "@/components/primitives/confirm-dialog"
 import { Button } from "@/components/ui/button"
@@ -26,9 +27,11 @@ export type PdfBytes = { fileName: string; bytes: Uint8Array }
 
 /** What a `PdfDialog` shows: its header, and how to fetch the file, called each time the dialog opens. */
 export type PdfDocument = {
-  title: string
+  title: ReactNode
   /** One line under the title: what this PDF is ("In vigore · Approvato dal Consiglio Direttivo…"). */
-  description?: string
+  description?: ReactNode
+  /** A version of a public document, published: its pages stay readable in privacy mode. */
+  publicDocument?: boolean
   load: () => Promise<PdfFile | PdfBytes>
   /** Shown when `load` fails and the backend gave no Italian reason. */
   failure?: string
@@ -75,6 +78,7 @@ export function PdfDialog({
   onOpenChange: (open: boolean) => void
   document: PdfDocument | null
 }) {
+  const unlessPrivate = useUnlessPrivate()
   const popupRef = useRef<HTMLDivElement>(null)
   // Fetched once per document (each `show` passes a new one) and again on Riprova; kept while the dialog closes.
   const [attempt, setAttempt] = useState(0)
@@ -157,10 +161,11 @@ export function PdfDialog({
                 fill={false}
                 className="min-h-0"
                 locale="it"
+                publicDocument={settled?.document.publicDocument ?? false}
                 toolbarStart={
                   <IconButton
                     label="Scarica PDF"
-                    ariaLabel={`Scarica ${file.fileName}`}
+                    ariaLabel={`Scarica ${settled?.document.publicDocument ? file.fileName : unlessPrivate(file.fileName, "il PDF")}`}
                     icon={Download}
                     onClick={() => downloadPdf(file)}
                   />

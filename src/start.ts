@@ -34,6 +34,16 @@ const originCheckMiddleware = createMiddleware().server(async ({ request, next }
     setResponseHeader("Referrer-Policy", "no-referrer")
     setResponseHeader("Cache-Control", "private, no-store")
   }
+  // An invitation to manage a project, likewise: the email's `?token=` becomes a handle and a sealed cookie at once.
+  if (/^\/projects\/invite\/?$/.test(pathname)) {
+    if (request.method === "GET" && url.searchParams.has("token")) {
+      const { stageProjectInvitation } = await import("@/features/project-portal/project-invitation.server")
+      return stageProjectInvitation(url.searchParams.get("token"))
+    }
+    const { setResponseHeader } = await import("@tanstack/react-start/server")
+    setResponseHeader("Referrer-Policy", "no-referrer")
+    setResponseHeader("Cache-Control", "private, no-store")
+  }
   if (request.method === "POST" && pathname.startsWith(process.env.TSS_SERVER_FN_BASE || "/_serverFn/")) {
     const { uploadPortalLogo } = await import("@/features/association-portal/portal.functions")
     const uploadPath = new URL(uploadPortalLogo.url, url).pathname
@@ -45,6 +55,17 @@ const originCheckMiddleware = createMiddleware().server(async ({ request, next }
       // Leave room for multipart headers and the association id.
       if (!(await withinRequestSize(request, LOGO_MAX_BYTES + 16 * 1024)))
         return new Response("Il logo non può superare 1 MB", { status: 413 })
+    }
+    // A project's logo, likewise (the Progetti portal's owners, PNG or JPEG up to 1 MiB).
+    const { uploadProjectLogo } = await import("@/features/project-portal/project-portal.functions")
+    const projectLogoPath = new URL(uploadProjectLogo.url, url).pathname
+    if (pathname === projectLogoPath || pathname.startsWith(`${projectLogoPath}/`)) {
+      const [{ MAX_PROJECT_LOGO_BYTES }, { withinRequestSize }] = await Promise.all([
+        import("@/features/project-portal/project-portal.types"),
+        import("@/server/request-size"),
+      ])
+      if (!(await withinRequestSize(request, MAX_PROJECT_LOGO_BYTES + 16 * 1024)))
+        return new Response("Il logo non può superare 1 MiB", { status: 413 })
     }
     // The poster, likewise: the framework buffers the whole body before the validator can refuse it.
     const { uploadPortalPoster } = await import("@/features/association-portal/event.functions")

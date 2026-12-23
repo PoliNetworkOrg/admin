@@ -21,6 +21,7 @@ import {
   approveDraftInput,
   createRegulationDocument,
   emanateDraft,
+  getDraftsInApprovalCount,
   regenerateDiff,
   syncRegulationDocuments,
   uploadRegulationDocument,
@@ -313,6 +314,10 @@ export const regulationsOperations: Operation[] = [
   }),
 
   // Presidente and Segretario (regulations:manage)
+  read("regulations.drafts.inApprovalCount", getDraftsInApprovalCount, {
+    guard: "regulationsManageMiddleware",
+    description: "How many drafts wait for their approval to be recorded.",
+  }),
   write("regulations.drafts.approve", approveDraft, {
     guard: "regulationsManageMiddleware",
     input: approveDraftInput,

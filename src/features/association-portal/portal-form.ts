@@ -127,7 +127,6 @@ export async function submitProfile(
 
 const fieldLabel = new Map([
   ["name", "Nome ufficiale"],
-  ["acronym", "Acronimo"],
   ["descriptionIt", "Descrizione italiana"],
   ["descriptionEn", "Descrizione inglese"],
   ["email", "Email"],
@@ -161,6 +160,15 @@ export function parseForm<T extends z.ZodType>(schema: T, value: z.input<T>, lin
   const linkIndex = linkAt >= 0 ? Number(path[linkAt + 1]) : Number.NaN
   const linkNumber = links?.[linkIndex] ?? linkIndex + 1
   const key = String(path.at(-1) ?? "")
+  // The lists of courses and campuses: too many, or one listed twice.
+  if (key === "courses" || key === "campuses") {
+    const what = key === "courses" ? "corsi di studio" : "sedi"
+    throw new Error(
+      issue?.code === "too_big"
+        ? `Scegli al massimo ${String(issue.maximum)} ${what}.`
+        : `Indica ogni voce di ${what} una volta sola.`
+    )
+  }
   const label = fieldLabel.get(key)
   const where = Number.isInteger(linkIndex)
     ? `Collegamento ${linkNumber}${label ? ` · ${label}` : ""}`

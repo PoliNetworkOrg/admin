@@ -11,7 +11,7 @@ Login and onboarding pages use the same tokens but not the shell.
 1. **Say it once.** Every place, control, label and number appears once per screen. Each page has one `h1` with one
    line of context under it (a total or the page's purpose); no eyebrows, and no count that repeats one already
    visible. Deep pages show a short breadcrumb ("Users / 5021007919") instead of a context line.
-2. **The chrome is for finding; the content is for doing.** Rail, panel, top bar and bottom nav locate; nothing in
+2. **The chrome is for finding; the content is for doing.** Rail, panel, top bar and bottom bar locate; nothing in
    them explains. Help lives in the page context line, empty states, field hints and dialog descriptions.
 3. **One accent, neutral everything else.** Brand blue marks the active location, the one primary action, links,
    "on" states (a visible group) and focus. Icons are `--pn-fg-muted`, except group row actions (§5); the only multicolor marks are
@@ -20,33 +20,41 @@ Login and onboarding pages use the same tokens but not the shell.
    (popover, menu, dialog, sheet, toast, drag ghost) cast a shadow.
 5. **Motion confirms, never decorates.** Animate only changes the user caused, mostly on `transform`/`opacity`, short
    and ease-out. Switching pages, sorting, filtering, paging and keyboard moves never animate; the exceptions are the
-   panel sliding in or out (§6) and the page width growing or shrinking with the full-width toggle (§3).
+   panel sliding in or out (§6), the page width growing or shrinking with the full-width toggle (§3) and Overview's
+   charts drawing themselves once per page load (§6).
+6. **Personal data and totals can be hidden.** Every name, contact, identifier and count goes through the privacy
+   primitives (§5), so the dashboard can be shown to outsiders.
 
 ## 2. Shell and wayfinding
 
 ```
-┌──────┬──────────────────────┬────────────────────────────────────────────────────────────────┐
-│ (PN) │ ✈ Telegram           │  Groups                                                         │ page header:
-│  🔍  │──────────────────────│  680 groups managed by the bot                     [+ Primary]  │ h1 + context + actions
-│ ──── │   👤 Users           │                                                                │
-│▌ ✈   │ ▌ 💬 Groups          │  [🔍 Search by group name or tag…  /] [Labels ▾] [All|Visible|Hidden] │ toolbar row
-│  💬  │   🛡 Grants          │  ┌────────────────────────────────────────────────────────────┐ │
-│  ☁   │                      │  │ Group            Telegram ID   Labels        Actions       │ │
-│  🌐  │                      │  │ Analisi 1        -1001234567   Didattica…    ⎘ ↗ │ 👁 🏷 ⇥ │ │ 52px rows
-│  ⚑•  │                      │  └────────────────────────────────────────────────────────────┘ │
-│  ☀   │                      │                                                                │
-│ (GV) │                      │                                                                │
-└──────┴──────────────────────┴────────────────────────────────────────────────────────────────┘
-  rail        panel (240px)         scrolling column: page header, toolbar row, content
+┌──────┬────────────────────┬──────────────────────────────────────────────────────────────────┐
+│ (PN) │ ✈ Telegram         │  [🔍 Search                 Ctrl K]               ⛶   👁   ☾   (GV) │ top bar
+│──────│────────────────────│──────────────────────────────────────────────────────────────────│
+│  ⌂   │   👤 Users         │  Groups                                                            │ page header:
+│ Home │ ▌ 💬 Groups        │  680 groups managed by the bot                       [+ Primary]    │ h1 + context + actions
+│ ──── │   🛡 Grants        │  [🔍 Search by group name or tag…  /] [Labels ▾] [All|Visible|Hidden] │ toolbar row
+│▌ ✈•  │                    │  ┌──────────────────────────────────────────────────────────────┐  │
+│ Tele…│                    │  │ Group            Telegram ID   Labels        Actions         │  │
+│  💬  │                    │  │ Analisi 1        -1001234567   Didattica…    ⎘ ↗ │ 👁 🏷 ⇥   │  │ 52px rows
+│ What…│                    │  └──────────────────────────────────────────────────────────────┘  │
+└──────┴────────────────────┴──────────────────────────────────────────────────────────────────┘
+  rail       panel (240px)          top bar, then one scrolling column
 ```
+
+| Width      | Rail                 | Panel | Sections of a service             | Everything else                    |
+| ---------- | -------------------- | ----- | --------------------------------- | ---------------------------------- |
+| ≥ 1100px   | 88px, icon and label | yes   | the panel                         | top bar                            |
+| 760–1099px | 64px, icon           | no    | the title in the top bar, a card  | top bar                            |
+| < 760px    | no                   | no    | the title in the top bar, a sheet | top bar without search, bottom bar |
 
 Below 760px:
 
 ```
 ┌──────────────────────────────────┐
-│ (PN) Telegram          🔍  ☀ (GV) │ top bar
-│ (👤 Users) (💬 Groups) (🛡 Grants) │ section pills, scroll with the page
-│ Groups                            │
+│ Telegram                          │ top bar: the title opens the sections
+│ Groups ▾•              👁   (GV)  │
+│──────────────────────────────────│
 │ 680 groups managed by the bot     │
 │ [        + Primary action       ] │
 │ [🔍 Search…                      ] │
@@ -55,14 +63,16 @@ Below 760px:
 │ │ -1001234567  @am1             │ │
 │ │ ⎘ ↗ │ 👁 🏷 ⇥                  │ │
 │ └───────────────────────────────┘ │
-│  ✈      💬      ☁      🌐     ⚑•   │ bottom nav, sticky
+│   ⌂       ☑ 25      🔍       ☰    │ bottom bar
+│  Home    To do    Search    Menu  │
 └──────────────────────────────────┘
 ```
 
+The two breakpoints are `shell:` and `desk:` in Tailwind.
+
 Vocabulary, used throughout:
 
-- **Service**: a rail entry (Telegram, WhatsApp, Microsoft 365, Web, Reports), plus Overview (the logo) and Account
-  (the avatar).
+- **Service**: an area with its own rail entry (Telegram, People, Web…), plus Overview (Home) and Account (the avatar).
 - **Section**: a panel entry inside a service (Telegram › Groups).
 - **Deep page**: a page under a section that is not in the panel (Telegram user, category node, tag page).
 - **Page header**: the top of every page, rendered through `PageBar`: the `h1`, one line of context and the page
@@ -70,37 +80,45 @@ Vocabulary, used throughout:
 - **Toolbar**: the row under the page header: `lead` (controls that scope the page), search, filters and `Count`.
 
 Services and sections are defined once, in `src/components/shell/nav.ts`, with each section's icon, search placeholder
-and whether it reads `?q=`; rail, panel, pills, bottom nav, command palette and Overview read from it. A service is
-drawn with `ServiceGlyph`: its `logo` when it has one, else its monochrome `icon`; the bottom nav uses its `short` label
-("M365").
+and whether it reads `?q=`; rail, panel, section picker, menu, command palette and Overview read from it, so a new area
+needs no other navigation change. A service is drawn with `ServiceGlyph`: its `logo` when it has one, else its monochrome
+`icon`. Its `short` label is for a title too long for the rail and the menu's tiles ("M365").
 
 **Where each level is named**
 
 | Level   | Named by                                                                                         |
 | ------- | ------------------------------------------------------------------------------------------------ |
-| Service | the panel header (desktop) or the top bar title (mobile); the rail only highlights it            |
-| Section | the active panel item or pill, and the page `h1` (defaults to the section title)                 |
+| Service | the panel header, or the first line of the top bar's title below 1100px; the rail highlights it  |
+| Section | the active panel item and the page `h1` (the section title by default); below 1100px the top bar |
 | Record  | the `h1` in `RecordHeader` on deep pages; the page header shows a back button and the breadcrumb |
 | Page    | Overview and Account pass their own `title` to `PageBar`                                         |
 
-**Rail** (64px, from 760px). One tab stop with roving focus (`↑/↓`, `Home/End`). The PoliNetwork logo is the link to
-Overview and uses the same active fill and 3px left indicator as every service; then Search (opens the palette), a divider and the six
-services (logos for Telegram, WhatsApp and Microsoft 365). The active service has a muted fill and a 3px accent bar on the rail's edge. Reports shows
-an accent dot while there are open reports, Signatures while documents wait for the user's signature. A service opens the last section visited in that service this session,
-else its first. Theme toggle and the account avatar (the same active fill and indicator while Account is open) sit at the bottom; sign out lives on
+Where the top bar already names the page, the `h1` stays for screen readers only; `PageBar` decides it.
+
+**Rail.** One tab stop with roving focus (`↑/↓`, `Home/End`); it scrolls when the window is too short. The logo is
+decoration; Home is the first entry, then the services in `group`s (community, channels, content, oversight) with a
+line between them. The active entry has a muted fill and a 3px accent bar on the rail's edge. A service opens the
+section last visited in it this session, else its first.
+
+**Panel.** Only for services with two or more sections. A 56px header level with the top bar, then 38px items: the
+current one has a muted fill, an accent icon and a 3px accent bar; on deep pages the parent section keeps the fill and
+accent icon without the bar (`data-ancestor`). A service may group its sections (`group` on `Section`): panel, picker
+and menu draw the group's title above its first visible section.
+
+**Top bar** (56px, every width). It shares its edges with the page below. Left: search from 1100px; below, the
+service's name over its section, one button that opens the section picker, or the service's name alone when it has a
+single section. Right: full width, privacy mode, theme (in Menu on phones) and the account avatar. Sign out lives on
 the Account page.
 
-**Panel** (240px, 200px below 1100px). Rendered only for services with two or more sections (Telegram, Microsoft 365,
-Web, Reports); WhatsApp, Overview and Account have none. A service may group its sections (`group` on `Section`): the
-panel draws each group's title, 11px uppercase and subtle, above its first visible section, and the mobile pills only
-keep the order. People groups Volunteers (Overview, Admins, Teams, Census, Linking) and Soci (Register, Fees; Deletion
-pending). A 64px header with the service icon and title, then 38px items:
-the current one has a muted fill, an accent icon and a 3px accent bar; on deep pages the parent section keeps the fill
-and accent icon without the bar (`data-ancestor`). The only counts are the open reports next to Reports › Open, the documents to sign next to Signatures › To sign and
-the receipts to review next to Soci › Fees, each as a small accent pill.
+**Bottom bar** (64px plus the safe area, phones). Home, To do, Search, Menu: four entries whatever the number of areas.
+Menu is marked while the page is in an area. **Menu** lists every area as a tile; one with several sections shows them
+in place. **To do** lists what waits for the user. Both, and the section picker, are the one `NavSheet`: a bottom sheet
+on phones, over which the bar stays usable, a card under the title on tablets.
 
-From 1440px, the panel has a reserved 240px slot even on pages without a panel, so opening a service keeps the
-content in place. Between 760px and 1439px, the content follows the panel as it opens or closes.
+**What waits for the user** (`pendingItems` in `nav.ts`, counts from `pending-counts.ts`): open reports, documents to
+sign, receipts, roles, events, requests and drafts to approve. A count shows once per place: an accent pill on its
+section and on the area's tile, an accent dot on the area in the rail and on the title, the total on To do, the list on
+To do and Overview. A count the user may not read isn't requested; zero and a failed load show nothing.
 
 **Page header.** Scrolls with the page (the page, not the document, scrolls: the column below the top bar is the
 scroll container). `h1` 24px (22px on mobile) with the context line in 14px muted, actions on the right at 40px; below
@@ -115,26 +133,19 @@ the `h1`.
 | Deep page         | `BackButton` → breadcrumb (section / parent), record actions | none; `RecordHeader` follows in the content  |
 | Overview, Account | `h1`                                                         | none                                         |
 
-**Small screens** (below 760px). Rail and panel leave the layout. A 56px top bar holds the logo (Overview), the
-service title ("PoliNetwork Admin" on Overview), Search, the theme toggle and the avatar; the service's sections follow
-as horizontally scrolling pills that scroll away with the page. The current pill stays in view after navigation,
-font loading and changes to the bar's width, including when it first appears below 760px. A 64px bottom nav lists the visible services (current one
-accent with a top bar, Reports with the open-reports dot). The device's bottom safe area adds space below the 64px
-bar. Below 360px, WhatsApp uses "WA" so all labels remain readable. With seven services, WhatsApp uses "WA" below 440px and Telegram uses "TG" below 360px. With eight (Regolamenti, "Regole"), Telegram uses "TG" below 420px. Section pills and bottom nav are the only navigation; there
-is no sheet.
-
-**Command palette** (`⌘K`/`Ctrl+K`, the rail and top bar Search, the Overview search): sections, "Find “…” in
+**Command palette** (`⌘K`/`Ctrl+K`, Search in the top bar and the bottom bar): sections, "Find “…” in
 {Service} › {Section}" for every section that reads `?q=` (Telegram users and groups, WhatsApp groups), and shell
-actions (theme, account, sign out).
+actions (theme, account, the source on GitHub, sign out).
 
 ## 3. Page templates
 
 Wrap every page body in `PageContent` and give `PageBar` the same `width` (both default to `wide`), so header and content
-share edges. All template names use the same 1280px maximum content width on desktop. The full-width toggle (Maximize /
-Minimize, pinned to the column's top-right corner, shown once the column is 1400px wide) drops that maximum on every page
-until it is pressed again; it is remembered in the browser and applied before the first paint, and header and content
-animate their shared edges together. Every route's `pendingComponent` renders the same `PageBar` (deep pages: with their `back`), so the title
-does not move when data arrives.
+share edges. All templates have the same 1280px maximum content width, except Overview: 1600px on screens from 1920px,
+where its cards gain a column. The full-width toggle (Maximize / Minimize, in the top bar, shown once the column is wide
+enough to gain from it) drops that maximum on every page until it is pressed again; it is remembered in the browser and
+applied before the first paint, and header and content animate their shared edges together. The top bar ignores the
+pointer meanwhile, so the controls that slide under it don't light up or open tooltips. Every route's `pendingComponent`
+renders the same `PageBar` (deep pages: with their `back`), so the title does not move when data arrives.
 
 | Template        | `width`    | Used by                                                        |
 | --------------- | ---------- | -------------------------------------------------------------- |
@@ -191,13 +202,20 @@ window and every control in the column has an 80px bottom scroll margin, so what
 **Settings.** `SectionCard`s in one column, each with a title and an action slot. The destructive card goes last,
 further apart, without a red border.
 
-**Overview.** A 52px search that opens the command palette; a hero card with the Telegram users total, its growth over
-the selected range and a TanStack Charts line (3M per day, 1Y per week, All per month; one 2px accent line, a light
-grid, month labels, a dashed hover guide and a tooltip with the date, total and growth), and Telegram groups, Open
-reports and Active grants as links on its right (a row under it on mobile, numbers on one baseline, labelled "Groups" rather than "Telegram groups", and without the "To
-review" flag); then "Areas": one card per service whose whole surface leads where the rail icon does, with each section
-as a 44px button (two per row on mobile). Reports › Open and Signatures › To sign carry the same accent count pill as the
-panel, from the shell's pending counts; nothing at zero or on a failed load.
+**Overview.** Three parts, in this order:
+
+1. **Key figures.** The Telegram users total, its growth over the chosen range and the chart (3M per day, 1Y per week,
+   All per month: a 2px accent line over its tinted area, from zero), then up to four totals as links. Without
+   `tg:users:read` the Telegram and WhatsApp groups lead, as one split bar.
+2. **Needs your attention.** The To do list, one cell each. Hidden from someone whose permissions have no such counts.
+3. **Areas.** One card per area the user can open, the whole card a link: one number, what it counts and one small
+   chart (`area-chart.tsx`): months, parts of a whole, amounts side by side or plain totals. Three columns, two below
+   1100px, four from 1920px; on phones one, and the lesser areas half a row with the number alone.
+
+A number appears once: a total among the key figures isn't repeated on its area's card. Each card streams on its own
+(`getOverviewArea`), aggregated on the server without names; without the permission for its numbers it lists the
+sections it opens, and a failed one says so. A new area adds an entry to `OVERVIEW_AREAS`, its loader and its card. Charts
+show only what the backend returns: no estimates, no invented trends.
 
 **States.** While a route loads, its `pendingComponent` renders `PageBar`, `PageContent` and the template's skeleton
 (`TableSkeleton`, `CardsSkeleton`, `RecordSkeleton`, `SettingsListSkeleton`, labelled "Loading {things}…"), so nothing
@@ -215,13 +233,13 @@ card surfaces and navigation bars are `#fff`, and the section panel is `#fbfcfd`
 
 | Role                | Variables                                                                                                                                                                                                                          |
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Canvas and surfaces | `--pn-bg` canvas · `--pn-surface` cards, tables · `--pn-surface-raised` popover, menu, dialog, toast · `--pn-nav` rail, panel, top bar, pills row, bottom nav                                                                      |
+| Canvas and surfaces | `--pn-bg` canvas · `--pn-surface` cards, tables · `--pn-surface-raised` popover, menu, dialog, toast · `--pn-nav` rail, top bar, bottom bar                                                                                        |
 | Fills               | `--pn-hover` every hover and menu highlight (a faint brand tint over any surface) · `--pn-hover-line` hover borders · `--pn-muted` skeleton, neutral fills · `--pn-nav-active` active panel item · `--pn-scrim` backdrop (no blur) |
 | Lines               | `--pn-line` static borders · `--pn-line-strong` inputs, dividers on muted fills                                                                                                                                                    |
 | Text                | `--pn-fg` · `--pn-fg-muted` secondary text and icons · `--pn-fg-subtle` placeholders, disabled, decorative glyphs; never information                                                                                               |
 | Accent              | `--pn-accent(-hover)` text, icons, links · `--pn-accent-solid(-hover, -fg)` primary button · `--pn-accent-soft(-hover)` active/selected fills · `--pn-focus` · `--pn-selection`                                                    |
 | Status              | `--pn-{success,warning,danger}-{fg,bg,solid}`, `--pn-info-{fg,bg}`                                                                                                                                                                 |
-| Charts              | paints are the same variables: `--pn-accent-solid` line, `--pn-line` grid, `--pn-fg-muted` labels, so charts follow the theme without rebuilding                                                                                   |
+| Charts              | paints are the same variables: `--pn-accent-solid` line and bars, `--pn-chart-soft` the second part or months to come, `--pn-line-strong` what is missing, `--pn-line` grid, `--pn-fg-muted` labels                                |
 | Elevation           | `--pn-shadow-float` popover, menu, toast · `--pn-shadow-modal` dialog, sheet · `--pn-media-ring` images, avatars                                                                                                                   |
 | Radii               | `--pn-r-1` 4 kbd, swatches · `-2` 6 menu items · `-3` 8 buttons, rail and panel items · `-4` 10 popovers, inner tiles · `-5` 12 cards, tables, toasts · 14 dialogs, hero and area cards · `-full` badges, pills, avatars           |
 | Motion              | `--pn-ease-out`, `--pn-ease-in`, `--pn-ease-move`                                                                                                                                                                                  |
@@ -241,7 +259,7 @@ section headings · 18/600 dialog titles, empty-state titles · 24/600 page `h1`
 `h1`, stat numbers · 44/600 the Overview users total. Weights 400/500/600, and never change on hover, active or
 selected. No uppercase (no eyebrows, no uppercase table headers; the
 IT/EN language codes are the exception) and no italic. Numbers, counts and dates get `tabular-nums` and never wrap.
-Headings `text-wrap: balance`, body `pretty`. Truncate with an ellipsis plus a `title`. Use `…`, not three dots. Inputs
+Headings `text-wrap: balance`, body `pretty`. Truncate with an ellipsis plus a `Hint`. Use `…`, not three dots. Inputs
 are 16px on coarse pointers (no iOS zoom).
 
 **Focus.** One global ring (`:focus-visible`, `--pn-focus`) in `styles.css`; inputs swap it for a border plus soft ring;
@@ -311,6 +329,21 @@ confirm dialog. Every icon button has an `aria-label` and a tooltip with the sam
 `className={buttonMotion}`; pending actions use `LoadingButton` (spinner, `disabled`, `aria-busy`, motion included).
 Labels are verb + object in sentence case ("Add group", "Publish 12 groups").
 
+**Privacy mode** (`sensitive.tsx`, the eye in the top bar). For showing the dashboard to outsiders: a browser
+preference, not an access control. Every letter and digit of a sensitive value is replaced and blurred, so its layout
+stays and nothing readable is left on screen. The server reads the cookie, so the real values never show while loading.
+
+- **Hidden:** names, emails, usernames, IDs, member numbers, codici fiscali, IBANs, receipts, avatars, messages,
+  documents that aren't public, and every total. **Readable:** group titles, teams, roles, labels, public documents and
+  regulation titles, event titles, dates, statuses and interface text.
+- Text: `Sensitive`; a sentence with numbers or emails in it, `SensitiveDetails`; a toast or dialog text,
+  ``sensitive`${name} added.` ``. Page descriptions, counts, badges, toasts, dialog titles and copyable values already do
+  it. A picture, PDF or editor gets `data-private`, which only blurs it. Text is blurred by its own shadow, never by
+  `filter`: a page has a hundred values, and as many filters drop frames in every animation.
+- `aria-label`, `alt`, `placeholder`: `unlessPrivate(text, generic)`. The tab's title never holds personal data.
+- Fields show dots; one that never holds personal data opts out with `data-privacy-visible`.
+- Charts keep their shape and dates and hide every value: axis, tooltip and description.
+
 **Dialogs.** Forms use `FormDialog` (`md` one column, `lg` two columns or steppers); confirmations use `ConfirmDialog`
 (460px `AlertDialog`, no close button, no outside-click close, focus on Cancel). 14px panel radius; header: 18px title
 and 14px description, no eyebrow; confirmations lead with a 40px icon tile (danger-tinted for destructive ones, a
@@ -378,7 +411,8 @@ ends, then its outcome in the same toast (`id`), an error kept until dismissed w
 when a row disappears (optimistic removal, confirmed delete) `useFocusAfterRemoval` keeps focus in the list. Color is
 never the only signal: a link inside a sentence is underlined at rest (`inlineLink`). Hit areas are at least 36px,
 including mobile pagination, segment and chart-range options, copyable IDs/tags, PDF links, label chips that remove a
-selection and tree expanders. Enlarge the clickable area independently of the icon.
+selection and tree expanders. Enlarge the clickable area independently of the icon: `tap-target` brings a small control to
+44px for a finger.
 DOM order matches visual order, with one exception: in their two-column layout the signature request and batch pages
 keep the action card first in the DOM though it sits right of the viewer, so its primary is the first stop after the
 page bar, as it is in the single column.
@@ -395,7 +429,9 @@ Shared classes live in `primitives/motion.ts` (`buttonMotion`, `floatingMotion`,
 | Popover, menu, combobox list                                                           | opacity + scale .97→1 from the trigger, 160ms in / 120ms out (`floatingMotion`)                                                                                                                                          |
 | Dialog and scrim                                                                       | opacity (+ scale .97 on the panel), 200ms in / 150ms out (`dialogMotion`)                                                                                                                                                |
 | Bottom sheet (dialogs below 760px)                                                     | slide up with the dialog fade, 200ms in / 150ms out                                                                                                                                                                      |
-| Panel appearing or leaving                                                             | panel slides as a transform, 220ms in / 180ms out; below 1440px the content follows; from 1440px its reserved slot keeps content stationary; width never animates                                                        |
+| Panel appearing or leaving                                                             | panel and content slide as transforms, 220ms in / 180ms out; width never animates                                                                                                                                        |
+| Navigation sheet (Menu, To do, sections)                                               | phones: slides up from behind the bottom bar, 220ms in / 150ms out; tablets: a 160ms fade                                                                                                                                |
+| Overview's charts, once per page load                                                  | the line drawn left to right in 700ms, bars from their baseline in 420ms, 25ms apart; none with reduced motion                                                                                                           |
 | Accordion, collapsible, tree                                                           | `grid-template-rows` 0fr→1fr 200ms (`--pn-ease-move`) + content opacity; chevron rotates                                                                                                                                 |
 | Drag (Projects)                                                                        | ghost lifts instantly; siblings move 160ms; drop settles 200ms                                                                                                                                                           |
 | Optimistic row removal                                                                 | opacity out 120ms, then unmount without height animation                                                                                                                                                                 |
@@ -446,13 +482,12 @@ Italian ("Crea bozza", "Bozza creata.", "Non è stato possibile creare la bozza.
 
 Rules that the templates above don't imply.
 
-- **Overview**: the hero stats link to their section; a service that failed to load shows `—` and one warning alert
-  with Retry. The users chart reads `tg.users.getCreationHistory` (new users per Europe/Rome day, from `created_at`)
-  through `getTelegramUserHistory`; the range buckets are computed in the browser. The chart is 200px high on mobile,
-  marks the latest point and pins the tooltip/crosshair on tap (tap again, outside, or Esc dismisses). Only
-  keyboard `:focus-visible` draws the app focus ring. Without `tg:users:read` the hero
-  shows only the stats; while the backend lacks the procedure, or refuses it as unauthenticated (agent mode calls
-  the backend anonymously and the procedure is token-only), the chart is left out and the total stays.
+- **Overview**: a total that failed to load shows `—` and one warning alert with Retry. The users chart reads
+  `tg.users.getCreationHistory` (new users per Europe/Rome day, from `created_at`) through `getTelegramUserHistory`; the
+  range buckets are computed in the browser. It marks the latest point and pins the tooltip and crosshair on tap (tap
+  again, outside, or Esc dismisses). Only keyboard `:focus-visible` draws the app focus ring. While the backend lacks
+  the procedure, or refuses it as unauthenticated (agent mode calls it anonymously and the procedure is token-only), the
+  chart is left out and the total stays.
 - **Account**: the exemplar Settings page. Passkeys and sessions load together and share one Retry. Sign out needs no
   confirmation (signing in again undoes it).
 - **Telegram users**: no create action (users appear once the bot sees them); search strips a leading `@`.
@@ -500,7 +535,7 @@ Rules that the templates above don't imply.
 - **Reports**: rows group duplicates (`×n`), but counts and the panel badge count individual reports. Open is
   oldest-first, Closed newest-first. Closed columns are Reference, Status, Issue, Details, Date; mobile status and issue sit at the
   top right of the reference, and absent details render nothing. Report links are monospace; missing groups have
-  their own icon. The rail and bottom nav show a dot on Reports while any report is open.
+  their own icon.
 - **Signatures**: the request and batch pages put the PDF viewer (pdf.js, so every browser renders the same) left of
   a 360px column once the page content is 896px wide (a container query, so the viewer keeps about 520px; windows
   from about 1270px with the panel). There the page doesn't scroll: the viewer fills the window, the action card sits

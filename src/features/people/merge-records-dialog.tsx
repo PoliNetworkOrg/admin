@@ -3,7 +3,16 @@ import { useServerFn } from "@tanstack/react-start"
 import { ArrowRight, Combine } from "lucide-react"
 import { type ReactNode, useDeferredValue, useState } from "react"
 
-import { Chip, FormDialog, InlineAlert, RadioCard, RadioCardGroup } from "@/components/primitives"
+import {
+  Chip,
+  FormDialog,
+  InlineAlert,
+  RadioCard,
+  RadioCardGroup,
+  Sensitive,
+  sensitive,
+  SensitiveDetails,
+} from "@/components/primitives"
 import { appToast, SearchField } from "@/components/shell"
 import { Button } from "@/components/ui/button"
 import { pluralize } from "@/lib/format"
@@ -21,7 +30,7 @@ import {
 } from "./people-format"
 import { errorMessage, useRefreshAfter, useReloadAfterFailure } from "./people-hooks"
 import { peopleReasonOf } from "./people-reasons"
-import { AssignmentBadge, PersonAvatar, RefusalText, Row, Rows, StateBadge } from "./people-ui"
+import { AssignmentBadge, hidingIn, PersonAvatar, RefusalText, Row, Rows, StateBadge } from "./people-ui"
 import { mergePersons } from "./people-write.functions"
 import type { MergedAssignment, MergeFilledField, MergeResult, PersonRow } from "./types"
 
@@ -90,14 +99,22 @@ function RecordSide({
       <span className="flex items-center gap-2.5">
         <PersonAvatar name={personName(person)} size={32} />
         <span className="flex min-w-0 flex-col">
-          <span className="text-[14px] font-medium [overflow-wrap:anywhere]">{personName(person)}</span>
-          <span className="font-mono text-xs text-(--pn-fg-muted)">{person.id}</span>
+          <span className="text-[14px] font-medium [overflow-wrap:anywhere]">
+            <Sensitive>{personName(person)}</Sensitive>
+          </span>
+          <span className="font-mono text-xs text-(--pn-fg-muted)">
+            <Sensitive>{person.id}</Sensitive>
+          </span>
         </span>
       </span>
       <dl className="flex flex-col gap-2">
         {line("Account", <StateBadge state={ACCOUNT_STATUS[person.account.status]} />)}
-        {line("Contact email", person.contactEmail, "contactEmail")}
-        {line("Phone", person.phone, "phone")}
+        {line(
+          "Contact email",
+          person.contactEmail ? <Sensitive>{person.contactEmail}</Sensitive> : null,
+          "contactEmail"
+        )}
+        {line("Phone", person.phone ? <Sensitive>{person.phone}</Sensitive> : null, "phone")}
         {line("Course", person.course?.name ?? null, "courseCode")}
         {line("Campus", person.campus ? CAMPUS_LABEL[person.campus] : null, "campus")}
       </dl>
@@ -224,20 +241,21 @@ export function MergeRecordsDialog({
       throw new Error(errorMessage(caught, "Couldn't merge the records."), { cause: caught })
     }
     const message = `${result.remove.name} (${removed}) merged into ${result.keep.name} (${kept}).`
+    const hide = [result.remove.name, removed, result.keep.name, kept]
     // This page's record may be the one that's gone: open the one that stays.
     if (kept !== person.id) {
       onOpenChange(false)
       try {
         await navigate({ to: "/dashboard/people/$personId", params: { personId: kept } })
         await router.invalidate({ sync: true })
-        appToast.success(message)
+        appToast.success(hidingIn(message, hide))
       } catch (caught) {
         console.error(caught)
-        appToast.warning(`${message.replace(/\.$/, "")}, but the page couldn't refresh.`)
+        appToast.warning(hidingIn(`${message.replace(/\.$/, "")}, but the page couldn't refresh.`, hide))
       }
       return
     }
-    await refresh(message)
+    await refresh(message, "success", hide)
     onOpenChange(false)
   }
 
@@ -269,12 +287,19 @@ export function MergeRecordsDialog({
                   key={candidate.id}
                   value={candidate.id}
                   lead={<PersonAvatar name={personName(candidate)} />}
-                  label={personName(candidate)}
+                  label={<Sensitive>{personName(candidate)}</Sensitive>}
                   description={
                     <span className="flex flex-col gap-1">
                       <span className="font-mono [overflow-wrap:anywhere]">
-                        {candidate.id}
-                        {candidate.contactEmail ? ` · ${candidate.contactEmail}` : ""}
+                        <Sensitive>{candidate.id}</Sensitive>
+                        {candidate.contactEmail ? (
+                          <>
+                            {" "}
+                            · <Sensitive>{candidate.contactEmail}</Sensitive>
+                          </>
+                        ) : (
+                          ""
+                        )}
                       </span>
                       {hints.length ? (
                         <span className="flex flex-wrap gap-1">
@@ -297,7 +322,7 @@ export function MergeRecordsDialog({
               <RadioCard
                 key={candidate.id}
                 value={candidate.id}
-                label={`Keep ${personName(candidate)} (${candidate.id})`}
+                label={sensitive`Keep ${personName(candidate)} (${candidate.id})`}
                 description={
                   candidate.account.status === "linked" && candidate.account.method === "auth"
                     ? "Created by People for a role given in PoliNetwork Auth."
@@ -309,7 +334,9 @@ export function MergeRecordsDialog({
             ))}
           </RadioCardGroup>
         ) : null}
-        {refusal ? <InlineAlert>{refusal}</InlineAlert> : null}
+        {refusal && keep && remove ? (
+          <InlineAlert>{hidingIn(refusal, [personName(keep), keep.id, personName(remove), remove.id])}</InlineAlert>
+        ) : null}
       </div>
     )
   }
@@ -339,9 +366,9 @@ export function MergeRecordsDialog({
 
         <section className="flex flex-col gap-1.5">
           <h3 className="text-[14px] font-medium">
-            Roles on {result.keep.name} after the merge
+            Roles on <Sensitive>{result.keep.name}</Sensitive> after the merge
             <span className="ml-1.5 text-(--pn-fg-muted)">
-              · {pluralize(moved, "assignment")} {moved === 1 ? "moves" : "move"}
+              · <SensitiveDetails>{pluralize(moved, "assignment")}</SensitiveDetails> {moved === 1 ? "moves" : "move"}
             </span>
           </h3>
           {result.assignments.length ? (
@@ -357,7 +384,7 @@ export function MergeRecordsDialog({
                         {assignment.endedOn ? (refusedStart(assignment) ? " (refused)" : " (ended)") : ""}
                       </span>
                     }
-                    meta={assignmentMeta(assignment)}
+                    meta={<SensitiveDetails>{assignmentMeta(assignment)}</SensitiveDetails>}
                     detail={
                       assignment.outcome === "dropped" ||
                       ((assignment.status === "refused" || assignment.status === "needs_approval") &&
@@ -394,39 +421,49 @@ export function MergeRecordsDialog({
 
         <ul className="flex list-disc flex-col gap-1.5 pl-5 text-[13px]">
           <li>
-            {gaps.length
-              ? `${gaps.map((field) => FIELD_LABEL[field]).join(", ")} from ${removed.id} fill${gaps.length === 1 ? "s" : ""} empty fields of ${kept.id}; fields set on both keep ${kept.id}'s value.`
-              : `No field of ${removed.id} fills an empty one of ${kept.id}: ${kept.id}'s values stay.`}
+            <SensitiveDetails>
+              {gaps.length
+                ? `${gaps.map((field) => FIELD_LABEL[field]).join(", ")} from ${removed.id} fill${gaps.length === 1 ? "s" : ""} empty fields of ${kept.id}; fields set on both keep ${kept.id}'s value.`
+                : `No field of ${removed.id} fills an empty one of ${kept.id}: ${kept.id}'s values stay.`}
+            </SensitiveDetails>
           </li>
           {result.filled.includes("otherAssociations") ? (
             <li>
-              {`${removed.id}'s other associations are added to ${kept.id}'s. Past 10, the next edit of ${kept.id} has to remove some.`}
+              <SensitiveDetails>{`${removed.id}'s other associations are added to ${kept.id}'s. Past 10, the next edit of ${kept.id} has to remove some.`}</SensitiveDetails>
             </li>
           ) : null}
           <li>
-            {result.noteAppended
-              ? `${removed.id}'s HR note is added after ${kept.id}'s, under a line naming ${removed.id}. Past 2,000 characters together, the next edit of the note has to shorten it.`
-              : `${removed.id} has no HR note.`}
+            <SensitiveDetails>
+              {result.noteAppended
+                ? `${removed.id}'s HR note is added after ${kept.id}'s, under a line naming ${removed.id}. Past 2,000 characters together, the next edit of the note has to shorten it.`
+                : `${removed.id} has no HR note.`}
+            </SensitiveDetails>
           </li>
           <li>
-            {result.link === "moved"
-              ? `The account linked to ${removed.id} moves to ${kept.id}.${
-                  givesRoles
-                    ? ` ${kept.id}'s roles not given yet go to PoliNetwork Auth, acting as you; a role you can't give waits for approval.`
-                    : ""
-                }`
-              : result.link === "kept"
-                ? `${kept.id} stays linked to its account.${
+            <SensitiveDetails>
+              {result.link === "moved"
+                ? `The account linked to ${removed.id} moves to ${kept.id}.${
                     givesRoles
-                      ? ` The current roles moving from ${removed.id} go to PoliNetwork Auth, acting as you; a role you can't give waits for approval.`
+                      ? ` ${kept.id}'s roles not given yet go to PoliNetwork Auth, acting as you; a role you can't give waits for approval.`
                       : ""
                   }`
-                : "Neither record is linked to an account: the roles stay pending."}
+                : result.link === "kept"
+                  ? `${kept.id} stays linked to its account.${
+                      givesRoles
+                        ? ` The current roles moving from ${removed.id} go to PoliNetwork Auth, acting as you; a role you can't give waits for approval.`
+                        : ""
+                    }`
+                  : "Neither record is linked to an account: the roles stay pending."}
+            </SensitiveDetails>
           </li>
           {result.invitesClosed ? (
-            <li>{`${pluralize(result.invitesClosed, "open invite")} close${result.invitesClosed === 1 ? "s" : ""}: the link${result.invitesClosed === 1 ? "" : "s"} stop${result.invitesClosed === 1 ? "s" : ""} working.`}</li>
+            <li>
+              <SensitiveDetails>{`${pluralize(result.invitesClosed, "open invite")} close${result.invitesClosed === 1 ? "s" : ""}: the link${result.invitesClosed === 1 ? "" : "s"} stop${result.invitesClosed === 1 ? "s" : ""} working.`}</SensitiveDetails>
+            </li>
           ) : null}
-          <li>{`${removed.id}'s history moves to ${kept.id}, with an entry saying what the merge did. Then ${removed.id} is gone: links to it stop working.`}</li>
+          <li>
+            <SensitiveDetails>{`${removed.id}'s history moves to ${kept.id}, with an entry saying what the merge did. Then ${removed.id} is gone: links to it stop working.`}</SensitiveDetails>
+          </li>
         </ul>
       </div>
     )
@@ -443,7 +480,7 @@ export function MergeRecordsDialog({
       description={
         previewing
           ? "Check what moves. The removed record is gone once merged: this can't be undone."
-          : `Pick the other record of ${personName(person)} and which one stays. Nothing changes until you confirm.`
+          : sensitive`Pick the other record of ${personName(person)} and which one stays. Nothing changes until you confirm.`
       }
       noun="merge"
       dirty={otherId !== null}

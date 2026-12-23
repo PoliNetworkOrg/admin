@@ -14,10 +14,11 @@ import {
   Twitch,
   Youtube,
 } from "lucide-react"
-import { useEffect, useId, useRef, useState, type ReactNode } from "react"
+import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react"
 
 import {
   buttonMotion,
+  buttonTones,
   CountBadge,
   FileButton,
   FormDialog,
@@ -34,8 +35,10 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 
+import { CourseFields, ProfilePlaces } from "./portal-course-fields"
 import { sameTypedName, validAssociationEmail } from "./portal-form"
 import { AssociationMark } from "./portal-media"
+import { awaitsResponsible } from "./portal-queue"
 import { LOGO_MAX_BYTES, type Profile, type Request } from "./portal.contract"
 import { uploadPortalLogo } from "./portal.functions"
 
@@ -92,6 +95,9 @@ export const EMPTY_PROFILE: Profile = {
   email: "",
   logo: null,
   links: [],
+  courses: [],
+  crossProgramme: false,
+  campuses: [],
 }
 export const roleOptions = [
   { value: "responsible", label: "Responsabile" },
@@ -124,12 +130,28 @@ const requestTone = {
   withdrawn: "neutral",
 } satisfies Record<Request["status"], StatusTone>
 
-export function RequestStatus({ request }: { request: Request }) {
+/** One width for every status badge in a list, enough for the longest status; on a phone each fits its text. */
+export const listStatusWidth = "sm:w-44"
+
+/** The portal's status badge: no dot, text centered, so badges of one width line up in a list. */
+export function PortalBadge({ className, ...props }: Omit<ComponentProps<typeof StatusBadge>, "dot">) {
+  return <StatusBadge {...props} dot={false} className={cn("justify-center", className)} />
+}
+
+export function RequestStatus({ request, className }: { request: Request; className?: string }) {
   const waitingForInvite = request.status === "submitted" && request.kind === "membership" && !request.accepted
+  const waitingForResponsible = awaitsResponsible(request)
   return (
-    <StatusBadge tone={waitingForInvite ? "warning" : requestTone[request.status]}>
-      {waitingForInvite ? "Invito da accettare" : statusLabel[request.status]}
-    </StatusBadge>
+    <PortalBadge
+      tone={waitingForInvite || waitingForResponsible ? "warning" : requestTone[request.status]}
+      className={className}
+    >
+      {waitingForResponsible
+        ? "Attende conferma"
+        : waitingForInvite
+          ? "Invito da accettare"
+          : statusLabel[request.status]}
+    </PortalBadge>
   )
 }
 
@@ -193,6 +215,8 @@ export function TextField({
   hint,
   type = "text",
   maxLength = 20000,
+  error,
+  onBlur,
 }: {
   label: string
   value: string
@@ -201,29 +225,26 @@ export function TextField({
   hint?: string
   type?: string
   maxLength?: number
+  /** Shown in place of the hint, with the field marked invalid. */
+  error?: string
+  onBlur?: () => void
 }) {
   const id = useId()
+  const control = {
+    id,
+    className: fieldControl,
+    value,
+    maxLength,
+    onBlur,
+    "aria-invalid": error ? true : undefined,
+    "aria-describedby": hint || error ? fieldHintId(id) : undefined,
+  }
   return (
-    <FormField htmlFor={id} label={label} hint={hint}>
+    <FormField htmlFor={id} label={label} hint={hint} error={error}>
       {multiline ? (
-        <Textarea
-          id={id}
-          className={fieldControl}
-          value={value}
-          maxLength={maxLength}
-          onChange={(e) => onChange(e.target.value)}
-          aria-describedby={hint ? `${id}-description` : undefined}
-        />
+        <Textarea {...control} onChange={(e) => onChange(e.target.value)} />
       ) : (
-        <Input
-          id={id}
-          type={type}
-          className={fieldControl}
-          value={value}
-          maxLength={maxLength}
-          onChange={(e) => onChange(e.target.value)}
-          aria-describedby={hint ? `${id}-description` : undefined}
-        />
+        <Input {...control} type={type} onChange={(e) => onChange(e.target.value)} />
       )}
     </FormField>
   )
@@ -237,7 +258,7 @@ export function AssociationEmailField({ value, onChange }: { value: string; onCh
     <FormField
       label="Email sul dominio dell’associazione (facoltativa)"
       htmlFor={id}
-      hint="Se l’associazione ti ha assegnato un indirizzo, puoi usarlo per aiutare il Direttivo a verificare il tuo ruolo. Resta privato."
+      hint="Se l’associazione ti ha assegnato un indirizzo, puoi usarlo per aiutare PoliNetwork a verificare il tuo ruolo. Resta privato."
       error={invalid ? "Inserisci un indirizzo email valido." : undefined}
     >
       <Input
@@ -256,22 +277,14 @@ export function AssociationEmailField({ value, onChange }: { value: string; onCh
   )
 }
 
-export function ProfileNameFields({ value, onChange }: { value: Profile; onChange: (value: Profile) => void }) {
+export function ProfileNameField({ value, onChange }: { value: Profile; onChange: (value: Profile) => void }) {
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
-      <TextField
-        label="Nome ufficiale"
-        value={value.name}
-        onChange={(name) => onChange({ ...value, name })}
-        maxLength={200}
-      />
-      <TextField
-        label="Acronimo (facoltativo)"
-        value={value.acronym}
-        onChange={(acronym) => onChange({ ...value, acronym })}
-        maxLength={50}
-      />
-    </div>
+    <TextField
+      label="Nome ufficiale"
+      value={value.name}
+      onChange={(name) => onChange({ ...value, name })}
+      maxLength={200}
+    />
   )
 }
 
@@ -281,6 +294,7 @@ export function ProfileFields({
   associationId,
   includeName = true,
   onUploadingChange,
+  disabled = false,
 }: {
   value: Profile
   onChange: (value: Profile) => void
@@ -288,6 +302,8 @@ export function ProfileFields({
   includeName?: boolean
   /** While a logo uploads, so the dialog holds Save until the upload settles. */
   onUploadingChange?: (uploading: boolean) => void
+  /** The editor is locked, for the controls its disabled fieldset does not reach. */
+  disabled?: boolean
 }) {
   const upload = useServerFn(uploadPortalLogo)
   // An upload finishing later must apply to the profile as it is then, and never to a dialog closed meanwhile.
@@ -310,7 +326,7 @@ export function ProfileFields({
       <p className="text-sm text-(--pn-fg-muted)">
         Questi dati saranno pubblici solo dopo l’approvazione della scheda.
       </p>
-      {includeName && <ProfileNameFields value={value} onChange={onChange} />}
+      {includeName && <ProfileNameField value={value} onChange={onChange} />}
       <TextField
         label="Descrizione italiana"
         value={value.descriptionIt}
@@ -390,6 +406,7 @@ export function ProfileFields({
           </Button>
         </div>
       )}
+      <CourseFields value={value} onChange={onChange} disabled={disabled} />
       <div className="space-y-3">
         <h3 className="text-sm font-medium">Sito e social</h3>
         {value.links.map((link, index) => (
@@ -426,7 +443,8 @@ export function ProfileFields({
               maxLength={2048}
             />
             <Button
-              variant="ghost"
+              variant="outline"
+              className={buttonTones.dangerOutline}
               onClick={() => onChange({ ...value, links: value.links.filter((_, i) => i !== index) })}
             >
               Rimuovi collegamento {index + 1}
@@ -454,21 +472,22 @@ export function ProfilePreview({ profile, badge }: { profile: Profile | null; ba
   const shownLanguage = bilingual ? language : profile.descriptionIt ? "it" : "en"
   const description = shownLanguage === "it" ? profile.descriptionIt : profile.descriptionEn
   const hasContacts = !!profile.email || profile.links.length > 0
+  const hasPlaces = profile.crossProgramme || profile.courses.length > 0 || profile.campuses.length > 0
+  const hasAside = hasContacts || hasPlaces
   return (
     <article className="@container overflow-hidden rounded-xl border border-(--pn-line) bg-(--pn-surface)">
       <header className="flex flex-wrap items-center gap-3 border-b border-(--pn-line) bg-(--pn-muted) p-4 sm:gap-4 sm:p-5">
         <AssociationMark name={profile.name} logo={profile.logo} className="size-16 sm:size-20" reveal />
         <div className="min-w-0 flex-1">
           <h3 className="text-lg font-semibold wrap-anywhere sm:text-xl">{profile.name}</h3>
-          {profile.acronym && <p className="mt-1 text-sm font-medium text-(--pn-fg-muted)">{profile.acronym}</p>}
         </div>
         {badge}
       </header>
-      {(description || hasContacts) && (
+      {(description || hasAside) && (
         <div
           className={cn(
             "grid gap-5 p-4 sm:p-5",
-            description && hasContacts && "@min-[640px]:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] @min-[640px]:gap-7"
+            description && hasAside && "@min-[640px]:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] @min-[640px]:gap-7"
           )}
         >
           {description && (
@@ -492,50 +511,55 @@ export function ProfilePreview({ profile, badge }: { profile: Profile | null; ba
               </p>
             </section>
           )}
-          {hasContacts && (
-            <section aria-label="Contatti e social" className="min-w-0 space-y-3">
-              <h4 className="text-sm font-semibold">Contatti e social</h4>
-              <ul className="divide-y divide-(--pn-line) overflow-hidden rounded-lg border border-(--pn-line)">
-                {profile.email && (
-                  <li>
-                    <a href={`mailto:${profile.email}`} className={profileLinkClass}>
-                      <Mail className="size-4 shrink-0 text-(--pn-accent)" aria-hidden />
-                      <span className="min-w-0 flex-1">
-                        <span className="block font-medium">Email</span>
-                        <span className="block text-xs wrap-anywhere text-(--pn-fg-muted)">{profile.email}</span>
-                      </span>
-                    </a>
-                  </li>
-                )}
-                {profile.links.map((link, index) => {
-                  const Icon = platformIcon[link.platform]
-                  const platform = platformLabel[link.platform]
-                  const host = new URL(link.url).hostname.replace(/^www\./, "")
-                  return (
-                    <li key={`${link.platform}-${index}`}>
-                      <a
-                        href={link.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label={`Apri ${link.label} su ${host} in una nuova scheda`}
-                        className={profileLinkClass}
-                      >
-                        <Icon className="size-4 shrink-0 text-(--pn-accent)" aria-hidden />
-                        <span className="min-w-0 flex-1">
-                          <span className="block font-medium wrap-anywhere">{link.label}</span>
-                          <span className="block text-xs wrap-anywhere text-(--pn-fg-muted)">
-                            {link.label.toLocaleLowerCase("it") !== platform.toLocaleLowerCase("it") &&
-                              `${platform} · `}
-                            {host}
+          {hasAside && (
+            <div className="min-w-0 space-y-5">
+              <ProfilePlaces profile={profile} />
+              {hasContacts && (
+                <section aria-label="Contatti e social" className="min-w-0 space-y-3">
+                  <h4 className="text-sm font-semibold">Contatti e social</h4>
+                  <ul className="divide-y divide-(--pn-line) overflow-hidden rounded-lg border border-(--pn-line)">
+                    {profile.email && (
+                      <li>
+                        <a href={`mailto:${profile.email}`} className={profileLinkClass}>
+                          <Mail className="size-4 shrink-0 text-(--pn-accent)" aria-hidden />
+                          <span className="min-w-0 flex-1">
+                            <span className="block font-medium">Email</span>
+                            <span className="block text-xs wrap-anywhere text-(--pn-fg-muted)">{profile.email}</span>
                           </span>
-                        </span>
-                        <ExternalLink className="size-3.5 shrink-0 text-(--pn-fg-muted)" aria-hidden />
-                      </a>
-                    </li>
-                  )
-                })}
-              </ul>
-            </section>
+                        </a>
+                      </li>
+                    )}
+                    {profile.links.map((link, index) => {
+                      const Icon = platformIcon[link.platform]
+                      const platform = platformLabel[link.platform]
+                      const host = new URL(link.url).hostname.replace(/^www\./, "")
+                      return (
+                        <li key={`${link.platform}-${index}`}>
+                          <a
+                            href={link.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            aria-label={`Apri ${link.label} su ${host} in una nuova scheda`}
+                            className={profileLinkClass}
+                          >
+                            <Icon className="size-4 shrink-0 text-(--pn-accent)" aria-hidden />
+                            <span className="min-w-0 flex-1">
+                              <span className="block font-medium wrap-anywhere">{link.label}</span>
+                              <span className="block text-xs wrap-anywhere text-(--pn-fg-muted)">
+                                {link.label.toLocaleLowerCase("it") !== platform.toLocaleLowerCase("it") &&
+                                  `${platform} · `}
+                                {host}
+                              </span>
+                            </span>
+                            <ExternalLink className="size-3.5 shrink-0 text-(--pn-fg-muted)" aria-hidden />
+                          </a>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </section>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -561,7 +585,7 @@ export function ReasonDialog({
   onSubmit,
 }: {
   title: string
-  description?: string
+  description?: ReactNode
   label?: string
   danger?: boolean
   initial?: string

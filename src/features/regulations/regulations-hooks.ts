@@ -1,8 +1,9 @@
 import { useRouter } from "@tanstack/react-router"
-import { useEffect, useState } from "react"
+import { createElement, useEffect, useState } from "react"
 import { z } from "zod"
 
 import { appToast } from "@/components/shell"
+import { HiddenValues } from "@/features/esign/hidden-values"
 import { errorHasCode, errorMessage } from "@/lib/errors"
 
 /**
@@ -11,15 +12,17 @@ import { errorHasCode, errorMessage } from "@/lib/errors"
  */
 export function useRefreshAfter() {
   const router = useRouter()
-  return async (message: string, toastId?: string | number) => {
+  /** `hidden`: the values of `message` (names) privacy mode hides. */
+  return async (message: string, toastId?: string | number, hidden?: readonly string[]) => {
+    const show = (text: string) => (hidden ? createElement(HiddenValues, { text, values: hidden }) : text)
     try {
       await router.invalidate({ sync: true })
     } catch (caught) {
       console.error(caught)
-      appToast.warning(`${message.replace(/\.$/, "")}, ma la pagina non si è aggiornata.`, { id: toastId })
+      appToast.warning(show(`${message.replace(/\.$/, "")}, ma la pagina non si è aggiornata.`), { id: toastId })
       return
     }
-    appToast.success(message, { id: toastId })
+    appToast.success(show(message), { id: toastId })
   }
 }
 

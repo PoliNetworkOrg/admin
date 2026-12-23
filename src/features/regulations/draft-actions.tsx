@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input"
 
 import { deleteDraft, renameDraft } from "./regulations-draft.functions"
 import { failureMessage, useRefreshAfter } from "./regulations-hooks"
+import { DraftTitle } from "./regulations-ui"
 import type { Draft } from "./regulations.types"
 
 const TITLE_MAX = 120
@@ -34,7 +35,7 @@ export function DraftActions({
   draft,
   layout = "menu",
 }: {
-  draft: Pick<Draft, "id" | "title" | "can">
+  draft: Pick<Draft, "id" | "title" | "secret" | "can">
   layout?: "menu" | "inline"
 }) {
   const [renameOpen, setRenameOpen] = useState(false)
@@ -159,7 +160,7 @@ function DeleteDraftDialog({
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  draft: Pick<Draft, "id" | "title">
+  draft: Pick<Draft, "id" | "title" | "secret">
 }) {
   const remove = useServerFn(deleteDraft)
   const navigate = useNavigate()
@@ -181,7 +182,12 @@ function DeleteDraftDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Eliminare la bozza?"
-      description={`«${draft.title}» sparisce da Bozze per tutti i membri, con i suoi commenti. Le versioni pubblicate non cambiano.`}
+      description={
+        <>
+          «<DraftTitle draft={draft} />» sparisce da Bozze per tutti i membri, con i suoi commenti. Le versioni
+          pubblicate non cambiano.
+        </>
+      }
       confirmLabel="Elimina bozza"
       cancelLabel="Annulla"
       onConfirm={confirm}

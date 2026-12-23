@@ -4,22 +4,41 @@ import { z } from "zod"
 import { RecordSkeleton } from "@/components/primitives"
 import { PageBar, PageContent } from "@/components/shell"
 import { getPortalEvents } from "@/features/association-portal/event.functions"
+import { CourseCatalogueProvider } from "@/features/association-portal/portal-course-fields"
 import { PortalDetail } from "@/features/association-portal/portal-detail"
 import { refSchema } from "@/features/association-portal/portal.contract"
-import { getPortalAssociation } from "@/features/association-portal/portal.functions"
+import {
+  getPortalAssociation,
+  getPortalCourses,
+  getPortalSupportContacts,
+} from "@/features/association-portal/portal.functions"
 
 const portalTabs = z.enum(["home", "profile", "events", "requests", "members", "activity"])
-type PortalDetailSearch = { tab?: z.infer<typeof portalTabs>; request?: string }
+/** `created`: just registered from the list, so the page confirms it before suggesting the next step. */
+type PortalDetailSearch = { tab?: z.infer<typeof portalTabs>; request?: string; created?: boolean }
 
 export const Route = createFileRoute("/dashboard/associations/$id")({
   validateSearch: (search): PortalDetailSearch => ({
     tab: portalTabs.safeParse(search.tab).data,
     request: z.uuid().safeParse(search.request).data,
+    created: z.literal(true).safeParse(search.created).data,
   }),
   loader: async ({ params }) => {
     const parsed = refSchema.safeParse(params)
     if (!parsed.success) throw notFound()
-    const association = await getPortalAssociation({ data: parsed.data })
+    // The contacts only add the support line to an access request: without them the page still opens.
+    // Without the courses the profile shows their codes, and the editor leaves them as they are.
+    const [association, contacts, courses] = await Promise.all([
+      getPortalAssociation({ data: parsed.data }),
+      getPortalSupportContacts().catch((error) => {
+        console.error(error)
+        return { emails: [], whatsapp: [] }
+      }),
+      getPortalCourses().catch((error) => {
+        console.error(error)
+        return null
+      }),
+    ])
     // Events belong to registered associations, and only their representatives and approvers read them. If they can't
     // be loaded, only the Eventi tab says so: the rest of the association stays usable. A deleted association's events
     // are hidden with it.
@@ -30,7 +49,7 @@ export const Route = createFileRoute("/dashboard/associations/$id")({
             return "unavailable" as const
           })
         : null
-    return { association, events }
+    return { association, events, contacts, courses }
   },
   pendingComponent: () => (
     <>
@@ -43,6 +62,10 @@ export const Route = createFileRoute("/dashboard/associations/$id")({
   component: Page,
 })
 function Page() {
-  const { association, events } = Route.useLoaderData()
-  return <PortalDetail key={association.id} association={association} events={events} />
+  const { association, events, contacts, courses } = Route.useLoaderData()
+  return (
+    <CourseCatalogueProvider value={courses}>
+      <PortalDetail key={association.id} association={association} events={events} contacts={contacts} />
+    </CourseCatalogueProvider>
+  )
 }

@@ -1,7 +1,15 @@
-import type { ReactNode } from "react"
+import { Fragment, type ReactNode } from "react"
 import type { z } from "zod"
 
-import { DateField, fieldControl, fieldHintId, FormField, InlineAlert } from "@/components/primitives"
+import {
+  DateField,
+  fieldControl,
+  fieldHintId,
+  FormField,
+  InlineAlert,
+  Sensitive,
+  sensitive,
+} from "@/components/primitives"
 import { Input } from "@/components/ui/input"
 import { formatDay, todayIso } from "@/features/people/people-format"
 import { cn } from "@/lib/utils"
@@ -190,18 +198,19 @@ export function DetailsFields({ id, draft, onChange, errors, required, register,
       })}
       {holders.active ? (
         <InlineAlert tone="danger">
-          This codice fiscale belongs to socio {formatMemberNumber(holders.active.number)}, {socioName(holders.active)},
-          who is still active.
+          This codice fiscale belongs to socio <Sensitive>{formatMemberNumber(holders.active.number)}</Sensitive>,{" "}
+          <Sensitive>{socioName(holders.active)}</Sensitive>, who is still active.
         </InlineAlert>
       ) : holders.former.length ? (
         <InlineAlert tone="warning">
           This codice fiscale belongs to a former socio:{" "}
-          {holders.former
-            .map(
-              (socio) =>
-                `${formatMemberNumber(socio.number)} ${socioName(socio)}, ended ${formatDay(socio.endedOn ?? "")}`
-            )
-            .join("; ")}
+          {holders.former.map((socio, index) => (
+            <Fragment key={socio.number}>
+              {index ? "; " : null}
+              {sensitive`${formatMemberNumber(socio.number)} ${socioName(socio)}`}, ended{" "}
+              {formatDay(socio.endedOn ?? "")}
+            </Fragment>
+          ))}
           . A new admission gets a new number.
         </InlineAlert>
       ) : null}

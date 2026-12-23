@@ -207,6 +207,9 @@ test("dashboard server functions attach their scoped authorization middleware", 
     "src/features/association-portal/portal.functions.ts",
     "src/features/association-portal/event.functions.ts",
     "src/features/association-portal/portal-review.functions.ts",
+    "src/features/project-portal/project-portal.functions.ts",
+    "src/features/project-portal/project-invitation.functions.ts",
+    "src/features/project-portal/project-review.functions.ts",
     "src/features/dashboard/overview.functions.ts",
     "src/features/audit-log/audit-log.functions.ts",
     "src/features/azure/azure.functions.ts",
@@ -275,6 +278,16 @@ test("dashboard mutations enforce their exact write scope", async () => {
       ["src/features/association-portal/portal.functions.ts", "src/features/association-portal/event.functions.ts"],
     ],
     ["associationReviewMiddleware", ["src/features/association-portal/portal-review.functions.ts"]],
+    // Progetti: claims and invitations for every signed-in account (owners hold no permission, and `/projects/invite`
+    // is outside the dashboard: the token in its sealed cookie is the proof), decisions for the IT Lead.
+    [
+      "projectSelfMiddleware",
+      [
+        "src/features/project-portal/project-portal.functions.ts",
+        "src/features/project-portal/project-invitation.functions.ts",
+      ],
+    ],
+    ["projectReviewMiddleware", ["src/features/project-portal/project-review.functions.ts"]],
     ["esignSignWriteMiddleware", ["src/features/esign/esign.functions.ts"]],
     ["esignRequestsManageMiddleware", ["src/features/esign/requests.functions.ts"]],
     ["esignDrivesManageMiddleware", ["src/features/esign/drives.functions.ts"]],
@@ -355,6 +368,7 @@ test("dashboard mutations enforce their exact write scope", async () => {
 test("dashboard mutation controls use their server's write scope", async () => {
   const scopes = {
     "src/features/azure/members-page.tsx": "soci:read",
+    "src/features/dashboard/overview-page.tsx": ["soci:read", "people:read", "associations:review"],
     "src/features/esign/requests-page.tsx": "esign:requests:manage",
     "src/features/esign/request-page.tsx": "esign:requests:manage",
     "src/features/esign/files-page.tsx": "esign:requests:manage",
@@ -406,6 +420,8 @@ test("dashboard mutation controls use their server's write scope", async () => {
     "src/features/regulations/drafts-page.tsx": "regulations:write",
     "src/features/regulations/deleghe-page.tsx": "regulations:rectify",
     "src/features/audit-log/event-dialog.tsx": ["tg:users:read", "people:read", "soci:read"],
+    "src/features/project-portal/project-portal-detail.tsx": "projects:review",
+    "src/features/project-portal/project-requests-page.tsx": "projects:review",
   }
   const directory = new URL("../src", import.meta.url).pathname
   const checked = new Set()
@@ -444,6 +460,7 @@ test("event handlers integrate protected server-function redirects with the rout
     "src/components/telegram/create-grant-dialog.tsx": ["createTelegramGrant", "findTelegramUser"],
     "src/features/association-portal/portal-ui.tsx": ["uploadPortalLogo"],
     "src/features/association-portal/portal-index.tsx": ["createPortalAssociation", "changePortalAssociation"],
+    "src/features/association-portal/portal-contacts.tsx": ["setPortalSupportContacts"],
     "src/features/association-portal/portal-detail.tsx": ["changePortalAssociation", "reviewPortalAssociation"],
     "src/features/association-portal/portal-calendar.tsx": [
       "createPortalEvent",
@@ -453,6 +470,25 @@ test("event handlers integrate protected server-function redirects with the rout
       "createPoliNetworkEvent",
     ],
     "src/routes/associations/invite.tsx": ["acceptPortalInvitation"],
+    "src/routes/projects/invite.tsx": ["acceptProjectInvitation"],
+    "src/features/project-portal/project-invites.tsx": ["inviteProjectOwner", "revokeProjectInvite"],
+    "src/features/project-portal/project-portal-ui.tsx": ["withdrawProjectRequest"],
+    "src/features/project-portal/project-claim-dialog.tsx": ["claimProject"],
+    "src/features/project-portal/project-proposal-pages.tsx": [
+      "saveProjectCreation",
+      "saveProjectChange",
+      "submitProjectRequest",
+      "uploadProjectLogo",
+      "withdrawProjectRequest",
+    ],
+    "src/features/project-portal/project-portal-detail.tsx": ["submitProjectRequest"],
+    "src/features/project-portal/project-owners-card.tsx": ["leaveProject", "addProjectOwner", "removeProjectOwner"],
+    "src/features/project-portal/project-contacts.tsx": ["setProjectSupportContacts"],
+    "src/features/project-portal/project-request-page.tsx": [
+      "approveProjectRequest",
+      "rejectProjectRequest",
+      "markProjectDuplicate",
+    ],
     "src/features/soci/socio-dialogs.tsx": [
       "admitSocio",
       "findSociAccount",

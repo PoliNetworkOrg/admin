@@ -10,6 +10,7 @@ import {
   RadioCard,
   RadioCardGroup,
   SelectField,
+  Sensitive,
   Spinner,
 } from "@/components/primitives"
 import { SearchField } from "@/components/shell"
@@ -121,8 +122,14 @@ export function DelegaDialog({
                 <RadioCard
                   key={user.id}
                   value={user.id}
-                  label={user.name}
-                  description={user.email ? <span className="font-mono">{user.email}</span> : undefined}
+                  label={<Sensitive>{user.name}</Sensitive>}
+                  description={
+                    user.email ? (
+                      <span className="font-mono">
+                        <Sensitive>{user.email}</Sensitive>
+                      </span>
+                    ) : undefined
+                  }
                 />
               ))}
             </RadioCardGroup>
