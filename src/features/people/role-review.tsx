@@ -3,14 +3,15 @@ import { useServerFn } from "@tanstack/react-start"
 import { ShieldCheck } from "lucide-react"
 import { useCallback, useState } from "react"
 
-import { EmptyState, FormDialog, InlineAlert, Spinner } from "@/components/primitives"
+import { EmptyState, FormDialog, InlineAlert, Sensitive, SensitiveDetails, Spinner } from "@/components/primitives"
 import { Button } from "@/components/ui/button"
 
 import { adoptRoles, approveRoles, checkPendingRoles } from "./people-approvals.functions"
 import { actorName, assignmentLabel, formatDay } from "./people-format"
 import { useLoaded, useRefreshAfter } from "./people-hooks"
 import { Row, RowIcon, Rows } from "./people-ui"
-import { type AssignmentIssue, BULK_MAX, type BulkRow, type PersonRow } from "./people.contract"
+import { BULK_MAX } from "./people.validation"
+import { type AssignmentIssue, type BulkRow, type PersonRow } from "./types"
 
 export function RoleReviewRows({ issues, people }: { issues: AssignmentIssue[]; people: PersonRow[] }) {
   return (
@@ -21,11 +22,16 @@ export function RoleReviewRows({ issues, people }: { issues: AssignmentIssue[]; 
           lead={<RowIcon icon={ShieldCheck} />}
           title={
             <Link to="/dashboard/people/$personId" params={{ personId: person.id }}>
-              {person.name}
+              <Sensitive>{person.name}</Sensitive>
             </Link>
           }
-          meta={`${assignmentLabel(assignment)} · since ${formatDay(assignment.since)} · assigned by ${actorName(assignment.assignedBy, people)}`}
-          detail={problem}
+          meta={
+            <>
+              {assignmentLabel(assignment)} · since {formatDay(assignment.since)} · assigned by{" "}
+              <Sensitive>{actorName(assignment.assignedBy, people)}</Sensitive>
+            </>
+          }
+          detail={<SensitiveDetails>{problem}</SensitiveDetails>}
         />
       ))}
     </Rows>
@@ -108,8 +114,16 @@ export function RoleReviewDialog({
               const issue = preview?.batch.find(({ assignment }) => assignment.id === row.assignmentId)
               return (
                 <li key={row.assignmentId} className="py-2 text-sm">
-                  {issue ? `${issue.person.name} · ${assignmentLabel(issue.assignment)}` : row.assignmentId}
-                  <span className="block text-muted-foreground">{row.message}</span>
+                  {issue ? (
+                    <>
+                      <Sensitive>{issue.person.name}</Sensitive> · {assignmentLabel(issue.assignment)}
+                    </>
+                  ) : (
+                    <Sensitive>{row.assignmentId}</Sensitive>
+                  )}
+                  <span className="block text-muted-foreground">
+                    <SensitiveDetails>{row.message}</SensitiveDetails>
+                  </span>
                 </li>
               )
             })}

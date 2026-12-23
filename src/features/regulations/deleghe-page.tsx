@@ -11,9 +11,12 @@ import {
   IconButton,
   RowActions,
   SegmentedControl,
+  Sensitive,
   StatusBadge,
+  sensitive,
   Unset,
   useOpenGeneration,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { PageBar, PageContent, Toolbar, useCan } from "@/components/shell"
 import { Button } from "@/components/ui/button"
@@ -22,7 +25,7 @@ import { DelegaDialog } from "./delega-dialog"
 import { formatDay } from "./regulations-format"
 import { failureMessage, useRefreshAfter } from "./regulations-hooks"
 import { revokeDelega } from "./regulations-rectify.functions"
-import type { Delega, DocumentInfo } from "./regulations.contract"
+import type { Delega, DocumentInfo } from "./regulations.types"
 
 type Filter = "active" | "all"
 
@@ -38,6 +41,7 @@ function delegaState(delega: Delega) {
  */
 export function DeleghePage({ deleghe, documents }: { deleghe: Delega[]; documents: DocumentInfo[] }) {
   const canRectify = useCan("regulations:rectify")
+  const unlessPrivate = useUnlessPrivate()
   const revoke = useServerFn(revokeDelega)
   const refresh = useRefreshAfter()
   const [filter, setFilter] = useState<Filter>("active")
@@ -60,9 +64,13 @@ export function DeleghePage({ deleghe, documents }: { deleghe: Delega[]; documen
       mobile: "main",
       cell: (delega) => (
         <span className="flex min-w-0 flex-col">
-          <span className="truncate font-medium">{delega.grantee.name}</span>
+          <span className="truncate font-medium">
+            <Sensitive>{delega.grantee.name}</Sensitive>
+          </span>
           {delega.grantee.email && (
-            <span className="truncate font-mono text-xs text-(--pn-fg-muted)">{delega.grantee.email}</span>
+            <span className="truncate font-mono text-xs text-(--pn-fg-muted)">
+              <Sensitive>{delega.grantee.email}</Sensitive>
+            </span>
           )}
         </span>
       ),
@@ -104,7 +112,7 @@ export function DeleghePage({ deleghe, documents }: { deleghe: Delega[]; documen
       mobile: "hidden",
       cell: (delega) => (
         <span className="block truncate">
-          {delega.grantedBy.name}, {formatDay(delega.createdAt)}
+          <Sensitive>{delega.grantedBy.name}</Sensitive>, {formatDay(delega.createdAt)}
         </span>
       ),
     },
@@ -151,7 +159,7 @@ export function DeleghePage({ deleghe, documents }: { deleghe: Delega[]; documen
               <RowActions>
                 <IconButton
                   label="Revoca delega"
-                  ariaLabel={`Revoca la delega a ${delega.grantee.name}`}
+                  ariaLabel={`Revoca la delega a ${unlessPrivate(delega.grantee.name, "questa persona")}`}
                   icon={X}
                   tone="danger"
                   onClick={() => {
@@ -177,7 +185,9 @@ export function DeleghePage({ deleghe, documents }: { deleghe: Delega[]; documen
         onOpenChange={setRevokeOpen}
         title="Revocare la delega?"
         description={
-          revoking ? `${revoking.grantee.name} non potrà più emanare rettifiche. Il Direttivo riceve una email.` : ""
+          revoking
+            ? sensitive`${revoking.grantee.name} non potrà più emanare rettifiche. Il Direttivo riceve una email.`
+            : ""
         }
         confirmLabel="Revoca delega"
         cancelLabel="Annulla"

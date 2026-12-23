@@ -1,3 +1,5 @@
+import { z } from "zod"
+
 import type { StatusTone } from "@/components/primitives/status-badge"
 import type { AuditArea, AuditEvent, AuditOutcome } from "@/lib/api/types"
 
@@ -14,6 +16,8 @@ export const AREA_LABEL = {
   me: "My area",
   associationPortal: "Associations",
   associationEvents: "Association events",
+  associationPromotions: "Association promotions",
+  associationCredits: "Association credits",
 } satisfies Record<AuditArea, string>
 
 export const OUTCOME = {
@@ -29,6 +33,7 @@ export const OUTCOME = {
 const ACTIONS = new Map([
   ["tg.grants.create", "Created grant"],
   ["tg.grants.interrupt", "Interrupted grant"],
+  ["tg.moderation.act", "Acted on moderation card"],
   ["tg.groups.create", "Synced groups"],
   ["tg.groups.delete", "Removed group"],
   ["tg.groups.setHide", "Changed group visibility"],
@@ -53,6 +58,26 @@ const ACTIONS = new Map([
   ["web.projects.editProjectResource", "Edited project resource"],
   ["web.projects.reorderProjectResources", "Reordered project resources"],
   ["web.projects.deleteProjectResource", "Deleted project resource"],
+  // The Progetti portal (`web.projectPortal`): claims, new projects, change proposals, owners and the Recapiti.
+  ["web.projectPortal.claim", "Asked to manage project"],
+  ["web.projectPortal.withdraw", "Withdrew project request"],
+  ["web.projectPortal.leave", "Left project"],
+  ["web.projectPortal.review.approve", "Approved project request"],
+  ["web.projectPortal.review.reject", "Rejected project request"],
+  ["web.projectPortal.review.setSupportContacts", "Changed project portal contacts"],
+  ["web.projectPortal.owners.add", "Added project owner"],
+  ["web.projectPortal.owners.remove", "Removed project owner"],
+  ["web.projectPortal.close", "Closed project request"],
+  ["web.projectPortal.saveCreation", "Saved new project proposal"],
+  ["web.projectPortal.saveChange", "Saved project change proposal"],
+  ["web.projectPortal.submit", "Sent project proposal"],
+  ["web.projectPortal.uploadLogo", "Uploaded project proposal logo"],
+  ["web.projectPortal.review.markDuplicate", "Marked new project as duplicate"],
+  ["web.projectPortal.project.create", "Published new project"],
+  ["web.projectPortal.project.update", "Published project changes"],
+  ["web.projectPortal.invites.create", "Invited project owner"],
+  ["web.projectPortal.invites.revoke", "Revoked project owner invitation"],
+  ["web.projectPortal.invites.accept", "Accepted project owner invitation"],
   ["web.associations.addAssociation", "Added association"],
   ["web.associations.editAssociation", "Edited association"],
   ["web.associations.editAssociationLinks", "Edited association links"],
@@ -67,6 +92,14 @@ const ACTIONS = new Map([
   ["associationEvents.command", "Changed association event"],
   ["associationEvents.uploadPoster", "Uploaded event poster"],
   ["associationEvents.move", "Moved event with a merge"],
+  ["associationPromotions.create", "Created promotion request"],
+  ["associationPromotions.command", "Changed promotion request"],
+  ["associationPromotions.uploadPoster", "Uploaded promotion poster"],
+  ["associationCredits.saveRules", "Saved credit rules"],
+  ["associationCredits.openPeriod", "Opened credit semester"],
+  ["associationCredits.renew", "Renewed credits with a semester"],
+  ["associationCredits.adjust", "Adjusted association credits"],
+  ["associationCredits.sanction", "Sanctioned association credits"],
   ["web.acknowledgements.projects.create", "Added Ringraziamenti project"],
   ["web.acknowledgements.projects.update", "Edited Ringraziamenti project"],
   ["web.acknowledgements.projects.reorder", "Reordered Ringraziamenti projects"],
@@ -106,7 +139,7 @@ const ACTIONS = new Map([
   ["web.guides_matricole.deleteGuide", "Deleted freshman guide"],
   ["web.reports.create", "Reported group"],
   ["web.reports.resolve", "Resolved reports"],
-  ["web.reports.dismiss", "Dismissed reports"],
+  ["web.reports.dismiss", "Marked reports as not an issue"],
   ["groups.labels.create", "Created label"],
   ["groups.labels.modify", "Edited label"],
   ["groups.labels.delete", "Deleted label"],
@@ -208,9 +241,17 @@ const TARGET_TYPES = new Map([
   ["web.projects", "Projects"],
   ["web.projectResource", "Project resource"],
   ["web.projectResources", "Project resources"],
+  ["web.project.request", "Project request"],
+  ["web.project.owner", "Project owner"],
+  ["web.project.invite", "Project owner invitation"],
+  ["web.project.settings", "Project portal contacts"],
   ["web.association", "Association"],
   ["web.association.settings", "Association portal contacts"],
   ["web.association.event", "Association event"],
+  ["web.association.promotion", "Promotion request"],
+  ["web.association.credits", "Association credits"],
+  ["web.association.creditRules", "Credit rules"],
+  ["web.association.creditPeriod", "Credit semester"],
   ["web.acknowledgementProject", "Ringraziamenti project"],
   ["web.acknowledgementProjects", "Ringraziamenti projects"],
   ["web.acknowledgementSection", "Ringraziamenti section"],
@@ -250,6 +291,45 @@ export function actionLabel(action: string) {
     .replace(/([a-z])([A-Z])/g, "$1 $2")
     .toLowerCase()
   return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+/**
+ * `associationPortal.command` records which command ran in its input's `action`: those with a name of their own.
+ * Every other command reads as the procedure ("Changed association").
+ */
+const portalCommand = z.object({ action: z.string() })
+const PORTAL_COMMANDS = new Map([
+  ["contacts", "Changed association contacts"],
+  ["collaboration", "Changed association collaborations"],
+  // The guided handover (backend#281).
+  ["handoverStart", "Started association handover"],
+  ["handoverConfirm", "Confirmed association handover step"],
+  ["handoverComplete", "Completed association handover"],
+  ["handoverCancel", "Closed association handover"],
+])
+
+/** `associationPromotions.command` likewise records its command in `action` (backend#279): each has its own name. */
+const PROMOTION_COMMANDS = new Map([
+  ["save", "Saved promotion request"],
+  ["submit", "Submitted promotion request"],
+  ["withdraw", "Withdrew promotion request"],
+  ["comment", "Commented on promotion request"],
+  ["requestChanges", "Requested changes to promotion"],
+  ["approve", "Approved promotion"],
+  ["reject", "Rejected promotion"],
+  ["schedule", "Scheduled promotion"],
+  ["markPublished", "Marked promotion published"],
+])
+const COMMANDS_BY_PROCEDURE = new Map([
+  ["associationPortal.command", PORTAL_COMMANDS],
+  ["associationPromotions.command", PROMOTION_COMMANDS],
+])
+
+/** An event's action, named by the command it ran where the procedure runs many ("Changed association contacts"). */
+export function eventActionLabel(event: Pick<AuditEvent, "action" | "input">) {
+  const commands = COMMANDS_BY_PROCEDURE.get(event.action)
+  const command = commands ? portalCommand.safeParse(event.input) : null
+  return (command?.success && commands?.get(command.data.action)) || actionLabel(event.action)
 }
 
 function isArea(value: string): value is AuditArea {

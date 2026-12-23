@@ -5,6 +5,8 @@ import { runInNewContext } from "node:vm"
 
 import ts from "@typescript/typescript6"
 
+import * as permissions from "../src/server/permissions.ts"
+
 async function nav() {
   const source = await readFile("src/components/shell/nav.ts", "utf8")
   const compiled = ts.transpileModule(source, {
@@ -14,9 +16,7 @@ async function nav() {
   runInNewContext(compiled, {
     exports,
     require: (name) =>
-      name.endsWith("permissions")
-        ? { hasPermission: (available, permission) => available.includes(permission) }
-        : new Proxy({}, { get: (_, property) => String(property) }),
+      name.endsWith("permissions") ? permissions : new Proxy({}, { get: (_, property) => String(property) }),
   })
   return exports
 }
@@ -116,11 +116,8 @@ void test("Soci deletion pending has a read gate and an independent pending coun
   assert.equal(canOpenPage(match, ["admin:access", "soci:read"], roles), true)
   assert.equal(
     await sectionPending("people", "deletion", {
-      reports: Promise.resolve(0),
-      signatures: Promise.resolve(0),
       fees: Promise.resolve(3),
       deletion: Promise.resolve(2),
-      approvals: Promise.resolve(0),
     }),
     2
   )

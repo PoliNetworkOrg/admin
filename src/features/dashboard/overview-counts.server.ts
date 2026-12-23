@@ -1,4 +1,3 @@
-import { env } from "@/env"
 import type { BackendClient } from "@/server/backend.server"
 import { hasPermission } from "@/server/permissions"
 
@@ -19,25 +18,22 @@ function countProcedures(backend: BackendClient): Record<CountPath, () => Promis
   }
 }
 
-/** The Overview's totals, from the count procedures or the lists as `DASHBOARD_COUNT_TOTALS`/`_STORED_USERS` choose. */
+/** The Overview's totals, from the count procedures (their lists on a backend older than 14.12.0). */
 export function loadDashboardTotals({ backend, permissions }: OverviewContext) {
   // The count calls start in the same tick, so the request's client sends them in one batched request.
   const procedures = countProcedures(backend)
-  return loadOverviewTotals(
-    { totals: env.DASHBOARD_COUNT_TOTALS, storedUsers: env.DASHBOARD_STORED_USERS },
-    {
-      can: (permission) => hasPermission(permissions, permission),
-      count: async (path) => countSchema.parse(await procedures[path]()).count,
-      list: {
-        telegramGroups: async () => (await backend.tg.groups.getAll.query()).length,
-        telegramUsers: async () => {
-          const result = await backend.tg.users.getAll.query()
-          if (result.error) throw new Error(result.error)
-          return (result.users ?? []).length
-        },
-        openReports: async () => (await backend.web.reports.list.query({ statuses: ["pending"] })).length,
-        activeGrants: async () => (await backend.tg.grants.getOngoing.query()).grants.length,
+  return loadOverviewTotals({
+    can: (permission) => hasPermission(permissions, permission),
+    count: async (path) => countSchema.parse(await procedures[path]()).count,
+    list: {
+      telegramGroups: async () => (await backend.tg.groups.getAll.query()).length,
+      telegramUsers: async () => {
+        const result = await backend.tg.users.getAll.query()
+        if (result.error) throw new Error(result.error)
+        return (result.users ?? []).length
       },
-    }
-  )
+      openReports: async () => (await backend.web.reports.list.query({ statuses: ["pending"] })).length,
+      activeGrants: async () => (await backend.tg.grants.getOngoing.query()).grants.length,
+    },
+  })
 }

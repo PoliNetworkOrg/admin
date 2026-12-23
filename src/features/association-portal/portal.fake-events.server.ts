@@ -1,24 +1,26 @@
-// Agent mode only: a copy of the backend's calendar event rules (`src/associations/events.ts`), so the fake portal
-// applies the same permissions, statuses, revisions and idempotency. Keep it in sync with the backend, like the
-// registry copy in `portal.fake-service.server.ts`. The website's `upcoming` list is left out: the admin never reads it.
+// Agent mode only: a copy of the backend's calendar event rules (`src/associations/events.ts`), typed from `AppRouter`,
+// so the fake portal applies the same permissions, statuses, revisions and idempotency. Keep the rules in sync with the
+// backend, like the registry copy in `portal.fake-service.server.ts`. The website's `upcoming` list is left out: the
+// admin never reads it.
 
 import { randomUUID } from "node:crypto"
 import { isDeepStrictEqual } from "node:util"
 
 import { TRPCError } from "@trpc/server"
-import type { z } from "zod"
 
-import type {
-  EventCollaborationDecision,
-  EventCommand,
-  EventContent,
-  EventManager,
-  EventStatus,
-  EventTransition,
-  eventCreateAsPoliNetworkSchema,
-  eventCreateSchema,
-} from "./portal.contract"
+import type { ApiInput } from "@/lib/api/types"
+
+import {
+  credits,
+  type EventCollaborationDecision,
+  type EventContent,
+  type EventManager,
+  type EventStatus,
+  type EventTransition,
+} from "./portal.contract.ts"
 import type { Mail as AssociationMail, MovedEvent, Record, Viewer } from "./portal.fake-service.server"
+
+type EventCommand = ApiInput["associationEvents"]["command"]
 
 type Mail = AssociationMail & { event?: EventNotice; eventInvite?: EventInvite }
 
@@ -179,9 +181,6 @@ function fail(code: "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "BAD_REQUEST", mess
 const represents = (r: Record, sub: string) =>
   r.status !== "archived" ? r.members.find((m) => m.sub === sub && m.active) : undefined
 const responsibleFor = (r: Record, sub: string) => r.status === "active" && represents(r, sub)?.role === "responsible"
-/** A confirmation, or a co-organizer added before they were asked. */
-const consents = (decision: EventCollaborationDecision | undefined) =>
-  decision === "confirmed" || decision === "legacy" || decision === "polinetwork"
 const byPoliNetwork = (e: Pick<CalendarEvent, "managedBy">) => e.managedBy === "polinetwork"
 /**
  * As in the backend: an invited association answers while the event waits for it, or, once the Master Admin published
@@ -200,6 +199,9 @@ const creditedWithoutAnswer = (e: CalendarEvent, id: string) =>
  */
 const sharedWithCoOrganizers = (e: CalendarEvent) =>
   e.transitions.some((t) => t.to === "submitted" || (byPoliNetwork(e) && t.to === "approved"))
+/** Whether the organizer of the Direttivo's event declined the version on the website, which doesn't name it. */
+const organizerDeclinedOnline = (e: CalendarEvent) =>
+  byPoliNetwork(e) && !!e.associationId && e.published?.collaborationDecisions[e.associationId] === "declined"
 /** The associations whose confirmation publication waits for: the co-organizers, and the organizer of a Direttivo's event. */
 const invitedIds = (e: Pick<CalendarEvent, "managedBy" | "associationId" | "content">) => [
   ...(byPoliNetwork(e) && e.associationId ? [e.associationId] : []),
@@ -219,6 +221,21 @@ const DAY_MS = 86_400_000
 /** When an event is over: at its end, or a day after it starts without one (as the website's calendar counts it). */
 const endOf = (c: EventContent) =>
   c.endsAt ? Date.parse(c.endsAt) : c.startsAt ? Date.parse(c.startsAt) + DAY_MS : Number.NEGATIVE_INFINITY
+/**
+ * The events an association still has to work on: its own, not those it only co-organizes nor PoliNetwork's, and not
+ * over. A draft without any date is not over.
+ */
+export const ownUpcoming = <T extends Pick<CalendarEvent, "associationId" | "managedBy" | "content">>(
+  events: T[],
+  associationId: string,
+  now = Date.now()
+) =>
+  events.filter(
+    (e) =>
+      e.associationId === associationId &&
+      !byPoliNetwork(e) &&
+      ((!e.content.startsAt && !e.content.endsAt) || endOf(e.content) >= now)
+  )
 
 /**
  * Drafts may be incomplete; what goes to PoliNetwork must be complete and in the future (`upcoming`). A change to an
@@ -390,6 +407,18 @@ export function createEventService(
       .find((r): r is Record => !!r && responsibleFor(r, v.sub))
   }
 
+  /** The association's events, each with what the viewer sees of it. */
+  async function listed(v: Viewer, associationId: string) {
+    const associations = await byId()
+    const r = associations.get(associationId)
+    if (!r || (!v.operator && !represents(r, v.sub))) fail("NOT_FOUND", "Association not found")
+    return (await store.events({ associationId })).flatMap((e) => {
+      const visibleHere = (e.associationId === associationId && !byPoliNetwork(e)) || sharedWithCoOrganizers(e)
+      const shown = visibleHere ? present(e, associations, v) : null
+      return shown ? [{ e, shown }] : []
+    })
+  }
+
   /** The content without the co-organizers that are gone (deleted associations). */
   function visible(c: EventContent, associations: Map<string, Record>): EventContent {
     return c.coOrganizerIds.every((id) => associations.has(id))
@@ -401,7 +430,7 @@ export function createEventService(
   function credited(p: PublishedEvent, associations: Map<string, Record>) {
     return p.content.coOrganizerIds.flatMap((id) => {
       const r = associations.get(id)
-      return r && consents(p.collaborationDecisions[id]) ? [{ id, name: r.profile.name }] : []
+      return r && credits(p.collaborationDecisions[id]) ? [{ id, name: r.profile.name }] : []
     })
   }
 
@@ -528,14 +557,14 @@ export function createEventService(
 
   return {
     async list(v: Viewer, associationId: string) {
-      const associations = await byId()
-      const r = associations.get(associationId)
-      if (!r || (!v.operator && !represents(r, v.sub))) fail("NOT_FOUND", "Association not found")
-      return (await store.events({ associationId })).flatMap((e) =>
-        (e.associationId === associationId && !byPoliNetwork(e)) || sharedWithCoOrganizers(e)
-          ? (present(e, associations, v) ?? [])
-          : []
-      )
+      return (await listed(v, associationId)).map(({ shown }) => shown)
+    },
+    /** `list` for Home, with whether the website names each event's organizer, as the backend's `forHome`. */
+    async forHome(v: Viewer, associationId: string) {
+      return (await listed(v, associationId)).map(({ e, shown }) => ({
+        ...shown,
+        organizerNamed: !organizerDeclinedOnline(e),
+      }))
     },
     async queue(v: Viewer, status?: EventStatus) {
       if (!v.operator) fail("FORBIDDEN", "PoliNetwork approval is required")
@@ -553,7 +582,7 @@ export function createEventService(
       const r = await registry.get(associationId)
       return r?.status === "active" && !!represents(r, v.sub)
     },
-    async create(v: Viewer, input: z.infer<typeof eventCreateSchema>) {
+    async create(v: Viewer, input: ApiInput["associationEvents"]["create"]) {
       const associations = await byId()
       return store.create(input.id, input.associationId, v.sub, (owner, replay) => {
         if (owner?.status !== "active" || !represents(owner, v.sub))
@@ -563,7 +592,7 @@ export function createEventService(
       })
     },
     /** The Direttivo's own event, organized by PoliNetwork or by an active association that will be asked to confirm. */
-    async createAsPoliNetwork(v: Viewer, input: z.infer<typeof eventCreateAsPoliNetworkSchema>) {
+    async createAsPoliNetwork(v: Viewer, input: ApiInput["associationEvents"]["createAsPoliNetwork"]) {
       if (!v.operator) fail("FORBIDDEN", "PoliNetwork approval is required")
       const associations = await byId()
       return store.create(input.id, input.associationId, v.sub, (owner, replay) => {
@@ -594,7 +623,7 @@ export function createEventService(
               return invite(e, owner, associations, e.submissionId, v, [destinationId])
             if (
               byPoliNetwork(e) &&
-              invitedIds(e).every((id) => consents(e.collaborationDecisions[id])) &&
+              invitedIds(e).every((id) => credits(e.collaborationDecisions[id])) &&
               endOf(e.content) >= Date.now() &&
               (!owner || owner.status === "active")
             ) {
@@ -811,7 +840,7 @@ export function createEventService(
             if (
               managed &&
               e.status === "submitted" &&
-              invitedIds(e).every((id) => consents(e.collaborationDecisions[id])) &&
+              invitedIds(e).every((id) => credits(e.collaborationDecisions[id])) &&
               endOf(e.content) >= Date.now() &&
               (!owner || owner.status === "active")
             )
@@ -849,7 +878,7 @@ export function createEventService(
             if (owner && owner.status !== "active") fail("CONFLICT", "Reactivate the association before approving")
             // It may have waited in the queue past its start: it can still go on the website until it is over.
             if (endOf(e.content) < Date.now()) fail("CONFLICT", "The event is already over")
-            if (!e.content.coOrganizerIds.every((id) => consents(e.collaborationDecisions[id]))) {
+            if (!e.content.coOrganizerIds.every((id) => credits(e.collaborationDecisions[id]))) {
               // A precaution for PoliNetwork: those who have not confirmed are then not credited on the website.
               if (!c.overrideConsent) fail("CONFLICT", "All co-organizers must confirm before publication")
               if (!c.note)

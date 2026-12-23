@@ -5,7 +5,7 @@ import { peopleSelfMiddleware } from "@/server/auth.middleware"
 
 import { MAX_RECEIPT_BYTES, RECEIPT_TYPES } from "./soci-fees"
 import { sociApi } from "./soci.api.server"
-import { completeDetailsInputSchema, receiptInputSchema } from "./soci.contract"
+import { completeDetailsInputSchema, receiptInputSchema } from "./soci.validation"
 
 /**
  * Account › My area's Socio card: the signed-in account's socio record, found by its Microsoft 365 object ID, or `null`

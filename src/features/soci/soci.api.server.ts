@@ -1,50 +1,41 @@
 import { TRPCClientError } from "@trpc/client"
-import type { z } from "zod"
 
 import { env } from "@/env"
-import { createUntypedBackendClient } from "@/server/backend.server"
+import type { ApiInput, ApiOutput } from "@/lib/api/types"
+import { createBackendClient } from "@/server/backend.server"
 
-import {
-  type AccountCandidate,
-  accountCandidateSchema,
-  type AdmitExistingInput,
-  type AdmitExistingResult,
-  admitExistingResultSchema,
-  type EndInput,
-  type RestoreInput,
-  type DeleteAccountInput,
-  type LapsePreview,
-  lapsePreviewSchema,
-  socioRowSchema,
-  type SocioRow,
-  type AdmitInput,
-  type AdmitResult,
-  admitResultSchema,
-  type CompleteDetailsInput,
-  type FeeFile,
-  type FeesList,
-  type FeesListInput,
-  feesListSchema,
-  type FindAccountInput,
-  fileSchema,
-  type MarkPaidInput,
-  type Me,
-  meSchema,
-  type NumberInput,
-  numberInputSchema,
-  type RegisterInput,
-  type RejectInput,
-  type ReviewInput,
-  type SetNumberInput,
-  type SetNumberResult,
-  setNumberResultSchema,
-  type SociList,
-  sociListSchema,
-  type Unregistered,
-  unregisteredSchema,
-  type UpdateInput,
-} from "./soci.contract"
-import { type SocioDetail, socioDetailSchema } from "./socio-detail"
+import type {
+  AdmitExistingInput,
+  AdmitInput,
+  CompleteDetailsInput,
+  DeleteAccountInput,
+  EndInput,
+  FindAccountInput,
+  MarkPaidInput,
+  NumberInput,
+  RegisterInput,
+  RejectInput,
+  RestoreInput,
+  ReviewInput,
+  SetNumberInput,
+  UpdateInput,
+} from "./soci.validation"
+import type {
+  AccountCandidate,
+  AdmitExistingResult,
+  AdmitResult,
+  FeeFile,
+  FeesList,
+  LapsePreview,
+  Me,
+  SetNumberResult,
+  SociList,
+  SocioDetail,
+  SocioRow,
+  Unregistered,
+} from "./types"
+
+type FeesListInput = ApiInput["soci"]["fees"]["list"]
 
 /** The receipt as `soci.me.uploadReceipt` takes it: the file and the declared transfer. */
 export type ReceiptUpload = { file: File; transferDate: string; declaredCents: number }
@@ -52,6 +43,8 @@ export type ReceiptUpload = { file: File; transferDate: string; declaredCents: n
 /** The backend's `soci.*` procedures, one method each. */
 export type SociApi = {
   list: () => Promise<SociList>
+  /** How many socio records are active. */
+  countActive: () => Promise<number>
   /** The register entry and, for viewers with `people:read`, the socio's People record. */
   get: (input: NumberInput) => Promise<SocioDetail>
   unregistered: () => Promise<Unregistered[]>
@@ -69,6 +62,8 @@ export type SociApi = {
   deleteAccount: (input: DeleteAccountInput) => Promise<void>
   fees: {
     list: (input: FeesListInput) => Promise<FeesList>
+    /** The current fee year's totals, without its fees. */
+    totals: () => Promise<ApiOutput["soci"]["fees"]["totals"]>
     file: (input: { fileId: string }) => Promise<FeeFile>
     confirm: (input: ReviewInput) => Promise<void>
     reject: (input: RejectInput) => Promise<void>
@@ -83,45 +78,56 @@ export type SociApi = {
 }
 
 /**
- * The backend's `soci.*` procedures. Every response is parsed with the contract's schema: a backend that drifts from
- * the contract fails loudly here, not in a page.
+ * The lifecycle procedures (PoliNetworkOrg/backend#124), which no published `@polinetwork/backend` declares yet: a
+ * backend without them answers NOT_FOUND. Drop this type, and read the shapes from the package, once it has them.
  */
-function backendSociApi(accessToken: string | null): SociApi {
-  const client = createUntypedBackendClient(accessToken)
-  const query = async <T, I>(path: string, input: I, schema: z.ZodType<T>) =>
-    schema.parse(await client.query(`soci.${path}`, input))
-  const mutate = async <T, I>(path: string, input: I, schema: z.ZodType<T>) =>
-    schema.parse(await client.mutation(`soci.${path}`, input))
-  const run = async <I>(path: string, input: I) => {
-    await client.mutation(`soci.${path}`, input)
+type LifecycleClient = {
+  members: {
+    end: { mutate: (input: EndInput) => Promise<void> }
+    restore: { mutate: (input: RestoreInput) => Promise<void> }
   }
+  lapse: { preview: { query: () => Promise<LapsePreview> } }
+  accounts: {
+    pendingDeletion: { query: () => Promise<SocioRow[]> }
+    delete: { mutate: (input: DeleteAccountInput) => Promise<void> }
+  }
+}
+
+/** The backend's `soci.*` procedures. */
+function backendSociApi(accessToken: string | null): SociApi {
+  const soci = createBackendClient(accessToken).soci
+  const { members, fees, me } = soci
+  // SAFETY: the client is a proxy that calls any path; the backend's reply to these is typed by hand above.
+  const lifecycle = soci as typeof soci & LifecycleClient
 
   return {
-    list: () => query("members.list", undefined, sociListSchema),
-    get: (input) => query("members.get", input, socioDetailSchema),
-    unregistered: () => query("members.unregistered", undefined, unregisteredSchema.array()),
-    admit: (input) => mutate("members.admit", input, admitResultSchema),
-    findAccount: (input) => query("members.findAccount", input, accountCandidateSchema),
-    admitExisting: (input) => mutate("members.admitExisting", input, admitExistingResultSchema),
-    register: (input) => mutate("members.register", input, numberInputSchema),
-    update: (input) => run("members.update", input),
-    setNumber: (input) => mutate("members.setNumber", input, setNumberResultSchema),
-    end: (input) => run("members.end", input),
-    restore: (input) => run("members.restore", input),
-    lapsePreview: () => query("lapse.preview", undefined, lapsePreviewSchema),
-    pendingDeletion: () => query("accounts.pendingDeletion", undefined, socioRowSchema.array()),
-    deleteAccount: (input) => run("accounts.delete", input),
+    list: () => members.list.query(),
+    countActive: async () => (await members.activeCount.query()).count,
+    get: (input) => members.get.query(input),
+    unregistered: () => members.unregistered.query(),
+    admit: (input) => members.admit.mutate(input),
+    findAccount: (input) => members.findAccount.query(input),
+    admitExisting: (input) => members.admitExisting.mutate(input),
+    register: (input) => members.register.mutate(input),
+    update: (input) => members.update.mutate(input),
+    setNumber: (input) => members.setNumber.mutate(input),
+    end: (input) => lifecycle.members.end.mutate(input),
+    restore: (input) => lifecycle.members.restore.mutate(input),
+    lapsePreview: () => lifecycle.lapse.preview.query(),
+    pendingDeletion: () => lifecycle.accounts.pendingDeletion.query(),
+    deleteAccount: (input) => lifecycle.accounts.delete.mutate(input),
     fees: {
-      list: (input) => query("fees.list", input, feesListSchema),
-      file: (input) => query("fees.file", input, fileSchema),
-      confirm: (input) => run("fees.confirm", input),
-      reject: (input) => run("fees.reject", input),
-      markPaid: (input) => run("fees.markPaid", input),
+      list: (input) => fees.list.query(input),
+      totals: () => fees.totals.query(),
+      file: (input) => fees.file.query(input),
+      confirm: (input) => fees.confirm.mutate(input),
+      reject: (input) => fees.reject.mutate(input),
+      markPaid: (input) => fees.markPaid.mutate(input),
     },
     me: {
       get: async () => {
         try {
-          return await query("me.get", undefined, meSchema)
+          return await me.get.query()
         } catch (error) {
           console.error(error)
           // No record for this account (NOT_FOUND), or an account without a Microsoft 365 identity (FORBIDDEN): not a
@@ -136,9 +142,9 @@ function backendSociApi(accessToken: string | null): SociApi {
         form.set("file", input.file)
         form.set("transferDate", input.transferDate)
         form.set("declaredCents", String(input.declaredCents))
-        return run("me.uploadReceipt", form)
+        return me.uploadReceipt.mutate(form)
       },
-      completeDetails: (input) => run("me.completeDetails", input),
+      completeDetails: (input) => me.completeDetails.mutate(input),
     },
   }
 }

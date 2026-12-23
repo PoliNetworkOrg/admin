@@ -247,6 +247,10 @@ const comparisonProfile = {
   logo: null,
   email: "segreteria@example.org",
   links: [],
+  courses: [],
+  crossProgramme: false,
+  campuses: [],
+  contacts: [],
 }
 
 void test("the profile comparison identifies visible changes, additions and removals", () => {
@@ -269,6 +273,10 @@ void test("the profile comparison identifies visible changes, additions and remo
       { field: "logo", label: "Logo", before: null, after: "https://example.org/logo.png" },
     ],
     links: null,
+    courses: null,
+    crossProgramme: null,
+    campuses: null,
+    contacts: null,
   })
 })
 
@@ -311,7 +319,14 @@ void test("the profile comparison preserves duplicate links and recognises order
     removed: 1,
     added: 0,
   })
-  assert.deepEqual(compareProfiles(published, published), { fields: [], links: null })
+  assert.deepEqual(compareProfiles(published, published), {
+    fields: [],
+    links: null,
+    courses: null,
+    crossProgramme: null,
+    campuses: null,
+    contacts: null,
+  })
 })
 
 void test("association email stays optional and separate from the public profile", () => {
@@ -468,7 +483,9 @@ void test("archiving ends representations and pending invitations through reacti
     commandId: randomUUID(),
   })
   assert.ok((await service.get(approver, id)).members.every((member) => !member.active))
-  assert.deepEqual(await service.directory(), [])
+  // Active again, so in the directory, with no one to confirm an access request.
+  const [listed] = (await service.directory()).filter((a) => a.id === id)
+  assert.ok(listed && !listed.canAskResponsible)
 })
 
 void test("event times are entered and shown in Rome time, whatever the server's timezone", async () => {
@@ -807,6 +824,7 @@ void test("representatives see the new refusals in Italian", () => {
 void test("the poster upload is size-limited before its body is read, like the logo", async () => {
   const source = await readFile(new URL("../src/start.ts", import.meta.url), "utf8")
   assert.match(source, /uploadPortalPoster\.url/)
+  assert.match(source, /uploadPromotionPoster\.url/)
   assert.match(source, /withinRequestSize\(request, POSTER_MAX_BYTES \+ 16 \* 1024\)/)
 })
 
@@ -974,10 +992,16 @@ void test("the portal fixture follows the backend for the Direttivo's direct cha
 void test("every refusal the portal fixture shares with the backend has an Italian translation", async () => {
   // The fixture throws the backend's own messages, so a refusal added to both without a translation fails here.
   const messages = new Set()
-  for (const file of ["portal.fake-service.server.ts", "portal.fake-events.server.ts", "portal.fake.server.ts"]) {
-    const source = (
-      await readFile(new URL(`../src/features/association-portal/${file}`, import.meta.url), "utf8")
-    ).replaceAll("${MAX_REPRESENTATIVES}", "10")
+  for (const file of [
+    "portal.fake-service.server.ts",
+    "portal.fake-events.server.ts",
+    "portal.fake-promotions.server.ts",
+    "portal.fake.server.ts",
+  ]) {
+    const source = (await readFile(new URL(`../src/features/association-portal/${file}`, import.meta.url), "utf8"))
+      .replaceAll("${MAX_REPRESENTATIVES}", "10")
+      .replaceAll("${MAX_PUBLIC_CONTACTS}", "10")
+      .replaceAll("${MAX_OTHER_CONTACTS}", "20")
     const calls = [...source.matchAll(/(?<!function )\bfail\(|new TRPCError\(/g)].map((m) =>
       argumentsOf(source, m.index + m[0].length - 1)
     )
@@ -1022,7 +1046,13 @@ void test("the Direttivo's association commands reach the dashboard in Italian",
   assert.doesNotMatch(PORTAL_COMMAND_FALLBACK, /stessa operazione/)
 
   // Every server function that changes something passes the backend's refusal through the translation.
-  for (const file of ["portal.functions.ts", "event.functions.ts", "portal-review.functions.ts"]) {
+  for (const file of [
+    "portal.functions.ts",
+    "event.functions.ts",
+    "portal-review.functions.ts",
+    "promotion.functions.ts",
+    "promotion-review.functions.ts",
+  ]) {
     const source = await readFile(new URL(`../src/features/association-portal/${file}`, import.meta.url), "utf8")
     for (const fn of source.split(/^export const /m).slice(1)) {
       if (!fn.includes('method: "POST"')) continue
@@ -1738,4 +1768,8 @@ const PROFILE = {
   logo: null,
   email: "",
   links: [],
+  courses: [],
+  crossProgramme: false,
+  campuses: [],
+  contacts: [],
 }

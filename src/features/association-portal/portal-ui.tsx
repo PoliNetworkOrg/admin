@@ -25,22 +25,34 @@ import {
   FormField,
   SegmentedControl,
   SelectField,
+  Sensitive,
   StatusBadge,
   type StatusTone,
   fieldControl,
   fieldHintId,
+  usePrivacy,
 } from "@/components/primitives"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 
+import { contactFunctionLabel, visibilityLabel, uniqueContacts } from "./portal-association-contacts"
+import { CourseFields, ProfilePlaces } from "./portal-course-fields"
 import { sameTypedName, validAssociationEmail } from "./portal-form"
 import { AssociationMark } from "./portal-media"
-import { LOGO_MAX_BYTES, type Profile, type Request } from "./portal.contract"
+import { awaitsResponsible } from "./portal-queue"
+import { type Contact, LOGO_MAX_BYTES, type Profile, type Request } from "./portal.contract"
 import { uploadPortalLogo } from "./portal.functions"
 
-export type PortalTab<T extends string> = { id: T; label: string; icon: LucideIcon; count?: number }
+export type PortalTab<T extends string> = {
+  id: T
+  label: string
+  icon: LucideIcon
+  count?: number
+  /** Sends this tab and those after it to the row's far end. */
+  apart?: boolean
+}
 
 /**
  * The portal's section tabs (an association's pages, the index's views): links, so each tab has its own URL.
@@ -57,11 +69,18 @@ export function PortalTabs<T extends string>({
   current: T
   renderLink: (id: T, props: { className: string; "aria-current"?: "page"; children: ReactNode }) => ReactNode
 }) {
+  // A row with a far end is one line or the grid, never a last tab alone on a second line.
+  const split = tabs.some((tab) => tab.apart)
   return (
-    <nav aria-label={label} className="w-full border-b border-(--pn-line)">
-      <ul className="grid grid-cols-3 gap-x-1 gap-y-1 sm:flex sm:flex-wrap sm:gap-x-5">
-        {tabs.map(({ id, label, icon: Icon, count }) => (
-          <li key={id} className="min-w-0">
+    <nav aria-label={label} className={cn("w-full border-b border-(--pn-line)", split && "@container")}>
+      <ul
+        className={cn(
+          "grid grid-cols-3 gap-x-1 gap-y-1",
+          split ? "@min-[700px]:flex @min-[700px]:gap-x-5" : "sm:flex sm:flex-wrap sm:gap-x-5"
+        )}
+      >
+        {tabs.map(({ id, label, icon: Icon, count, apart }) => (
+          <li key={id} className={cn("min-w-0", apart && "@min-[700px]:ml-auto")}>
             {renderLink(id, {
               "aria-current": current === id ? "page" : undefined,
               className: cn(
@@ -93,6 +112,10 @@ export const EMPTY_PROFILE: Profile = {
   email: "",
   logo: null,
   links: [],
+  courses: [],
+  crossProgramme: false,
+  campuses: [],
+  contacts: [],
 }
 export const roleOptions = [
   { value: "responsible", label: "Responsabile" },
@@ -132,9 +155,6 @@ export const listStatusWidth = "sm:w-44"
 export function PortalBadge({ className, ...props }: Omit<ComponentProps<typeof StatusBadge>, "dot">) {
   return <StatusBadge {...props} dot={false} className={cn("justify-center", className)} />
 }
-
-/** Waiting for a responsible who can still answer: once none can, the backend leaves it to PoliNetwork. */
-export const awaitsResponsible = (request: Request) => request.status === "submitted" && !!request.awaitingResponsible
 
 export function RequestStatus({ request, className }: { request: Request; className?: string }) {
   const waitingForInvite = request.status === "submitted" && request.kind === "membership" && !request.accepted
@@ -220,7 +240,7 @@ export function TextField({
   value: string
   onChange: (value: string) => void
   multiline?: boolean
-  hint?: string
+  hint?: ReactNode
   type?: string
   maxLength?: number
   /** Shown in place of the hint, with the field marked invalid. */
@@ -292,6 +312,7 @@ export function ProfileFields({
   associationId,
   includeName = true,
   onUploadingChange,
+  disabled = false,
 }: {
   value: Profile
   onChange: (value: Profile) => void
@@ -299,6 +320,8 @@ export function ProfileFields({
   includeName?: boolean
   /** While a logo uploads, so the dialog holds Save until the upload settles. */
   onUploadingChange?: (uploading: boolean) => void
+  /** The editor is locked, for the controls its disabled fieldset does not reach. */
+  disabled?: boolean
 }) {
   const upload = useServerFn(uploadPortalLogo)
   // An upload finishing later must apply to the profile as it is then, and never to a dialog closed meanwhile.
@@ -401,6 +424,7 @@ export function ProfileFields({
           </Button>
         </div>
       )}
+      <CourseFields value={value} onChange={onChange} disabled={disabled} />
       <div className="space-y-3">
         <h3 className="text-sm font-medium">Sito e social</h3>
         {value.links.map((link, index) => (
@@ -466,6 +490,8 @@ export function ProfilePreview({ profile, badge }: { profile: Profile | null; ba
   const shownLanguage = bilingual ? language : profile.descriptionIt ? "it" : "en"
   const description = shownLanguage === "it" ? profile.descriptionIt : profile.descriptionEn
   const hasContacts = !!profile.email || profile.links.length > 0
+  const hasPlaces = profile.crossProgramme || profile.courses.length > 0 || profile.campuses.length > 0
+  const hasAside = hasContacts || hasPlaces || profile.contacts.length > 0
   return (
     <article className="@container overflow-hidden rounded-xl border border-(--pn-line) bg-(--pn-surface)">
       <header className="flex flex-wrap items-center gap-3 border-b border-(--pn-line) bg-(--pn-muted) p-4 sm:gap-4 sm:p-5">
@@ -475,11 +501,11 @@ export function ProfilePreview({ profile, badge }: { profile: Profile | null; ba
         </div>
         {badge}
       </header>
-      {(description || hasContacts) && (
+      {(description || hasAside) && (
         <div
           className={cn(
             "grid gap-5 p-4 sm:p-5",
-            description && hasContacts && "@min-[640px]:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] @min-[640px]:gap-7"
+            description && hasAside && "@min-[640px]:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] @min-[640px]:gap-7"
           )}
         >
           {description && (
@@ -503,50 +529,61 @@ export function ProfilePreview({ profile, badge }: { profile: Profile | null; ba
               </p>
             </section>
           )}
-          {hasContacts && (
-            <section aria-label="Contatti e social" className="min-w-0 space-y-3">
-              <h4 className="text-sm font-semibold">Contatti e social</h4>
-              <ul className="divide-y divide-(--pn-line) overflow-hidden rounded-lg border border-(--pn-line)">
-                {profile.email && (
-                  <li>
-                    <a href={`mailto:${profile.email}`} className={profileLinkClass}>
-                      <Mail className="size-4 shrink-0 text-(--pn-accent)" aria-hidden />
-                      <span className="min-w-0 flex-1">
-                        <span className="block font-medium">Email</span>
-                        <span className="block text-xs wrap-anywhere text-(--pn-fg-muted)">{profile.email}</span>
-                      </span>
-                    </a>
-                  </li>
-                )}
-                {profile.links.map((link, index) => {
-                  const Icon = platformIcon[link.platform]
-                  const platform = platformLabel[link.platform]
-                  const host = new URL(link.url).hostname.replace(/^www\./, "")
-                  return (
-                    <li key={`${link.platform}-${index}`}>
-                      <a
-                        href={link.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label={`Apri ${link.label} su ${host} in una nuova scheda`}
-                        className={profileLinkClass}
-                      >
-                        <Icon className="size-4 shrink-0 text-(--pn-accent)" aria-hidden />
-                        <span className="min-w-0 flex-1">
-                          <span className="block font-medium wrap-anywhere">{link.label}</span>
-                          <span className="block text-xs wrap-anywhere text-(--pn-fg-muted)">
-                            {link.label.toLocaleLowerCase("it") !== platform.toLocaleLowerCase("it") &&
-                              `${platform} · `}
-                            {host}
+          {hasAside && (
+            <div className="min-w-0 space-y-5">
+              <ProfilePlaces profile={profile} />
+              {hasContacts && (
+                <section aria-label="Contatti e social" className="min-w-0 space-y-3">
+                  <h4 className="text-sm font-semibold">Contatti e social</h4>
+                  <ul className="divide-y divide-(--pn-line) overflow-hidden rounded-lg border border-(--pn-line)">
+                    {profile.email && (
+                      <li>
+                        <a href={`mailto:${profile.email}`} className={profileLinkClass}>
+                          <Mail className="size-4 shrink-0 text-(--pn-accent)" aria-hidden />
+                          <span className="min-w-0 flex-1">
+                            <span className="block font-medium">Email</span>
+                            <span className="block text-xs wrap-anywhere text-(--pn-fg-muted)">{profile.email}</span>
                           </span>
-                        </span>
-                        <ExternalLink className="size-3.5 shrink-0 text-(--pn-fg-muted)" aria-hidden />
-                      </a>
-                    </li>
-                  )
-                })}
-              </ul>
-            </section>
+                        </a>
+                      </li>
+                    )}
+                    {profile.links.map((link, index) => {
+                      const Icon = platformIcon[link.platform]
+                      const platform = platformLabel[link.platform]
+                      const host = new URL(link.url).hostname.replace(/^www\./, "")
+                      return (
+                        <li key={`${link.platform}-${index}`}>
+                          <a
+                            href={link.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            aria-label={`Apri ${link.label} su ${host} in una nuova scheda`}
+                            className={profileLinkClass}
+                          >
+                            <Icon className="size-4 shrink-0 text-(--pn-accent)" aria-hidden />
+                            <span className="min-w-0 flex-1">
+                              <span className="block font-medium wrap-anywhere">{link.label}</span>
+                              <span className="block text-xs wrap-anywhere text-(--pn-fg-muted)">
+                                {link.label.toLocaleLowerCase("it") !== platform.toLocaleLowerCase("it") &&
+                                  `${platform} · `}
+                                {host}
+                              </span>
+                            </span>
+                            <ExternalLink className="size-3.5 shrink-0 text-(--pn-fg-muted)" aria-hidden />
+                          </a>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </section>
+              )}
+              {profile.contacts.length > 0 && (
+                <section aria-label="Contatti per funzione" className="min-w-0 space-y-3">
+                  <h4 className="text-sm font-semibold">Contatti per funzione</h4>
+                  <ContactList contacts={profile.contacts} />
+                </section>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -554,10 +591,66 @@ export function ProfilePreview({ profile, badge }: { profile: Profile | null; ba
   )
 }
 
+/**
+ * An association's contacts, as a list of mail links with the function, and the name and phone where given: the
+ * profile's public ones, or those the directory shows the viewer (`visibility` then marks the non-public ones).
+ */
+export function ContactList({
+  contacts,
+  className,
+}: {
+  contacts: (Omit<Contact, "linkedSub" | "visibility"> & { visibility?: Contact["visibility"] })[]
+  className?: string
+}) {
+  const { privacy } = usePrivacy()
+  return (
+    <ul className={cn("divide-y divide-(--pn-line) overflow-hidden rounded-lg border border-(--pn-line)", className)}>
+      {uniqueContacts(contacts).map((c) => (
+        <li key={c.id}>
+          {/* The browser shows a link's address on hover, so in privacy mode there is none. */}
+          <a href={privacy ? undefined : `mailto:${c.email}`} className={profileLinkClass}>
+            <Mail className="size-4 shrink-0 text-(--pn-accent)" aria-hidden />
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium wrap-anywhere">
+                {c.label}
+                {c.label.toLocaleLowerCase("it") !== contactFunctionLabel[c.function].toLocaleLowerCase("it") && (
+                  <span className="font-normal text-(--pn-fg-muted)"> · {contactFunctionLabel[c.function]}</span>
+                )}
+              </span>
+              <span className="block text-xs wrap-anywhere text-(--pn-fg-muted)">
+                <Sensitive>{[c.email, c.name, c.phone].filter(Boolean).join(" · ")}</Sensitive>
+              </span>
+            </span>
+            {c.visibility && c.visibility !== "public" && (
+              <PortalBadge tone="neutral" className="shrink-0">
+                {visibilityLabel[c.visibility]}
+              </PortalBadge>
+            )}
+          </a>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 const profileLinkClass =
   "flex min-h-11 items-center gap-2.5 px-3 py-2 text-sm hover:bg-(--pn-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--pn-accent)"
 
 type RepresentationRole = (typeof roleOptions)[number]["value"]
+
+/** Runs a dialog's submission and says while it runs, so its fields stay as they were sent. */
+export function useSubmission() {
+  const [submitting, setSubmitting] = useState(false)
+  const submit = async (send: () => Promise<void>) => {
+    setSubmitting(true)
+    try {
+      await send()
+    } finally {
+      setSubmitting(false)
+    }
+  }
+  return [submitting, submit] as const
+}
 
 export function ReasonDialog({
   title,
@@ -568,11 +661,12 @@ export function ReasonDialog({
   initialRole,
   required = true,
   confirmName,
+  maxLength = 4000,
   onClose,
   onSubmit,
 }: {
   title: string
-  description?: string
+  description?: ReactNode
   label?: string
   danger?: boolean
   initial?: string
@@ -581,6 +675,8 @@ export function ReasonDialog({
   required?: boolean
   /** For an action hard to undo: it runs only once this name is typed (`sameTypedName`). */
   confirmName?: string
+  /** The longest reason the command accepts. */
+  maxLength?: number
   onClose: () => void
   onSubmit: (reason: string, role?: RepresentationRole) => Promise<void>
 }) {
@@ -619,7 +715,9 @@ export function ReasonDialog({
             <SelectField id={roleId} value={role} options={roleOptions} onChange={setRole} disabled={submitting} />
           </FormField>
         )}
-        {required && <TextField label="Motivazione" value={reason} onChange={setReason} multiline maxLength={4000} />}
+        {required && (
+          <TextField label="Motivazione" value={reason} onChange={setReason} multiline maxLength={maxLength} />
+        )}
         {confirmName !== undefined && (
           <TextField label={`Per confermare, scrivi «${confirmName}»`} value={typed} onChange={setTyped} />
         )}

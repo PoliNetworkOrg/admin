@@ -21,6 +21,16 @@ export const env = createEnv({
     /** Membership fixture for the association portal in agent mode. */
     AGENT_ASSOCIATION_ROLE: z.enum(["operator", "responsible", "collaborator", "none"]).default("operator"),
     /**
+     * Development only: promotion credits in the Associazioni sample register, `on` (default) or `off` as the backend
+     * seeds them. The fake reads it from `process.env` (`portal.fake.server.ts`).
+     */
+    AGENT_CREDITS: z.enum(["on", "off"]).default("on"),
+    /**
+     * Development only: the agent-mode user in the Progetti sample data: the IT Lead (`reviewer`, with
+     * `admin:access,projects:review`), an `owner` of one project, or a new account (`none`) with a claim of its own.
+     */
+    AGENT_PROJECT_ROLE: z.enum(["reviewer", "owner", "none"]).default("reviewer"),
+    /**
      * Development only: the member number of the socio the agent-mode user is in My area, or `none`. In the sample
      * register 7 has a rejected receipt to upload again, 4 one waiting for review, 1 has paid, 34 is exempt and 41's
      * fee isn't open yet.
@@ -33,19 +43,6 @@ export const env = createEnv({
      * backend (e.g. one minted by the backend's dev IdP shim). Permissions then come from the backend's `me.access`.
      */
     AGENT_BACKEND_TOKEN: z.string().optional(),
-    /**
-     * Overview: count groups, open reports and active grants with the backend's count procedures instead of loading
-     * their lists. A backend without them answers NOT_FOUND and the lists are used.
-     */
-    DASHBOARD_COUNT_TOTALS: z
-      .enum(["true", "false"])
-      .default("false")
-      .transform((value) => value === "true"),
-    /** Overview: show every stored Telegram user (`tg.users.storedCount`) as "Stored Telegram users". */
-    DASHBOARD_STORED_USERS: z
-      .enum(["true", "false"])
-      .default("false")
-      .transform((value) => value === "true"),
     NODE_ENV: z.enum(["development", "test", "production"]),
     BACKEND_URL: z.url(),
   },

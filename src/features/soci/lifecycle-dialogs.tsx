@@ -11,6 +11,7 @@ import {
   FormField,
   InlineAlert,
   SelectField,
+  Sensitive,
 } from "@/components/primitives"
 import { Textarea } from "@/components/ui/textarea"
 import { todayIso } from "@/features/people/people-format"
@@ -20,7 +21,8 @@ import { cn } from "@/lib/utils"
 import { deleteSocioAccount } from "./soci-delete.functions"
 import { END_REASON, socioName } from "./soci-format"
 import { endSocio, restoreSocio } from "./soci-write.functions"
-import { endInputSchema, restoreInputSchema, type EndInput, type SocioRow } from "./soci.contract"
+import { type EndInput, endInputSchema, restoreInputSchema } from "./soci.validation"
+import type { SocioRow } from "./types"
 
 type Props = { open: boolean; onOpenChange: (open: boolean) => void; socio: SocioRow }
 const REASONS = ["resigned", "expelled", "deceased", "other"] as const
@@ -55,7 +57,7 @@ export function MembershipStatusDialog({ open, onOpenChange, socio, onChanged }:
       open={open}
       onOpenChange={onOpenChange}
       title={restoring ? "Restore membership" : "End status"}
-      description={socioName(socio)}
+      description={<Sensitive>{socioName(socio)}</Sensitive>}
       noun="membership"
       tone={restoring ? undefined : "danger"}
       icon={restoring ? undefined : Ban}
@@ -139,8 +141,11 @@ export function DeleteAccountDialog({
       title="Delete Microsoft 365 account?"
       description={
         <>
-          Permanently delete <strong className="break-all">{socio.mailbox}</strong>, including its mailbox and licences.
-          The Libro Soci and its history are kept. This cannot be undone.
+          Permanently delete{" "}
+          <strong className="break-all">
+            <Sensitive>{socio.mailbox}</Sensitive>
+          </strong>
+          , including its mailbox and licences. The Libro Soci and its history are kept. This cannot be undone.
         </>
       }
       confirmLabel="Delete account"
@@ -148,7 +153,7 @@ export function DeleteAccountDialog({
       onConfirm={async () => {
         await remove({ data: { entraObjectId: socio.entraObjectId } })
         onDeleted(socio.entraObjectId)
-        await refresh(`Account ${socio.mailbox} deleted.`)
+        await refresh(`Account ${socio.mailbox} deleted.`, "success", [socio.mailbox])
       }}
     />
   )

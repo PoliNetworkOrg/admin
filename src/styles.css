@@ -78,9 +78,11 @@
   cursor: grabbing;
 }
 
-/* The shell breakpoint (760px): `shell:` gets the rail and panel, `max-shell:` the top bar, pills and bottom nav. */
+/* The shell's breakpoints: `shell:` (760px) swaps the bottom bar for the rail, `desk:` (1100px) the title's section
+   picker for the panel. */
 @theme {
   --breakpoint-shell: 47.5rem;
+  --breakpoint-desk: 68.75rem;
 }
 
 /* Design tokens (docs/design.md). Components use the --pn-* variables or the utilities mapped to them. */
@@ -132,6 +134,8 @@
   --pn-accent-solid: var(--pn-brand-600);
   --pn-accent-solid-hover: var(--pn-brand-700);
   --pn-accent-solid-fg: #ffffff;
+  /* The lighter of two related amounts in a chart: a part next to the main one, months to come. */
+  --pn-chart-soft: color-mix(in oklab, var(--pn-accent-solid) 42%, var(--pn-surface));
   --pn-accent-soft: var(--pn-brand-50);
   --pn-accent-soft-hover: var(--pn-brand-100);
   /* Hover: a faint brand tint over any surface, and a half-strength brand border. Selected states keep accent-soft. */
@@ -149,6 +153,23 @@
   --pn-danger-bg: #ffefed;
   --pn-danger-solid: #a43b35;
   --pn-danger-solid-hover: #8c2d28;
+  --pn-frame-high-bg: #b3302a;
+  --pn-frame-high-fg: #ffffff;
+  --pn-frame-medium-bg: #ffd3a1;
+  --pn-frame-medium-fg: #643900;
+  --pn-frame-low-bg: #ece8c9;
+  --pn-frame-low-fg: #565010;
+  --pn-frame-report-bg: #d3e4fd;
+  --pn-frame-report-fg: #0a448e;
+  --pn-frame-granted-bg: #e4e8ed;
+  --pn-frame-granted-fg: #404952;
+  --pn-act-green: #007835;
+  --pn-act-blue: #1259b8;
+  --pn-act-yellow: #8a6500;
+  --pn-act-orange: #b84500;
+  --pn-ban-all-bg: #c5221f;
+  --pn-ban-all-bg-hover: #a81b18;
+  --pn-ban-all-fg: #ffffff;
   --pn-info-fg: var(--pn-brand-700);
   --pn-info-bg: var(--pn-brand-50);
   --pn-scrim: oklch(0.16 0.02 250 / 0.4);
@@ -233,6 +254,7 @@
   --pn-accent-solid: var(--pn-brand-400);
   --pn-accent-solid-hover: var(--pn-brand-300);
   --pn-accent-solid-fg: var(--pn-n-950);
+  --pn-chart-soft: color-mix(in oklab, var(--pn-accent-solid) 42%, var(--pn-surface));
   --pn-accent-soft: var(--pn-brand-900);
   --pn-accent-soft-hover: var(--pn-brand-950);
   --pn-hover: color-mix(in oklab, var(--pn-brand-300) 7%, var(--pn-surface-raised));
@@ -249,6 +271,23 @@
   --pn-danger-bg: #3b1c19;
   --pn-danger-solid: #c9524a;
   --pn-danger-solid-hover: #a83e37;
+  --pn-frame-high-bg: #8a2320;
+  --pn-frame-high-fg: #ffffff;
+  --pn-frame-medium-bg: #5c3610;
+  --pn-frame-medium-fg: #ffc27d;
+  --pn-frame-low-bg: #2f2e1b;
+  --pn-frame-low-fg: #d3cb7a;
+  --pn-frame-report-bg: #16386a;
+  --pn-frame-report-fg: #c5ddff;
+  --pn-frame-granted-bg: #262f39;
+  --pn-frame-granted-fg: #b6bec9;
+  --pn-act-green: #83d494;
+  --pn-act-blue: #8ab8ff;
+  --pn-act-yellow: #f2d64b;
+  --pn-act-orange: #ff9d4d;
+  --pn-ban-all-bg: #d6322c;
+  --pn-ban-all-bg-hover: #bd2a25;
+  --pn-ban-all-fg: #ffffff;
   --pn-info-fg: var(--pn-brand-300);
   --pn-info-bg: var(--pn-brand-900);
   --pn-scrim: oklch(0 0 0 / 0.6);
@@ -335,6 +374,68 @@
  * Base UI portals popovers, dialogs, sheets and tooltips into <body>, so they target the document, not the shell.
  */
 
+/*
+ * Privacy mode (sensitive.tsx). Text is already replaced by other characters; the blur says it is hidden, so it only has
+ * to be soft. It grows slower than the type, or large figures melt into a slab, and each line fades out at both ends, so
+ * no value ends in a straight edge. The text's own shadow draws it, at twice the radius of the same `blur()`: a filter
+ * gives every value its own GPU layer, and a page has a hundred of them, too many to redraw in each frame of an
+ * animation (the full-width toggle). `data-private` blurs what can't be replaced: pictures, PDFs, editors.
+ */
+
+[data-sensitive] {
+  --fade: min(2em, 50%);
+
+  text-shadow: 0 0 calc(6px + 0.28em) color-mix(in srgb, currentcolor 85%, transparent);
+  -webkit-text-fill-color: transparent;
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    rgb(0 0 0 / 0.15) calc(var(--fade) * 0.25),
+    rgb(0 0 0 / 0.5) calc(var(--fade) * 0.5),
+    rgb(0 0 0 / 0.85) calc(var(--fade) * 0.75),
+    #000 var(--fade),
+    #000 calc(100% - var(--fade)),
+    rgb(0 0 0 / 0.85) calc(100% - var(--fade) * 0.75),
+    rgb(0 0 0 / 0.5) calc(100% - var(--fade) * 0.5),
+    rgb(0 0 0 / 0.15) calc(100% - var(--fade) * 0.25),
+    transparent
+  );
+  box-decoration-break: clone;
+  /* Room for the blur, which the mask would cut at the edge of the text; it takes no space and no clicks. */
+  padding: 0.75em;
+  margin: -0.75em;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* A clipped line would cut the blur straight; its ellipsis still works. */
+:root[data-privacy="on"] .truncate:has(> [data-sensitive]) {
+  overflow: clip;
+  overflow-clip-margin: 0.75em;
+}
+
+:root[data-privacy="on"] [data-private] {
+  filter: blur(8px);
+  user-select: none;
+}
+
+/*
+ * What a field holds can't be replaced without editing it, so it shows as dots, or as a smudge where dots don't apply
+ * (dates, numbers). `data-privacy-visible` keeps readable a field that never holds personal data.
+ */
+:root[data-privacy="on"]
+  :is(
+    input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [data-privacy-visible]),
+    textarea:not([data-privacy-visible])
+  ) {
+  -webkit-text-security: disc;
+
+  &:is([type="date"], [type="time"], [type="datetime-local"], [type="number"]) {
+    color: transparent;
+    text-shadow: 0 0 0.5em var(--pn-fg);
+  }
+}
+
 /* Type */
 
 :is(h1, h2, h3) {
@@ -361,7 +462,7 @@ p {
 
 /*
  * Focus. Clearing --tw-ring-shadow drops the components' own focus ring so only one shows.
- * `data-focus-ring="none"` opts out, for inputs whose container already shows focus (the palette input).
+ * `data-focus-ring="none"` opts out, for inputs whose container already shows focus (the search's).
  */
 
 :focus-visible:not([data-focus-ring="none"]) {
@@ -586,6 +687,25 @@ tr:focus-visible {
   }
 }
 
+/* A small control reaches 44px for a finger without growing on screen; the text around it stays where it is. */
+@utility tap-target {
+  @media (pointer: coarse) {
+    &:not(.absolute, .fixed, .sticky) {
+      position: relative;
+    }
+
+    &::after {
+      position: absolute;
+      inset: 50% auto auto 50%;
+      width: 100%;
+      min-width: 44px;
+      height: 44px;
+      content: "";
+      translate: -50% -50%;
+    }
+  }
+}
+
 @utility animate-spin-slow {
   animation: spin 1s linear infinite;
 }
@@ -601,6 +721,47 @@ tr:focus-visible {
 @keyframes pn-fade-in {
   from {
     opacity: 0;
+  }
+}
+
+/*
+ * Overview's charts draw themselves the first time the page opens (`data-intro`, overview-page.tsx): the line from left
+ * to right, the bars from their baseline.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  [data-intro] .user-growth-chart .ts-chart__marks {
+    animation: pn-draw 700ms var(--pn-ease-out) backwards;
+  }
+
+  [data-intro] .pn-grow-y {
+    transform-origin: bottom;
+    animation: pn-grow-y 420ms var(--pn-ease-out) backwards;
+  }
+
+  [data-intro] .pn-grow-x {
+    transform-origin: left;
+    animation: pn-grow-x 420ms var(--pn-ease-out) backwards;
+  }
+}
+
+@keyframes pn-draw {
+  from {
+    clip-path: inset(-8px 100% -8px 0);
+  }
+  to {
+    clip-path: inset(-8px -8px -8px 0);
+  }
+}
+
+@keyframes pn-grow-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes pn-grow-x {
+  from {
+    transform: scaleX(0);
   }
 }
 

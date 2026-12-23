@@ -14,6 +14,17 @@ import {
   updateSocio,
 } from "@/features/soci/soci-write.functions"
 import {
+  getFeeFile,
+  getFeesToReviewCount,
+  getPendingDeletion,
+  getPendingDeletionCount,
+  getSociFees,
+  getSociList,
+  getSociRegister,
+  getSocio,
+  sociFeesInput,
+} from "@/features/soci/soci.functions"
+import {
   admitExistingInputSchema,
   admitInputSchema,
   completeDetailsInputSchema,
@@ -30,18 +41,7 @@ import {
   reviewInputSchema,
   setNumberInputSchema,
   updateInputSchema,
-} from "@/features/soci/soci.contract"
-import {
-  getFeeFile,
-  getFeesToReviewCount,
-  getPendingDeletion,
-  getPendingDeletionCount,
-  getSociFees,
-  getSociList,
-  getSociRegister,
-  getSocio,
-  sociFeesInput,
-} from "@/features/soci/soci.functions"
+} from "@/features/soci/soci.validation"
 
 import { destructive, read, write } from "../operation"
 
@@ -98,7 +98,6 @@ export const sociOperations = [
       "Change a socio's member number on the record and the Microsoft 365 account; the old one is never reused. Optionally emails the new number to notifyEmail.",
   }),
 
-  // Fees.
   // Ending membership, and the accounts it leaves to delete.
   destructive("soci.socios.end", endSocio, {
     guard: "sociWriteMiddleware",
@@ -126,6 +125,8 @@ export const sociOperations = [
     description:
       "Permanently delete one former socio's Microsoft 365 account (entraObjectId from soci.pendingDeletion.list). Cannot be undone.",
   }),
+
+  // Fees.
   read("soci.fees.list", getSociFees, {
     guard: "sociReadMiddleware",
     input: sociFeesInput,

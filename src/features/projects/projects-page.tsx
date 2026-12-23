@@ -11,6 +11,7 @@ import { buttonMotion, EmptyState, SegmentedControl, useEditSlot } from "@/compo
 import { appToast, PageBar, PageContent, Toolbar, useCan } from "@/components/shell"
 import { Button } from "@/components/ui/button"
 import { errorHasCode } from "@/lib/errors"
+import { isHttpUrl } from "@/lib/format"
 
 import { ProjectCard, type ProjectEditSession } from "./project-card"
 import { getProjectCategoryLabel, PROJECT_CATEGORIES } from "./projects.constants"
@@ -44,12 +45,6 @@ function sameForm(a: ProjectForm, b: ProjectForm) {
     a.descriptionEn === b.descriptionEn &&
     a.logo === b.logo
   )
-}
-
-function isHttpUrl(value: string) {
-  if (!URL.canParse(value)) return false
-  const { protocol } = new URL(value)
-  return protocol === "http:" || protocol === "https:"
 }
 
 /** `projects` with the active category's cards in `ordered`'s order, everything else in place. */

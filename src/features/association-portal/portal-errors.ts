@@ -245,16 +245,205 @@ const messages = new Map([
   ],
   ["Poster upload is temporarily unavailable", "Il caricamento della locandina non è disponibile. Riprova tra poco."],
   ["Logo upload is temporarily unavailable", "Il caricamento del logo non è disponibile. Riprova tra poco."],
+  // Courses and campuses on the profile (`src/associations/courses.ts` and the profile schema in the backend).
+  [
+    "A cross-programme association lists no courses",
+    "Un’associazione trasversale a tutti i corsi non indica corsi di studio: togli i corsi o la spunta «Trasversale».",
+  ],
+  ["List each course once", "Indica ogni corso di studio una volta sola."],
+  ["List each campus once", "Indica ogni sede una volta sola."],
+  // Contacts and the collaboration flag (backend#277).
+  [
+    "Contact linked to someone who doesn't represent the association",
+    "Il contatto è collegato a una persona che non rappresenta più l’associazione: scegli un referente attivo o nessuno.",
+  ],
+  [
+    "Choose one of the association's contacts",
+    "Scegli uno dei contatti dell’associazione. Ricarica la pagina e riprova.",
+  ],
+  ["List each contact once", "Ogni contatto può comparire una volta sola. Ricarica la pagina e riprova."],
+  // Promotion requests (backend#279).
+  ["Promotion not found", "Richiesta di promozione non trovata."],
+  [
+    "Promotion review permission is required",
+    "Serve il permesso di valutare le promozioni (associations:promotions:review).",
+  ],
+  [
+    "Only the representatives of an active association can request a promotion",
+    "Solo i referenti di un’associazione attiva possono chiedere una promozione.",
+  ],
+  [
+    "This promotion ID is already in use. Reload and try again.",
+    "Questa richiesta esiste già. Ricarica la pagina e riprova.",
+  ],
+  [
+    "The promotion was already saved. Reload it before changing it.",
+    "La richiesta era già stata salvata. Riaprila dalla scheda Promozioni per modificarla.",
+  ],
+  ["The promotion changed, reload it", "Nel frattempo la richiesta è cambiata. Ricarica la pagina e riprova."],
+  [
+    "A message with a poster is at most 1024 characters",
+    "Con la locandina il testo diventa la didascalia della foto: al massimo 1024 caratteri. Accorcialo o togli la locandina.",
+  ],
+  ["List each target once", "Indica ogni destinatario una volta sola."],
+  ["The deadline cannot be before the desired date", "La scadenza non può essere prima della data desiderata."],
+  [
+    "Promote an event of the association or one it confirmed as co-organizer",
+    "Puoi promuovere solo un evento dell’associazione o uno che ha confermato come co-organizzatrice.",
+  ],
+  ["Only a published event can be promoted", "Si può promuovere solo un evento pubblicato sul sito."],
+  ["A cancelled event cannot be promoted", "Un evento annullato non si può promuovere."],
+  ["Only the association's representatives can do this", "Solo i referenti dell’associazione possono farlo."],
+  [
+    "The association is not active: its representatives can only withdraw and comment",
+    "L’associazione non è attiva: si può solo ritirare la richiesta o commentarla.",
+  ],
+  ["This promotion can no longer be changed", "La richiesta non si può più modificare. Ricarica la pagina."],
+  [
+    "Only a responsible can send a promotion to PoliNetwork",
+    "Solo un responsabile può inviare la richiesta a PoliNetwork.",
+  ],
+  ["This promotion can no longer be sent", "La richiesta non si può più inviare. Ricarica la pagina."],
+  ["Choose a desired date at least 3 days ahead", "Scegli una data desiderata ad almeno 3 giorni da oggi."],
+  ["This promotion can no longer be withdrawn", "La richiesta non si può più ritirare. Ricarica la pagina."],
+  [
+    "Only a responsible can withdraw this promotion",
+    "Solo un responsabile può ritirare la richiesta; chi l’ha scritta può ritirare solo la propria bozza.",
+  ],
+  ["Only reviewers can write internal notes", "Solo chi valuta le promozioni può scrivere note interne."],
+  [
+    "Only the association's representatives and the reviewers can comment",
+    "Possono commentare solo i referenti dell’associazione e chi valuta le promozioni.",
+  ],
+  ["The promotion is not waiting for a decision", "La richiesta non aspetta più una decisione. Ricarica la pagina."],
+  [
+    "Confirm the groups of the promotion's own targets",
+    "Conferma i gruppi dei destinatari della richiesta. Ricarica la pagina e riprova.",
+  ],
+  [
+    "Choose a Telegram group the bot knows for each group target",
+    "Per ogni destinatario che è un gruppo scegli un gruppo Telegram dall’elenco.",
+  ],
+  ["Choose each group once for a target", "Scegli ogni gruppo una sola volta per destinatario."],
+  [
+    "Confirm at least one group or channel for each target",
+    "Conferma almeno un gruppo o canale per ogni destinatario.",
+  ],
+  [
+    "A group already has a promotion within 15 days",
+    "Uno dei gruppi ha già una promozione a meno di 15 giorni: controlla i conflitti e scegli un’altra data.",
+  ],
+  ["This promotion can no longer be rejected", "La richiesta non si può più rifiutare. Ricarica la pagina."],
+  ["Approve the promotion before scheduling it", "Approva la richiesta prima di programmarla."],
+  ["Choose a time in the future", "Scegli una data e un’ora future."],
+  ["Schedule the promotion before its deadline", "Programma la promozione entro la scadenza indicata."],
+  ["Approve the promotion before marking it published", "Approva la richiesta prima di segnarla come pubblicata."],
+  ["The publication time cannot be in the future", "La data di pubblicazione non può essere nel futuro."],
+  ["The publication can't be before the approval", "La pubblicazione non può essere prima dell’approvazione."],
+  ["Give one link for each confirmed group", "Indica un link (o nessuno) per ogni gruppo confermato."],
+  // Promotion credits (backend#280).
+  [
+    "Not enough credits for this request",
+    "I crediti disponibili non bastano per questa richiesta, contando quelle già inviate: togli qualche destinatario o aspetta il prossimo semestre.",
+  ],
+  [
+    "Not enough credits",
+    "L’associazione non ha abbastanza crediti per questa promozione: chiedi modifiche o rifiutala.",
+  ],
+  ['Give a price for every "other" target', "Indica il costo di ogni destinatario «Altro»."],
+  ['Only "other" targets take a price', "Solo i destinatari «Altro» hanno un costo da indicare. Ricarica la pagina."],
+  ["Credit management permission is required", "Serve il permesso di gestire i crediti (associations:credits:manage)."],
+  ["Only registered associations have credits", "Solo le associazioni registrate hanno crediti."],
+  ["A balance cannot go below zero", "Il saldo non può scendere sotto zero."],
+  ["Turn credits on before opening a semester", "Attiva i crediti prima di aprire il semestre."],
+  ["Choose the first day of a semester in the rules", "Scegli il primo giorno di un semestre previsto dalle regole."],
+  ["This semester has not started yet", "Il semestre non è ancora iniziato."],
+  ["A later semester is already open", "È già aperto un semestre successivo."],
+  [
+    "This semester is already open, from its start before the rules changed",
+    "Questo semestre è già aperto, con la data di inizio di prima che cambiassero le regole.",
+  ],
+  [
+    "The credit rules changed in the meantime",
+    "Nel frattempo qualcuno ha cambiato le regole dei crediti. Ricarica la pagina, controllale e riprova.",
+  ],
+  [
+    "This adjustment was already recorded with other values",
+    "Questa rettifica è già stata registrata, con altri valori. Chiudi, controlla i movimenti e fanne un’altra se serve.",
+  ],
+  [
+    "This sanction was already recorded with another reason",
+    "Questa sanzione è già stata registrata, con un altro motivo. Chiudi e controlla i movimenti.",
+  ],
+  ["Semester starts must be different", "Le date di inizio dei semestri devono essere diverse."],
+  ["Give an amount", "Indica un importo diverso da zero."],
+  ["Choose a day every year has", "Scegli un giorno che esiste in ogni anno (non il 29 febbraio)."],
+  // The guided handover (backend#281).
+  [
+    "Only an active responsible can start a handover",
+    "Solo un responsabile attivo può avviare il passaggio di consegne.",
+  ],
+  [
+    "Reactivate the association before starting a handover",
+    "Il passaggio di consegne si avvia solo con l’associazione attiva: la gestione è sospesa.",
+  ],
+  ["A handover is already in progress", "C’è già un passaggio di consegne in corso. Ricarica la pagina."],
+  ["No handover is in progress", "Non c’è più un passaggio di consegne in corso. Ricarica la pagina."],
+  [
+    "Only the outgoing responsible can continue the handover",
+    "Solo il responsabile che ha avviato il passaggio di consegne può portarlo avanti.",
+  ],
+  [
+    "Update the stale contacts before confirming the handover",
+    "Alcuni contatti sono collegati a chi non è più referente: aggiornali o rimuovili, poi conferma.",
+  ],
+  [
+    "The contacts changed. Review them again before confirming.",
+    "Nel frattempo i contatti sono cambiati: ricontrollali e conferma di nuovo.",
+  ],
+  [
+    "Get a new responsible approved before completing the handover",
+    "Per completare il passaggio serve un altro responsabile attivo, approvato da PoliNetwork.",
+  ],
+  [
+    "Confirm both steps before completing the handover",
+    "Prima di completare conferma i contatti personali e i lavori aperti.",
+  ],
+  ["Give a reason for closing the handover", "Indica perché chiudi il passaggio di consegne."],
 ])
 
-const translated = new Set(messages.values())
+/** Refusals that name a course code, a campus or a limit: one Italian sentence each, whatever they name. */
+const patterns: [RegExp, string][] = [
+  [
+    /^Unknown course \S+$/,
+    "Uno dei corsi di studio scelti non è nel catalogo del Politecnico. Ricarica la pagina e riprova.",
+  ],
+  [
+    /^Course \S+ is no longer offered$/,
+    "Uno dei corsi di studio scelti non è più attivo e non si può aggiungere di nuovo: toglilo e riprova.",
+  ],
+  [/^Unknown exam \S+$/, "Uno degli esami scelti non è nell’elenco di quest’anno. Cercalo di nuovo e riprova."],
+  [/^Unknown campus .+$/, "Una delle sedi scelte non è più disponibile: toglila e riprova."],
+  // The limits on contacts, whatever number the backend names.
+  [/^An association can have at most \d+ public contacts$/, "Hai raggiunto il numero massimo di contatti pubblici."],
+  [
+    /^An association can have at most \d+ non-public contacts$/,
+    "Hai raggiunto il numero massimo di contatti non pubblici, contando quelli in attesa di diventare pubblici.",
+  ],
+]
+
+const translated = new Set([...messages.values(), ...patterns.map(([, italian]) => italian)])
 
 /**
  * The Italian for a backend refusal, or `fallback` for any other message, which may carry implementation details. A
  * message a server function already translated passes unchanged, so the browser may translate it again.
  */
 export function portalSubmissionError(message: string, fallback: string) {
-  return messages.get(message) ?? (translated.has(message) ? message : fallback)
+  return (
+    messages.get(message) ??
+    patterns.find(([pattern]) => pattern.test(message))?.[1] ??
+    (translated.has(message) ? message : fallback)
+  )
 }
 
 /**

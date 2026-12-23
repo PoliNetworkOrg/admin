@@ -2,7 +2,7 @@ import { useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
 import { useState } from "react"
 
-import { FormDialog } from "@/components/primitives"
+import { FormDialog, Sensitive } from "@/components/primitives"
 import { appToast } from "@/components/shell"
 
 import { setPortalSupportContacts } from "./portal-review.functions"
@@ -12,8 +12,8 @@ import { type SupportContacts, supportContactsSchema } from "./portal.contract"
 /** Opens a WhatsApp chat with the number, the message already typed. */
 export const whatsappHref = (number: string, text: string) =>
   `https://wa.me/${number.replace(/\D/g, "")}?text=${encodeURIComponent(text)}`
-export const mailtoHref = (email: string, subject: string) =>
-  `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}`
+export const mailtoHref = (email: string, subject: string, body?: string) =>
+  `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}${body ? `&body=${encodeURIComponent(body)}` : ""}`
 
 /** What an applicant writes to PoliNetwork about an access request. */
 export const accessMessage = (associationName: string) => ({
@@ -120,14 +120,14 @@ export function SupportContactsLine({
   const links = [
     ...contacts.emails.map((email) => (
       <a key={email} className="break-all underline" href={mailtoHref(email, message.subject)}>
-        {email}
+        <Sensitive>{email}</Sensitive>
       </a>
     )),
     ...contacts.whatsapp.map((number) => (
       <span key={number}>
         su WhatsApp al{" "}
         <a className="underline" href={whatsappHref(number, message.text)} target="_blank" rel="noreferrer">
-          {number}
+          <Sensitive>{number}</Sensitive>
         </a>
       </span>
     )),

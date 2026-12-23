@@ -12,7 +12,7 @@ import {
   codiceFiscaleSchema,
   registerInputSchema,
   updateInputSchema,
-} from "../src/features/soci/soci.contract.ts"
+} from "../src/features/soci/soci.validation.ts"
 
 const details = {
   firstName: "Mario",
@@ -148,4 +148,16 @@ void test("manual lifecycle inputs reserve lapse for the job and require a corre
   assert.throws(() => deleteAccountInputSchema.parse({ entraObjectId: "" }))
   assert.throws(() => deleteAccountInputSchema.parse({ entraObjectId: ["one", "two"] }))
   assert.equal(deleteAccountInputSchema.parse({ entraObjectId: "one" }).entraObjectId, "one")
+})
+
+void test("End status and Restore say in their own words what is missing", () => {
+  const messages = (schema, input) =>
+    schema.safeParse(input).error.issues.map((issue) => [issue.path[0], issue.message])
+  assert.deepEqual(messages(endInputSchema, { number: 344, endedOn: "", endReason: null, endNote: "" }), [
+    ["endedOn", "Choose the end date."],
+    ["endReason", "Choose a reason."],
+  ])
+  assert.deepEqual(messages(restoreInputSchema, { number: 344, reason: " " }), [
+    ["reason", "Say why the end was a mistake."],
+  ])
 })

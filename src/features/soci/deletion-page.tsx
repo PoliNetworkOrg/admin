@@ -1,14 +1,22 @@
 import { Trash2 } from "lucide-react"
 import { useDeferredValue, useState } from "react"
 
-import { DataTable, type DataTableColumn, EmptyState, IconButton, useFocusAfterRemoval } from "@/components/primitives"
+import {
+  DataTable,
+  type DataTableColumn,
+  EmptyState,
+  IconButton,
+  Sensitive,
+  useFocusAfterRemoval,
+  useUnlessPrivate,
+} from "@/components/primitives"
 import { Count, PageBar, PageContent, Toolbar, useCan } from "@/components/shell"
 import { formatDay } from "@/features/people/people-format"
 import { useDialog } from "@/features/people/people-hooks"
 
 import { DeleteAccountDialog } from "./lifecycle-dialogs"
 import { END_REASON, formatMemberNumber, socioName } from "./soci-format"
-import type { SocioRow } from "./soci.contract"
+import type { SocioRow } from "./types"
 
 const columns: DataTableColumn<SocioRow>[] = [
   {
@@ -18,9 +26,11 @@ const columns: DataTableColumn<SocioRow>[] = [
     mobile: "main",
     cell: (s) => (
       <>
-        <span>{socioName(s)}</span>
+        <span>
+          <Sensitive>{socioName(s)}</Sensitive>
+        </span>
         <span className="mt-1 block break-all font-mono text-xs text-(--pn-fg-muted)">
-          {formatMemberNumber(s.number)} · {s.mailbox}
+          <Sensitive>{formatMemberNumber(s.number)}</Sensitive> · <Sensitive>{s.mailbox}</Sensitive>
         </span>
         <span className="mt-1 hidden text-xs text-(--pn-fg-muted) max-shell:block">
           {s.endedOn ? formatDay(s.endedOn) : "—"} · {s.endReason ? END_REASON[s.endReason] : "—"}
@@ -46,6 +56,7 @@ const columns: DataTableColumn<SocioRow>[] = [
 
 export function DeletionPage({ accounts }: { accounts: SocioRow[] }) {
   const canDelete = useCan("soci:delete")
+  const unlessPrivate = useUnlessPrivate()
   const dialog = useDialog<SocioRow>()
   const focus = useFocusAfterRemoval<HTMLDivElement>("tbody tr")
   const [query, setQuery] = useState("")
@@ -80,14 +91,14 @@ export function DeletionPage({ accounts }: { accounts: SocioRow[] }) {
             rows={rows}
             getRowId={(s) => s.number}
             rowHref={(s) => `/dashboard/people/soci/${s.number}`}
-            rowLabel={(s) => socioName(s)}
+            rowLabel={(s) => unlessPrivate(socioName(s), "socio")}
             actions={
               canDelete
                 ? (s) => (
                     <IconButton
                       icon={Trash2}
                       label="Delete account"
-                      ariaLabel={`Delete ${s.mailbox}`}
+                      ariaLabel={`Delete ${unlessPrivate(s.mailbox, "account")}`}
                       onClick={(event) => {
                         focus.capture(event.currentTarget)
                         dialog.show(s)

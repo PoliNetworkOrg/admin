@@ -2,7 +2,15 @@ import { useNavigate } from "@tanstack/react-router"
 import { ChevronRight, UsersRound } from "lucide-react"
 import { useDeferredValue, useMemo, useState } from "react"
 
-import { buttonMotion, DataTable, type DataTableColumn, EmptyState, initialsOf } from "@/components/primitives"
+import {
+  buttonMotion,
+  DataTable,
+  type DataTableColumn,
+  EmptyState,
+  initialsOf,
+  Sensitive,
+  useUnlessPrivate,
+} from "@/components/primitives"
 import { Hint } from "@/components/primitives/hint"
 import { Count, PageBar, PageContent, Toolbar } from "@/components/shell"
 import { telegramUserName } from "@/components/telegram/telegram-user"
@@ -31,10 +39,12 @@ const columns: DataTableColumn<TgUser>[] = [
             aria-hidden
             className="grid size-8 shrink-0 place-items-center rounded-full border border-(--pn-line-strong) bg-(--pn-muted) text-[11px] font-semibold text-(--pn-fg-muted)"
           >
-            {initialsOf(name)}
+            <Sensitive>{initialsOf(name)}</Sensitive>
           </span>
-          <Hint overflowOnly label={name}>
-            <span className="truncate">{name}</span>
+          <Hint overflowOnly label={<Sensitive>{name}</Sensitive>}>
+            <span className="truncate">
+              <Sensitive>{name}</Sensitive>
+            </span>
           </Hint>
         </span>
       )
@@ -45,14 +55,19 @@ const columns: DataTableColumn<TgUser>[] = [
     label: "Username",
     minWidth: 180,
     priority: 2,
-    cell: (user) => (user.username ? `@${user.username}` : <span className="text-(--pn-fg-subtle)">No username</span>),
+    cell: (user) =>
+      user.username ? (
+        <Sensitive>@{user.username}</Sensitive>
+      ) : (
+        <span className="text-(--pn-fg-subtle)">No username</span>
+      ),
   },
   {
     id: "telegramId",
     label: "Telegram ID",
     mono: true,
     priority: 1,
-    cell: (user) => user.id,
+    cell: (user) => <Sensitive>{user.id}</Sensitive>,
   },
   {
     // Signals that the row opens the user's detail; the row itself is the link target.
@@ -76,12 +91,13 @@ const PAGE_SIZE = 20
 /** Telegram users: searchable list; a row opens the user's detail. */
 export function TelegramUsersPage({ users, initialQuery = "" }: { users: TgUser[]; initialQuery?: string }) {
   const navigate = useNavigate()
+  const unlessPrivate = useUnlessPrivate()
   const [query, setQuery] = useState(initialQuery)
   const [syncedQuery, setSyncedQuery] = useState(initialQuery)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(PAGE_SIZE)
 
-  // A later navigation to this page with another `?q=` (the command palette's "Find …") replaces the search.
+  // A later navigation to this page with another `?q=` (a link from another page) replaces the search.
   if (initialQuery !== syncedQuery) {
     setSyncedQuery(initialQuery)
     setQuery(initialQuery)
@@ -121,7 +137,7 @@ export function TelegramUsersPage({ users, initialQuery = "" }: { users: TgUser[
           onRowClick={(user) =>
             void navigate({ to: "/dashboard/telegram/users/$userId", params: { userId: String(user.id) } })
           }
-          rowLabel={telegramUserName}
+          rowLabel={(user) => unlessPrivate(telegramUserName(user), "user")}
           rowHref={(user) => `/dashboard/telegram/users/${user.id}`}
           pagination={{
             page: currentPage,

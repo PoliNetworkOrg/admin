@@ -1,15 +1,7 @@
 import type { z } from "zod"
 
-import { createUntypedBackendClient } from "@/server/backend.server"
+import { createBackendClient } from "@/server/backend.server"
 
-import {
-  type AcknowledgementsPageData,
-  doneResultSchema,
-  pageSchema,
-  savedCreditResultSchema,
-  savedProjectResultSchema,
-  savedSectionResultSchema,
-} from "./acknowledgements.contract"
 import type {
   acknowledgementCreditInput,
   acknowledgementIdInput,
@@ -22,6 +14,7 @@ import type {
   updateAcknowledgementProjectInput,
   updateAcknowledgementSectionInput,
 } from "./acknowledgements.validation"
+import type { AcknowledgementsPageData } from "./types"
 
 type Input<T extends z.ZodType> = z.output<T>
 type Saved = { id: number }
@@ -53,39 +46,40 @@ export type AcknowledgementsApi = {
   }
 }
 
+/** A procedure's `{ error }` answer becomes a thrown `Error` with that code. */
+async function saved<T extends Saved>(answer: Promise<T | { error: string }>): Promise<T> {
+  const result = await answer
+  if ("error" in result) throw new Error(result.error)
+  return result
+}
+async function done(answer: Promise<{ error: string | null }>): Promise<Done> {
+  const { error } = await answer
+  if (error) throw new Error(error)
+  return { error: null }
+}
+
 function backendAcknowledgementsApi(accessToken: string | null): AcknowledgementsApi {
-  const client = createUntypedBackendClient(accessToken)
-  // A procedure's `{ error }` answer becomes a thrown `Error` with that code.
-  const call = async <I>(path: string, input: I, schema: z.ZodType<Saved | { error: string }>) => {
-    const result = schema.parse(await client.mutation(`web.acknowledgements.${path}`, input))
-    if ("error" in result) throw new Error(result.error)
-    return result
-  }
-  const done = async <I>(path: string, input: I): Promise<Done> => {
-    const result = doneResultSchema.parse(await client.mutation(`web.acknowledgements.${path}`, input))
-    if (result.error) throw new Error(result.error)
-    return { error: null }
-  }
+  const { projects, sections, credits, list } = createBackendClient(accessToken).web.acknowledgements
 
   return {
-    list: async () => pageSchema.parse(await client.query("web.acknowledgements.list", undefined)),
+    list: () => list.query(),
     projects: {
-      create: (input) => call("projects.create", input, savedProjectResultSchema),
-      update: (input) => call("projects.update", input, savedProjectResultSchema),
-      delete: (input) => done("projects.delete", input),
-      reorder: (input) => done("projects.reorder", input),
+      create: (input) => saved(projects.create.mutate(input)),
+      update: (input) => saved(projects.update.mutate(input)),
+      delete: (input) => done(projects.delete.mutate(input)),
+      reorder: (input) => done(projects.reorder.mutate(input)),
     },
     sections: {
-      create: (input) => call("sections.create", input, savedSectionResultSchema),
-      update: (input) => call("sections.update", input, savedSectionResultSchema),
-      delete: (input) => done("sections.delete", input),
-      reorder: (input) => done("sections.reorder", input),
+      create: (input) => saved(sections.create.mutate(input)),
+      update: (input) => saved(sections.update.mutate(input)),
+      delete: (input) => done(sections.delete.mutate(input)),
+      reorder: (input) => done(sections.reorder.mutate(input)),
     },
     credits: {
-      create: (input) => call("credits.create", input, savedCreditResultSchema),
-      update: (input) => call("credits.update", input, savedCreditResultSchema),
-      delete: (input) => done("credits.delete", input),
-      reorder: (input) => done("credits.reorder", input),
+      create: (input) => saved(credits.create.mutate(input)),
+      update: (input) => saved(credits.update.mutate(input)),
+      delete: (input) => done(credits.delete.mutate(input)),
+      reorder: (input) => done(credits.reorder.mutate(input)),
     },
   }
 }

@@ -3,7 +3,7 @@ import { createMiddleware } from "@tanstack/react-start"
 
 import type { DashboardAccessState } from "@/lib/auth"
 import { signInRedirect } from "@/lib/sign-in"
-import { hasPermission, type Permission } from "@/server/permissions"
+import { canModerateTelegram, hasPermission, type Permission } from "@/server/permissions"
 
 /** The session and a backend client that calls with the user's access token (RFC v3 §11). */
 export const sessionMiddleware = createMiddleware({ type: "function" }).server(async ({ next }) => {
@@ -307,6 +307,25 @@ export const esignRequestsManageMiddleware = createMiddleware({ type: "function"
     return next()
   })
 
+/**
+ * Telegram moderation: see the bot's cards and press their buttons, with any of the permissions behind them. The
+ * backend and the bot check the one each button needs.
+ */
+export const telegramModerationManageMiddleware = createMiddleware({ type: "function" })
+  .middleware([adminMiddleware])
+  .server(({ next, context }) => {
+    if (!canModerateTelegram(context.permissions)) throw new Error("UNAUTHORIZED")
+    return next()
+  })
+
+/** Telegram moderation: the log of bans, kicks and mutes. */
+export const telegramModerationLogReadMiddleware = createMiddleware({ type: "function" })
+  .middleware([adminMiddleware])
+  .server(({ next, context }) => {
+    requirePermission(context.permissions, "tg:audit:read")
+    return next()
+  })
+
 /** Audit log: every change made through the backend. */
 export const auditReadMiddleware = createMiddleware({ type: "function" })
   .middleware([adminMiddleware])
@@ -364,6 +383,14 @@ export const sociDeleteMiddleware = createMiddleware({ type: "function" })
   })
 
 /**
+ * The search, one kind at a time: anyone the dashboard admits, since what each account may search differs. Its function
+ * applies the rule of the kind's own section before it reads anything.
+ */
+export const searchReadMiddleware = createMiddleware({ type: "function" })
+  .middleware([dashboardUserMiddleware])
+  .server(({ next }) => next())
+
+/**
  * Association portal: open to every signed-in account, so anyone can apply. Representatives act on their associations
  * by their approved representation alone, which the backend checks on every call.
  */
@@ -376,5 +403,43 @@ export const associationReviewMiddleware = createMiddleware({ type: "function" }
   .middleware([adminMiddleware])
   .server(({ next, context }) => {
     requirePermission(context.permissions, "associations:review")
+    return next()
+  })
+
+/**
+ * Association portal: review promotion requests (RRI reg. 4 art. 7 c. 9: the Direttivo or a commission it delegates
+ * to). Its own permission: `associations:review` alone does not open it.
+ */
+export const associationPromotionReviewMiddleware = createMiddleware({ type: "function" })
+  .middleware([adminMiddleware])
+  .server(({ next, context }) => {
+    requirePermission(context.permissions, "associations:promotions:review")
+    return next()
+  })
+
+/**
+ * Association portal: manage promotion credits (RRI reg. 4 art. 7): the rules, the semesters' grants, adjustments and
+ * sanctions. The Direttivo; the backend checks the permission again on every call.
+ */
+export const associationCreditsManageMiddleware = createMiddleware({ type: "function" })
+  .middleware([adminMiddleware])
+  .server(({ next, context }) => {
+    requirePermission(context.permissions, "associations:credits:manage")
+    return next()
+  })
+
+/**
+ * Progetti portal: open to every signed-in account, so anyone can see the projects and claim one. Owners hold no
+ * permission: the backend checks ownership on every call.
+ */
+export const projectSelfMiddleware = createMiddleware({ type: "function" })
+  .middleware([authenticatedMiddleware])
+  .server(({ next }) => next())
+
+/** Progetti portal: decide requests, manage owners and the projects' Recapiti (the IT Lead). */
+export const projectReviewMiddleware = createMiddleware({ type: "function" })
+  .middleware([adminMiddleware])
+  .server(({ next, context }) => {
+    requirePermission(context.permissions, "projects:review")
     return next()
   })

@@ -16,6 +16,8 @@ import {
   KeyValueList,
   SegmentedControl,
   SelectField,
+  Sensitive,
+  sensitive,
 } from "@/components/primitives"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
@@ -28,7 +30,7 @@ import { amountMismatch, ReceiptPreview } from "./fee-ui"
 import { feeYearLabel, feeYearOf, formatEuro, pastDeadline, renewalDeadline } from "./soci-fees"
 import { formatMemberNumber, socioName } from "./soci-format"
 import { confirmFee, markFeePaid, rejectFee } from "./soci-write.functions"
-import type { Fee } from "./soci.contract"
+import type { Fee } from "./types"
 
 type DialogProps = { open: boolean; onOpenChange: (open: boolean) => void }
 
@@ -71,7 +73,7 @@ export function ReviewFeeDialog({ open, onOpenChange, socio, fee }: DialogProps 
         console.error(caught)
         throw new Error(errorMessage(caught, "Couldn't confirm the receipt. Try again."), { cause: caught })
       }
-      await refresh(`${name}'s ${fee.label} fee is paid.`)
+      await refresh(`${name}'s ${fee.label} fee is paid.`, "success", [name])
       onOpenChange(false)
       return
     }
@@ -83,7 +85,7 @@ export function ReviewFeeDialog({ open, onOpenChange, socio, fee }: DialogProps 
       console.error(caught)
       throw new Error(errorMessage(caught, "Couldn't reject the receipt. Try again."), { cause: caught })
     }
-    await refresh(`Receipt rejected. ${name} gets the reason by email.`)
+    await refresh(`Receipt rejected. ${name} gets the reason by email.`, "success", [name])
     onOpenChange(false)
   }
 
@@ -93,7 +95,11 @@ export function ReviewFeeDialog({ open, onOpenChange, socio, fee }: DialogProps 
       onOpenChange={onOpenChange}
       size="lg"
       title={rejecting ? "Reject receipt" : "Review receipt"}
-      description={`${formatMemberNumber(socio.number)} · ${name} · fee ${fee.label}`}
+      description={
+        <>
+          {sensitive`${formatMemberNumber(socio.number)} · ${name}`} · fee {fee.label}
+        </>
+      }
       noun="review"
       dirty={reason.trim() !== ""}
       tone={rejecting ? "danger" : undefined}
@@ -131,7 +137,8 @@ export function ReviewFeeDialog({ open, onOpenChange, socio, fee }: DialogProps 
         rejecting && late ? (
           <InlineAlert tone="warning">
             The renewal deadline, {formatDay(renewalDeadline(fee.year))}, has passed: once rejected, the fee is Due
-            again. If automatic lapse is enabled, {name} lapses at the next daily run unless it's paid.
+            again. If automatic lapse is enabled, <Sensitive>{name}</Sensitive> lapses at the next daily run unless it's
+            paid.
           </InlineAlert>
         ) : undefined
       }
@@ -177,25 +184,37 @@ export function ReviewFeeDialog({ open, onOpenChange, socio, fee }: DialogProps 
           <ReceiptPreview fileId={upload.fileId} fileName={upload.fileName} />
           <KeyValueList
             items={[
-              { key: "Transfer date", value: formatDay(upload.transferDate) },
+              { key: "Transfer date", value: <Sensitive>{formatDay(upload.transferDate)}</Sensitive> },
               {
                 key: "Declared amount",
-                value: <span className="tabular-nums">{formatEuro(upload.declaredCents)}</span>,
+                value: (
+                  <span className="tabular-nums">
+                    <Sensitive>{formatEuro(upload.declaredCents)}</Sensitive>
+                  </span>
+                ),
                 hint: amountMismatch(fee) ? `The fee is ${formatEuro(fee.amountCents)}.` : undefined,
               },
-              { key: "File", value: <span className="[overflow-wrap:anywhere]">{upload.fileName}</span> },
+              {
+                key: "File",
+                value: (
+                  <span className="[overflow-wrap:anywhere]">
+                    <Sensitive>{upload.fileName}</Sensitive>
+                  </span>
+                ),
+              },
               { key: "Uploaded", value: formatDateTime(new Date(upload.uploadedAt)) },
             ]}
           />
           {fee.lastRejection ? (
             <InlineAlert tone="neutral">
-              An earlier receipt was rejected on {formatDay(fee.lastRejection.at)}: {fee.lastRejection.reason}
+              An earlier receipt was rejected on {formatDay(fee.lastRejection.at)}:{" "}
+              <Sensitive>{fee.lastRejection.reason}</Sensitive>
             </InlineAlert>
           ) : null}
           {amountMismatch(fee) ? (
             <InlineAlert tone="warning">
-              The socio declared {formatEuro(upload.declaredCents)}, not {formatEuro(fee.amountCents)}: check the amount
-              on the receipt.
+              The socio declared <Sensitive>{formatEuro(upload.declaredCents)}</Sensitive>, not{" "}
+              {formatEuro(fee.amountCents)}: check the amount on the receipt.
             </InlineAlert>
           ) : null}
         </div>
@@ -261,7 +280,7 @@ export function MarkPaidDialog({
       console.error(caught)
       throw new Error(errorMessage(caught, "Couldn't mark the fee as paid. Try again."), { cause: caught })
     }
-    await refresh(`${name}'s ${feeYearLabel(year)} fee is paid.`)
+    await refresh(`${name}'s ${feeYearLabel(year)} fee is paid.`, "success", [name])
     onOpenChange(false)
   }
 
@@ -270,7 +289,12 @@ export function MarkPaidDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Mark as paid"
-      description={`${formatMemberNumber(socio.number)} · ${name}${years.length === 1 && year !== null ? ` · fee ${feeYearLabel(year)}` : ""}`}
+      description={
+        <>
+          {sensitive`${formatMemberNumber(socio.number)} · ${name}`}
+          {years.length === 1 && year !== null ? ` · fee ${feeYearLabel(year)}` : ""}
+        </>
+      }
       noun="payment"
       dirty={note.trim() !== "" || method !== "transfer" || (years.length > 1 && year !== null)}
       submitLabel="Mark as paid"
@@ -327,7 +351,7 @@ export function MarkPaidDialog({
         />
       </FormField>
       <p className="text-[13px] text-(--pn-fg-muted)">
-        {name} gets an email that the fee is paid.
+        <Sensitive>{name}</Sensitive> gets an email that the fee is paid.
         {amountCents === undefined ? null : <> Amount: {formatEuro(amountCents)}.</>}
       </p>
     </FormDialog>
@@ -364,7 +388,11 @@ export function ReceiptDialog({ open, onOpenChange, socio, fee }: DialogProps & 
       onOpenChange={onOpenChange}
       size="lg"
       title="Transfer receipt"
-      description={`${formatMemberNumber(socio.number)} · ${socioName(socio)} · fee ${fee.label}`}
+      description={
+        <>
+          {sensitive`${formatMemberNumber(socio.number)} · ${socioName(socio)}`} · fee {fee.label}
+        </>
+      }
       noun="receipt"
       dirty={false}
       onSubmit={() => onOpenChange(false)}
@@ -381,14 +409,27 @@ export function ReceiptDialog({ open, onOpenChange, socio, fee }: DialogProps & 
           <ReceiptPreview fileId={upload.fileId} fileName={upload.fileName} />
           <KeyValueList
             items={[
-              { key: "Transfer date", value: formatDay(upload.transferDate) },
+              { key: "Transfer date", value: <Sensitive>{formatDay(upload.transferDate)}</Sensitive> },
               {
                 key: "Declared amount",
-                value: <span className="tabular-nums">{formatEuro(upload.declaredCents)}</span>,
+                value: (
+                  <span className="tabular-nums">
+                    <Sensitive>{formatEuro(upload.declaredCents)}</Sensitive>
+                  </span>
+                ),
               },
               { key: "Uploaded", value: formatDateTime(new Date(upload.uploadedAt)) },
               ...(fee.status === "due" && fee.lastRejection
-                ? [{ key: "Rejected", value: `${formatDay(fee.lastRejection.at)}: ${fee.lastRejection.reason}` }]
+                ? [
+                    {
+                      key: "Rejected",
+                      value: (
+                        <>
+                          {formatDay(fee.lastRejection.at)}: <Sensitive>{fee.lastRejection.reason}</Sensitive>
+                        </>
+                      ),
+                    },
+                  ]
                 : []),
             ]}
           />

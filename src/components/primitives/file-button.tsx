@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils"
 
 import { Hint } from "./hint"
 import { LoadingButton } from "./loading-button"
+import { Sensitive } from "./sensitive"
 
 type FileButtonProps = {
   file: File | null
@@ -110,8 +111,10 @@ export function FileButton({
         {file && (
           <span className="inline-flex h-7 max-w-64 items-center gap-1.5 rounded-(--pn-r-full) bg-(--pn-muted) pr-0.5 pl-2.5 text-xs font-medium text-(--pn-fg)">
             <FileText aria-hidden className="size-3.5 shrink-0 text-(--pn-fg-muted)" />
-            <Hint overflowOnly label={file.name}>
-              <span className="truncate">{file.name}</span>
+            <Hint overflowOnly label={<Sensitive>{file.name}</Sensitive>}>
+              <span className="truncate">
+                <Sensitive>{file.name}</Sensitive>
+              </span>
             </Hint>
             <Hint label={removeLabel}>
               <button
