@@ -1002,7 +1002,10 @@ void test("an invitation is accepted only by the account its page showed", async
   assert.ok(check !== -1 && check < accept.indexOf("acceptInvite("))
   const page = await read("routes/projects/invite.tsx")
   // Another account starts from its own confirmation, never from what the previous one had filled in.
-  assert.match(page, /key=\{`\$\{data\.invite\}:\$\{data\.accountSub\}`\}/)
+  assert.match(page, /key=\{`\$\{data\.invite\}:\$\{data\.accountSub\}:\$\{restarts\}`\}/)
+  assert.match(page, /accountChanged=\{restarts > 0\}/)
+  assert.match(page, /answer\.status === "account-changed"\) \{\s+await onAccountChanged\(\)/)
+  assert.match(page, /\{accountChanged && [^(]+\(\s+<p role="alert">/)
   assert.equal(page.match(/invite: handle, account: accountSub/g).length, 2)
 })
 

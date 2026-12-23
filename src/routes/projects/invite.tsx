@@ -82,11 +82,12 @@ export const Route = createFileRoute("/projects/invite")({
 function Invitation() {
   const data = Route.useLoaderData()
   const router = useRouter()
-  const [accountChanged, setAccountChanged] = useState(false)
-  // The page starts over for the account signed in now, which has to confirm for itself.
+  const [restarts, setRestarts] = useState(0)
+  // The page starts over for the account signed in now, which has to confirm for itself: from an empty form even when
+  // the session went back to the account the page showed.
   async function startOver() {
     await router.invalidate({ sync: true })
-    setAccountChanged(true)
+    setRestarts((count) => count + 1)
   }
   return (
     <main className="min-h-dvh bg-background p-6">
@@ -100,9 +101,9 @@ function Invitation() {
           <ExpiredSession />
         ) : (
           <OpenInvitation
-            key={`${data.invite}:${data.accountSub}`}
+            key={`${data.invite}:${data.accountSub}:${restarts}`}
             {...data}
-            accountChanged={accountChanged}
+            accountChanged={restarts > 0}
             onAccountChanged={startOver}
           />
         )}
