@@ -282,7 +282,8 @@ export function ContactsTab({
           onClose={() => setEditing(null)}
           onSave={async (contact) => {
             const previous = contacts.find((c) => c.id === contact.id)
-            await onSaveContacts(withContact(contacts, contact), contactSavedMessage(previous, contact, online))
+            const next = withContact(contacts, contact)
+            await onSaveContacts(next, contactSavedMessage(a, previous, contact, next))
             setEditing(null)
           }}
         />
@@ -291,12 +292,8 @@ export function ContactsTab({
         association={a}
         contact={removing}
         onClose={() => setRemoving(null)}
-        onRemove={(contact, done) =>
-          onSaveContacts(
-            contacts.filter((c) => c.id !== contact.id),
-            done
-          )
-        }
+        contacts={contacts}
+        onRemove={onSaveContacts}
       />
     </div>
   )

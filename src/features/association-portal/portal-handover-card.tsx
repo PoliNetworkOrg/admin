@@ -198,7 +198,6 @@ export function HandoverCard({
   const progress = handoverProgress(a)
   const rows = associationContacts(a)
   const contacts = withoutStale(rows)
-  const online = new Set((a.publishedProfile?.contacts ?? []).map((c) => c.id))
   const personal = personalContactRows(rows, checklist, a.publishedProfile?.contacts)
   const stale = personal.filter((p) => blocksHandover(p, h.outgoingSub))
   const proposal = workingProposal(a.requests)
@@ -538,7 +537,8 @@ export function HandoverCard({
           publicLocked={publicLocked}
           onClose={() => setEditing(null)}
           onSave={async (contact) => {
-            await onSaveContacts(withContact(contacts, contact), contactSavedMessage(editing, contact, online))
+            const next = withContact(contacts, contact)
+            await onSaveContacts(next, contactSavedMessage(a, editing, contact, next))
             setEditing(null)
           }}
         />
@@ -547,12 +547,8 @@ export function HandoverCard({
         association={a}
         contact={removing}
         onClose={() => setRemoving(null)}
-        onRemove={(contact, done) =>
-          onSaveContacts(
-            contacts.filter((c) => c.id !== contact.id),
-            done
-          )
-        }
+        contacts={contacts}
+        onRemove={onSaveContacts}
       />
     </section>
   )

@@ -193,8 +193,8 @@ function registrationFingerprint(input: RegistrationPayload) {
 }
 /**
  * As the backend: the profile a `save` or `publish` leaves, with the courses, campuses and contacts its client left out as they are now,
- * in the request being edited, else in the published profile, else in the registered one. A new proposal and a publication leave out the
- * contacts made non-public meanwhile, which a client may still send as the profile lists them.
+ * in the request being edited, else in the published profile, else in the registered one. The contacts made non-public
+ * meanwhile, which a client may still send as a profile listed them, are left out.
  */
 function completeProfile(input: ProfileInput, r: Record, requestId: string | null = null): Profile {
   const edited = r.requests.find((q) => q.id === requestId)?.profile
@@ -205,7 +205,7 @@ function completeProfile(input: ProfileInput, r: Record, requestId: string | nul
     courses: input.courses ?? current.courses,
     crossProgramme: input.crossProgramme ?? current.crossProgramme,
     campuses: input.campuses ?? current.campuses,
-    contacts: edited ? contacts : withoutRestricted(r, contacts),
+    contacts: withoutRestricted(r, contacts),
   }
 }
 /** Politecnico's courses (`polimi_courses`), every one: active or no longer offered. */
@@ -265,16 +265,25 @@ const activeMember = (r: Record, v: Viewer) => (r.status !== "archived" ? member
 const awaitingDecision = (q: Request) => q.status === "submitted" || q.status === "changes"
 /** The profile as it is being worked on: the open proposal's, else the registry's. */
 const workingProfile = (r: Record) => workingProposal(r.requests)?.profile ?? r.profile
-const approvedIds = (r: Record) => new Set([r.profile, r.published].flatMap((p) => p?.contacts.map((c) => c.id) ?? []))
 /**
  * As the backend: a profile's contacts without those since made non-public. Their public copy stays in the registered
  * profile and on the website until a proposal without it is approved, but the association's choice stands even when that
- * proposal is withdrawn or rejected.
+ * proposal is withdrawn or rejected, and after it is approved: only a `contacts` command makes one public again, by
+ * adding it to the open proposal.
  */
 function withoutRestricted<T extends Contact>(r: Record, contacts: T[]): T[] {
-  const approved = approvedIds(r)
-  const restricted = new Set(r.contacts.flatMap((c) => (approved.has(c.id) ? [c.id] : [])))
+  const proposed = new Set(workingProposal(r.requests)?.profile?.contacts.map((c) => c.id))
+  const restricted = new Set(r.contacts.flatMap((c) => (proposed.has(c.id) ? [] : [c.id])))
   return contacts.filter((c) => !restricted.has(c.id))
+}
+/**
+ * As the backend: the public contacts sent, in the order of the profile being worked on, new ones last. One made
+ * non-public is read after the others: made public again as it was, it is not a change to approve.
+ */
+function inWorkingOrder<T extends Contact>(r: Record, shown: T[]): T[] {
+  const position = new Map(workingProfile(r).contacts.map((c, index) => [c.id, index]))
+  const at = (c: T) => position.get(c.id) ?? position.size
+  return shown.toSorted((a, b) => at(a) - at(b))
 }
 /** Every contact once: the public ones of the open proposal, else of the registered profile, then the others. */
 const allContacts = (r: Record): Contact[] =>
@@ -283,12 +292,12 @@ const allContacts = (r: Record): Contact[] =>
     ...r.contacts,
   ])
 /**
- * As the backend: the non-public copies of contacts made public but not on the website yet, kept for whoever saw them
- * until the proposal is approved. Rejected or withdrawn, the contact stays as it was.
+ * As the backend: the non-public copies of contacts made public in a way still to approve, not in the registered profile
+ * or there with other content, kept for whoever saw them until then. Rejected or withdrawn, the contact stays as it was.
  */
 function awaitingPublication(r: Record, shown: Contact[]) {
-  const approved = approvedIds(r)
-  const proposed = new Set(shown.flatMap((c) => (approved.has(c.id) ? [] : [c.id])))
+  const approved = new Map(r.profile.contacts.map((c) => [c.id, c]))
+  const proposed = new Set(shown.flatMap((c) => (isDeepStrictEqual(approved.get(c.id), c) ? [] : [c.id])))
   return r.contacts.filter((c) => proposed.has(c.id))
 }
 /**
@@ -1285,7 +1294,7 @@ export function createAssociationService(
               fail("FORBIDDEN", "You cannot edit this association")
             if (new Set(c.contacts.map((x) => x.id)).size !== c.contacts.length)
               fail("BAD_REQUEST", "List each contact once")
-            const shown = c.contacts.filter(isPublicContact)
+            const shown = inWorkingOrder(r, c.contacts.filter(isPublicContact))
             const hidden = c.contacts.filter((x) => !isPublicContact(x))
             if (shown.length > MAX_PUBLIC_CONTACTS)
               fail("BAD_REQUEST", `An association can have at most ${MAX_PUBLIC_CONTACTS} public contacts`)

@@ -11,7 +11,6 @@ import {
 } from "@/components/primitives"
 
 import {
-  approvedContacts,
   CONTACT_FUNCTIONS,
   CONTACT_VISIBILITIES,
   contactFunctionLabel,
@@ -48,20 +47,22 @@ export function ContactPrivacyNotice() {
 
 /**
  * Confirms the removal of `contact`, saying where a copy of it stays and whether it is the one for collaborations: the
- * same words from Contatti and from the handover. `onRemove` gets the message to confirm it and throws an Italian one.
+ * same words from Contatti and from the handover. `onRemove` gets the contacts left of `contacts`, the whole list, and
+ * the message to confirm it, and throws an Italian one.
  */
 export function ContactRemovalDialog({
   association: a,
   contact,
+  contacts,
   onClose,
   onRemove,
 }: {
-  association: Pick<Detail, "profile" | "publishedProfile" | "collaboration">
+  association: Pick<Detail, "profile" | "publishedProfile" | "requests" | "collaboration">
   contact: Contact | null
+  contacts: Contact[]
   onClose: () => void
-  onRemove: (contact: Contact, done: string) => Promise<void>
+  onRemove: (contacts: Contact[], done: string) => Promise<void>
 }) {
-  const online = new Set((a.publishedProfile?.contacts ?? []).map((c) => c.id))
   return (
     <ConfirmDialog
       open={!!contact}
@@ -69,20 +70,13 @@ export function ContactRemovalDialog({
         if (!open) onClose()
       }}
       title="Eliminare il contatto?"
-      description={
-        contact
-          ? contactRemovalText(contact, {
-              approved: new Set(approvedContacts(a).map((c) => c.id)),
-              online,
-              collaboration: a.collaboration.contactId === contact.id,
-            })
-          : ""
-      }
+      description={contact ? contactRemovalText(a, contact) : ""}
       confirmLabel="Elimina contatto"
       cancelLabel="Annulla"
       onConfirm={async () => {
         if (!contact) return
-        await onRemove(contact, contactRemovedMessage(contact, online))
+        const left = contacts.filter((c) => c.id !== contact.id)
+        await onRemove(left, contactRemovedMessage(a, contact, left))
         onClose()
       }}
     />
