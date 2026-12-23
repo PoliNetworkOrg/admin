@@ -10,7 +10,7 @@ import {
   projectPortalReasonOf,
 } from "./project-portal-errors"
 import { projectPortalApi } from "./project-portal.api.server"
-import { acceptInviteSchema } from "./project-portal.contract"
+import { acceptInviteSchema } from "./project-portal.validation"
 
 // `/projects/invite`, outside the dashboard: any signed-in account opens an invitation. The page never holds the token,
 // only the handle `src/start.ts` exchanged it for; these functions read the token from the handle's sealed cookie.

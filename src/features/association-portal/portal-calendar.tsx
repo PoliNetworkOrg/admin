@@ -5,14 +5,16 @@ import { useEffect, useId, useState } from "react"
 
 import {
   buttonMotion,
+  buttonTones,
   checkboxControl,
   ConfirmDialog,
   DataTable,
+  type DataTableColumn,
   DateField,
-  buttonTones,
   EmptyState,
   fieldControl,
   FileButton,
+  FilterMenu,
   FormDialog,
   FormField,
   InlineAlert,
@@ -21,11 +23,9 @@ import {
   RecordHeader,
   SectionHeading,
   SegmentedControl,
-  FilterMenu,
   SelectField,
+  Sensitive,
   TimeField,
-  type DataTableColumn,
-  type StatusTone,
 } from "@/components/primitives"
 import { appToast, PageBar, PageContent, Toolbar } from "@/components/shell"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -35,6 +35,7 @@ import { cn } from "@/lib/utils"
 
 import { changePortalEvent, createPortalEvent, uploadPortalPoster } from "./event.functions"
 import { formatMoment, formatMomentWithOffset, formatSpan, romeMoment, romeParts, romeTimeExists } from "./portal-dates"
+import { eventStatusLabel, eventStatusTone } from "./portal-events"
 import { parseForm } from "./portal-form"
 import { PortalMedia } from "./portal-media"
 import { FieldChange } from "./portal-profile-comparison"
@@ -42,6 +43,7 @@ import { createPoliNetworkEvent, reviewPortalEvent } from "./portal-review.funct
 import { listStatusWidth, panelClass, PortalBadge, TextField } from "./portal-ui"
 import {
   type CalendarEvent,
+  credits,
   type EventCommand,
   eventCommandSchema,
   type EventContent,
@@ -56,30 +58,6 @@ import { getPortal, getPortalDirectory } from "./portal.functions"
 
 type Action = EventCommand extends infer T ? (T extends EventCommand ? Omit<T, "id" | "revision"> : never) : never
 type Association = { id: string; name: string }
-
-export const eventStatusLabel = {
-  draft: "Bozza",
-  submitted: "In revisione",
-  changes_requested: "Modifiche richieste",
-  approved: "Approvato",
-  rejected: "Respinto",
-  cancelled: "Annullato",
-} satisfies Record<EventStatus, string>
-const statusTone = {
-  draft: "neutral",
-  submitted: "brand",
-  changes_requested: "warning",
-  approved: "success",
-  rejected: "danger",
-  cancelled: "neutral",
-} satisfies Record<EventStatus, StatusTone>
-
-/**
- * A confirmation, a co-organizer added before they were asked (`legacy`) or credited by the Direttivo without asking
- * (`polinetwork`), as the backend counts them.
- */
-const consents = (decision: CalendarEvent["coOrganizers"][number]["decision"]) =>
-  decision === "confirmed" || decision === "legacy" || decision === "polinetwork"
 
 /** The Direttivo prepares and sends this event itself: PoliNetwork's own, or one an association organizes. */
 const byDirettivo = (event: CalendarEvent) => event.managedBy === "polinetwork"
@@ -110,7 +88,7 @@ const collaborationGate = (event: CalendarEvent) => {
   if (event.status !== "submitted") return null
   const invitations = invitationsOf(event)
   if (invitations.some(({ decision }) => decision === "declined")) return "declined"
-  if (invitations.some(({ decision }) => !consents(decision))) return "pending"
+  if (invitations.some(({ decision }) => !credits(decision))) return "pending"
   return null
 }
 
@@ -140,7 +118,7 @@ function WorkingStatusBadge({ event, className }: { event: CalendarEvent; classN
       </PortalBadge>
     )
   return (
-    <PortalBadge tone={statusTone[event.status]} className={className}>
+    <PortalBadge tone={eventStatusTone[event.status]} className={className}>
       {eventStatusLabel[event.status]}
     </PortalBadge>
   )
@@ -730,13 +708,15 @@ function EventList({ events, associationId }: { events: CalendarEvent[]; associa
             {actionable.map(({ event, action }) => {
               const invitation = action === "Rispondi all’invito"
               const Icon = invitation ? UsersRound : CalendarDays
-              const hint = invitation
-                ? byDirettivo(event)
-                  ? "Invito da PoliNetwork"
-                  : `Invito da ${event.associationName}`
-                : event.status === "changes_requested"
-                  ? eventFeedback(event)
-                  : null
+              const hint = invitation ? (
+                byDirettivo(event) ? (
+                  "Invito da PoliNetwork"
+                ) : (
+                  `Invito da ${event.associationName}`
+                )
+              ) : event.status === "changes_requested" && eventFeedback(event) ? (
+                <Sensitive>{eventFeedback(event)}</Sensitive>
+              ) : null
               return (
                 <li key={event.id} className="flex items-start gap-3 p-3.5 sm:items-center sm:px-5">
                   <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-(--pn-accent-soft) text-(--pn-accent)">
@@ -1256,12 +1236,18 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
                     ? "PoliNetwork ha chiesto delle modifiche. Aggiorna l’evento e invialo di nuovo."
                     : "PoliNetwork ha chiesto delle modifiche. Aggiorna l’evento: un responsabile potrà poi inviarlo di nuovo."}
               </p>
-              {feedback && <p className="mt-1 whitespace-pre-wrap">{feedback}</p>}
+              {feedback && (
+                <p className="mt-1 whitespace-pre-wrap">
+                  <Sensitive>{feedback}</Sensitive>
+                </p>
+              )}
             </InlineAlert>
           )}
           {e.status === "rejected" && !e.operator && feedback && (
             <InlineAlert tone="danger">
-              <p className="whitespace-pre-wrap">{feedback}</p>
+              <p className="whitespace-pre-wrap">
+                <Sensitive>{feedback}</Sensitive>
+              </p>
             </InlineAlert>
           )}
           {e.status === "cancelled" && (
@@ -1515,8 +1501,14 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
                       {formatMoment(t.at)}
                     </time>
                   </div>
-                  <p className="text-[13px] text-(--pn-fg-muted)">{t.actorName}</p>
-                  {t.note && <p className="mt-2 rounded-lg bg-(--pn-muted) p-3 whitespace-pre-wrap">{t.note}</p>}
+                  <p className="text-[13px] text-(--pn-fg-muted)">
+                    <Sensitive>{t.actorName}</Sensitive>
+                  </p>
+                  {t.note && (
+                    <p className="mt-2 rounded-lg bg-(--pn-muted) p-3 whitespace-pre-wrap">
+                      <Sensitive>{t.note}</Sensitive>
+                    </p>
+                  )}
                 </li>
               ))}
             </ol>
@@ -1761,7 +1753,10 @@ function EventDetails({ event: e }: { event: CalendarEvent }) {
             con <span className="text-(--pn-fg)">{names(credited)}</span>
           </>
         )}
-        {" · "}proposto da <span className="text-(--pn-fg)">{e.createdByName}</span>
+        {" · "}proposto da{" "}
+        <span className="text-(--pn-fg)">
+          <Sensitive>{e.createdByName}</Sensitive>
+        </span>
       </p>
     </section>
   )

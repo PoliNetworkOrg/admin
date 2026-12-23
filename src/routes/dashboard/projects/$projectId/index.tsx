@@ -6,7 +6,6 @@ import { PageBar, PageContent } from "@/components/shell"
 import { projectAfterClaim } from "@/features/project-portal/project-claim-state"
 import { PROJECT_TABS, type ProjectTab } from "@/features/project-portal/project-home"
 import { ProjectPortalDetail } from "@/features/project-portal/project-portal-detail"
-import { projectRefSchema } from "@/features/project-portal/project-portal.contract"
 import {
   getMyProjectRequest,
   getPortalProject,
@@ -14,6 +13,7 @@ import {
   getProjectInvites,
   getProjectSupportContacts,
 } from "@/features/project-portal/project-portal.functions"
+import { projectRefSchema } from "@/features/project-portal/project-portal.validation"
 import { getProjectOwners } from "@/features/project-portal/project-review.functions"
 import { hasPermission } from "@/server/permissions"
 

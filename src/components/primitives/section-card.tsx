@@ -3,6 +3,8 @@ import type { ReactNode } from "react"
 import { formatNumber } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
+import { sensitiveDetails } from "./sensitive"
+
 const bodyPadding = {
   default: "p-4",
   settings: "p-5",
@@ -70,7 +72,9 @@ export function SectionCard({
                 )}
               </h2>
             )}
-            {description && <p className="text-[13px] leading-5 text-pretty text-(--pn-fg-muted)">{description}</p>}
+            {description && (
+              <p className="text-[13px] leading-5 text-pretty text-(--pn-fg-muted)">{sensitiveDetails(description)}</p>
+            )}
           </div>
           {action && <div className="flex max-w-full shrink-0 items-center gap-2">{action}</div>}
         </header>

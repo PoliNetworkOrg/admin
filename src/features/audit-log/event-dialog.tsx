@@ -10,6 +10,9 @@ import {
   KeyValueList,
   scrimClasses,
   SectionEmpty,
+  Sensitive,
+  sensitive,
+  SensitiveDetails,
   Spinner,
   StatusBadge,
   Unset,
@@ -27,8 +30,8 @@ import {
   targetName,
   targetTypeLabel,
 } from "@/features/audit-log/audit-labels"
-import { personIdSchema } from "@/features/people/people.contract"
-import { memberNumberSchema } from "@/features/soci/soci.contract"
+import { personIdSchema } from "@/features/people/people.validation"
+import { memberNumberSchema } from "@/features/soci/soci.validation"
 import type { AuditEvent, AuditJson } from "@/lib/api/types"
 import { formatDateTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -60,10 +63,14 @@ function JsonValue({ value }: { value: AuditJson | undefined }) {
   if (isObject(value) || Array.isArray(value))
     return (
       <pre className="max-h-64 overflow-auto font-mono text-xs leading-5 whitespace-pre-wrap break-all">
-        {JSON.stringify(value, null, 2)}
+        <Sensitive>{JSON.stringify(value, null, 2)}</Sensitive>
       </pre>
     )
-  return <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{String(value)}</span>
+  return (
+    <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+      <Sensitive>{String(value)}</Sensitive>
+    </span>
+  )
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -165,7 +172,7 @@ function TargetLink({ event, name }: { event: AuditEvent; name: string }) {
   if (id !== null && event.targetType === "tg.user" && canReadTelegram)
     return (
       <Link to="/dashboard/telegram/users/$userId" params={{ userId: id }} className={targetLink}>
-        {name}
+        <Sensitive>{name}</Sensitive>
       </Link>
     )
   // A bulk call's own event names several records, comma-separated.
@@ -179,7 +186,7 @@ function TargetLink({ event, name }: { event: AuditEvent; name: string }) {
   )
     return (
       <Link to="/dashboard/people/$personId" params={{ personId: id }} className={targetLink}>
-        {name}
+        <Sensitive>{name}</Sensitive>
       </Link>
     )
   if (
@@ -190,10 +197,10 @@ function TargetLink({ event, name }: { event: AuditEvent; name: string }) {
   )
     return (
       <Link to="/dashboard/people/soci/$number" params={{ number: id }} className={targetLink}>
-        {name}
+        <Sensitive>{name}</Sensitive>
       </Link>
     )
-  return name
+  return <Sensitive>{name}</Sensitive>
 }
 
 /** Narrows the log to `filters`, closing the event; the other filters stay. */
@@ -214,7 +221,7 @@ function Actor({ event }: { event: AuditEvent }) {
   const via = actorVia(event)
   return (
     <span className="flex flex-col items-start">
-      {actorName(event)}
+      <Sensitive>{actorName(event)}</Sensitive>
       {via && <span className="text-xs text-(--pn-fg-muted)">{via}</span>}
       {filter && <FilterLink filters={filter}>Show only their changes</FilterLink>}
     </span>
@@ -226,9 +233,12 @@ function Target({ event }: { event: AuditEvent }) {
   const filter = targetFilter(event)
   if (name === null || event.targetType === null) return null
   // Without a label the name already is the type and ID.
-  const hint = event.targetLabel
-    ? `${targetTypeLabel(event.targetType)}${event.targetId ? ` · ${event.targetId}` : ""}`
-    : null
+  const hint = event.targetLabel ? (
+    <>
+      {targetTypeLabel(event.targetType)}
+      {event.targetId ? sensitive` · ${event.targetId}` : null}
+    </>
+  ) : null
   return (
     <span className="flex flex-col items-start">
       <TargetLink event={event} name={name} />
@@ -274,9 +284,9 @@ export function AuditEventDialog({ event, onClose }: AuditEventDialogProps) {
                     value: (
                       <StatusBadge tone={OUTCOME[loaded.outcome].tone}>{OUTCOME[loaded.outcome].label}</StatusBadge>
                     ),
-                    hint: loaded.error,
+                    hint: loaded.error && <SensitiveDetails numbers>{loaded.error}</SensitiveDetails>,
                   },
-                  { key: "Reason", value: loaded.reason },
+                  { key: "Reason", value: loaded.reason === null ? null : <Sensitive>{loaded.reason}</Sensitive> },
                   { key: "Action", value: loaded.action, mono: true },
                 ]}
               />

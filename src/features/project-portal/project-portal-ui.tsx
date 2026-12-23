@@ -3,7 +3,14 @@ import { useServerFn } from "@tanstack/react-start"
 import { RotateCw, Undo2 } from "lucide-react"
 import { type ReactNode, useState } from "react"
 
-import { buttonMotion, ConfirmDialog, InlineAlert, type KeyValueItem, type StatusTone } from "@/components/primitives"
+import {
+  buttonMotion,
+  ConfirmDialog,
+  InlineAlert,
+  type KeyValueItem,
+  sensitive,
+  Sensitive,
+} from "@/components/primitives"
 import { appToast } from "@/components/shell"
 import { Button } from "@/components/ui/button"
 
@@ -11,41 +18,18 @@ import { mailtoHref, whatsappHref } from "../association-portal/portal-contacts"
 import { PortalBadge } from "../association-portal/portal-ui"
 import { WebLogo } from "../web/logo-upload"
 import { claimMessage } from "./project-message"
+import { withdrawProjectRequest } from "./project-portal.functions"
 import type {
   PROJECT_RESOURCE_KINDS,
   ProjectOwnerSource,
   ProjectRequestKind,
   ProjectRequestStatus,
-  ProjectVerification,
-} from "./project-portal.contract"
-import { withdrawProjectRequest } from "./project-portal.functions"
+} from "./project-portal.types"
+import type { ProjectVerification } from "./project-portal.validation"
+import { requestKindLabel, requestStatusLabel, requestTone } from "./project-request-labels"
 
 export const muted = "text-sm text-(--pn-fg-muted)"
 export const panelClass = "rounded-xl border border-(--pn-line) bg-(--pn-surface) p-5 space-y-4"
-
-export const requestKindLabel = {
-  claim: "Richiesta di gestione",
-  creation: "Nuovo progetto",
-  change: "Modifica del progetto",
-} satisfies Record<ProjectRequestKind, string>
-
-export const requestStatusLabel = {
-  draft: "Bozza",
-  submitted: "In attesa",
-  approved: "Approvata",
-  rejected: "Rifiutata",
-  withdrawn: "Ritirata",
-  closed: "Chiusa",
-} satisfies Record<ProjectRequestStatus, string>
-
-const requestTone = {
-  draft: "neutral",
-  submitted: "brand",
-  approved: "success",
-  rejected: "danger",
-  withdrawn: "neutral",
-  closed: "neutral",
-} satisfies Record<ProjectRequestStatus, StatusTone>
 
 /** What a link of a project is, in the portal's Italian. */
 export const resourceKindLabel = {
@@ -113,7 +97,7 @@ export function verificationItems(
           key: "Email indicata",
           value: (
             <a className="break-all underline" href={`mailto:${encodeURIComponent(verification.email)}`}>
-              {verification.email}
+              <Sensitive>{verification.email}</Sensitive>
             </a>
           ),
         },
@@ -124,7 +108,7 @@ export function verificationItems(
           key: "Telefono indicato",
           value: (
             <a className="break-all underline" href={`tel:${verification.phone.replace(/[^+\d]/g, "")}`}>
-              {verification.phone}
+              <Sensitive>{verification.phone}</Sensitive>
             </a>
           ),
         },
@@ -143,13 +127,15 @@ export function verificationItems(
             {...(verification.channel === "whatsapp" && { target: "_blank", rel: "noreferrer" })}
           >
             {verification.channel === "email"
-              ? `Scrivi a ${verification.to}`
-              : `Scrivi su WhatsApp al ${verification.to}`}
+              ? sensitive`Scrivi a ${verification.to}`
+              : sensitive`Scrivi su WhatsApp al ${verification.to}`}
           </a>
         ) : verification.channel === "email" ? (
-          <span className="break-all">Email a {verification.to}</span>
+          <span className="break-all">
+            Email a <Sensitive>{verification.to}</Sensitive>
+          </span>
         ) : (
-          `Messaggio WhatsApp al ${verification.to}`
+          sensitive`Messaggio WhatsApp al ${verification.to}`
         )
       return [{ key: "Verifica", value: label }]
     }

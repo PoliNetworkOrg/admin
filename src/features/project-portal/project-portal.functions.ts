@@ -14,7 +14,7 @@ import {
   requestRefSchema,
   submitSchema,
   withdrawSchema,
-} from "./project-portal.contract"
+} from "./project-portal.validation"
 
 // Every signed-in account opens the portal. The backend decides ownership and what each account reads.
 

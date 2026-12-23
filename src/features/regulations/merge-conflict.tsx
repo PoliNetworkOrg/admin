@@ -1,11 +1,11 @@
 import { ChevronRight } from "lucide-react"
-import { useState } from "react"
+import { type ReactNode, useState } from "react"
 
 import { fieldControl, Reveal, SegmentedControl } from "@/components/primitives"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 
-import type { MergeConflict } from "./regulations.contract"
+import type { MergeConflict } from "./regulations.types"
 
 export type Choice = { kind: "ours" | "theirs" } | { kind: "custom"; text: string }
 
@@ -16,14 +16,17 @@ const TYPE_TEXT = {
   both_added: "Aggiunto in entrambe",
 } satisfies Record<MergeConflict["type"], string>
 
-function Source({ heading, text, emphasis }: { heading: string; text: string | null; emphasis?: boolean }) {
+function Source({ heading, text, emphasis }: { heading: ReactNode; text: string | null; emphasis?: boolean }) {
   return (
     <div className={cn("flex min-w-0 flex-col gap-1.5 p-4", emphasis && "bg-(--pn-accent-soft)")}>
       <p className="text-xs font-medium text-(--pn-fg-muted)">{heading}</p>
       {text === null ? (
         <p className="text-[13px] text-(--pn-fg-muted)">Eliminato</p>
       ) : (
-        <pre className="font-mono text-[13px] leading-5 whitespace-pre-wrap text-(--pn-fg) [overflow-wrap:anywhere]">
+        <pre
+          data-private=""
+          className="font-mono text-[13px] leading-5 whitespace-pre-wrap text-(--pn-fg) [overflow-wrap:anywhere]"
+        >
           {text}
         </pre>
       )}
@@ -42,7 +45,7 @@ export function ConflictCard({
   onChoice,
 }: {
   conflict: MergeConflict
-  sourceName: string
+  sourceName: ReactNode
   choice: Choice | null
   onChoice: (choice: Choice) => void
 }) {

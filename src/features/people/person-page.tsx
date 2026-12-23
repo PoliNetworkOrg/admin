@@ -28,6 +28,9 @@ import {
   RecordHeader,
   SectionCard,
   SectionEmpty,
+  Sensitive,
+  sensitive,
+  SensitiveDetails,
   StatusBadge,
   Unset,
 } from "@/components/primitives"
@@ -79,6 +82,7 @@ import { useDialog, useDialogState } from "./people-hooks"
 import {
   ActionMenu,
   AssignmentBadge,
+  hidingIn,
   InviteMailStatus,
   type MenuAction,
   PersonAvatar,
@@ -88,6 +92,9 @@ import {
   Rows,
   StateBadge,
 } from "./people-ui"
+import { PersonDialog } from "./person-dialog"
+import { AddToTeamDialog, EditTeamFieldsDialog, EndTeamMembershipDialog, type TeamMemberTarget } from "./team-dialogs"
+import { TelegramAccount, telegramLinkProps } from "./telegram-ui"
 import {
   type Assignment,
   type PersonDetail,
@@ -96,10 +103,7 @@ import {
   TEAM_IDS,
   teamFields,
   type TeamSummary,
-} from "./people.contract"
-import { PersonDialog } from "./person-dialog"
-import { AddToTeamDialog, EditTeamFieldsDialog, EndTeamMembershipDialog, type TeamMemberTarget } from "./team-dialogs"
-import { TelegramAccount, telegramLinkProps } from "./telegram-ui"
+} from "./types"
 
 type RoleDialog =
   | { kind: "assignAdmin" | "endAdmin" | "capoRef" | "appointCapo" | "capoScope" | "endCapo" }
@@ -113,13 +117,17 @@ const KIND_ICON = { admin: ShieldUser, capo: Crown, team: Users }
 function assignmentMeta(assignment: Assignment) {
   // A start Auth refused never took effect: its end date and reason only repeat the refusal.
   if (assignment.status === "refused" && assignment.change === "start") return `Assigned ${formatDay(assignment.since)}`
-  const parts = [
+  const dates =
     assignment.endedOn && assignment.status !== "sent"
       ? `${formatDay(assignment.since)} – ${formatDay(assignment.endedOn)}`
-      : `Since ${formatDay(assignment.since)}`,
-  ]
-  if (assignment.endReason) parts.push(assignment.endReason)
-  return parts.join(" · ")
+      : `Since ${formatDay(assignment.since)}`
+  return assignment.endReason ? (
+    <>
+      {dates} · <Sensitive>{assignment.endReason}</Sensitive>
+    </>
+  ) : (
+    dates
+  )
 }
 
 function TeamFieldValues({ assignment }: { assignment: TeamAssignment }) {
@@ -133,7 +141,13 @@ function TeamFieldValues({ assignment }: { assignment: TeamAssignment }) {
         return (
           <span key={field.key}>
             <span className="text-(--pn-fg-muted)">{field.label} </span>
-            {text ? <span className={field.mono ? "font-mono" : undefined}>{text}</span> : <Unset />}
+            {text ? (
+              <span className={field.mono ? "font-mono" : undefined}>
+                {field.kind === "text" ? <Sensitive>{text}</Sensitive> : text}
+              </span>
+            ) : (
+              <Unset />
+            )}
           </span>
         )
       })}
@@ -153,7 +167,8 @@ function SocioCard({ person, holdsRole }: { person: PersonDetail; holdsRole: boo
     return (
       <SectionCard title="Socio">
         <p className="text-[13px] text-(--pn-fg-muted)">
-          The Libro Soci can't be read right now, so whether {first} is a socio isn't known. Reload to try again.
+          The Libro Soci can't be read right now, so whether <Sensitive>{first}</Sensitive> is a socio isn't known.
+          Reload to try again.
         </p>
       </SectionCard>
     )
@@ -164,16 +179,16 @@ function SocioCard({ person, holdsRole }: { person: PersonDetail; holdsRole: boo
           {!identity
             ? `It shows once an account is linked, if that account has PoliNetwork APS linked and is a socio's.`
             : identity.microsoft365Linked
-              ? `No Libro Soci entry for the PoliNetwork APS account linked to ${first}'s account.`
+              ? sensitive`No Libro Soci entry for the PoliNetwork APS account linked to ${first}'s account.`
               : holdsRole
-                ? `No socio record found. ${first} might still be a socio: their account has no PoliNetwork APS linked, and linking their association account to it in PoliNetwork Auth would show it.`
+                ? sensitive`No socio record found. ${first} might still be a socio: their account has no PoliNetwork APS linked, and linking their association account to it in PoliNetwork Auth would show it.`
                 : // As PoliNetwork APS's row: the backend sees it only once the account holds a role in Auth.
-                  `No socio record found yet. ${first} might still be a socio: it shows once their account has PoliNetwork APS linked in PoliNetwork Auth and Auth applies one of their roles.`}
+                  sensitive`No socio record found yet. ${first} might still be a socio: it shows once their account has PoliNetwork APS linked in PoliNetwork Auth and Auth applies one of their roles.`}
         </p>
       </SectionCard>
     )
   const items: KeyValueItem[] = [
-    { key: "Member number", value: formatMemberNumber(socio.number), mono: true },
+    { key: "Member number", value: <Sensitive>{formatMemberNumber(socio.number)}</Sensitive>, mono: true },
     { key: "Status", value: <StateBadge state={socioStatus(socio)} /> },
     { key: "Admitted on", value: formatDay(socio.admittedOn) },
     ...(socio.endedOn
@@ -353,9 +368,13 @@ export function PersonPage({
   const contactItems: KeyValueItem[] = [
     {
       key: "Contact email",
-      value: person.contactEmail ? <span className="[overflow-wrap:anywhere]">{person.contactEmail}</span> : null,
+      value: person.contactEmail ? (
+        <span className="[overflow-wrap:anywhere]">
+          <Sensitive>{person.contactEmail}</Sensitive>
+        </span>
+      ) : null,
     },
-    { key: "Phone", value: person.phone },
+    { key: "Phone", value: person.phone ? <Sensitive>{person.phone}</Sensitive> : null },
   ]
 
   // Telegram comes with the account: linked, it is the one linked in PoliNetwork Auth, or "Not linked". The backend
@@ -369,10 +388,10 @@ export function PersonPage({
     hint: person.telegram
       ? undefined
       : !linked
-        ? `It shows once an account is linked and ${person.firstName} links Telegram to it.`
+        ? sensitive`It shows once an account is linked and ${person.firstName} links Telegram to it.`
         : holdsRole
-          ? `Only ${person.firstName} can link it, in PoliNetwork Auth.`
-          : `If ${person.firstName} already linked it in PoliNetwork Auth, it shows once Auth applies one of their roles.`,
+          ? sensitive`Only ${person.firstName} can link it, in PoliNetwork Auth.`
+          : sensitive`If ${person.firstName} already linked it in PoliNetwork Auth, it shows once Auth applies one of their roles.`,
   }
 
   // Name and email are PoliNetwork Auth's, not the record's: `null` when Auth doesn't list the account or can't answer.
@@ -383,7 +402,7 @@ export function PersonPage({
           key: "Name",
           value: identity.name ? (
             <span className="[overflow-wrap:anywhere]">
-              {identity.name}
+              <Sensitive>{identity.name}</Sensitive>
               {identity.nameVerified === false ? <span className="text-(--pn-fg-muted)"> · self-declared</span> : null}
             </span>
           ) : null,
@@ -395,7 +414,11 @@ export function PersonPage({
         },
         {
           key: "Email",
-          value: identity.email ? <span className="[overflow-wrap:anywhere]">{identity.email}</span> : null,
+          value: identity.email ? (
+            <span className="[overflow-wrap:anywhere]">
+              <Sensitive>{identity.email}</Sensitive>
+            </span>
+          ) : null,
         },
       ]
     : []
@@ -406,8 +429,8 @@ export function PersonPage({
     hint: identity?.microsoft365Linked
       ? undefined
       : holdsRole
-        ? `The association's Microsoft 365 account. Only ${person.firstName} can link it, in PoliNetwork Auth.`
-        : `If ${person.firstName} already linked it in PoliNetwork Auth, it shows once Auth applies one of their roles.`,
+        ? sensitive`The association's Microsoft 365 account. Only ${person.firstName} can link it, in PoliNetwork Auth.`
+        : sensitive`If ${person.firstName} already linked it in PoliNetwork Auth, it shows once Auth applies one of their roles.`,
   }
 
   const seats = representativeSeats(person)
@@ -455,14 +478,18 @@ export function PersonPage({
 
   return (
     <>
-      <PageBar width="record" back={BACK} crumb="People" context={name} />
+      <PageBar width="record" back={BACK} crumb="People" context={<Sensitive>{name}</Sensitive>} />
       <PageContent width="record">
         <div className="flex flex-col gap-6">
           <RecordHeader
-            title={name}
+            title={<Sensitive>{name}</Sensitive>}
             avatar={<PersonAvatar name={name} size={64} muted={archived} />}
             badge={<StateBadge state={ACCOUNT_STATUS[account.status]} />}
-            meta={<span className="font-mono">{person.id}</span>}
+            meta={
+              <span className="font-mono">
+                <Sensitive>{person.id}</Sensitive>
+              </span>
+            }
             chips={roles.length ? roles.map((role) => <Chip key={role}>{role}</Chip>) : undefined}
           />
 
@@ -471,21 +498,22 @@ export function PersonPage({
               {refusals.map((assignment) => (
                 <InlineAlert key={assignment.id} tone="danger">
                   PoliNetwork Auth refused to {assignment.change === "start" ? "give" : "take back"} the{" "}
-                  {assignmentLabel(assignment)} role: {assignment.refusal ?? "no reason given"}
+                  {assignmentLabel(assignment)} role:{" "}
+                  {assignment.refusal ? <SensitiveDetails>{assignment.refusal}</SensitiveDetails> : "no reason given"}
                   {/[.!?]$/.test(assignment.refusal ?? "") ? "" : "."}
                   {assignment.change === "start" ? " Someone with clearance can assign it again." : ""}
                 </InlineAlert>
               ))}
               {waiting ? (
                 <InlineAlert tone="info">
-                  A role change is waiting for PoliNetwork Auth. Other role changes for {person.firstName} wait until it
-                  answers.
+                  A role change is waiting for PoliNetwork Auth. Other role changes for{" "}
+                  <Sensitive>{person.firstName}</Sensitive> wait until it answers.
                 </InlineAlert>
               ) : null}
               {pending && !linked ? (
                 <InlineAlert tone="neutral">
-                  {person.firstName}'s roles wait until the record is linked to an account: send an invite, or link one
-                  by hand.
+                  <Sensitive>{person.firstName}</Sensitive>'s roles wait until the record is linked to an account: send
+                  an invite, or link one by hand.
                 </InlineAlert>
               ) : null}
               {archived && !refusals.length ? (
@@ -569,8 +597,9 @@ export function PersonPage({
             >
               {account.status === "none" ? (
                 <p className="mb-3 text-[13px] text-(--pn-fg-muted)">
-                  No account linked. {person.firstName}'s roles wait here until {person.firstName} accepts an invite,
-                  signing in with any account, or someone links one by hand.
+                  No account linked. <Sensitive>{person.firstName}</Sensitive>'s roles wait here until{" "}
+                  <Sensitive>{person.firstName}</Sensitive> accepts an invite, signing in with any account, or someone
+                  links one by hand.
                   {person.contactEmail ? "" : " Add a contact email to send an invite."}
                 </p>
               ) : null}
@@ -580,9 +609,20 @@ export function PersonPage({
                   items={[
                     {
                       key: "Invite sent to",
-                      value: <span className="[overflow-wrap:anywhere]">{account.email}</span>,
+                      value: (
+                        <span className="[overflow-wrap:anywhere]">
+                          <Sensitive>{account.email}</Sensitive>
+                        </span>
+                      ),
                     },
-                    { key: "Sent on", value: `${formatDay(account.sentOn)} by ${actorName(account.sentBy, people)}` },
+                    {
+                      key: "Sent on",
+                      value: (
+                        <>
+                          {formatDay(account.sentOn)} by <Sensitive>{actorName(account.sentBy, people)}</Sensitive>
+                        </>
+                      ),
+                    },
                     { key: "Email", value: <InviteMailStatus mail={account.mail} /> },
                     {
                       key: "Expires on",
@@ -604,10 +644,17 @@ export function PersonPage({
                     apsItem,
                     { key: "How", value: LINK_METHOD[account.method] },
                     { key: "Linked on", value: account.linkedOn ? formatDay(account.linkedOn) : null },
-                    { key: "Linked by", value: account.linkedBy ? actorName(account.linkedBy, people) : null },
+                    {
+                      key: "Linked by",
+                      value: account.linkedBy ? <Sensitive>{actorName(account.linkedBy, people)}</Sensitive> : null,
+                    },
                     {
                       key: "Account ID",
-                      value: <span className="text-xs [overflow-wrap:anywhere]">{account.sub}</span>,
+                      value: (
+                        <span className="text-xs [overflow-wrap:anywhere]">
+                          <Sensitive>{account.sub}</Sensitive>
+                        </span>
+                      ),
                       mono: true,
                     },
                   ]}
@@ -659,7 +706,7 @@ export function PersonPage({
                                   params={{ personId: assignment.capoOfReference.id }}
                                   className="text-(--pn-accent) hover:underline"
                                 >
-                                  {assignment.capoOfReference.name}
+                                  <Sensitive>{assignment.capoOfReference.name}</Sensitive>
                                 </Link>
                               ) : (
                                 "none"
@@ -768,7 +815,9 @@ export function PersonPage({
                   }
                 >
                   {person.notes ? (
-                    <p className="text-[14px] whitespace-pre-line">{person.notes}</p>
+                    <p className="text-[14px] whitespace-pre-line">
+                      <Sensitive>{person.notes}</Sensitive>
+                    </p>
                   ) : (
                     <p className="text-[13px] text-(--pn-fg-muted)">No notes.</p>
                   )}
@@ -790,7 +839,10 @@ export function PersonPage({
                       lead={<PersonAvatar name={actor} size={24} />}
                       title={
                         <span className="font-normal [overflow-wrap:anywhere]">
-                          <span className="font-medium">{actor}</span> {entry.text}
+                          <span className="font-medium">
+                            <Sensitive>{actor}</Sensitive>
+                          </span>{" "}
+                          <Sensitive>{entry.text}</Sensitive>
                         </span>
                       }
                       meta={formatDateTime(new Date(entry.at))}
@@ -807,8 +859,9 @@ export function PersonPage({
                 {canWrite ? (
                   <div className="flex flex-wrap items-start justify-between gap-3 py-4 first:pt-0 last:pb-0">
                     <p className="max-w-prose min-w-48 flex-1 text-[13px] text-(--pn-fg-muted)">
-                      Two records for {person.firstName}, for example one HR made and one People created for a role
-                      given in PoliNetwork Auth? Merge them into one: roles, notes, history and the link move.
+                      Two records for <Sensitive>{person.firstName}</Sensitive>, for example one HR made and one People
+                      created for a role given in PoliNetwork Auth? Merge them into one: roles, notes, history and the
+                      link move.
                     </p>
                     <Button size="sm" variant="outline" className={buttonMotion} onClick={merge.show}>
                       <Combine data-icon="inline-start" />
@@ -838,8 +891,9 @@ export function PersonPage({
                       <div className="flex max-w-prose flex-col gap-1 text-[13px]">
                         <span className="font-medium">This record can't be deleted</span>
                         <span className="text-(--pn-fg-muted)">
-                          {person.deletion.message ??
-                            "Only a record never linked to an account, none of whose roles PoliNetwork Auth ever held, can be deleted. End their roles instead, or merge the record into the right one."}
+                          {person.deletion.message
+                            ? hidingIn(person.deletion.message, [name])
+                            : "Only a record never linked to an account, none of whose roles PoliNetwork Auth ever held, can be deleted. End their roles instead, or merge the record into the right one."}
                         </span>
                       </div>
                     )}

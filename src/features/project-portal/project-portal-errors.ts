@@ -5,9 +5,9 @@ import {
   MAX_DAILY_PROJECT_INVITES,
   MAX_OPEN_CREATIONS,
   MAX_PROJECT_OWNERS,
+  PROJECT_PORTAL_REASONS,
   type ProjectPortalReason,
-  projectPortalReasonSchema,
-} from "./project-portal.contract.ts"
+} from "./project-portal.types.ts"
 
 /** What the portal says for each reason the backend gives (`error.data.reason`), in Italian. */
 export const PROJECT_PORTAL_ERRORS = {
@@ -48,7 +48,7 @@ export const CLAIM_ERRORS = {
   OWNER_LIMIT: `Il progetto ha già il numero massimo di owner (${MAX_PROJECT_OWNERS}, contando gli inviti in attesa): chiedi a uno di loro o all’IT Lead di fare posto.`,
 } satisfies ReasonCopy
 
-const reasoned = z.object({ data: z.object({ reason: projectPortalReasonSchema }) })
+const reasoned = z.object({ data: z.object({ reason: z.enum(PROJECT_PORTAL_REASONS) }) })
 const tooMany = z.object({ data: z.object({ code: z.literal("TOO_MANY_REQUESTS") }) })
 const caused = z.object({ cause: z.unknown() })
 

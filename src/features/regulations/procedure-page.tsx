@@ -15,6 +15,8 @@ import {
   RecordHeader,
   SectionCard,
   SectionEmpty,
+  Sensitive,
+  sensitive,
 } from "@/components/primitives"
 import { appToast, PageBar, PageContent } from "@/components/shell"
 import { Button } from "@/components/ui/button"
@@ -27,8 +29,6 @@ import { EmanationCard } from "./procedure-emanation"
 import { emanateRectification, retryEmanation, revealDraft } from "./regulations-draft.functions"
 import {
   BODY_LABELS,
-  baseLabel,
-  deliberaLine,
   finalStepLabel,
   formatDay,
   formatDayTime,
@@ -38,10 +38,10 @@ import {
 } from "./regulations-format"
 import { failureMessage, useRefreshAfter } from "./regulations-hooks"
 import { emanateDraft, withdrawApproval } from "./regulations-manage.functions"
-import { DraftKindMark, DraftSecretMark, DraftStateBadge } from "./regulations-ui"
+import { BaseText, DeliberaText, DraftKindMark, DraftSecretMark, DraftStateBadge, DraftTitle } from "./regulations-ui"
 import { transitionDraft } from "./regulations-write.functions"
-import type { Assignment, DocumentInfo, Draft, Emanation, StateKey } from "./regulations.contract"
 import { getEmanation } from "./regulations.functions"
+import type { Assignment, DocumentInfo, Draft, Emanation, StateKey } from "./regulations.types"
 
 const BACK = { label: "bozze", link: { to: "/dashboard/regulations/drafts" } } as const
 const POLL_MS = 2000
@@ -142,12 +142,16 @@ function MemberRow({ member }: { member: Assignment }) {
           aria-hidden
           className="grid size-8 shrink-0 place-items-center rounded-full border border-(--pn-line-strong) bg-(--pn-muted) text-xs font-semibold text-(--pn-fg-muted)"
         >
-          {initialsOf(member.user.name)}
+          <Sensitive>{initialsOf(member.user.name)}</Sensitive>
         </span>
         <span className="flex min-w-0 flex-col">
-          <span className="truncate text-[14px] text-(--pn-fg)">{member.user.name}</span>
+          <span className="truncate text-[14px] text-(--pn-fg)">
+            <Sensitive>{member.user.name}</Sensitive>
+          </span>
           {member.user.email ? (
-            <span className="truncate font-mono text-xs text-(--pn-fg-muted)">{member.user.email}</span>
+            <span className="truncate font-mono text-xs text-(--pn-fg-muted)">
+              <Sensitive>{member.user.email}</Sensitive>
+            </span>
           ) : null}
         </span>
       </span>
@@ -321,15 +325,28 @@ export function ProcedurePage({
           },
           {
             key: "Registrata",
-            value: `${draft.delibera.recordedBy.name}, ${formatDayTime(draft.delibera.recordedAt)}`,
+            value: (
+              <>
+                <Sensitive>{draft.delibera.recordedBy.name}</Sensitive>, {formatDayTime(draft.delibera.recordedAt)}
+              </>
+            ),
           },
         ]
       : draft.delibera?.kind === "rettifica"
         ? [
             { key: "Rettifica", value: formatDay(draft.delibera.date) },
-            { key: "Da", value: draft.delibera.rectifiedBy.name },
+            { key: "Da", value: <Sensitive>{draft.delibera.rectifiedBy.name}</Sensitive> },
             ...(draft.delibera.onBehalfOf
-              ? [{ key: "Su delega di", value: `${draft.delibera.onBehalfOf.name} (Segretario)` }]
+              ? [
+                  {
+                    key: "Su delega di",
+                    value: (
+                      <>
+                        <Sensitive>{draft.delibera.onBehalfOf.name}</Sensitive> (Segretario)
+                      </>
+                    ),
+                  },
+                ]
               : []),
           ]
         : []
@@ -340,7 +357,7 @@ export function ProcedurePage({
         width="record"
         back={BACK}
         crumb="Bozze"
-        context={draft.title}
+        context={<DraftTitle draft={draft} />}
         right={
           <>
             <Button
@@ -359,7 +376,7 @@ export function ProcedurePage({
       <PageContent width="record">
         <div className="flex flex-col gap-6">
           <RecordHeader
-            title={draft.title}
+            title={<DraftTitle draft={draft} />}
             badge={
               <>
                 <DraftStateBadge state={draft.state} label={stateLabel} />
@@ -367,7 +384,12 @@ export function ProcedurePage({
                 <DraftSecretMark secret={draft.secret} />
               </>
             }
-            meta={`${KIND_LABELS[draft.kind]} da ${baseLabel(draft.base)} · creata da ${draft.createdBy.name} il ${formatDay(draft.createdAt)}`}
+            meta={
+              <>
+                {KIND_LABELS[draft.kind]} da <BaseText base={draft.base} secret={draft.secret} /> · creata da{" "}
+                <Sensitive>{draft.createdBy.name}</Sensitive> il {formatDay(draft.createdAt)}
+              </>
+            }
           />
 
           {draft.deadlines.length || draft.parses === false || draft.secret ? (
@@ -376,7 +398,7 @@ export function ProcedurePage({
                 <InlineAlert tone="info">
                   {draft.can.reveal
                     ? "Bozza segreta: la vedete solo tu e i membri che aggiungi, non chi ha accesso ai Regolamenti. La procedura parte quando la rendi visibile."
-                    : `Bozza segreta: la vedono solo ${draft.createdBy.name} e i membri che aggiunge, non chi ha accesso ai Regolamenti. La procedura parte quando la rende visibile.`}
+                    : sensitive`Bozza segreta: la vedono solo ${draft.createdBy.name} e i membri che aggiunge, non chi ha accesso ai Regolamenti. La procedura parte quando la rende visibile.`}
                 </InlineAlert>
               ) : null}
               {draft.parses === false && draft.state === "bozza" ? (
@@ -495,7 +517,9 @@ export function ProcedurePage({
               {draft.delibera ? (
                 <SectionCard title={draft.delibera.kind === "rettifica" ? "Rettifica" : "Delibera"}>
                   <div className="flex flex-col gap-3">
-                    <p className="text-[14px] font-medium text-(--pn-fg)">{deliberaLine(draft.delibera)}</p>
+                    <p className="text-[14px] font-medium text-(--pn-fg)">
+                      <DeliberaText delibera={draft.delibera} />
+                    </p>
                     <KeyValueList items={deliberaItems} />
                   </div>
                 </SectionCard>
@@ -600,7 +624,7 @@ export function ProcedurePage({
           open={revealOpen}
           onOpenChange={setRevealOpen}
           title="Rendere visibile la bozza?"
-          description={`«${draft.title}» compare in Bozze per chi ha accesso ai Regolamenti (il Direttivo), che la può leggere e modificare, e la procedura si apre. Non torna segreta.`}
+          description={sensitive`«${draft.title}» compare in Bozze per chi ha accesso ai Regolamenti (il Direttivo), che la può leggere e modificare, e la procedura si apre. Non torna segreta.`}
           confirmLabel="Rendi visibile"
           cancelLabel="Annulla"
           tone="primary"

@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils"
 
 import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger } from "./menu"
 import { buttonMotion } from "./motion"
+import { Sensitive } from "./sensitive"
 
 /** The 40px outline look shared by toolbar filters. */
 export const toolbarControl =
@@ -13,7 +14,17 @@ export const toolbarControl =
 /** A toolbar filter that is set. */
 export const activeControl = "border-[color-mix(in_oklab,var(--pn-accent)_40%,transparent)]"
 
-export type FilterOption<T extends string> = { value: T; label: string; count?: number }
+export type FilterOption<T extends string> = {
+  value: T
+  label: string
+  count?: number
+  /** The label names a person: hidden in privacy mode. */
+  sensitive?: boolean
+}
+
+function OptionLabel({ label, sensitive }: { label: string; sensitive?: boolean }) {
+  return sensitive ? <Sensitive>{label}</Sensitive> : label
+}
 
 type FilterMenuProps<T extends string> = {
   label: string
@@ -60,7 +71,7 @@ export function FilterMenu<T extends string>(props: FilterMenuProps<T>) {
         <span>{label}</span>
         {selected ? (
           <span className={cn(props.allLabel !== undefined && "text-(--pn-accent)", mono && "font-mono")}>
-            {selected.label}
+            <OptionLabel {...selected} />
           </span>
         ) : null}
         <ChevronDown aria-hidden strokeWidth={1.75} className="size-4 text-(--pn-fg-muted)" />
@@ -75,7 +86,9 @@ export function FilterMenu<T extends string>(props: FilterMenuProps<T>) {
           ) : null}
           {options.map((option) => (
             <MenuRadioItem key={option.value} value={option.value}>
-              <span className={cn("flex-1", mono && "font-mono")}>{option.label}</span>
+              <span className={cn("flex-1", mono && "font-mono")}>
+                <OptionLabel {...option} />
+              </span>
               {option.count !== undefined ? (
                 <span className="font-mono text-xs text-(--pn-fg-muted) tabular-nums">{option.count}</span>
               ) : null}

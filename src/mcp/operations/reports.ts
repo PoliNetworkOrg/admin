@@ -1,6 +1,7 @@
 import {
   dismissGroupLinkReport,
   getPendingGroupLinkReports,
+  getPendingGroupLinkReportsCount,
   getResolvedGroupLinkReports,
   groupLinkReportIdsInput,
   resolveGroupLinkReport,
@@ -13,6 +14,10 @@ export const reportsOperations = [
     guard: "adminMiddleware",
     description:
       "Open reports from the website: broken Telegram or WhatsApp group links and missing groups. The backend requires web:reports:manage.",
+  }),
+  read("reports.links.openCount", getPendingGroupLinkReportsCount, {
+    guard: "adminMiddleware",
+    description: "How many group link reports are open. The backend requires web:reports:manage.",
   }),
   read("reports.links.listClosed", getResolvedGroupLinkReports, {
     guard: "adminMiddleware",

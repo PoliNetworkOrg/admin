@@ -17,6 +17,8 @@ import {
   SectionCard,
   SectionEmpty,
   SelectField,
+  Sensitive,
+  sensitive,
 } from "@/components/primitives"
 import { appToast, PageBar, PageContent } from "@/components/shell"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -38,12 +40,12 @@ import {
   verificationItems,
 } from "./project-portal-ui"
 import {
-  type approveSchema,
   MAX_PROJECT_OWNERS,
   type ProjectInvite,
   type ProjectDirectory,
   type ProjectReviewDetail,
-} from "./project-portal.contract"
+} from "./project-portal.types"
+import type { approveSchema } from "./project-portal.validation"
 import { approveProjectRequest, markProjectDuplicate, rejectProjectRequest } from "./project-review.functions"
 
 type ApproveInput = z.input<typeof approveSchema>
@@ -123,7 +125,12 @@ export function ProjectRequestPage({
             title={title}
             avatar={<ProjectMark title={projectName} logo={logo} className="size-14 rounded-(--pn-r-4)" />}
             badge={<RequestStatusBadge status={request.status} />}
-            meta={`Inviata da ${request.requester.name} il ${formatDate(request.submittedAt ?? request.createdAt)}`}
+            meta={
+              <>
+                Inviata da <Sensitive>{request.requester.name}</Sensitive> il{" "}
+                {formatDate(request.submittedAt ?? request.createdAt)}
+              </>
+            }
             actions={
               decidable ? (
                 <>
@@ -167,13 +174,14 @@ export function ProjectRequestPage({
           )}
           {decidable && request.invite && (
             <InlineAlert tone="warning">
-              {request.requester.name} ha accettato l’invito inviato a {request.invite.email} con un account che non usa
-              quell’indirizzo: verifica che sia la stessa persona prima di approvare.
+              <Sensitive>{request.requester.name}</Sensitive> ha accettato l’invito inviato a{" "}
+              <Sensitive>{request.invite.email}</Sensitive> con un account che non usa quell’indirizzo: verifica che sia
+              la stessa persona prima di approvare.
             </InlineAlert>
           )}
           {request.kind === "creation" && request.status === "approved" && request.projectId !== null && (
             <InlineAlert tone="success" action={<ProjectLink projectId={request.projectId} />}>
-              Il progetto è online e {request.requester.name} lo gestisce dal portale.
+              Il progetto è online e <Sensitive>{request.requester.name}</Sensitive> lo gestisce dal portale.
             </InlineAlert>
           )}
           {request.duplicateOf !== null && (
@@ -218,8 +226,8 @@ export function ProjectRequestPage({
             <div className="space-y-4">
               <KeyValueList
                 items={[
-                  { key: "Account", value: request.requester.name },
-                  ...(fullName ? [{ key: "Nome e cognome", value: fullName }] : []),
+                  { key: "Account", value: <Sensitive>{request.requester.name}</Sensitive> },
+                  ...(fullName ? [{ key: "Nome e cognome", value: <Sensitive>{fullName}</Sensitive> }] : []),
                   ...(identity?.nameVerified === undefined
                     ? []
                     : [{ key: "Nome in Auth", value: identity.nameVerified ? "Verificato" : "Dichiarato" }]),
@@ -227,7 +235,7 @@ export function ProjectRequestPage({
                     key: "Email dell’account",
                     value: request.requester.email ? (
                       <a className="break-all underline" href={`mailto:${encodeURIComponent(request.requester.email)}`}>
-                        {request.requester.email}
+                        <Sensitive>{request.requester.email}</Sensitive>
                       </a>
                     ) : (
                       "Non disponibile"
@@ -237,21 +245,38 @@ export function ProjectRequestPage({
                     ? [
                         {
                           key: "Invito",
-                          value: `A ${request.invite.email}, da ${request.invite.invitedBy.name} il ${formatDate(request.invite.createdAt)}`,
+                          value: (
+                            <>
+                              A <Sensitive>{request.invite.email}</Sensitive>, da{" "}
+                              <Sensitive>{request.invite.invitedBy.name}</Sensitive> il{" "}
+                              {formatDate(request.invite.createdAt)}
+                            </>
+                          ),
                         },
                       ]
                     : []),
                   ...verificationItems(request.verification, projectName, null, request.kind),
                   ...(verificationDeleted(request) ? [{ key: "Verifica", value: VERIFICATION_DELETED }] : []),
                   ...(request.decidedBy && request.decidedAt
-                    ? [{ key: "Decisa da", value: `${request.decidedBy.name}, il ${formatDate(request.decidedAt)}` }]
+                    ? [
+                        {
+                          key: "Decisa da",
+                          value: (
+                            <>
+                              <Sensitive>{request.decidedBy.name}</Sensitive>, il {formatDate(request.decidedAt)}
+                            </>
+                          ),
+                        },
+                      ]
                     : []),
                 ]}
               />
               {request.message && (
                 <div className="space-y-1.5">
                   <p className={label}>{request.kind === "claim" ? "Motivazione" : "Messaggio"}</p>
-                  <p className={block}>{request.message}</p>
+                  <p className={block}>
+                    <Sensitive>{request.message}</Sensitive>
+                  </p>
                 </div>
               )}
               {request.kind === "change" && (
@@ -264,7 +289,9 @@ export function ProjectRequestPage({
                   <p className={label}>
                     {request.status === "closed" ? "Perché è stata chiusa" : "Motivo del rifiuto"}
                   </p>
-                  <p className={block}>{request.decisionReason}</p>
+                  <p className={block}>
+                    <Sensitive>{request.decisionReason}</Sensitive>
+                  </p>
                 </div>
               )}
             </div>
@@ -286,11 +313,16 @@ export function ProjectRequestPage({
                       key={owner.sub}
                       className="flex min-h-14 flex-col justify-center border-b border-(--pn-line) px-4 py-2 last:border-b-0"
                     >
-                      <p className="truncate text-sm font-medium">{owner.name}</p>
+                      <p className="truncate text-sm font-medium">
+                        <Sensitive>{owner.name}</Sensitive>
+                      </p>
                       <p className="truncate text-xs text-(--pn-fg-muted)">
-                        {[owner.email, ownerSourceLabel[owner.source], `dal ${formatDate(owner.since)}`]
-                          .filter(Boolean)
-                          .join(" · ")}
+                        {owner.email && (
+                          <>
+                            <Sensitive>{owner.email}</Sensitive> ·{" "}
+                          </>
+                        )}
+                        {ownerSourceLabel[owner.source]} · dal {formatDate(owner.since)}
                       </p>
                     </li>
                   ))}
@@ -328,8 +360,8 @@ export function ProjectRequestPage({
             request.kind === "change"
               ? "Le modifiche vanno subito sul sito. Categoria, indirizzo e ordine restano quelli di Web › Projects."
               : alreadyOwner
-                ? `${request.requester.name} gestisce già ${projectName}: la richiesta risulterà approvata.`
-                : `${request.requester.name} diventa owner di ${projectName} e può gestirlo subito dal portale.`
+                ? sensitive`${request.requester.name} gestisce già ${projectName}: la richiesta risulterà approvata.`
+                : sensitive`${request.requester.name} diventa owner di ${projectName} e può gestirlo subito dal portale.`
           }
           confirmLabel="Approva"
           cancelLabel="Annulla"
@@ -345,7 +377,7 @@ export function ProjectRequestPage({
           description={
             request.kind === "change"
               ? "La proposta torna in bozza agli owner, che leggono la motivazione nella pagina del progetto e possono correggerla."
-              : `${request.requester.name} legge la motivazione nel portale.`
+              : sensitive`${request.requester.name} legge la motivazione nel portale.`
           }
           label="Rifiuta"
           danger
@@ -394,7 +426,7 @@ function ApproveCreationDialog({
       }}
       locale="it"
       title={`Approva ${title}`}
-      description={`Il progetto va online subito, in News e per ultimo, con ${request.requester.name} come owner. Categoria e ordine si cambiano da Web › Projects.`}
+      description={sensitive`Il progetto va online subito, in News e per ultimo, con ${request.requester.name} come owner. Categoria e ordine si cambiano da Web › Projects.`}
       noun="approvazione"
       dirty={slug !== suggested}
       submitLabel="Approva e pubblica"
@@ -464,7 +496,7 @@ function DuplicateDialog({
       }}
       locale="it"
       title="Segna come duplicato"
-      description={`La proposta si chiude e diventa una richiesta di gestione del progetto scelto, con lo stesso messaggio e la stessa verifica di ${request.requester.name}.`}
+      description={sensitive`La proposta si chiude e diventa una richiesta di gestione del progetto scelto, con lo stesso messaggio e la stessa verifica di ${request.requester.name}.`}
       noun="scelta"
       dirty={projectId !== null}
       submitLabel="Segna come duplicato"

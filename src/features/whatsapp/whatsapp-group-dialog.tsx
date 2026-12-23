@@ -88,7 +88,11 @@ export function WhatsappGroupDialog({ open, onOpenChange, group, onSaved }: What
       })
     }
     await onSaved()
-    appToast.success(group ? `${values.title} updated.` : `${values.title} added.`)
+    appToast.success(
+      <>
+        {values.title} {group ? "updated" : "added"}.
+      </>
+    )
     onOpenChange(false)
   }
 
@@ -120,6 +124,7 @@ export function WhatsappGroupDialog({ open, onOpenChange, group, onSaved }: What
           maxLength={TITLE_MAX}
           placeholder="Gruppo Informatica 1"
           autoComplete="off"
+          data-privacy-visible=""
           aria-invalid={errors.title !== null || undefined}
           aria-describedby={errors.title ? fieldHintId(titleId) : undefined}
           onChange={(event) => setTitle(event.target.value)}

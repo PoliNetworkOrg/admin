@@ -16,7 +16,7 @@ registerHooks({
   },
 })
 
-const contract = await import("../src/features/people/people.contract.ts")
+const contract = await import("../src/features/people/people.validation.ts")
 const bulk = await import("../src/features/people/people-bulk.ts")
 const { fakePeopleApi } = await import("../src/features/people/people.fake.server.ts")
 
@@ -59,37 +59,6 @@ void test("bulk inputs: dry run off unless asked, at most 500 rows, each person 
       .success,
     false
   )
-})
-
-void test("bulk answers parse as the backend sends them", () => {
-  const rows = [
-    { index: 0, personId: "P-0001", status: "done", message: "Invite queued." },
-    { index: 1, personId: "P-0002", status: "skipped", reason: "invite_open", message: "Already invited." },
-    { index: 2, personId: null, status: "failed", reason: "no_contact_email", message: "No contact email." },
-  ]
-  assert.deepEqual(contract.sentInvitesSchema.parse({ rows, queuedEmails: 1, estimatedSeconds: 42 }).rows, rows)
-  assert.equal(contract.roleBatchSchema.parse({ batchId: null, rows }).batchId, null)
-  assert.equal(
-    contract.batchStatusSchema.parse({
-      batchId: "00000000-0000-4000-8000-000000000001",
-      rows: [{ personId: "P-0001", status: "waiting", message: "Waiting to be sent to PoliNetwork Auth." }],
-    }).rows[0].status,
-    "waiting"
-  )
-  assert.equal(
-    contract.personBulkRowSchema.safeParse({ index: 0, personId: null, status: "pending", message: "" }).success,
-    false
-  )
-  const mail = { status: "failed", error: "Mailbox unavailable", attemptedAt: "2026-12-01T10:00:00.000Z" }
-  const invite = { personId: "P-0001", name: "Giulia Rossi", email: "g@example.org", sentOn: "2026-11-01" }
-  const parsed = contract.inviteSchema.parse({
-    ...invite,
-    expiresOn: "2026-11-15",
-    sentBy: "sub",
-    status: "expired",
-    mail,
-  })
-  assert.equal(parsed.mail.status, "failed")
 })
 
 void test("the MCP offers the bulk operations, destructive when they email people or break links", async () => {

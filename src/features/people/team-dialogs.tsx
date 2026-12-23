@@ -10,6 +10,7 @@ import {
   RadioCard,
   RadioCardGroup,
   SelectField,
+  Sensitive,
   Spinner,
 } from "@/components/primitives"
 import { Input } from "@/components/ui/input"
@@ -21,7 +22,7 @@ import { teamName, todayIso } from "./people-format"
 import { errorMessage, useLoaded, useRefreshAfter, useReloadAfterFailure } from "./people-hooks"
 import { addTeamMember, endTeamMembership, getTeamCandidates, updateTeamFields } from "./people-teams.functions"
 import { ChoiceChips, type PersonOption, PersonPicker } from "./people-ui"
-import { TEAM_IDS, type TeamFields, teamFields, type TeamId, type TeamRole, type TeamSummary } from "./people.contract"
+import { TEAM_IDS, type TeamFields, teamFields, type TeamId, type TeamRole, type TeamSummary } from "./types"
 
 type Role = TeamRole
 /** Which roles PoliNetwork Auth binds for each team, and whether it already has a Lead. */
@@ -156,7 +157,9 @@ export function AddToTeamDialog({
     await refresh(
       fixedPerson
         ? changeOutcome(fixedPerson.linked, `${person.name} added to ${teamName(team)}.`)
-        : `${person.name} added to ${teamName(team)}.`
+        : `${person.name} added to ${teamName(team)}.`,
+      "success",
+      [person.name]
     )
     onOpenChange(false)
   }
@@ -167,7 +170,9 @@ export function AddToTeamDialog({
       onOpenChange={onOpenChange}
       size="lg"
       title={title}
-      description={fixedPerson ? fixedPerson.name : "Team history stays on the person’s record."}
+      description={
+        fixedPerson ? <Sensitive>{fixedPerson.name}</Sensitive> : "Team history stays on the person’s record."
+      }
       noun="team membership"
       dirty={
         (!fixedTeam && team !== null) ||
@@ -285,7 +290,11 @@ export function EditTeamFieldsDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Edit team fields"
-      description={`${target.name} in ${teamName(target.team)}.`}
+      description={
+        <>
+          <Sensitive>{target.name}</Sensitive> in {teamName(target.team)}.
+        </>
+      }
       noun="team fields"
       dirty={JSON.stringify(fields) !== JSON.stringify(initial)}
       submitLabel="Save fields"
@@ -348,7 +357,11 @@ export function EndTeamMembershipDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="End membership?"
-      description={`${target.name} leaves ${teamName(target.team)} today. Their history stays.`}
+      description={
+        <>
+          <Sensitive>{target.name}</Sensitive> leaves {teamName(target.team)} today. Their history stays.
+        </>
+      }
       noun="change"
       dirty={reason !== null || note.trim() !== ""}
       submitLabel="End membership"

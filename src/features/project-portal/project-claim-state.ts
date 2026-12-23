@@ -1,4 +1,4 @@
-import type { MyProjectRequest, ProjectDetail } from "./project-portal.contract"
+import type { MyProjectRequest, ProjectDetail } from "./project-portal.types"
 
 /**
  * The project the page shows next to the viewer's claim, which is read after it (`request`, null when it could not be).

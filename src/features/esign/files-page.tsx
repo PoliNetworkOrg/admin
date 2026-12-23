@@ -14,8 +14,10 @@ import {
   IconButton,
   RadioCard,
   RadioCardGroup,
+  Sensitive,
   StatusBadge,
   useFocusAfterRemoval,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { SegmentedControl } from "@/components/primitives/segmented-control"
 import { appToast, Count, PageBar, PageContent, Toolbar, useCan } from "@/components/shell"
@@ -71,7 +73,11 @@ function driveName(file: EsignRequest) {
 function whereText(file: EsignRequest) {
   const path = savedPath(file)
   if (!path) return "Kept in the dashboard only"
-  return `${driveName(file)} › ${path}`
+  return (
+    <>
+      {driveName(file)} › <Sensitive>{path}</Sensitive>
+    </>
+  )
 }
 
 /** The sentence for a file the drive no longer has where the dashboard saved it. */
@@ -102,6 +108,7 @@ export function EsignFilesPage({
   const canManage = useCan("esign:requests:manage")
   const router = useRouter()
   const navigate = useNavigate()
+  const unlessPrivate = useUnlessPrivate()
   const contentFn = useServerFn(getEsignSignedPdf)
   const locateFn = useServerFn(locateEsignFile)
   const [query, setQuery] = useState("")
@@ -184,7 +191,9 @@ export function EsignFilesPage({
       cell: (file) => (
         <span className="flex min-w-0 flex-col">
           {/* Cut on one line in the table; the phone's card wraps them, as it has no tooltip to read the rest. */}
-          <span className="truncate font-medium max-shell:whitespace-normal">{file.title}</span>
+          <span className="truncate font-medium max-shell:whitespace-normal">
+            <Sensitive>{file.title}</Sensitive>
+          </span>
           <Hint label={whereText(file)} overflowOnly>
             <span className="truncate text-xs text-(--pn-fg-muted) max-shell:whitespace-normal max-shell:[overflow-wrap:anywhere]">
               {whereText(file)}
@@ -214,7 +223,7 @@ export function EsignFilesPage({
         <AvatarGroup
           people={file.signers.map((s) => ({ id: s.id, name: s.name }))}
           max={4}
-          listLabel={`Signers of ${file.title}`}
+          listLabel={`Signers of ${unlessPrivate(file.title, "the document")}`}
         />
       ),
     },
@@ -302,7 +311,7 @@ export function EsignFilesPage({
             rows={rows}
             getRowId={(file) => file.id}
             rowHref={(file) => `/dashboard/esign/requests/${file.id}`}
-            rowLabel={(file) => file.title}
+            rowLabel={(file) => unlessPrivate(file.title, "Signed file")}
             onRowClick={(file) =>
               void navigate({ to: "/dashboard/esign/requests/$requestId", params: { requestId: file.id } })
             }
@@ -312,7 +321,7 @@ export function EsignFilesPage({
                 <>
                   <IconButton
                     label="Download PDF"
-                    ariaLabel={`Download ${file.title}`}
+                    ariaLabel={`Download ${unlessPrivate(file.title, "the PDF")}`}
                     icon={Download}
                     pending={downloading === file.id}
                     onClick={() => void download(file)}
@@ -321,14 +330,14 @@ export function EsignFilesPage({
                     <>
                       <IconButton
                         label="Show in folder"
-                        ariaLabel={`Show ${file.title} in its ${driveName(file)} folder`}
+                        ariaLabel={`Show ${unlessPrivate(file.title, "the file")} in its ${driveName(file)} folder`}
                         icon={FolderOpen}
                         disabled={locating === file.id}
                         onClick={() => void openInDrive(file, "folder")}
                       />
                       <IconButton
                         label={`Open in ${driveName(file)}`}
-                        ariaLabel={`Open ${file.title} in ${driveName(file)}`}
+                        ariaLabel={`Open ${unlessPrivate(file.title, "the file")} in ${driveName(file)}`}
                         icon={ExternalLink}
                         disabled={locating === file.id}
                         onClick={() => void openInDrive(file, "file")}
@@ -340,7 +349,7 @@ export function EsignFilesPage({
                   {canManage && file.delivery?.status !== "pending" && (
                     <IconButton
                       label="Delete…"
-                      ariaLabel={`Delete ${file.title}`}
+                      ariaLabel={`Delete ${unlessPrivate(file.title, "the file")}`}
                       icon={Trash2}
                       tone="danger"
                       onClick={(event) => {
@@ -493,7 +502,7 @@ function DeleteSignedFileDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Delete signed file?"
-      description={file.title}
+      description={<Sensitive>{file.title}</Sensitive>}
       noun="deletion"
       dirty={false}
       submitLabel={submitLabel}
@@ -508,17 +517,31 @@ function DeleteSignedFileDialog({
           <RadioCard
             value="file"
             label={`From ${drive} only`}
-            description={`${path} moves to the drive's recycle bin, where it can be restored for ${RECYCLE_DAYS} days. The request and its signed PDF stay here.`}
+            description={
+              <>
+                <Sensitive>{path}</Sensitive> moves to the drive's recycle bin, where it can be restored for{" "}
+                {RECYCLE_DAYS} days. The request and its signed PDF stay here.
+              </>
+            }
           />
           <RadioCard
             value="request"
             label="From the dashboard only"
-            description={`${requestText} ${path} stays in ${drive}.`}
+            description={
+              <>
+                {requestText} <Sensitive>{path}</Sensitive> stays in {drive}.
+              </>
+            }
           />
           <RadioCard
             value="both"
             label="From both"
-            description={`${path} moves to the recycle bin, and the request is deleted from the dashboard for good.`}
+            description={
+              <>
+                <Sensitive>{path}</Sensitive> moves to the recycle bin, and the request is deleted from the dashboard
+                for good.
+              </>
+            }
           />
         </RadioCardGroup>
       ) : (

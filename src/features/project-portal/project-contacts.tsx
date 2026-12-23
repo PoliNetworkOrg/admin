@@ -6,7 +6,8 @@ import { FormDialog } from "@/components/primitives"
 import { appToast } from "@/components/shell"
 
 import { TextField } from "../association-portal/portal-ui"
-import { type ProjectSupportContacts, projectSupportContactsSchema } from "./project-portal.contract"
+import type { ProjectSupportContacts } from "./project-portal.types"
+import { projectSupportContactsSchema } from "./project-portal.validation"
 import { setProjectSupportContacts } from "./project-review.functions"
 
 const lines = (value: string) =>

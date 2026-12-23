@@ -1,11 +1,11 @@
 import { Send } from "lucide-react"
 import type { ReactNode } from "react"
 
-import { IconButton, PlatformGlyph } from "@/components/primitives"
+import { IconButton, PlatformGlyph, Sensitive, useUnlessPrivate } from "@/components/primitives"
 import { cn } from "@/lib/utils"
 
 import { telegramLabel, telegramUrl } from "./people-format"
-import type { Telegram } from "./people.contract"
+import type { Telegram } from "./types"
 
 /** Opens Telegram: a new tab for `t.me`, the app itself for a `tg://` link. */
 export function telegramLinkProps(telegram: NonNullable<Telegram>) {
@@ -38,12 +38,14 @@ export function TelegramAccount({
   const className = cn(
     "inline-flex min-w-0 items-center gap-1.5 font-mono",
     size === "cell" && "text-[13px]",
-    link && "hover:text-(--pn-accent)"
+    link && "tap-target hover:text-(--pn-accent)"
   )
   const content = (
     <>
       <PlatformGlyph platform="tg" className="size-3.5 shrink-0" />
-      <span className={size === "cell" ? "truncate" : "[overflow-wrap:anywhere]"}>{telegramLabel(telegram)}</span>
+      <span className={size === "cell" ? "truncate" : "[overflow-wrap:anywhere]"}>
+        <Sensitive>{telegramLabel(telegram)}</Sensitive>
+      </span>
     </>
   )
   return link ? (
@@ -57,11 +59,12 @@ export function TelegramAccount({
 
 /** The "Open in Telegram" row action; an empty slot keeps the row's other actions aligned when nothing is linked. */
 export function OpenInTelegramButton({ name, telegram }: { name: string; telegram: Telegram }) {
+  const unlessPrivate = useUnlessPrivate()
   if (!telegram) return <span aria-hidden className="size-9 max-shell:hidden" />
   return (
     <IconButton
       label="Open in Telegram"
-      ariaLabel={`Open ${name} in Telegram`}
+      ariaLabel={unlessPrivate(`Open ${name} in Telegram`, "Open person in Telegram")}
       icon={Send}
       iconNode={<PlatformGlyph platform="tg" className="size-4" />}
       nativeButton={false}

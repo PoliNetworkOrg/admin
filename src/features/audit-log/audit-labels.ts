@@ -29,6 +29,7 @@ export const OUTCOME = {
 const ACTIONS = new Map([
   ["tg.grants.create", "Created grant"],
   ["tg.grants.interrupt", "Interrupted grant"],
+  ["tg.moderation.act", "Acted on moderation card"],
   ["tg.groups.create", "Synced groups"],
   ["tg.groups.delete", "Removed group"],
   ["tg.groups.setHide", "Changed group visibility"],

@@ -22,7 +22,7 @@ import type {
   ProjectHome,
   ProjectHomeItem,
   ProjectHomeUrgency,
-} from "./project-portal.contract"
+} from "./project-portal.types"
 
 /** `home` as the loaders hand it over: "error" when it could not be read, so no page says that nothing is pending. */
 export type LoadedProjectHome = ProjectHome | "error"

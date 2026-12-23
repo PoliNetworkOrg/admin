@@ -684,6 +684,7 @@ function LabelRow({
             <LabelChip label={{ ...label, color: draft.color }} className="shrink-0" />
             <InlineEditInput
               label={`Description for ${name}`}
+              data-privacy-visible=""
               value={draft.description}
               onChange={(event) => ctx.setDraft({ ...draft, description: event.target.value })}
               placeholder="What kind of groups does this label apply to?"

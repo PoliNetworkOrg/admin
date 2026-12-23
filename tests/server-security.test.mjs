@@ -226,6 +226,7 @@ test("dashboard server functions attach their scoped authorization middleware", 
     "src/features/faqs/faqs.functions.ts",
     "src/features/telegram/grants.functions.ts",
     "src/features/telegram/groups.functions.ts",
+    "src/features/telegram/moderation/moderation.functions.ts",
     "src/features/telegram/users.functions.ts",
     "src/features/whatsapp/groups.functions.ts",
     "src/features/people/people.functions.ts",
@@ -248,6 +249,7 @@ test("dashboard server functions attach their scoped authorization middleware", 
     "src/features/regulations/regulations-write.functions.ts",
     "src/features/regulations/regulations-manage.functions.ts",
     "src/features/regulations/regulations-rectify.functions.ts",
+    "src/features/search/search.functions.ts",
   ]
 
   for (const file of adminFunctionFiles) {
@@ -293,6 +295,7 @@ test("dashboard mutations enforce their exact write scope", async () => {
     ["esignDrivesManageMiddleware", ["src/features/esign/drives.functions.ts"]],
     ["grantsWriteMiddleware", ["src/features/telegram/grants.functions.ts"]],
     ["telegramGroupsWriteMiddleware", ["src/features/telegram/groups.functions.ts"]],
+    ["telegramModerationManageMiddleware", ["src/features/telegram/moderation/moderation.functions.ts"]],
     ["whatsappGroupsWriteMiddleware", ["src/features/whatsapp/groups.functions.ts"]],
     ["labelsWriteMiddleware", ["src/features/group-labels/group-labels.functions.ts"]],
     [
@@ -368,6 +371,7 @@ test("dashboard mutations enforce their exact write scope", async () => {
 test("dashboard mutation controls use their server's write scope", async () => {
   const scopes = {
     "src/features/azure/members-page.tsx": "soci:read",
+    "src/features/dashboard/overview-page.tsx": ["soci:read", "people:read", "associations:review"],
     "src/features/esign/requests-page.tsx": "esign:requests:manage",
     "src/features/esign/request-page.tsx": "esign:requests:manage",
     "src/features/esign/files-page.tsx": "esign:requests:manage",
@@ -375,6 +379,7 @@ test("dashboard mutation controls use their server's write scope", async () => {
     "src/features/telegram/grants-page.tsx": "tg:grants:manage",
     "src/features/telegram/user-detail/profile.tsx": "tg:grants:manage",
     "src/features/telegram/groups-page.tsx": ["tg:groups:manage", "groups:labels:write"],
+    "src/features/telegram/moderation/person-link.tsx": "tg:users:read",
     "src/features/whatsapp/whatsapp-groups-page.tsx": ["wa:groups:manage", "groups:labels:write"],
     "src/features/faqs/faqs-page.tsx": "web:content:write",
     "src/features/group-labels/group-labels-page.tsx": "groups:labels:write",
@@ -457,6 +462,7 @@ test("session middleware marks identity-dependent responses private", async () =
 test("event handlers integrate protected server-function redirects with the router", async () => {
   const consumers = {
     "src/components/telegram/create-grant-dialog.tsx": ["createTelegramGrant", "findTelegramUser"],
+    "src/features/telegram/moderation/open-items.tsx": ["actOnModerationItem"],
     "src/features/association-portal/portal-ui.tsx": ["uploadPortalLogo"],
     "src/features/association-portal/portal-index.tsx": ["createPortalAssociation", "changePortalAssociation"],
     "src/features/association-portal/portal-contacts.tsx": ["setPortalSupportContacts"],

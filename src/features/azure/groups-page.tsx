@@ -1,12 +1,13 @@
 import { ChevronRight, Database, UsersRound } from "lucide-react"
 import { type ReactNode, useDeferredValue, useId, useLayoutEffect, useMemo, useState } from "react"
 
-import { AvatarGroup, EmptyState, IconButton, Reveal, SectionEmpty, Unset } from "@/components/primitives"
+import { AvatarGroup, EmptyState, IconButton, Reveal, SectionEmpty, Sensitive, Unset } from "@/components/primitives"
 import { Hint } from "@/components/primitives/hint"
 import { Count, PageBar, PageContent, Toolbar } from "@/components/shell"
 import { Button } from "@/components/ui/button"
 import type { AzureGroup, AzureMember } from "@/lib/api/types"
 import { pluralize } from "@/lib/format"
+import { useUrlQuery } from "@/lib/use-url-query"
 import { cn } from "@/lib/utils"
 
 import { GroupMembersDialog } from "./group-members-dialog"
@@ -42,11 +43,13 @@ type DialogTarget = { groupId: string }
 export function AzureGroupsPage({
   groups,
   directoryMembers,
+  initialQuery,
 }: {
   groups: AzureGroup[]
   directoryMembers: AzureMember[] | null
+  initialQuery: string
 }) {
-  const [query, setQuery] = useState("")
+  const [query, setQuery] = useUrlQuery(initialQuery)
   const deferredQuery = useDeferredValue(query.trim().toLocaleLowerCase())
   const [openState, setOpenState] = useState(DEFAULT_OPEN)
   // The stored state is applied without animating, before the first paint on client navigations.
@@ -245,8 +248,10 @@ function GroupRow({ group, onOpenDialog }: RowActionsProps & { group: AzureGroup
           <span className="truncate text-[14px] leading-5 font-medium text-(--pn-fg)">{group.displayName}</span>
         </Hint>
         {group.mailAddress ? (
-          <Hint overflowOnly label={group.mailAddress}>
-            <span className="truncate font-mono text-xs leading-4 text-(--pn-fg-muted)">{group.mailAddress}</span>
+          <Hint overflowOnly label={<Sensitive>{group.mailAddress}</Sensitive>}>
+            <span className="truncate font-mono text-xs leading-4 text-(--pn-fg-muted)">
+              <Sensitive>{group.mailAddress}</Sensitive>
+            </span>
           </Hint>
         ) : (
           <Unset className="text-xs leading-4" />

@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils"
 
 import { Hint, TOOLTIP_DELAY } from "./hint"
 import { buttonMotion, floatingMotion, raisedSurface } from "./motion"
+import { Sensitive, useUnlessPrivate } from "./sensitive"
 
 export type AvatarPerson = { id: string | number; name: string }
 
@@ -25,7 +26,7 @@ function PersonAvatar({ person, className }: { person: AvatarPerson; className?:
   return (
     <Avatar size="sm" className={className}>
       <AvatarFallback className="bg-(--pn-muted) text-[10px]! leading-none font-medium tracking-[-0.01em] text-(--pn-fg-muted)">
-        {initialsOf(person.name)}
+        <Sensitive>{initialsOf(person.name)}</Sensitive>
       </AvatarFallback>
     </Avatar>
   )
@@ -46,14 +47,19 @@ type AvatarGroupProps = {
 export function AvatarGroup({ people, max = 7, listLabel = "Members", className }: AvatarGroupProps) {
   const shown = people.slice(0, max)
   const rest = people.slice(max)
+  const unlessPrivate = useUnlessPrivate()
 
   return (
     // Overlap uses fixed margins, not `space-x`: an open popover inserts focus guards beside its trigger, and sibling
     // spacing would then shift the row.
     <div className={cn("flex items-center", className)}>
-      <span role="img" aria-label={shown.map((person) => person.name).join(", ")} className="flex items-center">
+      <span
+        role="img"
+        aria-label={unlessPrivate(shown.map((person) => person.name).join(", "), "Hidden people")}
+        className="flex items-center"
+      >
         {shown.map((person, index) => (
-          <Hint key={person.id} label={person.name}>
+          <Hint key={person.id} label={<Sensitive>{person.name}</Sensitive>}>
             <PersonAvatar person={person} className={cn(avatarRing, index > 0 && "-ml-0.5")} />
           </Hint>
         ))}
@@ -89,8 +95,10 @@ export function AvatarGroup({ people, max = 7, listLabel = "Members", className 
               {rest.map((person) => (
                 <li key={person.id} className="flex h-9 items-center gap-2.5 px-3">
                   <PersonAvatar person={person} className="size-6 shrink-0" />
-                  <Hint overflowOnly label={person.name}>
-                    <span className="truncate text-[13px] text-(--pn-fg)">{person.name}</span>
+                  <Hint overflowOnly label={<Sensitive>{person.name}</Sensitive>}>
+                    <span className="truncate text-[13px] text-(--pn-fg)">
+                      <Sensitive>{person.name}</Sensitive>
+                    </span>
                   </Hint>
                 </li>
               ))}

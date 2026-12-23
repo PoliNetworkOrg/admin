@@ -2,12 +2,19 @@ import { getRouteApi } from "@tanstack/react-router"
 import { Check, ClipboardList, Mail } from "lucide-react"
 import { useState } from "react"
 
-import { buttonMotion, DataTable, type DataTableColumn, EmptyState, FilterMenu } from "@/components/primitives"
+import {
+  buttonMotion,
+  DataTable,
+  type DataTableColumn,
+  EmptyState,
+  FilterMenu,
+  Sensitive,
+} from "@/components/primitives"
 import { appToast, PageBar, PageContent, Toolbar, useCan } from "@/components/shell"
 import { Button } from "@/components/ui/button"
 
 import { ProjectContactsDialog } from "./project-contacts"
-import { formatDate, requestKindLabel, RequestStatusBadge, requestStatusLabel } from "./project-portal-ui"
+import { formatDate, RequestStatusBadge } from "./project-portal-ui"
 import {
   PROJECT_REQUEST_KINDS,
   PROJECT_REQUEST_STATUSES,
@@ -15,7 +22,8 @@ import {
   type ProjectRequestStatus,
   type ProjectReviewItem,
   type ProjectSupportContacts,
-} from "./project-portal.contract"
+} from "./project-portal.types"
+import { requestKindLabel, requestStatusLabel } from "./project-request-labels"
 
 const requestsRoute = getRouteApi("/dashboard/projects/requests/")
 /** Drafts are their requester's own: the queue never lists them. */
@@ -63,7 +71,9 @@ export function ProjectRequestsPage({
       cell: (request) => (
         <span className="flex min-w-0 flex-col">
           <span className="truncate">{requestKindLabel[request.kind]}</span>
-          <span className="truncate text-xs text-(--pn-fg-muted)">{request.requester.name}</span>
+          <span className="truncate text-xs text-(--pn-fg-muted)">
+            <Sensitive>{request.requester.name}</Sensitive>
+          </span>
         </span>
       ),
     },
@@ -151,7 +161,9 @@ export function ProjectRequestsPage({
             empty={null}
           />
         ) : needle ? (
-          <p className="text-sm text-(--pn-fg-muted)">Nessun risultato per «{query.trim()}».</p>
+          <p className="text-sm text-(--pn-fg-muted)">
+            Nessun risultato per «<Sensitive>{query.trim()}</Sensitive>».
+          </p>
         ) : (
           <EmptyState
             icon={status === "submitted" ? Check : ClipboardList}

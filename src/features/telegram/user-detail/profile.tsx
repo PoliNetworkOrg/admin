@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router"
 import { CalendarPlus, ExternalLink, ShieldX, UserX } from "lucide-react"
-import { useState } from "react"
+import { type ReactNode, useState } from "react"
 
 import {
   buttonMotion,
@@ -13,15 +13,20 @@ import {
   CopyableText,
   initialsOf,
   RecordHeader,
+  Sensitive,
+  sensitive,
   SectionCard,
   SectionEmpty,
   StatusBadge,
   Unset,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { PageBar, PageContent, useCan } from "@/components/shell"
 import { CreateGrantDialog } from "@/components/telegram/create-grant-dialog"
 import { telegramUserName } from "@/components/telegram/telegram-user"
 import { Button } from "@/components/ui/button"
+import { useLiveReload } from "@/features/live/live-provider"
+import type { LiveTopic } from "@/features/live/live.types"
 import type { TgGrant } from "@/lib/api/types"
 import { formatDateTime, formatRange } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -29,6 +34,7 @@ import { cn } from "@/lib/utils"
 import { InterruptGrantDialog } from "./grant-dialogs"
 import type { TelegramUserDetail } from "./types"
 
+const LIVE: readonly LiveTopic[] = ["tg.grants", "tg.auditLog"]
 const BACK = { label: "users", link: { to: "/dashboard/telegram/users" } } as const
 
 type Message = NonNullable<TelegramUserDetail["messages"]>[number]
@@ -37,7 +43,7 @@ type Audit = NonNullable<TelegramUserDetail["audits"]>[number]
 export function TelegramUserNotFound({ userId }: { userId: string }) {
   return (
     <>
-      <PageBar width="record" back={BACK} context={userId} contextMono />
+      <PageBar width="record" back={BACK} context={<Sensitive>{userId}</Sensitive>} contextMono />
       <PageContent width="record">
         <h1 className="sr-only">User not found</h1>
         <EmptyState
@@ -71,7 +77,9 @@ export function TelegramUserDetailPage({ data }: { data: TelegramUserDetail }) {
   const { user, messages, audits, grants } = data
   const canWrite = useCan("tg:grants:manage")
   const [dialog, setDialog] = useState<OpenDialog>("none")
+  useLiveReload(LIVE, dialog !== "none")
   const name = telegramUserName(user)
+  const unlessPrivate = useUnlessPrivate()
 
   function closeDialog(open: boolean) {
     if (!open) setDialog("none")
@@ -114,23 +122,35 @@ export function TelegramUserDetailPage({ data }: { data: TelegramUserDetail }) {
 
   return (
     <>
-      <PageBar width="record" back={BACK} context={String(user.id)} contextMono right={headerActions} />
+      <PageBar
+        width="record"
+        back={BACK}
+        context={<Sensitive>{user.id}</Sensitive>}
+        contextMono
+        right={headerActions}
+      />
       <PageContent width="record">
         <div className="flex flex-col gap-6">
           <RecordHeader
-            title={name}
+            title={<Sensitive>{name}</Sensitive>}
             avatar={
               <span
                 aria-hidden
                 className="grid size-16 place-items-center rounded-full border border-(--pn-line-strong) bg-(--pn-muted) text-[20px] font-semibold text-(--pn-fg) max-shell:size-13 max-shell:text-[17px]"
               >
-                {initialsOf(name)}
+                <Sensitive>{initialsOf(name)}</Sensitive>
               </span>
             }
             badge={grants?.ongoing ? <StatusBadge tone="success">Grant active</StatusBadge> : undefined}
             meta={
               <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                {user.username ? <span>@{user.username}</span> : <span>No username</span>}
+                {user.username ? (
+                  <span>
+                    <Sensitive>@{user.username}</Sensitive>
+                  </span>
+                ) : (
+                  <span>No username</span>
+                )}
                 <span className="inline-flex items-center gap-1 max-shell:basis-full">
                   Telegram ID{" "}
                   <CopyableText value={String(user.id)} what="Telegram ID" className="font-mono text-(--pn-fg)" />
@@ -154,7 +174,7 @@ export function TelegramUserDetailPage({ data }: { data: TelegramUserDetail }) {
                 <SectionEmpty title="No audit events for this user" />
               ) : (
                 <DataTable
-                  label={`Audit log for ${name}`}
+                  label={unlessPrivate(`Audit log for ${name}`, "Audit log for this user")}
                   columns={auditColumns}
                   rows={audits}
                   getRowId={(audit) => `${audit.id}-${audit.type}`}
@@ -240,23 +260,24 @@ const externalLink =
   "inline-flex min-w-0 items-center gap-1 text-(--pn-accent) underline-offset-2 transition-[color] duration-120 hover:text-(--pn-accent-hover) hover:underline"
 
 function MessageRow({ message }: { message: Message }) {
+  const unlessPrivate = useUnlessPrivate()
   const link = messageLink(message.chatId, message.messageId)
   return (
     <li className="flex min-w-0 flex-col gap-2">
       <div className="flex min-w-0 items-center gap-2 text-[13px]">
-        <Hint label={`Chat ${message.chatId}`}>
+        <Hint label={sensitive`Chat ${message.chatId}`}>
           <a
             href={message.group?.inviteLink ?? link}
             target="_blank"
             rel="noreferrer"
             className="min-w-0 truncate font-semibold text-(--pn-fg) transition-[color] duration-120 hover:text-(--pn-accent)"
           >
-            {message.group?.title ?? `Chat ${message.chatId}`}
+            {message.group?.title ?? sensitive`Chat ${message.chatId}`}
           </a>
         </Hint>
       </div>
       <blockquote className="w-fit max-w-full rounded-(--pn-r-4) rounded-tl-(--pn-r-1) bg-(--pn-muted) px-4 py-3 text-[15px] leading-6 whitespace-pre-wrap text-(--pn-fg) [overflow-wrap:anywhere]">
-        {message.message}
+        <Sensitive>{message.message}</Sensitive>
       </blockquote>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
         <time dateTime={message.timestamp.toISOString()} className="text-(--pn-fg-muted) tabular-nums">
@@ -266,7 +287,10 @@ function MessageRow({ message }: { message: Message }) {
           href={link}
           target="_blank"
           rel="noreferrer"
-          aria-label={`Open message ${message.messageId} in ${message.group?.title ?? `chat ${message.chatId}`}`}
+          aria-label={unlessPrivate(
+            `Open message ${message.messageId} in ${message.group?.title ?? `chat ${message.chatId}`}`,
+            `Open message in ${message.group?.title ?? "chat"}`
+          )}
           className={cn(externalLink, "font-medium")}
         >
           Open message
@@ -287,15 +311,15 @@ function humanize(value: string) {
  * Who acted, as a person reads it: the Telegram admin's name, "Moderation bot" for automatic actions, "User {id}"
  * for a bare Telegram ID, and a dashboard or IdP account by kind (its subject stays in the tooltip, never as the name).
  */
-type AuditActor = { name: string; title?: string }
+type AuditActor = { name: ReactNode; title?: ReactNode }
 
 function auditActor(audit: Audit): AuditActor {
-  if (audit.admin) return { name: telegramUserName(audit.admin) }
-  if (audit.actorTgId !== null) return { name: `User ${audit.actorTgId}` }
+  if (audit.admin) return { name: <Sensitive>{telegramUserName(audit.admin)}</Sensitive> }
+  if (audit.actorTgId !== null) return { name: sensitive`User ${audit.actorTgId}` }
   if (audit.actorSub) {
     return {
       name: audit.client === "dashboard" ? "Dashboard admin" : "PoliNetwork account",
-      title: `IdP subject ${audit.actorSub}`,
+      title: sensitive`IdP subject ${audit.actorSub}`,
     }
   }
   if (audit.client === "bot" || audit.basis === "automatic") return { name: "Moderation bot" }
@@ -353,8 +377,10 @@ const auditColumns: DataTableColumn<Audit>[] = [
     mobile: "text",
     cell: (audit) =>
       audit.reason ? (
-        <Hint overflowOnly label={audit.reason}>
-          <span className="block truncate max-shell:whitespace-normal">{audit.reason}</span>
+        <Hint overflowOnly label={<Sensitive>{audit.reason}</Sensitive>}>
+          <span className="block truncate max-shell:whitespace-normal">
+            <Sensitive>{audit.reason}</Sensitive>
+          </span>
         </Hint>
       ) : (
         <Unset />
@@ -372,7 +398,9 @@ const auditColumns: DataTableColumn<Audit>[] = [
           <Hint overflowOnly label={audit.groupTitle}>
             <span className="truncate">{audit.groupTitle}</span>
           </Hint>
-          <span className="shrink-0 font-mono text-(--pn-fg-muted) tabular-nums">{audit.groupId}</span>
+          <span className="shrink-0 font-mono text-(--pn-fg-muted) tabular-nums">
+            <Sensitive>{audit.groupId}</Sensitive>
+          </span>
         </span>
       ) : (
         <Unset />

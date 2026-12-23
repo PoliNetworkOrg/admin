@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { formatDate, formatDateTime, formatRange } from "../src/lib/format.ts"
+import { formatDate, formatDateTime, formatRange, isHttpUrl } from "../src/lib/format.ts"
 
 test("dashboard timestamps remain identical across server and browser timezones", () => {
   const originalTimezone = process.env.TZ
@@ -34,5 +34,19 @@ test("calendar inputs display the selected local day across timezones", () => {
   } finally {
     if (originalTimezone === undefined) delete process.env.TZ
     else process.env.TZ = originalTimezone
+  }
+})
+
+test("only web addresses can be opened from stored links", () => {
+  assert.equal(isHttpUrl("https://chat.whatsapp.com/BCdAk9"), true)
+  assert.equal(isHttpUrl("http://t.me/+abc"), true)
+  for (const value of [
+    "javascript:alert(1)",
+    "data:text/html,x",
+    "tg://join?invite=abc",
+    "chat.whatsapp.com/abc",
+    "",
+  ]) {
+    assert.equal(isHttpUrl(value), false, value)
   }
 })

@@ -18,7 +18,7 @@ import type { TgGroup } from "@/lib/api/types"
 
 import { FreshmanIconPicker } from "./freshman-icon"
 import { updateFreshmanTelegramCard } from "./freshman.functions"
-import { englishOf, type FreshmanIcon, type FreshmanTelegramCard } from "./types"
+import { type FreshmanIcon, type FreshmanTelegramCard } from "./types"
 
 /** Links a Telegram slot to a group of the bot's database: the website shows the group's current invite link. */
 export function FreshmanTelegramDialog({
@@ -40,7 +40,7 @@ export function FreshmanTelegramDialog({
   const initialGroupId = card.telegramGroup?.telegramId ?? null
   const [group, setGroup] = useState(() => groups.find((item) => item.telegramId === initialGroupId) ?? null)
   const [title, setTitle] = useState(card.customTitle)
-  const initialTitleEn = englishOf(card).titleEn
+  const initialTitleEn = card.titleEn
   const [titleEn, setTitleEn] = useState(initialTitleEn)
   const [icon, setIcon] = useState<FreshmanIcon>(card.icon)
   const [groupError, setGroupError] = useState<string>()
@@ -97,6 +97,7 @@ export function FreshmanTelegramDialog({
         >
           <ComboboxInput
             id={`${fieldPrefix}-group`}
+            data-privacy-visible=""
             listLabel="groups"
             placeholder="Search groups…"
             aria-invalid={!!groupError}
@@ -127,6 +128,7 @@ export function FreshmanTelegramDialog({
       >
         <Input
           id={`${fieldPrefix}-title`}
+          data-privacy-visible=""
           value={title}
           maxLength={120}
           placeholder={group?.title}
@@ -143,6 +145,7 @@ export function FreshmanTelegramDialog({
       >
         <Input
           id={`${fieldPrefix}-title-en`}
+          data-privacy-visible=""
           lang="en"
           value={titleEn}
           maxLength={120}

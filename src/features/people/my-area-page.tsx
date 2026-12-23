@@ -13,12 +13,14 @@ import {
   KeyValueList,
   SectionCard,
   SectionHeading,
+  Sensitive,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { PageBar, PageContent } from "@/components/shell"
 import { type LoadedProjectHome, MyProjectsCard } from "@/features/project-portal/project-home-ui"
 import { MySocioCards } from "@/features/soci/my-socio-card"
 import { formatMemberNumber } from "@/features/soci/soci-format"
-import type { Me } from "@/features/soci/soci.contract"
+import type { Me } from "@/features/soci/types"
 import { type IdpLinks, linkMethodUrl } from "@/lib/idp-links"
 
 import {
@@ -31,9 +33,9 @@ import {
   teamName,
 } from "./people-format"
 import { AssignmentBadge, PersonAvatar, PersonCell, RefusalText, Row, RowIcon, Rows } from "./people-ui"
-import type { MyArea } from "./people.contract"
 import { MY_AREA_PATH, SetupChecklist } from "./setup-checklist"
 import { OpenInTelegramButton, TelegramAccount, TelegramNotLinked } from "./telegram-ui"
+import type { MyArea } from "./types"
 
 type Linked = Extract<MyArea, { state: "linked" }>
 
@@ -99,8 +101,13 @@ function SocioOnlyView({
         description={
           socio === "error" ? undefined : (
             <>
-              {socio.details.firstName} {socio.details.lastName} ·{" "}
-              <span className="font-mono">{formatMemberNumber(socio.number)}</span>
+              <Sensitive>
+                {socio.details.firstName} {socio.details.lastName}
+              </Sensitive>{" "}
+              ·{" "}
+              <span className="font-mono">
+                <Sensitive>{formatMemberNumber(socio.number)}</Sensitive>
+              </span>
             </>
           )
         }
@@ -151,13 +158,18 @@ function LinkedView({
   const { person, contacts, roster } = area
   const roles = openAssignments(person)
   const name = personName(person)
+  const unlessPrivate = useUnlessPrivate()
 
   const profileItems: KeyValueItem[] = [
     {
       key: "Contact email",
-      value: person.contactEmail ? <span className="[overflow-wrap:anywhere]">{person.contactEmail}</span> : null,
+      value: person.contactEmail ? (
+        <span className="[overflow-wrap:anywhere]">
+          <Sensitive>{person.contactEmail}</Sensitive>
+        </span>
+      ) : null,
     },
-    { key: "Phone", value: person.phone },
+    { key: "Phone", value: person.phone ? <Sensitive>{person.phone}</Sensitive> : null },
     {
       key: "Telegram",
       value: (
@@ -180,7 +192,11 @@ function LinkedView({
       ? [
           {
             key: "Linked account",
-            value: <span className="font-mono [overflow-wrap:anywhere]">{person.account.sub}</span>,
+            value: (
+              <span className="font-mono [overflow-wrap:anywhere]">
+                <Sensitive>{person.account.sub}</Sensitive>
+              </span>
+            ),
           },
           {
             key: "Linked",
@@ -217,7 +233,13 @@ function LinkedView({
 
   return (
     <>
-      <PageBar description={`${name} · ${person.id}`} />
+      <PageBar
+        description={
+          <>
+            <Sensitive>{name}</Sensitive> · <Sensitive>{person.id}</Sensitive>
+          </>
+        }
+      />
       <PageContent>
         <div className="flex flex-col gap-6">
           {checklist}
@@ -287,13 +309,13 @@ function LinkedView({
               <SectionCard title="People to contact" padding="flush">
                 {contacts.length ? (
                   <Rows>
-                    {contacts.map((contact) => (
+                    {contacts.map((contact, index) => (
                       <Row
-                        key={`${contact.role}-${contact.name}-${contact.team ?? ""}`}
+                        key={`${contact.role}-${contact.name}-${contact.team ?? ""}-${index}`}
                         lead={
                           contact.role === "hr" ? <RowIcon icon={UsersRound} /> : <PersonAvatar name={contact.name} />
                         }
-                        title={contact.name}
+                        title={<Sensitive>{contact.name}</Sensitive>}
                         meta={
                           contact.role === "capo"
                             ? "Your Capo Admin"
@@ -334,7 +356,7 @@ function LinkedView({
                 columns={rosterColumns}
                 rows={roster.members}
                 getRowId={(row) => row.id}
-                rowLabel={(row) => row.name}
+                rowLabel={(row) => unlessPrivate(row.name, "team member")}
                 empty={<EmptyState icon={Users} title="No team members yet" text="Your Team Lead adds people here." />}
               />
             </section>

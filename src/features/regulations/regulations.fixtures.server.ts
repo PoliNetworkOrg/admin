@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
-import type { Files, UserMatch } from "./regulations.contract"
+import type { Files, UserMatch } from "./regulations.types"
 
 /**
  * Agent mode's sample Regolamenti: an invented Raccolta in the grammar of PoliNetworkOrg/legal (`docs/grammar.md`),

@@ -2,7 +2,7 @@ import { getRouteApi, Link, useRouteContext } from "@tanstack/react-router"
 import { ArrowRight, ClipboardList, FolderOpen, Pencil, Plus, Rocket, Search } from "lucide-react"
 import { useCallback, useRef, useState } from "react"
 
-import { buttonMotion, EmptyState, KeyValueList } from "@/components/primitives"
+import { buttonMotion, EmptyState, KeyValueList, sensitive, Sensitive } from "@/components/primitives"
 import { PageBar, PageContent, Toolbar } from "@/components/shell"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -20,7 +20,7 @@ import {
   verificationItems,
   WithdrawRequestButton,
 } from "./project-portal-ui"
-import type { ProjectDirectory, ProjectMine } from "./project-portal.contract"
+import type { ProjectDirectory, ProjectMine } from "./project-portal.types"
 
 const indexRoute = getRouteApi("/dashboard/projects/")
 const outlineLink = cn(buttonVariants({ variant: "outline" }), buttonMotion)
@@ -222,7 +222,9 @@ export function ProjectPortalIndex({
                         <p className="text-[13px] font-medium text-(--pn-fg-muted)">
                           {request.kind === "claim" ? "Motivazione" : "Messaggio per l’IT Lead"}
                         </p>
-                        <p className="rounded-lg bg-(--pn-muted) p-3 text-sm whitespace-pre-wrap">{request.message}</p>
+                        <p className="rounded-lg bg-(--pn-muted) p-3 text-sm whitespace-pre-wrap">
+                          <Sensitive>{request.message}</Sensitive>
+                        </p>
                       </div>
                     )}
                     {request.decisionReason && (
@@ -231,7 +233,7 @@ export function ProjectPortalIndex({
                           {request.status === "closed" ? "Perché è stata chiusa" : "Motivo del rifiuto"}
                         </p>
                         <p className="rounded-lg bg-(--pn-muted) p-3 text-sm whitespace-pre-wrap">
-                          {request.decisionReason}
+                          <Sensitive>{request.decisionReason}</Sensitive>
                         </p>
                       </div>
                     )}
@@ -296,7 +298,7 @@ export function ProjectPortalIndex({
               title={needle ? "Nessun progetto corrispondente" : "Nessun progetto pubblicato"}
               text={
                 needle
-                  ? `Nessun risultato per «${query.trim()}».`
+                  ? sensitive`Nessun risultato per «${query.trim()}».`
                   : "I progetti pubblicati sul sito di PoliNetwork compariranno qui."
               }
             />

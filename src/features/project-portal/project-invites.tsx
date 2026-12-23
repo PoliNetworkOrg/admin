@@ -1,7 +1,7 @@
 import { useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
 import { MailPlus, X } from "lucide-react"
-import { useState } from "react"
+import { type ReactNode, useState } from "react"
 
 import {
   buttonMotion,
@@ -10,22 +10,26 @@ import {
   IconButton,
   InlineAlert,
   useFocusAfterRemoval,
+  Sensitive,
+  sensitive,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { appToast } from "@/components/shell"
 import { Button } from "@/components/ui/button"
 
 import { TextField } from "../association-portal/portal-ui"
 import { formatDate } from "./project-portal-ui"
-import { createInviteSchema, PROJECT_INVITE_DAYS, type ProjectInvite } from "./project-portal.contract"
 import { inviteProjectOwner, revokeProjectInvite } from "./project-portal.functions"
+import { PROJECT_INVITE_DAYS, type ProjectInvite } from "./project-portal.types"
+import { createInviteSchema } from "./project-portal.validation"
 
-async function reload(router: ReturnType<typeof useRouter>, done: string) {
+async function reload(router: ReturnType<typeof useRouter>, done: ReactNode) {
   try {
     await router.invalidate({ sync: true })
     appToast.success(done)
   } catch (error) {
     console.error(error)
-    appToast.warning(`${done} Non è stato possibile aggiornare la pagina: ricaricala.`)
+    appToast.warning(<>{done} Non è stato possibile aggiornare la pagina: ricaricala.</>)
   }
 }
 
@@ -79,7 +83,7 @@ export function InviteOwnerButton({
           }
           setEmailError(null)
           await invite({ data: parsed.data })
-          await reload(router, `Invito inviato a ${parsed.data.email}.`)
+          await reload(router, sensitive`Invito inviato a ${parsed.data.email}.`)
           setOpen(false)
         }}
       >
@@ -109,6 +113,7 @@ export function PendingInvites({
   /** Null when they could not be read. */
   invites: ProjectInvite[] | null
 }) {
+  const unlessPrivate = useUnlessPrivate()
   const router = useRouter()
   const revoke = useServerFn(revokeProjectInvite)
   const [revoking, setRevoking] = useState<ProjectInvite | null>(null)
@@ -139,14 +144,16 @@ export function PendingInvites({
                   className="flex min-h-14 items-center gap-3 border-b border-(--pn-line) px-4 py-2 last:border-b-0"
                 >
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{invite.email}</p>
+                    <p className="truncate text-sm font-medium">
+                      <Sensitive>{invite.email}</Sensitive>
+                    </p>
                     <p className="truncate text-xs text-(--pn-fg-muted)">
-                      Invitato da {invite.invitedBy.name} il {formatDate(invite.createdAt)} · scade il{" "}
-                      {formatDate(invite.expiresAt)}
+                      Invitato da <Sensitive>{invite.invitedBy.name}</Sensitive> il {formatDate(invite.createdAt)} ·
+                      scade il {formatDate(invite.expiresAt)}
                     </p>
                   </div>
                   <IconButton
-                    label={`Revoca l’invito a ${invite.email}`}
+                    label={unlessPrivate(`Revoca l’invito a ${invite.email}`, "Revoca l’invito")}
                     icon={X}
                     onClick={(event) => {
                       focus.capture(event.currentTarget)
@@ -168,7 +175,7 @@ export function PendingInvites({
         title="Revocare l’invito?"
         description={
           revoking
-            ? `Il link inviato a ${revoking.email} smette subito di funzionare. Lo stesso indirizzo si può invitare di nuovo 24 ore dopo l’ultimo invito.`
+            ? sensitive`Il link inviato a ${revoking.email} smette subito di funzionare. Lo stesso indirizzo si può invitare di nuovo 24 ore dopo l’ultimo invito.`
             : ""
         }
         confirmLabel="Revoca invito"

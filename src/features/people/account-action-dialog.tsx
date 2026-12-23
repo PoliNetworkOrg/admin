@@ -1,7 +1,7 @@
 import { useServerFn } from "@tanstack/react-start"
 import { Mail, RefreshCw, X } from "lucide-react"
 
-import { ConfirmDialog } from "@/components/primitives"
+import { ConfirmDialog, sensitive } from "@/components/primitives"
 
 import { useRefreshAfter } from "./people-hooks"
 import { revokePersonInvite, sendPersonInvite } from "./people-invites.functions"
@@ -39,7 +39,7 @@ export function AccountActionDialog({
         tone="primary"
         icon={resend ? RefreshCw : Mail}
         title={resend ? "Resend invite?" : "Send invite?"}
-        description={`${action.name} gets an email at ${action.email} with a link that works once. They can sign in with any account, not only this address. It expires in 14 days${resend ? ", and the previous link stops working." : "."}`}
+        description={sensitive`${action.name} gets an email at ${action.email} with a link that works once. They can sign in with any account, not only this address. It expires in 14 days${resend ? ", and the previous link stops working." : "."}`}
         confirmLabel={resend ? "Resend invite" : "Send invite"}
         onConfirm={async () => {
           await send({ data })
@@ -54,7 +54,7 @@ export function AccountActionDialog({
       onOpenChange={onOpenChange}
       icon={X}
       title="Revoke invite?"
-      description={`The link sent to ${action.email} stops working. ${action.name} stays on the list as Not linked.`}
+      description={sensitive`The link sent to ${action.email} stops working. ${action.name} stays on the list as Not linked.`}
       confirmLabel="Revoke invite"
       onConfirm={async () => {
         await revoke({ data })
