@@ -18,7 +18,7 @@ import { errorMessage, useDialog } from "@/features/people/people-hooks"
 import { hidingIn } from "@/features/people/people-ui"
 
 import { ItemCard } from "./item-card"
-import { actionCopy, actOutcome, hiddenIn, KIND, KIND_ORDER, NO_ANSWER } from "./moderation-copy"
+import { actionCopy, actOutcome, hiddenIn, KIND, newestFirst, NO_ANSWER, openTotal } from "./moderation-copy"
 import type { ActResult, ItemAction, ItemKind, ModerationItem, OpenCounts } from "./moderation.contract"
 import { actOnModerationItem } from "./moderation.functions"
 
@@ -29,10 +29,12 @@ const dashboardRoute = getRouteApi("/dashboard")
 
 type Press = { item: ModerationItem; action: ItemAction }
 
-type OpenItemsProps = { kind: ItemKind; counts: OpenCounts; items: Record<ItemKind, ModerationItem[]> }
+export type OpenTab = ItemKind | "all"
 
-/** Moderation, a kind's tab: the cards of one kind waiting for a moderator. */
-export function OpenItems({ kind, counts, items }: OpenItemsProps) {
+type OpenItemsProps = { tab: OpenTab; counts: OpenCounts; items: Record<ItemKind, ModerationItem[]> }
+
+/** Moderation, what waits: the cards of every kind together, or of one. */
+export function OpenItems({ tab, counts, items }: OpenItemsProps) {
   const router = useRouter()
   const act = useServerFn(actOnModerationItem)
   const linked = dashboardRoute.useRouteContext({ select: (context) => context.user.telegramId !== null })
@@ -91,7 +93,9 @@ export function OpenItems({ kind, counts, items }: OpenItemsProps) {
     }
   }
 
-  const total = KIND_ORDER.reduce((sum, kind) => sum + counts[kind], 0)
+  const total = openTotal(counts)
+  const shown = tab === "all" ? newestFirst(items) : items[tab]
+  const waiting = tab === "all" ? total : counts[tab]
   const asked = dialog.target && actionCopy(dialog.target.item, dialog.target.action)
 
   return (
@@ -114,16 +118,12 @@ export function OpenItems({ kind, counts, items }: OpenItemsProps) {
       ) : (
         <section aria-labelledby="moderation-kind" className="flex flex-col gap-3">
           <h2 id="moderation-kind" className="sr-only">
-            {KIND[kind].title}
+            {tab === "all" ? "All" : KIND[tab].title}
           </h2>
-          {items[kind].length === 0 ? (
-            <EmptyState
-              icon={CircleCheck}
-              title={KIND[kind].empty}
-              text="New ones appear here as the bot posts them."
-            />
+          {tab !== "all" && shown.length === 0 ? (
+            <EmptyState icon={CircleCheck} title={KIND[tab].empty} text="New ones appear here as the bot posts them." />
           ) : (
-            items[kind].map((item) => (
+            shown.map((item) => (
               <ItemCard
                 key={item.id}
                 item={item}
@@ -133,9 +133,9 @@ export function OpenItems({ kind, counts, items }: OpenItemsProps) {
               />
             ))
           )}
-          {counts[kind] > items[kind].length && items[kind].length > 0 && (
+          {waiting > shown.length && shown.length > 0 && (
             <p className="text-[13px] leading-5 text-(--pn-fg-muted)">
-              <SensitiveDetails>{`The newest ${items[kind].length} are shown. Older ones appear as these are handled.`}</SensitiveDetails>
+              <SensitiveDetails>{`The newest ${tab === "all" ? "of each kind" : shown.length} are shown. Older ones appear as these are handled.`}</SensitiveDetails>
             </p>
           )}
         </section>

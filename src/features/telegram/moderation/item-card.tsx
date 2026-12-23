@@ -61,7 +61,6 @@ export function ItemCard({ item, canAct, running, onAction }: ItemCardProps) {
         <footer className="flex flex-col gap-3 border-t border-(--pn-line) px-4 py-3 @min-[680px]:flex-row @min-[680px]:items-center @min-[680px]:justify-between">
           <div className="flex flex-wrap gap-x-4 gap-y-1">
             {message?.url && <TelegramLink href={message.url}>Open message</TelegramLink>}
-            {item.cardUrl && <TelegramLink href={item.cardUrl}>Open card</TelegramLink>}
             {done.length > 0 && <span className="text-xs text-(--pn-fg-muted)">{done.join(", ")}</span>}
           </div>
           {forbidden ? (

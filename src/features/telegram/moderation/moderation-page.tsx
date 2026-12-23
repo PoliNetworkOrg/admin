@@ -1,13 +1,12 @@
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router"
-import { Flag, History, KeyRound, type LucideIcon, ScrollText, ShieldAlert } from "lucide-react"
-import { useState } from "react"
+import { Flag, History, Inbox, KeyRound, type LucideIcon, ScrollText, ShieldAlert } from "lucide-react"
 
 import { FilterMenu } from "@/components/primitives"
 import { PageBar, PageContent, Toolbar } from "@/components/shell"
 import { PortalTabs } from "@/features/association-portal/portal-ui"
 
 import { HandledItems } from "./handled-items"
-import { KIND, KIND_ORDER, LOG_TYPE_LABEL } from "./moderation-copy"
+import { KIND, KIND_ORDER, LOG_TYPE_LABEL, openTotal } from "./moderation-copy"
 import { ModerationLog } from "./moderation-log"
 import {
   type ItemKind,
@@ -19,7 +18,7 @@ import {
   type ModerationItem,
   type OpenCounts,
 } from "./moderation.contract"
-import { OpenItems } from "./open-items"
+import { OpenItems, type OpenTab } from "./open-items"
 
 export const MODERATION_VIEWS = ["open", "handled", "log"] as const
 export type ModerationView = (typeof MODERATION_VIEWS)[number]
@@ -49,15 +48,9 @@ type ModerationPageProps = {
 
 const moderationRoute = getRouteApi("/dashboard/telegram/moderation")
 
-const firstKind = (counts: OpenCounts | null) => KIND_ORDER.find((kind) => counts?.[kind]) ?? KIND_ORDER[0]
-
-/** Telegram › Moderation: the cards waiting for a decision by kind, those that ended, and the moderation log. */
+/** Telegram › Moderation: the cards waiting for a decision, together or by kind, those that ended, and the moderation log. */
 export function ModerationPage({ data, views }: ModerationPageProps) {
-  const chosen = moderationRoute.useSearch({ select: (search) => search.kind })
-  // Picked on entering the queue: handling a tab's last card doesn't move the moderator to another.
-  const [first, setFirst] = useState({ view: data.view, kind: firstKind(data.counts) })
-  if (first.view !== data.view) setFirst({ view: data.view, kind: firstKind(data.counts) })
-  const kind = chosen ?? first.kind
+  const tab = moderationRoute.useSearch({ select: (search) => search.kind }) ?? "all"
   return (
     <>
       <PageBar
@@ -65,14 +58,14 @@ export function ModerationPage({ data, views }: ModerationPageProps) {
         left={
           <div className="flex w-full min-w-0 flex-col gap-4">
             {views.length > 1 && (
-              <ModerationTabs current={data.view === "open" ? kind : data.view} counts={data.counts} views={views} />
+              <ModerationTabs current={data.view === "open" ? tab : data.view} counts={data.counts} views={views} />
             )}
             {data.view !== "open" && <Toolbar filters={<Filters data={data} />} />}
           </div>
         }
       />
       <PageContent>
-        {data.view === "open" && <OpenItems kind={kind} counts={data.counts} items={data.items} />}
+        {data.view === "open" && <OpenItems tab={tab} counts={data.counts} items={data.items} />}
         {data.view === "handled" && <HandledItems page={data.page} kind={data.kind} />}
         {data.view === "log" && <ModerationLog page={data.page} filters={data.filters} />}
       </PageContent>
@@ -81,18 +74,19 @@ export function ModerationPage({ data, views }: ModerationPageProps) {
 }
 
 type ModerationTabsProps = {
-  current: ItemKind | "handled" | "log"
+  current: OpenTab | "handled" | "log"
   counts: OpenCounts | null
   views: readonly ModerationView[]
 }
 
-/** One row for the whole section: what waits, by kind, and at the far end what is over. */
+/** One row for the whole section: what waits, all of it and by kind, and at the far end what is over. */
 function ModerationTabs({ current, counts, views }: ModerationTabsProps) {
   return (
     <PortalTabs
       label="Moderation"
       current={current}
       tabs={[
+        { id: "all" as const, label: "All", icon: Inbox, count: counts ? openTotal(counts) : undefined },
         ...KIND_ORDER.map((id) => ({ id, label: KIND[id].title, icon: KIND_ICON[id], count: counts?.[id] })),
         { id: "handled" as const, label: "Handled", icon: History, apart: true },
         ...(views.includes("log") ? [{ id: "log" as const, label: "Log", icon: ScrollText }] : []),
@@ -101,7 +95,7 @@ function ModerationTabs({ current, counts, views }: ModerationTabsProps) {
         <Link
           to="/dashboard/telegram/moderation"
           // Each view has its own filters: they don't follow.
-          search={id === "handled" || id === "log" ? { view: id } : { kind: id }}
+          search={id === "handled" || id === "log" ? { view: id } : id === "all" ? {} : { kind: id }}
           activeOptions={{ exact: true }}
           resetScroll={false}
           {...props}

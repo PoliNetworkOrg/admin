@@ -81,10 +81,9 @@ export function ItemDialog({ open, onOpenChange, item }: ItemDialogProps) {
               </div>
               {review && <Evidence item={item} review={review} />}
             </div>
-            {(item.message?.url || item.cardUrl) && (
+            {item.message?.url && (
               <footer className="flex flex-wrap gap-x-4 gap-y-1 border-t border-(--pn-line) px-5 py-3.5">
-                {item.message?.url && <TelegramLink href={item.message.url}>Open message</TelegramLink>}
-                {item.cardUrl && <TelegramLink href={item.cardUrl}>Open card</TelegramLink>}
+                <TelegramLink href={item.message.url}>Open message</TelegramLink>
               </footer>
             )}
           </div>

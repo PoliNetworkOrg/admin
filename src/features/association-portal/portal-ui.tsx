@@ -73,11 +73,11 @@ export function PortalTabs<T extends string>({
       <ul
         className={cn(
           "grid grid-cols-3 gap-x-1 gap-y-1",
-          split ? "@min-[600px]:flex @min-[600px]:gap-x-5" : "sm:flex sm:flex-wrap sm:gap-x-5"
+          split ? "@min-[700px]:flex @min-[700px]:gap-x-5" : "sm:flex sm:flex-wrap sm:gap-x-5"
         )}
       >
         {tabs.map(({ id, label, icon: Icon, count, apart }) => (
-          <li key={id} className={cn("min-w-0", apart && "@min-[600px]:ml-auto")}>
+          <li key={id} className={cn("min-w-0", apart && "@min-[700px]:ml-auto")}>
             {renderLink(id, {
               "aria-current": current === id ? "page" : undefined,
               className: cn(

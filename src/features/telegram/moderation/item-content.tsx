@@ -1,5 +1,5 @@
 import { ChevronDown, ExternalLink, Flag, KeyRound, Maximize2, Minimize2, Paperclip, TriangleAlert } from "lucide-react"
-import { type ReactNode, useId, useState } from "react"
+import { type ReactNode, useEffect, useId, useRef, useState } from "react"
 
 import {
   IconButton,
@@ -21,10 +21,6 @@ import { PersonLink } from "./person-link"
 
 type Suspicion = ItemReview["suspicion"]
 
-/** Longer than this, or on more lines, a message starts folded. */
-const FOLD_CHARS = 420
-const FOLD_LINES = 6
-
 const textLink =
   "inline-flex min-w-0 items-center gap-1 font-medium text-(--pn-accent) underline-offset-2 transition-[color] duration-120 hover:text-(--pn-accent-hover) hover:underline"
 
@@ -44,17 +40,21 @@ function mediaName(media: string) {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
+/** What the person wrote, three lines of it until opened. How much fits depends on the width, so it is measured. */
 function Bubble({ text }: { text: string }) {
   const [open, setOpen] = useState(false)
-  const long = text.length > FOLD_CHARS || text.split("\n").length > FOLD_LINES
+  const [long, setLong] = useState(false)
+  const ref = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    const paragraph = ref.current
+    if (!paragraph || open) return
+    const observer = new ResizeObserver(() => setLong(paragraph.scrollHeight > paragraph.clientHeight + 1))
+    observer.observe(paragraph)
+    return () => observer.disconnect()
+  }, [open])
   return (
-    <blockquote
-      className={cn(
-        "relative w-fit max-w-full rounded-(--pn-r-3) bg-(--pn-muted) px-3.5 py-3 text-[14px] leading-[22px] text-(--pn-fg)",
-        long && "pr-12"
-      )}
-    >
-      <p className={cn("max-w-[65ch] whitespace-pre-wrap [overflow-wrap:anywhere]", long && !open && "line-clamp-5")}>
+    <blockquote className="relative w-full rounded-(--pn-r-3) bg-(--pn-muted) py-3 pr-12 pl-3.5 text-[14px] leading-[22px] text-(--pn-fg)">
+      <p ref={ref} className={cn("whitespace-pre-wrap [overflow-wrap:anywhere]", !open && "line-clamp-3")}>
         <Sensitive>{text}</Sensitive>
       </p>
       {long && (

@@ -8,10 +8,17 @@ import type {
   LogRecord,
   LogType,
   ModerationItem,
+  OpenCounts,
 } from "./moderation.contract"
 
 /** The order of the queue: a person waits behind a report, a filter behind a review, nobody behind a granted message. */
 export const KIND_ORDER = ["report", "campaign_review", "granted_message"] as const satisfies readonly ItemKind[]
+
+export const openTotal = (counts: OpenCounts) => KIND_ORDER.reduce((sum, kind) => sum + counts[kind], 0)
+
+/** Every kind's open cards in one list, newest first like each kind's own. */
+export const newestFirst = (items: Record<ItemKind, ModerationItem[]>) =>
+  KIND_ORDER.flatMap((kind) => items[kind]).sort((a, b) => b.openedAt.getTime() - a.openedAt.getTime())
 
 export const KIND = {
   report: { one: "User report", title: "Reports", empty: "No open reports" },

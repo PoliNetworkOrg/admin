@@ -9,6 +9,8 @@ import {
   actionCopy,
   actOutcome,
   logActor,
+  newestFirst,
+  openTotal,
   orderedActions,
   outcomeOf,
 } from "../src/features/telegram/moderation/moderation-copy.ts"
@@ -130,4 +132,18 @@ void test("an ended card without a decision expired, and the log names the bot w
   assert.equal(logActor({ actor: null, basis: "automatic" }), "Moderation bot")
   assert.equal(logActor({ actor: null, basis: "permission" }), "Unknown")
   assert.equal(logActor({ actor: { id: 5, name: "" }, basis: "permission" }), "User 5")
+})
+
+test("All shows every kind's open cards together, newest first", () => {
+  const card = (id, day) => ({ id, openedAt: new Date(`2026-12-${day}T10:00:00Z`) })
+  const items = {
+    report: [card("r2", 22), card("r1", 19)],
+    campaign_review: [card("s1", 21)],
+    granted_message: [card("g2", 23), card("g1", 20)],
+  }
+  assert.deepEqual(
+    newestFirst(items).map(({ id }) => id),
+    ["g2", "r2", "s1", "g1", "r1"]
+  )
+  assert.equal(openTotal({ report: 2, campaign_review: 1, granted_message: 2 }), 5)
 })
