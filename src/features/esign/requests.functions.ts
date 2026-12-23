@@ -4,7 +4,7 @@ import { z } from "zod"
 import { esignRequestsManageMiddleware } from "@/server/auth.middleware"
 import type { BackendClient } from "@/server/backend.server"
 
-const MAX_PDF_BYTES = 30 * 1024 * 1024
+export const MAX_PDF_BYTES = 30 * 1024 * 1024
 
 const placement = z.object({
   page: z.number().int().min(0),

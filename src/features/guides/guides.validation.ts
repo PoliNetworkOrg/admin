@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-const MAX_GUIDE_BYTES = 2 * 1024 * 1024
+export const MAX_GUIDE_BYTES = 2 * 1024 * 1024
 
 /** A PDF up to 2 MB: the rule the server enforces, checked in the dialog before uploading. */
 export function isValidGuideFile(file: File) {

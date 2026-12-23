@@ -7,7 +7,7 @@ export const DOCUMENT_SLUG_MAX_LENGTH = 100
 export const DOCUMENT_TITLE_MAX_LENGTH = 200
 export const DOCUMENT_DESCRIPTION_MAX_LENGTH = 2000
 export const DOCUMENT_VERSION_MAX_LENGTH = 50
-const MAX_DOCUMENT_FILE_BYTES = 10 * 1024 * 1024
+export const MAX_DOCUMENT_FILE_BYTES = 10 * 1024 * 1024
 
 const slug = z
   .string()

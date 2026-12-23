@@ -819,9 +819,9 @@ void test("representatives see the new refusals in Italian", () => {
 })
 
 void test("the poster upload is size-limited before its body is read, like the logo", async () => {
-  const source = await readFile(new URL("../src/start.ts", import.meta.url), "utf8")
-  assert.match(source, /uploadPortalPoster\.url/)
-  assert.match(source, /withinRequestSize\(request, POSTER_MAX_BYTES \+ 16 \* 1024\)/)
+  const source = await readFile(new URL("../src/server/server-function-limits.server.ts", import.meta.url), "utf8")
+  assert.match(source, /\[uploadPortalPoster, \{ bytes: POSTER_MAX_BYTES \+ FORM,/)
+  assert.match(source, /\[uploadPortalLogo, \{ bytes: LOGO_MAX_BYTES \+ FORM,/)
 })
 
 void test("the event fixture lets the Direttivo create its own events, asking the associations involved", async () => {
