@@ -341,19 +341,43 @@
  */
 
 /*
- * Privacy mode (sensitive.tsx). Text is already replaced by other characters; the blur, scaled with the type, says it is
- * hidden. `data-private` blurs what can't be replaced: pictures, PDFs, editors.
+ * Privacy mode (sensitive.tsx). Text is already replaced by other characters; the blur says it is hidden, so it only has
+ * to be soft. It grows slower than the type, or large figures melt into a slab, and each line fades out at both ends, so
+ * no value ends in a straight edge. The text's own shadow draws it, at twice the radius of the same `blur()`: a filter
+ * gives every value its own GPU layer, and a page has a hundred of them, too many to redraw in each frame of an
+ * animation (the full-width toggle). `data-private` blurs what can't be replaced: pictures, PDFs, editors.
  */
 
 [data-sensitive] {
-  filter: blur(max(4px, 0.32em));
+  --fade: min(2em, 50%);
+
+  text-shadow: 0 0 calc(6px + 0.28em) color-mix(in srgb, currentcolor 85%, transparent);
+  -webkit-text-fill-color: transparent;
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    rgb(0 0 0 / 0.15) calc(var(--fade) * 0.25),
+    rgb(0 0 0 / 0.5) calc(var(--fade) * 0.5),
+    rgb(0 0 0 / 0.85) calc(var(--fade) * 0.75),
+    #000 var(--fade),
+    #000 calc(100% - var(--fade)),
+    rgb(0 0 0 / 0.85) calc(100% - var(--fade) * 0.75),
+    rgb(0 0 0 / 0.5) calc(100% - var(--fade) * 0.5),
+    rgb(0 0 0 / 0.15) calc(100% - var(--fade) * 0.25),
+    transparent
+  );
+  box-decoration-break: clone;
+  /* Room for the blur, which the mask would cut at the edge of the text; it takes no space and no clicks. */
+  padding: 0.75em;
+  margin: -0.75em;
+  pointer-events: none;
   user-select: none;
 }
 
 /* A clipped line would cut the blur straight; its ellipsis still works. */
 :root[data-privacy="on"] .truncate:has(> [data-sensitive]) {
   overflow: clip;
-  overflow-clip-margin: 0.6em;
+  overflow-clip-margin: 0.75em;
 }
 
 :root[data-privacy="on"] [data-private] {

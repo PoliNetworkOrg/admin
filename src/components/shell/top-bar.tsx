@@ -53,7 +53,13 @@ export function TopBar({
 
   return (
     <header className={cn("h-14 shrink-0 border-b border-(--pn-line) bg-(--pn-nav) max-shell:pr-2", gutter)}>
-      <div className={cn(columnClass, widthClass[overview ? "overview" : "wide"], "flex h-full items-center gap-1")}>
+      <div
+        className={cn(
+          columnClass,
+          widthClass[overview ? "overview" : "wide"],
+          "flex h-full items-center gap-1 in-data-page-width-moving:pointer-events-none"
+        )}
+      >
         {section && sectionPickerVisible(service) ? (
           <button
             type="button"

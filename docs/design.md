@@ -142,10 +142,10 @@ actions (theme, account, the source on GitHub, sign out).
 Wrap every page body in `PageContent` and give `PageBar` the same `width` (both default to `wide`), so header and content
 share edges. All templates have the same 1280px maximum content width, except Overview: 1600px on screens from 1920px,
 where its cards gain a column. The full-width toggle (Maximize / Minimize, in the top bar, shown once the column is wide
-enough to gain from it) drops that maximum on every page
-until it is pressed again; it is remembered in the browser and applied before the first paint, and header and content
-animate their shared edges together. Every route's `pendingComponent` renders the same `PageBar` (deep pages: with their `back`), so the title
-does not move when data arrives.
+enough to gain from it) drops that maximum on every page until it is pressed again; it is remembered in the browser and
+applied before the first paint, and header and content animate their shared edges together. The top bar ignores the
+pointer meanwhile, so the controls that slide under it don't light up or open tooltips. Every route's `pendingComponent`
+renders the same `PageBar` (deep pages: with their `back`), so the title does not move when data arrives.
 
 | Template        | `width`    | Used by                                                        |
 | --------------- | ---------- | -------------------------------------------------------------- |
@@ -331,7 +331,9 @@ Labels are verb + object in sentence case ("Add group", "Publish 12 groups").
 
 **Privacy mode** (`sensitive.tsx`, the eye in the top bar). For showing the dashboard to outsiders: a browser
 preference, not an access control. Every letter and digit of a sensitive value is replaced and blurred, so its layout
-stays and nothing readable is left on screen. The server reads the cookie, so the real values never show while loading.
+stays and nothing readable is left on screen. The blur grows slower than the type and every line fades out at both ends,
+so a value is a soft smudge, never a slab or a straight edge. The server reads the cookie, so the real values never show
+while loading.
 
 - **Hidden:** names, emails, usernames, IDs, member numbers, codici fiscali, IBANs, receipts, avatars, messages,
   documents that aren't public. **Readable:** every count, total and chart, group titles, teams, roles, labels, public
@@ -339,6 +341,8 @@ stays and nothing readable is left on screen. The server reads the cookie, so th
 - Text: `Sensitive`; a sentence with emails, usernames or identifiers in it, `SensitiveDetails` (`numbers` when one of
   its numbers may be a member number); a toast or dialog text, ``sensitive`${name} added.` ``. Page descriptions, toasts,
   dialog titles and copyable values already do it. A picture, PDF or editor gets `data-private`, which only blurs it.
+  Text is blurred by its own shadow, never by `filter`: a page has a hundred values, and as many filters drop frames in
+  every animation.
 - `aria-label`, `alt`, `placeholder`: `unlessPrivate(text, generic)`. The tab's title never holds personal data.
 - Fields show dots; one that never holds personal data opts out with `data-privacy-visible`.
 
