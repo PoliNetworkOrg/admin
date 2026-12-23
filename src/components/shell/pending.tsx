@@ -1,6 +1,5 @@
 import { Suspense, use, useDeferredValue } from "react"
 
-import { Sensitive } from "@/components/primitives/sensitive"
 import { formatNumber } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
@@ -19,7 +18,7 @@ function Pill({ count: countPromise, className }: { count: Promise<number | null
       )}
     >
       <span className="sr-only">, </span>
-      <Sensitive>{formatNumber(count)}</Sensitive>
+      {formatNumber(count)}
       <span className="sr-only"> pending</span>
     </span>
   )
@@ -68,7 +67,7 @@ function Total({ pending }: { pending: PendingCounts }) {
   return (
     <span className="absolute -top-1.5 left-3 min-w-4.5 rounded-full bg-(--pn-accent-solid) px-1.25 text-center text-[11px] leading-4.5 font-semibold text-(--pn-accent-solid-fg) tabular-nums shadow-[0_0_0_2px_var(--pn-nav)]">
       <span className="sr-only">, </span>
-      <Sensitive>{total > 99 ? "99+" : total}</Sensitive>
+      {total > 99 ? "99+" : total}
     </span>
   )
 }

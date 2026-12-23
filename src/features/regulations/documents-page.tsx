@@ -22,7 +22,6 @@ import {
   InlineAlert,
   SectionHeading,
   Sensitive,
-  SensitiveDetails,
   Spinner,
   StatusBadge,
   useOpenGeneration,
@@ -244,10 +243,7 @@ function SkippedAlert({ result }: { result: SyncResult }) {
   return (
     <InlineAlert tone="warning">
       <p className="font-medium">
-        <SensitiveDetails>
-          {plural(result.skipped.length, "documento non importato", "documenti non importati")}
-        </SensitiveDetails>
-        :
+        {plural(result.skipped.length, "documento non importato", "documenti non importati")}:
       </p>
       <ul className="mt-0.5 flex flex-col gap-0.5">
         {result.skipped.map((item) => (
@@ -289,7 +285,7 @@ function DocumentMeta({ document }: { document: DocumentInfo }) {
       {document.openDrafts ? (
         <>
           {"\u00a0· "}
-          <Sensitive>{document.openDrafts}</Sensitive>
+          {document.openDrafts}
           {keep(document.openDrafts === 1 ? " bozza aperta" : " bozze aperte")}
         </>
       ) : null}

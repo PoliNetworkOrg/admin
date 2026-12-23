@@ -3,8 +3,6 @@ import type * as React from "react"
 import { formatNumber } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
-import { Sensitive, useUnlessPrivate } from "./sensitive"
-
 type CountBadgeProps = Omit<React.ComponentProps<"span">, "children" | "aria-label"> & {
   value: number
   /** "×3" for grouped duplicates, "+3" for overflow ("3 more"). */
@@ -15,10 +13,9 @@ type CountBadgeProps = Omit<React.ComponentProps<"span">, "children" | "aria-lab
 
 /** Neutral pill with a tabular number; spreads span props so it can be a tooltip trigger. */
 export function CountBadge({ value, prefix, label, className, ...props }: CountBadgeProps) {
-  const unlessPrivate = useUnlessPrivate()
   return (
     <span
-      aria-label={label === undefined ? undefined : unlessPrivate(label, "Hidden")}
+      aria-label={label}
       className={cn(
         "inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-(--pn-r-full) bg-(--pn-muted) px-1.5 text-xs font-medium text-(--pn-fg-muted) tabular-nums",
         className
@@ -26,7 +23,7 @@ export function CountBadge({ value, prefix, label, className, ...props }: CountB
       {...props}
     >
       {prefix}
-      <Sensitive>{formatNumber(value)}</Sensitive>
+      {formatNumber(value)}
     </span>
   )
 }

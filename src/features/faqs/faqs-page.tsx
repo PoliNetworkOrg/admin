@@ -14,8 +14,6 @@ import {
   Hint,
   IconButton,
   RowActions,
-  Sensitive,
-  SensitiveDetails,
   useEditSlot,
   useFocusAfterRemoval,
 } from "@/components/primitives"
@@ -388,8 +386,7 @@ export function FAQsPage({ categories: loaded }: { categories: FAQs }) {
                   <div className="flex min-w-0 flex-1 flex-col">
                     <h2 className="truncate text-[18px] leading-6 font-semibold">{category.titleIt}</h2>
                     <span className="truncate text-[13px] text-(--pn-fg-muted)">
-                      <span lang="en">{category.titleEn}</span>,{" "}
-                      <SensitiveDetails>{pluralize(faqs.length, "FAQ")}</SensitiveDetails>
+                      <span lang="en">{category.titleEn}</span>, {pluralize(faqs.length, "FAQ")}
                     </span>
                   </div>
                   {canWrite ? (
@@ -611,7 +608,7 @@ function CategoryPill({
         />
         <span className="min-w-0 truncate">{category.titleIt}</span>
         <span className="ml-auto font-mono text-xs font-normal text-(--pn-fg-muted) tabular-nums max-[1099px]:ml-1">
-          <Sensitive>{formatNumber(category.faqs.length)}</Sensitive>
+          {formatNumber(category.faqs.length)}
         </span>
       </button>
     </div>

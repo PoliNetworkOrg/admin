@@ -64,7 +64,7 @@ function togglePrivacy() {
 }
 
 /**
- * Privacy mode: personal data and totals are replaced and blurred, to show the dashboard to outsiders. A preference of
+ * Privacy mode: personal data is replaced and blurred, to show the dashboard to outsiders. A preference of
  * the browser, for presentations: it changes no permission.
  */
 export function usePrivacy() {
@@ -99,9 +99,9 @@ function Redacted({ text, className }: { text: string; className?: string }) {
 }
 
 /**
- * A value outsiders must not see: a name, email, username, ID, member number, total, message. In privacy mode other
- * characters take its place, blurred; otherwise it renders the bare text. Anything that isn't text (a picture, a PDF, an
- * editor) gets the `data-private` attribute instead, which only blurs it.
+ * A value outsiders must not see: a name, email, username, ID, member number, message; never a count. In privacy mode
+ * other characters take its place, blurred; otherwise it renders the bare text. Anything that isn't text (a picture, a
+ * PDF, an editor) gets the `data-private` attribute instead, which only blurs it.
  */
 export function Sensitive({ children, className }: { children: Text | readonly Text[]; className?: string }) {
   const { privacy } = usePrivacy()
@@ -114,11 +114,20 @@ function part({ text, sensitive }: SentencePart, index: number) {
   return sensitive ? <Redacted key={index} text={text} /> : text
 }
 
-/** A sentence whose emails, @usernames and numbers are sensitive, but not its words: "680 groups managed by the bot". */
-export function SensitiveDetails({ children }: { children: Text | readonly Text[] }) {
+/**
+ * A sentence whose emails, @usernames and identifiers are sensitive, but not its words or counts: "680 groups managed by
+ * the bot" stays as it is. `numbers` hides every number too, where one may be a member number.
+ */
+export function SensitiveDetails({
+  children,
+  numbers = false,
+}: {
+  children: Text | readonly Text[]
+  numbers?: boolean
+}) {
   const { privacy } = usePrivacy()
   const text = textOf(children)
-  return privacy ? sentenceParts(text).map(part) : text
+  return privacy ? sentenceParts(text, numbers).map(part) : text
 }
 
 /** A sentence with sensitive values in it, for toasts, dialogs and tooltips: `` sensitive`${name} added to ${team}.` `` */

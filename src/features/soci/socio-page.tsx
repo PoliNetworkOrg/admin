@@ -337,7 +337,7 @@ export function SocioPage({
                           <span className="font-medium">
                             <Sensitive>{actor}</Sensitive>
                           </span>{" "}
-                          <SensitiveDetails>{entry.text}</SensitiveDetails>
+                          <SensitiveDetails numbers>{entry.text}</SensitiveDetails>
                         </span>
                       }
                       meta={formatDateTime(new Date(entry.at))}

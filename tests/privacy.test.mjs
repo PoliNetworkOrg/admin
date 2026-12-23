@@ -29,23 +29,42 @@ test("redact gives the same result on the server and in the browser, and differe
   assert.equal(redact(""), "")
 })
 
-test("a sentence hides its numbers, emails and usernames, not its words", () => {
-  const hidden = (text) =>
-    sentenceParts(text)
-      .filter((part) => part.sensitive)
-      .map((part) => part.text)
-  assert.deepEqual(hidden("680 groups managed by the bot"), ["680"])
-  assert.deepEqual(hidden("12 of 1,318 people"), ["12", "1,318"])
+const hidden = (text, numbers) =>
+  sentenceParts(text, numbers)
+    .filter((part) => part.sensitive)
+    .map((part) => part.text)
+
+test("a sentence hides its emails, usernames and identifiers, not its words, counts and dates", () => {
+  for (const readable of [
+    "680 groups managed by the bot",
+    "12 of 1,318 people",
+    "18,000 people the bot has seen",
+    "57% of 2026/27 fees paid",
+    "Since 04/09/2026, 10:05",
+    "Group deleted.",
+  ])
+    assert.deepEqual(hidden(readable), [], readable)
   assert.deepEqual(hidden("Invite sent to anna.verdi@mail.polimi.it."), ["anna.verdi@mail.polimi.it"])
-  assert.deepEqual(hidden("@anna_verdi left the group"), ["@anna_verdi"])
-  assert.deepEqual(hidden("Group deleted."), [])
-  const sentence = "57% of 2026/27 fees paid"
-  assert.equal(
-    sentenceParts(sentence)
-      .map((part) => part.text)
-      .join(""),
-    sentence
-  )
+  assert.deepEqual(hidden("@anna_verdi left 3 groups"), ["@anna_verdi"])
+  assert.deepEqual(hidden("P-0142's history moves to P-0007, with 3 roles."), ["P-0142", "P-0007"])
+  assert.deepEqual(hidden("User 123456789 left chat -1001234567890"), ["123456789", "-1001234567890"])
+  assert.deepEqual(hidden("RSSMRA80A01H501U belongs to socio 0042"), ["RSSMRA80A01H501U", "0042"])
+  assert.deepEqual(hidden("Call +39 333 123 4567 now"), ["+39 333 123 4567"])
+  assert.deepEqual(hidden("Account 3f2a9c1e-aaaa-bbbb-cccc-0123456789ab is linked"), [
+    "3f2a9c1e-aaaa-bbbb-cccc-0123456789ab",
+  ])
+})
+
+test("`numbers` hides every number too, and no text is lost", () => {
+  const sentence = "Member number changed from 7 to 1042 for anna@polimi.it"
+  assert.deepEqual(hidden(sentence, true), ["7", "1042", "anna@polimi.it"])
+  for (const numbers of [false, true])
+    assert.equal(
+      sentenceParts(sentence, numbers)
+        .map((part) => part.text)
+        .join(""),
+      sentence
+    )
 })
 
 test("only the exact cookie turns privacy mode on", () => {

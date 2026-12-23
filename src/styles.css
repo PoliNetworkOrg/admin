@@ -731,11 +731,6 @@ tr:focus-visible {
   }
 }
 
-/* The vertical axis counts users, so privacy mode replaces its labels (user-growth-chart.tsx) and blurs them. */
-:root[data-privacy="on"] .user-growth-chart text[data-ts-key^="y-tick-label"] {
-  filter: blur(4px);
-}
-
 /* Touch focus keeps the chart tooltip; only keyboard focus draws the app ring. */
 .user-growth-chart :focus:not(:focus-visible) {
   outline: none;
