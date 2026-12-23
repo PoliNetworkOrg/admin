@@ -1,5 +1,12 @@
 import assert from "node:assert/strict"
+import { readFile } from "node:fs/promises"
+import { createRequire } from "node:module"
 import test from "node:test"
+import { runInNewContext } from "node:vm"
+
+import ts from "@typescript/typescript6"
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
 
 import { privacyFromCookies, redact, sentenceParts } from "../src/lib/privacy.ts"
 
@@ -53,4 +60,33 @@ test("only the exact cookie turns privacy mode on", () => {
   assert.equal(privacyFromCookies("polinetwork-privacy="), false)
   assert.equal(privacyFromCookies("x-polinetwork-privacy=on"), false)
   assert.equal(privacyFromCookies(""), false)
+})
+
+test("a message that names two people hides the longer name whole when both start the same", async () => {
+  const source = await readFile("src/features/people/people-ui.tsx", "utf8")
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: {
+      target: ts.ScriptTarget.ESNext,
+      module: ts.ModuleKind.CommonJS,
+      jsx: ts.JsxEmit.ReactJSX,
+    },
+  }).outputText
+  const require = createRequire(import.meta.url)
+  const stub = new Proxy({}, { get: () => () => null })
+  const exports = {}
+  runInNewContext(compiled, {
+    exports,
+    require: (name) => {
+      if (name === "react" || name === "react/jsx-runtime") return require(name)
+      return name === "@/components/primitives"
+        ? { Sensitive: ({ children }) => createElement("s", null, children) }
+        : stub
+    },
+  })
+  const html = (text, values) => renderToStaticMarkup(exports.hidingIn(text, values))
+  const handled = "Anna Moderatrice already handled this."
+  assert.equal(html(handled, ["Anna", "Anna Moderatrice"]), "<s>Anna Moderatrice</s> already handled this.")
+  assert.equal(html(handled, ["Anna Moderatrice", "Anna"]), "<s>Anna Moderatrice</s> already handled this.")
+  assert.equal(html("Anna told Bruno.", ["Bruno", null, "Anna"]), "<s>Anna</s> told <s>Bruno</s>.")
+  assert.equal(html("Group deleted.", ["Anna"]), "Group deleted.")
 })
