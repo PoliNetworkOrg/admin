@@ -251,7 +251,7 @@ void test("a request that costs nothing is never over the balance, whatever the 
 void test("a cost is provisional while an exam that may be of the association's courses isn't resolved", () => {
   const exam = { kind: "examGroup", examCode: "052500", courseCode: null }
   const unknown = () => false
-  const input = { rules: RULES, courses: COURSES, catalogue: SAMPLE_CATALOGUE.courses, bonusBalance: 100 }
+  const input = { rules: RULES, courses: COURSES, catalogue: SAMPLE_CATALOGUE, bonusBalance: 100 }
   assert.equal(costProvisional([exam], input, unknown), true)
   assert.equal(
     costProvisional([exam], input, () => true),
@@ -267,7 +267,7 @@ void test("without the course list, a course that may be the other code of a lis
   const provisional = (target, more) => costProvisional([target], { ...input, ...more }, () => true)
   // 358 is the same degree as 531, which only the catalogue says.
   assert.equal(provisional({ kind: "courseAll", courseCode: 358 }), true)
-  assert.equal(provisional({ kind: "courseAll", courseCode: 358 }, { catalogue: SAMPLE_CATALOGUE.courses }), false)
+  assert.equal(provisional({ kind: "courseAll", courseCode: 358 }, { catalogue: SAMPLE_CATALOGUE }), false)
   assert.equal(provisional({ kind: "courseAll", courseCode: 531 }), false)
   assert.equal(provisional({ kind: "poliassociazioni" }), false)
   // Listed itself, but whether the bonus pays it isn't known.
@@ -333,17 +333,17 @@ void test("sending is refused over the balance, less what the submitted requests
   const account = await f.credits.account(f.responsible, ALFA)
   // 3 granted, 1,5 for the Torneo di Go, 1 back by hand; 1,5 + 0,25 expected by the two submitted requests.
   assert.deepEqual(plain(account.balance), { general: 250, bonus: 100 })
-  assert.deepEqual(plain(account.expected), { general: 100, bonus: 75 })
+  assert.deepEqual(plain(account.expected), { general: 150, bonus: 25 })
   assert.deepEqual(plain(account.courses), [531, 481])
   assert.equal(account.period, previousPeriod(RULES, currentPeriod(RULES)))
   assert.deepEqual(account.entries.map((e) => e.kind).sort(byText), ["adjustment", "bonus", "debit", "grant"])
-  assert.equal(affordability(costOf([{ kind: "courseBroadcast", courseCode: 1021 }]).breakdown, account).over, true)
+  assert.equal(affordability(costOf([{ kind: "courseAll", courseCode: 1021 }]).breakdown, account).over, true)
   assert.deepEqual(
     plain(affordability(costOf([{ kind: "examGroup", examCode: "052500", courseCode: null }]).breakdown, account)),
     {
       over: false,
-      available: 75,
-      after: { general: 25, bonus: 100 },
+      available: 100,
+      after: { general: 50, bonus: 75 },
     }
   )
 
@@ -353,10 +353,7 @@ void test("sending is refused over the balance, less what the submitted requests
     const p = await f.promotions.get(f.responsible, id)
     return f.promotions.command(f.responsible, { action: "submit", id, revision: p.revision })
   }
-  assert.equal(
-    await refusal(send([{ kind: "courseBroadcast", courseCode: 1021 }])),
-    "Not enough credits for this request"
-  )
+  assert.equal(await refusal(send([{ kind: "courseAll", courseCode: 1021 }])), "Not enough credits for this request")
   await send([{ kind: "examGroup", examCode: "052500", courseCode: null }])
   // The bonus pays for its own course's channel, whatever the general credits.
   await send([{ kind: "courseBroadcast", courseCode: 531 }])
