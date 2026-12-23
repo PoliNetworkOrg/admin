@@ -11,13 +11,14 @@ import { MAX_PROJECT_LOGO_BYTES } from "@/features/project-portal/project-portal
 import { PROJECT_LOGO_MAX_SIZE } from "@/features/projects/projects.constants"
 import { createProject, editProject } from "@/features/projects/projects.functions"
 import { uploadRegulationDocument, uploadRegulationVersion } from "@/features/regulations/regulations-manage.functions"
+import { applyMerge } from "@/features/regulations/regulations-write.functions"
 import { MAX_UPLOAD_BYTES } from "@/features/regulations/regulations.types"
 import { MAX_RECEIPT_BYTES } from "@/features/soci/soci-fees"
 import { uploadMyReceipt } from "@/features/soci/soci-self.functions"
 
 import type { BodyLimit } from "./server-function-gate"
 
-/** JSON inputs: the longest text field a server function takes is 100,000 characters. */
+/** JSON inputs: most take a few short fields, and the longest single text is 100,000 characters. */
 const DEFAULT_LIMIT: BodyLimit = { bytes: 1024 * 1024, message: "The request is too large." }
 
 /** Room for the multipart headers and the small fields sent with the file. */
@@ -27,7 +28,8 @@ const PROJECT_FORM = 64 * 1024
 
 /**
  * Every POST server function that takes `FormData`, with the most its form may send: the framework buffers the whole
- * body before the validator can refuse it. Any other POST server function takes `DEFAULT_LIMIT`.
+ * body before the validator can refuse it. Any other POST server function takes `DEFAULT_LIMIT`, except the ones listed
+ * at the end, whose JSON can be larger.
  * `tests/server-function-gate.test.mjs` requires an entry for each function that takes `FormData`.
  */
 const BODY_LIMITS: ReadonlyArray<readonly [{ url: string }, BodyLimit]> = [
@@ -42,6 +44,8 @@ const BODY_LIMITS: ReadonlyArray<readonly [{ url: string }, BodyLimit]> = [
   [uploadProjectLogo, { bytes: MAX_PROJECT_LOGO_BYTES + FORM, message: "Il logo non può superare 1 MiB" }],
   [createProject, { bytes: PROJECT_LOGO_MAX_SIZE + PROJECT_FORM, message: "The logo must be no larger than 1 MB." }],
   [editProject, { bytes: PROJECT_LOGO_MAX_SIZE + PROJECT_FORM, message: "The logo must be no larger than 1 MB." }],
+  // One text of up to 100,000 characters per conflict, all in one call: a merge cannot be sent in parts.
+  [applyMerge, { bytes: 16 * 1024 * 1024, message: "Le risoluzioni dei conflitti superano i 16 MB." }],
 ]
 
 /** The limit for the server function a request's path calls (`/_serverFn/<id>`, possibly followed by more). */

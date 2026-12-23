@@ -208,13 +208,16 @@ async function limitedServerFunctions() {
   return names.sort()
 }
 
-void test("every POST server function taking FormData has its own body limit, and only those", async () => {
+/** Functions whose JSON can pass the default limit. */
+const LARGE_JSON = ["src/features/regulations/regulations-write.functions.ts#applyMerge"]
+
+void test("every POST server function taking FormData or large JSON has its own body limit, and only those", async () => {
   const formData = await formDataServerFunctions()
   assert.ok(formData.includes("src/features/esign/requests.functions.ts#uploadEsignDocument"), formData.join("\n"))
   assert.ok(formData.includes("src/features/association-portal/portal.functions.ts#uploadPortalLogo"))
   assert.deepEqual(
     await limitedServerFunctions(),
-    formData,
+    [...formData, ...LARGE_JSON].sort(),
     "Add each POST server function that takes FormData to BODY_LIMITS in src/server/server-function-limits.server.ts, " +
       "with the most its form may send; any other gets the 1 MiB default"
   )
