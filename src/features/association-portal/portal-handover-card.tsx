@@ -145,6 +145,8 @@ function EarlierCopyNote({
         <>Il collegamento con te termina {until}. Sul sito non cambia nulla.</>
       ) : earlier === "portal" ? (
         <>Chi lo vedeva già nel portale vede ancora la versione di prima, con i dati personali: cambia {until}.</>
+      ) : earlier === "proposed" ? (
+        <>Non è ancora pubblico: lo diventa {until}. Chi lo vedeva già nel portale vede ancora la versione di prima.</>
       ) : (
         <>
           Sul sito c’è ancora la versione di prima
@@ -198,7 +200,7 @@ export function HandoverCard({
   const progress = handoverProgress(a)
   const rows = associationContacts(a)
   const contacts = withoutStale(rows)
-  const personal = personalContactRows(rows, checklist, a.publishedProfile?.contacts)
+  const personal = personalContactRows(rows, checklist, a.publishedProfile?.contacts, a.profile.contacts)
   const stale = personal.filter((p) => blocksHandover(p, h.outgoingSub))
   const proposal = workingProposal(a.requests)
   // While PoliNetwork reviews the profile proposal, its public contacts stay as they are.
@@ -224,7 +226,7 @@ export function HandoverCard({
   )
   /** Changes to personal contacts that wait in a proposal nobody has sent yet. */
   const unsent = !!proposal && !publicLocked && personal.some((p) => earlierCopy(p, h.outgoingSub) !== null)
-  const closing = closedByLeaving(a.requests, h.outgoingSub)
+  const closing = closedByLeaving(a.requests, h.outgoingSub, checklist)
   const successors = a.members.filter((m) => m.active && m.role === "responsible" && m.sub !== h.outgoingSub)
   const openItems = openItemLinks(a.id, checklist)
   const missing = [
@@ -520,6 +522,9 @@ export function HandoverCard({
               ))}
             </ul>
             <p>Per non perderli, resta come referente finché PoliNetwork non li ha decisi: potrai lasciare dopo.</p>
+            {closing.some((q) => q.mayHaveExpired) && (
+              <p>Un invito come collaboratore non accettato entro 14 giorni è scaduto: non serve aspettarlo.</p>
+            )}
           </InlineAlert>
         )}
         {unsent && (

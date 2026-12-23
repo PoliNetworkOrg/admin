@@ -43,13 +43,14 @@ export const isPersonalContact = (contact: Contact, outgoingSub: string) =>
 
 /**
  * A personal contact the checklist names, as the page can show it: `listed` is one the Contatti tab lists (with
- * `stale`), which Modifica and Rimuovi change, and `online` its copy on the website, if any; `published` one only the published profile still carries (a public
+ * `stale`), which Modifica and Rimuovi change, `online` its copy on the website, if any, and `approved` whether it is
+ * in the approved profile, not only in the open proposal; `published` one only the published profile still carries (a public
  * contact the open proposal drops, on the website until PoliNetwork decides), shown without commands and never stale,
  * since the backend doesn't wait for it; `unknown` one the
  * page can't show at all, a placeholder row.
  */
 export type PersonalContact =
-  | { id: string; source: "listed"; contact: ContactRow; online: Contact | null }
+  | { id: string; source: "listed"; contact: ContactRow; online: Contact | null; approved: boolean }
   | { id: string; source: "published"; contact: ContactRow }
   | { id: string; source: "unknown" }
 
@@ -61,14 +62,22 @@ export type PersonalContact =
 export function personalContactRows(
   rows: readonly ContactRow[],
   checklist: Pick<HandoverChecklist, "personalContacts"> | null,
-  published: readonly Contact[] = []
+  published: readonly Contact[] = [],
+  approved: readonly Contact[] = []
 ): PersonalContact[] {
   const listed = new Map(rows.map((row) => [row.id, row]))
   const onWebsite = new Map(published.map((c) => [c.id, c]))
   return (checklist?.personalContacts ?? []).map((id): PersonalContact => {
     const row = listed.get(id)
     const contact = onWebsite.get(id)
-    if (row) return { id, source: "listed", contact: row, online: contact ?? null }
+    if (row)
+      return {
+        id,
+        source: "listed",
+        contact: row,
+        online: contact ?? null,
+        approved: approved.some((c) => c.id === id),
+      }
     return contact ? { id, source: "published", contact: { ...contact, stale: false } } : { id, source: "unknown" }
   })
 }
@@ -84,15 +93,18 @@ export const blocksHandover = (p: PersonalContact, outgoingSub: string) =>
  * Where an earlier version of a personal contact still shows, until PoliNetwork approves the profile proposal: on the
  * `website`, with the `removed` contact or one made non-public, or with the data `changed` since; only its `link` to a
  * representative, which no one sees; in the `portal`, for those who saw a contact before it was made public (the page
- * doesn't read that copy: it is the only reason left why the backend names the contact). Null when nothing does.
+ * doesn't read that copy: it is the only reason left why the backend names the contact). `proposed`: a personal contact
+ * still only in the proposal to publish it, either new or changed while it was made public, which the page can't tell
+ * apart. Null when nothing does.
  */
-export type EarlierCopy = "removed" | "changed" | "link" | "portal" | null
+export type EarlierCopy = "removed" | "changed" | "link" | "portal" | "proposed" | null
 export function earlierCopy(p: PersonalContact, outgoingSub: string): EarlierCopy {
   if (p.source === "unknown") return null
   if (p.source === "published") return "removed"
   if (p.online && !isPublicContact(p.contact)) return "removed"
   if (p.online && publishedDiffers(p.online, p.contact)) return "changed"
-  if (isPersonalContact(p.contact, outgoingSub)) return null
+  if (isPersonalContact(p.contact, outgoingSub))
+    return isPublicContact(p.contact) && !p.online && !p.approved ? "proposed" : null
   return p.online && isPersonalContact(p.online, outgoingSub) ? "link" : "portal"
 }
 
@@ -104,11 +116,19 @@ export function earlierCopyUntil(proposal: Pick<Request, "status"> | undefined) 
     : "solo dopo che la proposta di scheda, ancora da inviare, è stata inviata e PoliNetwork l’ha approvata"
 }
 
+const unacceptedInvitation = (q: Request) => q.membershipSource === "invite" && !q.remove && !q.accepted
+
 /**
  * The invitations and proposals about representatives that leaving closes, decided or not by whoever they concern: the
- * viewer's own, never those made as the Direttivo.
+ * viewer's own, never those made as the Direttivo. An invitation no one accepted may have expired while it still reads
+ * as open: one as responsible is left out when the backend's `pendingSuccessors` no longer has it; for a collaborator's
+ * the page can't tell, so `mayHaveExpired` says it.
  */
-export const closedByLeaving = (requests: readonly Request[], sub: string) =>
+export const closedByLeaving = (
+  requests: readonly Request[],
+  sub: string,
+  { pendingSuccessors }: Pick<HandoverChecklist, "pendingSuccessors">
+) =>
   requests
     .filter(
       (q) =>
@@ -116,10 +136,14 @@ export const closedByLeaving = (requests: readonly Request[], sub: string) =>
         q.by === sub &&
         q.targetSub !== sub &&
         !q.staffProposal &&
-        (q.status === "submitted" || q.status === "changes")
+        (q.status === "submitted" || q.status === "changes") &&
+        (!unacceptedInvitation(q) ||
+          q.role !== "responsible" ||
+          pendingSuccessors.some((successor) => successor.requestId === q.id))
     )
     .map((q) => ({
       id: q.id,
+      mayHaveExpired: unacceptedInvitation(q) && q.role !== "responsible",
       what: q.remove ? "Rimozione" : q.membershipSource === "invite" ? "Invito" : "Cambio di ruolo",
       name: q.targetName || q.email || q.targetEmail,
     }))

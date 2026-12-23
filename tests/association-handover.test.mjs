@@ -186,7 +186,13 @@ void test("a personal contact's row says where its earlier version still shows, 
     stale: false,
     ...fields,
   })
-  const row = (fields, online = null) => ({ id: "1", source: "listed", contact: contact(fields), online })
+  const row = (fields, online = null, approved = true) => ({
+    id: "1",
+    source: "listed",
+    contact: contact(fields),
+    online,
+    approved,
+  })
   const old = contact({ name: "Anna", phone: "+39 02 1234" })
   assert.equal(earlierCopy(row({ name: "Anna", phone: "+39 02 1234" }, old), "a"), null)
   assert.equal(earlierCopy(row({ name: "Luca" }, old), "a"), "changed")
@@ -196,6 +202,9 @@ void test("a personal contact's row says where its earlier version still shows, 
   assert.equal(earlierCopy({ id: "1", source: "published", contact: old }, "a"), "removed")
   assert.equal(earlierCopy(row({ linkedSub: "b" }, contact({ linkedSub: "a" })), "a"), "link")
   assert.equal(earlierCopy(row({ name: "Anna" }), "a"), null)
+  // Only in the proposal: new, or renamed while it was made public, with the old copy still in the portal.
+  assert.equal(earlierCopy(row({ name: "Luca" }, null, false), "a"), "proposed")
+  assert.equal(earlierCopy(row({ name: "Luca", visibility: "polinetwork" }, null, false), "a"), null)
   // Impersonal, and not on the website: those who saw it before it was made public still do.
   assert.equal(earlierCopy(row({}), "a"), "portal")
   assert.equal(earlierCopy({ id: "1", source: "unknown" }, "a"), null)
@@ -232,13 +241,19 @@ void test("leaving names the invitations and role changes it closes, not the acc
       q({ id: "access", kind: "access" }),
       q({ id: "other", by: "b" }),
       q({ id: "done", status: "approved" }),
+      q({ id: "waiting", membershipSource: "invite", role: "responsible", email: "eva@example.org" }),
+      q({ id: "expired", membershipSource: "invite", role: "responsible", email: "ugo@example.org" }),
+      q({ id: "collaborator", membershipSource: "invite", role: "collaborator", email: "ida@example.org" }),
     ],
-    "a"
+    "a",
+    { pendingSuccessors: [{ requestId: "waiting" }] }
   )
   assert.deepEqual(closing, [
-    { id: "invite", what: "Invito", name: "luca@example.org" },
-    { id: "role", what: "Cambio di ruolo", name: "Sara" },
-    { id: "removal", what: "Rimozione", name: "Sara" },
+    { id: "invite", mayHaveExpired: false, what: "Invito", name: "luca@example.org" },
+    { id: "role", mayHaveExpired: false, what: "Cambio di ruolo", name: "Sara" },
+    { id: "removal", mayHaveExpired: false, what: "Rimozione", name: "Sara" },
+    { id: "waiting", mayHaveExpired: false, what: "Invito", name: "eva@example.org" },
+    { id: "collaborator", mayHaveExpired: true, what: "Invito", name: "ida@example.org" },
   ])
 })
 
