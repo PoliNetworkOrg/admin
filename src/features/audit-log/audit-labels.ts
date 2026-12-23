@@ -16,6 +16,7 @@ export const AREA_LABEL = {
   me: "My area",
   associationPortal: "Associations",
   associationEvents: "Association events",
+  associationPromotions: "Association promotions",
 } satisfies Record<AuditArea, string>
 
 export const OUTCOME = {
@@ -90,6 +91,9 @@ const ACTIONS = new Map([
   ["associationEvents.command", "Changed association event"],
   ["associationEvents.uploadPoster", "Uploaded event poster"],
   ["associationEvents.move", "Moved event with a merge"],
+  ["associationPromotions.create", "Created promotion request"],
+  ["associationPromotions.command", "Changed promotion request"],
+  ["associationPromotions.uploadPoster", "Uploaded promotion poster"],
   ["web.acknowledgements.projects.create", "Added Ringraziamenti project"],
   ["web.acknowledgements.projects.update", "Edited Ringraziamenti project"],
   ["web.acknowledgements.projects.reorder", "Reordered Ringraziamenti projects"],
@@ -238,6 +242,7 @@ const TARGET_TYPES = new Map([
   ["web.association", "Association"],
   ["web.association.settings", "Association portal contacts"],
   ["web.association.event", "Association event"],
+  ["web.association.promotion", "Promotion request"],
   ["web.acknowledgementProject", "Ringraziamenti project"],
   ["web.acknowledgementProjects", "Ringraziamenti projects"],
   ["web.acknowledgementSection", "Ringraziamenti section"],
@@ -289,10 +294,28 @@ const PORTAL_COMMANDS = new Map([
   ["collaboration", "Changed association collaborations"],
 ])
 
+/** `associationPromotions.command` likewise records its command in `action` (backend#279): each has its own name. */
+const PROMOTION_COMMANDS = new Map([
+  ["save", "Saved promotion request"],
+  ["submit", "Submitted promotion request"],
+  ["withdraw", "Withdrew promotion request"],
+  ["comment", "Commented on promotion request"],
+  ["requestChanges", "Requested changes to promotion"],
+  ["approve", "Approved promotion"],
+  ["reject", "Rejected promotion"],
+  ["schedule", "Scheduled promotion"],
+  ["markPublished", "Marked promotion published"],
+])
+const COMMANDS_BY_PROCEDURE = new Map([
+  ["associationPortal.command", PORTAL_COMMANDS],
+  ["associationPromotions.command", PROMOTION_COMMANDS],
+])
+
 /** An event's action, named by the command it ran where the procedure runs many ("Changed association contacts"). */
 export function eventActionLabel(event: Pick<AuditEvent, "action" | "input">) {
-  const command = event.action === "associationPortal.command" ? portalCommand.safeParse(event.input) : null
-  return (command?.success && PORTAL_COMMANDS.get(command.data.action)) || actionLabel(event.action)
+  const commands = COMMANDS_BY_PROCEDURE.get(event.action)
+  const command = commands ? portalCommand.safeParse(event.input) : null
+  return (command?.success && commands?.get(command.data.action)) || actionLabel(event.action)
 }
 
 function isArea(value: string): value is AuditArea {

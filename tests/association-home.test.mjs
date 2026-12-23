@@ -32,7 +32,7 @@ const ALFA = "ad324998-e174-40f9-bf42-a8edb86a5b31"
 const BETA = "911846f9-c589-4b6c-9892-ffdeaafcfc7f"
 /** Every kind of the backend's: the table is checked against its type. */
 const homeItemKinds = Object.keys(HOME_URGENCY).sort()
-const DETAIL_TABS = ["home", "profile", "contacts", "events", "requests", "members", "activity"]
+const DETAIL_TABS = ["home", "profile", "contacts", "events", "promozioni", "requests", "members", "activity"]
 const OPERATOR = ["admin:access", "associations:review"]
 const user = { sub: "local-user", name: "Utente", email: "utente@example.org" }
 const approver = { sub: "local-operator", name: "Operator", operator: true }
@@ -62,6 +62,8 @@ void test("every kind has a sentence and leads where it is resolved", () => {
     const target = item({ kind })
     const to = copy.destination(target)
     if (to.to === "/dashboard/associations/events/$eventId") assert.equal(to.params.eventId, target.targetId, kind)
+    else if (to.to === "/dashboard/associations/promotions/$promotionId")
+      assert.equal(to.params.promotionId, target.targetId, kind)
     else {
       assert.equal(to.to, "/dashboard/associations/$id", kind)
       assert.equal(to.params.id, ALFA, kind)
@@ -256,7 +258,19 @@ void test("agent mode: a responsible gets every kind, sorted as the backend sort
 
 void test("agent mode: a collaborator sees only what collaborators act on", async () => {
   const { items } = await home("collaborator").load()
-  assert.deepEqual(new Set(items.map((i) => i.kind)), new Set(["event.changes", "event.draft", "event.upcoming"]))
+  // A collaborator's own draft promotion is theirs to finish; the rest every representative sees.
+  assert.deepEqual(
+    new Set(items.map((i) => i.kind)),
+    new Set([
+      "event.changes",
+      "event.draft",
+      "event.upcoming",
+      "promotion.changes",
+      "promotion.draft",
+      "promotion.published",
+      "promotion.scheduled",
+    ])
+  )
   assert.ok(items.every((i) => i.associationId === ALFA))
 })
 
@@ -444,13 +458,14 @@ void test("agent mode: an operator gets the Direttivo's draft for an association
 })
 
 void test("a row names what it is about where the page knows it: an event, a request, a contact", () => {
-  const [a, b, c, d] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()]
+  const [a, b, c, d, e] = Array.from({ length: 5 }, () => randomUUID())
   const named = {
     events: [
       { id: a, content: { title: "Cena sociale" }, published: { content: { title: "Cena di Natale" } } },
       { id: b, content: { title: " " }, published: null },
     ],
     requests: [{ id: c, title: "Richiesta di accesso" }],
+    promotions: [{ id: e, content: { title: "Aperitivo" } }],
     contacts: [{ id: d, label: "Tesoreria" }],
   }
   const title = (kind, targetId) => homeItemTitle(item({ kind, targetId }), named)
@@ -460,6 +475,8 @@ void test("a row names what it is about where the page knows it: an event, a req
   assert.equal(title("event.upcoming", b), "Evento senza titolo")
   assert.equal(title("event.changes", randomUUID()), null)
   assert.equal(title("access.toConfirm", c), "Richiesta di accesso")
+  assert.equal(title("promotion.draft", e), "Aperitivo")
+  assert.equal(title("promotion.draft", a), null)
   assert.equal(title("contact.stale", d), "Tesoreria")
   assert.equal(title("contact.stale", null), null)
   // Two drafts of the same kind get different titles, so their rows no longer read the same.

@@ -4,10 +4,11 @@ import { TRPCError } from "@trpc/server"
 
 import { lastMonths, monthOf } from "../../lib/calendar.ts"
 import { withAssociationEmail } from "./portal-form.ts"
-import type { PortalApi, PortalEventsApi } from "./portal.api.server"
+import type { PortalApi, PortalEventsApi, PortalPromotionsApi } from "./portal.api.server"
 import * as C from "./portal.contract.ts"
 import { type CalendarEvent, createEventService, memoryEventStore } from "./portal.fake-events.server.ts"
 import { createHomeService, homeSampleRecords } from "./portal.fake-home.server.ts"
+import { createPromotionService, type SampleExam, type StoredPromotion } from "./portal.fake-promotions.server.ts"
 import {
   createAssociationService,
   type Mail,
@@ -64,6 +65,34 @@ function course(
   active = true
 ): C.CatalogueCourse {
   return { code, name, level, school, regulation, campuses, active }
+}
+
+/** A few of this academic year's Polimi exams (`polimi_exams`), with the courses whose tracks include them. */
+export const SAMPLE_EXAMS: SampleExam[] = [
+  { examCode: "054321", nameIt: "Analisi Matematica 1", nameEn: "Mathematical Analysis 1", courses: [531, 514, 507] },
+  { examCode: "054322", nameIt: "Fondamenti di Informatica", nameEn: "Computer Science Fundamentals", courses: [531] },
+  {
+    examCode: "089999",
+    nameIt: "Algoritmi e Principi dell’Informatica",
+    nameEn: "Algorithms and Principles of Computer Science",
+    courses: [531],
+  },
+  { examCode: "052500", nameIt: "Fisica Sperimentale", nameEn: "Experimental Physics", courses: [514, 507] },
+  { examCode: "095911", nameIt: "Ingegneria del Software 2", nameEn: "Software Engineering 2", courses: [542] },
+]
+/** Telegram groups the bot knows (`tg_groups`), as the reviewers' search finds them. */
+export const SAMPLE_GROUPS: C.PromotionGroup[] = [
+  group(-1001234500531, "Ingegneria Informatica", "ingegneria-informatica", ["Triennale", "531"]),
+  group(-1001234500542, "Computer Science and Engineering", "cse", ["Magistrale", "542"]),
+  group(-1001234500514, "Ingegneria Aerospaziale", "aerospaziale", ["Triennale", "514"]),
+  group(-1001234501021, "Design della Comunicazione", "design-comunicazione", ["Triennale", "1021"]),
+  group(-1001234509001, "PoliNetwork · Triennali", "triennali", ["Generale"]),
+  group(-1001234509002, "PoliNetwork · Magistrali", "magistrali", ["Generale"]),
+  group(-1001234554321, "Analisi Matematica 1", "analisi-1", ["Esame", "054321"]),
+  group(-1001234554322, "Fondamenti di Informatica", "fondinf", ["Esame", "054322"]),
+]
+function group(telegramId: number, title: string, tag: string, labels: string[]): C.PromotionGroup {
+  return { telegramId, title, tag, labels }
 }
 
 /**
@@ -304,6 +333,16 @@ export function createPortalFixture(
   // Every "Da fare" kind has a sample (`homeSampleRecords`).
   if (samples && homeSamples)
     for (const record of homeSampleRecords(user, scenario, profile)) records.set(record.id, record)
+  /**
+   * As the backend, in the transaction that archives or deletes an association: its open promotions are withdrawn, and
+   * a restore reopens none. A merge moves them to the destination instead.
+   */
+  function afterChange(before: Record, after: Record) {
+    const open = (r: Record) => !r.deletedAt && r.status !== "archived"
+    if (after.mergedInto && !before.mergedInto) promotions.moveAssociation(after.id, after.mergedInto)
+    else if (open(before) && !open(after))
+      promotions.retireAssociation(after.id, after.deletedAt ? "Associazione eliminata" : "Associazione archiviata")
+  }
   const store: Store = {
     list: async () => structuredClone([...records.values()]),
     get: async (id) => structuredClone(records.get(id) ?? null),
@@ -359,6 +398,7 @@ export function createPortalFixture(
         )
       const result = operation(next, { mail, recentRequests, recentInvitation })
       records.set(id, next)
+      afterChange(record, next)
       for (const message of mail) console.info("[agent] Mail associazioni:", message.subject)
       return result
     },
@@ -371,6 +411,8 @@ export function createPortalFixture(
       const result = operation(sourceCopy, destinationCopy)
       records.set(from, sourceCopy)
       records.set(to, destinationCopy)
+      afterChange(source, sourceCopy)
+      afterChange(destination, destinationCopy)
       if (moveEvents) moveEvents(eventStore.moveAssociation(from, to))
       return result
     },
@@ -413,22 +455,38 @@ export function createPortalFixture(
     },
     async () => structuredClone(catalogue)
   )
-  const eventStore = memoryEventStore(
-    store,
-    samples
-      ? sampleEvents(id, member, partnerId, new URL("/association-preview/torneo-scacchi.webp", dashboardUrl).href)
-      : []
-  )
+  const chessPoster = new URL("/association-preview/torneo-scacchi.webp", dashboardUrl).href
+  const eventStore = memoryEventStore(store, samples ? sampleEvents(id, member, partnerId, chessPoster) : [])
   const events = createEventService(eventStore, store, dashboardUrl.origin, isFakeUpload)
+  const promotions = createPromotionService(
+    {
+      registry: store,
+      catalogue: async () => structuredClone(catalogue),
+      exams: SAMPLE_EXAMS,
+      groups: SAMPLE_GROUPS,
+      event: (eventId) => eventStore.event(eventId),
+      isUpload: isFakeUpload,
+    },
+    samples ? samplePromotions(id, member, partnerId, chessPoster) : []
+  )
   return {
     service,
     events,
-    home: createHomeService(store, events),
-    /** As the backend's: `override` is an operator who also holds `associations:override` (the Master Admin). */
+    promotions,
+    home: createHomeService(store, events, promotions),
+    /**
+     * As the backend's: `override` is an operator who also holds `associations:override` (the Master Admin);
+     * `promotionReviewer` holds `associations:promotions:review`, with or without `associations:review`.
+     */
     viewer(user: User, permissions: readonly string[]): Viewer {
-      const operator =
-        scenario === "operator" && permissions.includes("admin:access") && permissions.includes("associations:review")
-      return { ...user, operator, override: operator && permissions.includes("associations:override") }
+      const admin = scenario === "operator" && permissions.includes("admin:access")
+      const operator = admin && permissions.includes("associations:review")
+      return {
+        ...user,
+        operator,
+        override: operator && permissions.includes("associations:override"),
+        promotionReviewer: admin && permissions.includes("associations:promotions:review"),
+      }
     },
     /** For tests: another account at an address that one already uses, as PoliNetwork Auth may have. */
     addAccount(account: { sub: string; name: string; email: string }) {
@@ -601,6 +659,231 @@ function sampleEvents(alfa: string, author: C.Member, beta: string, chessPoster:
 }
 type EventStatus = C.EventStatus
 
+/**
+ * One promotion request in each state across Alfa and Beta. Alfa's published one sits in the Ingegneria Informatica
+ * group three days ago, so approving its submitted one (eight days ahead, same group) shows a 15-day conflict; its
+ * scheduled one, from the chess tournament, holds the Triennali group in two days, so scheduling Beta's approved one
+ * earlier than its desired date clashes there too.
+ */
+function samplePromotions(alfa: string, author: C.Member, beta: string, chessPoster: string): StoredPromotion[] {
+  const now = Date.now()
+  const at = (days: number, hour = 18) => {
+    const day = new Date(now + days * 86_400_000)
+    day.setUTCHours(hour, 0, 0, 0)
+    return day.toISOString()
+  }
+  const created = new Date(now - 6 * 86_400_000).toISOString()
+  const reviewer = { sub: "sample-direttivo", name: "Laura Neri" }
+  const marco = { sub: "sample-beta", name: "Marco Rossi" }
+  const [INFORMATICA, TRIENNALI, FONDINF] = [-1001234500531, -1001234509001, -1001234554322]
+  const promotion = (
+    id: string,
+    associationId: string,
+    by: { sub: string; name: string },
+    status: StoredPromotion["status"],
+    content: Partial<C.PromotionContent> & Pick<C.PromotionContent, "title" | "targets" | "desiredAt">,
+    fields: Partial<StoredPromotion> = {},
+    steps: [C.PromotionStatus, string, Partial<C.PromotionTransition & { actorSub: string }>?][] = []
+  ): StoredPromotion => {
+    const history: [C.PromotionStatus, string, Partial<C.PromotionTransition & { actorSub: string }>?][] = [
+      ["draft", ""],
+      ...steps,
+    ]
+    let from: C.PromotionStatus | null = null
+    return {
+      id,
+      associationId,
+      eventId: null,
+      authorSub: by.sub,
+      authorName: by.name,
+      submittedBySub: status === "draft" ? null : by.sub,
+      status,
+      revision: history.length - 1,
+      content: {
+        text: `${content.title}: tutte le informazioni nel link qui sotto. Vi aspettiamo!`,
+        link: "https://example.org/iniziativa",
+        poster: null,
+        deadlineAt: null,
+        noteForReviewers: "",
+        ...content,
+      },
+      resolution: null,
+      scheduledAt: null,
+      published: null,
+      createdAt: created,
+      updatedAt: created,
+      transitions: history.map(([to, body, extra]) => {
+        const reviewed = !["draft", "submitted", "withdrawn"].includes(to)
+        const actor = reviewed ? reviewer : by
+        const t = {
+          id: randomUUID(),
+          kind: "transition" as const,
+          from,
+          to,
+          at: created,
+          actorSub: actor.sub,
+          actorName: actor.name,
+          body,
+          internal: false,
+          data: null,
+          ...extra,
+        }
+        from = to
+        return t
+      }),
+      ...fields,
+    }
+  }
+  const sent: [C.PromotionStatus, string][] = [["submitted", ""]]
+  return [
+    promotion("3f6b1c2d-8e4a-4b5c-9d7e-1a2b3c4d5e01", alfa, author, "draft", {
+      title: "Corso di fotografia: iscrizioni aperte",
+      targets: [{ kind: "courseBroadcast", courseCode: 1021 }],
+      desiredAt: at(10),
+    }),
+    promotion(
+      "3f6b1c2d-8e4a-4b5c-9d7e-1a2b3c4d5e02",
+      alfa,
+      author,
+      "submitted",
+      {
+        title: "Conferenza sull’intelligenza artificiale",
+        targets: [{ kind: "courseAll", courseCode: 531 }, { kind: "poliassociazioni" }],
+        desiredAt: at(8),
+        noteForReviewers: "Se possibile, prima delle 18.",
+      },
+      {},
+      [
+        ...sent,
+        [
+          "submitted",
+          "Controllato: il gruppo di Informatica ha già avuto una promozione di recente.",
+          {
+            kind: "comment",
+            from: null,
+            to: null,
+            actorSub: reviewer.sub,
+            actorName: reviewer.name,
+            internal: true,
+          },
+        ],
+      ]
+    ),
+    promotion(
+      "3f6b1c2d-8e4a-4b5c-9d7e-1a2b3c4d5e03",
+      alfa,
+      author,
+      "changes_requested",
+      {
+        title: "Cena sociale",
+        targets: [{ kind: "levelGeneral", level: "bachelor" }],
+        desiredAt: at(20),
+      },
+      {},
+      [...sent, ["changes_requested", "Accorciate il testo e aggiungete il link alle iscrizioni."]]
+    ),
+    promotion(
+      "3f6b1c2d-8e4a-4b5c-9d7e-1a2b3c4d5e04",
+      alfa,
+      author,
+      "scheduled",
+      {
+        title: "Torneo di scacchi",
+        text: "Un pomeriggio di partite a scacchi aperto a chiunque voglia mettersi alla prova. Ci troviamo a Milano Leonardo. Le iscrizioni si fanno sul posto.",
+        poster: chessPoster,
+        targets: [{ kind: "levelGeneral", level: "bachelor" }, { kind: "poliassociazioni" }],
+        desiredAt: at(2),
+      },
+      {
+        eventId: "cc10b8fc-17c8-4938-b184-1e2f78b19bd3",
+        scheduledAt: at(2),
+        resolution: {
+          groups: [
+            { targetIndex: 0, telegramId: TRIENNALI, title: "PoliNetwork · Triennali" },
+            { targetIndex: 1, telegramId: null, title: "PoliAssociazioni" },
+          ],
+        },
+      },
+      [...sent, ["approved", ""], ["scheduled", "", { data: { at: at(2) } }]]
+    ),
+    promotion(
+      "3f6b1c2d-8e4a-4b5c-9d7e-1a2b3c4d5e05",
+      alfa,
+      author,
+      "published",
+      {
+        title: "Torneo di Go",
+        targets: [{ kind: "courseAll", courseCode: 531 }],
+        desiredAt: at(-3),
+      },
+      {
+        scheduledAt: at(-3),
+        resolution: { groups: [{ targetIndex: 0, telegramId: INFORMATICA, title: "Ingegneria Informatica" }] },
+        published: {
+          at: at(-3),
+          links: [{ telegramId: INFORMATICA, title: "Ingegneria Informatica", url: "https://t.me/c/1234500531/4821" }],
+        },
+      },
+      [
+        ...sent,
+        ["approved", ""],
+        ["scheduled", "", { data: { at: at(-3) } }],
+        ["published", "", { data: { at: at(-3) } }],
+      ]
+    ),
+    promotion(
+      "3f6b1c2d-8e4a-4b5c-9d7e-1a2b3c4d5e06",
+      beta,
+      marco,
+      "approved",
+      {
+        title: "Hackathon d’inverno",
+        targets: [
+          { kind: "levelGeneral", level: "bachelor" },
+          { kind: "examGroup", examCode: "054322", courseCode: 531 },
+        ],
+        desiredAt: at(20),
+        deadlineAt: at(24),
+      },
+      {
+        resolution: {
+          groups: [
+            { targetIndex: 0, telegramId: TRIENNALI, title: "PoliNetwork · Triennali" },
+            { targetIndex: 1, telegramId: FONDINF, title: "Fondamenti di Informatica" },
+          ],
+        },
+      },
+      [...sent, ["approved", ""]]
+    ),
+    promotion(
+      "3f6b1c2d-8e4a-4b5c-9d7e-1a2b3c4d5e07",
+      beta,
+      marco,
+      "rejected",
+      {
+        title: "Vendita di felpe",
+        targets: [{ kind: "other", description: "Bacheca degli annunci del Politecnico" }],
+        desiredAt: at(-1),
+      },
+      {},
+      [...sent, ["rejected", "Le vendite non rientrano nelle promozioni previste dal regolamento."]]
+    ),
+    promotion(
+      "3f6b1c2d-8e4a-4b5c-9d7e-1a2b3c4d5e08",
+      beta,
+      marco,
+      "withdrawn",
+      {
+        title: "Serata di benvenuto",
+        targets: [{ kind: "poliassociazioni" }],
+        desiredAt: at(5),
+      },
+      {},
+      [...sent, ["withdrawn", ""]]
+    ),
+  ]
+}
+
 const fixtures = new Map<string, ReturnType<typeof createPortalFixture>>()
 function fixtureFor(user: User, scenario: Scenario) {
   let fixture = fixtures.get(scenario)
@@ -689,6 +972,34 @@ export function fakePortalEventsApi(user: User, permissions: readonly string[], 
       const allowed = viewer.operator || (associationId && (await events.canPropose(viewer, associationId)))
       if (!allowed) throw new TRPCError({ code: "FORBIDDEN" })
       const url = `https://example.org/event-poster-${randomUUID()}.png`
+      fakePosters.add(url)
+      return { url }
+    },
+  }
+}
+
+export function fakePortalPromotionsApi(
+  user: User,
+  permissions: readonly string[],
+  scenario: Scenario
+): PortalPromotionsApi {
+  const fixture = fixtureFor(user, scenario)
+  const { promotions, events } = fixture
+  const viewer = fixture.viewer(user, permissions)
+  return {
+    list: ({ associationId }) => promotions.list(viewer, associationId),
+    get: ({ id }) => promotions.get(viewer, id),
+    queue: (input) => promotions.queue(viewer, input),
+    create: (input) => promotions.create(viewer, C.promotionCreateSchema.parse(input)),
+    command: (input) => promotions.command(viewer, C.promotionCommandSchema.parse(input)),
+    checkGroups: (input) => promotions.checkGroups(viewer, input),
+    searchGroups: ({ query }) => promotions.searchGroups(viewer, query),
+    searchExams: ({ query, courseCode }) => promotions.searchExams(query, courseCode),
+    // As for event posters: only a representative of an active association uploads one.
+    uploadPoster: async (input: FormData) => {
+      const associationId = C.refSchema.parse({ id: input.get("associationId") }).id
+      if (!(await events.canPropose(viewer, associationId))) throw new TRPCError({ code: "FORBIDDEN" })
+      const url = `https://example.org/promotion-poster-${randomUUID()}.png`
       fakePosters.add(url)
       return { url }
     },

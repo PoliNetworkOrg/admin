@@ -638,6 +638,20 @@ const profileLinkClass =
 
 type RepresentationRole = (typeof roleOptions)[number]["value"]
 
+/** Runs a dialog's submission and says while it runs, so its fields stay as they were sent. */
+export function useSubmission() {
+  const [submitting, setSubmitting] = useState(false)
+  const submit = async (send: () => Promise<void>) => {
+    setSubmitting(true)
+    try {
+      await send()
+    } finally {
+      setSubmitting(false)
+    }
+  }
+  return [submitting, submit] as const
+}
+
 export function ReasonDialog({
   title,
   description,

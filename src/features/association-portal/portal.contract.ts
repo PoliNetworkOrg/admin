@@ -546,3 +546,191 @@ export const posterFormSchema = z.instanceof(FormData).transform((form, ctx) => 
 export type ProfileInput = z.infer<typeof profileInputSchema>
 export type Command = z.infer<typeof commandSchema>
 export type EventCommand = z.infer<typeof eventCommandSchema>
+
+// Promotion requests (the backend's `associationPromotions` router): RRI reg. 4 art. 7. An association asks
+// PoliNetwork to post a message in its channels and groups; a reviewer (`associations:promotions:review`) confirms the
+// Telegram groups, schedules it and marks it published once posted by hand.
+type PromotionsOutput = ApiOutput["associationPromotions"]
+type PromotionsInput = ApiInput["associationPromotions"]
+/** `transitions`: internal notes only for reviewers, and the lists leave the history out. */
+export type Promotion = PromotionsOutput["get"]
+export type PromotionStatus = Promotion["status"]
+export type PromotionContent = Promotion["content"]
+export type PromotionTarget = PromotionContent["targets"][number]
+export type PromotionTargetKind = PromotionTarget["kind"]
+export type PromotionLevel = Extract<PromotionTarget, { kind: "levelGeneral" }>["level"]
+/**
+ * A confirmed destination: for a group target, a Telegram group the bot knows; for a channel, a name; for "other", the
+ * Telegram group if it is one (the 15-day rule then applies), otherwise a name.
+ */
+export type PromotionGroupChoice = NonNullable<Promotion["resolution"]>["groups"][number]
+export type PromotionTransition = Promotion["transitions"][number]
+/** `at`: when the other promotion is (or was) posted there. `nextFreeAt`: the first free time from the requested one. */
+export type PromotionConflict = PromotionsOutput["checkGroups"]["conflicts"][number]
+export type PromotionGroup = PromotionsOutput["searchGroups"][number]
+export type PromotionExam = PromotionsOutput["searchExams"][number]
+export type PromotionCommand = z.infer<typeof promotionCommandSchema>
+export type PromotionQueueFilter = z.infer<typeof promotionQueueSchema>
+export const promotionStatuses = everyMember<PromotionStatus>()([
+  "draft",
+  "submitted",
+  "changes_requested",
+  "approved",
+  "scheduled",
+  "published",
+  "rejected",
+  "withdrawn",
+])
+export const promotionStatus = z.enum(promotionStatuses)
+/** Telegram's limits: a message, or the caption of a photo (a promotion with a poster). */
+export const PROMOTION_TEXT_MAX = 4096
+export const PROMOTION_CAPTION_MAX = 1024
+export const PROMOTION_TITLE_MAX = 120
+/** `PROMOTION_MIN_NOTICE_DAYS` in the backend: at submission, the desired date is at least this far ahead. */
+export const PROMOTION_MIN_NOTICE_DAYS = 3
+/** RRI c. 8: two promotions in the same Telegram group at least this far apart, whichever association sent them. */
+export const PROMOTION_GROUP_GAP_DAYS = 15
+export const MAX_PROMOTION_TARGETS = 10
+export const promotionLevels = everyMember<PromotionLevel>()(["bachelor", "master", "single-cycle", "bachelor-master"])
+/** The channel types of c. 5, in the order the form offers them. */
+export const promotionTargetKinds = everyMember<PromotionTargetKind>()([
+  "poliassociazioni",
+  "courseBroadcast",
+  "courseAll",
+  "levelGeneral",
+  "examGroup",
+  "other",
+])
+/**
+ * The target kinds that always name a Telegram group. The 15-day rule covers their groups, and the one confirmed for an
+ * "other", if any; never channels.
+ */
+export const PROMOTION_GROUP_KINDS = [
+  "courseAll",
+  "levelGeneral",
+  "examGroup",
+] as const satisfies readonly PromotionTargetKind[]
+export const promotionTargetSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("poliassociazioni") }),
+  z.object({ kind: z.literal("courseBroadcast"), courseCode: z.number().int() }),
+  z.object({ kind: z.literal("courseAll"), courseCode: z.number().int() }),
+  z.object({ kind: z.literal("levelGeneral"), level: z.enum(promotionLevels) }),
+  /** An exam's code in `polimi_exams` (six digits), optionally narrowed to one course's tracks. */
+  z.object({
+    kind: z.literal("examGroup"),
+    examCode: z.string().regex(/^[0-9]{6}$/),
+    courseCode: z.number().int().nullable(),
+  }),
+  z.object({ kind: z.literal("other"), description: storedText(z.string().trim().min(1).max(300)) }),
+]) satisfies z.ZodType<PromotionTarget>
+const promotionInstant = z.iso
+  .datetime({ offset: true })
+  .refine((s) => !/\.\d{4,}/.test(s), "Give the time to the millisecond at most")
+export const promotionContentSchema = z
+  .object({
+    title: storedText(z.string().trim().min(1).max(PROMOTION_TITLE_MAX)),
+    /** The message as posted. */
+    text: storedText(z.string().trim().min(1).max(PROMOTION_TEXT_MAX)),
+    link: httpUrl.nullable(),
+    /** Only a poster uploaded through the portal, or the poster of the event the promotion comes from. */
+    poster: httpUrl.nullable(),
+    targets: z.array(promotionTargetSchema).min(1).max(MAX_PROMOTION_TARGETS),
+    desiredAt: promotionInstant,
+    deadlineAt: promotionInstant.nullable(),
+    noteForReviewers: storedText(z.string().trim().max(1000)).default(""),
+  })
+  .refine((c) => c.poster === null || c.text.length <= PROMOTION_CAPTION_MAX, {
+    message: "A message with a poster is at most 1024 characters",
+    path: ["text"],
+  }) satisfies z.ZodType<PromotionContent>
+export const promotionGroupChoiceSchema = z.object({
+  targetIndex: z.number().int().nonnegative(),
+  telegramId: z.number().int().nullable(),
+  title: storedText(z.string().trim().min(1).max(200)),
+}) satisfies z.ZodType<PromotionGroupChoice>
+export const promotionListInputSchema = z.object({ associationId: commandUuid }) satisfies z.ZodType<
+  PromotionsInput["list"]
+>
+/** The reviewers' queue: every association, optionally one status and a range of desired dates. */
+export const promotionQueueSchema = z.object({
+  status: promotionStatus.optional(),
+  from: promotionInstant.optional(),
+  to: promotionInstant.optional(),
+}) satisfies z.ZodType<PromotionsInput["queue"]>
+/** The client picks the ID when the form opens, so a retried creation finds the promotion it already made. */
+export const promotionCreateSchema = z.object({
+  id: commandUuid,
+  associationId: commandUuid,
+  content: promotionContentSchema,
+  eventId: commandUuid.optional(),
+}) satisfies z.ZodType<PromotionsInput["create"]>
+const promotionBase = { id: commandUuid, revision: z.number().int().nonnegative() }
+export const promotionCommandSchema = z.discriminatedUnion("action", [
+  z.object({ ...promotionBase, action: z.literal("save"), content: promotionContentSchema }),
+  z.object({ ...promotionBase, action: z.literal("submit") }),
+  z.object({ ...promotionBase, action: z.literal("withdraw") }),
+  z.object({ ...promotionBase, action: z.literal("comment"), body: reason, internal: z.boolean().default(false) }),
+  z.object({ ...promotionBase, action: z.literal("requestChanges"), reason }),
+  z.object({
+    ...promotionBase,
+    action: z.literal("approve"),
+    groups: z.array(promotionGroupChoiceSchema).min(1).max(100),
+  }),
+  z.object({ ...promotionBase, action: z.literal("reject"), reason }),
+  z.object({ ...promotionBase, action: z.literal("schedule"), at: promotionInstant }),
+  z.object({
+    ...promotionBase,
+    action: z.literal("markPublished"),
+    at: promotionInstant,
+    links: z.array(z.object({ resolutionIndex: z.number().int().nonnegative(), url: httpUrl.nullable() })).max(100),
+  }),
+]) satisfies z.ZodType<PromotionsInput["command"]>
+/** Commands a representative sends (`changePortalPromotion`); a comment from them is never internal. */
+export const representativePromotionActions = [
+  "save",
+  "submit",
+  "withdraw",
+  "comment",
+] as const satisfies readonly PromotionAction[]
+/** Commands a reviewer sends (`reviewPortalPromotion`), the only ones that may carry an internal note. */
+export const reviewerPromotionActions = [
+  "comment",
+  "requestChanges",
+  "approve",
+  "reject",
+  "schedule",
+  "markPublished",
+] as const satisfies readonly PromotionAction[]
+type PromotionAction = PromotionCommand["action"]
+type UncoveredPromotion = Exclude<
+  PromotionAction,
+  (typeof representativePromotionActions)[number] | (typeof reviewerPromotionActions)[number]
+>
+// Compile error if `promotionCommandSchema` gains an action that is in neither list.
+export const promotionActionsCovered: [UncoveredPromotion] extends [never] ? true : never = true
+const representativePromotionSet = new Set<string>(representativePromotionActions)
+const reviewerPromotionSet = new Set<string>(reviewerPromotionActions)
+/** What a representative may send: never a decision, never an internal note. */
+export const isRepresentativePromotionCommand = (command: { action: string; internal?: boolean }) =>
+  representativePromotionSet.has(command.action) && command.internal !== true
+export const isReviewerPromotionAction = (action: string) => reviewerPromotionSet.has(action)
+/** Before approving or scheduling: the conflicts the 15-day rule would refuse, changing nothing. */
+export const promotionCheckGroupsSchema = z.object({
+  promotionId: commandUuid,
+  groups: z.array(promotionGroupChoiceSchema).max(100),
+  at: promotionInstant,
+}) satisfies z.ZodType<PromotionsInput["checkGroups"]>
+export const promotionGroupSearchSchema = z.object({
+  query: storedText(z.string().trim().min(2).max(100)),
+}) satisfies z.ZodType<PromotionsInput["searchGroups"]>
+export const promotionExamSearchSchema = z.object({
+  query: storedText(z.string().trim().min(2).max(100)),
+  courseCode: z.number().int().optional(),
+}) satisfies z.ZodType<PromotionsInput["searchExams"]>
+/** The poster upload's string fields, for the MCP, which sends them with the file as FormData. */
+export const promotionPosterFieldsSchema = z.object({ associationId: z.uuid() })
+/** The poster upload for a promotion: as an event's, always for an association. */
+export const promotionPosterFormSchema = posterFormSchema.refine(
+  (form) => !!form.get("associationId"),
+  "Richiesta di caricamento non valida"
+)

@@ -58,7 +58,13 @@ function MyAreaRoute() {
       telegramId={user.telegramId}
       links={links}
       associations={
-        <MyAssociationsCard data={associations} approver={hasPermission(permissions, "associations:review")} />
+        <MyAssociationsCard
+          data={associations}
+          approver={
+            hasPermission(permissions, "associations:review") ||
+            hasPermission(permissions, "associations:promotions:review")
+          }
+        />
       }
       projects={projects}
     />

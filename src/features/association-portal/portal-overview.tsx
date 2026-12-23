@@ -10,7 +10,7 @@ import { formatMoment } from "./portal-dates"
 import { homeItemTitle, itemsFor, type LoadedHome } from "./portal-home"
 import { HOME_UNAVAILABLE, HomeItemList } from "./portal-home-ui"
 import { isOpenRequest, listStatusWidth, PortalBadge, RequestStatus, requestTitle } from "./portal-ui"
-import type { CalendarEvent, Detail, HomeItem, Request } from "./portal.contract"
+import type { CalendarEvent, Detail, HomeItem, Promotion, Request } from "./portal.contract"
 
 const overviewPanel = "min-w-0 overflow-hidden rounded-xl border border-(--pn-line) bg-(--pn-surface)"
 const overviewRow =
@@ -25,10 +25,12 @@ const shortcut = cn(buttonVariants({ variant: "ghost", size: "sm" }), "shrink-0 
 export function AssociationOverview({
   association,
   events: loaded,
+  promotions,
   home,
 }: {
   association: Detail
   events: CalendarEvent[] | "unavailable"
+  promotions: Promotion[] | "unavailable"
   home: LoadedHome
 }) {
   const params = { id: association.id }
@@ -53,10 +55,11 @@ export function AssociationOverview({
   const active = association.members.filter((member) => member.active)
   const responsible = active.filter((member) => member.role === "responsible").length
 
-  // An item names what it is about from what this page already holds: its event, request or contact.
+  // An item names what it is about from what this page already holds: its event, request, promotion or contact.
   const titles = {
     events,
     requests: association.requests.map((request) => ({ id: request.id, title: requestTitle(request) })),
+    promotions: promotions === "unavailable" ? [] : promotions,
     contacts: association.contacts,
   }
   const titleOf = (item: HomeItem) => {

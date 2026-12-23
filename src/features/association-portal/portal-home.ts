@@ -16,9 +16,9 @@ import {
 export type LoadedHome = Home | "unavailable"
 
 /** The area an item belongs to, which picks its icon. */
-export type HomeArea = "profile" | "requests" | "contacts" | "events" | "other"
-type DetailTab = "home" | "profile" | "contacts" | "events" | "requests" | "members" | "activity"
-/** Where an item is resolved: a tab of the association's page, or an event's page. */
+export type HomeArea = "profile" | "requests" | "contacts" | "events" | "promotions" | "other"
+type DetailTab = "home" | "profile" | "contacts" | "events" | "promozioni" | "requests" | "members" | "activity"
+/** Where an item is resolved: a tab of the association's page, an event's page or a promotion request's. */
 export type HomeDestination =
   | {
       to: "/dashboard/associations/$id"
@@ -26,6 +26,7 @@ export type HomeDestination =
       search: { tab: DetailTab; request?: string; contact?: string }
     }
   | { to: "/dashboard/associations/events/$eventId"; params: { eventId: string } }
+  | { to: "/dashboard/associations/promotions/$promotionId"; params: { promotionId: string } }
 
 const association = (item: HomeItem, tab: DetailTab, extra: { request?: string; contact?: string } = {}) =>
   ({ to: "/dashboard/associations/$id", params: { id: item.associationId }, search: { tab, ...extra } }) as const
@@ -37,6 +38,12 @@ const event = (item: HomeItem): HomeDestination =>
   item.targetId
     ? { to: "/dashboard/associations/events/$eventId", params: { eventId: item.targetId } }
     : association(item, "events")
+
+/** The promotion request's page; without one, the association's Promozioni tab. */
+const promotion = (item: HomeItem): HomeDestination =>
+  item.targetId
+    ? { to: "/dashboard/associations/promotions/$promotionId", params: { promotionId: item.targetId } }
+    : association(item, "promozioni")
 
 type HomeItemCopy = {
   area: HomeArea
@@ -50,6 +57,7 @@ const starts = (when: string, past: boolean) => (past ? `inizio previsto ${when}
 const proposal = (when: string) => `proposta creata ${when}`
 const request = (when: string) => `richiesta inviata ${when}`
 const draft = (when: string) => `bozza creata ${when}`
+const asked = (when: string) => `data chiesta: ${when}`
 
 /**
  * Every kind this version knows: a sentence (the association's name is shown beside it) and where it is resolved.
@@ -122,6 +130,30 @@ export const HOME_ITEMS = {
     date: starts,
     destination: event,
   },
+  "promotion.changes": {
+    area: "promotions",
+    text: "PoliNetwork ha chiesto modifiche a una richiesta di promozione",
+    date: asked,
+    destination: promotion,
+  },
+  "promotion.draft": {
+    area: "promotions",
+    text: "Completa e invia la bozza di una promozione",
+    date: asked,
+    destination: promotion,
+  },
+  "promotion.scheduled": {
+    area: "promotions",
+    text: "Una vostra promozione sarà pubblicata a breve",
+    date: (when, past) => (past ? `uscita prevista ${when}` : `esce ${when}`),
+    destination: promotion,
+  },
+  "promotion.published": {
+    area: "promotions",
+    text: "Una vostra promozione è stata pubblicata",
+    date: (when) => `pubblicata ${when}`,
+    destination: promotion,
+  },
 } satisfies { [K in HomeItemKind]: HomeItemCopy }
 
 /** A kind from a newer backend: shown, never dropped, and opened on the association's Home. */
@@ -144,14 +176,15 @@ export function homeItemWhen(item: HomeItem, now = Date.now()) {
 export const homeItemKey = (item: HomeItem) => `${item.kind}:${item.associationId}:${item.targetId ?? ""}`
 
 /**
- * What an association's Home can name an item by, from what its page already holds: an event's title, a request's
- * title, a contact's label. Null when nothing names it (the item's kind is then all a row says).
+ * What an association's Home can name an item by, from what its page already holds: an event's or a
+ * promotion's title, a request's title, a contact's label. Null when nothing names it (the item's kind is then all a row says).
  */
 export function homeItemTitle(
   item: HomeItem,
   named: {
     events: readonly { id: string; content: { title: string }; published: { content: { title: string } } | null }[]
     requests: readonly { id: string; title: string }[]
+    promotions: readonly { id: string; content: { title: string } }[]
     contacts: readonly { id: string; label: string }[]
   }
 ) {
@@ -162,6 +195,10 @@ export function homeItemTitle(
     // A reminder is about the event on the website, whatever a change being prepared calls it.
     const { content } = (item.kind === "event.upcoming" && event.published) || event
     return content.title.trim() || "Evento senza titolo"
+  }
+  if (item.kind.startsWith("promotion.")) {
+    const promotion = named.promotions.find((p) => p.id === item.targetId)
+    return promotion?.content.title.trim() || null
   }
   if (item.kind === "contact.stale") {
     const contact = named.contacts.find((c) => c.id === item.targetId)
@@ -307,6 +344,7 @@ export type CounterLink =
       search: { view: "requests"; filter: "ready"; kind: RequestQueueKind } | { view: "registry" }
     }
   | { to: "/dashboard/associations/events"; search: { status: "submitted" } }
+  | { to: "/dashboard/associations/promotions"; search: { status: "submitted" | "approved" | "scheduled" } }
 
 /**
  * The approvers' counters, in the order the tiles show them. A tile shows only when the backend sends its counter: each
@@ -341,6 +379,25 @@ export const COUNTER_TILES: {
     label: "Eventi",
     description: "Eventi da valutare",
     link: { to: "/dashboard/associations/events", search: { status: "submitted" } },
+  },
+  {
+    key: "promotions",
+    label: "Promozioni",
+    description: "Promozioni da valutare",
+    link: { to: "/dashboard/associations/promotions", search: { status: "submitted" } },
+  },
+  {
+    key: "promotionsToSchedule",
+    label: "Da programmare",
+    description: "Promozioni approvate",
+    link: { to: "/dashboard/associations/promotions", search: { status: "approved" } },
+  },
+  // The queue's scheduled ones: those whose time passed (the count) come first, by scheduled time (`sortQueue`).
+  {
+    key: "promotionsOverdue",
+    label: "In ritardo",
+    description: "Promozioni da segnare pubblicate",
+    link: { to: "/dashboard/associations/promotions", search: { status: "scheduled" } },
   },
 ]
 

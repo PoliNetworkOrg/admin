@@ -399,6 +399,17 @@ export const associationReviewMiddleware = createMiddleware({ type: "function" }
   })
 
 /**
+ * Association portal: review promotion requests (RRI reg. 4 art. 7 c. 9: the Direttivo or a commission it delegates
+ * to). Its own permission: `associations:review` alone does not open it.
+ */
+export const associationPromotionReviewMiddleware = createMiddleware({ type: "function" })
+  .middleware([adminMiddleware])
+  .server(({ next, context }) => {
+    requirePermission(context.permissions, "associations:promotions:review")
+    return next()
+  })
+
+/**
  * Progetti portal: open to every signed-in account, so anyone can see the projects and claim one. Owners hold no
  * permission: the backend checks ownership on every call.
  */

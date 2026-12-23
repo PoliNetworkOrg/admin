@@ -3,7 +3,7 @@ import type { ApiInput, ApiOutput } from "@/lib/api/types"
 import { createBackendClient } from "@/server/backend.server"
 import { agentPermissions } from "@/server/permissions"
 
-import { fakePortalApi, fakePortalEventsApi } from "./portal.fake.server"
+import { fakePortalApi, fakePortalEventsApi, fakePortalPromotionsApi } from "./portal.fake.server"
 
 type Context = {
   session: { accessToken: string | null; user: { sub: string; name: string; email: string } }
@@ -21,6 +21,8 @@ export type PortalApi = Omit<
   // Unused by the dashboard.
   "lookup" | "delivery" | "mergePreview"
 >
+/** The backend's `associationPromotions` router. */
+export type PortalPromotionsApi = Procedures<ApiInput["associationPromotions"], ApiOutput["associationPromotions"]>
 /** The backend's `associationEvents` router. */
 export type PortalEventsApi = Procedures<ApiInput["associationEvents"], ApiOutput["associationEvents"]>
 
@@ -63,5 +65,30 @@ export function portalEventsApi(context: Context): PortalEventsApi {
     createAsPoliNetwork: (input) => events.createAsPoliNetwork.mutate(input),
     command: (input) => events.command.mutate(input),
     uploadPoster: (input) => events.uploadPoster.mutate(input),
+  }
+}
+
+/**
+ * The backend's `associationPromotions` router (backend#279): promotion requests of the associations the viewer
+ * represents, and the reviewers' queue, groups and checks.
+ */
+export function portalPromotionsApi(context: Context): PortalPromotionsApi {
+  if (context.agentMode && !env.AGENT_BACKEND_TOKEN)
+    return fakePortalPromotionsApi(
+      context.session.user,
+      agentPermissions(env.AGENT_PERMISSIONS),
+      env.AGENT_ASSOCIATION_ROLE
+    )
+  const promotions = createBackendClient(context.session.accessToken).associationPromotions
+  return {
+    list: (input) => promotions.list.query(input),
+    get: (input) => promotions.get.query(input),
+    queue: (input) => promotions.queue.query(input),
+    create: (input) => promotions.create.mutate(input),
+    command: (input) => promotions.command.mutate(input),
+    checkGroups: (input) => promotions.checkGroups.query(input),
+    searchGroups: (input) => promotions.searchGroups.query(input),
+    searchExams: (input) => promotions.searchExams.query(input),
+    uploadPoster: (input) => promotions.uploadPoster.mutate(input),
   }
 }

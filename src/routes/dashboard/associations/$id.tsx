@@ -13,8 +13,9 @@ import {
   getPortalHome,
   getPortalSupportContacts,
 } from "@/features/association-portal/portal.functions"
+import { getPortalPromotions } from "@/features/association-portal/promotion.functions"
 
-const portalTabs = z.enum(["home", "profile", "contacts", "events", "requests", "members", "activity"])
+const portalTabs = z.enum(["home", "profile", "contacts", "events", "promozioni", "requests", "members", "activity"])
 /**
  * `created`: just registered from the list, so the page confirms it before suggesting the next step. `contact`: a
  * contact to highlight in the Contatti tab.
@@ -53,14 +54,21 @@ export const Route = createFileRoute("/dashboard/associations/$id")({
     // Events belong to registered associations, and only their representatives and approvers read them. If they can't
     // be loaded, only the Eventi tab says so: the rest of the association stays usable. A deleted association's events
     // are hidden with it.
-    const events =
-      association.registered && !association.deletedAt && (association.role || association.operator)
-        ? await getPortalEvents({ data: { associationId: association.id } }).catch((error) => {
+    // Promotion requests follow the same rule, and fail the same way: only the Promozioni tab says so.
+    const own = association.registered && !association.deletedAt && (association.role || association.operator)
+    const [events, promotions] = own
+      ? await Promise.all([
+          getPortalEvents({ data: { associationId: association.id } }).catch((error) => {
             console.error(error)
             return "unavailable" as const
-          })
-        : null
-    return { association, events, contacts, courses, home }
+          }),
+          getPortalPromotions({ data: { associationId: association.id } }).catch((error) => {
+            console.error(error)
+            return "unavailable" as const
+          }),
+        ])
+      : [null, null]
+    return { association, events, promotions, contacts, courses, home }
   },
   pendingComponent: () => (
     <>
@@ -73,10 +81,17 @@ export const Route = createFileRoute("/dashboard/associations/$id")({
   component: Page,
 })
 function Page() {
-  const { association, events, contacts, courses, home } = Route.useLoaderData()
+  const { association, events, promotions, contacts, courses, home } = Route.useLoaderData()
   return (
     <CourseCatalogueProvider value={courses}>
-      <PortalDetail key={association.id} association={association} events={events} home={home} contacts={contacts} />
+      <PortalDetail
+        key={association.id}
+        association={association}
+        events={events}
+        promotions={promotions}
+        home={home}
+        contacts={contacts}
+      />
     </CourseCatalogueProvider>
   )
 }

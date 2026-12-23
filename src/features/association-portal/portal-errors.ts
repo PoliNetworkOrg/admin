@@ -262,6 +262,84 @@ const messages = new Map([
     "Scegli uno dei contatti dell’associazione. Ricarica la pagina e riprova.",
   ],
   ["List each contact once", "Ogni contatto può comparire una volta sola. Ricarica la pagina e riprova."],
+  // Promotion requests (backend#279).
+  ["Promotion not found", "Richiesta di promozione non trovata."],
+  [
+    "Promotion review permission is required",
+    "Serve il permesso di valutare le promozioni (associations:promotions:review).",
+  ],
+  [
+    "Only the representatives of an active association can request a promotion",
+    "Solo i referenti di un’associazione attiva possono chiedere una promozione.",
+  ],
+  [
+    "This promotion ID is already in use. Reload and try again.",
+    "Questa richiesta esiste già. Ricarica la pagina e riprova.",
+  ],
+  [
+    "The promotion was already saved. Reload it before changing it.",
+    "La richiesta era già stata salvata. Riaprila dalla scheda Promozioni per modificarla.",
+  ],
+  ["The promotion changed, reload it", "Nel frattempo la richiesta è cambiata. Ricarica la pagina e riprova."],
+  [
+    "A message with a poster is at most 1024 characters",
+    "Con la locandina il testo diventa la didascalia della foto: al massimo 1024 caratteri. Accorcialo o togli la locandina.",
+  ],
+  ["List each target once", "Indica ogni destinatario una volta sola."],
+  ["The deadline cannot be before the desired date", "La scadenza non può essere prima della data desiderata."],
+  [
+    "Promote an event of the association or one it confirmed as co-organizer",
+    "Puoi promuovere solo un evento dell’associazione o uno che ha confermato come co-organizzatrice.",
+  ],
+  ["Only a published event can be promoted", "Si può promuovere solo un evento pubblicato sul sito."],
+  ["A cancelled event cannot be promoted", "Un evento annullato non si può promuovere."],
+  ["Only the association's representatives can do this", "Solo i referenti dell’associazione possono farlo."],
+  [
+    "The association is not active: its representatives can only withdraw and comment",
+    "L’associazione non è attiva: si può solo ritirare la richiesta o commentarla.",
+  ],
+  ["This promotion can no longer be changed", "La richiesta non si può più modificare. Ricarica la pagina."],
+  [
+    "Only a responsible can send a promotion to PoliNetwork",
+    "Solo un responsabile può inviare la richiesta a PoliNetwork.",
+  ],
+  ["This promotion can no longer be sent", "La richiesta non si può più inviare. Ricarica la pagina."],
+  ["Choose a desired date at least 3 days ahead", "Scegli una data desiderata ad almeno 3 giorni da oggi."],
+  ["This promotion can no longer be withdrawn", "La richiesta non si può più ritirare. Ricarica la pagina."],
+  [
+    "Only a responsible can withdraw this promotion",
+    "Solo un responsabile può ritirare la richiesta; chi l’ha scritta può ritirare solo la propria bozza.",
+  ],
+  ["Only reviewers can write internal notes", "Solo chi valuta le promozioni può scrivere note interne."],
+  [
+    "Only the association's representatives and the reviewers can comment",
+    "Possono commentare solo i referenti dell’associazione e chi valuta le promozioni.",
+  ],
+  ["The promotion is not waiting for a decision", "La richiesta non aspetta più una decisione. Ricarica la pagina."],
+  [
+    "Confirm the groups of the promotion's own targets",
+    "Conferma i gruppi dei destinatari della richiesta. Ricarica la pagina e riprova.",
+  ],
+  [
+    "Choose a Telegram group the bot knows for each group target",
+    "Per ogni destinatario che è un gruppo scegli un gruppo Telegram dall’elenco.",
+  ],
+  [
+    "Confirm at least one group or channel for each target",
+    "Conferma almeno un gruppo o canale per ogni destinatario.",
+  ],
+  [
+    "A group already has a promotion within 15 days",
+    "Uno dei gruppi ha già una promozione a meno di 15 giorni: controlla i conflitti e scegli un’altra data.",
+  ],
+  ["This promotion can no longer be rejected", "La richiesta non si può più rifiutare. Ricarica la pagina."],
+  ["Approve the promotion before scheduling it", "Approva la richiesta prima di programmarla."],
+  ["Choose a time in the future", "Scegli una data e un’ora future."],
+  ["Schedule the promotion before its deadline", "Programma la promozione entro la scadenza indicata."],
+  ["Approve the promotion before marking it published", "Approva la richiesta prima di segnarla come pubblicata."],
+  ["The publication time cannot be in the future", "La data di pubblicazione non può essere nel futuro."],
+  ["The publication can't be before the approval", "La pubblicazione non può essere prima dell’approvazione."],
+  ["Give one link for each confirmed group", "Indica un link (o nessuno) per ogni gruppo confermato."],
 ])
 
 /** Refusals that name a course code, a campus or a limit: one Italian sentence each, whatever they name. */
@@ -274,6 +352,7 @@ const patterns: [RegExp, string][] = [
     /^Course \S+ is no longer offered$/,
     "Uno dei corsi di studio scelti non è più attivo e non si può aggiungere di nuovo: toglilo e riprova.",
   ],
+  [/^Unknown exam \S+$/, "Uno degli esami scelti non è nell’elenco di quest’anno. Cercalo di nuovo e riprova."],
   [/^Unknown campus .+$/, "Una delle sedi scelte non è più disponibile: toglila e riprova."],
   // The limits on contacts, whatever number the backend names.
   [/^An association can have at most \d+ public contacts$/, "Hai raggiunto il numero massimo di contatti pubblici."],
