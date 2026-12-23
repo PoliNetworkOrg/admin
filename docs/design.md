@@ -244,17 +244,20 @@ further apart, without a red border.
 **Overview.** Three parts, in this order:
 
 1. **Key figures.** The Telegram users total, its growth over the chosen range and the chart (3M per day, 1Y per week,
-   All per month: a 2px accent line over its tinted area, from zero), then up to four totals as links. Without
+   All per month: a 2px accent line over its tinted area, from zero), then up to four totals as links. Volunteers and
+   Telegram groups add their change in a year and, from 1100px, their last 12 month ends as small bars from zero. Without
    `tg:users:read` the Telegram and WhatsApp groups lead, as one split bar.
 2. **Needs your attention.** The To do list, one cell each. Hidden from someone whose permissions have no such counts.
 3. **Areas.** One card per area the user can open, the whole card a link: one number, what it counts and one small
-   chart (`area-chart.tsx`): months, parts of a whole, amounts side by side or plain totals. Three columns, two below
+   chart (`area-chart.tsx`): months, days, parts of a whole, amounts side by side or plain totals. Three columns, two below
    1100px, four from 1920px; on phones one, and the lesser areas half a row with the number alone.
 
 A number appears once: a total among the key figures isn't repeated on its area's card. Each card streams on its own
 (`getOverviewArea`), aggregated on the server without names; without the permission for its numbers it lists the
 sections it opens, and a failed one says so. A new area adds an entry to `OVERVIEW_AREAS`, its loader and its card. Charts
-show only what the backend returns: no estimates, no invented trends.
+show only what the backend returns: no estimates, no invented trends. Telegram's messages start at the first day the
+backend counted, since the earlier ones are unknown, not zero. Every number comes from a procedure that counts in the
+backend: no loader reads a list to count it.
 
 **States.** While a route loads, its `pendingComponent` renders `PageBar`, `PageContent` and the template's skeleton
 (`TableSkeleton`, `CardsSkeleton`, `RecordSkeleton`, `SettingsListSkeleton`, labelled "Loading {things}…"), so nothing

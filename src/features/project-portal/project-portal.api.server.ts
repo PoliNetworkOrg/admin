@@ -16,6 +16,7 @@ type Output = ApiOutput["web"]["projectPortal"]
 /** The backend's `web.projectPortal`, one method per procedure; the agent-mode fake implements the same. */
 export type ProjectPortalApi = {
   directory: () => Promise<Output["directory"]>
+  counts: () => Promise<Output["counts"]>
   mine: () => Promise<Output["mine"]>
   home: () => Promise<Output["home"]>
   get: (input: Input["get"]) => Promise<Output["get"]>
@@ -57,6 +58,7 @@ export function projectPortalApi(context: Context): ProjectPortalApi {
   const portal = createBackendClient(context.session.accessToken).web.projectPortal
   return {
     directory: () => portal.directory.query(),
+    counts: () => portal.counts.query(),
     mine: () => portal.mine.query(),
     home: () => portal.home.query(),
     get: (input) => portal.get.query(input),

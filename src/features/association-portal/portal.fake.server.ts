@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto"
 
 import { TRPCError } from "@trpc/server"
 
+import { lastMonths, monthOf } from "../../lib/calendar.ts"
 import { withAssociationEmail } from "./portal-form.ts"
 import type { PortalApi, PortalEventsApi } from "./portal.api.server"
 import * as C from "./portal.contract.ts"
@@ -547,6 +548,7 @@ export function fakePortalApi(user: User, permissions: readonly string[], scenar
     },
     list: () => service.list(viewer),
     directory: () => service.directory(),
+    count: async () => ({ count: (await service.directory()).length }),
     courses: () => service.courses(viewer),
     get: ({ id }) => service.get(viewer, id),
     create: async (input) => service.create(viewer, C.createSchema.parse(input)),
@@ -573,6 +575,15 @@ export function fakePortalEventsApi(user: User, permissions: readonly string[], 
   return {
     list: ({ associationId }) => events.list(viewer, associationId),
     queue: ({ status }) => events.queue(viewer, status),
+    approvedByMonth: async ({ months = 12, ahead = 0 } = {}) => {
+      const starts = (await events.queue(viewer, "approved")).flatMap(({ content }) =>
+        content.startsAt === null ? [] : [monthOf(new Date(content.startsAt))]
+      )
+      return lastMonths(new Date(), months, ahead).map((month) => ({
+        month,
+        count: starts.filter((start) => start === month).length,
+      }))
+    },
     get: ({ id }) => events.get(viewer, id),
     create: async (input) => ({ id: (await events.create(viewer, input)).id }),
     createAsPoliNetwork: async (input) => ({ id: (await events.createAsPoliNetwork(viewer, input)).id }),

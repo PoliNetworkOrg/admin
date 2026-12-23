@@ -1452,6 +1452,11 @@ function api(viewer: RegulationsViewer): RegulationsApi {
         })
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
     },
+    async countDrafts() {
+      const drafts = await this.listDrafts({ includeClosed: false })
+      const inState = (state: StateKey) => drafts.filter((draft) => draft.state === state).length
+      return { bozza: inState("bozza"), in_approvazione: inState("in_approvazione"), approvata: inState("approvata") }
+    },
     async getDraft({ draftId }) {
       const { draft, role } = visible(draftId)
       const emanationStatus = !draft.emanation

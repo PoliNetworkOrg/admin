@@ -4,6 +4,7 @@ import {
   approveRoles,
   checkPendingRoles,
   getRoleApprovals,
+  getRoleApprovalsCount,
 } from "@/features/people/people-approvals.functions"
 import { getCapoArea } from "@/features/people/people-capo.functions"
 import { deletePerson } from "@/features/people/people-delete.functions"
@@ -295,6 +296,10 @@ export const peopleOperations = [
   read("people.linking.approvals", getRoleApprovals, {
     guard: "peopleReadMiddleware",
     description: "List linked People roles waiting for HR’s approval.",
+  }),
+  read("people.linking.approvalsCount", getRoleApprovalsCount, {
+    guard: "peopleReadMiddleware",
+    description: "How many linked People roles wait for HR’s approval.",
   }),
   read("people.assignments.checkPending", checkPendingRoles, {
     guard: "peopleReadMiddleware",
