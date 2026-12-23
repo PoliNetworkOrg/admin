@@ -1,13 +1,24 @@
 import { useServerFn } from "@tanstack/react-start"
 import { Plus, Search, X } from "lucide-react"
-import { useId, useState } from "react"
+import { useEffect, useId, useState } from "react"
 
-import { FormDialog, FormField, InlineAlert } from "@/components/primitives"
+import { FormDialog, FormField, InlineAlert, sensitive } from "@/components/primitives"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 
+import { getCreditAccount, getCreditRules } from "./credit.functions"
 import { useCourseCatalogue } from "./portal-course-fields"
 import { courseName } from "./portal-courses"
+import {
+  bucketTotals,
+  costProvisional,
+  creditsText,
+  formatCredits,
+  isSamePrice,
+  parseCredits,
+  promotionCost,
+} from "./portal-credits"
+import { PromotionCostPanel, useExamCourses } from "./portal-credits-ui"
 import { formatMoment, romeMoment, romeParts } from "./portal-dates"
 import { MomentFields, momentError } from "./portal-moment-fields"
 import {
@@ -22,12 +33,15 @@ import {
 } from "./portal-promotions"
 import { TextField, useSubmission } from "./portal-ui"
 import {
+  type CreditAccount,
+  type CreditRules,
   httpUrl,
   type Promotion,
   type PromotionConflict,
   type PromotionGroup,
   type PromotionGroupChoice,
   type PromotionTarget,
+  CREDIT_MAX,
 } from "./portal.contract"
 import { checkPromotionGroups, searchPromotionGroups } from "./promotion-review.functions"
 
@@ -182,22 +196,32 @@ function ChannelName({
   )
 }
 
+/** The rules and an association's account while credits are on, null when off; the account null when unreadable. */
+type Credits = { rules: CreditRules; account: CreditAccount | null } | null
+
 /**
  * Approva: for each target, the groups or channels it goes to. Before approving, `checkPromotionGroups` shows each
  * 15-day conflict at the desired date; then the dialog offers "Chiedi modifiche", with the first free date, instead.
+ * While credits are on (`credits`), each "other" target needs a price, and the dialog shows the final cost from the
+ * confirmed groups against the association's balance: the backend refuses an approval the balance doesn't cover. The
+ * page may have been open for a while, and the backend charges with the rules and the balance of that moment: both are
+ * read again when the dialog opens and right before approving, which stops to show a cost that changed.
  */
 export function ApproveDialog({
   promotion: p,
+  credits: loadedCredits,
   onClose,
   onApprove,
   onRequestChanges,
-  exams = new Map(),
+  exams: examNames = new Map(),
 }: {
   promotion: Promotion
+  /** As the page loaded them; without the account only the backend checks the balance. */
+  credits: Credits
   /** The names of the exam codes the targets use. */
   exams?: ReadonlyMap<string, string>
   onClose: () => void
-  onApprove: (groups: PromotionGroupChoice[]) => Promise<void>
+  onApprove: (groups: PromotionGroupChoice[], otherPrices: { targetIndex: number; amount: number }[]) => Promise<void>
   /** Opens "Chiedi modifiche" with this reason. */
   onRequestChanges: (reason: string) => void
 }) {
@@ -211,12 +235,69 @@ export function ApproveDialog({
     })
   )
   const [conflicts, setConflicts] = useState<PromotionConflict[] | null>(null)
+  const [prices, setPrices] = useState<Record<number, string>>({})
+  const [credits, setCredits] = useState(loadedCredits)
+  const [costChanged, setCostChanged] = useState(false)
+  const loadRules = useServerFn(getCreditRules)
+  const loadAccount = useServerFn(getCreditAccount)
+  /** The credits as they are now; those already shown when they can't be read. */
+  const readCredits = async (shown: Credits): Promise<Credits> => {
+    try {
+      const rules = await loadRules()
+      if (!rules.enabled) return null
+      return { rules, account: await loadAccount({ data: { associationId: p.associationId } }) }
+    } catch (error) {
+      console.error(error)
+      return shown
+    }
+  }
+  useEffect(() => {
+    let current = true
+    void readCredits(loadedCredits).then((now) => {
+      if (current) setCredits(now)
+    })
+    return () => {
+      current = false
+    }
+    // Once, when the dialog opens.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  const examLookup = useExamCourses(p.content.targets, !!credits)
+  const otherPrices = p.content.targets.flatMap((target, targetIndex) => {
+    const amount = target.kind === "other" ? parseCredits(prices[targetIndex] ?? "") : null
+    return amount !== null && amount >= 0 && amount <= CREDIT_MAX ? [{ targetIndex, amount }] : []
+  })
+  const unpricedOther = p.content.targets.some(
+    (target, index) => target.kind === "other" && !otherPrices.some((price) => price.targetIndex === index)
+  )
+  /** The cost of the confirmed groups under `credits`, and whether the balance falls short of it. */
+  const priceWith = ({ rules, account }: NonNullable<Credits>) => {
+    const input = {
+      rules,
+      courses: account?.courses ?? p.associationCourses,
+      catalogue: catalogue?.courses,
+      examCourses: examLookup.examCourses,
+      bonusBalance: account?.balance.bonus ?? 0,
+      groupCount: (index: number) => groups.filter((group) => group.targetIndex === index).length,
+      otherPrices: new Map(otherPrices.map((price) => [price.targetIndex, price.amount])),
+    }
+    const final = promotionCost(p.content.targets, input)
+    const needs = bucketTotals(final.breakdown)
+    const provisional = costProvisional(p.content.targets, input, examLookup.examKnown)
+    const short =
+      !provisional && !!account && (needs.general > account.balance.general || needs.bonus > account.balance.bonus)
+    return { final, needs, provisional, short }
+  }
+  const price = credits && priceWith(credits)
+  const unpriced = !!credits && unpricedOther
+  const account = credits?.account ?? null
   // The first date free in every chosen group together, for "Chiedi modifiche"; null when it couldn't be found.
   const [free, setFree] = useState<string | null>(null)
   const change = (next: PromotionGroupChoice[]) => {
     setGroups(next)
     setConflicts(null)
     setFree(null)
+    setCostChanged(false)
   }
   const add = (choice: PromotionGroupChoice) => {
     if (
@@ -243,7 +324,7 @@ export function ApproveDialog({
       size="lg"
       dirty={!!groups.length}
       submitLabel={conflicts?.length ? "Approva" : "Controlla e approva"}
-      canSubmit={groupsComplete(p.content.targets, groups) && !conflicts?.length}
+      canSubmit={groupsComplete(p.content.targets, groups) && !conflicts?.length && !unpriced && !price?.short}
       submitOnEnter={false}
       notice={conflicts?.length ? <Conflicts conflicts={conflicts} /> : undefined}
       footerStart={
@@ -288,7 +369,15 @@ export function ApproveDialog({
             setConflicts(found.conflicts)
             return
           }
-          await onApprove(groups)
+          const now = await readCredits(credits)
+          const fresh = now && priceWith(now)
+          setCredits(now)
+          // What the reviewer hasn't seen yet is shown first: another cost, a balance too low, credits turned on or off.
+          if (!isSamePrice(price, fresh) || fresh?.short || (now && unpricedOther)) {
+            setCostChanged(true)
+            return
+          }
+          await onApprove(groups, now ? otherPrices : [])
           onClose()
         })
       }
@@ -303,7 +392,7 @@ export function ApproveDialog({
               // oxlint-disable-next-line react/no-array-index-key
               <li key={targetIndex} className="space-y-3 rounded-lg border border-(--pn-line) p-3">
                 <div>
-                  <p className="text-sm font-medium">{describeTarget(target, catalogue, exams)}</p>
+                  <p className="text-sm font-medium">{describeTarget(target, catalogue, examNames)}</p>
                   <p className="text-xs text-(--pn-fg-muted)">
                     {group
                       ? "Scegli almeno un gruppo Telegram: vale la regola dei 15 giorni."
@@ -343,10 +432,64 @@ export function ApproveDialog({
                     onAdd={(title) => add({ targetIndex, telegramId: null, title })}
                   />
                 )}
+                {credits && target.kind === "other" && (
+                  <TextField
+                    label="Costo in crediti"
+                    value={prices[targetIndex] ?? ""}
+                    onChange={(value) => setPrices({ ...prices, [targetIndex]: value })}
+                    maxLength={10}
+                    hint="Obbligatorio con i crediti attivi: ad esempio 1 o 0,5. Zero se non costa nulla."
+                    error={
+                      prices[targetIndex]?.trim() && !otherPrices.some((price) => price.targetIndex === targetIndex)
+                        ? "Scrivi un numero di crediti, ad esempio 1 o 0,5."
+                        : undefined
+                    }
+                  />
+                )}
               </li>
             )
           })}
         </ol>
+        {costChanged && (
+          <InlineAlert tone="warning">
+            {credits
+              ? "Nel frattempo sono cambiati le regole dei crediti o il saldo dell’associazione, e con loro il costo: ricontrollalo qui sotto prima di approvare."
+              : "Nel frattempo i crediti sono stati disattivati: l’approvazione non ne addebita. Premi di nuovo per approvare."}
+          </InlineAlert>
+        )}
+        {credits && price && (
+          <div className="space-y-2">
+            <PromotionCostPanel
+              cost={{ ...price.final, final: null }}
+              targets={p.content.targets}
+              exams={examNames}
+              percent={credits.rules.ownCourseMultiplierPercent}
+              title={`${price.provisional ? "Costo provvisorio" : "Costo finale"}: ${creditsText(price.final.estimate)}${unpriced ? " più «Altro», da indicare" : ""}`}
+            />
+            <p className="text-sm text-(--pn-fg-muted)">
+              {account ? (
+                <>
+                  Dai gruppi confermati. Saldo di {p.associationName}:{" "}
+                  {sensitive`${creditsText(account.balance.general)} disponibili e ${formatCredits(account.balance.bonus)} bonus.`}
+                </>
+              ) : (
+                "Dai gruppi confermati. Non è stato possibile leggere il saldo dell’associazione: lo controlla il backend all’approvazione."
+              )}
+            </p>
+            {price.provisional && (
+              <p className="text-sm text-(--pn-fg-muted)">
+                Non sappiamo ancora se un corso o un esame è tra quelli dell’associazione, quindi è contato a prezzo
+                pieno: il costo può essere più basso. Lo controlla il backend all’approvazione.
+              </p>
+            )}
+            {price.short && (
+              <InlineAlert tone="danger">
+                L’associazione non ha abbastanza crediti per questa promozione: il backend rifiuterebbe l’approvazione.
+                Togli qualche gruppo, chiedi modifiche o rifiuta la richiesta.
+              </InlineAlert>
+            )}
+          </div>
+        )}
       </fieldset>
     </FormDialog>
   )

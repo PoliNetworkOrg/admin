@@ -45,6 +45,8 @@ export type Viewer = {
   override?: boolean
   /** Reviews promotion requests: `admin:access` and `associations:promotions:review`, apart from `operator`. */
   promotionReviewer?: boolean
+  /** Manages promotion credits: `admin:access` and `associations:credits:manage`. */
+  creditsManager?: boolean
   email?: string
   identity?: RequesterIdentity
 }

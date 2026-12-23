@@ -92,3 +92,14 @@ void test("only the IT Lead sees Progetti › Richieste: web:content:write decid
   assert.equal(matchPath("/dashboard/projects/new-thing").kind, "not-found")
   assert.equal(matchPath("/dashboard/projects/12/extra").kind, "not-found")
 })
+
+void test("Associazioni › Crediti opens only for the credit managers", async () => {
+  const { canOpenPage, matchPath } = await nav()
+  const page = matchPath("/dashboard/associations/credits")
+  // Not an association id: the page has its own kind, and its own permission.
+  assert.equal(page.kind, "association-credits")
+  assert.equal(canOpenPage(page, [], noRoles), false)
+  assert.equal(canOpenPage(page, ["admin:access", "associations:review"], noRoles), false)
+  assert.equal(canOpenPage(page, ["admin:access", "associations:promotions:review"], noRoles), false)
+  assert.equal(canOpenPage(page, ["admin:access", "associations:credits:manage"], noRoles), true)
+})

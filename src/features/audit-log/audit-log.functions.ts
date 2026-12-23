@@ -17,6 +17,7 @@ export const AUDIT_AREAS = everyMember<Exclude<AuditArea, "me">>()([
   "associationPortal",
   "associationEvents",
   "associationPromotions",
+  "associationCredits",
   "groups",
   "azure",
   "esign",

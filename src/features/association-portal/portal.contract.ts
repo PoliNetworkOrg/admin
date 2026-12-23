@@ -547,6 +547,112 @@ export type ProfileInput = z.infer<typeof profileInputSchema>
 export type Command = z.infer<typeof commandSchema>
 export type EventCommand = z.infer<typeof eventCommandSchema>
 
+// Promotion credits (backend#280, the backend's `associationCredits` router): RRI reg. 4 art. 7 c. 4–7 and 10. Every
+// amount is an integer in hundredths of a credit (0.25 = 25). Off until the Direttivo turns them on.
+type CreditsOutput = ApiOutput["associationCredits"]
+type CreditsInput = ApiInput["associationCredits"]
+export type CreditRules = CreditsOutput["rules"]
+export type CreditAccount = CreditsOutput["account"]
+export type CreditEntry = CreditAccount["entries"][number]
+export type CreditBucket = CreditEntry["bucket"]
+export type CreditEntryKind = CreditEntry["kind"]
+export type CreditOverview = CreditsOutput["overview"]
+export type CreditOpenPeriodResult = CreditsOutput["openPeriod"]
+/** The general credits, and the bonus spendable only in the small courses the rules list (c. 7). */
+export const creditBuckets = everyMember<CreditBucket>()(["general", "bonus"])
+export const creditBucket = z.enum(creditBuckets)
+export const creditEntryKinds = everyMember<CreditEntryKind>()([
+  "grant",
+  "bonus",
+  "expiry",
+  "debit",
+  "reversal",
+  "adjustment",
+  "sanction",
+])
+/** The most any amount in the rules or an adjustment may be: 1000 credits. */
+export const CREDIT_MAX = 100_000
+const creditAmount = z.number().int().min(0).max(CREDIT_MAX)
+const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+/** A semester's first day in Europe/Rome, the same every year: never 29 February. */
+export const semesterStartSchema = z
+  .object({ month: z.number().int().min(1).max(12), day: z.number().int().min(1).max(31) })
+  .refine((s) => s.day <= DAYS_IN_MONTH[s.month - 1], "Choose a day every year has")
+/** The target kinds with a fixed cost (c. 5); "other" is priced by the reviewer at approval. */
+export const creditCostKinds = everyMember<keyof CreditRules["costs"]>()([
+  "levelGeneral",
+  "courseAll",
+  "examGroup",
+  "courseBroadcast",
+  "poliassociazioni",
+])
+export const creditRulesSchema = z.object({
+  enabled: z.boolean(),
+  /** What every registered association gets each semester (c. 4): it doesn't accumulate. */
+  semesterGrant: creditAmount,
+  semesterStarts: z
+    .array(semesterStartSchema)
+    .min(1)
+    .max(4)
+    .refine(
+      (starts) => new Set(starts.map((s) => `${s.month}-${s.day}`)).size === starts.length,
+      "Semester starts must be different"
+    ),
+  costs: z.object({
+    levelGeneral: creditAmount,
+    courseAll: creditAmount,
+    examGroup: creditAmount,
+    courseBroadcast: creditAmount,
+    poliassociazioni: creditAmount,
+  }),
+  /** The cost in a course the association lists, as a percentage (c. 6). */
+  ownCourseMultiplierPercent: z.number().int().min(0).max(100),
+  /** Associations of small courses (c. 7): this much more a semester, spendable only in those courses. */
+  bonus: z.object({
+    amount: creditAmount,
+    courseCodes: z
+      .array(z.number().int())
+      .max(500)
+      .refine((codes) => new Set(codes).size === codes.length, "List each course once"),
+  }),
+  /** The grants a sanction skips (c. 10). */
+  sanctionSemesters: z.number().int().min(0).max(10),
+}) satisfies z.ZodType<CreditRules>
+/** `from`: the rules the change was made on, refused when they are no longer the ones in force. */
+export const creditSaveRulesSchema = z.object({
+  rules: creditRulesSchema,
+  from: creditRulesSchema,
+}) satisfies z.ZodType<CreditsInput["saveRules"]>
+/** A semester, named by its first day: `2027-02-01`. */
+export const creditPeriod = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+export const creditAccountInputSchema = z.object({ associationId: commandUuid }) satisfies z.ZodType<
+  CreditsInput["account"]
+>
+export const creditOpenPeriodSchema = z.object({ period: creditPeriod, dryRun: z.boolean() }) satisfies z.ZodType<
+  CreditsInput["openPeriod"]
+>
+/** The longest reason of an adjustment or a sanction. */
+export const CREDIT_REASON_MAX = 1000
+const creditReason = storedText(z.string().trim().min(1).max(CREDIT_REASON_MAX))
+/** `id`, chosen by the client, names the adjustment or the sanction: sent again, it is recorded once. */
+export const creditAdjustSchema = z.object({
+  id: commandUuid,
+  associationId: commandUuid,
+  bucket: creditBucket,
+  amount: z
+    .number()
+    .int()
+    .min(-CREDIT_MAX)
+    .max(CREDIT_MAX)
+    .refine((amount) => amount !== 0, "Give an amount"),
+  reason: creditReason,
+}) satisfies z.ZodType<CreditsInput["adjust"]>
+export const creditSanctionInputSchema = z.object({
+  id: commandUuid,
+  associationId: commandUuid,
+  reason: creditReason,
+}) satisfies z.ZodType<CreditsInput["sanction"]>
+
 // Promotion requests (the backend's `associationPromotions` router): RRI reg. 4 art. 7. An association asks
 // PoliNetwork to post a message in its channels and groups; a reviewer (`associations:promotions:review`) confirms the
 // Telegram groups, schedules it and marks it published once posted by hand.
@@ -565,6 +671,9 @@ export type PromotionLevel = Extract<PromotionTarget, { kind: "levelGeneral" }>[
  */
 export type PromotionGroupChoice = NonNullable<Promotion["resolution"]>["groups"][number]
 export type PromotionTransition = Promotion["transitions"][number]
+/** With credits on (backend#280): the estimate, and the final cost once approved. */
+export type PromotionCost = NonNullable<Promotion["cost"]>
+export type CreditBreakdown = PromotionCost["breakdown"][number]
 /** `at`: when the other promotion is (or was) posted there. `nextFreeAt`: the first free time from the requested one. */
 export type PromotionConflict = PromotionsOutput["checkGroups"]["conflicts"][number]
 export type PromotionGroup = PromotionsOutput["searchGroups"][number]
@@ -675,6 +784,11 @@ export const promotionCommandSchema = z.discriminatedUnion("action", [
     ...promotionBase,
     action: z.literal("approve"),
     groups: z.array(promotionGroupChoiceSchema).min(1).max(100),
+    /** With credits on (backend#280): the reviewer's price for every "other" target, in hundredths. */
+    otherPrices: z
+      .array(z.object({ targetIndex: z.number().int().nonnegative(), amount: z.number().int().min(0).max(100_000) }))
+      .max(MAX_PROMOTION_TARGETS)
+      .default([]),
   }),
   z.object({ ...promotionBase, action: z.literal("reject"), reason }),
   z.object({ ...promotionBase, action: z.literal("schedule"), at: promotionInstant }),

@@ -410,6 +410,17 @@ export const associationPromotionReviewMiddleware = createMiddleware({ type: "fu
   })
 
 /**
+ * Association portal: manage promotion credits (RRI reg. 4 art. 7): the rules, the semesters' grants, adjustments and
+ * sanctions. The Direttivo; the backend checks the permission again on every call.
+ */
+export const associationCreditsManageMiddleware = createMiddleware({ type: "function" })
+  .middleware([adminMiddleware])
+  .server(({ next, context }) => {
+    requirePermission(context.permissions, "associations:credits:manage")
+    return next()
+  })
+
+/**
  * Progetti portal: open to every signed-in account, so anyone can see the projects and claim one. Owners hold no
  * permission: the backend checks ownership on every call.
  */

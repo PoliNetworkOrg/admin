@@ -3,7 +3,7 @@ import type { ApiInput, ApiOutput } from "@/lib/api/types"
 import { createBackendClient } from "@/server/backend.server"
 import { agentPermissions } from "@/server/permissions"
 
-import { fakePortalApi, fakePortalEventsApi, fakePortalPromotionsApi } from "./portal.fake.server"
+import { fakePortalApi, fakePortalCreditsApi, fakePortalEventsApi, fakePortalPromotionsApi } from "./portal.fake.server"
 
 type Context = {
   session: { accessToken: string | null; user: { sub: string; name: string; email: string } }
@@ -90,5 +90,30 @@ export function portalPromotionsApi(context: Context): PortalPromotionsApi {
     searchGroups: (input) => promotions.searchGroups.query(input),
     searchExams: (input) => promotions.searchExams.query(input),
     uploadPoster: (input) => promotions.uploadPoster.mutate(input),
+  }
+}
+
+export type PortalCreditsApi = Procedures<ApiInput["associationCredits"], ApiOutput["associationCredits"]>
+
+/**
+ * The backend's `associationCredits` router (backend#280): the credit rules, an association's account, and the credit
+ * managers' overview, semesters, adjustments and sanctions.
+ */
+export function portalCreditsApi(context: Context): PortalCreditsApi {
+  if (context.agentMode && !env.AGENT_BACKEND_TOKEN)
+    return fakePortalCreditsApi(
+      context.session.user,
+      agentPermissions(env.AGENT_PERMISSIONS),
+      env.AGENT_ASSOCIATION_ROLE
+    )
+  const credits = createBackendClient(context.session.accessToken).associationCredits
+  return {
+    rules: () => credits.rules.query(),
+    account: (input) => credits.account.query(input),
+    overview: () => credits.overview.query(),
+    saveRules: (input) => credits.saveRules.mutate(input),
+    openPeriod: (input) => credits.openPeriod.mutate(input),
+    adjust: (input) => credits.adjust.mutate(input),
+    sanction: (input) => credits.sanction.mutate(input),
   }
 }

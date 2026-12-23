@@ -25,6 +25,7 @@ import {
   type PromotionTarget,
   type PromotionTransition,
 } from "./portal.contract.ts"
+import type { CreditService } from "./portal.fake-credits.server.ts"
 import type { Record, Viewer } from "./portal.fake-service.server.ts"
 
 const DAY = 86_400_000
@@ -173,6 +174,8 @@ export type PromotionDependencies = {
   event: (id: string) => Promise<SourceEvent | null>
   /** Whether a URL is an image uploaded through the portal. */
   isUpload: (url: string) => boolean
+  /** Promotion credits (backend#280): the cost, the submit check, the debit at approval and the reversal. */
+  credits?: Pick<CreditService, "cost" | "checkSubmit" | "prepareDebit" | "planRelease">
 }
 
 export function createPromotionService(deps: PromotionDependencies, seed: StoredPromotion[] = []) {
@@ -205,6 +208,7 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
         .filter((t) => reviewer(v) || !t.internal)
         .map(({ actorSub: _actor, ...t }) => structuredClone(t)),
       associationCourses: [...(r.published?.courses ?? [])],
+      cost: deps.credits?.cost(p, r, [...promotions.values()]) ?? null,
       reviewer: reviewer(v),
       canEdit,
       canSubmit: canEdit && responsible,
@@ -376,7 +380,14 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
       const member = represents(r, v.sub)
       const responsible = member?.role === "responsible"
       const now = new Date().toISOString()
-      const record = (to: PromotionStatus | null, body = "", internal = false, data: { at?: string } | null = null) => {
+      // What the credits write once nothing else can refuse the command: the debit, or the reversal.
+      let commitCredits = () => {}
+      const record = (
+        to: PromotionStatus | null,
+        body = "",
+        internal = false,
+        data: PromotionTransition["data"] = null
+      ) => {
         p.transitions.push({
           id: randomUUID(),
           kind: to ? "transition" : "comment",
@@ -432,6 +443,7 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
           await check(p.content, p.content, await eventPosterOf(p))
           if (Date.parse(p.content.desiredAt) < Date.now() + PROMOTION_MIN_NOTICE_DAYS * DAY)
             fail("BAD_REQUEST", "Choose a desired date at least 3 days ahead")
+          deps.credits?.checkSubmit(p, r, [...promotions.values()])
           p.submittedBySub = v.sub
           record("submitted")
           break
@@ -440,8 +452,12 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
           from(BEFORE_PUBLICATION, "This promotion can no longer be withdrawn")
           if (!responsible && !(p.status === "draft" && p.authorSub === v.sub))
             fail("FORBIDDEN", "Only a responsible can withdraw this promotion")
-          // Its groups are free again: the rows go with the status.
-          record("withdrawn")
+          {
+            // Its groups are free again: the rows go with the status. Credits debited at approval may come back.
+            const release = deps.credits?.planRelease(v, p) ?? null
+            if (release) commitCredits = release.commit
+            record("withdrawn", "", false, release ? { credits: release.outcome } : null)
+          }
           break
         case "comment":
           if (c.internal && !reviewer(v)) fail("FORBIDDEN", "Only reviewers can write internal notes")
@@ -466,9 +482,13 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
             if (named && !deps.groups.some((group) => group.telegramId === choice.telegramId))
               fail("BAD_REQUEST", "Choose a Telegram group the bot knows for each group target")
           }
+          // Each confirmed group is published to, and charged, once.
+          const chosen = c.groups.filter((g) => g.telegramId !== null).map((g) => `${g.targetIndex}:${g.telegramId}`)
+          if (new Set(chosen).size !== chosen.length) fail("BAD_REQUEST", "Choose each group once for a target")
           if (p.content.targets.some((_, index) => !c.groups.some((choice) => choice.targetIndex === index)))
             fail("BAD_REQUEST", "Confirm at least one group or channel for each target")
           await free(c.groups, effectiveAt(p))
+          commitCredits = deps.credits?.prepareDebit(v, p, r, c.groups, c.otherPrices) ?? commitCredits
           p.resolution = { groups: structuredClone(c.groups) }
           record("approved")
           break
@@ -476,7 +496,11 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
         case "reject":
           review()
           from(["submitted", "approved", "scheduled"], "This promotion can no longer be rejected")
-          record("rejected", c.reason)
+          {
+            const release = deps.credits?.planRelease(v, p) ?? null
+            if (release) commitCredits = release.commit
+            record("rejected", c.reason, false, release ? { credits: release.outcome } : null)
+          }
           break
         case "schedule":
           review()
@@ -529,6 +553,7 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
         p.updatedAt = now
       }
       if (promotions.get(p.id) !== stored) fail("CONFLICT", "The promotion changed, reload it")
+      commitCredits()
       promotions.set(p.id, p)
       return { id: p.id }
     },
@@ -563,7 +588,7 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
               exam.nameEn.toLocaleLowerCase("it").includes(q))
         )
         .slice(0, 20)
-        .map(({ examCode, nameIt, nameEn }) => ({ examCode, nameIt, nameEn }))
+        .map(({ examCode, nameIt, nameEn, courses }) => ({ examCode, nameIt, nameEn, courses: [...courses] }))
     },
     /**
      * Archiving or deleting an association, in the same transaction: the system withdraws every open promotion, which

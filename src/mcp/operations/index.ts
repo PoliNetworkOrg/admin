@@ -2,6 +2,7 @@ import type { Operation } from "../operation"
 import { acknowledgementsOperations } from "./acknowledgements"
 import { associationsOperations } from "./associations"
 import { auditOperations } from "./audit"
+import { creditsOperations } from "./credits"
 import { esignOperations } from "./esign"
 import { labelsOperations } from "./labels"
 import { microsoft365Operations } from "./microsoft365"
@@ -29,6 +30,7 @@ export const OPERATIONS: readonly Operation[] = [
   ...acknowledgementsOperations,
   ...associationsOperations,
   ...promotionsOperations,
+  ...creditsOperations,
   ...reportsOperations,
   ...microsoft365Operations,
   ...peopleOperations,

@@ -17,6 +17,7 @@ export const AREA_LABEL = {
   associationPortal: "Associations",
   associationEvents: "Association events",
   associationPromotions: "Association promotions",
+  associationCredits: "Association credits",
 } satisfies Record<AuditArea, string>
 
 export const OUTCOME = {
@@ -94,6 +95,11 @@ const ACTIONS = new Map([
   ["associationPromotions.create", "Created promotion request"],
   ["associationPromotions.command", "Changed promotion request"],
   ["associationPromotions.uploadPoster", "Uploaded promotion poster"],
+  ["associationCredits.saveRules", "Saved credit rules"],
+  ["associationCredits.openPeriod", "Opened credit semester"],
+  ["associationCredits.renew", "Renewed credits with a semester"],
+  ["associationCredits.adjust", "Adjusted association credits"],
+  ["associationCredits.sanction", "Sanctioned association credits"],
   ["web.acknowledgements.projects.create", "Added Ringraziamenti project"],
   ["web.acknowledgements.projects.update", "Edited Ringraziamenti project"],
   ["web.acknowledgements.projects.reorder", "Reordered Ringraziamenti projects"],
@@ -243,6 +249,9 @@ const TARGET_TYPES = new Map([
   ["web.association.settings", "Association portal contacts"],
   ["web.association.event", "Association event"],
   ["web.association.promotion", "Promotion request"],
+  ["web.association.credits", "Association credits"],
+  ["web.association.creditRules", "Credit rules"],
+  ["web.association.creditPeriod", "Credit semester"],
   ["web.acknowledgementProject", "Ringraziamenti project"],
   ["web.acknowledgementProjects", "Ringraziamenti projects"],
   ["web.acknowledgementSection", "Ringraziamenti section"],

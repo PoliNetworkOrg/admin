@@ -7,6 +7,7 @@ import {
   ChevronDown,
   CircleCheck,
   ClipboardList,
+  Coins,
   Globe2,
   House,
   Mail,
@@ -43,6 +44,7 @@ import { cn } from "@/lib/utils"
 import { EventsTab } from "./portal-calendar"
 import { accessMessage, mailtoHref, SupportContactsLine, whatsappHref } from "./portal-contacts"
 import { ContactsTab } from "./portal-contacts-tab"
+import { CreditsTab } from "./portal-credits-ui"
 import { portalSubmissionError } from "./portal-errors"
 import { eventDetail, eventLabel } from "./portal-events"
 import {
@@ -87,6 +89,8 @@ import {
   saveProfileSchema,
   type Command,
   type CalendarEvent,
+  type CreditAccount,
+  type CreditRules,
   type Detail,
   type Profile,
   type Promotion,
@@ -116,19 +120,22 @@ const directDone: Partial<Record<Action["action"], string>> = {
 }
 /**
  * `events`: the association's calendar events, null when the viewer can't read them (an applicant), "unavailable" when
- * they could not be loaded; `promotions`, its promotion requests, the same way. `home`: "Da fare" across the account's
- * associations, which Home and Eventi filter to this one.
+ * they could not be loaded; `promotions`, its promotion requests, the same way. `credits`: the rules and its credit
+ * account while credits are on, null otherwise (no Crediti tab). `home`: "Da fare" across the
+ * account's associations, which Home and Eventi filter to this one.
  */
 export function PortalDetail({
   association: a,
   events,
   promotions,
+  credits,
   home,
   contacts,
 }: {
   association: Detail
   events: CalendarEvent[] | "unavailable" | null
   promotions: Promotion[] | "unavailable" | null
+  credits: { rules: CreditRules; account: CreditAccount | "unavailable" } | null
   home: LoadedHome
   contacts: SupportContacts
 }) {
@@ -154,6 +161,7 @@ export function PortalDetail({
   const availableTab =
     (selectedTab === "events" && !events) ||
     (selectedTab === "promozioni" && !promotions) ||
+    (selectedTab === "crediti" && !credits) ||
     (selectedTab === "contacts" && !a.registered) ||
     ((selectedTab === "home" || selectedTab === "members") && !a.registered) ||
     (selectedTab === "home" && a.deletedAt)
@@ -693,6 +701,7 @@ export function PortalDetail({
                 ...(a.registered ? [{ id: "contacts", label: "Contatti", icon: Mail } as const] : []),
                 ...(events ? [{ id: "events", label: "Eventi", icon: CalendarDays } as const] : []),
                 ...(promotions ? [{ id: "promozioni", label: "Promozioni", icon: Megaphone } as const] : []),
+                ...(credits ? [{ id: "crediti", label: "Crediti", icon: Coins } as const] : []),
                 { id: "requests", label: "Richieste", icon: ClipboardList },
                 ...(a.registered ? [{ id: "members", label: "Referenti", icon: UsersRound } as const] : []),
                 { id: "activity", label: "Attività", icon: Activity },
@@ -840,6 +849,7 @@ export function PortalDetail({
               canSend={a.role === "responsible"}
             />
           )}
+          {tab === "crediti" && credits && <CreditsTab account={credits.account} rules={credits.rules} />}
           {tab === "requests" && (
             <div className="space-y-4">
               {focused && (

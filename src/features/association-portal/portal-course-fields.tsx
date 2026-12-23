@@ -37,9 +37,11 @@ import {
   courseMatches,
   type CourseGroup,
   courseName,
+  coursesDiscountHint,
   LEVEL_LABEL,
   withKeptCourses,
 } from "./portal-courses"
+import { useCreditRules } from "./portal-credits-context"
 import {
   type CatalogueCourse,
   type CourseCatalogue,
@@ -213,6 +215,8 @@ export function CourseFields({
   disabled?: boolean
 }) {
   const catalogue = useCourseCatalogue()
+  const rules = useCreditRules()
+  const discount = rules?.enabled ? coursesDiscountHint(rules.ownCourseMultiplierPercent) : ""
   const id = useId()
   const [confirming, setConfirming] = useState(false)
   const campusFocus = useFocusAfterRemoval<HTMLFieldSetElement>("label")
@@ -222,8 +226,8 @@ export function CourseFields({
   return (
     <fieldset className="space-y-4 rounded-lg border border-(--pn-line) p-3">
       <legend className="px-1 text-sm font-medium">Corsi e sedi</legend>
-      {/* COURSES_DISCOUNT_HINT joins this once promotion credits exist (PoliNetworkOrg/admin#240). */}
-      <p className="text-xs text-(--pn-fg-muted)">{COURSES_HINT}</p>
+      {/* The course discount (RRI reg. 4 art. 7 c. 6) only while promotion credits are on. */}
+      <p className="text-xs text-(--pn-fg-muted)">{discount ? `${COURSES_HINT} ${discount}` : COURSES_HINT}</p>
       {catalogue ? (
         <>
           <label className="flex items-start gap-2.5 text-[14px]">

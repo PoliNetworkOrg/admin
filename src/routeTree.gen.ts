@@ -28,6 +28,7 @@ import { Route as DashboardAccountIndexRouteImport } from './routes/dashboard/ac
 import { Route as DashboardAccountMeRouteImport } from './routes/dashboard/account/me'
 import { Route as DashboardAssociationsIndexRouteImport } from './routes/dashboard/associations/index'
 import { Route as DashboardAssociationsIdRouteImport } from './routes/dashboard/associations/$id'
+import { Route as DashboardAssociationsCreditsRouteImport } from './routes/dashboard/associations/credits'
 import { Route as DashboardAuditLogIndexRouteImport } from './routes/dashboard/audit-log/index'
 import { Route as DashboardAzureGroupsRouteImport } from './routes/dashboard/azure/groups'
 import { Route as DashboardAzureMembersRouteImport } from './routes/dashboard/azure/members'
@@ -187,6 +188,12 @@ const DashboardAssociationsIdRoute = DashboardAssociationsIdRouteImport.update({
   path: '/associations/$id',
   getParentRoute: () => DashboardRoute,
 } as any)
+const DashboardAssociationsCreditsRoute =
+  DashboardAssociationsCreditsRouteImport.update({
+    id: '/associations/credits',
+    path: '/associations/credits',
+    getParentRoute: () => DashboardRoute,
+  } as any)
 const DashboardAuditLogIndexRoute = DashboardAuditLogIndexRouteImport.update({
   id: '/audit-log/',
   path: '/audit-log/',
@@ -550,6 +557,7 @@ export interface FileRoutesByFullPath {
   '/api/mcp/config': typeof ApiMcpConfigRoute
   '/dashboard/account/me': typeof DashboardAccountMeRoute
   '/dashboard/associations/$id': typeof DashboardAssociationsIdRoute
+  '/dashboard/associations/credits': typeof DashboardAssociationsCreditsRoute
   '/dashboard/azure/groups': typeof DashboardAzureGroupsRoute
   '/dashboard/azure/members': typeof DashboardAzureMembersRoute
   '/dashboard/esign/drives': typeof DashboardEsignDrivesRoute
@@ -632,6 +640,7 @@ export interface FileRoutesByTo {
   '/api/mcp/config': typeof ApiMcpConfigRoute
   '/dashboard/account/me': typeof DashboardAccountMeRoute
   '/dashboard/associations/$id': typeof DashboardAssociationsIdRoute
+  '/dashboard/associations/credits': typeof DashboardAssociationsCreditsRoute
   '/dashboard/azure/groups': typeof DashboardAzureGroupsRoute
   '/dashboard/azure/members': typeof DashboardAzureMembersRoute
   '/dashboard/esign/drives': typeof DashboardEsignDrivesRoute
@@ -716,6 +725,7 @@ export interface FileRoutesById {
   '/api/mcp/config': typeof ApiMcpConfigRoute
   '/dashboard/account/me': typeof DashboardAccountMeRoute
   '/dashboard/associations/$id': typeof DashboardAssociationsIdRoute
+  '/dashboard/associations/credits': typeof DashboardAssociationsCreditsRoute
   '/dashboard/azure/groups': typeof DashboardAzureGroupsRoute
   '/dashboard/azure/members': typeof DashboardAzureMembersRoute
   '/dashboard/esign/drives': typeof DashboardEsignDrivesRoute
@@ -801,6 +811,7 @@ export interface FileRouteTypes {
     | '/api/mcp/config'
     | '/dashboard/account/me'
     | '/dashboard/associations/$id'
+    | '/dashboard/associations/credits'
     | '/dashboard/azure/groups'
     | '/dashboard/azure/members'
     | '/dashboard/esign/drives'
@@ -883,6 +894,7 @@ export interface FileRouteTypes {
     | '/api/mcp/config'
     | '/dashboard/account/me'
     | '/dashboard/associations/$id'
+    | '/dashboard/associations/credits'
     | '/dashboard/azure/groups'
     | '/dashboard/azure/members'
     | '/dashboard/esign/drives'
@@ -966,6 +978,7 @@ export interface FileRouteTypes {
     | '/api/mcp/config'
     | '/dashboard/account/me'
     | '/dashboard/associations/$id'
+    | '/dashboard/associations/credits'
     | '/dashboard/azure/groups'
     | '/dashboard/azure/members'
     | '/dashboard/esign/drives'
@@ -1183,6 +1196,13 @@ declare module '@tanstack/react-router' {
       path: '/associations/$id'
       fullPath: '/dashboard/associations/$id'
       preLoaderRoute: typeof DashboardAssociationsIdRouteImport
+      parentRoute: typeof DashboardRoute
+    }
+    '/dashboard/associations/credits': {
+      id: '/dashboard/associations/credits'
+      path: '/associations/credits'
+      fullPath: '/dashboard/associations/credits'
+      preLoaderRoute: typeof DashboardAssociationsCreditsRouteImport
       parentRoute: typeof DashboardRoute
     }
     '/dashboard/audit-log/': {
@@ -1661,6 +1681,7 @@ interface DashboardRouteChildren {
   DashboardIndexRoute: typeof DashboardIndexRoute
   DashboardAccountMeRoute: typeof DashboardAccountMeRoute
   DashboardAssociationsIdRoute: typeof DashboardAssociationsIdRoute
+  DashboardAssociationsCreditsRoute: typeof DashboardAssociationsCreditsRoute
   DashboardAzureGroupsRoute: typeof DashboardAzureGroupsRoute
   DashboardAzureMembersRoute: typeof DashboardAzureMembersRoute
   DashboardEsignDrivesRoute: typeof DashboardEsignDrivesRoute
@@ -1719,6 +1740,7 @@ const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardIndexRoute: DashboardIndexRoute,
   DashboardAccountMeRoute: DashboardAccountMeRoute,
   DashboardAssociationsIdRoute: DashboardAssociationsIdRoute,
+  DashboardAssociationsCreditsRoute: DashboardAssociationsCreditsRoute,
   DashboardAzureGroupsRoute: DashboardAzureGroupsRoute,
   DashboardAzureMembersRoute: DashboardAzureMembersRoute,
   DashboardEsignDrivesRoute: DashboardEsignDrivesRoute,

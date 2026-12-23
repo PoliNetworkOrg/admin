@@ -324,6 +324,7 @@ const messages = new Map([
     "Choose a Telegram group the bot knows for each group target",
     "Per ogni destinatario che è un gruppo scegli un gruppo Telegram dall’elenco.",
   ],
+  ["Choose each group once for a target", "Scegli ogni gruppo una sola volta per destinatario."],
   [
     "Confirm at least one group or channel for each target",
     "Conferma almeno un gruppo o canale per ogni destinatario.",
@@ -340,6 +341,43 @@ const messages = new Map([
   ["The publication time cannot be in the future", "La data di pubblicazione non può essere nel futuro."],
   ["The publication can't be before the approval", "La pubblicazione non può essere prima dell’approvazione."],
   ["Give one link for each confirmed group", "Indica un link (o nessuno) per ogni gruppo confermato."],
+  // Promotion credits (backend#280).
+  [
+    "Not enough credits for this request",
+    "I crediti disponibili non bastano per questa richiesta, contando quelle già inviate: togli qualche destinatario o aspetta il prossimo semestre.",
+  ],
+  [
+    "Not enough credits",
+    "L’associazione non ha abbastanza crediti per questa promozione: chiedi modifiche o rifiutala.",
+  ],
+  ['Give a price for every "other" target', "Indica il costo di ogni destinatario «Altro»."],
+  ['Only "other" targets take a price', "Solo i destinatari «Altro» hanno un costo da indicare. Ricarica la pagina."],
+  ["Credit management permission is required", "Serve il permesso di gestire i crediti (associations:credits:manage)."],
+  ["Only registered associations have credits", "Solo le associazioni registrate hanno crediti."],
+  ["A balance cannot go below zero", "Il saldo non può scendere sotto zero."],
+  ["Turn credits on before opening a semester", "Attiva i crediti prima di aprire il semestre."],
+  ["Choose the first day of a semester in the rules", "Scegli il primo giorno di un semestre previsto dalle regole."],
+  ["This semester has not started yet", "Il semestre non è ancora iniziato."],
+  ["A later semester is already open", "È già aperto un semestre successivo."],
+  [
+    "This semester is already open, from its start before the rules changed",
+    "Questo semestre è già aperto, con la data di inizio di prima che cambiassero le regole.",
+  ],
+  [
+    "The credit rules changed in the meantime",
+    "Nel frattempo qualcuno ha cambiato le regole dei crediti. Ricarica la pagina, controllale e riprova.",
+  ],
+  [
+    "This adjustment was already recorded with other values",
+    "Questa rettifica è già stata registrata, con altri valori. Chiudi, controlla i movimenti e fanne un’altra se serve.",
+  ],
+  [
+    "This sanction was already recorded with another reason",
+    "Questa sanzione è già stata registrata, con un altro motivo. Chiudi e controlla i movimenti.",
+  ],
+  ["Semester starts must be different", "Le date di inizio dei semestri devono essere diverse."],
+  ["Give an amount", "Indica un importo diverso da zero."],
+  ["Choose a day every year has", "Scegli un giorno che esiste in ogni anno (non il 29 febbraio)."],
 ])
 
 /** Refusals that name a course code, a campus or a limit: one Italian sentence each, whatever they name. */
