@@ -76,7 +76,6 @@ export function ContactsTab({
     ? compareContacts(a.publishedProfile?.contacts ?? [], proposal.profile.contacts)
     : null
   const online = new Set((a.publishedProfile?.contacts ?? []).map((c) => c.id))
-  const approved = new Set(approvedContacts(a).map((c) => c.id))
   // Made non-public, with the public copy still on the website.
   const stillOnline = (row: ContactRow) => !isPublicContact(row) && online.has(row.id)
   const [proposing, setProposing] = useState(false)
@@ -286,7 +285,8 @@ export function ContactsTab({
           onClose={() => setEditing(null)}
           onSave={async (contact) => {
             const previous = contacts.find((c) => c.id === contact.id)
-            await onSaveContacts(withContact(contacts, contact), contactSavedMessage(previous, contact, online))
+            const next = withContact(contacts, contact)
+            await onSaveContacts(next, contactSavedMessage(a, previous, contact, next))
             setEditing(null)
           }}
         />
@@ -297,23 +297,13 @@ export function ContactsTab({
           if (!open) setRemoving(null)
         }}
         title="Eliminare il contatto?"
-        description={
-          removing
-            ? contactRemovalText(removing, {
-                approved,
-                online,
-                collaboration: a.collaboration.contactId === removing.id,
-              })
-            : ""
-        }
+        description={removing ? contactRemovalText(a, removing) : ""}
         confirmLabel="Elimina contatto"
         cancelLabel="Annulla"
         onConfirm={async () => {
           if (!removing) return
-          await onSaveContacts(
-            contacts.filter((c) => c.id !== removing.id),
-            contactRemovedMessage(removing, online)
-          )
+          const next = contacts.filter((c) => c.id !== removing.id)
+          await onSaveContacts(next, contactRemovedMessage(a, removing, next))
           setRemoving(null)
         }}
       />
