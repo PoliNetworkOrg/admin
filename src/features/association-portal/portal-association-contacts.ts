@@ -54,13 +54,15 @@ export const workingProposal = (requests: Request[]) =>
 
 /**
  * Every contact of the association, as a `contacts` command replaces them: the public ones as the working profile lists
- * them (the open proposal's, else the registry's), then the others. Each carries the backend's `stale` flag.
+ * them (the open proposal's, else the registry's without those since made non-public, whose public copy only waits for a
+ * proposal to take it off the website), then the others. Each carries the backend's `stale` flag.
  */
 export function associationContacts(a: Pick<Detail, "profile" | "contacts" | "requests">): ContactRow[] {
   const stale = new Map(a.contacts.map((c) => [c.id, c.stale]))
-  const working = workingProposal(a.requests)?.profile ?? a.profile
+  const hidden = new Set(a.contacts.flatMap((c) => (c.visibility === "public" ? [] : [c.id])))
+  const shown = workingProposal(a.requests)?.profile?.contacts ?? a.profile.contacts.filter((c) => !hidden.has(c.id))
   return uniqueContacts([
-    ...working.contacts.map((c) => ({ ...strip(c), stale: stale.get(c.id) ?? false })),
+    ...shown.map((c) => ({ ...strip(c), stale: stale.get(c.id) ?? false })),
     ...a.contacts.filter((c) => c.visibility !== "public").map((c) => ({ ...strip(c), stale: c.stale })),
   ])
 }
@@ -153,6 +155,8 @@ export const PUBLIC_RELINKED =
   "Collegamento aggiunto alla proposta di scheda: sul sito non cambia nulla, vale dopo l’approvazione"
 const PUBLIC_REMOVED = "Rimozione aggiunta alla proposta di scheda: il contatto resta sul sito fino all’approvazione"
 const PROPOSAL_REMOVED = "Contatto tolto dalla proposta di scheda."
+const PORTAL_REMOVED = "Contatto eliminato dal portale: resta sul sito fino all’approvazione della proposta di scheda"
+export const REMOVAL_PROPOSED = "Rimozione dal sito aggiunta a una nuova proposta di scheda."
 
 /**
  * What saving `next` in place of `previous` confirms. A public contact goes into the profile proposal, even when only
@@ -175,9 +179,45 @@ export function contactSavedMessage(previous: Contact | undefined, next: Contact
   return previous ? "Contatto salvato." : "Contatto aggiunto."
 }
 
-/** What removing a public contact from the proposal confirms: one on the website stays there until the approval. */
+/**
+ * What removing a contact confirms: one on the website stays there until the approval, even when it was made non-public
+ * first and only its public copy is left.
+ */
 export function contactRemovedMessage(contact: Contact, online: ReadonlySet<string>) {
+  if (!isPublicContact(contact)) return online.has(contact.id) ? PORTAL_REMOVED : "Contatto eliminato."
   return online.has(contact.id) ? PUBLIC_REMOVED : PROPOSAL_REMOVED
+}
+
+/**
+ * What the dialog that deletes a contact says of it, by where a copy of it still is and not only by its visibility:
+ * `approved` and `online` are the IDs of the public contacts in the registered profile or on the website, and on the
+ * website alone. `collaboration`: it is the contact for collaborations.
+ */
+export function contactRemovalText(
+  contact: Contact,
+  {
+    approved,
+    online,
+    collaboration,
+  }: { approved: ReadonlySet<string>; online: ReadonlySet<string>; collaboration: boolean }
+) {
+  const kept = approved.has(contact.id)
+  const what = isPublicContact(contact)
+    ? online.has(contact.id)
+      ? "Il contatto esce dalla proposta di scheda e resta sul sito finché PoliNetwork non la approva."
+      : kept
+        ? "Il contatto esce dalla proposta di scheda."
+        : // It may have been non-public before: that copy, still shown in the portal, goes with it.
+          "Il contatto esce dalla proposta di scheda. Se qualcuno lo vedeva già nel portale, non lo vedrà più da subito."
+    : online.has(contact.id)
+      ? "La versione pubblica del contatto resta sul sito finché PoliNetwork non approva la proposta di scheda che la toglie. Se la proposta viene rifiutata o ritirata, il contatto torna pubblico."
+      : "Il contatto non sarà più visibile. Lo storico ne conserva l’etichetta."
+  if (!collaboration) return what
+  return `${what} ${
+    kept
+      ? "È il contatto per le collaborazioni: lo resta finché PoliNetwork non approva la proposta."
+      : "È il contatto per le collaborazioni: non lo sarà più."
+  }`
 }
 
 /** A contact as the history names it: its label and visibility, never its name, phone or email. */

@@ -8,6 +8,8 @@ import {
   compareContacts,
   contactHistoryText,
   contactLimit,
+  contactRemovalText,
+  contactRemovedMessage,
   contactSavedMessage,
   describeContactChanges,
   openToCollaborations,
@@ -325,31 +327,61 @@ void test("a published public contact stays the contact for collaborations until
   assert.deepEqual([detail.collaboration.open, detail.collaboration.contactId], [true, null])
 })
 
-void test("a contact made non-public in a rejected proposal is the public one again, without the other copy", async () => {
-  const { send, load } = await samples(responsibleUser, "responsible")
+void test("a contact made non-public stays so when its proposal is rejected or withdrawn, and says it is still online", async () => {
+  const { send, load, service } = await samples(responsibleUser, "responsible")
   const approver = { sub: "local-operator", name: "Operator", operator: true }
-  const all = withoutStale(associationContacts(await load()))
-  const presidency = all.find((c) => c.label === "Presidenza")
-  await send({ action: "contacts", contacts: withContact(all, { ...presidency, visibility: "associations" }) })
-  const proposal = (await load()).requests.find((q) => q.kind === "content" && q.status === "draft")
-  await send({ action: "submit", requestId: proposal.id })
-  await send({ action: "review", requestId: proposal.id, decision: "reject", reason: "No" }, approver)
-  // The website's copy is the contact again, the only one left.
-  let detail = await load()
+  const rows = async () => withoutStale(associationContacts(await load()))
+  const presidency = (await rows()).find((c) => c.label === "Presidenza")
   const copies = (contacts) => contacts.filter((c) => c.id === presidency.id).map((c) => c.visibility)
-  assert.deepEqual(copies(detail.contacts), ["public"])
-  assert.deepEqual(copies(associationContacts(detail)), ["public"])
-  // Saving another contact keeps it, without a new proposal.
-  const office = associationContacts(detail).find((c) => c.label === "Ufficio eventi")
-  const next = { ...withoutStale([office])[0], label: "Eventi" }
-  await send({ action: "contacts", contacts: withContact(withoutStale(associationContacts(detail)), next) })
-  detail = await load()
-  assert.deepEqual(copies(detail.contacts), ["public"])
+  const draft = async () => (await load()).requests.find((q) => q.kind === "content" && q.status === "draft")
+  const listed = async () => {
+    const all = await service.directory(approver)
+    return copies(all.find((a) => a.name === "Associazione Alfa").contacts)
+  }
+  await send({ action: "contacts", contacts: withContact(await rows(), { ...presidency, visibility: "polinetwork" }) })
+  await send({ action: "submit", requestId: (await draft()).id })
+  const submitted = (await load()).requests.find((q) => q.kind === "content" && q.status === "submitted")
+  await send({ action: "review", requestId: submitted.id, decision: "reject", reason: "No" }, approver)
+  // The choice stands, while the website keeps its copy.
+  let detail = await load()
+  assert.deepEqual(copies(detail.contacts), ["polinetwork"])
+  assert.deepEqual(copies(associationContacts(detail)), ["polinetwork"])
   assert.deepEqual(copies(detail.publishedProfile.contacts), ["public"])
-  assert.equal(
-    detail.requests.some((q) => q.kind === "content" && q.status === "draft"),
-    false
-  )
+  assert.deepEqual(await listed(), ["public"])
+  // A new proposal leaves it out, even when a page that still lists it sends the whole profile.
+  await send({ action: "save", profile: detail.profile, explanation: "Descrizione", requestId: null })
+  assert.deepEqual(copies((await draft()).profile.contacts), [])
+  await send({ action: "withdraw", requestId: (await draft()).id })
+  // The same list again ("Proponi la rimozione") proposes to take it off the website.
+  await send({ action: "contacts", contacts: await rows() })
+  assert.deepEqual(copies((await draft()).profile.contacts), [])
+  // Deleted, only the portal's copy is gone: the texts say so.
+  detail = await load()
+  const row = associationContacts(detail).find((c) => c.id === presidency.id)
+  const online = new Set(detail.publishedProfile.contacts.map((c) => c.id))
+  const approved = new Set(approvedContacts(detail).map((c) => c.id))
+  assert.match(contactRemovedMessage(row, online), /resta sul sito fino all’approvazione/)
+  const text = contactRemovalText(row, { approved, online, collaboration: true })
+  assert.match(text, /resta sul sito finché.*torna pubblico.*lo resta finché/)
+  await send({ action: "contacts", contacts: (await rows()).filter((c) => c.id !== presidency.id) })
+  detail = await load()
+  assert.deepEqual([copies(detail.contacts), copies(associationContacts(detail))], [[], []])
+  assert.deepEqual(await listed(), ["public"])
+  // Approved, it leaves the website too.
+  const { id } = await draft()
+  await send({ action: "submit", requestId: id })
+  await send({ action: "review", requestId: id, decision: "approve", reason: "Ok" }, approver)
+  detail = await load()
+  assert.deepEqual([copies(detail.contacts), copies(detail.publishedProfile.contacts)], [[], []])
+  assert.deepEqual(await listed(), [])
+})
+
+void test("deleting a contact seen only in the portal says it is gone", () => {
+  const none = { approved: new Set(), online: new Set(), collaboration: false }
+  const hidden = contact({ label: "Eventi" })
+  assert.equal(contactRemovedMessage(hidden, new Set()), "Contatto eliminato.")
+  assert.match(contactRemovalText(hidden, none), /non sarà più visibile/)
+  assert.match(contactRemovalText(hidden, { ...none, collaboration: true }), /non lo sarà più/)
 })
 
 void test("relinking a public contact alone goes into the proposal, which says so", async () => {
@@ -418,17 +450,17 @@ void test("a non-public contact made public stays as it was, for who saw it, unt
   assert.deepEqual(await listed(), ["public"])
 })
 
-void test("a contact that comes both published and non-public is listed once, as published", async () => {
+void test("a contact that comes both published and non-public is listed once", async () => {
   const published = contact({ label: "Presidenza", visibility: "public" })
   const hidden = { ...published, visibility: "associations" }
   const other = contact({ label: "Eventi" })
   assert.deepEqual(uniqueContacts([published, hidden, other]), [published, other])
-  const rows = associationContacts({
-    profile: { contacts: [published] },
-    contacts: [{ ...hidden, stale: false }],
-    requests: [],
-  })
-  assert.deepEqual(rows, [{ ...published, stale: false }])
+  const listed = (requests) =>
+    associationContacts({ profile: { contacts: [published] }, contacts: [{ ...hidden, stale: false }], requests })
+  // Proposed as public, it is listed as proposed; without a proposal, as made non-public.
+  const open = { kind: "content", status: "draft", profile: { contacts: [published] } }
+  assert.deepEqual(listed([open]), [{ ...published, stale: false }])
+  assert.deepEqual(listed([]), [{ ...hidden, stale: false }])
 })
 
 void test("public contacts are compared by id: added, removed, the fields that changed and the links", () => {

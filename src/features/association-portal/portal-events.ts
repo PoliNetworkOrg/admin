@@ -45,6 +45,7 @@ const eventLabels = new Map([
   ["contacts.saved", "Contatti aggiornati"],
   ["Open to collaborations", "Associazione aperta a collaborazioni"],
   ["Closed to collaborations", "Collaborazioni chiuse"],
+  ["Collaboration contact changed", "Contatto per le collaborazioni cambiato"],
 ])
 
 export function eventLabel(action: string) {
