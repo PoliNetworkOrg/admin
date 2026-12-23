@@ -7,6 +7,7 @@ import { Count, PageBar, PageContent, Toolbar } from "@/components/shell"
 import { Button } from "@/components/ui/button"
 import type { AzureGroup, AzureMember } from "@/lib/api/types"
 import { pluralize } from "@/lib/format"
+import { useUrlQuery } from "@/lib/use-url-query"
 import { cn } from "@/lib/utils"
 
 import { GroupMembersDialog } from "./group-members-dialog"
@@ -42,11 +43,13 @@ type DialogTarget = { groupId: string }
 export function AzureGroupsPage({
   groups,
   directoryMembers,
+  initialQuery,
 }: {
   groups: AzureGroup[]
   directoryMembers: AzureMember[] | null
+  initialQuery: string
 }) {
-  const [query, setQuery] = useState("")
+  const [query, setQuery] = useUrlQuery(initialQuery)
   const deferredQuery = useDeferredValue(query.trim().toLocaleLowerCase())
   const [openState, setOpenState] = useState(DEFAULT_OPEN)
   // The stored state is applied without animating, before the first paint on client navigations.

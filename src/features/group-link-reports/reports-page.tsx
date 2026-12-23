@@ -23,6 +23,7 @@ import { formatLabelBreadcrumb, labelPathToUrlSegments } from "@/features/group-
 import { dismissGroupLinkReport, resolveGroupLinkReport } from "@/features/group-link-reports/reports.functions"
 import type { GroupLinkReport } from "@/lib/api/types"
 import { formatDate, hostOf } from "@/lib/format"
+import { useUrlQuery } from "@/lib/use-url-query"
 import { cn } from "@/lib/utils"
 
 export type ReportStatus = "open" | "closed"
@@ -137,16 +138,24 @@ function reportTarget(report: GroupLinkReport) {
 const LEAVE_MS = 120
 
 /** Reports › Open and Reports › Closed. */
-export function ReportsPage({ status, reports }: { status: ReportStatus; reports: GroupLinkReport[] }) {
+export function ReportsPage({
+  status,
+  reports,
+  initialQuery,
+}: {
+  status: ReportStatus
+  reports: GroupLinkReport[]
+  initialQuery: string
+}) {
   const open = status === "open"
   const router = useRouter()
   const resolve = useServerFn(resolveGroupLinkReport)
   const dismiss = useServerFn(dismissGroupLinkReport)
   const canWrite = useCan("web:reports:manage")
-  const [query, setQuery] = useState("")
+  const [page, setPage] = useState(1)
+  const [query, setQuery] = useUrlQuery(initialQuery, () => setPage(1))
   const deferredQuery = useDeferredValue(query.trim().toLocaleLowerCase())
   const [segment, setSegment] = useState<Segment>("all")
-  const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
   /** Rows fading out after Resolve/Dismiss, then rows hidden until the reloaded list drops them. */
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set())

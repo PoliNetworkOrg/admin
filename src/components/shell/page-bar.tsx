@@ -42,7 +42,7 @@ export type ShellFrame = {
   section: Section | null
   /** Where a service's rail item leads: its last visited section this session, else its first. */
   serviceHref: (service: Service) => DashboardPath
-  openPalette: () => void
+  openSearch: () => void
 }
 
 export const ShellFrameContext = createContext<ShellFrame | null>(null)

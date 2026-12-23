@@ -102,6 +102,8 @@ export const MCP_EXCLUDED = {
     "Browser session plumbing: drops the session's cached access after a login method was linked.",
   "src/features/people/people-self.functions.ts#updateMyChecklist":
     "My area's display choices for the browser's setup checklist; people.me.area shows the account's setup.",
+  "src/features/search/search.functions.ts#getSearchSource":
+    "The browser's search index, one compact list per kind; the MCP searches through each area's own list operation, which returns the same records in full.",
   "src/features/regulations/regulations-editor.functions.ts#issueCollabTicket":
     "A single-use websocket ticket for the browser's editor; regulations.drafts.readSource, editSource and comments.createOnText ask for one and use it.",
 } satisfies Record<string, string>

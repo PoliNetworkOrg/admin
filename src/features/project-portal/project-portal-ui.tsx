@@ -10,7 +10,6 @@ import {
   type KeyValueItem,
   sensitive,
   Sensitive,
-  type StatusTone,
 } from "@/components/primitives"
 import { appToast } from "@/components/shell"
 import { Button } from "@/components/ui/button"
@@ -27,33 +26,10 @@ import type {
   ProjectRequestStatus,
 } from "./project-portal.types"
 import type { ProjectVerification } from "./project-portal.validation"
+import { requestKindLabel, requestStatusLabel, requestTone } from "./project-request-labels"
 
 export const muted = "text-sm text-(--pn-fg-muted)"
 export const panelClass = "rounded-xl border border-(--pn-line) bg-(--pn-surface) p-5 space-y-4"
-
-export const requestKindLabel = {
-  claim: "Richiesta di gestione",
-  creation: "Nuovo progetto",
-  change: "Modifica del progetto",
-} satisfies Record<ProjectRequestKind, string>
-
-export const requestStatusLabel = {
-  draft: "Bozza",
-  submitted: "In attesa",
-  approved: "Approvata",
-  rejected: "Rifiutata",
-  withdrawn: "Ritirata",
-  closed: "Chiusa",
-} satisfies Record<ProjectRequestStatus, string>
-
-const requestTone = {
-  draft: "neutral",
-  submitted: "brand",
-  approved: "success",
-  rejected: "danger",
-  withdrawn: "neutral",
-  closed: "neutral",
-} satisfies Record<ProjectRequestStatus, StatusTone>
 
 /** What a link of a project is, in the portal's Italian. */
 export const resourceKindLabel = {
