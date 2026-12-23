@@ -171,6 +171,9 @@ export function decidedBy(item: ModerationItem): string | null {
 export const NO_ANSWER =
   "No answer came back, and the bot may have done it anyway. Check the card in Telegram before trying again."
 
+/** The backend refused without saying why. */
+export const REFUSED = "You can't do this from here, so nothing happened. Reload the page and try again."
+
 const sentence = (text: string) => (/[.!?…]$/.test(text) ? text : `${text}.`)
 
 /**

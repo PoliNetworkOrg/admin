@@ -119,7 +119,7 @@ export const telegramOperations = [
     guard: "telegramModerationManageMiddleware",
     input: actInputSchema,
     description:
-      "Press one button of one moderation card (id from telegram.moderation.open), as the caller's linked Telegram account. report: ignore, delete (the message), kick, ban (from that group), ban_all (from every group). campaign_review: confirm (bans from every group and trains the filter) or release. granted_message: delete or interrupt (ends the grant). It can't be taken back here. error is null when it took effect; after timeout it may still run, so read the card again before repeating.",
+      "Press one button of one moderation card (id from telegram.moderation.open), as the caller's linked Telegram account. report: ignore, delete (the message), kick, ban (from that group), ban_all (from every group). campaign_review: confirm (bans from every group and trains the filter) or release. granted_message: delete or interrupt (ends the grant). It can't be taken back here. refusal alone means nothing happened, and says why; otherwise error is null when it took effect; after timeout it may still run, so read the card again before repeating.",
   }),
   read("telegram.moderation.log", getModerationLog, {
     guard: "telegramModerationLogReadMiddleware",

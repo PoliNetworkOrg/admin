@@ -18,8 +18,8 @@ import { errorMessage, useDialog } from "@/features/people/people-hooks"
 import { hidingIn } from "@/features/people/people-ui"
 
 import { ItemCard } from "./item-card"
-import { actionCopy, actOutcome, hiddenIn, KIND, newestFirst, NO_ANSWER, openTotal } from "./moderation-copy"
-import type { ActResult, ItemAction, ItemKind, ModerationItem, OpenCounts } from "./moderation.contract"
+import { actionCopy, actOutcome, hiddenIn, KIND, newestFirst, NO_ANSWER, openTotal, REFUSED } from "./moderation-copy"
+import type { ActRefusal, ActResult, ItemAction, ItemKind, ModerationItem, OpenCounts } from "./moderation.contract"
 import { actOnModerationItem } from "./moderation.functions"
 
 /** Someone else may decide in Telegram at any moment. */
@@ -46,14 +46,17 @@ export function OpenItems({ tab, counts, items }: OpenItemsProps) {
 
   /** Presses the button in the bot. Throws what to tell when the card still waits, so it can be tried again. */
   async function press(target: Press) {
-    let result: ActResult
+    let result: ActResult | ActRefusal | undefined
     try {
       result = await act({ data: { id: target.item.id, action: target.action } })
     } catch (error) {
       console.error(error)
+    }
+    // Refusals are returned, so an error is a lost answer, whatever it says: a proxy's error page has its own text, or
+    // resolves to nothing when it is JSON.
+    if (!result || "refusal" in result) {
       void reload()
-      // A TypeError is the browser's own: the request or its answer was lost on the way.
-      throw new Error(error instanceof TypeError ? NO_ANSWER : errorMessage(error, NO_ANSWER))
+      throw new Error(result ? errorMessage(result.refusal, REFUSED) : NO_ANSWER)
     }
     const outcome = actOutcome(target, result)
     if (!outcome.settled) {

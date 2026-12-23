@@ -138,6 +138,12 @@ export const actResultSchema = z.object({
 })
 export type ActResult = z.infer<typeof actResultSchema>
 
+/**
+ * The dashboard's own, not the backend's: why the backend refused before it asked the bot, so nothing happened. It is
+ * returned because in the browser a thrown one looks like a proxy's error page, after which the bot may have acted.
+ */
+export type ActRefusal = { refusal: string }
+
 export const LOG_TYPES = ["ban", "unban", "kick", "mute", "unmute", "ban_all", "unban_all"] as const
 export type LogType = (typeof LOG_TYPES)[number]
 

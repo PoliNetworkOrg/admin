@@ -7,6 +7,7 @@ import { createBackendClient } from "@/server/backend.server"
 import { NO_ANSWER } from "./moderation-copy"
 import {
   type ActInput,
+  type ActRefusal,
   type ActResult,
   actResultSchema,
   type ItemListInput,
@@ -27,8 +28,8 @@ export type ModerationApi = {
   /** Newest first. */
   list: (input: ItemListInput) => Promise<ItemPage>
   openCounts: () => Promise<OpenCounts>
-  /** Presses the card's button in the bot, as the signed-in person's Telegram account. */
-  act: (input: ActInput) => Promise<ActResult>
+  /** Presses the card's button in the bot, as the signed-in person's Telegram account. Throws when the answer is lost. */
+  act: (input: ActInput) => Promise<ActResult | ActRefusal>
   log: (input: LogInput) => Promise<LogPage>
 }
 
@@ -48,8 +49,8 @@ function backendModerationApi(accessToken: string | null): ModerationApi {
       try {
         return parse(actResultSchema, await moderation.act.mutate(input))
       } catch (error) {
-        if (error instanceof TRPCClientError && REFUSALS.includes(error.data?.code)) throw error
         console.error(error)
+        if (error instanceof TRPCClientError && REFUSALS.includes(error.data?.code)) return { refusal: error.message }
         throw new Error(NO_ANSWER)
       }
     },
