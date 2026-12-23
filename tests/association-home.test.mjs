@@ -664,6 +664,50 @@ void test("agent mode: the organizer of a Direttivo's event declines a later ver
   )
 })
 
+void test("agent mode: an accepted invitation sent back for changes, for whoever can answer", async () => {
+  const invitee = { sub: "invitee", name: "Invitee", email: "invitee@example.org" }
+  const q = {
+    id: randomUUID(),
+    kind: "membership",
+    membershipSource: "invite",
+    accepted: true,
+    status: "changes",
+    by: user.sub,
+    targetSub: invitee.sub,
+    createdAt: new Date().toISOString(),
+  }
+  const seen = async (viewer, { status = "active", request = {} } = {}) => {
+    const record = {
+      id: ALFA,
+      status,
+      registered: true,
+      published: {},
+      profile: { name: "Alfa", contacts: [] },
+      contacts: [],
+      members: ["responsible", "collaborator"].map((role) => ({
+        sub: role === "responsible" ? user.sub : role,
+        name: role,
+        role,
+        active: true,
+      })),
+      requests: [{ ...q, ...request }],
+    }
+    const service = createHomeService(
+      { list: async () => [record] },
+      { forHome: async () => [], queue: async () => [] }
+    )
+    return (await service.home({ ...viewer, operator: false })).items.map((i) => [i.kind, i.targetId])
+  }
+  assert.deepEqual(await seen(user), [["request.changes", q.id]])
+  assert.deepEqual(await seen(invitee), [["request.changes", q.id]])
+  assert.deepEqual(await seen({ ...user, sub: "collaborator" }), [])
+  // A role change is answered by whoever proposed it, not by its subject.
+  const role = { membershipSource: "member" }
+  assert.deepEqual(await seen(user, { request: role }), [["request.changes", q.id]])
+  assert.deepEqual(await seen(invitee, { request: role }), [])
+  for (const viewer of [user, invitee]) assert.deepEqual(await seen(viewer, { status: "suspended" }), [])
+})
+
 void test("agent mode: a suspended association gives no stale contact, proposal to integrate or access request back", async () => {
   const member = { sub: user.sub, name: user.name, role: "responsible", active: true }
   const at = new Date().toISOString()

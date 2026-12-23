@@ -77,6 +77,8 @@ function fail(code: "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "BAD_REQUEST", mess
 
 const groupKinds = new Set<string>(PROMOTION_GROUP_KINDS)
 export const isGroupTarget = (target: PromotionTarget) => groupKinds.has(target.kind)
+/** As the backend: the 15-day rule covers a target once a Telegram group is confirmed for it: any but channels. */
+const mayHoldGroup = (target: PromotionTarget) => isGroupTarget(target) || target.kind === "other"
 /** Still open: withdraw is possible from every one of these, reject from the last three. */
 const BEFORE_PUBLICATION: PromotionStatus[] = ["draft", "submitted", "changes_requested", "approved", "scheduled"]
 const EDITABLE: PromotionStatus[] = ["draft", "changes_requested"]
@@ -94,7 +96,7 @@ export function groupRows(promotions: readonly StoredPromotion[], associationNam
     const seen = new Set<number>()
     for (const choice of p.resolution.groups) {
       const target = p.content.targets[choice.targetIndex]
-      if (!target || !isGroupTarget(target) || choice.telegramId === null || seen.has(choice.telegramId)) continue
+      if (!target || !mayHoldGroup(target) || choice.telegramId === null || seen.has(choice.telegramId)) continue
       seen.add(choice.telegramId)
       rows.push({
         promotionId: p.id,
@@ -119,7 +121,7 @@ export function nextFreeAt(others: readonly number[], at: number) {
 }
 
 /**
- * The 15-day rule (RRI c. 8): for each confirmed group of `targets` (group kinds only, never channels or "other"), every
+ * The 15-day rule (RRI c. 8): for each confirmed group of `targets` (never channels, nor an "other" confirmed by name alone), every
  * other promotion in that group less than 15 days from `at`, with the first free time. `promotionId`'s own rows never
  * count, so rescheduling a promotion never clashes with itself.
  */
@@ -134,7 +136,7 @@ export function groupConflicts(
   const requested = new Map<number, string>()
   for (const choice of groups) {
     const target = targets[choice.targetIndex]
-    if (target && isGroupTarget(target) && choice.telegramId !== null) requested.set(choice.telegramId, choice.title)
+    if (target && mayHoldGroup(target) && choice.telegramId !== null) requested.set(choice.telegramId, choice.title)
   }
   const conflicts: PromotionConflict[] = []
   for (const telegramId of [...requested.keys()].sort((a, b) => a - b)) {
@@ -476,7 +478,8 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
           for (const choice of c.groups) {
             const target = p.content.targets[choice.targetIndex]
             if (!target) fail("BAD_REQUEST", "Confirm the groups of the promotion's own targets")
-            if (isGroupTarget(target) && !deps.groups.some((group) => group.telegramId === choice.telegramId))
+            const named = isGroupTarget(target) || (mayHoldGroup(target) && choice.telegramId !== null)
+            if (named && !deps.groups.some((group) => group.telegramId === choice.telegramId))
               fail("BAD_REQUEST", "Choose a Telegram group the bot knows for each group target")
           }
           // Each confirmed group is published to, and charged, once.
