@@ -464,6 +464,7 @@ const esign: Service = {
 const regulations: Service = {
   id: "regulations",
   title: "Regolamenti",
+  short: "Docs",
   icon: Scale,
   group: "content",
   path: "/dashboard/regulations",
@@ -497,6 +498,7 @@ const regulations: Service = {
 const associations: Service = {
   id: "associations",
   title: "Associazioni",
+  short: "Assoc",
   // Not People's UsersRound: the two sit side by side in the rail.
   icon: Handshake,
   group: "community",
