@@ -495,7 +495,7 @@ export function EsignRequestPage({ detail }: { detail: Detail }) {
                         />
                       }
                     >
-                      <Files aria-hidden /> Sign <Sensitive>{card.signTogether}</Sensitive> together
+                      <Files aria-hidden /> Sign {card.signTogether} together
                     </Button>
                   )
                 }

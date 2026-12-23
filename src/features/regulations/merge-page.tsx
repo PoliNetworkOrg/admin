@@ -10,7 +10,6 @@ import {
   SectionCard,
   SectionHeading,
   SelectField,
-  Sensitive,
   Spinner,
   StatusBadge,
   type StatusTone,
@@ -23,8 +22,8 @@ import { type Choice, ConflictCard } from "./merge-conflict"
 import { failureMessage } from "./regulations-hooks"
 import { DraftTitle } from "./regulations-ui"
 import { applyMerge } from "./regulations-write.functions"
-import type { Draft, DraftSummary, MergePreview, VersionSummary } from "./regulations.contract"
 import { getMergePreview } from "./regulations.functions"
+import type { Draft, DraftSummary, MergePreview, VersionSummary } from "./regulations.types"
 
 const BACK = { label: "bozze", link: { to: "/dashboard/regulations/drafts" } } as const
 
@@ -252,8 +251,7 @@ export function MergePage({
                   {applyError ? <InlineAlert className="basis-full">{applyError}</InlineAlert> : null}
                   {plan.conflicts.length ? (
                     <p className="text-[13px] text-(--pn-fg-muted) tabular-nums" aria-live="polite">
-                      <Sensitive>{resolved}</Sensitive> di <Sensitive>{plan.conflicts.length}</Sensitive> conflitti
-                      risolti
+                      {resolved} di {plan.conflicts.length} conflitti risolti
                     </p>
                   ) : null}
                   <LoadingButton

@@ -1,15 +1,27 @@
 import { Outlet } from "@tanstack/react-router"
-import { animate, AnimatePresence, motion, type Transition, useReducedMotion } from "motion/react"
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
+import { AnimatePresence, PresenceContext, usePresence, useReducedMotion } from "motion/react"
+import {
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  use,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react"
 
 import { CustomScrollbar } from "@/components/primitives/custom-scrollbar"
 import { TOOLTIP_DELAY } from "@/components/primitives/hint"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { SearchHost } from "@/features/search/search-host"
 import type { DashboardUser } from "@/lib/auth"
 
 import type { ShellUser } from "./account-avatar"
 import { BottomBar } from "./bottom-bar"
-import { CommandPalette } from "./command-palette"
 import {
   type DashboardPath,
   matchPath,
@@ -37,14 +49,84 @@ const PANEL_QUERY = "(min-width: 1100px)"
  * The panel slides in from under the rail when a service page follows Overview/Account and back out the other way;
  * the content column follows with the same transform, so its edge stays locked to the panel's. Pages without a
  * panel give its space back, so their content centers between the rail and the window's edge. Exits run faster than
- * enters. Both slides animate `transform` strings, which Motion hands to WAAPI: they start in the commit that
- * mounts the next page and keep running off the main thread while it renders (an `x` or `layout` animation is
- * driven per frame from JS and stalls behind that commit).
+ * enters. Both slides are `Element.animate` calls made in the commit that mounts the next page: the browser holds their
+ * first frame until that page is painted, then runs them together off the main thread. Motion's own animations count
+ * from the commit instead, so a page that is slow to paint (Associazioni) ate the start of the slide, which froze and
+ * then jumped.
  */
-const panelEnter: Transition = { duration: 0.22, ease: [0.32, 0.72, 0, 1] }
-const panelExit: Transition = { duration: 0.18, ease: [0.32, 0.72, 0, 1] }
+const EASE = "cubic-bezier(0.32, 0.72, 0, 1)"
+const panelEnter: KeyframeAnimationOptions = { duration: 220, easing: EASE }
+const panelExit: KeyframeAnimationOptions = { duration: 180, easing: EASE }
 /** The panel's width (`w-60`): how far the column moves. */
 const PANEL_WIDTH = 240
+
+/** How far the element is drawn from its place, mid-slide too. */
+function drawnOffset(element: HTMLElement) {
+  return new DOMMatrixReadOnly(getComputedStyle(element).transform).m41
+}
+
+function slide(
+  running: RefObject<Animation | null>,
+  element: HTMLElement,
+  from: number,
+  to: number,
+  options: KeyframeAnimationOptions
+) {
+  running.current?.cancel()
+  const animation = element.animate(
+    { transform: [`translateX(${from}px)`, `translateX(${to}px)`] },
+    // A leaving panel stays out until it unmounts.
+    { ...options, fill: to === 0 ? "none" : "forwards" }
+  )
+  running.current = animation
+  return animation
+}
+
+/** The panel's slide, inside `AnimatePresence`: none on first paint, and unmounts once it is out. */
+function SlidingPanel({
+  ref,
+  animated,
+  children,
+}: {
+  /** `popLayout`'s own ref: it takes the outer element out of the flow, the inner one slides. */
+  ref?: Ref<HTMLDivElement>
+  animated: boolean
+  children: ReactNode
+}) {
+  const panelRef = useRef<HTMLDivElement>(null)
+  const [isPresent, safeToRemove] = usePresence()
+  const shown = useRef(use(PresenceContext)?.initial === false)
+  const running = useRef<Animation | null>(null)
+
+  useLayoutEffect(() => {
+    const panel = panelRef.current
+    if (!panel || shown.current === isPresent) return
+    shown.current = isPresent
+    if (!animated) {
+      running.current?.cancel()
+      return
+    }
+    if (isPresent) {
+      // Back before it had left: from where it is drawn.
+      slide(running, panel, running.current ? drawnOffset(panel) : -PANEL_WIDTH, 0, panelEnter)
+    } else {
+      slide(running, panel, drawnOffset(panel), -PANEL_WIDTH, panelExit).onfinish = () => safeToRemove?.()
+    }
+  }, [animated, isPresent, safeToRemove])
+
+  // After the layout effects, where `AnimatePresence` records which children are left.
+  useEffect(() => {
+    if (!animated && !isPresent) safeToRemove?.()
+  }, [animated, isPresent, safeToRemove])
+
+  return (
+    <div ref={ref} className="h-full shrink-0">
+      <div ref={panelRef} className="flex h-full">
+        {children}
+      </div>
+    </div>
+  )
+}
 
 function subscribePanel(onChange: () => void) {
   const query = window.matchMedia(PANEL_QUERY)
@@ -130,49 +212,47 @@ function DashboardFrame({ user: dashboardUser, pending }: DashboardShellProps) {
   const { signOut } = useSignOut()
   const onSignOut = useCallback(() => signOut(), [signOut])
 
-  const [paletteOpen, setPaletteOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
   const [main, setMain] = useState<HTMLElement | null>(null)
 
   const [sheet, setSheet] = useState<NavSheetView | null>(null)
   const toggleSheet = useCallback((view: NavSheetView) => setSheet((open) => (open === view ? null : view)), [])
-  // A page opened from the sheet, the bottom bar or the browser's back button closes it.
+  // A page opened from the sheet, the bottom bar, the search or the browser's back button closes both.
   const [sheetPathname, setSheetPathname] = useState(pathname)
   if (sheetPathname !== pathname) {
     setSheetPathname(pathname)
     setSheet(null)
+    setSearchOpen(false)
   }
 
-  const togglePalette = useCallback(() => setPaletteOpen((open) => !open), [])
-  const openPalette = useCallback(() => {
+  const toggleSearch = useCallback(() => setSearchOpen((open) => !open), [])
+  const openSearch = useCallback(() => {
     setSheet(null)
-    setPaletteOpen(true)
+    setSearchOpen(true)
   }, [])
-  useKeyboardShortcuts(togglePalette)
+  useKeyboardShortcuts(toggleSearch)
 
-  const reduceMotion = useReducedMotion()
+  const slides = !useReducedMotion() && panelInLayout
 
   // The column is laid out at its new place already: start it where it was drawn (mid-slide too) and slide home.
-  // The start is set inline first so the commit's paint never shows it at the end.
   const columnRef = useRef<HTMLDivElement>(null)
+  const columnSlide = useRef<Animation | null>(null)
   const columnHadPanel = useRef(hasPanel)
   useLayoutEffect(() => {
     const column = columnRef.current
     if (!column || columnHadPanel.current === hasPanel) return
     columnHadPanel.current = hasPanel
-    if (reduceMotion || !panelInLayout) return
-    const offset = new DOMMatrixReadOnly(getComputedStyle(column).transform).m41
-    const from = `translateX(${offset + (hasPanel ? -PANEL_WIDTH : PANEL_WIDTH)}px)`
-    column.style.transform = from
-    animate(
-      column,
-      { transform: [from, "translateX(0px)"], transitionEnd: { transform: "none" } },
-      hasPanel ? panelEnter : panelExit
-    )
-  }, [hasPanel, panelInLayout, reduceMotion])
+    if (!slides) {
+      columnSlide.current?.cancel()
+      return
+    }
+    const from = drawnOffset(column) + (hasPanel ? -PANEL_WIDTH : PANEL_WIDTH)
+    slide(columnSlide, column, from, 0, hasPanel ? panelEnter : panelExit)
+  }, [hasPanel, slides])
 
   const frame = useMemo(
-    (): ShellFrame => ({ main, setMain, service, section, serviceHref, openPalette }),
-    [main, service, section, serviceHref, openPalette]
+    (): ShellFrame => ({ main, setMain, service, section, serviceHref, openSearch }),
+    [main, service, section, serviceHref, openSearch]
   )
 
   return (
@@ -188,23 +268,13 @@ function DashboardFrame({ user: dashboardUser, pending }: DashboardShellProps) {
             className="relative z-10 max-shell:hidden"
           />
           {/* No entrance on first paint; `popLayout` lifts the leaving panel out of the flow at once. The leaving panel
-              keeps the props it last rendered with, so `exit` names its own transition. */}
+              keeps the props it last rendered with. */}
           <div className="relative shrink-0 max-desk:hidden">
             <AnimatePresence initial={false} mode="popLayout">
               {hasPanel ? (
-                <motion.div
-                  key="panel"
-                  initial={reduceMotion ? false : { transform: "translateX(-100%)" }}
-                  animate={{
-                    transform: "translateX(0%)",
-                    transitionEnd: { transform: "none" },
-                    transition: reduceMotion ? { duration: 0 } : panelEnter,
-                  }}
-                  exit={{ transform: "translateX(-100%)", transition: reduceMotion ? { duration: 0 } : panelExit }}
-                  className="flex h-full shrink-0"
-                >
+                <SlidingPanel key="panel" animated={slides}>
                   <Panel service={service} match={match} pending={pending} />
-                </motion.div>
+                </SlidingPanel>
               ) : null}
             </AnimatePresence>
           </div>
@@ -219,7 +289,7 @@ function DashboardFrame({ user: dashboardUser, pending }: DashboardShellProps) {
               pending={pending}
               pickerOpen={sheet === "sections"}
               onOpenPicker={() => toggleSheet("sections")}
-              onOpenPalette={openPalette}
+              onOpenSearch={openSearch}
             />
             {/* One scroll container per page: keyed so each page starts at the top, and back/forward restore it. */}
             <CustomScrollbar
@@ -239,7 +309,7 @@ function DashboardFrame({ user: dashboardUser, pending }: DashboardShellProps) {
               atHome={atHome}
               sheet={sheet}
               onSheet={toggleSheet}
-              onOpenPalette={openPalette}
+              onOpenSearch={openSearch}
               pending={pending}
               className="shell:hidden"
             />
@@ -247,7 +317,7 @@ function DashboardFrame({ user: dashboardUser, pending }: DashboardShellProps) {
 
           <NavSheet view={sheet} onViewChange={setSheet} service={service} match={match} pending={pending} />
 
-          <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} onSignOut={onSignOut} />
+          <SearchHost open={searchOpen} onOpenChange={setSearchOpen} onSignOut={onSignOut} pending={pending} />
         </div>
       </TooltipProvider>
     </ShellFrameContext.Provider>

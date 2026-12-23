@@ -9,6 +9,17 @@ import { agentPermissions } from "@/server/permissions"
 import { allowedPath } from "./editor/draft-files"
 import { type FileNode, parseDocument, plainTitle } from "./latex-structure"
 import type { RegulationsApi, RegulationsViewer } from "./regulations.api.server"
+import { type DevCollab, devCollab } from "./regulations.dev-collab.server"
+import {
+  CONSULTAZIONE_SAMPLES,
+  ENTRY_FILE,
+  FAKE_USERS,
+  GENERALE_SAMPLE,
+  PUBLISHED_FILES,
+  skeletonFiles,
+  UPLOAD_SAMPLES,
+  USING_SAMPLE,
+} from "./regulations.fixtures.server"
 import type {
   ArticleChange,
   Assignment,
@@ -39,19 +50,8 @@ import type {
   UserMatch,
   ValidationIssue,
   VersionSummary,
-} from "./regulations.contract"
-import { FINAL_STATES } from "./regulations.contract"
-import { type DevCollab, devCollab } from "./regulations.dev-collab.server"
-import {
-  CONSULTAZIONE_SAMPLES,
-  ENTRY_FILE,
-  FAKE_USERS,
-  GENERALE_SAMPLE,
-  PUBLISHED_FILES,
-  skeletonFiles,
-  UPLOAD_SAMPLES,
-  USING_SAMPLE,
-} from "./regulations.fixtures.server"
+} from "./regulations.types"
+import { FINAL_STATES } from "./regulations.types"
 
 /**
  * Agent mode's stand-in for the backend's `regulations.*` procedures, following the rules the backend states: Direttivo
@@ -1452,6 +1452,11 @@ function api(viewer: RegulationsViewer): RegulationsApi {
         })
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
     },
+    async countDrafts() {
+      const drafts = await this.listDrafts({ includeClosed: false })
+      const inState = (state: StateKey) => drafts.filter((draft) => draft.state === state).length
+      return { bozza: inState("bozza"), in_approvazione: inState("in_approvazione"), approvata: inState("approvata") }
+    },
     async getDraft({ draftId }) {
       const { draft, role } = visible(draftId)
       const emanationStatus = !draft.emanation
@@ -1765,7 +1770,7 @@ function api(viewer: RegulationsViewer): RegulationsApi {
     },
     async getEmanation({ draftId }) {
       const { draft } = visible(draftId)
-      if (!draft.emanation) return null
+      if (!draft.emanation) return refuse("Emanazione non avviata.")
       const steps = emanationSteps(draft)
       const done = isFinal(draft.state)
       return {

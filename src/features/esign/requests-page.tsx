@@ -10,7 +10,6 @@ import {
   Hint,
   InlineAlert,
   Sensitive,
-  SensitiveDetails,
   useUnlessPrivate,
 } from "@/components/primitives"
 import { SegmentedControl } from "@/components/primitives/segmented-control"
@@ -61,17 +60,11 @@ function turnName(request: EsignRequest) {
 
 function TurnText({ request }: { request: EsignRequest }) {
   const name = turnName(request)
-  if (request.myTurn || !name)
-    return request.signers.length > 1 ? <SensitiveDetails>{signedProgress(request)}</SensitiveDetails> : null
+  if (request.myTurn || !name) return request.signers.length > 1 ? signedProgress(request) : null
   return (
     <>
       Waiting for <Sensitive>{name}</Sensitive>
-      {request.turn.length > 1 && (
-        <>
-          {" "}
-          and <Sensitive>{request.turn.length - 1}</Sensitive> more
-        </>
-      )}
+      {request.turn.length > 1 && <> and {request.turn.length - 1} more</>}
     </>
   )
 }
@@ -194,7 +187,7 @@ export function EsignRequestsPage({
                   render={<Link to="/dashboard/esign/sign" />}
                 >
                   {/* What the batch it opens holds: the first ten, which it says. */}
-                  <Files aria-hidden /> Sign <Sensitive>{Math.min(waiting, MAX_BATCH)}</Sensitive> together
+                  <Files aria-hidden /> Sign {Math.min(waiting, MAX_BATCH)} together
                 </Button>
               )
             : canManage && <NewRequestButton />

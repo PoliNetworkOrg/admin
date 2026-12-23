@@ -115,7 +115,11 @@ The dashboard's `BACKEND_RESOURCE` defaults to `https://backend.internal.polinet
 To preview with an agent, set `PORT` to a free port of 10000 or more before running `pnpm dev` with `AGENT_MODE=true`.
 
 The backend's types come from the published `@polinetwork/backend` package. A procedure added to the backend reaches
-the dashboard's types only after a backend release and an update of that dependency here.
+the dashboard's types only after a backend release and an update of that dependency here. Call every procedure through
+the typed client (`context.backend`, or `createBackendClient` in a feature's `*.api.server.ts`) and derive types from
+`AppRouter` (`ApiInput`/`ApiOutput` in `src/lib/api/types.ts`) instead of copying the backend's shapes. The package
+publishes types only: a list the UI iterates over, such as a picker's options, uses `everyMember`
+(`src/lib/api/every-member.ts`), so the build fails when the backend changes it.
 
 ## Parallel checkouts
 

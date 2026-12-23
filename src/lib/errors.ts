@@ -4,6 +4,9 @@ import { z } from "zod"
 const ERROR_FIELDS = ["message", "error", "code", "cause"] as const
 const MAX_ERROR_DEPTH = 8
 
+/** A failure in the dashboard's own words, which name no one: privacy mode leaves them readable. */
+export class OwnWordsError extends Error {}
+
 const errorRecordSchema = z.object({
   message: z.unknown().optional(),
   error: z.unknown().optional(),

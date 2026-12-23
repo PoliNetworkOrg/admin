@@ -4,27 +4,22 @@ import { z } from "zod"
 import { regulationsManageMiddleware } from "@/server/auth.middleware"
 
 import { regulationsApi } from "./regulations.api.server"
+import { MAX_UPLOAD_BYTES } from "./regulations.types"
 import {
   createDocumentInputSchema,
   draftRefInputSchema,
-  MAX_UPLOAD_BYTES,
   stateKeySchema,
   transitionInputSchema,
   uploadDocumentFieldsSchema,
   uploadVersionFieldsSchema,
-} from "./regulations.contract"
+} from "./regulations.validation"
 
 /** Regolamenti steps of the Presidente and the Segretario (`regulations:manage`). */
 
 /** Drafts waiting for the approval to be recorded, for the navigation's counter. */
 export const getDraftsInApprovalCount = createServerFn({ method: "GET" })
   .middleware([regulationsManageMiddleware])
-  .handler(
-    async ({ context }) =>
-      (await (await regulationsApi(context)).listDrafts({ includeClosed: false })).filter(
-        (draft) => draft.state === "in_approvazione"
-      ).length
-  )
+  .handler(async ({ context }) => (await (await regulationsApi(context)).countDrafts()).in_approvazione)
 
 /** The approval: the target state `approvata` and its delibera. */
 export const approveDraftInput = transitionInputSchema

@@ -1,4 +1,4 @@
-// Promotion requests (backend#243): what the pages say about them, in one place and without React, so the rules the
+// Promotion requests (backend#279): what the pages say about them, in one place and without React, so the rules the
 // form applies (the caption limit, the notice, the prefill from an event) are tested like the backend's.
 
 import { courseName } from "./portal-courses.ts"

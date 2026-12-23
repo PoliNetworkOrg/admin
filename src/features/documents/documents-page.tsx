@@ -28,8 +28,6 @@ import {
   Hint,
   IconButton,
   RowActions,
-  Sensitive,
-  SensitiveDetails,
   StatusBadge,
   useFocusAfterRemoval,
 } from "@/components/primitives"
@@ -37,6 +35,7 @@ import { appToast, PageBar, PageContent, useCan } from "@/components/shell"
 import { Accordion, AccordionItem } from "@/components/ui/accordion"
 import { Button } from "@/components/ui/button"
 import { formatDate, formatNumber, pluralize } from "@/lib/format"
+import { useScrollToLinked } from "@/lib/use-url-query"
 import { cn } from "@/lib/utils"
 
 import { DropSettle } from "../projects/projects-page"
@@ -88,8 +87,17 @@ type DocumentDialogState = { key: number; open: boolean; document: WebDocument |
 type VersionDialogState = { key: number; open: boolean; document: WebDocument | null }
 type DeletingVersion = { document: WebDocument; version: DocumentVersion }
 
-/** Website documents: categories beside their documents, each document with its dated PDF versions. */
-export function DocumentsPage({ categories: loaded }: { categories: DocumentCategory[] }) {
+/**
+ * Website documents: categories beside their documents, each document with its dated PDF versions. `linkedId` is the
+ * document a link names (`?document=`): the page opens on it.
+ */
+export function DocumentsPage({
+  categories: loaded,
+  linkedId,
+}: {
+  categories: DocumentCategory[]
+  linkedId: number | null
+}) {
   const router = useRouter()
   const canWrite = useCan("web:content:write")
   const deleteCategoryFn = useServerFn(deleteDocumentCategory)
@@ -112,10 +120,21 @@ export function DocumentsPage({ categories: loaded }: { categories: DocumentCate
   )
   const unlisted = loaded.filter(isUnlisted)
   const categories = [...listed, ...unlisted]
-  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const linkedCategory = loaded.find((item) => item.documents.some((document) => document.id === linkedId))
+  const [syncedLink, setSyncedLink] = useState(linkedId)
+  const [selectedId, setSelectedId] = useState(linkedCategory?.id ?? null)
   const category = categories.find((item) => item.id === selectedId) ?? categories[0] ?? null
   const documents = category ? inOrder(category.documents, optimistic.get(category.id)) : []
-  const [openIds, setOpenIds] = useState<number[]>([])
+  const [openIds, setOpenIds] = useState<number[]>(linkedId === null ? [] : [linkedId])
+  // Another link to this page, while it is open.
+  if (linkedId !== syncedLink) {
+    setSyncedLink(linkedId)
+    if (linkedId !== null && linkedCategory) {
+      setSelectedId(linkedCategory.id)
+      setOpenIds([linkedId])
+    }
+  }
+  useScrollToLinked(linkedId === null ? null : `document-${linkedId}`)
   const documentFocus = useFocusAfterRemoval<HTMLDivElement>("[data-slot=accordion-item]")
 
   const [categoryDialog, setCategoryDialog] = useState<CategoryDialogState>({ key: 0, open: false, category: null })
@@ -342,8 +361,7 @@ export function DocumentsPage({ categories: loaded }: { categories: DocumentCate
                 <div className="flex min-w-0 flex-1 flex-col">
                   <h2 className="truncate text-[18px] leading-6 font-semibold">{category.title}</h2>
                   <span className="truncate text-[13px] text-(--pn-fg-muted)">
-                    <span className="font-mono">{category.slug}</span>,{" "}
-                    <SensitiveDetails>{pluralize(documents.length, "document")}</SensitiveDetails>
+                    <span className="font-mono">{category.slug}</span>, {pluralize(documents.length, "document")}
                   </span>
                   {category.description ? (
                     <p className="mt-1.5 text-[14px] whitespace-pre-line wrap-anywhere text-(--pn-fg-muted)">
@@ -470,9 +488,8 @@ export function DocumentsPage({ categories: loaded }: { categories: DocumentCate
         description={
           category && category.documents.length > 0 ? (
             <>
-              {category.title} still has{" "}
-              <SensitiveDetails>{pluralize(category.documents.length, "document")}</SensitiveDetails>: move or delete
-              them first, since only an empty category can be deleted.
+              {category.title} still has {pluralize(category.documents.length, "document")}: move or delete them first,
+              since only an empty category can be deleted.
             </>
           ) : (
             `${category?.title ?? "This category"} is removed from the website. This cannot be undone.`
@@ -508,9 +525,7 @@ export function DocumentsPage({ categories: loaded }: { categories: DocumentCate
                 {deletingDocument.versions.length === 1 ? (
                   "its only version"
                 ) : (
-                  <>
-                    all <SensitiveDetails>{pluralize(deletingDocument.versions.length, "version")}</SensitiveDetails>
-                  </>
+                  <>all {pluralize(deletingDocument.versions.length, "version")}</>
                 )}{" "}
                 are deleted with their PDFs, and its link on the website stops working. This cannot be undone.
               </>
@@ -710,7 +725,7 @@ function CategoryPill({
           {isUnlisted(category) ? <span className="sr-only"> (not on the website)</span> : null}
         </span>
         <span className="ml-auto font-mono text-xs font-normal text-(--pn-fg-muted) tabular-nums max-[1099px]:ml-1">
-          <Sensitive>{formatNumber(category.documents.length)}</Sensitive>
+          {formatNumber(category.documents.length)}
         </span>
       </button>
     </div>
@@ -800,6 +815,7 @@ function DocumentRowView({
   return (
     <AccordionItem
       ref={sortableRefs?.itemRef}
+      id={`document-${document.id}`}
       value={document.id}
       className={cn(
         "relative border-(--pn-line) bg-(--pn-surface) transition-[background-color] duration-120 pointer-fine:has-[>h3:hover]:bg-(--pn-hover)",

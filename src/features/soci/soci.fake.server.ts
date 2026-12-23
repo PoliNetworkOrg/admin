@@ -3,6 +3,7 @@ import { romeDay } from "@/features/people/people-format"
 import { matchesBirthDate } from "./codice-fiscale"
 import { feeYearLabel, feeYearOf, MAX_RECEIPT_BYTES, renewalDeadline, RECEIPT_TYPES } from "./soci-fees"
 import type { SociApi } from "./soci.api.server"
+import { samplePdf, samplePng } from "./soci.samples.server"
 import {
   type AccountSocio,
   type Fee,
@@ -12,8 +13,7 @@ import {
   type SocioDetails,
   type SocioRecord,
   type SocioRow,
-} from "./soci.contract"
-import { samplePdf, samplePng } from "./soci.samples.server"
+} from "./types"
 
 /**
  * Agent mode's stand-in for the backend's `soci.members.*` procedures. State lives for the dev server's lifetime, so
@@ -441,6 +441,9 @@ export function fakeSociApi({ socio, permissions }: { socio: string; permissions
   }
 
   return {
+    async countActive() {
+      return data().records.filter((r) => r.endedOn === null).length
+    },
     async list() {
       const s = data()
       return {
@@ -645,6 +648,10 @@ export function fakeSociApi({ socio, permissions }: { socio: string; permissions
         return { year, label: feeYearLabel(year), totals, fees: rows.toSorted((a, b) => a.number - b.number) }
       },
 
+      async totals() {
+        const { fees: _, ...totals } = await this.list({})
+        return totals
+      },
       async file({ fileId }) {
         const file = data().files.get(fileId)
         if (!file) throw new Error("There is no such file.")

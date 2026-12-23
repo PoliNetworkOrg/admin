@@ -1,13 +1,17 @@
-import { createFileRoute, getRouteApi } from "@tanstack/react-router"
+import { createFileRoute } from "@tanstack/react-router"
 
 import { CardsSkeleton } from "@/components/primitives"
 import { PageBar, PageContent, visibleServices } from "@/components/shell"
+import { usePendingCounts } from "@/features/dashboard/live-pending"
 import type { AreaResults } from "@/features/dashboard/overview-areas"
 import { overviewCards } from "@/features/dashboard/overview-cards"
 import { DashboardOverviewPage } from "@/features/dashboard/overview-page"
 import { getOverviewArea, getOverviewCounts, getTelegramUserHistory } from "@/features/dashboard/overview.functions"
+import { useLiveReload } from "@/features/live/live-provider"
+import type { LiveTopic } from "@/features/live/live.types"
 
-const dashboardRoute = getRouteApi("/dashboard")
+/** What its figures and cards count; what waits for the user has its own counts (`usePendingCounts`). */
+const LIVE: readonly LiveTopic[] = ["tg.groups", "tg.grants", "web.reports"]
 
 /** A streamed part that couldn't be loaded says so in its place; the rest of the page still shows. */
 async function streamed<T>(result: Promise<T>) {
@@ -43,6 +47,6 @@ export const Route = createFileRoute("/dashboard/")({
 
 function OverviewRoute() {
   const data = Route.useLoaderData()
-  const pending = dashboardRoute.useLoaderData({ select: (parent) => parent.pending })
-  return <DashboardOverviewPage {...data} pending={pending} />
+  useLiveReload(LIVE)
+  return <DashboardOverviewPage {...data} pending={usePendingCounts()} />
 }

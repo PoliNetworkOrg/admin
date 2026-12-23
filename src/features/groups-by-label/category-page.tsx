@@ -2,15 +2,7 @@ import { Link } from "@tanstack/react-router"
 import { FolderTree, Plus } from "lucide-react"
 import { useMemo, useState } from "react"
 
-import {
-  buttonMotion,
-  EmptyState,
-  NavCard,
-  RecordHeader,
-  SectionHeading,
-  Sensitive,
-  SensitiveDetails,
-} from "@/components/primitives"
+import { buttonMotion, EmptyState, NavCard, RecordHeader, SectionHeading } from "@/components/primitives"
 import { PageBar, PageContent, SearchField, useCan } from "@/components/shell"
 import { Button } from "@/components/ui/button"
 import {
@@ -136,12 +128,8 @@ export function CategoryPage({ path, labels, groups, tgGroups }: CategoryPagePro
             dot={node.label?.color}
             meta={
               <span className="tabular-nums">
-                <SensitiveDetails>{pluralize(rows.length, "group")}</SensitiveDetails> tagged directly
-                {node.children.length > 0 && (
-                  <>
-                    , <Sensitive>{formatNumber(nestedCount)}</Sensitive> in sub-categories
-                  </>
-                )}
+                {pluralize(rows.length, "group")} tagged directly
+                {node.children.length > 0 && <>, {formatNumber(nestedCount)} in sub-categories</>}
               </span>
             }
             description={node.label?.description}

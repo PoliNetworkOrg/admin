@@ -8,8 +8,8 @@ import { dirname, join, normalize } from "node:path"
 import { Server } from "@hocuspocus/server"
 import * as Y from "yjs"
 
-import type { CompileStatus, Files } from "./regulations.contract"
 import { FAKE_CLASS, FAKE_FONTS_DIR, FAKE_GENERALE_CLASS } from "./regulations.fixtures.server"
+import type { CompileStatus, Files } from "./regulations.types"
 
 /**
  * Agent mode's stand-ins for the collab service and the compile worker, inside the dev server: a Hocuspocus server

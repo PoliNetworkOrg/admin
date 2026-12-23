@@ -1,6 +1,6 @@
 import type { z } from "zod"
 
-import { hasPermission, type Permission } from "@/server/permissions"
+import { canModerateTelegram, hasPermission, type Permission } from "@/server/permissions"
 
 /**
  * Who may see an operation: the same rule as the middleware of the server function it runs, for an account the
@@ -39,6 +39,9 @@ export const GUARDS = {
   auditReadMiddleware: adminWith("audit:read"),
   grantsWriteMiddleware: adminWith("tg:grants:manage"),
   telegramGroupsWriteMiddleware: adminWith("tg:groups:manage"),
+  telegramModerationManageMiddleware: (permissions: readonly string[]) =>
+    admin(permissions) && canModerateTelegram(permissions),
+  telegramModerationLogReadMiddleware: adminWith("tg:audit:read"),
   whatsappGroupsWriteMiddleware: adminWith("wa:groups:manage"),
   labelsWriteMiddleware: adminWith("groups:labels:write"),
   webContentWriteMiddleware: adminWith("web:content:write"),

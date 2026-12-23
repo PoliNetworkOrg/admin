@@ -1,4 +1,4 @@
-// Agent mode only: a copy of the backend's promotion requests (backend#243, `associationPromotions`), so the fake portal
+// Agent mode only: a copy of the backend's promotion requests (backend#279, `associationPromotions`), so the fake portal
 // applies the same states, permissions, revisions, 15-day rule and refusals. Keep it in sync with the backend, like the
 // event copy in `portal.fake-events.server.ts`. Notifications are only logged.
 
@@ -29,7 +29,7 @@ import type { Record, Viewer } from "./portal.fake-service.server.ts"
 
 const DAY = 86_400_000
 const GAP = PROMOTION_GROUP_GAP_DAYS * DAY
-/** The backend's transition actor for what no one did by hand (backend#243: `system`), and the name pages show. */
+/** The backend's transition actor for what no one did by hand (backend#279: `system`), and the name pages show. */
 const SYSTEM = "system"
 const SYSTEM_NAME = "PoliNetwork"
 

@@ -34,11 +34,11 @@ import { formatMemberNumber } from "@/features/soci/soci-format"
 import { cn } from "@/lib/utils"
 
 import { assignmentState, courseDetail } from "./people-format"
-import { type Assignment, type Course, type InviteMail, type PersonRow, SCHOOLS } from "./people.contract"
+import { type Assignment, type Course, type InviteMail, type PersonRow, SCHOOLS } from "./types"
 
 /**
  * `text` with every occurrence of `values` through `Sensitive`: a message built as a string that names someone
- * (`` hidingIn(`${name} is an admin.`, [name]) ``).
+ * (`` hidingIn(`${name} is an admin.`, [name]) ``). Where two values start together, the longer one is hidden whole.
  */
 export function hidingIn(text: string, values: readonly (string | null | undefined)[]): ReactNode {
   const parts: ReactNode[] = []
@@ -47,7 +47,7 @@ export function hidingIn(text: string, values: readonly (string | null | undefin
     const [hit] = values
       .flatMap((value) => (value ? [{ value, at: rest.indexOf(value) }] : []))
       .filter((candidate) => candidate.at >= 0)
-      .toSorted((first, second) => first.at - second.at)
+      .toSorted((first, second) => first.at - second.at || second.value.length - first.value.length)
     if (!hit) break
     parts.push(rest.slice(0, hit.at), <Sensitive key={parts.length}>{hit.value}</Sensitive>)
     rest = rest.slice(hit.at + hit.value.length)
