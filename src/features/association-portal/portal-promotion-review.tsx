@@ -140,12 +140,12 @@ function GroupSearch({ label, onPick }: { label: string; onPick: (group: Promoti
   )
 }
 
-/** A channel the bot may not know, by its name. */
-function ChannelName({ onAdd }: { onAdd: (title: string) => void }) {
+/** A channel the bot may not know, or an "other" that is no Telegram group, by its name. */
+function ChannelName({ label, onAdd }: { label: string; onAdd: (title: string) => void }) {
   const id = useId()
   const [name, setName] = useState("")
   return (
-    <FormField htmlFor={id} label="Oppure scrivi il nome del canale">
+    <FormField htmlFor={id} label={label}>
       <div className="flex gap-2">
         <Input id={id} value={name} maxLength={200} onChange={(e) => setName(e.target.value)} />
         <Button
@@ -289,7 +289,9 @@ export function ApproveDialog({
                   <p className="text-xs text-(--pn-fg-muted)">
                     {group
                       ? "Scegli almeno un gruppo Telegram: vale la regola dei 15 giorni."
-                      : "Un canale: cercalo tra i gruppi o scrivine il nome. La regola dei 15 giorni non vale."}
+                      : target.kind === "other"
+                        ? "Se è un gruppo Telegram cercalo e sceglilo: vale la regola dei 15 giorni. Altrimenti basta il nome."
+                        : "Un canale: cercalo tra i gruppi o scrivine il nome. La regola dei 15 giorni non vale."}
                   </p>
                 </div>
                 {chosen.length > 0 && (
@@ -316,7 +318,12 @@ export function ApproveDialog({
                   label="Cerca gruppo"
                   onPick={({ telegramId, title }) => add({ targetIndex, telegramId, title })}
                 />
-                {!group && <ChannelName onAdd={(title) => add({ targetIndex, telegramId: null, title })} />}
+                {!group && (
+                  <ChannelName
+                    label={target.kind === "other" ? "Oppure scrivi il nome" : "Oppure scrivi il nome del canale"}
+                    onAdd={(title) => add({ targetIndex, telegramId: null, title })}
+                  />
+                )}
               </li>
             )
           })}
@@ -397,7 +404,10 @@ export function ScheduleDialog({
 const groupKey = (group: { telegramId: number | null; title: string }) =>
   group.telegramId === null ? `title:${group.title}` : `id:${group.telegramId}`
 
-/** Segna come pubblicata: when it was posted (default now) and, for each confirmed group, the message's link. */
+/**
+ * Segna come pubblicata: when it was posted (default now) and, for each confirmed group, the message's link. It records
+ * what has already happened, so a time less than 15 days from another promotion is only pointed out.
+ */
 export function PublishedDialog({
   promotion: p,
   onClose,
@@ -414,6 +424,9 @@ export function PublishedDialog({
   const approved = approvedAt(p)
   const [moment, setMoment] = useState(() => romeParts(new Date().toISOString()))
   const [links, setLinks] = useState<Record<string, string>>({})
+  const check = useServerFn(checkPromotionGroups)
+  // Null until the time chosen has been checked.
+  const [conflicts, setConflicts] = useState<PromotionConflict[] | null>(null)
   const [submitting, submission] = useSubmission()
   return (
     <FormDialog
@@ -427,8 +440,19 @@ export function PublishedDialog({
       locale="it"
       size="lg"
       dirty={Object.values(links).some(Boolean)}
-      submitLabel="Segna come pubblicata"
+      submitLabel={conflicts?.length ? "Segna comunque come pubblicata" : "Segna come pubblicata"}
       canSubmit={!!moment.day && !!moment.time}
+      notice={
+        conflicts?.length ? (
+          <>
+            <Conflicts conflicts={conflicts} />
+            <p className="mt-2 text-sm text-(--pn-fg-muted)">
+              Controlla che giorno e ora siano giusti. Se il messaggio è uscito davvero allora, puoi registrarlo lo
+              stesso.
+            </p>
+          </>
+        ) : undefined
+      }
       // A link left out can't be added later: only the button sends.
       submitOnEnter={false}
       onSubmit={() =>
@@ -448,6 +472,15 @@ export function PublishedDialog({
               throw new Error(`Il link per ${group.title} non è un indirizzo valido.`)
             return { resolutionIndex, url: url || null }
           })
+          if (!conflicts) {
+            const found = await check({ data: { promotionId: p.id, groups, at } }).catch((error) => {
+              // Only the warning is lost: what has been posted can be recorded all the same.
+              console.error(error)
+              return { conflicts: [] }
+            })
+            setConflicts(found.conflicts)
+            if (found.conflicts.length) return
+          }
           await onPublished(at, parsed)
           onClose()
         })
@@ -459,7 +492,10 @@ export function PublishedDialog({
           label="Pubblicata il"
           timeLabel="Ora (Italia)"
           value={moment}
-          onChange={setMoment}
+          onChange={(next) => {
+            setMoment(next)
+            setConflicts(null)
+          }}
           pastYears={1}
         />
         {distinct.map((group) => (

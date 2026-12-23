@@ -204,6 +204,17 @@ void test("a representative's request goes draft → submitted, with three days'
   )
 })
 
+void test("the 15-day rule covers an «Altro» confirmed as a Telegram group, not one by name alone", () => {
+  const targets = [{ kind: "other", description: "Il gruppo del primo anno" }, { kind: "poliassociazioni" }]
+  const at = new Date().toISOString()
+  const rows = [{ promotionId: "a", telegramId: INFORMATICA, title: "Informatica", associationName: "Beta", at }]
+  const found = (targetIndex, telegramId) =>
+    groupConflicts(rows, targets, [{ targetIndex, telegramId, title: "Informatica" }], at, "b").length
+  assert.equal(found(0, INFORMATICA), 1)
+  assert.equal(found(0, null), 0)
+  assert.equal(found(1, INFORMATICA), 0)
+})
+
 void test("the 15-day rule refuses a group with another promotion, names the first free date, and spares channels", async () => {
   const f = fixture()
   const p = await f.promotions.get(f.reviewer, SUBMITTED)
