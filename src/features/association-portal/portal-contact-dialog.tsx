@@ -1,19 +1,29 @@
 import { useId, useState } from "react"
 
-import { FormDialog, FormField, InlineAlert, RadioCard, RadioCardGroup, SelectField } from "@/components/primitives"
+import {
+  ConfirmDialog,
+  FormDialog,
+  FormField,
+  InlineAlert,
+  RadioCard,
+  RadioCardGroup,
+  SelectField,
+} from "@/components/primitives"
 
 import {
   CONTACT_FUNCTIONS,
   CONTACT_VISIBILITIES,
   contactFunctionLabel,
   contactLimit,
+  contactRemovalText,
+  contactRemovedMessage,
   PHONE_PATTERN,
   PRIVACY_POLICY_URL,
   visibilityDescription,
   visibilityLabel,
 } from "./portal-association-contacts"
 import { TextField } from "./portal-ui"
-import { type Contact, contactSchema, type Member } from "./portal.contract"
+import { type Contact, contactSchema, type Detail, type Member } from "./portal.contract"
 
 const functionOptions = CONTACT_FUNCTIONS.map((value) => ({ value, label: contactFunctionLabel[value] }))
 const NOBODY = "none"
@@ -32,6 +42,44 @@ export function ContactPrivacyNotice() {
         Informativa privacy
       </a>
     </InlineAlert>
+  )
+}
+
+/**
+ * Confirms the removal of `contact`, saying where a copy of it stays and whether it is the one for collaborations: the
+ * same words from Contatti and from the handover. `onRemove` gets the contacts left of `contacts`, the whole list, and
+ * the message to confirm it, and throws an Italian one.
+ */
+export function ContactRemovalDialog({
+  association: a,
+  contact,
+  contacts,
+  onClose,
+  onRemove,
+}: {
+  association: Pick<Detail, "profile" | "publishedProfile" | "requests" | "collaboration">
+  contact: Contact | null
+  contacts: Contact[]
+  onClose: () => void
+  onRemove: (contacts: Contact[], done: string) => Promise<void>
+}) {
+  return (
+    <ConfirmDialog
+      open={!!contact}
+      onOpenChange={(open) => {
+        if (!open) onClose()
+      }}
+      title="Eliminare il contatto?"
+      description={contact ? contactRemovalText(a, contact) : ""}
+      confirmLabel="Elimina contatto"
+      cancelLabel="Annulla"
+      onConfirm={async () => {
+        if (!contact) return
+        const left = contacts.filter((c) => c.id !== contact.id)
+        await onRemove(left, contactRemovedMessage(a, contact, left))
+        onClose()
+      }}
+    />
   )
 }
 

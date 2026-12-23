@@ -400,7 +400,7 @@ export function PortalIndex({
   const router = useRouter()
   const { user } = useRouteContext({ from: "/dashboard" })
   // The request queue's filters live in the URL, so the counters of "Da fare" can link to them.
-  const { view: selectedView, filter = null, kind = null } = indexRoute.useSearch()
+  const { view: selectedView, filter = null, kind = null, handover = false } = indexRoute.useSearch()
   const navigate = indexRoute.useNavigate()
   const view =
     portal.operator && selectedView === "directory"
@@ -411,6 +411,9 @@ export function PortalIndex({
     void navigate({ search: (search) => ({ ...search, filter: next ?? undefined }), replace: true })
   const setKind = (next: RequestQueueKind | null) =>
     void navigate({ search: (search) => ({ ...search, kind: next ?? undefined }), replace: true })
+  // Only the registry's associations with a handover in progress (`?handover=true`, the counter's link).
+  const setHandover = (next: boolean) =>
+    void navigate({ search: (search) => ({ ...search, handover: next || undefined }), replace: true })
   const create = useServerFn(createPortalAssociation)
   const change = useServerFn(changePortalAssociation)
   const [query, setQuery] = useState("")
@@ -548,11 +551,15 @@ export function PortalIndex({
       ? { ...search, results: search.results.filter((entry) => openToCollaborations(placed(entry))) }
       : search
   }
-  const registrySearch = searchOf(
+  const registryMatches = searchOf(
     registry,
     (a) => a.name,
     (a) => placesOf.get(a.id)
   )
+  // "Solo passaggi in corso" (`?handover=true`) narrows the registry the same way.
+  const registrySearch = handover
+    ? { ...registryMatches, results: registryMatches.results.filter((a) => a.handoverOngoing) }
+    : registryMatches
   const visibleAssociations = portal.operator ? registrySearch.results : registry
   // A name the course, campus or collaboration filters hide is in the registry all the same: the directory says so, and
   // does not offer to register it again.
@@ -604,6 +611,9 @@ export function PortalIndex({
         />
       )}
       <ToggleFilter label="Solo aperte a collaborazioni" pressed={collaborating} onPressedChange={setCollaborating} />
+      {portal.operator && view === "registry" && (
+        <ToggleFilter label="Solo passaggi in corso" pressed={handover} onPressedChange={setHandover} />
+      )}
     </>
   )
   const onboarding = !portal.operator && !registry.length && !open.length
@@ -611,9 +621,10 @@ export function PortalIndex({
   // directory, nor for someone who is only looking for theirs.
   const showHome = (view === "registry" || view === "requests") && (!onboarding || homeHasContent(home))
   const showEntryPoints = view === "registry" && onboarding
-  const hiddenMatch = collaborating
-    ? sensitive`Ci sono associazioni che corrispondono a «${query.trim()}», ma non ai filtri scelti.`
-    : sensitive`Ci sono associazioni che corrispondono a «${query.trim()}», ma non al corso o alla sede scelti.`
+  const hiddenMatch =
+    collaborating || (view === "registry" && handover)
+      ? sensitive`Ci sono associazioni che corrispondono a «${query.trim()}», ma non ai filtri scelti.`
+      : sensitive`Ci sono associazioni che corrispondono a «${query.trim()}», ma non al corso o alla sede scelti.`
   const noMatch = (
     <p className={muted}>
       {view === "registry" && hiddenByPlaces(registrySearch)
@@ -812,6 +823,11 @@ export function PortalIndex({
                               {a.published ? "Scheda pubblicata sul sito" : "Scheda non pubblicata sul sito"}
                             </p>
                             {a.unrepresented && portal.operator && <p className={muted}>Nessun responsabile attivo</p>}
+                            {a.handoverOngoing && (
+                              <PortalBadge tone="warning" className="mt-1">
+                                Passaggio in corso
+                              </PortalBadge>
+                            )}
                           </div>
                           <Chip className="ml-auto shrink-0">{statusLabel[a.role ?? a.status]}</Chip>
                         </div>

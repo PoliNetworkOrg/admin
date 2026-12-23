@@ -378,6 +378,38 @@ const messages = new Map([
   ["Semester starts must be different", "Le date di inizio dei semestri devono essere diverse."],
   ["Give an amount", "Indica un importo diverso da zero."],
   ["Choose a day every year has", "Scegli un giorno che esiste in ogni anno (non il 29 febbraio)."],
+  // The guided handover (backend#281).
+  [
+    "Only an active responsible can start a handover",
+    "Solo un responsabile attivo può avviare il passaggio di consegne.",
+  ],
+  [
+    "Reactivate the association before starting a handover",
+    "Il passaggio di consegne si avvia solo con l’associazione attiva: la gestione è sospesa.",
+  ],
+  ["A handover is already in progress", "C’è già un passaggio di consegne in corso. Ricarica la pagina."],
+  ["No handover is in progress", "Non c’è più un passaggio di consegne in corso. Ricarica la pagina."],
+  [
+    "Only the outgoing responsible can continue the handover",
+    "Solo il responsabile che ha avviato il passaggio di consegne può portarlo avanti.",
+  ],
+  [
+    "Update the stale contacts before confirming the handover",
+    "Alcuni contatti sono collegati a chi non è più referente: aggiornali o rimuovili, poi conferma.",
+  ],
+  [
+    "The contacts changed. Review them again before confirming.",
+    "Nel frattempo i contatti sono cambiati: ricontrollali e conferma di nuovo.",
+  ],
+  [
+    "Get a new responsible approved before completing the handover",
+    "Per completare il passaggio serve un altro responsabile attivo, approvato da PoliNetwork.",
+  ],
+  [
+    "Confirm both steps before completing the handover",
+    "Prima di completare conferma i contatti personali e i lavori aperti.",
+  ],
+  ["Give a reason for closing the handover", "Indica perché chiudi il passaggio di consegne."],
 ])
 
 /** Refusals that name a course code, a campus or a limit: one Italian sentence each, whatever they name. */

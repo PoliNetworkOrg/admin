@@ -68,6 +68,17 @@ export type ContactVisibility = Contact["visibility"]
 /** Whether the association is open to collaborations, and the contact other associations write to (any visibility). */
 export type Collaboration = Detail["collaboration"]
 /**
+ * The guided handover (backend#281): an outgoing responsible hands the association over in three steps, a successor, the
+ * personal contacts reviewed and the open work checked. It never changes a representation by itself. `outgoingSub`: the
+ * responsible who started it, the only one who confirms, completes or cancels it (besides the Direttivo).
+ */
+export type Handover = NonNullable<Detail["handover"]>
+/** For the outgoing responsible only, computed on read. */
+export type HandoverChecklist = NonNullable<Detail["handoverChecklist"]>
+/** The steps `handoverConfirm` records. */
+export type HandoverStep = Extract<PortalInput["command"], { action: "handoverConfirm" }>["step"]
+export const handoverSteps = everyMember<HandoverStep>()(["contacts", "openItems"])
+/**
  * What needs the account's attention across every association they deal with ("Da fare"), computed from current state on
  * every call, sorted by urgency, then `at`, then name. `counters` only for approvers, each only with the permission
  * that reviews its queue: a counter that is absent has no tile.
@@ -324,6 +335,27 @@ export const commandSchema = z.discriminatedUnion("action", [
   z.object({ ...base, action: z.literal("delete"), reason }),
   /** Brings a deleted association back, archived. */
   z.object({ ...base, action: z.literal("restore"), reason }),
+  // The handover (backend#281): an active responsible starts it; only they confirm its steps and complete it.
+  z.object({ ...base, action: z.literal("handoverStart") }),
+  /** `contacts` sends the personal contacts it showed, which must all still be current; `openItems` records the review. */
+  z.object({
+    ...base,
+    action: z.literal("handoverConfirm"),
+    step: z.enum(handoverSteps),
+    contactIds: z
+      .array(commandUuid)
+      // A proposal's contacts, those only the website still shows, and the non-public ones.
+      .max(2 * MAX_PUBLIC_CONTACTS + MAX_OTHER_CONTACTS)
+      .default([]),
+  }),
+  /** Needs another active responsible and both steps; `leave` then runs the `leave` path in the same change. */
+  z.object({ ...base, action: z.literal("handoverComplete"), leave: z.boolean() }),
+  /** By the outgoing responsible, or by an operator with a reason (through `reviewPortalAssociation`). */
+  z.object({
+    ...base,
+    action: z.literal("handoverCancel"),
+    reason: storedText(z.string().trim().max(4000)).default(""),
+  }),
 ]) satisfies z.ZodType<PortalInput["command"]>
 /** Commands only approvers may send (`associations:review`); every other action is an applicant action. */
 export const operatorActions = [
@@ -353,7 +385,16 @@ export const applicantActions = [
   // The backend lets operators send these too: they go through the same function.
   "contacts",
   "collaboration",
+  "handoverStart",
+  "handoverConfirm",
+  "handoverComplete",
+  "handoverCancel",
 ] as const satisfies readonly Command["action"][]
+/**
+ * Applicant actions an operator sends too, through `reviewPortalAssociation` (`associations:review`): closing a stuck
+ * handover, with a reason.
+ */
+export const sharedReviewActions = ["handoverCancel"] as const satisfies readonly Command["action"][]
 type Uncovered = Exclude<
   PortalInput["command"]["action"],
   (typeof operatorActions)[number] | (typeof applicantActions)[number]
@@ -364,6 +405,9 @@ const operatorSet = new Set<string>(operatorActions)
 const applicantSet = new Set<string>(applicantActions)
 export const isOperatorAction = (action: string) => operatorSet.has(action)
 export const isApplicantAction = (action: string) => applicantSet.has(action)
+const reviewSet = new Set<string>([...operatorActions, ...sharedReviewActions])
+/** What `reviewPortalAssociation` accepts: the operator actions, and the applicant actions operators share. */
+export const isReviewAction = (action: string) => reviewSet.has(action)
 export const invitationFlowSchema = z.object({ invite: z.uuid() })
 export const inviteSchema = z.object({ token: z.string().min(32).max(128) }) satisfies z.ZodType<
   PortalInput["invitation"]

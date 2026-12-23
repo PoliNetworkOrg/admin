@@ -8,7 +8,7 @@ import { withAssociationEmail } from "./portal-form.ts"
 import type { PortalApi, PortalCreditsApi, PortalEventsApi, PortalPromotionsApi } from "./portal.api.server"
 import * as C from "./portal.contract.ts"
 import { createCreditService, type CreditSeed } from "./portal.fake-credits.server.ts"
-import { type CalendarEvent, createEventService, memoryEventStore } from "./portal.fake-events.server.ts"
+import { type CalendarEvent, createEventService, memoryEventStore, ownUpcoming } from "./portal.fake-events.server.ts"
 import { createHomeService, homeSampleRecords } from "./portal.fake-home.server.ts"
 import { createPromotionService, type SampleExam, type StoredPromotion } from "./portal.fake-promotions.server.ts"
 import {
@@ -97,6 +97,137 @@ function group(telegramId: number, title: string, tag: string, labels: string[])
   return { telegramId, title, tag, labels }
 }
 
+/** A collaborator who left Alfa, still linked to its treasury contact: the handover asks to update it. */
+const ALFA_FORMER = { sub: "sample-former-alfa", name: "Andrea Colombo" }
+const ALFA_TREASURY: C.Contact = {
+  id: "e2a8c4f6-1b3d-4e5f-8a7b-9c0d1e2f3a46",
+  function: "other",
+  label: "Tesoreria",
+  email: "tesoreria@associazione.example.org",
+  name: ALFA_FORMER.name,
+  phone: "",
+  visibility: "polinetwork",
+  linkedSub: ALFA_FORMER.sub,
+}
+const DELTA_ID = "e8f2a6b0-7c1d-4e5f-9a9b-2c6d0e8f4a55"
+const DELTA_SUCCESSOR = { sub: "sample-delta-successor", name: "Elisa Fontana", role: "responsible" as const }
+/** Beta's handover in progress, with its history. */
+function betaHandover(): Pick<Record, "handover" | "events"> {
+  const startedAt = new Date(Date.now() - 12 * 86_400_000).toISOString()
+  const confirmedAt = new Date(Date.now() - 11 * 86_400_000).toISOString()
+  const entry = (action: string, at: string, detail = "") => ({
+    id: randomUUID(),
+    at,
+    actor: "Marco Rossi",
+    action,
+    detail,
+  })
+  return {
+    handover: {
+      id: "c3d5e7f9-2a4b-4c6d-8e0f-1a3b5c7d9e21",
+      outgoingSub: "sample-beta",
+      startedAt,
+      contactsConfirmedAt: confirmedAt,
+      openItemsReviewedAt: null,
+    },
+    events: [
+      entry("handover.started", startedAt),
+      entry("handover.confirmed", confirmedAt, JSON.stringify({ step: "contacts" })),
+    ],
+  }
+}
+
+const ETA_ID = "f4a6c8e0-2b3d-4f5a-8c7e-9d1b3a5c7e62"
+const ETA_FORMER = { sub: "sample-eta-former", name: "Marta Greco" }
+const ETA_SUCCESSOR = { sub: "sample-eta-successor", name: "Luca Ferri", email: "luca.ferri@example.org" }
+/**
+ * As `operator`, Eta: the account is its only responsible, so one preview runs the whole handover. A successor's
+ * invitation, already accepted, waits for the Direttivo, which the same account approves from Richieste; Tesoreria is
+ * linked to a former collaborator, to fix before confirming the contacts.
+ */
+function etaHandoverSample(user: User, base: C.Profile): Record {
+  const profile: C.Profile = {
+    ...base,
+    name: "Associazione Eta",
+    acronym: "ETA",
+    logo: null,
+    email: "info@eta.example.org",
+    links: [],
+    courses: [],
+    crossProgramme: true,
+    campuses: [],
+    contacts: [
+      {
+        id: "a5b7c9d1-3e4f-4a6b-8c0d-2e4f6a8b0c73",
+        function: "presidency",
+        label: "Presidenza",
+        email: "presidenza@eta.example.org",
+        name: "",
+        phone: "",
+        visibility: "public",
+        linkedSub: user.sub,
+      },
+    ],
+  }
+  const at = new Date(Date.now() - 3 * 86_400_000).toISOString()
+  return {
+    id: ETA_ID,
+    legacyId: null,
+    revision: 1,
+    creator: user.sub,
+    registered: true,
+    status: "active",
+    profile,
+    published: profile,
+    members: [
+      { sub: user.sub, name: user.name, role: "responsible", active: true },
+      { ...ETA_FORMER, role: "collaborator", active: false },
+    ],
+    requests: [
+      {
+        id: "b6c8d0e2-4f5a-4b7c-9d1e-3f5a7b9c1d84",
+        redirectId: null,
+        kind: "membership",
+        status: "submitted",
+        by: user.sub,
+        byName: user.name,
+        explanation: "Mi succede come responsabile.",
+        response: "",
+        membershipSource: "invite",
+        staffProposal: false,
+        profile: null,
+        targetSub: ETA_SUCCESSOR.sub,
+        targetName: ETA_SUCCESSOR.name,
+        targetEmail: ETA_SUCCESSOR.email,
+        role: "responsible",
+        email: ETA_SUCCESSOR.email,
+        remove: false,
+        accepted: true,
+        createdAt: at,
+        updatedAt: at,
+        decidedBy: null,
+      },
+    ],
+    events: [],
+    invitations: [],
+    notes: "",
+    commands: [],
+    contacts: [
+      {
+        id: "c7d9e1f3-5a6b-4c8d-8e2f-4a6b8c0d2e95",
+        function: "other",
+        label: "Tesoreria",
+        email: "tesoreria@eta.example.org",
+        name: ETA_FORMER.name,
+        phone: "",
+        visibility: "polinetwork",
+        linkedSub: ETA_FORMER.sub,
+      },
+    ],
+    collaboration: { open: false, contactId: null, updatedAt: null },
+  }
+}
+
 /**
  * `samples` adds what agent mode previews: a second association to choose as co-organizer, and events of both. Tests
  * leave it out to start from the single association.
@@ -109,6 +240,7 @@ export function createPortalFixture(
     homeSamples = false,
     catalogue = SAMPLE_CATALOGUE,
     credits = false,
+    handoverSamples = false,
   }: {
     samples?: boolean
     /** With `samples`, the associations that give "Da fare" every kind of item (`homeSampleRecords`): agent mode's. */
@@ -119,6 +251,13 @@ export function createPortalFixture(
      * seeds them. With `samples`, last semester's ledger is there either way (`sampleCredits`).
      */
     credits?: boolean
+    /**
+     * With `samples`, what previews the guided handover (backend#281): Alfa gains a contact linked to a former
+     * collaborator, Beta has a handover in progress (Marco Rossi's), with `homeSamples` Delta has a second
+     * responsible, so that its handover can be completed, and as `operator` the account is Eta's only responsible,
+     * with a successor's accepted invitation to approve (`etaHandoverSample`). Agent mode's.
+     */
+    handoverSamples?: boolean
   } = {}
 ) {
   const dashboardUrl = new URL("http://localhost")
@@ -270,14 +409,18 @@ export function createPortalFixture(
     profile,
     published: profile,
     members: samples
-      ? [member, { sub: "sample-collaborator", name: "Sara Conti", role: "collaborator", active: true }]
+      ? [
+          member,
+          { sub: "sample-collaborator", name: "Sara Conti", role: "collaborator", active: true },
+          ...(handoverSamples ? [{ ...ALFA_FORMER, role: "collaborator" as const, active: false }] : []),
+        ]
       : [member],
     requests: sampleRequests,
     events: [],
     invitations: [],
     notes: "",
     commands: [],
-    contacts: samples ? alfaContacts : [],
+    contacts: samples ? [...alfaContacts, ...(handoverSamples ? [ALFA_TREASURY] : [])] : [],
     collaboration: { open: false, contactId: null, updatedAt: null },
   })
   const partnerId = "911846f9-c589-4b6c-9892-ffdeaafcfc7f"
@@ -336,11 +479,18 @@ export function createPortalFixture(
         },
       ],
       collaboration: { open: true, contactId: betaCollaborations, updatedAt: new Date().toISOString() },
+      // Marco Rossi started handing Beta over twelve days ago and stopped after reviewing the contacts: the Direttivo
+      // sees it in progress and can close it.
+      ...(handoverSamples && betaHandover()),
     })
   }
   // Every "Da fare" kind has a sample (`homeSampleRecords`).
   if (samples && homeSamples)
     for (const record of homeSampleRecords(user, scenario, profile)) records.set(record.id, record)
+  // Delta's second responsible, who can carry on once the account completes the handover and leaves.
+  const delta = records.get(DELTA_ID)
+  if (samples && homeSamples && handoverSamples && delta) delta.members.push({ ...DELTA_SUCCESSOR, active: true })
+  if (samples && handoverSamples && scenario === "operator") records.set(ETA_ID, etaHandoverSample(user, profile))
   /**
    * As the backend, in the transaction that archives or deletes an association: its open promotions are withdrawn, and
    * a restore reopens none. A merge moves them to the destination instead.
@@ -434,6 +584,7 @@ export function createPortalFixture(
     { sub: "sample-beta", name: "Marco Rossi", email: "marco@example.org" },
     { sub: "sample-applicant", name: "Elena Verdi", email: "elena@example.org" },
     { sub: "sample-luca", name: "Luca Ferri", email: "luca@example.org" },
+    { ...DELTA_SUCCESSOR, email: "elisa@example.org" },
   ]
   const findAccount = async (email: string) => {
     const matches = accounts.filter((account) => account.email.toLowerCase() === email.trim().toLowerCase())
@@ -461,7 +612,20 @@ export function createPortalFixture(
       const account = accounts.find((candidate) => candidate.sub === sub)
       return { email: account?.email, name: account?.name }
     },
-    async () => structuredClone(catalogue)
+    async () => structuredClone(catalogue),
+    // The handover's open work: the association's own events not over yet and its promotion requests.
+    async (viewer, associationId) => ({
+      events: ownUpcoming(await events.list(viewer, associationId), associationId).map((e) => ({
+        id: e.id,
+        title: e.content.title,
+        status: e.status,
+      })),
+      promotions: (await promotions.list(viewer, associationId)).map((p) => ({
+        id: p.id,
+        title: p.content.title,
+        status: p.status,
+      })),
+    })
   )
   const chessPoster = new URL("/association-preview/torneo-scacchi.webp", dashboardUrl).href
   const eventStore = memoryEventStore(store, samples ? sampleEvents(id, member, partnerId, chessPoster) : [])
@@ -1021,6 +1185,7 @@ function fixtureFor(user: User, scenario: Scenario) {
     fixture = createPortalFixture(user, scenario, {
       samples: true,
       homeSamples: true,
+      handoverSamples: true,
       // As `AGENT_CREDITS` says (`src/env.ts`): on unless it's `off`.
       credits: process.env.AGENT_CREDITS !== "off",
     })

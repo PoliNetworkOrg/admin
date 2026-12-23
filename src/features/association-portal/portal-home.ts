@@ -16,7 +16,7 @@ import {
 export type LoadedHome = Home | "unavailable"
 
 /** The area an item belongs to, which picks its icon. */
-export type HomeArea = "profile" | "requests" | "contacts" | "events" | "promotions" | "other"
+export type HomeArea = "profile" | "requests" | "contacts" | "events" | "promotions" | "handover" | "other"
 type DetailTab = "home" | "profile" | "contacts" | "events" | "promozioni" | "requests" | "members" | "activity"
 /** Where an item is resolved: a tab of the association's page, an event's page or a promotion request's. */
 export type HomeDestination =
@@ -153,6 +153,12 @@ export const HOME_ITEMS = {
     text: "Una vostra promozione è stata pubblicata",
     date: (when) => `pubblicata ${when}`,
     destination: promotion,
+  },
+  "handover.ongoing": {
+    area: "handover",
+    text: "Completa il passaggio di consegne",
+    date: (when) => `avviato ${when}`,
+    destination: (item) => association(item, "members"),
   },
 } satisfies { [K in HomeItemKind]: HomeItemCopy }
 
@@ -341,7 +347,10 @@ export const inRequestQueue = (kind: RequestQueueKind, request: { kind: string }
 export type CounterLink =
   | {
       to: "/dashboard/associations"
-      search: { view: "requests"; filter: "ready"; kind: RequestQueueKind } | { view: "registry" }
+      search:
+        | { view: "requests"; filter: "ready"; kind: RequestQueueKind }
+        | { view: "registry" }
+        | { view: "registry"; handover: true }
     }
   | { to: "/dashboard/associations/events"; search: { status: "submitted" } }
   | { to: "/dashboard/associations/promotions"; search: { status: "submitted" | "approved" | "scheduled" } }
@@ -398,6 +407,13 @@ export const COUNTER_TILES: {
     label: "In ritardo",
     description: "Promozioni da segnare pubblicate",
     link: { to: "/dashboard/associations/promotions", search: { status: "scheduled" } },
+  },
+  // The registry with only the associations whose handover is in progress, each with its badge.
+  {
+    key: "handovers",
+    label: "Passaggi",
+    description: "Passaggi di consegne in corso",
+    link: { to: "/dashboard/associations", search: { view: "registry", handover: true } },
   },
 ]
 

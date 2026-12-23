@@ -6,6 +6,7 @@ import {
   CircleDot,
   Contact as ContactIcon,
   Globe2,
+  Handshake,
   type LucideIcon,
   Megaphone,
 } from "lucide-react"
@@ -38,6 +39,7 @@ const AREA_ICONS: Record<HomeArea, LucideIcon> = {
   contacts: ContactIcon,
   events: CalendarDays,
   promotions: Megaphone,
+  handover: Handshake,
   other: CircleDot,
 }
 const row =

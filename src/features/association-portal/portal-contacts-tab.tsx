@@ -4,7 +4,6 @@ import { Pencil, Plus, Trash2 } from "lucide-react"
 import { useId, useState } from "react"
 
 import {
-  ConfirmDialog,
   DataTable,
   type DataTableColumn,
   FormField,
@@ -28,8 +27,6 @@ import {
   contactFunctionLabel,
   approvedContacts,
   contactLimit,
-  contactRemovalText,
-  contactRemovedMessage,
   contactSavedMessage,
   isPublicContact,
   REMOVAL_PROPOSED,
@@ -40,7 +37,7 @@ import {
   workingProposal,
   proposesContacts,
 } from "./portal-association-contacts"
-import { ContactDialog } from "./portal-contact-dialog"
+import { ContactDialog, ContactRemovalDialog } from "./portal-contact-dialog"
 import { panelClass, PortalBadge } from "./portal-ui"
 import type { Contact, Detail } from "./portal.contract"
 
@@ -294,21 +291,12 @@ export function ContactsTab({
           }}
         />
       )}
-      <ConfirmDialog
-        open={!!removing}
-        onOpenChange={(open) => {
-          if (!open) setRemoving(null)
-        }}
-        title="Eliminare il contatto?"
-        description={removing ? contactRemovalText(a, removing) : ""}
-        confirmLabel="Elimina contatto"
-        cancelLabel="Annulla"
-        onConfirm={async () => {
-          if (!removing) return
-          const next = contacts.filter((c) => c.id !== removing.id)
-          await onSaveContacts(next, contactRemovedMessage(a, removing, next))
-          setRemoving(null)
-        }}
+      <ContactRemovalDialog
+        association={a}
+        contact={removing}
+        onClose={() => setRemoving(null)}
+        contacts={contacts}
+        onRemove={onSaveContacts}
       />
     </div>
   )

@@ -123,6 +123,9 @@ export const contactFieldLabel = {
   phone: "Telefono",
 } satisfies Record<PublishedField, string>
 
+/** Whether the website would show the two copies of a contact differently. */
+export const publishedDiffers = (a: Contact, b: Contact) => PUBLISHED_FIELDS.some((field) => a[field] !== b[field])
+
 /**
  * Public contacts, published against proposed, matched by `id`: those added, those removed, those whose published
  * fields changed, and those linked to another representative (`relinked`). The link is not published, but it is part of
