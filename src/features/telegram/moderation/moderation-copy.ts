@@ -51,7 +51,7 @@ export function hiddenIn(item: ModerationItem): (string | null)[] {
 
 type ActionCopy = {
   label: string
-  /** Changes nothing that can't be put right: no confirmation. */
+  /** Left out when nothing changes that can't be put right. The title starts with the action in capitals. */
   confirm?: { title: string; description: string }
   /** The toast, when the bot says nothing itself. */
   done: string
@@ -71,7 +71,7 @@ export function actionCopy(item: ModerationItem, action: ItemAction): ActionCopy
       return {
         label: "Delete message",
         confirm: {
-          title: "Delete message?",
+          title: "DELETE message?",
           description: `The message is deleted from ${chat}. ${name} stays in the group.`,
         },
         done: "Message deleted.",
@@ -80,7 +80,7 @@ export function actionCopy(item: ModerationItem, action: ItemAction): ActionCopy
       return {
         label: "Kick",
         confirm: {
-          title: `Kick ${name}?`,
+          title: `KICK ${name}?`,
           description: `They are removed from ${chat} and their message is deleted. They can join again.`,
         },
         done: `${name} kicked.`,
@@ -89,7 +89,7 @@ export function actionCopy(item: ModerationItem, action: ItemAction): ActionCopy
       return {
         label: "Ban",
         confirm: {
-          title: `Ban ${name}?`,
+          title: `BAN ${name}?`,
           description: `They are banned from ${chat} for good and their message is deleted. Their other groups don't change.`,
         },
         done: `${name} banned.`,
@@ -98,7 +98,7 @@ export function actionCopy(item: ModerationItem, action: ItemAction): ActionCopy
       return {
         ...everywhere,
         confirm: {
-          title: `Ban ${name} from all groups?`,
+          title: `BAN ALL ${name}?`,
           description: "They are banned from every PoliNetwork group and their message is deleted.",
         },
       }
@@ -106,7 +106,7 @@ export function actionCopy(item: ModerationItem, action: ItemAction): ActionCopy
       return {
         ...everywhere,
         confirm: {
-          title: `Ban ${name} from all groups?`,
+          title: `BAN ALL ${name}?`,
           description:
             "They are banned from every PoliNetwork group, and the filter learns to recognize this campaign.",
         },
@@ -115,7 +115,7 @@ export function actionCopy(item: ModerationItem, action: ItemAction): ActionCopy
       return {
         label: "End grant",
         confirm: {
-          title: `End ${name}'s grant?`,
+          title: `END GRANT for ${name}?`,
           description: "From now on their messages go through automatic moderation. This message stays.",
         },
         done: "Grant ended.",

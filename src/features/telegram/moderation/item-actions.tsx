@@ -17,8 +17,17 @@ const COLOR = {
   red: "border-transparent bg-(--pn-ban-all-bg) bg-clip-border text-(--pn-ban-all-fg) hover:border-transparent hover:bg-(--pn-ban-all-bg-hover) hover:text-(--pn-ban-all-fg)",
 }
 
+/** The same colors on the icon of the button's confirmation; Ban all's dialog is red already, with a white icon. */
+export const ICON_COLOR = {
+  green: "border-(--pn-act-green)/30 bg-(--pn-act-green)/10 text-(--pn-act-green)",
+  blue: "border-(--pn-act-blue)/30 bg-(--pn-act-blue)/10 text-(--pn-act-blue)",
+  yellow: "border-(--pn-act-yellow)/30 bg-(--pn-act-yellow)/10 text-(--pn-act-yellow)",
+  orange: "border-(--pn-act-orange)/30 bg-(--pn-act-orange)/10 text-(--pn-act-orange)",
+  red: undefined,
+} satisfies Record<keyof typeof COLOR, string | undefined>
+
 /** One color per strength, from leaving the person alone to banning them everywhere. */
-const BUTTON = {
+export const BUTTON = {
   ignore: { label: "Ignore", icon: Check, color: "green" },
   release: { label: "Release", icon: LockOpen, color: "green" },
   delete: { label: "Delete", icon: Trash2, color: "blue" },
