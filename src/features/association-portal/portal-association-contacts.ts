@@ -80,6 +80,12 @@ export function uniqueContacts<T extends { id: string }>(contacts: readonly T[])
   return contacts.filter((c) => !seen.has(c.id) && seen.add(c.id))
 }
 
+/** Whether two copies of a contact are the same, whatever the order of their keys. */
+const sameContact = (one: Contact, other: Contact) =>
+  one.visibility === other.visibility &&
+  one.linkedSub === other.linkedSub &&
+  PUBLISHED_FIELDS.every((field) => one[field] === other[field])
+
 /** What one more contact of `visibility` would exceed, or null: at most 10 public contacts and 20 others. */
 export function contactLimit(contacts: Contact[], visibility: ContactVisibility, except?: string) {
   const others = contacts.filter((c) => c.id !== except)
@@ -156,18 +162,53 @@ export const PUBLIC_RELINKED =
 const PUBLIC_REMOVED = "Rimozione aggiunta alla proposta di scheda: il contatto resta sul sito fino all’approvazione"
 const PROPOSAL_REMOVED = "Contatto tolto dalla proposta di scheda."
 const PORTAL_REMOVED = "Contatto eliminato dal portale: resta sul sito fino all’approvazione della proposta di scheda"
+const PROFILE_REMOVED =
+  "Contatto eliminato dal portale: resta nella scheda registrata fino all’approvazione della proposta che lo toglie"
+export const PUBLIC_RESTORED =
+  "Il contatto è di nuovo pubblico: la scheda registrata lo ha già così, non c’è nulla da approvare."
 export const REMOVAL_PROPOSED = "Rimozione dal sito aggiunta a una nuova proposta di scheda."
+export const REMOVAL_INCLUDED = "Una nuova proposta di scheda toglie i contatti che avete reso non pubblici."
+
+/** What the messages about an association's contacts read: its registered profile, the website's and the proposals. */
+type ContactState = Pick<Detail, "profile" | "publishedProfile" | "requests">
+
+const onWebsite = (a: ContactState, id: string) => !!a.publishedProfile?.contacts.some((c) => c.id === id)
 
 /**
- * What saving `next` in place of `previous` confirms. A public contact goes into the profile proposal, even when only
- * its link to a representative changed: that is not published, so nothing changes on the website. `online`: the IDs of
- * the public contacts on the website.
+ * `message`, then the removals that saving `contacts` proposes on its own: with no proposal open, any save opens one
+ * for the contacts made non-public that the registered profile still lists. `about`: the contact `message` is already
+ * about.
  */
-export function contactSavedMessage(previous: Contact | undefined, next: Contact, online: ReadonlySet<string>) {
-  if (previous && JSON.stringify(previous) === JSON.stringify(next)) return "Contatto salvato."
+function withRemovals(a: ContactState, message: string, contacts: Contact[], about?: string) {
+  if (workingProposal(a.requests)) return message
+  const shown = new Set(contacts.flatMap((c) => (isPublicContact(c) ? [c.id] : [])))
+  const removes = a.profile.contacts.some((c) => !shown.has(c.id) && c.id !== about)
+  return removes ? `${message.replace(/\.$/, "")}. ${REMOVAL_INCLUDED}` : message
+}
+
+/**
+ * What saving `next` in place of `previous` confirms, with `contacts` the whole list sent. A public contact goes into
+ * the profile proposal, even when only its link to a representative changed: that is not published, so nothing changes
+ * on the website.
+ */
+export function contactSavedMessage(
+  a: ContactState,
+  previous: Contact | undefined,
+  next: Contact,
+  contacts: Contact[]
+) {
+  // One that leaves the public ones has its own message for that.
+  const about = previous && isPublicContact(previous) ? previous.id : undefined
+  return withRemovals(a, savedMessage(a, previous, next), contacts, about)
+}
+
+function savedMessage(a: ContactState, previous: Contact | undefined, next: Contact) {
+  if (previous && sameContact(previous, next)) return "Contatto salvato."
   if (isPublicContact(next)) {
+    const registered = workingProposal(a.requests) ? undefined : a.profile.contacts.find((c) => c.id === next.id)
+    if (registered && sameContact(registered, next)) return PUBLIC_RESTORED
     // Made public: those who saw it keep seeing it as it was until the proposal is approved.
-    if (!previous || (!isPublicContact(previous) && !online.has(previous.id))) return PUBLIC_ADDED
+    if (!previous || (!isPublicContact(previous) && !onWebsite(a, previous.id))) return PUBLIC_ADDED
     const relinkOnly =
       isPublicContact(previous) &&
       previous.linkedSub !== next.linkedSub &&
@@ -175,44 +216,45 @@ export function contactSavedMessage(previous: Contact | undefined, next: Contact
     return relinkOnly ? PUBLIC_RELINKED : PUBLIC_CHANGED
   }
   // Made non-public: it leaves the proposal, while the website keeps it until the proposal is approved.
-  if (previous && isPublicContact(previous)) return contactRemovedMessage(previous, online)
+  if (previous && isPublicContact(previous)) return removedMessage(a, previous)
   return previous ? "Contatto salvato." : "Contatto aggiunto."
 }
 
 /**
- * What removing a contact confirms: one on the website stays there until the approval, even when it was made non-public
- * first and only its public copy is left.
+ * What removing a contact confirms, with `contacts` the list left. One on the website, or in the registered profile
+ * while that is off the website, stays there until the approval, even when it was made non-public first and only its
+ * public copy is left.
  */
-export function contactRemovedMessage(contact: Contact, online: ReadonlySet<string>) {
-  if (!isPublicContact(contact)) return online.has(contact.id) ? PORTAL_REMOVED : "Contatto eliminato."
-  return online.has(contact.id) ? PUBLIC_REMOVED : PROPOSAL_REMOVED
+export const contactRemovedMessage = (a: ContactState, contact: Contact, contacts: Contact[]) =>
+  withRemovals(a, removedMessage(a, contact), contacts, contact.id)
+
+function removedMessage(a: ContactState, contact: Contact) {
+  const online = onWebsite(a, contact.id)
+  if (isPublicContact(contact)) return online ? PUBLIC_REMOVED : PROPOSAL_REMOVED
+  if (online) return PORTAL_REMOVED
+  return a.profile.contacts.some((c) => c.id === contact.id) ? PROFILE_REMOVED : "Contatto eliminato."
 }
 
 /**
- * What the dialog that deletes a contact says of it, by where a copy of it still is and not only by its visibility:
- * `approved` and `online` are the IDs of the public contacts in the registered profile or on the website, and on the
- * website alone. `collaboration`: it is the contact for collaborations.
+ * What the dialog that deletes a contact says of it, by where a copy of it still is and not only by its visibility: on
+ * the website, only in the registered profile, or nowhere else.
  */
-export function contactRemovalText(
-  contact: Contact,
-  {
-    approved,
-    online,
-    collaboration,
-  }: { approved: ReadonlySet<string>; online: ReadonlySet<string>; collaboration: boolean }
-) {
-  const kept = approved.has(contact.id)
+export function contactRemovalText(a: ContactState & Pick<Detail, "collaboration">, contact: Contact) {
+  const kept = approvedContacts(a).some((c) => c.id === contact.id)
+  const online = onWebsite(a, contact.id)
   const what = isPublicContact(contact)
-    ? online.has(contact.id)
+    ? online
       ? "Il contatto esce dalla proposta di scheda e resta sul sito finché PoliNetwork non la approva."
       : kept
         ? "Il contatto esce dalla proposta di scheda."
         : // It may have been non-public before: that copy, still shown in the portal, goes with it.
           "Il contatto esce dalla proposta di scheda. Se qualcuno lo vedeva già nel portale, non lo vedrà più da subito."
-    : online.has(contact.id)
+    : online
       ? "La versione pubblica del contatto resta sul sito finché PoliNetwork non approva la proposta di scheda che la toglie. Se la proposta viene rifiutata o ritirata, il contatto torna pubblico."
-      : "Il contatto non sarà più visibile. Lo storico ne conserva l’etichetta."
-  if (!collaboration) return what
+      : kept
+        ? "La scheda registrata ha ancora la versione pubblica del contatto, anche se ora non è sul sito: ci resta finché PoliNetwork non approva la proposta che la toglie. Se la proposta viene rifiutata o ritirata, il contatto torna pubblico."
+        : "Il contatto non sarà più visibile. Lo storico ne conserva l’etichetta."
+  if (a.collaboration.contactId !== contact.id) return what
   return `${what} ${
     kept
       ? "È il contatto per le collaborazioni: lo resta finché PoliNetwork non approva la proposta."
@@ -238,7 +280,7 @@ export function describeContactChanges(before: Contact[], after: Contact[]): Con
     changed: after
       .filter((c) => {
         const previous = old.get(c.id)
-        return previous && JSON.stringify(previous) !== JSON.stringify(c)
+        return previous && !sameContact(previous, c)
       })
       .map(name),
   }
