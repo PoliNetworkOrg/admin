@@ -389,9 +389,10 @@ while loading.
   picture, PDF or editor gets `data-private`, which only blurs it. Text is blurred by its own shadow, never by `filter`:
   a page has a hundred values, and as many filters drop frames in every animation.
 - `aria-label`, `alt`, `placeholder`: `unlessPrivate(text, generic)`. The tab's title never holds personal data.
-- Link addresses: the browser shows them on hover, so a link to an email, phone number, account, private chat or
-  document is a `SensitiveLink`, which has no address in privacy mode. A button that opens one ("Open in Telegram") is
-  also disabled. Public contacts, such as an association's own email, and the dashboard's own pages keep theirs.
+- Link addresses: the browser shows them on hover, so a link to a person's email, phone number or account, a
+  message in a chat, or a private file named after someone is a `SensitiveLink`, which has no address in privacy mode.
+  A button that opens one ("Open in Telegram") is also disabled. Public contacts, such as an association's own email,
+  and the dashboard's own pages keep theirs, except a search result whose address holds a query.
 - Fields show dots; one that never holds personal data opts out with `data-privacy-visible`.
 
 **Dialogs.** Forms use `FormDialog` (`md` one column, `lg` two columns or steppers); confirmations use `ConfirmDialog`

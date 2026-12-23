@@ -158,12 +158,20 @@ test("a sensitive link has its address only outside privacy mode", async () => {
 
 /** Addresses built from a contact or an account; a fixed one, like `mailto:it@polinetwork.org`, is public. */
 const CONTACT_ADDRESS =
-  /(?:mailto|tel):\$\{|wa\.me\/\$\{|t\.me\/\$\{|\b(?:mailtoHref|whatsappHref|whatsappUrl|telegramUrl)\(/
+  /(?:mailto|tel):\$\{|wa\.me\/\$\{|t\.me\/\$\{|tg:\/\/|\b(?:mailtoHref|whatsappHref|whatsappUrl|telegramUrl)\(/
 /** Contacts published on the website, shown in privacy mode too. */
 const PUBLIC_CONTACTS = new Set(["src/features/association-portal/portal-ui.tsx: `mailto:${profile.email}`"])
 
+/** Links whose address reaches the `href` through a variable, which the pattern can't see. */
+const NAMED_LINKS = [
+  "src/features/telegram/moderation/item-content.tsx: href",
+  "src/features/telegram/user-detail/profile.tsx: link",
+  "src/features/esign/request-page.tsx: line.href",
+]
+
 test("links to a person's contact or account go through SensitiveLink", async () => {
   const plain = []
+  const sensitive = new Set()
   let checked = 0
   for await (const path of glob("src/**/*.tsx")) {
     const source = ts.createSourceFile(
@@ -176,9 +184,11 @@ test("links to a person's contact or account go through SensitiveLink", async ()
     const visit = (node) => {
       if (ts.isJsxAttribute(node) && node.name.getText() === "href" && node.initializer) {
         const value = node.initializer.getText().replace(/^\{|\}$/g, "")
+        const guarded = node.parent.parent.tagName.getText() === "SensitiveLink"
+        if (guarded) sensitive.add(`${path}: ${value}`)
         if (CONTACT_ADDRESS.test(value)) {
           checked++
-          if (node.parent.parent.tagName.getText() !== "SensitiveLink") plain.push(`${path}: ${value}`)
+          if (!guarded) plain.push(`${path}: ${value}`)
         }
       }
       ts.forEachChild(node, visit)
@@ -190,5 +200,10 @@ test("links to a person's contact or account go through SensitiveLink", async ()
     plain.filter((link) => !PUBLIC_CONTACTS.has(link)),
     [],
     "use SensitiveLink (src/components/primitives/sensitive.tsx), so the address is hidden in privacy mode"
+  )
+  assert.deepEqual(
+    NAMED_LINKS.filter((link) => !sensitive.has(link)),
+    [],
+    "these links hold a chat ID or a private file: keep them on SensitiveLink"
   )
 })
