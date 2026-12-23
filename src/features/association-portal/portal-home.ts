@@ -1,6 +1,7 @@
 // "Da fare" (backend#278, `associationPortal.home`): what each item says and where it is resolved, in one map, like
 // the refusals in `portal-errors.ts`. The backend decides which items exist; this only words and links them.
 
+import { everyMember } from "../../lib/api/every-member.ts"
 import { romeParts } from "./portal-dates.ts"
 import {
   type Dashboard,
@@ -235,12 +236,15 @@ export function myPortal(portal: Dashboard, sub: string): MyPortal {
   return { operator: portal.operator, associations }
 }
 
-/** The groups of the "Da fare" panel, most urgent first. */
-export const HOME_GROUPS: { urgency: HomeUrgency; title: string }[] = [
-  { urgency: "action", title: "Ti aspettano" },
-  { urgency: "todo", title: "Da completare" },
-  { urgency: "info", title: "Promemoria" },
-]
+/** The urgencies of the "Da fare" panel's groups, most urgent first. */
+const URGENCIES = everyMember<HomeUrgency>()(["action", "todo", "info"])
+const GROUP_TITLES: Record<HomeUrgency, string> = {
+  action: "Ti aspettano",
+  todo: "Da completare",
+  info: "Promemoria",
+}
+/** An item's urgency; one from a newer backend is a reminder, so its item still shows. */
+const urgencyOf = ({ urgency }: HomeItem): HomeUrgency => (URGENCIES.includes(urgency) ? urgency : "info")
 /** How many items the panel shows before "Mostra tutto". */
 export const HOME_PREVIEW = 8
 
@@ -254,9 +258,9 @@ export const itemsFor = (items: readonly HomeItem[], associationId: string) =>
  */
 export function homeGroups(items: readonly HomeItem[], expanded: boolean) {
   const shown = expanded ? items : items.slice(0, HOME_PREVIEW)
-  return HOME_GROUPS.flatMap((group) => {
-    const grouped = shown.filter((item) => item.urgency === group.urgency)
-    return grouped.length ? [{ ...group, items: grouped }] : []
+  return URGENCIES.flatMap((urgency) => {
+    const grouped = shown.filter((item) => urgencyOf(item) === urgency)
+    return grouped.length ? [{ urgency, title: GROUP_TITLES[urgency], items: grouped }] : []
   })
 }
 
@@ -284,7 +288,7 @@ export function associationsWithItems(
     rows.set(item.associationId, row)
   }
   const rank = (row: { items: HomeItem[] }) =>
-    Math.min(...row.items.map((item) => HOME_GROUPS.findIndex((group) => group.urgency === item.urgency)), 3)
+    Math.min(...row.items.map((item) => URGENCIES.indexOf(urgencyOf(item))), URGENCIES.length)
   return [...rows.values()].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, "it"))
 }
 

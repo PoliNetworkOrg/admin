@@ -151,6 +151,13 @@ export function compareContacts(published: PublicContact[], proposed: PublicCont
     : null
 }
 
+/**
+ * Whether a proposal changes the public contacts of the website or of the registered profile: with the profile off the
+ * website, one that only removes a contact differs from the registered profile alone.
+ */
+export const proposesContacts = (a: Pick<Detail, "profile" | "publishedProfile">, proposed: PublicContact[]) =>
+  [a.publishedProfile?.contacts ?? [], a.profile.contacts].some((approved) => compareContacts(approved, proposed))
+
 /** A public contact's link to a representative, changed: whether it is made, moved or ended, never who. */
 export function relinkText(before: Pick<Contact, "linkedSub">, after: Pick<Contact, "linkedSub">) {
   if (!before.linkedSub) return "ora collegato a un referente"
@@ -163,6 +170,8 @@ const PUBLIC_CHANGED = "Modifica aggiunta alla proposta di scheda: sarà pubblic
 export const PUBLIC_RELINKED =
   "Collegamento aggiunto alla proposta di scheda: sul sito non cambia nulla, vale dopo l’approvazione"
 const PUBLIC_REMOVED = "Rimozione aggiunta alla proposta di scheda: il contatto resta sul sito fino all’approvazione"
+const REGISTERED_REMOVED =
+  "Rimozione aggiunta alla proposta di scheda: il contatto resta nella scheda registrata fino all’approvazione"
 const PROPOSAL_REMOVED = "Contatto tolto dalla proposta di scheda."
 const PORTAL_REMOVED = "Contatto eliminato dal portale: resta sul sito fino all’approvazione della proposta di scheda"
 const PROFILE_REMOVED =
@@ -233,9 +242,10 @@ export const contactRemovedMessage = (a: ContactState, contact: Contact, contact
 
 function removedMessage(a: ContactState, contact: Contact) {
   const online = onWebsite(a, contact.id)
-  if (isPublicContact(contact)) return online ? PUBLIC_REMOVED : PROPOSAL_REMOVED
+  const registered = a.profile.contacts.some((c) => c.id === contact.id)
+  if (isPublicContact(contact)) return online ? PUBLIC_REMOVED : registered ? REGISTERED_REMOVED : PROPOSAL_REMOVED
   if (online) return PORTAL_REMOVED
-  return a.profile.contacts.some((c) => c.id === contact.id) ? PROFILE_REMOVED : "Contatto eliminato."
+  return registered ? PROFILE_REMOVED : "Contatto eliminato."
 }
 
 /**
@@ -249,7 +259,7 @@ export function contactRemovalText(a: ContactState & Pick<Detail, "collaboration
     ? online
       ? "Il contatto esce dalla proposta di scheda e resta sul sito finché PoliNetwork non la approva."
       : kept
-        ? "Il contatto esce dalla proposta di scheda."
+        ? "Il contatto esce dalla proposta di scheda e resta nella scheda registrata, che ora non è sul sito, finché PoliNetwork non approva la proposta. Se la proposta viene rifiutata o ritirata, il contatto torna pubblico."
         : // It may have been non-public before: that copy, still shown in the portal, goes with it.
           "Il contatto esce dalla proposta di scheda. Se qualcuno lo vedeva già nel portale, non lo vedrà più da subito."
     : online
