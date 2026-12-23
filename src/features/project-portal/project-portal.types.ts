@@ -9,8 +9,6 @@ import { everyMember } from "../../lib/api/every-member.ts"
  */
 
 type Output = ApiOutput["web"]["projectPortal"]
-/** The account was removed from the project's owners after the invitation was sent. Missing before PoliNetworkOrg/backend#291. */
-type RemovedOwner = { removedOwner?: boolean }
 
 /** Decides claims, new projects and proposals, together with `admin:access`. Only the IT Lead role holds it. */
 export const PROJECT_REVIEW_PERMISSION = "projects:review"
@@ -132,10 +130,7 @@ export type ProjectReviewItem = Output["review"]["list"][number]
  * yet approved). `published`: for a change, what the website shows now, which direct edits may have changed since `base`.
  * `invite`: for a claim opened by accepting an invitation with an account that doesn't use the invited address.
  */
-type ReviewDetail = Output["review"]["get"]
-export type ProjectReviewDetail = Omit<ReviewDetail, "invite"> & {
-  invite: (NonNullable<ReviewDetail["invite"]> & RemovedOwner) | null
-}
+export type ProjectReviewDetail = Output["review"]["get"]
 
 /** An open invitation, for the project's owners and the IT Lead, with the invited address in full. */
 export type ProjectInvite = Output["invites"]["list"][number]
@@ -144,7 +139,7 @@ export type ProjectInvite = Output["invites"]["list"][number]
  * `addressMatches`: the signed-in account uses the invited address, so accepting makes it an owner at once; otherwise
  * accepting opens a claim for the IT Lead, with a verification. `mine`: the viewer already owns the project.
  */
-export type ProjectInvitation = Output["invitation"] & RemovedOwner
+export type ProjectInvitation = Output["invitation"]
 /** `owner`: the viewer manages the project now. `claim`: the IT Lead decides `request`. */
 export type ProjectInviteAcceptance = Output["invites"]["accept"]
 

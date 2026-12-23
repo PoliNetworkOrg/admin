@@ -820,15 +820,19 @@ void test("the fake follows the backend through invitations: who invites, the li
     refusal(() => service.invites.create(me, { projectId: 1, email: "one.more@example.org" })),
     "OWNER_LIMIT"
   )
-  // An owner the IT Lead removes takes their open invitations along; the others stay.
+  // When the IT Lead removes an owner the project's open invitations close, whoever sent them.
   const removal = await fixture("owner")
   const removed = removal.viewer(preview, [])
-  const theirs = removal.service.invites.create(removed, { projectId: 1, email: "secondo@example.org" })
-  const kept = removal.service.invites.create(lead, { projectId: 1, email: "altro@example.org" })
+  removal.service.invites.create(removed, { projectId: 1, email: "secondo@example.org" })
+  removal.service.invites.create(lead, { projectId: 1, email: "altro@example.org" })
   removal.service.owners.remove({ projectId: 1, sub: preview.sub })
-  const left = removal.service.invites.list(lead, 1)
-  assert.ok(left.some((invite) => invite.id === kept.id))
-  assert.ok(!left.some((invite) => invite.id === theirs.id || invite.invitedBy.sub === preview.sub))
+  assert.deepEqual(removal.service.invites.list(lead, 1), [])
+  // Whoever is still wanted is invited again the same day.
+  const again = removal.service.invites.create(lead, { projectId: 1, email: "altro@example.org" })
+  assert.deepEqual(
+    removal.service.invites.list(lead, 1).map((invite) => invite.id),
+    [again.id]
+  )
 
   // Added by the IT Lead with an invitation open: the email's link says the project is already theirs.
   const adding = await fixture("none")
@@ -895,31 +899,6 @@ void test("the fake follows the backend through invitations: who invites, the li
   none.service.invites.accept(newcomer, sameInvite)
   const waiting = none.service.mine(newcomer).requests.find((r) => r.kind === "claim" && r.projectId === 2)
   assert.equal(waiting.status, "approved")
-})
-
-void test("an invitation sent before an owner's removal takes them back only through the IT Lead", async (t) => {
-  const portal = await fixture("owner")
-  const { service } = portal
-  const me = portal.viewer(preview, [])
-  const log = t.mock.method(console, "info", () => {})
-  const sent = service.invites.create(lead, { projectId: 1, email: "altro@example.org" })
-  const token = log.mock.calls.map((call) => /token=([\w-]+)/.exec(call.arguments.join(" "))?.[1]).findLast(Boolean)
-  service.owners.remove({ projectId: 1, sub: preview.sub })
-  assert.ok(service.invites.list(lead, 1).some((invite) => invite.id === sent.id))
-
-  const landing = service.invitation(me, token)
-  assert.deepEqual([landing.addressMatches, landing.removedOwner, landing.mine], [false, true, false])
-  assert.equal(
-    refusal(() => service.invites.accept(me, { token })),
-    "VERIFICATION_REQUIRED"
-  )
-  const { outcome, request } = service.invites.accept(me, {
-    token,
-    verification: { method: "email", email: preview.email },
-  })
-  assert.equal(outcome, "claim")
-  assert.equal(service.review.get(request.id).invite.removedOwner, true)
-  assert.ok(!service.owners.list(1).some((owner) => owner.sub === preview.sub))
 })
 
 void test("whoever becomes an owner another way leaves no invitation open to their address", async () => {
