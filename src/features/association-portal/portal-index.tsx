@@ -419,6 +419,12 @@ export function PortalIndex({
   const [chosenPlaces, setPlaces] = useState(NO_COURSE_FILTER)
   // "Solo aperte a collaborazioni": by the flag the directory carries.
   const [collaborating, setCollaborating] = useState(false)
+  // What the lists were narrowed by: dropped whenever a tab or a counter tile opens another view or queue.
+  const resetSearch = () => {
+    setQuery("")
+    setPlaces(NO_COURSE_FILTER)
+    setCollaborating(false)
+  }
   const focusSearch = useRef(false)
   const attachDirectorySearch = useCallback((input: HTMLInputElement | null) => {
     if (input && focusSearch.current) {
@@ -667,16 +673,7 @@ export function PortalIndex({
             ]),
       ]}
       renderLink={(id, props) => (
-        <Link
-          to="/dashboard/associations"
-          search={{ view: id }}
-          onClick={() => {
-            setQuery("")
-            setPlaces(NO_COURSE_FILTER)
-            setCollaborating(false)
-          }}
-          {...props}
-        />
+        <Link to="/dashboard/associations" search={{ view: id }} onClick={resetSearch} {...props} />
       )}
     />
   )
@@ -772,7 +769,7 @@ export function PortalIndex({
       />
       <PageContent width="wide">
         <div className="space-y-6">
-          {showHome && <HomePanel home={home} />}
+          {showHome && <HomePanel home={home} onNavigate={resetSearch} />}
           {view === "registry" && (
             <>
               {onboarding && <AssociationOnboarding onSearch={searchDirectory} />}

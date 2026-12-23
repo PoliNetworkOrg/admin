@@ -11,11 +11,15 @@ import {
   HOME_PREVIEW,
   homeGroups,
   homeItemCopy,
+  homeItemTitle,
+  homeItemWhen,
   inRequestQueue,
+  myPortal,
   itemsFor,
   homeHasContent,
   relativeDate,
 } from "../src/features/association-portal/portal-home.ts"
+import { readyRequests } from "../src/features/association-portal/portal-queue.ts"
 import { homeItemKinds, homeSchema } from "../src/features/association-portal/portal.contract.ts"
 import {
   createHomeService,
@@ -301,6 +305,21 @@ void test("agent mode: approvers get the counters, each as its queue's «Da valu
   assert.equal((await load(fixture.viewer(user, ["admin:access"]))).counters, null)
 })
 
+void test("«Da valutare» leaves out what no one can decide yet, as the counters do", () => {
+  const association = (id, fields = {}) => ({ id, status: "active", registered: true, ...fields })
+  const request = (associationId, fields = {}) => ({ associationId, kind: "content", status: "submitted", ...fields })
+  const associations = [
+    association("active"),
+    association("archived", { status: "archived" }),
+    association("new", { registered: false }),
+  ]
+  const ready = (...requests) => readyRequests({ associations, requests }).length
+  assert.equal(ready(request("active"), request("active", { kind: "access" })), 2)
+  assert.equal(ready(request("archived"), request("archived", { kind: "access" })), 0)
+  assert.equal(ready(request("new")), 0)
+  assert.equal(ready(request("new", { kind: "registration" })), 1)
+})
+
 void test("agent mode: a suspended association keeps only what someone waits on; an archived one nothing", async () => {
   const { fixture, load } = home("responsible")
   const gamma = "a4b8c2d6-3e7f-4a1b-9c5d-8e2f6a4b0c11"
@@ -329,13 +348,9 @@ void test("agent mode: a suspended association keeps only what someone waits on;
   await status(delta, "suspended")
   await status(epsilon, "archived")
   const { items } = await load()
-  // Gamma's proposal sent back and its stale contact still wait on the responsible; nobody can confirm access there.
-  assert.deepEqual(
-    itemsFor(items, gamma)
-      .map((i) => i.kind)
-      .sort(),
-    ["contact.stale", "profile.changes"]
-  )
+  // Nobody can confirm access there, and a suspended association can't be changed: no stale contact, no proposal to
+  // integrate.
+  assert.deepEqual(itemsFor(items, gamma), [])
   assert.deepEqual(itemsFor(items, delta), [])
   assert.deepEqual(itemsFor(items, epsilon), [])
 })
@@ -444,4 +459,184 @@ void test("agent mode: an operator gets the Direttivo's draft for an association
     [["event.draft", ALFA, id]]
   )
   assert.deepEqual([...eventActions(items, ALFA)], [[id, "Apri bozza"]])
+})
+
+void test("a row names what it is about where the page knows it: an event, a request, a contact", () => {
+  const [a, b, c, d, e] = Array.from({ length: 5 }, () => randomUUID())
+  const named = {
+    events: [
+      { id: a, content: { title: "Cena sociale" } },
+      { id: b, content: { title: " " } },
+    ],
+    requests: [{ id: c, title: "Richiesta di accesso" }],
+    promotions: [{ id: e, content: { title: "Aperitivo" } }],
+    contacts: [{ id: d, label: "Tesoreria" }],
+  }
+  const title = (kind, targetId) => homeItemTitle(item({ kind, targetId }), named)
+  assert.equal(title("event.draft", a), "Cena sociale")
+  assert.equal(title("event.upcoming", b), "Evento senza titolo")
+  assert.equal(title("event.changes", randomUUID()), null)
+  assert.equal(title("access.toConfirm", c), "Richiesta di accesso")
+  assert.equal(title("promotion.draft", e), "Aperitivo")
+  assert.equal(title("promotion.draft", a), null)
+  assert.equal(title("contact.stale", d), "Tesoreria")
+  assert.equal(title("contact.stale", null), null)
+  // Two drafts of the same kind get different titles, so their rows no longer read the same.
+  assert.notEqual(title("event.draft", a), title("event.draft", b))
+})
+
+void test("each kind words its date for what `at` is", () => {
+  const now = Date.parse("2026-12-16T12:00:00Z")
+  assert.equal(homeItemWhen(item({ kind: "event.draft", at: "2026-12-19T12:00:00Z" }), now), "inizia tra 3 giorni")
+  assert.equal(
+    homeItemWhen(item({ kind: "profile.changes", at: "2026-10-16T12:00:00Z" }), now),
+    "proposta di 2 mesi fa"
+  )
+  assert.equal(homeItemWhen(item({ kind: "request.changes", at: "2026-12-15T12:00:00Z" }), now), "richiesta di ieri")
+  assert.equal(homeItemWhen(item({ kind: "contact.stale", at: null }), now), null)
+  for (const kind of homeItemKinds) assert.ok(HOME_ITEMS[kind].date("ieri").includes("ieri"), kind)
+})
+
+void test("My area gets only the account's own associations, never the register", () => {
+  const request = (fields) => ({
+    status: "submitted",
+    by: "other",
+    targetSub: null,
+    staffProposal: false,
+    associationId: BETA,
+    associationName: "Associazione Beta",
+    ...fields,
+  })
+  const portal = {
+    operator: true,
+    associations: [
+      { id: ALFA, name: "Associazione Alfa", role: "responsible", deletedAt: null, status: "active" },
+      { id: BETA, name: "Associazione Beta", role: null, deletedAt: null, status: "active" },
+      { id: "gone", name: "Eliminata", role: "responsible", deletedAt: "2026-01-01T00:00:00Z", status: "active" },
+    ],
+    requests: [request({ by: "other", explanation: "segreto" })],
+  }
+  assert.deepEqual(myPortal(portal, "me"), {
+    operator: true,
+    associations: [{ id: ALFA, name: "Associazione Alfa", role: "responsible" }],
+  })
+  const mine = (fields) => myPortal({ ...portal, requests: [request(fields)] }, "me").associations.map((a) => a.id)
+  assert.deepEqual(mine({ by: "me" }), [ALFA, BETA])
+  assert.deepEqual(mine({ by: "me", status: "approved" }), [ALFA])
+  // An invitation an approver sent is not their request: only the invited account has it.
+  assert.deepEqual(mine({ by: "me", staffProposal: true, targetSub: "someone" }), [ALFA])
+  assert.deepEqual(mine({ by: "boss", staffProposal: true, targetSub: "me" }), [ALFA, BETA])
+  // Nothing of the register's requests reaches the result.
+  assert.doesNotMatch(JSON.stringify(myPortal(portal, "me")), /segreto|requests/)
+})
+
+void test("My area reads through the filtered server function, not the whole register", async () => {
+  const { readFile } = await import("node:fs/promises")
+  const functions = await readFile("src/features/association-portal/portal.functions.ts", "utf8")
+  assert.match(
+    functions,
+    /getMyPortalAssociations = createServerFn\(\)\s*\.middleware\(\[associationSelfMiddleware\]\)/
+  )
+  const card = await readFile("src/features/association-portal/portal-home-ui.tsx", "utf8")
+  assert.match(card, /getMyPortalAssociations\(\)/)
+  assert.doesNotMatch(card, /\bgetPortal\(\)/)
+})
+
+void test("a counter tile and the tabs clear the search before opening another queue", async () => {
+  const { readFile } = await import("node:fs/promises")
+  const index = await readFile("src/features/association-portal/portal-index.tsx", "utf8")
+  assert.match(index, /<HomePanel home=\{home\} onNavigate=\{resetSearch\} \/>/)
+  assert.match(index, /onClick=\{resetSearch\}/)
+  const ui = await readFile("src/features/association-portal/portal-home-ui.tsx", "utf8")
+  assert.match(ui, /onClick=\{onNavigate\}/)
+})
+
+void test("agent mode: an applicant also integrates a proposal sent back, until the association is registered", async () => {
+  const { fixture } = home("none")
+  const zeta = "e1c5b7a2-9d3f-4c8e-b6a1-5f2d4e3c7b98"
+  const at = new Date().toISOString()
+  const request = (by, status) => ({ id: randomUUID(), kind: "content", status, by, createdAt: at })
+  const kinds = async (records, as = user) =>
+    (
+      await createHomeService({ list: async () => records }, { list: async () => [], queue: async () => [] }).home({
+        ...as,
+        operator: false,
+      })
+    ).items.map((i) => i.kind)
+  const record = (fields) => ({
+    id: zeta,
+    status: "pending",
+    registered: false,
+    published: null,
+    profile: { name: "Zeta", contacts: [] },
+    contacts: [],
+    members: [],
+    requests: [],
+    ...fields,
+  })
+  assert.deepEqual(await kinds([record({ requests: [request(user.sub, "changes")] })]), ["profile.changes"])
+  // Another applicant's proposal, or a registered association's (no member: not theirs), is not theirs to integrate.
+  assert.deepEqual(await kinds([record({ requests: [request("other", "changes")] })]), [])
+  assert.deepEqual(await kinds([record({ registered: true, requests: [request(user.sub, "changes")] })]), [])
+  assert.ok(fixture)
+})
+
+void test("agent mode: the organizer that declined the Direttivo's event is not reminded of it", () => {
+  const now = Date.parse("2026-12-16T12:00:00Z")
+  const startsAt = new Date(now + 86_400_000).toISOString()
+  const event = (decision) => ({
+    id: randomUUID(),
+    associationId: ALFA,
+    managedBy: "polinetwork",
+    organizerConsent: decision === undefined ? null : { decision, canRespond: false },
+    coOrganizers: [],
+    status: "approved",
+    canEdit: false,
+    content: { startsAt },
+    published: { content: { startsAt }, coOrganizers: [] },
+  })
+  const kinds = (e, id = ALFA) => eventItems([e], id, now).map((i) => i.kind)
+  assert.deepEqual(kinds(event("confirmed")), ["event.upcoming"])
+  assert.deepEqual(kinds(event(null)), ["event.upcoming"])
+  assert.deepEqual(kinds(event("declined")), [])
+  // An association's own event has no consent to decline; a declining co-organizer's rule is unchanged.
+  assert.deepEqual(kinds(event(undefined)), ["event.upcoming"])
+  const co = { ...event("declined"), associationId: BETA, organizerConsent: null }
+  co.published.coOrganizers = [{ id: ALFA }]
+  assert.deepEqual(kinds(co), ["event.upcoming"])
+})
+
+void test("agent mode: a suspended association gives no stale contact, proposal to integrate or access request back", async () => {
+  const member = { sub: user.sub, name: user.name, role: "responsible", active: true }
+  const at = new Date().toISOString()
+  const access = { id: randomUUID(), kind: "access", status: "changes", by: user.sub, createdAt: at }
+  const registration = { id: randomUUID(), kind: "registration", status: "changes", by: user.sub, createdAt: at }
+  const proposal = {
+    id: randomUUID(),
+    kind: "content",
+    status: "changes",
+    by: "other",
+    createdAt: at,
+    profile: { contacts: [] },
+  }
+  const stale = { id: randomUUID(), linkedSub: "gone", visibility: "polinetwork" }
+  const kinds = async (status) => {
+    const records = [
+      {
+        id: ALFA,
+        status,
+        registered: true,
+        published: {},
+        profile: { name: "Alfa", contacts: [] },
+        contacts: [stale],
+        members: [member],
+        requests: [access, registration, proposal],
+      },
+    ]
+    const service = createHomeService({ list: async () => records }, { list: async () => [], queue: async () => [] })
+    return (await service.home({ ...user, operator: false })).items.map((i) => i.kind).sort()
+  }
+  assert.deepEqual(await kinds("active"), ["contact.stale", "profile.changes", "request.changes", "request.changes"])
+  // Registration integrations stay: it is the account's own, still waiting on it.
+  assert.deepEqual(await kinds("suspended"), ["request.changes"])
 })

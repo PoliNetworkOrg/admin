@@ -708,7 +708,9 @@ export function PortalDetail({
               )}
             />
           )}
-          {tab === "home" && a.registered && <AssociationOverview association={a} events={events ?? []} home={home} />}
+          {tab === "home" && a.registered && (
+            <AssociationOverview association={a} events={events ?? []} promotions={promotions ?? []} home={home} />
+          )}
           {tab === "profile" && (
             <div className="space-y-5">
               <section className="space-y-4">
@@ -1795,7 +1797,7 @@ export function PortalDetail({
           open={merging}
           onOpenChange={setMerging}
           title="Unisci a un’altra associazione"
-          description={`${a.name} viene eliminata: i suoi referenti e i suoi eventi passano all’associazione che scegli, che tiene la propria scheda. Non si può annullare.`}
+          description={`${a.name} viene eliminata: i suoi referenti e i suoi eventi passano all’associazione che scegli, che tiene la propria scheda. I suoi contatti non vengono trasferiti. Non si può annullare.`}
           noun="unione"
           locale="it"
           tone="danger"
