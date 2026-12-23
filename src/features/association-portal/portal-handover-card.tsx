@@ -11,6 +11,7 @@ import {
   RadioCardGroup,
   RowActions,
   SectionHeading,
+  Sensitive,
 } from "@/components/primitives"
 import { Button } from "@/components/ui/button"
 
@@ -82,9 +83,10 @@ export function HandoverNotice({ association: a, operator = false }: { associati
   const since = dateFormat.format(new Date(a.handover.startedAt))
   return (
     <InlineAlert tone="info">
+      <Sensitive>{name}</Sensitive> sta facendo il passaggio di consegne, dal {since}.{" "}
       {operator
-        ? `${name} sta facendo il passaggio di consegne, dal ${since}. Se è fermo, chiudilo da Gestione.`
-        : `${name} sta facendo il passaggio di consegne, dal ${since}. Solo chi l’ha avviato lo porta avanti: nessun ruolo cambia da solo.`}
+        ? "Se è fermo, chiudilo da Gestione."
+        : "Solo chi l’ha avviato lo porta avanti: nessun ruolo cambia da solo."}
     </InlineAlert>
   )
 }
@@ -204,7 +206,9 @@ export function HandoverCard({
       <SectionHeading
         id="handover-title"
         title="Passaggio di consegne in corso"
-        description={`Avviato il ${dateFormat.format(new Date(h.startedAt))}. Completa i tre passi: nessun ruolo cambia da solo.`}
+        description={
+          <>Avviato il {dateFormat.format(new Date(h.startedAt))}. Completa i tre passi: nessun ruolo cambia da solo.</>
+        }
       />
       <ol className="space-y-4">
         <HandoverStep done={progress.successor} number={1} title="Chi ti succede">
@@ -212,7 +216,10 @@ export function HandoverCard({
             <ul className="space-y-1 text-sm">
               {successors.map((m) => (
                 <li key={m.sub}>
-                  <span className="font-medium">{m.name}</span> · Responsabile
+                  <span className="font-medium">
+                    <Sensitive>{m.name}</Sensitive>
+                  </span>{" "}
+                  · Responsabile
                 </li>
               ))}
             </ul>
@@ -247,7 +254,7 @@ export function HandoverCard({
                       search={{ tab: "requests", request: p.requestId }}
                       className="underline"
                     >
-                      {SUCCESSOR_KIND_LABEL[p.kind]}: {p.name}
+                      {SUCCESSOR_KIND_LABEL[p.kind]}: <Sensitive>{p.name}</Sensitive>
                     </Link>
                     <PortalBadge tone="warning">{successorStatus(p)}</PortalBadge>
                   </li>
@@ -288,7 +295,8 @@ export function HandoverCard({
                         {c.stale && <PortalBadge tone="warning">Da aggiornare</PortalBadge>}
                       </p>
                       <p className="text-xs wrap-anywhere text-(--pn-fg-muted)">
-                        {[c.email, c.name, c.phone, visibilityLabel[c.visibility]].filter(Boolean).join(" · ")}
+                        <Sensitive>{[c.email, c.name, c.phone].filter(Boolean).join(" · ")}</Sensitive> ·{" "}
+                        {visibilityLabel[c.visibility]}
                       </p>
                       {c.stale && <p className="text-xs text-(--pn-fg-muted)">{STALE_CONTACT_HINT}.</p>}
                       {locked === "published" && (
@@ -347,7 +355,11 @@ export function HandoverCard({
                 " Con la gestione sospesa non si modificano: PoliNetwork deve prima riattivare l’associazione."}
             </InlineAlert>
           )}
-          {error?.step === "contacts" && <InlineAlert tone="danger">{error.message}</InlineAlert>}
+          {error?.step === "contacts" && (
+            <InlineAlert tone="danger">
+              <Sensitive>{error.message}</Sensitive>
+            </InlineAlert>
+          )}
           {progress.contacts && h.contactsConfirmedAt ? (
             <p className={muted}>Controllati il {dateFormat.format(new Date(h.contactsConfirmedAt))}.</p>
           ) : (
@@ -381,7 +393,11 @@ export function HandoverCard({
           ) : (
             <p className="text-sm">Niente di aperto.</p>
           )}
-          {error?.step === "openItems" && <InlineAlert tone="danger">{error.message}</InlineAlert>}
+          {error?.step === "openItems" && (
+            <InlineAlert tone="danger">
+              <Sensitive>{error.message}</Sensitive>
+            </InlineAlert>
+          )}
           {progress.openItems && h.openItemsReviewedAt ? (
             <p className={muted}>Controllati il {dateFormat.format(new Date(h.openItemsReviewedAt))}.</p>
           ) : (
