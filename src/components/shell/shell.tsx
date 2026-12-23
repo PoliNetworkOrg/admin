@@ -17,6 +17,11 @@ import {
 import { CustomScrollbar } from "@/components/primitives/custom-scrollbar"
 import { TOOLTIP_DELAY } from "@/components/primitives/hint"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { FavoritesToggle } from "@/features/favorites/favorite-buttons"
+import { favoriteOf } from "@/features/favorites/favorites"
+import { FavoritesDialog } from "@/features/favorites/favorites-dialog"
+import { FavoritesSidebar } from "@/features/favorites/favorites-nav"
+import { useFavorites } from "@/features/favorites/favorites-provider"
 import { SearchHost } from "@/features/search/search-host"
 import type { DashboardUser } from "@/lib/auth"
 
@@ -24,6 +29,7 @@ import type { ShellUser } from "./account-avatar"
 import { BottomBar } from "./bottom-bar"
 import {
   type DashboardPath,
+  isDeepPage,
   matchPath,
   type PendingCounts,
   type Service,
@@ -53,6 +59,9 @@ const PANEL_QUERY = "(min-width: 1100px)"
  * first frame until that page is painted, then runs them together off the main thread. Motion's own animations count
  * from the commit instead, so a page that is slow to paint (Associazioni) ate the start of the slide, which froze and
  * then jumped.
+ *
+ * The favorites sidebar is as wide as rail and panel together: it trades places with them at once, and only where there
+ * was no panel does the column move, uncovering the sidebar or sliding back over it.
  */
 const EASE = "cubic-bezier(0.32, 0.72, 0, 1)"
 const panelEnter: KeyframeAnimationOptions = { duration: 220, easing: EASE }
@@ -201,11 +210,20 @@ function DashboardFrame({ user: dashboardUser, pending }: DashboardShellProps) {
   const service = visibleServices.find((candidate) => candidate.id === rawService.id) ?? rawService
   const section = sectionFor(match)
   const hasPanel = sectionPickerVisible(service)
+  const { sidebar: favorites } = useFavorites()
+  const [editingFavorites, setEditingFavorites] = useState(false)
+  /** The column makes room for the panel, or for the part of the favorites that is wider than the rail. */
+  const wideSidebar = favorites || hasPanel
   const panelInLayout = usePanelInLayout()
   const serviceHref = useRememberedSections(service, section?.path)
 
   const home = useHome()
   const atHome = pathname.replace(/\/$/, "") === home.path
+  const favoritePage = useMemo(
+    () =>
+      section && section.path !== home.path && !isDeepPage(matchPath(pathname)) ? favoriteOf(service, section) : null,
+    [section, home.path, pathname, service]
+  )
   const account = visibleServices.find((candidate) => candidate.id === "account") ?? serviceById("account")
 
   const user = toShellUser(dashboardUser)
@@ -231,47 +249,70 @@ function DashboardFrame({ user: dashboardUser, pending }: DashboardShellProps) {
     setSearchOpen(true)
   }, [])
   useKeyboardShortcuts(toggleSearch)
+  const editFavorites = useCallback(() => {
+    setSheet(null)
+    setEditingFavorites(true)
+  }, [])
 
   const slides = !useReducedMotion() && panelInLayout
 
   // The column is laid out at its new place already: start it where it was drawn (mid-slide too) and slide home.
   const columnRef = useRef<HTMLDivElement>(null)
   const columnSlide = useRef<Animation | null>(null)
-  const columnHadPanel = useRef(hasPanel)
+  const columnMadeRoom = useRef(wideSidebar)
   useLayoutEffect(() => {
     const column = columnRef.current
-    if (!column || columnHadPanel.current === hasPanel) return
-    columnHadPanel.current = hasPanel
+    if (!column || columnMadeRoom.current === wideSidebar) return
+    columnMadeRoom.current = wideSidebar
     if (!slides) {
       columnSlide.current?.cancel()
       return
     }
-    const from = drawnOffset(column) + (hasPanel ? -PANEL_WIDTH : PANEL_WIDTH)
-    slide(columnSlide, column, from, 0, hasPanel ? panelEnter : panelExit)
-  }, [hasPanel, slides])
+    const from = drawnOffset(column) + (wideSidebar ? -PANEL_WIDTH : PANEL_WIDTH)
+    slide(columnSlide, column, from, 0, wideSidebar ? panelEnter : panelExit)
+  }, [wideSidebar, slides])
 
   const frame = useMemo(
-    (): ShellFrame => ({ main, setMain, service, section, serviceHref, openSearch }),
-    [main, service, section, serviceHref, openSearch]
+    (): ShellFrame => ({ main, setMain, service, section, favoritePage, serviceHref, openSearch }),
+    [main, service, section, favoritePage, serviceHref, openSearch]
   )
 
   return (
     <ShellFrameContext.Provider value={frame}>
       <TooltipProvider delay={TOOLTIP_DELAY} closeDelay={0} timeout={300}>
         <div className="relative flex h-dvh overflow-hidden bg-(--pn-bg) text-[14px] leading-5 text-(--pn-fg)">
-          <Rail
-            activeService={service}
-            home={home}
-            atHome={atHome}
-            serviceHref={serviceHref}
-            pending={pending}
-            className="relative z-10 max-shell:hidden"
+          {/* One button over both sidebars, so it stays put and keeps the focus while they trade places. */}
+          <FavoritesToggle
+            side="right"
+            className="absolute top-16 left-[11.5px] z-20 max-shell:hidden desk:top-2.5 desk:left-9.25 desk:size-9"
           />
-          {/* No entrance on first paint; `popLayout` lifts the leaving panel out of the flow at once. The leaving panel
-              keeps the props it last rendered with. */}
+          <AnimatePresence initial={false}>
+            {favorites ? (
+              <FavoritesSidebar
+                key="favorites"
+                match={match}
+                pending={pending}
+                atHome={atHome}
+                onEdit={editFavorites}
+                leave={slides && !hasPanel ? panelExit : null}
+              />
+            ) : null}
+          </AnimatePresence>
+          {favorites ? null : (
+            <Rail
+              activeService={service}
+              home={home}
+              atHome={atHome}
+              serviceHref={serviceHref}
+              pending={pending}
+              className="relative z-10 max-shell:hidden"
+            />
+          )}
+          {/* No entrance on first paint, nor when the panel comes back from the favorites (`key`); `popLayout` lifts the
+              leaving panel out of the flow at once. The leaving panel keeps the props it last rendered with. */}
           <div className="relative shrink-0 max-desk:hidden">
-            <AnimatePresence initial={false} mode="popLayout">
-              {hasPanel ? (
+            <AnimatePresence key={favorites ? "favorites" : "areas"} initial={false} mode="popLayout">
+              {hasPanel && !favorites ? (
                 <SlidingPanel key="panel" animated={slides}>
                   <Panel service={service} match={match} pending={pending} />
                 </SlidingPanel>
@@ -279,10 +320,11 @@ function DashboardFrame({ user: dashboardUser, pending }: DashboardShellProps) {
             </AnimatePresence>
           </div>
 
-          <div ref={columnRef} className="@container/column relative flex min-w-0 flex-1 flex-col">
+          <div ref={columnRef} className="@container/column relative flex min-w-0 flex-1 flex-col bg-(--pn-bg)">
             <TopBar
               service={service}
               section={section}
+              favoritePage={favoritePage}
               user={user}
               accountPath={serviceHref(account)}
               atHome={atHome}
@@ -315,7 +357,15 @@ function DashboardFrame({ user: dashboardUser, pending }: DashboardShellProps) {
             />
           </div>
 
-          <NavSheet view={sheet} onViewChange={setSheet} service={service} match={match} pending={pending} />
+          <NavSheet
+            view={sheet}
+            onViewChange={setSheet}
+            service={service}
+            match={match}
+            pending={pending}
+            onEditFavorites={editFavorites}
+          />
+          <FavoritesDialog open={editingFavorites} onOpenChange={setEditingFavorites} />
 
           <SearchHost open={searchOpen} onOpenChange={setSearchOpen} onSignOut={onSignOut} pending={pending} />
         </div>

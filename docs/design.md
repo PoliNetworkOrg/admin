@@ -29,9 +29,9 @@ Login and onboarding pages use the same tokens but not the shell.
 
 ```
 ┌──────┬────────────────────┬──────────────────────────────────────────────────────────────────┐
-│ (PN) │ ✈ Telegram         │  [🔍 Search                 Ctrl K]               ⛶   👁   ☾   (GV) │ top bar
+│(PN) ☆│ ✈ Telegram         │  [🔍 Search                 Ctrl K]               ⛶   👁   ☾   (GV) │ top bar
 │──────│────────────────────│──────────────────────────────────────────────────────────────────│
-│  ⌂   │   👤 Users         │  Groups                                                            │ page header:
+│  ⌂   │   👤 Users         │  Groups ☆                                                          │ page header:
 │ Home │ ▌ 💬 Groups        │  680 groups managed by the bot                       [+ Primary]    │ h1 + context + actions
 │ ──── │   🛡 Grants        │  [🔍 Search by group name or tag…  /] [Labels ▾] [All|Visible|Hidden] │ toolbar row
 │▌ ✈•  │                    │  ┌──────────────────────────────────────────────────────────────┐  │
@@ -48,12 +48,14 @@ Login and onboarding pages use the same tokens but not the shell.
 | 760–1099px | 64px, icon           | no    | the title in the top bar, a card  | top bar                            |
 | < 760px    | no                   | no    | the title in the top bar, a sheet | top bar without search, bottom bar |
 
+The favorites can take the place of rail and panel ("Favorites" below).
+
 Below 760px:
 
 ```
 ┌──────────────────────────────────┐
 │ Telegram                          │ top bar: the title opens the sections
-│ Groups ▾•              👁   (GV)  │
+│ Groups ▾•  ☆           👁   (GV)  │
 │──────────────────────────────────│
 │ 680 groups managed by the bot     │
 │ [        + Primary action       ] │
@@ -86,17 +88,18 @@ other navigation change. A service is drawn with `ServiceGlyph`: its `logo` when
 
 **Where each level is named**
 
-| Level   | Named by                                                                                         |
-| ------- | ------------------------------------------------------------------------------------------------ |
-| Service | the panel header, or the first line of the top bar's title below 1100px; the rail highlights it  |
-| Section | the active panel item and the page `h1` (the section title by default); below 1100px the top bar |
-| Record  | the `h1` in `RecordHeader` on deep pages; the page header shows a back button and the breadcrumb |
-| Page    | Overview and Account pass their own `title` to `PageBar`                                         |
+| Level   | Named by                                                                                                                                 |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Service | the panel header, or the first line of the top bar's title below 1100px; the rail highlights it; in the favorites, the start of each row |
+| Section | the active panel item and the page `h1` (the section title by default); below 1100px the top bar                                         |
+| Record  | the `h1` in `RecordHeader` on deep pages; the page header shows a back button and the breadcrumb                                         |
+| Page    | Overview and Account pass their own `title` to `PageBar`                                                                                 |
 
 Where the top bar already names the page, the `h1` stays for screen readers only; `PageBar` decides it.
 
 **Rail.** One tab stop with roving focus (`↑/↓`, `Home/End`); it scrolls when the window is too short. The logo is
-decoration, in a 56px header level with the panel's and the top bar; Home is the first entry, then the services in
+decoration, in a 56px header level with the panel's and the top bar, next to the favorites' toggle (under it below
+1100px); Home is the first entry, then the services in
 `group`s (community, channels, content, oversight) with a line between them. From 1100px an entry is a 64 × 52px tile
 around its icon and name: a name over 56px needs a `short` label. The active entry has a muted fill and an accent icon
 (a logo keeps its colors); the accent bar is the panel's, for the current section. A service opens the section last
@@ -106,6 +109,31 @@ visited in it this session, else its first.
 current one has a muted fill, an accent icon and a 3px accent bar; on deep pages the parent section keeps the fill and
 accent icon without the bar (`data-ancestor`). A service may group its sections (`group` on `Section`): panel, picker
 and menu draw the group's title above its first visible section.
+
+**Favorites** (`src/features/favorites/`). The pages each account keeps at hand, in place of rail and panel: one level,
+as wide as the two together, so the page doesn't move when they trade places.
+
+```
+┌───────────────────────────┐
+│ (PN) ★  Favorites       ✎ │ the toggle stays where it was; ✎ opens the tree
+│───────────────────────────│
+│  ⌂ Home                   │
+│ ───────────────────────── │
+│▌ ✈ Telegram / 👤 Users    │ area, then page: each name after its own icon
+│  💬 WhatsApp              │ an area of one page goes by its name alone
+│  👥 People / 🧾 Fees    3 │
+│ Not in favorites          │
+│  ✈ Telegram / 💬 Groups   │ the open page, while it isn't one
+└───────────────────────────┘
+```
+
+- Only a section can be a favorite, never an area, a deep page or the page Home opens. Order: the first added first.
+- The toggle is one button over both sidebars; this browser remembers its side. On phones it is in Menu, whose tiles
+  become the list.
+- Below 1100px the rail shows a page as its icon with the area's in the corner, and its full name in a tooltip.
+- The page's star is next to whatever names the page: the `h1`, or the top bar where that does.
+- The tree lists every page the user may open under its area. Only pages have a star, and each press is saved at once.
+- A page the user can no longer open leaves the list but stays saved.
 
 **Top bar** (56px, every width). It shares its edges with the page below. Left: search from 1100px; below, the
 service's name over its section, one button that opens the section picker, or the service's name alone when it has a
@@ -477,6 +505,7 @@ Shared classes live in `primitives/motion.ts` (`buttonMotion`, `floatingMotion`,
 | Dialog and scrim                                                                       | opacity (+ scale .97 on the panel), 200ms in / 150ms out (`dialogMotion`)                                                                                                                                                |
 | Bottom sheet (dialogs below 760px)                                                     | slide up with the dialog fade, 200ms in / 150ms out                                                                                                                                                                      |
 | Panel appearing or leaving                                                             | panel and content slide as transforms, 220ms in / 180ms out; width never animates                                                                                                                                        |
+| Favorites and areas trading places                                                     | none where there is a panel; elsewhere the content alone slides, with the panel's timing, uncovering the favorites or covering them                                                                                      |
 | Navigation sheet (Menu, To do, sections)                                               | phones: slides up from behind the bottom bar, 220ms in / 150ms out; tablets: a 160ms fade                                                                                                                                |
 | Overview's charts, once per page load                                                  | the line drawn left to right in 700ms, bars from their baseline in 420ms, 25ms apart; none with reduced motion                                                                                                           |
 | Accordion, collapsible, tree                                                           | `grid-template-rows` 0fr→1fr 200ms (`--pn-ease-move`) + content opacity; chevron rotates                                                                                                                                 |

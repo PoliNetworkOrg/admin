@@ -257,6 +257,7 @@ test("dashboard server functions attach their scoped authorization middleware", 
     "src/features/regulations/regulations-manage.functions.ts",
     "src/features/regulations/regulations-rectify.functions.ts",
     "src/features/search/search.functions.ts",
+    "src/features/favorites/favorites.functions.ts",
   ]
 
   for (const file of adminFunctionFiles) {
@@ -335,6 +336,8 @@ test("dashboard mutations enforce their exact write scope", async () => {
       "peopleSelfMiddleware",
       ["src/features/soci/soci-self.functions.ts", "src/features/people/people-self.functions.ts"],
     ],
+    // Each account's own favorite pages: no permission beyond the dashboard's.
+    ["favoritesSelfMiddleware", ["src/features/favorites/favorites.functions.ts"]],
     // Per-draft access (assignments, deleghe) is backend data: the backend authorizes each of these.
     [
       "regulationsAssigneeMiddleware",
@@ -468,6 +471,7 @@ test("session middleware marks identity-dependent responses private", async () =
 
 test("event handlers integrate protected server-function redirects with the router", async () => {
   const consumers = {
+    "src/features/favorites/favorites-provider.tsx": ["setFavorite"],
     "src/components/telegram/create-grant-dialog.tsx": ["createTelegramGrant", "findTelegramUser"],
     "src/features/telegram/moderation/open-items.tsx": ["actOnModerationItem"],
     "src/features/association-portal/portal-ui.tsx": ["uploadPortalLogo"],

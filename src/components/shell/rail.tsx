@@ -13,6 +13,16 @@ import { ServiceDot } from "./pending"
 import { ServiceGlyph } from "./service-glyph"
 import { type Home, useVisibleServices } from "./use-can"
 
+/** `--rail-tile` is the opaque fill under a tile's icon, which the ring of its dot or badge repeats. */
+export const railTile =
+  "rounded-(--pn-r-3) bg-(--rail-tile) transition-[background-color,color] duration-120 hover:text-(--pn-fg)"
+
+export function railTileTone(active: boolean) {
+  return active
+    ? "text-(--pn-fg) [--rail-tile:var(--pn-nav-active)] dark:[--rail-tile:color-mix(in_oklab,white_10%,var(--pn-nav))]"
+    : "text-(--pn-fg-muted) [--rail-tile:var(--pn-nav)] hover:[--rail-tile:var(--pn-hover)]"
+}
+
 /** One rail entry: a labelled 64 × 52px tile from 1100px, a 40px icon with a tooltip below. */
 function RailItem({
   to,
@@ -43,11 +53,10 @@ function RailItem({
             data-rail-item=""
             tabIndex={focusable ? 0 : -1}
             className={cn(
-              "flex shrink-0 scroll-my-2 flex-col items-center justify-center gap-0.75 rounded-(--pn-r-3) bg-(--rail-tile) transition-[background-color,color] duration-120 hover:text-(--pn-fg) focus-visible:relative focus-visible:z-1 max-desk:size-10 desk:h-13 desk:w-16",
-              // `--rail-tile` is the opaque fill under the glyph, which the pending dot's ring repeats.
-              active
-                ? "text-(--pn-fg) [--rail-tile:var(--pn-nav-active)] dark:[--rail-tile:color-mix(in_oklab,white_10%,var(--pn-nav))] [&_svg]:text-(--pn-accent)"
-                : "text-(--pn-fg-muted) [--rail-tile:var(--pn-nav)] hover:[--rail-tile:var(--pn-hover)]"
+              railTile,
+              "flex shrink-0 scroll-my-2 flex-col items-center justify-center gap-0.75 focus-visible:relative focus-visible:z-1 max-desk:size-10 desk:h-13 desk:w-16",
+              railTileTone(active),
+              active && "[&_svg]:text-(--pn-accent)"
             )}
           />
         }
@@ -137,9 +146,11 @@ export function Rail({ activeService, home, atHome, serviceHref, pending, classN
       )}
     >
       {/* Level with the panel's header and the top bar, so one line runs across all three. */}
-      <div className="flex h-14 shrink-0 items-center justify-center border-b border-(--pn-line)">
-        <img src={logoUrl} alt="" width={32} height={32} className="size-8 rounded-full" />
+      <div className="flex h-14 shrink-0 items-center border-b border-(--pn-line) max-desk:justify-center desk:pl-2.25">
+        <img src={logoUrl} alt="" width={32} height={32} className="size-8 rounded-full desk:size-7" />
       </div>
+      {/* `FavoritesToggle`'s place below 1100px; from there it sits next to the logo. */}
+      <div aria-hidden className="h-12 shrink-0 desk:hidden" />
       <CustomScrollbar
         scrollLabel="Areas"
         // The scrollbar keeps to the edge, clear of the longest names.

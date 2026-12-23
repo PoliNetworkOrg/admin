@@ -67,6 +67,11 @@ export const dashboardUserMiddleware = createMiddleware({ type: "function" })
     return next({ context: { user: access.user, permissions: access.permissions } })
   })
 
+/** Favorites: the signed-in account's own, for anyone the dashboard admits. It grants nothing. */
+export const favoritesSelfMiddleware = createMiddleware({ type: "function" })
+  .middleware([dashboardUserMiddleware])
+  .server(({ next }) => next())
+
 /** Reads: the user holds `admin:access`. The backend checks the permission of every procedure on top. */
 export const adminMiddleware = createMiddleware({ type: "function" })
   .middleware([dashboardUserMiddleware])

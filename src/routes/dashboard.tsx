@@ -6,6 +6,7 @@ import { getDashboardAccess } from "@/features/auth/auth.functions"
 import { PendingCountsProvider, useLivePending } from "@/features/dashboard/live-pending"
 import { loadPendingCounts } from "@/features/dashboard/pending-counts"
 import { EsignSigningHost } from "@/features/esign/signing-host"
+import { FavoritesProvider, loadFavorites } from "@/features/favorites/favorites-provider"
 import { LiveProvider } from "@/features/live/live-provider"
 import { getMyPeopleRoles } from "@/features/people/people.functions"
 import { getMyRegulations } from "@/features/regulations/regulations.functions"
@@ -59,8 +60,12 @@ export const Route = createFileRoute("/dashboard")({
     }
     return { user: access.user, permissions: access.permissions, peopleRoles }
   },
-  // Not awaited: the counts stream in. `router.invalidate()` (e.g. after resolving a report) refreshes them.
-  loader: ({ context }) => ({ pending: loadPendingCounts(context.permissions) }),
+  // The counts aren't awaited: they stream in. `router.invalidate()` (e.g. after resolving a report) refreshes them. The
+  // favorites are, for the server to render the sidebar and the page's star.
+  loader: async ({ context }) => {
+    const pending = loadPendingCounts(context.permissions)
+    return { pending, favorites: await loadFavorites() }
+  },
   staleTime: 60_000,
   // One title for every dashboard page, from the deepest match: "{Section} - {Service} - PoliNetwork Admin".
   head: ({ matches }) => ({ meta: [{ title: documentTitle(matchPath(matches.at(-1)?.pathname ?? "/dashboard")) }] }),
@@ -85,9 +90,12 @@ function DashboardLayout() {
 function LiveShell() {
   const { user } = Route.useRouteContext()
   const pending = useLivePending(Route.useLoaderData({ select: (data) => data.pending }))
+  const favorites = Route.useLoaderData({ select: (data) => data.favorites })
   return (
     <PendingCountsProvider value={pending}>
-      <DashboardShell user={user} pending={pending} />
+      <FavoritesProvider loaded={favorites}>
+        <DashboardShell user={user} pending={pending} />
+      </FavoritesProvider>
     </PendingCountsProvider>
   )
 }

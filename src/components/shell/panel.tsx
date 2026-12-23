@@ -16,16 +16,19 @@ import {
 import { PendingCount } from "./pending"
 import { ServiceGlyph } from "./service-glyph"
 
-/** ↑/↓ move between the links of a section list; Tab still walks them in order. */
+/** ↑/↓ move between the items of a section list; Tab still walks them in order. */
 export function onSectionListKeyDown(event: KeyboardEvent<HTMLElement>) {
   const forward = event.key === "ArrowDown"
   if (!forward && event.key !== "ArrowUp") return
-  const links = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("a[data-section-item]"))
-  const current = links.findIndex((link) => link === document.activeElement)
+  // A collapsed area's pages stay mounted, but inert.
+  const items = Array.from(
+    event.currentTarget.querySelectorAll<HTMLElement>("[data-section-item]:not([inert] [data-section-item])")
+  )
+  const current = items.findIndex((item) => item === document.activeElement)
   if (current < 0) return
   event.preventDefault()
-  const next = forward ? (current + 1) % links.length : (current - 1 + links.length) % links.length
-  links[next]?.focus()
+  const next = forward ? (current + 1) % items.length : (current - 1 + items.length) % items.length
+  items[next]?.focus()
 }
 
 export type SectionItemsProps = {

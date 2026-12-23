@@ -69,6 +69,7 @@ export type ServiceId =
   | "account"
 
 export type Section = {
+  /** Saved in people's favorites as `service/section` (`favoriteKey`): changing one drops it from them. */
   id: string
   title: string
   icon: LucideIcon
