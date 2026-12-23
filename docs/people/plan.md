@@ -158,9 +158,16 @@ Planning checkpoint, 19 November 2026. The live GitHub issues are the status sou
 production configuration or existing-member registration is complete. The existing rules in `soci.md` still apply.
 
 The first implementation slice is manual ending and restore in the backend, implemented on 19 November 2026 and
-submitted for review in [backend #151](https://github.com/PoliNetworkOrg/backend/pull/151) on 20 November. The remaining
-slices below are also implemented for review in backend #151 and admin #169 as of 20 November. Production
-activation is a separate operation.
+submitted for review in [backend #151](https://github.com/PoliNetworkOrg/backend/pull/151) on 20 November, with the
+remaining slices below. The dashboard side is admin #169. Production activation is a separate operation.
+
+**Blocked as of 23 December 2026.** Backend #151 was closed on 8 December without merging, and nothing replaces it yet:
+the backend's `main` has none of `soci.members.end`, `soci.members.restore`, `soci.lapse.preview`,
+`soci.accounts.pendingDeletion` and `soci.accounts.delete`, and backend #124 is still open. Its
+[review](https://github.com/PoliNetworkOrg/backend/pull/151#issuecomment-7103269419) found that the automatic lapse
+conflicts with Statuto art. 11.1(a), where the Assemblea decides on the Direttivo's proposal, one month after the missed
+payment. The Direttivo has to decide how a lapse is proposed, voted and recorded before the backend is written again, so
+admin #169 stays a draft, and the slices below describe the closed implementation, not agreed behaviour.
 
 1. **Manual lifecycle API — backend #124.** Add `soci.members.end` and `restore` to the existing contract, service and
    router. Reuse `endedOn`, `endReason`, `endNote`, `accountState`, the activity history, the current member-write
@@ -172,7 +179,7 @@ activation is a separate operation.
    failures. If a directory write fails, do not record success. If persistence fails after a reversible group change,
    compensate the directory change and surface/log a failed compensation as a mismatch, using the existing failure
    handling pattern.
-   **Implemented in backend #151, pending review:** the manual reasons exclude `lapsed`, restore needs a nonblank reason and an existing
+   **Implemented in backend #151, closed without merging:** the manual reasons exclude `lapsed`, restore needs a nonblank reason and an existing
    account, and duplicate or conflicting requests fail without adding another history entry. The existing PostgreSQL
    transaction stores the status and history together. Compensation preserves the membership observed before the
    operation, including existing mismatches. No schema or dependency change was needed. The copied admin contract
@@ -357,6 +364,11 @@ Newest last. One line per commit or session: date, what was done, what is next.
   Telegram filter and a Socio column (`soci:read`). Agent mode joins the People and Soci fakes through
   `SOCI_ACCOUNTS`. Previewed with all permissions, People without `soci:read`, and Soci without `people:read`. Next:
   My area's setup checklist (#194), on `me.get`'s `identity`.
+- 2026-12-23: admin #169 follows `main` again and the review of 22 December: own messages for the missing reason and
+  date, a dialog that keeps its action while it closes, audit log names, the lapse alert's spacing and singular, privacy
+  mode on the new pages, and `soci:delete` in `permissions.md`. The lifecycle procedures are typed by hand in
+  `soci.api.server.ts` until `@polinetwork/backend` declares them. Next: the Direttivo's decision on the lapse, then a
+  new backend PR for #124.
 
 ### Next: local Libro Soci import preview
 

@@ -25,3 +25,9 @@ test("every area the audit log filters by has a label", () => {
   assert.ok(areas.includes("associationPortal") && areas.includes("associationEvents"))
   for (const area of areas) assert.ok(Object.hasOwn(AREA_LABEL, area), `${area} has no label in AREA_LABEL`)
 })
+
+test("ending, restoring and deleting a socio's account name what they change", () => {
+  assert.equal(actionLabel("soci.members.end"), "Ended membership")
+  assert.equal(actionLabel("soci.members.restore"), "Restored membership")
+  assert.equal(actionLabel("soci.accounts.delete"), "Deleted Microsoft 365 account")
+})

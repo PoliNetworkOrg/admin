@@ -31,7 +31,9 @@ export function MembershipStatusDialog({ open, onOpenChange, socio, onChanged }:
   const end = useServerFn(endSocio)
   const restore = useServerFn(restoreSocio)
   const refresh = useRefreshAfter()
-  const restoring = !!socio.endedOn
+  // The action chosen when the dialog opened: once it's done, the page reloads before the dialog closes, and the socio
+  // already needs the opposite one.
+  const [restoring] = useState(() => !!socio.endedOn)
   const [endedOn, setEndedOn] = useState(todayIso())
   const [endReason, setEndReason] = useState<EndInput["endReason"] | null>(null)
   const [note, setNote] = useState("")
