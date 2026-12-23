@@ -68,7 +68,7 @@ export function PdfPane({
       </div>
       {failed && (status?.errors.length || (logOpen && status?.log)) ? (
         <div className="max-h-48 shrink-0 overflow-auto rounded-(--pn-r-4) bg-(--pn-danger-bg) px-3 py-2 text-[12px]">
-          <ul className="flex flex-col gap-1">
+          <ul data-private="" className="flex flex-col gap-1">
             {status?.errors.map((error, index) => (
               <li key={index} className="font-mono break-words">
                 {error.file ? `${error.file}${error.line ? `:${error.line}` : ""}: ` : ""}
@@ -77,7 +77,10 @@ export function PdfPane({
             ))}
           </ul>
           {logOpen && status?.log ? (
-            <pre className="mt-2 font-mono text-[11.5px] break-words whitespace-pre-wrap text-(--pn-fg-muted)">
+            <pre
+              data-private=""
+              className="mt-2 font-mono text-[11.5px] break-words whitespace-pre-wrap text-(--pn-fg-muted)"
+            >
               {status.log}
             </pre>
           ) : null}

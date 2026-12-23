@@ -82,12 +82,13 @@ export function ContactDialog({
           {
             value: value.linkedSub,
             label: `${members.find((m) => m.sub === value.linkedSub)?.name ?? "Ex referente"} (non più referente)`,
+            sensitive: true,
           },
         ]
       : []
   const linkOptions = [
     { value: NOBODY, label: "Nessuno" },
-    ...members.filter((m) => m.active).map((m) => ({ value: m.sub, label: m.name })),
+    ...members.filter((m) => m.active).map((m) => ({ value: m.sub, label: m.name, sensitive: true })),
     ...formerLink,
   ]
   const emailValid = contactSchema.shape.email.safeParse(value.email.trim()).success

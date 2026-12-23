@@ -86,8 +86,8 @@ export type Section = {
   /** Open with `people:self` alone (Account). Every other section also needs `admin:access`. */
   selfService?: boolean
   /**
-   * The panel heading this section sits under (People: Volunteers, Soci). The panel draws it above the group's first
-   * visible section; the mobile pills only keep the order. Sections of a group are listed together.
+   * The heading this section sits under (People: Volunteers, Soci). The panel and the section picker draw it above the
+   * group's first visible section. Sections of a group are listed together.
    */
   group?: string
 }
@@ -110,17 +110,20 @@ export const NO_PEOPLE_ROLES: PeopleRoles = { capoScope: null, leads: [] }
 
 /**
  * `path` is where the service lands (its first section, or its own page for Overview and Account). `logo` is the
- * branded mark that replaces `icon` wherever the service is named (rail, panel, bottom nav, palette, Overview);
- * `icon` is the monochrome glyph of services without one. `short` is the label under it in the mobile bottom nav.
+ * branded mark that replaces `icon` wherever the service is named (rail, panel, menu, palette, Overview);
+ * `icon` is the monochrome glyph of services without one. `short` replaces a title too long for the rail and the menu
+ * tiles.
  */
 export type Service = {
   id: ServiceId
   title: string
-  short: string
+  short?: string
   icon: LucideIcon
   logo?: string
   path: DashboardPath
   sections: Section[]
+  /** Neighbours that belong together: the rail draws a line where it changes. */
+  group?: "community" | "channels" | "content" | "oversight"
 }
 
 export type PageMatch =
@@ -194,7 +197,6 @@ export type PageKind = PageMatch["kind"]
 const overview: Service = {
   id: "overview",
   title: "Overview",
-  short: "Overview",
   icon: LayoutDashboard,
   path: "/dashboard",
   sections: [],
@@ -202,7 +204,6 @@ const overview: Service = {
 const account: Service = {
   id: "account",
   title: "Account",
-  short: "Account",
   icon: UserRound,
   path: "/dashboard/account/me",
   sections: [
@@ -221,8 +222,8 @@ const account: Service = {
 const people: Service = {
   id: "people",
   title: "People",
-  short: "People",
   icon: UsersRound,
+  group: "community",
   path: "/dashboard/people",
   sections: [
     {
@@ -295,9 +296,9 @@ const people: Service = {
 const telegram: Service = {
   id: "telegram",
   title: "Telegram",
-  short: "Telegram",
   icon: Send,
   logo: telegramLogo,
+  group: "channels",
   path: "/dashboard/telegram/users",
   sections: [
     {
@@ -332,9 +333,9 @@ const telegram: Service = {
 const whatsapp: Service = {
   id: "whatsapp",
   title: "WhatsApp",
-  short: "WhatsApp",
   icon: MessageCircle,
   logo: whatsappLogo,
+  group: "channels",
   path: "/dashboard/whatsapp/groups",
   sections: [
     {
@@ -354,6 +355,7 @@ const m365: Service = {
   short: "M365",
   icon: Cloud,
   logo: azureLogo,
+  group: "channels",
   path: "/dashboard/azure/groups",
   sections: [
     {
@@ -378,8 +380,8 @@ const m365: Service = {
 const web: Service = {
   id: "web",
   title: "Web",
-  short: "Web",
   icon: Globe,
+  group: "content",
   path: "/dashboard/web/projects",
   sections: [
     { id: "projects", title: "Projects", icon: FolderKanban, path: "/dashboard/web/projects" },
@@ -418,8 +420,8 @@ const web: Service = {
 const esign: Service = {
   id: "esign",
   title: "Signatures",
-  short: "Sign",
   icon: FilePenLine,
+  group: "content",
   path: "/dashboard/esign/inbox",
   sections: [
     {
@@ -460,8 +462,8 @@ const esign: Service = {
 const regulations: Service = {
   id: "regulations",
   title: "Regolamenti",
-  short: "Regole",
   icon: Scale,
+  group: "content",
   path: "/dashboard/regulations",
   sections: [
     {
@@ -493,9 +495,9 @@ const regulations: Service = {
 const associations: Service = {
   id: "associations",
   title: "Associazioni",
-  short: "Associazioni",
   // Not People's UsersRound: the two sit side by side in the rail.
   icon: Handshake,
+  group: "community",
   path: "/dashboard/associations",
   sections: [
     {
@@ -525,9 +527,9 @@ const associations: Service = {
 const projects: Service = {
   id: "projects",
   title: "Progetti",
-  short: "Progetti",
   // Not Web › Projects' FolderKanban: the portal is where owners manage their own projects.
   icon: Rocket,
+  group: "community",
   path: "/dashboard/projects",
   sections: [
     {
@@ -550,8 +552,8 @@ const projects: Service = {
 const reports: Service = {
   id: "reports",
   title: "Reports",
-  short: "Reports",
   icon: Flag,
+  group: "oversight",
   path: "/dashboard/reports/group-links",
   sections: [
     {
@@ -576,8 +578,8 @@ const reports: Service = {
 const audit: Service = {
   id: "audit",
   title: "Audit log",
-  short: "Audit",
   icon: ScrollText,
+  group: "oversight",
   path: "/dashboard/audit-log",
   sections: [
     {
@@ -610,7 +612,7 @@ export const services: Service[] = [
 /** The services that own a panel, in rail order. */
 export const panelServices: Service[] = services.filter((service) => service.sections.length > 0)
 
-/** Rail, bottom-nav and palette services: Account has sections but lives under the avatar. */
+/** Rail, menu and palette services: Account has sections but lives under the avatar. */
 export function isRailService(service: Service) {
   return service.id !== "account" && service.sections.length > 0
 }
@@ -629,6 +631,15 @@ export function sectionVisible(section: Section, permissions: readonly string[],
     (!section.permission || hasPermission(permissions, section.permission)) &&
     (!section.anyPermission || section.anyPermission.some((permission) => hasPermission(permissions, permission)))
   )
+}
+
+/** The services the user can open, each with only the sections they can open; it lands on the first of them. */
+export function visibleServices(permissions: readonly string[], roles: PeopleRoles) {
+  return services.flatMap((service) => {
+    if (service.sections.length === 0) return hasPermission(permissions, "admin:access") ? [service] : []
+    const sections = service.sections.filter((candidate) => sectionVisible(candidate, permissions, roles))
+    return sections.length ? [{ ...service, sections, path: sections[0].path }] : []
+  })
 }
 
 /** Whether the user may open this page; the `/dashboard` route sends everything else to My area or Sign-in. */
@@ -1018,41 +1029,82 @@ export function documentTitle(match: PageMatch): string {
   return current ? `${current.title} - ${service.title} - PoliNetwork Admin` : `${service.title} - PoliNetwork Admin`
 }
 
+export type PendingKey =
+  | "reports"
+  | "signatures"
+  | "fees"
+  | "approvals"
+  | "events"
+  | "associationRequests"
+  | "projectRequests"
+  | "drafts"
+
+/** What waits for the user in one section. `label` names it in To do and on Overview ("Open reports"). */
+export type PendingItem = { key: PendingKey; label: string; icon: LucideIcon; service: ServiceId; section: string }
+
 /**
- * Counts that mark a service or one of its sections: open reports, documents waiting for the user's signature,
- * transfer receipts waiting for review in this fee year, People roles waiting for approval, and Progetti requests waiting
- * for the IT Lead.
+ * Everything the dashboard counts as waiting, in the order To do lists it. Each count is loaded by `loadPendingCounts`;
+ * its section, its service and To do all read it from here.
  */
-export type PendingCounts = {
-  reports: Promise<number | null>
-  signatures: Promise<number | null>
-  fees: Promise<number | null>
-  approvals: Promise<number | null>
-  projectRequests: Promise<number | null>
+export const pendingItems: readonly PendingItem[] = [
+  { key: "reports", label: "Open reports", icon: Flag, service: "reports", section: "open" },
+  { key: "signatures", label: "Documents to sign", icon: PenLine, service: "esign", section: "inbox" },
+  { key: "fees", label: "Fee receipts to review", icon: Receipt, service: "people", section: "fees" },
+  { key: "approvals", label: "Roles to approve", icon: Link2, service: "people", section: "linking" },
+  { key: "events", label: "Event proposals", icon: CalendarDays, service: "associations", section: "events" },
+  {
+    key: "associationRequests",
+    label: "Association requests",
+    icon: Handshake,
+    service: "associations",
+    section: "portal",
+  },
+  { key: "projectRequests", label: "Project requests", icon: Rocket, service: "projects", section: "requests" },
+  { key: "drafts", label: "Drafts in approval", icon: Scale, service: "regulations", section: "drafts" },
+]
+
+/** The counts the user may load, streaming in. A missing one isn't theirs to see; null couldn't be loaded. */
+export type PendingCounts = Partial<Record<PendingKey, Promise<number | null>>>
+
+/** The count next to a section in the panel, the section picker and the menu, if it has one. */
+export function sectionPending(serviceId: ServiceId, sectionId: string, pending: PendingCounts) {
+  const item = pendingItems.find((candidate) => candidate.service === serviceId && candidate.section === sectionId)
+  return item && pending[item.key]
 }
 
-const NO_COUNT: Promise<number | null> = Promise.resolve(null)
+// `use()` needs the same promise on every render, so what is derived from one load is kept with it.
+const totals = new WeakMap<PendingCounts, Map<ServiceId, Promise<number>>>()
 
-/** The count behind a service's dot in the rail and bottom nav, if it has one. */
-export function servicePending(
-  id: ServiceId,
-  pending: PendingCounts
-): { count: Promise<number | null>; label: string } | null {
-  if (id === "reports") return { count: pending.reports, label: "open reports" }
-  if (id === "esign") return { count: pending.signatures, label: "documents to sign" }
-  return null
+/** Everything waiting in a service, over the sections that have a count: its dot in the rail and its tile's count. */
+export function servicePending(id: ServiceId, pending: PendingCounts): Promise<number> | undefined {
+  const known = totals.get(pending) ?? new Map<ServiceId, Promise<number>>()
+  totals.set(pending, known)
+  const cached = known.get(id)
+  if (cached) return cached
+  const counts = pendingItems.flatMap((item) => (item.service === id ? (pending[item.key] ?? []) : []))
+  if (counts.length === 0) return undefined
+  const total = Promise.all(counts).then((values) => values.reduce<number>((sum, value) => sum + (value ?? 0), 0))
+  known.set(id, total)
+  return total
 }
 
-/** The count next to a section in the panel, if it has one. */
-export function sectionPending(
-  serviceId: ServiceId,
-  sectionId: string,
-  pending: PendingCounts
-): Promise<number | null> {
-  if (serviceId === "reports" && sectionId === "open") return pending.reports
-  if (serviceId === "esign" && sectionId === "inbox") return pending.signatures
-  if (serviceId === "people" && sectionId === "fees") return pending.fees
-  if (serviceId === "people" && sectionId === "linking") return pending.approvals
-  if (serviceId === "projects" && sectionId === "requests") return pending.projectRequests
-  return NO_COUNT
+/** What To do and Overview list: the items with something waiting, and whether a count couldn't be loaded. */
+export type PendingList = { items: { item: PendingItem; count: number }[]; total: number; incomplete: boolean }
+
+const lists = new WeakMap<PendingCounts, Promise<PendingList>>()
+
+export function pendingList(pending: PendingCounts): Promise<PendingList> {
+  const cached = lists.get(pending)
+  if (cached) return cached
+  const mine = pendingItems.flatMap((item) => {
+    const count = pending[item.key]
+    return count ? [count.then((value) => ({ item, count: value }))] : []
+  })
+  const list = Promise.all(mine).then((counts) => ({
+    items: counts.flatMap(({ item, count }) => (count ? [{ item, count }] : [])),
+    total: counts.reduce((sum, { count }) => sum + (count ?? 0), 0),
+    incomplete: counts.some(({ count }) => count === null),
+  }))
+  lists.set(pending, list)
+  return list
 }
