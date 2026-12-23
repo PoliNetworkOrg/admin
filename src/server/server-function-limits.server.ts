@@ -44,8 +44,9 @@ const BODY_LIMITS: ReadonlyArray<readonly [{ url: string }, BodyLimit]> = [
   [uploadProjectLogo, { bytes: MAX_PROJECT_LOGO_BYTES + FORM, message: "Il logo non può superare 1 MiB" }],
   [createProject, { bytes: PROJECT_LOGO_MAX_SIZE + PROJECT_FORM, message: "The logo must be no larger than 1 MB." }],
   [editProject, { bytes: PROJECT_LOGO_MAX_SIZE + PROJECT_FORM, message: "The logo must be no larger than 1 MB." }],
-  // One text of up to 100,000 characters per conflict, all in one call: a merge cannot be sent in parts.
-  [applyMerge, { bytes: 16 * 1024 * 1024, message: "Le risoluzioni dei conflitti superano i 16 MB." }],
+  // One text of up to 100,000 characters per conflict, all in one call: a merge cannot be sent in parts. The longest
+  // document's sources are 75 KB.
+  [applyMerge, { bytes: 4 * 1024 * 1024, message: "Le risoluzioni dei conflitti non possono superare i 4 MB." }],
 ]
 
 /** The limit for the server function a request's path calls (`/_serverFn/<id>`, possibly followed by more). */
