@@ -108,6 +108,10 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   record needs an entry in `KINDS`, a builder in `search-docs.ts` (only what a row shows or is found by; personal
   text goes in `contact` or in a fact without `open`) and a source in `search-sources.server.ts`. Whatever
   reloads the `/dashboard` route marks the lists stale, so a change shows at the next opening.
+- **Telegram users**: `loadTelegramUsers` (`src/features/telegram/users-cache.server.ts`) keeps the whole list in the
+  server's memory for five minutes, shared by Telegram › Users, the search and the MCP, since the backend decrypts every
+  user for each `tg.users.getAll`: never call that procedure directly. A kept list doesn't reach the backend's check, so
+  the function checks `tg:users:read` itself.
 - **Privacy mode** (`src/components/primitives/sensitive.tsx`, `src/lib/privacy.ts`): personal data is
   replaced and blurred, counts stay readable. Every new name, contact or identifier goes through `Sensitive` or its
   helpers; what counts as sensitive is in `docs/design.md`. It changes no permission.

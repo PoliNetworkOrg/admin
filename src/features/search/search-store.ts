@@ -48,8 +48,10 @@ export function createSearchStore(load: (kind: SourceKindId) => Promise<SearchSo
     const index = states.get(kind)?.index ?? null
     set(kind, { status: "loading", index })
     let state: SourceState | null
+    let age = 0
     try {
       const source = await load(kind)
+      if ("users" in source) age = source.age
       if (source.status === "ok") state = { status: "ready", index: buildIndex(searchKind(kind), docsOf(source)) }
       else state = source.status === "forbidden" ? null : { status: "error", index }
     } catch (error) {
@@ -59,7 +61,7 @@ export function createSearchStore(load: (kind: SourceKindId) => Promise<SearchSo
     // A newer load of the same kind has the last word.
     if (running.get(kind) !== turn) return
     running.delete(kind)
-    if (state?.status === "ready") loadedAt.set(kind, now())
+    if (state?.status === "ready") loadedAt.set(kind, now() - age)
     set(kind, state)
   }
 

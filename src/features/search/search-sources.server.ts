@@ -3,6 +3,7 @@ import { peopleApi } from "@/features/people/people.api.server"
 import { projectPortalApi } from "@/features/project-portal/project-portal.api.server"
 import { regulationsApi } from "@/features/regulations/regulations.api.server"
 import { sociApi } from "@/features/soci/soci.api.server"
+import { loadTelegramUsers } from "@/features/telegram/users-cache.server"
 import type { GroupWithLabels } from "@/lib/api/types"
 import type { BackendClient } from "@/server/backend.server"
 import { hasPermission } from "@/server/permissions"
@@ -86,9 +87,8 @@ const SOURCES = {
 /** One kind's results, already allowed: `getSearchSource` checks the permission first. */
 export async function loadSearchSource(kind: SourceKindId, context: Context): Promise<SearchSource> {
   if (kind === "telegram-users") {
-    const { users, error } = await context.backend.tg.users.getAll.query()
-    if (error) throw new Error(error)
-    return { status: "ok", users: JSON.stringify(packUsers(users ?? [])) }
+    const { users, age } = await loadTelegramUsers(context)
+    return { status: "ok", users: JSON.stringify(packUsers(users)), age }
   }
   return { status: "ok", docs: JSON.stringify(await SOURCES[kind](context)) }
 }

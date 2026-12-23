@@ -251,7 +251,9 @@ void test("a change in the dashboard reloads every kind but Telegram's users", a
   const calls = []
   const store = createSearchStore((kind) => {
     calls.push(kind)
-    return Promise.resolve(kind === "telegram-users" ? { status: "ok", users: "[]" } : { status: "ok", docs: "[]" })
+    return Promise.resolve(
+      kind === "telegram-users" ? { status: "ok", users: "[]", age: 0 } : { status: "ok", docs: "[]" }
+    )
   })
   const settle = () => new Promise((resolve) => setTimeout(resolve))
   store.refresh(["people", "telegram-users"])
@@ -260,6 +262,27 @@ void test("a change in the dashboard reloads every kind but Telegram's users", a
   store.refresh(["people", "telegram-users"])
   await settle()
   assert.deepEqual(calls, ["people", "telegram-users", "people"])
+})
+
+void test("Telegram's users are fresh for five minutes in all, counting the time the server had kept them", async () => {
+  let time = 0
+  let calls = 0
+  const store = createSearchStore(
+    () => {
+      calls++
+      return Promise.resolve({ status: "ok", users: "[]", age: 4 * 60_000 })
+    },
+    () => time
+  )
+  const settle = () => new Promise((resolve) => setTimeout(resolve))
+  store.refresh(["telegram-users"])
+  await settle()
+  time = 59_000
+  store.refresh(["telegram-users"])
+  assert.equal(calls, 1)
+  time = 60_000
+  store.refresh(["telegram-users"])
+  assert.equal(calls, 2)
 })
 
 void test("a search over every Telegram user stays within a frame or two", () => {

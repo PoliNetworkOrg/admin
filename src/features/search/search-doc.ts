@@ -49,8 +49,11 @@ export function unpackUser([id, name, username]: PackedUser): SearchDoc {
   }
 }
 
-/** What the server sends for a kind: `docs` or `users` as JSON, which the browser parses far faster than the framework's own format. */
+/**
+ * What the server sends for a kind: `docs` or `users` as JSON, which the browser parses far faster than the framework's
+ * own format. `age` is how long the server had kept the users, in milliseconds.
+ */
 export type SearchSource =
   | { status: "ok"; docs: string }
-  | { status: "ok"; users: string }
+  | { status: "ok"; users: string; age: number }
   | { status: "forbidden" | "error" }
