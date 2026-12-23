@@ -71,7 +71,9 @@ const SOURCES = {
   "web-documents": async ({ backend }) => webDocumentDocs(await backend.web.documents.getAdminCatalog.query()),
   faqs: async ({ backend }) => faqDocs(await backend.web.faqs.getAllFaqs.query()),
   labels: async ({ backend }) => labelDocs(await backend.groups.labels.getAll.query()),
-  reports: async ({ backend }) => reportDocs(await backend.web.reports.list.query({})),
+  // Without statuses the backend lists only the pending ones, not the history.
+  reports: async ({ backend }) =>
+    reportDocs(await backend.web.reports.list.query({ statuses: ["pending", "resolved", "dismissed"] })),
   grants: async ({ backend }) => {
     const [ongoing, scheduled] = await Promise.all([
       backend.tg.grants.getOngoing.query(),
