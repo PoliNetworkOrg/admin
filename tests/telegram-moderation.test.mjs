@@ -15,6 +15,7 @@ import {
   openTotal,
   orderedActions,
   outcomeOf,
+  personParts,
 } from "../src/features/telegram/moderation/moderation-copy.ts"
 import { ITEM_ACTIONS } from "../src/features/telegram/moderation/moderation.types.ts"
 import * as permissions from "../src/server/permissions.ts"
@@ -150,6 +151,15 @@ void test("an ended card without a decision expired, and the log names the bot w
   assert.equal(logActor({ actor: null, basis: "automatic" }), "Moderation bot")
   assert.equal(logActor({ actor: null, basis: "permission" }), "Unknown")
   assert.equal(logActor({ actor: { id: 5, name: "" }, basis: "permission" }), "User 5")
+})
+
+void test("a person's name and username are told apart when they come as one text", () => {
+  const parts = (name, username) => personParts({ id: 5, name, username })
+  assert.deepEqual(parts("Mario Rossi (@mario_1)"), { name: "Mario Rossi", username: "mario_1" })
+  assert.deepEqual(parts("(@mario_1)"), { name: "User 5", username: "mario_1" })
+  assert.deepEqual(parts("Mario (Milano)"), { name: "Mario (Milano)", username: null })
+  assert.deepEqual(parts("Mario (@other)", "mario_1"), { name: "Mario (@other)", username: "mario_1" })
+  assert.deepEqual(parts(null, null), { name: "User 5", username: null })
 })
 
 test("All shows every kind's open cards together, newest first", () => {

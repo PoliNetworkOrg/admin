@@ -40,6 +40,16 @@ export function personName({ id, name }: Pick<ItemPerson, "id" | "name">) {
   return name || `User ${id}`
 }
 
+export type NamedPerson = Pick<ItemPerson, "id" | "name"> & Partial<Pick<ItemPerson, "username">>
+
+/** The name and the username apart. The log and who decided carry them as one text, "Name (@username)". */
+export function personParts({ id, name, username }: NamedPerson) {
+  const joined = username ? null : name?.match(/^(.*?)\s*\(@(\w+)\)$/su)
+  return joined
+    ? { name: personName({ id, name: joined[1] }), username: joined[2] }
+    : { name: personName({ id, name }), username: username || null }
+}
+
 export function chatName({ id, title }: ModerationItem["chat"]) {
   return title || `Chat ${id}`
 }
@@ -252,7 +262,7 @@ export const LOG_TYPE_LABEL = {
   kick: "Kick",
   mute: "Mute",
   unmute: "Unmute",
-  ban_all: "Ban from all groups",
+  ban_all: "BAN ALL",
   unban_all: "Unban from all groups",
 } satisfies Record<LogType, string>
 
