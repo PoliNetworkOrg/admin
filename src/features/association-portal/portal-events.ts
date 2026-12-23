@@ -1,3 +1,25 @@
+import type { StatusTone } from "@/components/primitives"
+
+import type { EventStatus } from "./portal.contract"
+
+/** A calendar event's status, as the portal and the search name it. */
+export const eventStatusLabel = {
+  draft: "Bozza",
+  submitted: "In revisione",
+  changes_requested: "Modifiche richieste",
+  approved: "Approvato",
+  rejected: "Respinto",
+  cancelled: "Annullato",
+} satisfies Record<EventStatus, string>
+export const eventStatusTone = {
+  draft: "neutral",
+  submitted: "brand",
+  changes_requested: "warning",
+  approved: "success",
+  rejected: "danger",
+  cancelled: "neutral",
+} satisfies Record<EventStatus, StatusTone>
+
 /**
  * The backend records history events with fixed English labels (`service.ts` in the backend's associations module).
  * The portal is in Italian, so known labels are translated here; an unknown one is shown as is rather than hidden.

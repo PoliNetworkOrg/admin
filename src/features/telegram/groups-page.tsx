@@ -93,7 +93,8 @@ export function TelegramGroupsPage({
     const query = deferredQuery.replace(/^@/, "")
     const filtered = all.filter(
       (group) =>
-        [group.title, group.tag].join(" ").toLocaleLowerCase().includes(query) &&
+        // A whole ID is that one group: how the search opens it.
+        (String(group.id) === query || [group.title, group.tag].join(" ").toLocaleLowerCase().includes(query)) &&
         matchesVisibility(group.hide, visibility) &&
         matchesLabelFilter(group.labels, filter)
     )

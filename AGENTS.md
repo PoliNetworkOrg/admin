@@ -101,6 +101,17 @@ settings and [docs/design.md](docs/design.md) for UI rules.
 - **Overview** (`src/features/dashboard/`): key figures, what waits for the user, and a card per area. `getOverviewArea`
   aggregates one area on the server (`overview-areas.server.ts` loads, `overview-areas.ts` counts) and returns only
   totals. What waits comes from `loadPendingCounts`, which the shell's badges and To do share.
+- **Search** (`src/features/search/`, `⌘K`): an overlay searching the records the user may read. Opening it loads
+  each kind (`SEARCH_KINDS` in `search-kinds.ts`) once through `getSearchSource`, as a compact list kept only in memory,
+  and the browser searches those lists as the user types (`search-engine.ts`, no request per keystroke). A kind is
+  allowed exactly when `nav.ts` shows its `section`, checked in the server function before it reads. A new kind of
+  record needs an entry in `KINDS`, a builder in `search-docs.ts` (only what a row shows or is found by; personal
+  text goes in `contact` or in a fact without `open`) and a source in `search-sources.server.ts`. Whatever
+  reloads the `/dashboard` route marks the lists stale, so a change shows at the next opening.
+- **Telegram users**: `loadTelegramUsers` (`src/features/telegram/users-cache.server.ts`) keeps the whole list in the
+  server's memory for five minutes, shared by Telegram › Users, the search and the MCP, since the backend decrypts every
+  user for each `tg.users.getAll`: never call that procedure directly. A kept list doesn't reach the backend's check, so
+  the function checks `tg:users:read` itself.
 - **Privacy mode** (`src/components/primitives/sensitive.tsx`, `src/lib/privacy.ts`): personal data is
   replaced and blurred, counts stay readable. Every new name, contact or identifier goes through `Sensitive` or its
   helpers; what counts as sensitive is in `docs/design.md`. It changes no permission.
@@ -128,8 +139,8 @@ settings and [docs/design.md](docs/design.md) for UI rules.
 - **MCP operations**: every new server function in a `*.functions.ts` file gets an operation in
   `src/mcp/operations/<area>.ts` naming its middleware, or an `MCP_EXCLUDED` entry with the reason (test).
 - **New dashboard page**: add its section to `src/components/shell/nav.ts` (`PageMatch` and `matchPath`): rail, panel,
-  menu, palette and Overview follow. The `/dashboard` route derives `document.title` from it, so pages set no title. A
-  new area also gets its card (`OVERVIEW_AREAS`), and a count of what waits there goes in `pendingItems`.
+  menu, the search's Pages and Overview follow. The `/dashboard` route derives `document.title` from it, so pages set no
+  title. A new area also gets its card (`OVERVIEW_AREAS`), and a count of what waits there goes in `pendingItems`.
 
 ## Previewing
 
