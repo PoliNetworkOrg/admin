@@ -29,6 +29,17 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   outcome reads as Handled, until the package is bumped. `act` answers with an `error` when nothing was done, or returns
   a `refusal` when the backend refused before asking the bot; after a `timeout`, or anything it throws (a lost answer),
   the bot may still do it, so never retry it automatically.
+- **Live updates** (`src/features/live/`): what the bot or the website changes reaches an open page at once. The browser
+  opens a WebSocket on `/api/live` while its tab is visible (`LiveProvider`, `admin:access`); the route checks the Origin
+  and the session, then `live.server.ts` opens one to the backend's `/dashboard` namespace with the user's token. Only
+  the topic that changed travels (`LIVE_TOPICS`, the backend's `LiveTopic`), never data: `useLiveReload(topics, hold)`
+  reloads the page through its loader, at most every 2 s, and waits while `hold` is true (an open dialog, an action
+  running, older pages loaded). A page showing something the bot changes calls it, with `topics` in a constant. The
+  shell's counts read again only the one that changed (`useLivePending`, `LIVE_COUNTS`). The backend cuts the connection
+  when the access token expires, so the browser connects again every few minutes, reads everything again, and the open
+  tab counts as activity for the session. Nitro would accept a WebSocket on every path:
+  `src/server/websocket-upgrades.ts` refuses all but this one. Agent mode connects but hears nothing without
+  `AGENT_BACKEND_TOKEN`.
 - **Microsoft 365**: read the member directory with `azure:members:read`, and list groups and their members with
   `azure:groups:read`, both read-only. Group membership is never edited from the dashboard: admitting a socio (People ›
   Soci) adds only that socio's account to Soci, new or existing, from which the IdP derives the Socio role, so adding or

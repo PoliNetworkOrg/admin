@@ -11,6 +11,8 @@ import {
   Unset,
   useUnlessPrivate,
 } from "@/components/primitives"
+import { useLiveReload } from "@/features/live/live-provider"
+import type { LiveTopic } from "@/features/live/live.types"
 import { useDialog } from "@/features/people/people-hooks"
 import { PersonCell } from "@/features/people/people-ui"
 import { formatDateTime } from "@/lib/format"
@@ -77,6 +79,8 @@ const columns: DataTableColumn<ModerationItem>[] = [
   },
 ]
 
+const LIVE: readonly LiveTopic[] = ["tg.moderation"]
+
 const readPage = (page: ItemPage): OlderPage<ModerationItem, ItemCursor> => ({
   rows: page.items,
   next: page.nextCursor,
@@ -90,6 +94,8 @@ export function HandledItems({ page, kind }: HandledItemsProps) {
   const { rows, more, loading, loadOlder } = useOlder(page, readPage, (cursor: ItemCursor) =>
     fetchItems({ data: { state: "ended", kind, cursor } })
   )
+  // The list starts over from its newest page: not while older ones are open.
+  useLiveReload(LIVE, rows.length > page.items.length)
   const dialog = useDialog<ModerationItem>()
   const unlessPrivate = useUnlessPrivate()
   return (

@@ -539,16 +539,17 @@ Italian ("Crea bozza", "Bozza creata.", "Non è stato possibile creare la bozza.
   buttons. The buttons have an icon and a label and run from the mildest to the strongest, one color per strength:
   outlines (`--pn-act-*`) in green Ignore and Release, blue Delete, yellow Kick and End grant, orange Ban, then Ban
   all filled in red (`--pn-ban-all-*`). They are a 40px row, or two columns of 44px under 500px. Every button but
-  Ignore and Release asks first, in a dialog that leads with the button's icon in the button's color and a
-  title that starts with the action in capitals ("BAN ALL Marco Esempio?"); Ban all's is red all over (`tone="alarm"`). The bot's own answer shows in the dialog when it refuses, and a card someone else
-  decided leaves with a notice. After an answer that got lost, like after a timeout, it says to check the card in
-  Telegram first. Without a linked Telegram account the cards have no buttons and one notice says why. The page
-  reloads every 30 seconds. A Handled row opens its card in a dialog that reads in the same order: a band in the color
-  of the outcome says how it ended, by whom, when and where; then the person, the group and the message as on the
-  card; then why the card was there. No label and value rows. Handled and Log are Lists built alike: the person with
-  their avatar, what belongs together on two lines in one column (the kind over the group, the group over the reason,
-  the time over a mute's end), and last the outcome or action as a badge as wide as its column, the only color in the
-  row.
+  Ignore and Release asks first, in a dialog that leads with the button's icon in the button's color and a title that
+  starts with the action in capitals ("BAN ALL Marco Esempio?"); Ban all's is red all over (`tone="alarm"`). The bot's
+  own answer shows in the dialog when it refuses, and a card someone else decided leaves with a notice. After an
+  answer that got lost, like after a timeout, it says to check the card in Telegram first. Without a linked Telegram
+  account the cards have no buttons and one notice says why. New cards and decisions made in Telegram show at once,
+  but never while a dialog is open or a button runs; without live updates the page reloads every 30 seconds. A Handled
+  row opens its card in a dialog that reads in the same order: a band in the color of the outcome says how it ended,
+  by whom, when and where; then the person, the group and the message as on the card; then why the card was there. No
+  label and value rows. Handled and Log are Lists built alike: the person with their avatar, what belongs together on
+  two lines in one column (the kind over the group, the group over the reason, the time over a mute's end), and last
+  the outcome or action as a badge as wide as its column, the only color in the row.
 - **Telegram user messages**: a spaced feed with the group above each message, a borderless message bubble, and
   the timestamp and Telegram link below. Chat IDs stay in the group tooltip; message IDs name the accessible link.
   Message text preserves line breaks and wraps long words and URLs.

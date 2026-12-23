@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as UnauthorizedRouteImport } from './routes/unauthorized'
+import { Route as ApiLiveRouteImport } from './routes/api/live'
 import { Route as AssociationsInviteRouteImport } from './routes/associations/invite'
 import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
 import { Route as AuthLoginRouteImport } from './routes/auth/login'
@@ -106,6 +107,11 @@ const LoginRoute = LoginRouteImport.update({
 const UnauthorizedRoute = UnauthorizedRouteImport.update({
   id: '/unauthorized',
   path: '/unauthorized',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiLiveRoute = ApiLiveRouteImport.update({
+  id: '/api/live',
+  path: '/api/live',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AssociationsInviteRoute = AssociationsInviteRouteImport.update({
@@ -518,6 +524,7 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof DashboardRouteWithChildren
   '/login': typeof LoginRoute
   '/unauthorized': typeof UnauthorizedRoute
+  '/api/live': typeof ApiLiveRoute
   '/associations/invite': typeof AssociationsInviteRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/login': typeof AuthLoginRoute
@@ -597,6 +604,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/unauthorized': typeof UnauthorizedRoute
+  '/api/live': typeof ApiLiveRoute
   '/associations/invite': typeof AssociationsInviteRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/login': typeof AuthLoginRoute
@@ -678,6 +686,7 @@ export interface FileRoutesById {
   '/dashboard': typeof DashboardRouteWithChildren
   '/login': typeof LoginRoute
   '/unauthorized': typeof UnauthorizedRoute
+  '/api/live': typeof ApiLiveRoute
   '/associations/invite': typeof AssociationsInviteRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/login': typeof AuthLoginRoute
@@ -760,6 +769,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/login'
     | '/unauthorized'
+    | '/api/live'
     | '/associations/invite'
     | '/auth/callback'
     | '/auth/login'
@@ -839,6 +849,7 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/unauthorized'
+    | '/api/live'
     | '/associations/invite'
     | '/auth/callback'
     | '/auth/login'
@@ -919,6 +930,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/login'
     | '/unauthorized'
+    | '/api/live'
     | '/associations/invite'
     | '/auth/callback'
     | '/auth/login'
@@ -1000,6 +1012,7 @@ export interface RootRouteChildren {
   DashboardRoute: typeof DashboardRouteWithChildren
   LoginRoute: typeof LoginRoute
   UnauthorizedRoute: typeof UnauthorizedRoute
+  ApiLiveRoute: typeof ApiLiveRoute
   AssociationsInviteRoute: typeof AssociationsInviteRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   AuthLoginRoute: typeof AuthLoginRoute
@@ -1039,6 +1052,13 @@ declare module '@tanstack/react-router' {
       path: '/unauthorized'
       fullPath: '/unauthorized'
       preLoaderRoute: typeof UnauthorizedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/live': {
+      id: '/api/live'
+      path: '/api/live'
+      fullPath: '/api/live'
+      preLoaderRoute: typeof ApiLiveRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/associations/invite': {
@@ -1724,6 +1744,7 @@ const rootRouteChildren: RootRouteChildren = {
   DashboardRoute: DashboardRouteWithChildren,
   LoginRoute: LoginRoute,
   UnauthorizedRoute: UnauthorizedRoute,
+  ApiLiveRoute: ApiLiveRoute,
   AssociationsInviteRoute: AssociationsInviteRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   AuthLoginRoute: AuthLoginRoute,
