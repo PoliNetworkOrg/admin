@@ -1,18 +1,20 @@
-import { initialsOf, StatusBadge } from "@/components/primitives"
+import { initialsOf, Sensitive, StatusBadge, useUnlessPrivate } from "@/components/primitives"
 import { formatDateTime } from "@/lib/format"
 
 import { ActionPad } from "./action-pad"
 import { ItemContent, TelegramLink } from "./item-content"
 import { chatName, orderedActions, personName, reviewSource, SUSPICION } from "./moderation-copy"
 import type { ItemAction, ModerationItem } from "./moderation.contract"
-import { PersonLink } from "./person-link"
+import { ChatName, PersonLink } from "./person-link"
 
 /** Where, and who asked for a decision: the reporter, the filter, or the grant. */
 function Origin({ item }: { item: ModerationItem }) {
   const at = formatDateTime(item.openedAt)
   return (
     <p className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-[13px] leading-5 text-(--pn-fg-muted)">
-      <span className="min-w-0 truncate font-medium text-(--pn-fg)">{chatName(item.chat)}</span>
+      <span className="min-w-0 truncate font-medium text-(--pn-fg)">
+        <ChatName chat={item.chat} />
+      </span>
       <span aria-hidden>·</span>
       {item.reporter ? (
         <span className="flex min-w-0 items-baseline gap-1">
@@ -43,12 +45,13 @@ type ItemCardProps = {
 
 /** A card waiting for a moderator: who, where, what they wrote, why it is here, and the same buttons as in Telegram. */
 export function ItemCard({ item, canAct, running, onAction }: ItemCardProps) {
+  const unlessPrivate = useUnlessPrivate()
   const name = personName(item.target)
   const actions = canAct ? orderedActions(item) : []
   const forbidden = canAct && actions.length === 0
   return (
     <article
-      aria-label={`${name}, ${chatName(item.chat)}`}
+      aria-label={unlessPrivate(`${name}, ${chatName(item.chat)}`, item.chat.title || "Card")}
       className="@container overflow-hidden rounded-(--pn-r-5) border border-(--pn-line) bg-(--pn-surface) text-(--pn-fg)"
     >
       <div className="flex flex-col @min-[560px]:flex-row">
@@ -58,14 +61,14 @@ export function ItemCard({ item, canAct, running, onAction }: ItemCardProps) {
               aria-hidden
               className="grid size-9 shrink-0 place-items-center rounded-full bg-(--pn-muted) text-[12px] font-medium text-(--pn-fg-muted)"
             >
-              {initialsOf(name)}
+              <Sensitive>{initialsOf(name)}</Sensitive>
             </span>
             <div className="flex min-w-0 flex-1 flex-col">
               <h3 className="flex min-w-0 items-baseline gap-2 text-[15px] leading-[22px] font-semibold">
                 <PersonLink person={item.target} />
                 {item.target.username && (
                   <span className="min-w-0 truncate text-[13px] font-normal text-(--pn-fg-muted)">
-                    @{item.target.username}
+                    <Sensitive>@{item.target.username}</Sensitive>
                   </span>
                 )}
               </h3>

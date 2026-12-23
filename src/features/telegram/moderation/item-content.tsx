@@ -1,7 +1,7 @@
 import { ExternalLink } from "lucide-react"
 import { type ReactNode, useState } from "react"
 
-import { Chip } from "@/components/primitives"
+import { Chip, Sensitive, SensitiveDetails } from "@/components/primitives"
 import { formatDateTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
@@ -40,7 +40,9 @@ function Bubble({ text }: { text: string }) {
           "w-fit max-w-full rounded-(--pn-r-4) rounded-tl-(--pn-r-1) bg-(--pn-muted) px-3.5 py-2.5 text-[14px] leading-[22px] text-(--pn-fg)"
         )}
       >
-        <p className={cn("whitespace-pre-wrap [overflow-wrap:anywhere]", long && !open && "line-clamp-5")}>{text}</p>
+        <p className={cn("whitespace-pre-wrap [overflow-wrap:anywhere]", long && !open && "line-clamp-5")}>
+          <Sensitive>{text}</Sensitive>
+        </p>
       </blockquote>
       {long && (
         <button
@@ -75,7 +77,9 @@ function Message({ message, edit }: { message: NonNullable<ModerationItem["messa
           {edit.originalText === null ? (
             <p className="text-(--pn-fg-muted)">The bot no longer has the first text.</p>
           ) : (
-            <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{edit.originalText}</p>
+            <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+              <Sensitive>{edit.originalText}</Sensitive>
+            </p>
           )}
         </Facts>
       )}
@@ -92,14 +96,22 @@ function Facts({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-function FactList({ items, mono = false }: { items: string[]; mono?: boolean }) {
+type FactListProps = {
+  items: string[]
+  mono?: boolean
+  /** Part of what the person wrote: privacy mode hides all of it, not only its numbers and usernames. */
+  quoted?: boolean
+}
+
+function FactList({ items, mono = false, quoted = false }: FactListProps) {
+  const Shown = quoted ? Sensitive : SensitiveDetails
   return (
     <ul
       className={cn("flex list-disc flex-col gap-0.5 pl-4 marker:text-(--pn-fg-subtle)", mono && "font-mono text-xs")}
     >
       {items.map((text) => (
         <li key={text} className="[overflow-wrap:anywhere]">
-          {text}
+          <Shown>{text}</Shown>
         </li>
       ))}
     </ul>
@@ -129,7 +141,7 @@ function Review({ review }: { review: ItemReview }) {
       )}
       {review.hiddenLinks.length > 0 && (
         <Facts title="Links behind words">
-          <FactList items={[...new Set(review.hiddenLinks)]} mono />
+          <FactList items={[...new Set(review.hiddenLinks)]} mono quoted />
         </Facts>
       )}
       {(state.length > 0 || review.messageDeleted === false) && (

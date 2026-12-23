@@ -1,16 +1,24 @@
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { X } from "lucide-react"
 
-import { dialogMotion, dialogPanel, IconButton, KeyValueList, scrimClasses, StatusBadge } from "@/components/primitives"
+import {
+  dialogMotion,
+  dialogPanel,
+  IconButton,
+  KeyValueList,
+  scrimClasses,
+  Sensitive,
+  StatusBadge,
+} from "@/components/primitives"
 import { dialogDescriptionText, dialogTitleText } from "@/components/primitives/confirm-dialog"
 import { Dialog, DialogDescription, DialogOverlay, DialogPortal, DialogTitle } from "@/components/ui/dialog"
 import { formatDateTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 import { ItemContent, TelegramLink } from "./item-content"
-import { chatName, decidedBy, endedAt, KIND, outcomeOf, personName } from "./moderation-copy"
+import { decidedBy, endedAt, KIND, outcomeOf, personName } from "./moderation-copy"
 import type { ModerationItem } from "./moderation.contract"
-import { PersonLink } from "./person-link"
+import { ChatName, PersonLink } from "./person-link"
 
 type ItemDialogProps = {
   open: boolean
@@ -30,9 +38,11 @@ export function ItemDialog({ open, onOpenChange, item }: ItemDialogProps) {
         <DialogOverlay className={scrimClasses} />
         <DialogPrimitive.Popup className={cn(dialogPanel, dialogMotion, "max-w-[720px]")}>
           <header className="relative flex shrink-0 flex-col gap-1.5 px-5 pt-5 pr-14">
-            <DialogTitle className={dialogTitleText}>{personName(item.target)}</DialogTitle>
+            <DialogTitle className={dialogTitleText}>
+              <Sensitive>{personName(item.target)}</Sensitive>
+            </DialogTitle>
             <DialogDescription className={dialogDescriptionText}>
-              {KIND[item.kind].one} · {chatName(item.chat)}
+              {KIND[item.kind].one} · <ChatName chat={item.chat} />
             </DialogDescription>
             <IconButton label="Close" icon={X} onClick={() => onOpenChange(false)} className="absolute top-3 right-3" />
           </header>
@@ -40,7 +50,7 @@ export function ItemDialog({ open, onOpenChange, item }: ItemDialogProps) {
             <KeyValueList
               items={[
                 { key: "Outcome", value: <StatusBadge tone={outcome.tone}>{outcome.label}</StatusBadge> },
-                ...(by ? [{ key: "Decided by", value: by, hint: where }] : []),
+                ...(by ? [{ key: "Decided by", value: <Sensitive>{by}</Sensitive>, hint: where }] : []),
                 ...(item.reporter ? [{ key: "Reported by", value: <PersonLink person={item.reporter} /> }] : []),
                 { key: "Opened", value: <span className="tabular-nums">{formatDateTime(item.openedAt)}</span> },
                 { key: "Ended", value: <span className="tabular-nums">{formatDateTime(endedAt(item))}</span> },

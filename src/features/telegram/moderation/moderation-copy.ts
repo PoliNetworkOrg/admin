@@ -33,6 +33,11 @@ export function chatName({ id, title }: ModerationItem["chat"]) {
   return title || `Chat ${id}`
 }
 
+/** What privacy mode hides in a sentence about a card: who it is about, who decided, a group known only by its ID. */
+export function hiddenIn(item: ModerationItem): (string | null)[] {
+  return [personName(item.target), decidedBy(item), item.chat.title ? null : String(item.chat.id)]
+}
+
 type ActionCopy = {
   label: string
   /** Changes nothing that can't be put right: no confirmation. */
@@ -153,6 +158,10 @@ export function decidedBy(item: ModerationItem): string | null {
   const by = item.resolution?.by
   return by ? personName(by) : null
 }
+
+/** A lost answer says nothing about the bot: like after a timeout, the action may have run. */
+export const NO_ANSWER =
+  "No answer came back, and the bot may have done it anyway. Check the card in Telegram before trying again."
 
 const sentence = (text: string) => (/[.!?…]$/.test(text) ? text : `${text}.`)
 

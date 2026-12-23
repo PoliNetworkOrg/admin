@@ -7,15 +7,16 @@ import {
   EmptyState,
   Hint,
   LoadingButton,
+  Sensitive,
   StatusBadge,
   Unset,
 } from "@/components/primitives"
 import { formatDateTime } from "@/lib/format"
 
-import { chatName, LOG_REVIEW_HINT, LOG_TYPE_LABEL, logActor } from "./moderation-copy"
+import { LOG_REVIEW_HINT, LOG_TYPE_LABEL, logActor } from "./moderation-copy"
 import type { LogInput, LogPage, LogRecord } from "./moderation.contract"
 import { getModerationLog } from "./moderation.functions"
-import { PersonLink } from "./person-link"
+import { ChatName, PersonLink } from "./person-link"
 import { type OlderPage, useOlder } from "./use-older"
 
 const columns: DataTableColumn<LogRecord>[] = [
@@ -56,7 +57,7 @@ const columns: DataTableColumn<LogRecord>[] = [
     mobile: "meta",
     className: "max-w-[200px]",
     cell: ({ group }) => {
-      const name = group ? chatName(group) : "All groups"
+      const name = group ? <ChatName chat={group} /> : "All groups"
       return (
         <Hint overflowOnly label={name}>
           <span className="block truncate">{name}</span>
@@ -79,7 +80,7 @@ const columns: DataTableColumn<LogRecord>[] = [
     priority: 3,
     minWidth: 150,
     mobile: "meta",
-    cell: (record) => logActor(record),
+    cell: (record) => (record.actor ? <Sensitive>{logActor(record)}</Sensitive> : logActor(record)),
   },
   {
     id: "reason",
@@ -90,8 +91,10 @@ const columns: DataTableColumn<LogRecord>[] = [
     className: "max-w-[200px]",
     cell: ({ reason }) =>
       reason ? (
-        <Hint overflowOnly label={reason}>
-          <span className="block truncate max-shell:whitespace-normal">{reason}</span>
+        <Hint overflowOnly label={<Sensitive>{reason}</Sensitive>}>
+          <span className="block truncate max-shell:whitespace-normal">
+            <Sensitive>{reason}</Sensitive>
+          </span>
         </Hint>
       ) : (
         <Unset />

@@ -8,17 +8,20 @@ import {
   EmptyState,
   Hint,
   LoadingButton,
+  Sensitive,
   StatusBadge,
   Unset,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { useDialog } from "@/features/people/people-hooks"
 import { PersonCell } from "@/features/people/people-ui"
 import { formatDateTime } from "@/lib/format"
 
 import { ItemDialog } from "./item-dialog"
-import { chatName, decidedBy, endedAt, KIND, outcomeOf, personName } from "./moderation-copy"
+import { decidedBy, endedAt, KIND, outcomeOf, personName } from "./moderation-copy"
 import type { ItemCursor, ItemKind, ItemPage, ModerationItem } from "./moderation.contract"
 import { getModerationItems } from "./moderation.functions"
+import { ChatName } from "./person-link"
 import { type OlderPage, useOlder } from "./use-older"
 
 const columns: DataTableColumn<ModerationItem>[] = [
@@ -57,8 +60,10 @@ const columns: DataTableColumn<ModerationItem>[] = [
     mobile: "full",
     className: "max-w-[260px] max-shell:text-xs max-shell:text-(--pn-fg-muted)",
     cell: ({ chat }) => (
-      <Hint overflowOnly label={chatName(chat)}>
-        <span className="block truncate">{chatName(chat)}</span>
+      <Hint overflowOnly label={<ChatName chat={chat} />}>
+        <span className="block truncate">
+          <ChatName chat={chat} />
+        </span>
       </Hint>
     ),
   },
@@ -68,7 +73,10 @@ const columns: DataTableColumn<ModerationItem>[] = [
     priority: 4,
     minWidth: 150,
     mobile: "meta",
-    cell: (item) => decidedBy(item) ?? <Unset />,
+    cell: (item) => {
+      const by = decidedBy(item)
+      return by ? <Sensitive>{by}</Sensitive> : <Unset />
+    },
   },
   {
     id: "ended",
@@ -95,6 +103,7 @@ export function HandledItems({ page, kind }: HandledItemsProps) {
     fetchItems({ data: { state: "ended", kind, cursor } })
   )
   const dialog = useDialog<ModerationItem>()
+  const unlessPrivate = useUnlessPrivate()
   return (
     <div className="flex flex-col gap-4">
       <DataTable
@@ -103,7 +112,7 @@ export function HandledItems({ page, kind }: HandledItemsProps) {
         rows={rows}
         getRowId={(item) => item.id}
         onRowClick={dialog.show}
-        rowLabel={(item) => personName(item.target)}
+        rowLabel={(item) => unlessPrivate(personName(item.target), "card")}
         empty={
           <EmptyState
             icon={History}
