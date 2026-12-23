@@ -119,7 +119,7 @@ function FaqRowView({ faq, canWrite, onEdit, onDelete, sortableRefs }: FaqRowPro
             ref={sortableRefs.handleRef}
             type="button"
             aria-label={`Reorder ${faq.titleIt}`}
-            className="-my-2 -mr-2 -ml-4 flex size-8 shrink-0 cursor-grab items-center justify-center rounded-(--pn-r-2) text-(--pn-fg-subtle) select-none hover:text-(--pn-fg-muted) active:cursor-grabbing"
+            className="tap-target -my-2 -mr-2 -ml-4 flex size-8 shrink-0 cursor-grab items-center justify-center rounded-(--pn-r-2) text-(--pn-fg-subtle) select-none hover:text-(--pn-fg-muted) active:cursor-grabbing"
           >
             <GripVertical aria-hidden className="size-4" />
           </button>
@@ -262,16 +262,22 @@ export function EditableFaq({ faqId, initial, dirtyRef, onCancel, onSave }: Edit
             <TranslationGroup>
               {questionIt && answerIt && (
                 <TranslationPanel lang="it" editing>
-                  <InlineEditInput bare ref={firstField} {...questionIt} className="font-medium" />
+                  <InlineEditInput
+                    bare
+                    data-privacy-visible=""
+                    ref={firstField}
+                    {...questionIt}
+                    className="font-medium"
+                  />
                   <div aria-hidden className="my-2 border-t border-(--pn-line)" />
-                  <InlineEditTextarea bare {...answerIt} />
+                  <InlineEditTextarea bare data-privacy-visible="" {...answerIt} />
                 </TranslationPanel>
               )}
               {questionEn && answerEn && (
                 <TranslationPanel lang="en" editing>
-                  <InlineEditInput bare {...questionEn} className="font-medium" />
+                  <InlineEditInput bare data-privacy-visible="" {...questionEn} className="font-medium" />
                   <div aria-hidden className="my-2 border-t border-(--pn-line)" />
-                  <InlineEditTextarea bare {...answerEn} />
+                  <InlineEditTextarea bare data-privacy-visible="" {...answerEn} />
                 </TranslationPanel>
               )}
             </TranslationGroup>

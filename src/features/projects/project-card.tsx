@@ -206,6 +206,7 @@ export function ProjectCard({
       <div className="grid gap-3.5 min-[900px]:grid-cols-2">
         <InlineEditInput
           ref={titleRef}
+          data-privacy-visible=""
           showLabel
           label="Project title"
           placeholder="Project title"
@@ -216,6 +217,7 @@ export function ProjectCard({
         <InlineEditInput
           showLabel
           label="Slug"
+          data-privacy-visible=""
           placeholder={draft ? "Made from the title" : "project-name"}
           value={session.values.slug}
           maxLength={PROJECT_SLUG_MAX_LENGTH}
@@ -230,6 +232,7 @@ export function ProjectCard({
         <InlineEditInput
           showLabel
           label="Project link"
+          data-privacy-visible=""
           type="url"
           inputMode="url"
           placeholder="https://…"
@@ -270,6 +273,7 @@ export function ProjectCard({
           <InlineEditTextarea
             bare
             label="Italian description"
+            data-privacy-visible=""
             lang="it"
             placeholder="Descrizione in italiano"
             value={session.values.descriptionIt}
@@ -281,6 +285,7 @@ export function ProjectCard({
           <InlineEditTextarea
             bare
             label="English description"
+            data-privacy-visible=""
             lang="en"
             placeholder="Description in English"
             value={session.values.descriptionEn}

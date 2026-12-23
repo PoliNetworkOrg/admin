@@ -97,6 +97,7 @@ export function FreshmanTelegramDialog({
         >
           <ComboboxInput
             id={`${fieldPrefix}-group`}
+            data-privacy-visible=""
             listLabel="groups"
             placeholder="Search groups…"
             aria-invalid={!!groupError}
@@ -127,6 +128,7 @@ export function FreshmanTelegramDialog({
       >
         <Input
           id={`${fieldPrefix}-title`}
+          data-privacy-visible=""
           value={title}
           maxLength={120}
           placeholder={group?.title}
@@ -143,6 +145,7 @@ export function FreshmanTelegramDialog({
       >
         <Input
           id={`${fieldPrefix}-title-en`}
+          data-privacy-visible=""
           lang="en"
           value={titleEn}
           maxLength={120}

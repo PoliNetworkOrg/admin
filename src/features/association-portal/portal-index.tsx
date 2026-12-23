@@ -27,6 +27,8 @@ import {
   RadioCard,
   RadioCardGroup,
   SectionHeading,
+  Sensitive,
+  sensitive,
   ToggleFilter,
 } from "@/components/primitives"
 import { appToast, PageBar, PageContent, Toolbar } from "@/components/shell"
@@ -48,9 +50,9 @@ import {
 } from "./portal-home"
 import { HomePanel } from "./portal-home-ui"
 import { AssociationMark } from "./portal-media"
+import { readyRequests } from "./portal-queue"
 import {
   AssociationEmailField,
-  awaitsResponsible,
   EMPTY_PROFILE,
   isOpenRequest,
   panelClass,
@@ -136,7 +138,11 @@ function RequestTable({
         return (
           <span className="flex min-w-0 flex-col">
             <span className="truncate">{requestTitle(request)}</span>
-            {detail && <span className="truncate text-xs text-(--pn-fg-muted)">{detail}</span>}
+            {detail && (
+              <span className="truncate text-xs text-(--pn-fg-muted)">
+                <Sensitive>{detail}</Sensitive>
+              </span>
+            )}
           </span>
         )
       },
@@ -302,7 +308,9 @@ function AccessRequestDialog({
             <RadioCard
               key={item.key}
               value={item.key}
-              label={item.channel === "email" ? `Scrivo a ${item.to}` : `Scrivo su WhatsApp al ${item.to}`}
+              label={
+                item.channel === "email" ? sensitive`Scrivo a ${item.to}` : sensitive`Scrivo su WhatsApp al ${item.to}`
+              }
               description={
                 item.channel === "email"
                   ? "Ti prepariamo un’email: scrivi il tuo ruolo e come possiamo verificarlo."
@@ -338,7 +346,9 @@ function AccessRequestDialog({
             }
             {...(written.channel === "whatsapp" && { target: "_blank", rel: "noreferrer" })}
           >
-            {written.channel === "email" ? `Apri l’email per ${written.to}` : `Apri WhatsApp per ${written.to}`}
+            {written.channel === "email"
+              ? sensitive`Apri l’email per ${written.to}`
+              : sensitive`Apri WhatsApp per ${written.to}`}
           </a>
         )}
         {choice === "email" && (
@@ -500,14 +510,7 @@ export function PortalIndex({
     ? portal.requests
     : portal.requests.filter((r) => r.kind !== "access" || r.by === user.sub || r.canConfirmAccess)
   const open = requests.filter(isOpenRequest)
-  // A profile sent with a registration can be approved only once the association is registered: until then it waits.
-  const ready = open.filter(
-    (r) =>
-      r.status === "submitted" &&
-      (r.kind !== "membership" || r.accepted) &&
-      !awaitsResponsible(r) &&
-      (r.kind !== "content" || byId.get(r.associationId)?.registered !== false)
-  )
+  const ready = readyRequests({ associations: portal.associations, requests: open })
   const waiting = open.filter((r) => !ready.includes(r))
   const closed = requests.filter((r) => !isOpenRequest(r))
   const needsAction = open.filter((r) => r.status === "changes" || r.status === "draft" || r.canConfirmAccess)
@@ -604,14 +607,14 @@ export function PortalIndex({
   const showHome = (view === "registry" || view === "requests") && (!onboarding || homeHasContent(home))
   const showEntryPoints = view === "registry" && onboarding
   const hiddenMatch = collaborating
-    ? `Ci sono associazioni che corrispondono a «${query.trim()}», ma non ai filtri scelti.`
-    : `Ci sono associazioni che corrispondono a «${query.trim()}», ma non al corso o alla sede scelti.`
+    ? sensitive`Ci sono associazioni che corrispondono a «${query.trim()}», ma non ai filtri scelti.`
+    : sensitive`Ci sono associazioni che corrispondono a «${query.trim()}», ma non al corso o alla sede scelti.`
   const noMatch = (
     <p className={muted}>
       {view === "registry" && hiddenByPlaces(registrySearch)
         ? hiddenMatch
         : query.trim()
-          ? `Nessun risultato per «${query.trim()}».`
+          ? sensitive`Nessun risultato per «${query.trim()}».`
           : "Nessuna associazione corrisponde ai filtri."}
     </p>
   )
@@ -1005,7 +1008,7 @@ export function PortalIndex({
                     hiddenByPlaces(directorySearch)
                       ? hiddenMatch
                       : query.trim()
-                        ? `Nessun risultato per «${query.trim()}». Se l’associazione manca dal registro, puoi chiederne la registrazione a PoliNetwork.`
+                        ? sensitive`Nessun risultato per «${query.trim()}». Se l’associazione manca dal registro, puoi chiederne la registrazione a PoliNetwork.`
                         : filtering
                           ? "Nessuna associazione pubblicata corrisponde ai filtri."
                           : "Se la tua associazione manca dal registro, puoi chiederne la registrazione a PoliNetwork."

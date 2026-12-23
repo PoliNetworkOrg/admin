@@ -12,6 +12,9 @@ export {
   type PageMatch,
   panelServices,
   type PendingCounts,
+  type PendingItem,
+  pendingItems,
+  pendingList,
   type Section,
   sectionFor,
   sectionPending,
@@ -20,6 +23,7 @@ export {
   type ServiceId,
   serviceFor,
   services,
+  visibleServices,
 } from "./nav"
 export {
   BackButton,
@@ -38,7 +42,8 @@ export {
   useInShell,
   useShellFrame,
 } from "./page-bar"
-export { PendingCount } from "./panel"
+export { PendingLink } from "./nav-sheet"
+export { PendingCount } from "./pending"
 export { ServiceGlyph } from "./service-glyph"
 export { DashboardShell, type DashboardShellProps } from "./shell"
 export { type Theme, themeToggleLabel, useTheme } from "./theme"

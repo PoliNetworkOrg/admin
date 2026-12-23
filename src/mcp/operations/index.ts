@@ -79,6 +79,10 @@ export const MCP_EXCLUDED = {
     "Association calendar events are proposed and reviewed by representatives and the Direttivo in the browser, like the rest of the association portal.",
   "src/features/association-portal/portal-review.functions.ts#getPortalEventQueue":
     "Association calendar events are proposed and reviewed by representatives and the Direttivo in the browser, like the rest of the association portal.",
+  "src/features/association-portal/portal-review.functions.ts#getPortalEventsPendingCount":
+    "Association calendar events are proposed and reviewed by representatives and the Direttivo in the browser, like the rest of the association portal.",
+  "src/features/association-portal/portal-review.functions.ts#getPortalRequestsPendingCount":
+    "The navigation's counter of association requests, which the Direttivo decides in the browser.",
   "src/features/association-portal/portal-review.functions.ts#reviewPortalEvent":
     "Association calendar events are proposed and reviewed by representatives and the Direttivo in the browser, like the rest of the association portal.",
   "src/features/association-portal/portal-review.functions.ts#createPoliNetworkEvent":

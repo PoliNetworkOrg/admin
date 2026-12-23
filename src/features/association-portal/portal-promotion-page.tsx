@@ -17,6 +17,8 @@ import {
   InlineAlert,
   RecordHeader,
   SectionHeading,
+  Sensitive,
+  sensitive,
   DateField,
   FormDialog,
 } from "@/components/primitives"
@@ -375,7 +377,11 @@ export function PromotionPage({
           <RecordHeader
             title={c.title}
             badge={<PromotionStatusBadge promotion={p} />}
-            meta={`${p.associationName} · richiesta di ${p.authorName}`}
+            meta={
+              <>
+                {p.associationName} · richiesta di <Sensitive>{p.authorName}</Sensitive>
+              </>
+            }
             actions={
               <>
                 {p.canEdit && (
@@ -443,7 +449,9 @@ export function PromotionPage({
               <span className="font-medium">
                 {p.status === "rejected" ? "Motivo del rifiuto: " : "PoliNetwork chiede: "}
               </span>
-              <span className="whitespace-pre-wrap">{feedback}</span>
+              <span className="whitespace-pre-wrap">
+                <Sensitive>{feedback}</Sensitive>
+              </span>
             </InlineAlert>
           )}
           {p.eventId && (
@@ -567,7 +575,9 @@ export function PromotionPage({
             {c.noteForReviewers && (
               <div className="space-y-1">
                 <p className="text-sm text-(--pn-fg-muted)">Note per PoliNetwork</p>
-                <p className="rounded-lg bg-(--pn-muted) p-3 text-sm whitespace-pre-wrap">{c.noteForReviewers}</p>
+                <p className="rounded-lg bg-(--pn-muted) p-3 text-sm whitespace-pre-wrap">
+                  <Sensitive>{c.noteForReviewers}</Sensitive>
+                </p>
               </div>
             )}
           </section>
@@ -595,15 +605,19 @@ export function PromotionPage({
                     <p className="font-medium">
                       {promotionTransitionLabel(t, formatMoment)}
                       {t.data?.credits ? ` · ${creditsNote[t.data.credits]}` : ""}
-                      {t.to === "changes_requested" && t.body ? `: ${t.body}` : ""}
+                      {t.to === "changes_requested" && t.body ? sensitive`: ${t.body}` : null}
                     </p>
                     <time dateTime={t.at} className="text-[13px] text-(--pn-fg-muted)">
                       {formatMoment(t.at)}
                     </time>
                   </div>
-                  <p className="text-[13px] text-(--pn-fg-muted)">{t.actorName}</p>
+                  <p className="text-[13px] text-(--pn-fg-muted)">
+                    <Sensitive>{t.actorName}</Sensitive>
+                  </p>
                   {t.body && t.to !== "changes_requested" && (
-                    <p className="mt-2 rounded-lg bg-(--pn-muted) p-3 whitespace-pre-wrap">{t.body}</p>
+                    <p className="mt-2 rounded-lg bg-(--pn-muted) p-3 whitespace-pre-wrap">
+                      <Sensitive>{t.body}</Sensitive>
+                    </p>
                   )}
                 </li>
               ))}

@@ -83,6 +83,12 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   caller (bearer access token plus the MCP client's ID token), each operation in `src/mcp/operations/<area>.ts` behind
   its own middleware. `src/mcp/client/` is the downloadable stdio bridge (`pnpm mcp:build`): Node only, nothing from
   the admin's server code; Account › Sign-in & security links it.
+- **Overview** (`src/features/dashboard/`): key figures, what waits for the user, and a card per area. `getOverviewArea`
+  aggregates one area on the server (`overview-areas.server.ts` loads, `overview-areas.ts` counts) and returns only
+  totals. What waits comes from `loadPendingCounts`, which the shell's badges and To do share.
+- **Privacy mode** (`src/components/primitives/sensitive.tsx`, `src/lib/privacy.ts`): personal data and totals are
+  replaced and blurred. Every new name, contact, identifier or total goes through `Sensitive` or its helpers; what counts
+  as sensitive is in `docs/design.md`. It changes no permission.
 - **Shared UI**: `src/components/shell`, `src/components/primitives`, `src/components/ui`.
 
 - **Associazioni** (`src/features/association-portal/`): register, representatives and review; see `docs/associations/README.md`. The shell admits every signed-in account with a fresh `me.access`, so any function using `dashboardUserMiddleware` must add its own permission check; `associationSelfMiddleware` grants none. Approver commands (`operatorActions` in `portal.contract.ts`) go through `reviewPortalAssociation` (`associationReviewMiddleware`: `admin:access` + `associations:review`, given to the Direttivo); `changePortalAssociation` accepts only `applicantActions`. The Direttivo's direct changes (`publish`, `role`, `add`, `merge`, `delete`, `restore`) are operator actions, offered from the association page's Gestione menu; deletion is logical (`deletedAt`, the index's Eliminate view). A representative acts on an association by their approved representation alone, which the backend checks on every call: PoliNetwork Auth holds no representative role, so access starts as soon as the representation is approved. Calendar events (`portal-calendar.tsx`, `event.functions.ts`, the backend's `associationEvents`) follow the backend's `can*` flags; approvers' decisions and internal notes go through `reviewPortalEvent`, and the queue (`/dashboard/associations/events`) through `getPortalEventQueue`, both behind `associationReviewMiddleware`, as is `createPoliNetworkEvent`: the Direttivo's own events (`managedBy: "polinetwork"`, organized by PoliNetwork or by an association; `submit` asks the associations involved and the last confirmation publishes it, `publish` puts it online at once, emailing no one, once every association has answered, without crediting those that declined). No association is named on the website without its answer: publishing before then is the Master Admin's bypass (`associations:override`, which no role grants; the backend exposes it only through `canPublish`, and agent mode leaves it out unless `AGENT_PERMISSIONS` lists it). "Da fare" (`getPortalHome`, the backend's `associationPortal.home`) is the one source for the index's panel and counters, each association's Home and Eventi "Da seguire", and My area's «Le tue associazioni»: `portal-home.ts` gives every `kind` a sentence and a destination (a test checks each), an unknown kind a generic one. Promotion requests (`promotion.functions.ts`, `representativePromotionActions`; the backend's `associationPromotions`) are the representatives'; reviewers' decisions, internal notes, the queue (`/dashboard/associations/promotions`) and the 15-day group check go through `promotion-review.functions.ts` behind `associationPromotionReviewMiddleware` (`admin:access` + `associations:promotions:review`, which `associations:review` alone does not give). Promotion credits (`credit.functions.ts`, the backend's `associationCredits`, amounts in hundredths) show only while the backend's rules are `enabled`: `promotionCost` in `portal-credits.ts` is the one cost function, for the request form's estimate and the agent-mode fake (`portal.fake-credits.server.ts`; `AGENT_CREDITS=off` turns them off); rules, semesters, adjustments and sanctions are Associazioni › Crediti, behind `associationCreditsManageMiddleware` (`admin:access` + `associations:credits:manage`). UI copy is Italian.
@@ -94,7 +100,7 @@ settings and [docs/design.md](docs/design.md) for UI rules.
 
 - **Mutations** are called from event handlers through `useServerFn(fn)`; each new POST server function is listed with
   its consumer file in `tests/server-security.test.mjs` (test). Afterwards `await router.invalidate({ sync: true })`, so
-  every loader (including the shell's open-reports count) has reloaded before the dialog closes or the toast shows. A
+  every loader (including the shell's pending counts) has reloaded before the dialog closes or the toast shows. A
   failed reload after a successful mutation is not a failed mutation: do not offer to repeat it. Optimistic updates
   revert on failure and toast the error.
 - **Write scope**: each file calling `useCan` is listed with its permission in the same test (test). The middleware
@@ -106,8 +112,9 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   `notFoundComponent` only for a specific state (Telegram user detail).
 - **MCP operations**: every new server function in a `*.functions.ts` file gets an operation in
   `src/mcp/operations/<area>.ts` naming its middleware, or an `MCP_EXCLUDED` entry with the reason (test).
-- **New dashboard page**: add its section to `src/components/shell/nav.ts` (`PageMatch` and `matchPath`); the
-  `/dashboard` route derives `document.title` from it, so pages set no title.
+- **New dashboard page**: add its section to `src/components/shell/nav.ts` (`PageMatch` and `matchPath`): rail, panel,
+  menu, palette and Overview follow. The `/dashboard` route derives `document.title` from it, so pages set no title. A
+  new area also gets its card (`OVERVIEW_AREAS`), and a count of what waits there goes in `pendingItems`.
 
 ## Previewing
 
@@ -128,3 +135,18 @@ Run `pnpm check`, `pnpm typecheck`, `pnpm test` and `pnpm build`.
 Commit with [Conventional Commits](https://www.conventionalcommits.org): `<type>[scope][!]: <description>`, using an
 accurate type (`feat`, `fix`, `docs`, `refactor`, `test`, `build`, `ci`, `chore`), a body when the change needs context,
 and `!` or a `BREAKING CHANGE:` footer for breaking changes.
+
+## Pull requests
+
+- Never make a PR unless the developer explicitly asks you to do so.
+- Conventional commit titles, plain language: `fix(web): new threads no longer spike CPU`.
+- Body: the problem in a sentence or two, then how you fixed it. In Verification, list your proof (including ephemeral repro output or captures); End with the model and harness that did the work.
+- UI changes need before/after images; motion or timing needs a short video. Upload PR evidence to GitHub—never commit PR-only screenshots or assets.
+- One request is one PR. Split only when asked.
+- When babysitting: in T3code, call `watch_pull_request` and end your turn. Do not poll or sleep. Verify each bot finding against the source, fix real ones, dismiss false positives with a written reason. Stay quiet when nothing is new; stop when bots are green on the latest commit.
+
+## Docs
+
+- [docs/people/README.md](docs/people/README.md): People and Soci handoff, with the plan and decisions next to it
+- [docs/esign/TRACKER.md](docs/esign/TRACKER.md): e-signing status, with contracts and research next to it
+- [docs/idp-phase4c-handoff.md](docs/idp-phase4c-handoff.md): Phase 4c handoff of the move to the PoliNetwork IdP
