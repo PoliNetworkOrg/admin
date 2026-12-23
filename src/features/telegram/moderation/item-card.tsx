@@ -60,8 +60,8 @@ export function ItemCard({ item, canAct, running, onAction }: ItemCardProps) {
         </div>
         <footer className="flex flex-col gap-3 border-t border-(--pn-line) px-4 py-3 @min-[680px]:flex-row @min-[680px]:items-center @min-[680px]:justify-between">
           <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2">
-            <BotSteps item={item} />
             {message?.url && <TelegramLink href={message.url}>Open message</TelegramLink>}
+            <BotSteps item={item} />
             {done.length > 0 && <span className="text-xs text-(--pn-fg-muted)">{done.join(", ")}</span>}
           </div>
           {forbidden ? (

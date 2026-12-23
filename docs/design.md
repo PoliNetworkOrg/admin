@@ -488,9 +488,9 @@ Italian ("Crea bozza", "Bozza creata.", "Non è stato possibile creare la bozza.
   report, gray for a granted message: only High is a solid fill, like the Ban all button. Below come the person the
   decision is about, the group (underlined, it opens Telegram > Groups searched for it), and what they wrote, across
   the whole column and three lines of it until opened; a review adds the filter's reasons on the right (below under
-  860px of card width), with everything else it knows behind Details. The footer has, on the left, what the bot
-  already did (muted for how long and until when, or since when that is over; a warning when it couldn't delete the
-  message; without a message, writing blocked until someone decides) and the link to the message, and on the right the
+  860px of card width), with everything else it knows behind Details. The footer has, on the left, the link to the
+  message and what the bot already did (muted for how long and until when, or since when that is over; a warning when
+  it couldn't delete the message; without a message, writing blocked until someone decides), and on the right the
   buttons. The buttons have an icon and a label and run from the mildest to the strongest, one color per strength:
   outlines (`--pn-act-*`) in green Ignore and Release, blue Delete, yellow Kick and End grant, orange Ban, then Ban
   all filled in red (`--pn-ban-all-*`). They are a 40px row, or two columns of 44px under 500px. Every button but

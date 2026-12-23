@@ -83,8 +83,8 @@ export function ItemDialog({ open, onOpenChange, item }: ItemDialogProps) {
             </div>
             {(review || item.message?.url) && (
               <footer className="flex flex-wrap items-center gap-x-6 gap-y-2 empty:hidden border-t border-(--pn-line) px-5 py-3.5">
-                <BotSteps item={item} />
                 {item.message?.url && <TelegramLink href={item.message.url}>Open message</TelegramLink>}
+                <BotSteps item={item} />
               </footer>
             )}
           </div>
