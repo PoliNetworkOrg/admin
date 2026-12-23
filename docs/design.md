@@ -129,7 +129,8 @@ as wide as the two together, so the page doesn't move when they trade places.
 - Only a section can be a favorite, never an area, a deep page or the page Home opens. Order: the first added first.
 - The toggle is one button over both sidebars; this browser remembers its side. On phones it is in Menu, whose tiles
   become the list.
-- Below 1100px the rail shows a page as its icon with the area's in the corner, and its full name in a tooltip.
+- Below 1100px the rail shows a page as its icon with the area's in the corner, and its full name in a tooltip. The
+  tile under the list opens the tree, or retries when the favorites couldn't be loaded.
 - The page's star is next to whatever names the page: the `h1`, or the top bar where that does.
 - The tree lists every page the user may open under its area. Only pages have a star, and each press is saved at once.
 - A page the user can no longer open leaves the list but stays saved.

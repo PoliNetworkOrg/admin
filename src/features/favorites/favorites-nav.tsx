@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router"
-import { House, Pencil, Star } from "lucide-react"
+import { CircleX, House, Pencil, Star } from "lucide-react"
 import { usePresence } from "motion/react"
 import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react"
 
@@ -11,6 +11,7 @@ import { IconButton } from "@/components/primitives/icon-button"
 import { InlineAlert } from "@/components/primitives/inline-alert"
 import { LoadingButton } from "@/components/primitives/loading-button"
 import { buttonMotion } from "@/components/primitives/motion"
+import { Spinner } from "@/components/primitives/spinner"
 import {
   type DashboardPath,
   isDeepPage,
@@ -169,12 +170,13 @@ function FavoriteItem({ page, match, pending, variant, onNavigate }: FavoriteIte
   )
 }
 
-/** In place of the list: nothing chosen yet, or nothing loaded. */
-function FavoritesNotice({ failed, onEdit, className }: { failed: boolean; onEdit: () => void; className?: string }) {
+/** Loads the favorites again, after they couldn't be. */
+function useRetry() {
   const { reload } = useFavorites()
   const [retrying, setRetrying] = useState(false)
 
   async function retry() {
+    if (retrying) return
     setRetrying(true)
     try {
       await reload()
@@ -185,12 +187,19 @@ function FavoritesNotice({ failed, onEdit, className }: { failed: boolean; onEdi
     }
   }
 
+  return { retrying, retry: () => void retry() }
+}
+
+/** In place of the list: nothing chosen yet, or nothing loaded. */
+function FavoritesNotice({ failed, onEdit, className }: { failed: boolean; onEdit: () => void; className?: string }) {
+  const { retrying, retry } = useRetry()
+
   if (failed) {
     return (
       <InlineAlert
         className={className}
         action={
-          <LoadingButton variant="outline" pending={retrying} onClick={() => void retry()}>
+          <LoadingButton variant="outline" pending={retrying} onClick={retry}>
             Retry
           </LoadingButton>
         }
@@ -211,6 +220,35 @@ function FavoritesNotice({ failed, onEdit, className }: { failed: boolean; onEdi
         </Button>
       }
     />
+  )
+}
+
+/** Below 1100px, where the rail has no room for the notice: a tile that opens the tree, or retries a failed load. */
+function EditTile({ failed, onEdit }: { failed: boolean; onEdit: () => void }) {
+  const { retrying, retry } = useRetry()
+  const label = failed ? "Couldn't load your favorites. Press to retry." : "Edit favorites"
+  const Icon = failed ? CircleX : Pencil
+  return (
+    <Hint label={label} side="right">
+      <button
+        type="button"
+        aria-label={label}
+        aria-busy={retrying || undefined}
+        data-edit-favorites=""
+        onClick={failed ? retry : onEdit}
+        className={cn(
+          railTile,
+          railTileTone(false),
+          "mx-auto mt-1 mb-2 grid size-10 shrink-0 place-items-center desk:hidden"
+        )}
+      >
+        {retrying ? (
+          <Spinner />
+        ) : (
+          <Icon aria-hidden strokeWidth={1.75} className={cn("size-4.5", failed && "text-(--pn-danger-fg)")} />
+        )}
+      </button>
+    </Hint>
   )
 }
 
@@ -286,8 +324,9 @@ export function FavoritesSidebar({ match, pending, atHome, onEdit, leave }: Favo
         aria-label="Favorites"
         scrollLabel="Favorites"
         onKeyDown={onSectionListKeyDown}
-        className="min-h-0 flex-1 max-desk:[&>.custom-scroll-area\_\_track]:w-1.5!"
-        viewportClassName="flex flex-col gap-0.5 p-3 max-desk:items-center max-desk:gap-1 max-desk:px-0 max-desk:py-2"
+        // Below 1100px as tall as the list, so the tile follows it and stays in sight when the list scrolls.
+        className="min-h-0 max-desk:[&>.custom-scroll-area\_\_track]:w-1.5! desk:flex-1"
+        viewportClassName="flex flex-col gap-0.5 p-3 max-desk:items-center max-desk:gap-1 max-desk:px-0 max-desk:pt-2 max-desk:pb-0"
       >
         <HomeItem to={home.path} active={atHome} />
         <span aria-hidden className="my-1.5 h-px shrink-0 bg-(--pn-line) max-desk:w-8 desk:mx-2.5" />
@@ -297,19 +336,6 @@ export function FavoritesSidebar({ match, pending, atHome, onEdit, leave }: Favo
         {!favorites || none ? (
           <FavoritesNotice failed={!favorites} onEdit={onEdit} className="max-desk:hidden" />
         ) : null}
-        {favorites ? (
-          <Hint label="Edit favorites" side="right">
-            <button
-              type="button"
-              aria-label="Edit favorites"
-              data-edit-favorites=""
-              onClick={onEdit}
-              className={cn(railTile, railTileTone(false), "grid size-10 shrink-0 place-items-center desk:hidden")}
-            >
-              <Pencil aria-hidden strokeWidth={1.75} className="size-4.5" />
-            </button>
-          </Hint>
-        ) : null}
         {/* From 1100px only the sidebar names the area: below, the top bar does. */}
         {elsewhere && !none ? (
           <div className="flex flex-col max-desk:hidden">
@@ -318,6 +344,7 @@ export function FavoritesSidebar({ match, pending, atHome, onEdit, leave }: Favo
           </div>
         ) : null}
       </CustomScrollbar>
+      <EditTile failed={!favorites} onEdit={onEdit} />
     </aside>
   )
 }
