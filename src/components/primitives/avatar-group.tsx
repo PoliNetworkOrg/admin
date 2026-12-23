@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils"
 
 import { Hint, TOOLTIP_DELAY } from "./hint"
 import { buttonMotion, floatingMotion, raisedSurface } from "./motion"
+import { Sensitive, SensitiveDetails, useUnlessPrivate } from "./sensitive"
 
 export type AvatarPerson = { id: string | number; name: string }
 
@@ -25,7 +26,7 @@ function PersonAvatar({ person, className }: { person: AvatarPerson; className?:
   return (
     <Avatar size="sm" className={className}>
       <AvatarFallback className="bg-(--pn-muted) text-[10px]! leading-none font-medium tracking-[-0.01em] text-(--pn-fg-muted)">
-        {initialsOf(person.name)}
+        <Sensitive>{initialsOf(person.name)}</Sensitive>
       </AvatarFallback>
     </Avatar>
   )
@@ -46,14 +47,19 @@ type AvatarGroupProps = {
 export function AvatarGroup({ people, max = 7, listLabel = "Members", className }: AvatarGroupProps) {
   const shown = people.slice(0, max)
   const rest = people.slice(max)
+  const unlessPrivate = useUnlessPrivate()
 
   return (
     // Overlap uses fixed margins, not `space-x`: an open popover inserts focus guards beside its trigger, and sibling
     // spacing would then shift the row.
     <div className={cn("flex items-center", className)}>
-      <span role="img" aria-label={shown.map((person) => person.name).join(", ")} className="flex items-center">
+      <span
+        role="img"
+        aria-label={unlessPrivate(shown.map((person) => person.name).join(", "), "Hidden people")}
+        className="flex items-center"
+      >
         {shown.map((person, index) => (
-          <Hint key={person.id} label={person.name}>
+          <Hint key={person.id} label={<Sensitive>{person.name}</Sensitive>}>
             <PersonAvatar person={person} className={cn(avatarRing, index > 0 && "-ml-0.5")} />
           </Hint>
         ))}
@@ -64,13 +70,13 @@ export function AvatarGroup({ people, max = 7, listLabel = "Members", className 
             openOnHover
             delay={TOOLTIP_DELAY}
             closeDelay={150}
-            aria-label={`Show ${pluralize(rest.length, "more member")}`}
+            aria-label={unlessPrivate(`Show ${pluralize(rest.length, "more member")}`, "Show more members")}
             className={cn(
               buttonMotion,
               "relative -ml-0.5 inline-flex h-6 min-w-6 cursor-pointer items-center justify-center rounded-(--pn-r-full) border border-(--pn-line-strong) bg-(--pn-muted) px-1.5 text-[11px] font-medium text-(--pn-fg-muted) tabular-nums ring-2 ring-(--pn-surface) transition-[color,border-color] hover:border-(--pn-hover-line) hover:text-(--pn-fg) data-popup-open:border-(--pn-fg-subtle) data-popup-open:text-(--pn-fg)"
             )}
           >
-            +{rest.length}
+            +<Sensitive>{rest.length}</Sensitive>
           </PopoverTrigger>
           <PopoverContent
             align="end"
@@ -79,7 +85,7 @@ export function AvatarGroup({ people, max = 7, listLabel = "Members", className 
             className={cn(raisedSurface, floatingMotion, "w-64 gap-0 rounded-(--pn-r-4) p-0")}
           >
             <p className="border-b border-(--pn-line) px-3 py-2 text-xs text-(--pn-fg-muted) tabular-nums">
-              {pluralize(rest.length, "more member")}
+              <SensitiveDetails>{pluralize(rest.length, "more member")}</SensitiveDetails>
             </p>
             <CustomScrollbar
               as="ul"
@@ -89,8 +95,10 @@ export function AvatarGroup({ people, max = 7, listLabel = "Members", className 
               {rest.map((person) => (
                 <li key={person.id} className="flex h-9 items-center gap-2.5 px-3">
                   <PersonAvatar person={person} className="size-6 shrink-0" />
-                  <Hint overflowOnly label={person.name}>
-                    <span className="truncate text-[13px] text-(--pn-fg)">{person.name}</span>
+                  <Hint overflowOnly label={<Sensitive>{person.name}</Sensitive>}>
+                    <span className="truncate text-[13px] text-(--pn-fg)">
+                      <Sensitive>{person.name}</Sensitive>
+                    </span>
                   </Hint>
                 </li>
               ))}

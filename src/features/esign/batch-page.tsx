@@ -3,7 +3,16 @@ import { useServerFn } from "@tanstack/react-start"
 import { ArrowRight, Check, ExternalLink, FileSignature, Plus, X } from "lucide-react"
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react"
 
-import { buttonMotion, EmptyState, IconButton, InlineAlert, inlineLink } from "@/components/primitives"
+import {
+  buttonMotion,
+  EmptyState,
+  IconButton,
+  InlineAlert,
+  inlineLink,
+  Sensitive,
+  sensitive,
+  useUnlessPrivate,
+} from "@/components/primitives"
 import { appToast, PageBar, PageContent } from "@/components/shell"
 import { Button } from "@/components/ui/button"
 import type { EsignPdfInfo, EsignRequestDetail } from "@/lib/api/types"
@@ -45,6 +54,7 @@ export function EsignBatchPage({
 }) {
   const router = useRouter()
   const navigate = useNavigate()
+  const unlessPrivate = useUnlessPrivate()
   const device = useSigningDevice()
   const knownBrowser = useKnownBrowser()
   const contentFn = useServerFn(getEsignDocumentContent)
@@ -124,7 +134,7 @@ export function EsignBatchPage({
     handOff,
     // To sign only loses the documents: the toast says they were signed.
     onSigned: () =>
-      appToast.success(included.length === 1 ? "Document signed." : `${included.length} documents signed.`),
+      appToast.success(included.length === 1 ? "Document signed." : sensitive`${included.length} documents signed.`),
   })
 
   const activeDocument = active?.currentDocumentId
@@ -193,14 +203,14 @@ export function EsignBatchPage({
       ? `Check the blue ${boxes}, then open the next one.`
       : included.length === 1
         ? `Check the blue ${boxes}, then sign with CIE.`
-        : `All checked. One PIN signs all ${included.length}.`
+        : sensitive`All checked. One PIN signs all ${included.length}.`
 
   // A box dragged where the backend would refuse it, in any document to sign, keeps signing off until it's fixed.
   const misplaced = included.find((item) => {
     const boxes = moved.get(item.request.id)
     return boxes !== undefined && item.pdf !== null && placesProblem(boxes, item.pdf.pages.length) !== null
   })
-  const placeLock = misplaced ? `Move your box in ${misplaced.request.title} back onto a page.` : null
+  const placeLock = misplaced ? sensitive`Move your box in ${misplaced.request.title} back onto a page.` : null
 
   const primary =
     included.length === 0 ? null : unchecked.length > 0 ? (
@@ -214,7 +224,7 @@ export function EsignBatchPage({
         disabled={placeLock !== null}
         describedBy={placeLock ? lockId : undefined}
       >
-        {included.length === 1 ? "Sign with CIE" : `Sign ${included.length} documents`}
+        {included.length === 1 ? "Sign with CIE" : sensitive`Sign ${included.length} documents`}
       </SignTrigger>
     )
 
@@ -252,11 +262,17 @@ export function EsignBatchPage({
                         {index + 1}
                       </span>
                     )}
-                    <span className={cn("truncate", skipped && "line-through")}>{item.request.title}</span>
+                    <span className={cn("truncate", skipped && "line-through")}>
+                      <Sensitive>{item.request.title}</Sensitive>
+                    </span>
                   </button>
                   {items.length > 1 && (
                     <IconButton
-                      label={skipped ? `Sign ${item.request.title} too` : `Leave ${item.request.title} out`}
+                      label={
+                        skipped
+                          ? `Sign ${unlessPrivate(item.request.title, "this document")} too`
+                          : `Leave ${unlessPrivate(item.request.title, "this document")} out`
+                      }
                       icon={skipped ? Plus : X}
                       className="size-8"
                       onClick={() => toggle(id)}
@@ -274,7 +290,7 @@ export function EsignBatchPage({
           <div className="grid gap-4 @min-[896px]:grid-cols-[minmax(0,1fr)_360px] @min-[896px]:grid-rows-[auto_1fr]">
             <div className="min-w-0 @min-[896px]:col-start-2 @min-[896px]:row-start-1">
               <EsignActionCard
-                title={active.request.title}
+                title={<Sensitive>{active.request.title}</Sensitive>}
                 titleAction={
                   // A new tab: the review progress and the moved boxes live only in this page.
                   <IconButton
@@ -299,7 +315,7 @@ export function EsignBatchPage({
                 muted={signs && !out && !lockedBy && <ReadyLine known={knownBrowser} />}
                 lock={
                   signs && !out && lockedBy
-                    ? `${lockedBy.name} is signing this right now. Wait, or leave it out.`
+                    ? sensitive`${lockedBy.name} is signing this right now. Wait, or leave it out.`
                     : signs
                       ? placeLock
                       : null
@@ -307,7 +323,14 @@ export function EsignBatchPage({
                 lockId={lockId}
                 primary={signs && primary}
                 primarySigns
-                after={signs && more > 0 && `${more} more ${more === 1 ? "is" : "are"} waiting after these.`}
+                after={
+                  signs &&
+                  more > 0 && (
+                    <>
+                      <Sensitive>{more}</Sensitive> more {more === 1 ? "is" : "are"} waiting after these.
+                    </>
+                  )
+                }
                 device={device}
               >
                 {signs && out && (

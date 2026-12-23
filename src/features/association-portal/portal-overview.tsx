@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router"
 import { ArrowRight, CalendarDays, ClipboardList, Globe2, UsersRound } from "lucide-react"
 
-import { InlineAlert, SectionHeading } from "@/components/primitives"
+import { InlineAlert, SectionHeading, Sensitive } from "@/components/primitives"
 import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
@@ -179,8 +179,8 @@ export function AssociationOverview({
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-semibold">Referenti</span>
               <span className="block text-sm text-(--pn-fg-muted)">
-                {active.length} {active.length === 1 ? "attivo" : "attivi"} · {responsible}{" "}
-                {responsible === 1 ? "responsabile" : "responsabili"}
+                <Sensitive>{active.length}</Sensitive> {active.length === 1 ? "attivo" : "attivi"} ·{" "}
+                <Sensitive>{responsible}</Sensitive> {responsible === 1 ? "responsabile" : "responsabili"}
               </span>
             </span>
             <ArrowRight className="size-4 shrink-0 text-(--pn-fg-muted) group-hover:text-(--pn-accent)" aria-hidden />

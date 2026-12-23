@@ -96,7 +96,7 @@ export function EditorSidebar({
                   {node.kind === "articolo" ? (
                     <span className="shrink-0 text-(--pn-fg-muted) tabular-nums">{node.number}</span>
                   ) : null}
-                  <span className="min-w-0 truncate">
+                  <span data-private="" className="min-w-0 truncate">
                     {node.kind === "capo" ? `Capo ${node.number} · ${node.title ?? ""}` : (node.title ?? "")}
                   </span>
                 </button>

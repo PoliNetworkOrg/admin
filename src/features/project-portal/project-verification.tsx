@@ -1,6 +1,6 @@
 import { useId } from "react"
 
-import { RadioCard, RadioCardGroup } from "@/components/primitives"
+import { RadioCard, RadioCardGroup, sensitive } from "@/components/primitives"
 
 import { mailtoHref, whatsappHref } from "../association-portal/portal-contacts"
 import { TextField } from "../association-portal/portal-ui"
@@ -103,7 +103,9 @@ export function VerificationFields({
           <RadioCard
             key={item.key}
             value={item.key}
-            label={item.channel === "email" ? `Scrivo a ${item.to}` : `Scrivo su WhatsApp al ${item.to}`}
+            label={
+              item.channel === "email" ? sensitive`Scrivo a ${item.to}` : sensitive`Scrivo su WhatsApp al ${item.to}`
+            }
             description={
               item.channel === "email"
                 ? "Ti prepariamo un’email: scrivi chi sei e come possiamo verificare che il progetto è tuo."
@@ -143,7 +145,9 @@ export function VerificationFields({
             }
             {...(written.channel === "whatsapp" && { target: "_blank", rel: "noreferrer" })}
           >
-            {written.channel === "email" ? `Apri l’email per ${written.to}` : `Apri WhatsApp per ${written.to}`}
+            {written.channel === "email"
+              ? sensitive`Apri l’email per ${written.to}`
+              : sensitive`Apri WhatsApp per ${written.to}`}
           </a>
         </>
       )}

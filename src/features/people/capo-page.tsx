@@ -10,6 +10,7 @@ import {
   SectionHeading,
   type TableSort,
   Unset,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { Count, PageBar, PageContent, Toolbar } from "@/components/shell"
 import { Button } from "@/components/ui/button"
@@ -76,6 +77,7 @@ export function CapoPage({ area }: { area: CapoArea }) {
   const [sort, setSort] = useState(DEFAULT_SORT)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
+  const unlessPrivate = useUnlessPrivate()
 
   const filtered = area.admins.filter(
     (person) =>
@@ -119,7 +121,7 @@ export function CapoPage({ area }: { area: CapoArea }) {
             columns={columns}
             rows={rows}
             getRowId={(person) => person.id}
-            rowLabel={personName}
+            rowLabel={(person) => unlessPrivate(personName(person), "admin")}
             sort={sort}
             onSort={(next) => {
               setSort(next)

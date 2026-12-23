@@ -1,7 +1,15 @@
 import { Circle, CircleCheck, CircleMinus, CircleX, ExternalLink, RefreshCw, RotateCcw } from "lucide-react"
 import { useEffect, useState } from "react"
 
-import { inlineLink, LoadingButton, SectionCard, Spinner, StatusBadge } from "@/components/primitives"
+import {
+  inlineLink,
+  LoadingButton,
+  SectionCard,
+  Sensitive,
+  SensitiveDetails,
+  Spinner,
+  StatusBadge,
+} from "@/components/primitives"
 import { cn } from "@/lib/utils"
 
 import { formatDayTime } from "./regulations-format"
@@ -107,7 +115,7 @@ export function EmanationCard({
     >
       <div className="flex flex-col gap-4">
         <p className="text-[13px] text-(--pn-fg-muted)">
-          Avviata da {emanation.startedBy.name} il {formatDayTime(emanation.startedAt)}
+          Avviata da <Sensitive>{emanation.startedBy.name}</Sensitive> il {formatDayTime(emanation.startedAt)}
           {emanation.tag ? (
             <>
               {" · "}
@@ -177,7 +185,9 @@ export function EmanationCard({
                   className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]"
                 >
                   <span className="font-medium text-(--pn-fg)">{CHANNEL_LABELS[notification.channel]}</span>
-                  <span className="text-(--pn-fg-muted)">a {notification.recipients.join(", ")}</span>
+                  <span className="text-(--pn-fg-muted)">
+                    a <SensitiveDetails>{notification.recipients.join(", ")}</SensitiveDetails>
+                  </span>
                   <StatusBadge
                     tone={
                       notification.status === "sent"
