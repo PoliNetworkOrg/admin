@@ -75,7 +75,7 @@ export const PROMOTION_LEVEL_LABEL = {
 } satisfies Record<PromotionLevel, string>
 
 const groupKinds = new Set<string>(PROMOTION_GROUP_KINDS)
-/** Whether a target names Telegram groups: the 15-day rule and the confirmed group IDs apply to these only. */
+/** Whether a target always names a Telegram group. An "other" may: the 15-day rule covers it only then. */
 export const namesGroups = (kind: PromotionTargetKind) => groupKinds.has(kind)
 
 /** The text's limit: a Telegram message, or a photo's caption once a poster is added. */

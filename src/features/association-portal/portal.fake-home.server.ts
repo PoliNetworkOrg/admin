@@ -4,7 +4,14 @@
 import { uniqueContacts, workingProposal } from "./portal-association-contacts.ts"
 import type { CalendarEvent, Home, HomeItem, HomeItemKind, Profile, Request } from "./portal.contract.ts"
 import type { StoredPromotion } from "./portal.fake-promotions.server.ts"
-import { canConfirmAccess, type Record, type Store, type Viewer } from "./portal.fake-service.server.ts"
+import {
+  canConfirmAccess,
+  canReply,
+  isRepresentationRequest,
+  type Record,
+  type Store,
+  type Viewer,
+} from "./portal.fake-service.server.ts"
 
 const DAY = 86_400_000
 /** As the backend's table: who waits on whom. */
@@ -148,14 +155,14 @@ export function createHomeService(
             at,
           })
         }
-        // The applicant's own registration and access requests.
+        // The requests to integrate, for whoever can answer.
         for (const q of r.requests)
           if (
-            q.by === v.sub &&
-            (q.kind === "registration" || q.kind === "access") &&
+            q.kind !== "content" &&
             q.status === "changes" &&
-            // A suspended association takes no access request back for integrations.
-            !(r.status === "suspended" && q.kind === "access")
+            canReply(r, q, v) &&
+            // A suspended association takes no request to represent it back for integrations.
+            !(r.status === "suspended" && isRepresentationRequest(q))
           )
             push("request.changes", q.id, q.createdAt)
         const working = workingProposal(r.requests)

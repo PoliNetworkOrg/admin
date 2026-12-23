@@ -28,13 +28,13 @@ export const promotionsOperations = [
     guard: "associationPromotionReviewMiddleware",
     input: promotionCommandSchema,
     description:
-      'A reviewer\'s command on a promotion request, with its revision: comment (body, internal: true for a note representatives never see), requestChanges (reason), approve (groups: a Telegram group the bot knows for each group target, or a channel by name, telegramId null; refused if a group has a promotion within 15 days, see promotions.groups.check; while credits are on, otherPrices: [{ targetIndex, amount }] in hundredths for every "other" target, refused without one, and the approval debits the association, refused with "Not enough credits" beyond its balance, see associations.credits.rules.get), reject (reason, also after approval; it can\'t be reopened), schedule (at, before the deadline), markPublished (at, links per confirmed group). Every decision emails the association.',
+      'A reviewer\'s command on a promotion request, with its revision: comment (body, internal: true for a note representatives never see), requestChanges (reason), approve (groups: a Telegram group the bot knows for each group target, or a channel by name, telegramId null; refused if a group has a promotion within 15 days, see promotions.groups.check; while credits are on, otherPrices: [{ targetIndex, amount }] in hundredths for every "other" target, refused without one, and the approval debits the association, refused with "Not enough credits" beyond its balance, see associations.credits.rules.get), reject (reason, also after approval; it can\'t be reopened), schedule (at, before the deadline), markPublished (at, links per confirmed group; never refused for the 15-day rule, so check the groups at that time first and point out any conflict). Every decision emails the association.',
   }),
   read("promotions.groups.check", checkPromotionGroups, {
     guard: "associationPromotionReviewMiddleware",
     input: promotionCheckGroupsSchema,
     description:
-      "The 15-day rule for a promotion's chosen groups at a time: { conflicts: [{ telegramId, title, promotionId, associationName, at, nextFreeAt }] }, empty when every group is free. Channels are exempt.",
+      'The 15-day rule for a promotion\'s chosen groups at a time: { conflicts: [{ telegramId, title, promotionId, associationName, at, nextFreeAt }] }, empty when every group is free. Channels are exempt; an "other" target counts when a Telegram group is chosen for it.',
   }),
   read("promotions.groups.search", searchPromotionGroups, {
     guard: "associationPromotionReviewMiddleware",

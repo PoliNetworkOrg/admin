@@ -96,7 +96,7 @@ export const HOME_ITEMS = {
   },
   "request.changes": {
     area: "requests",
-    text: "PoliNetwork ha chiesto integrazioni alla tua richiesta",
+    text: "PoliNetwork ha chiesto integrazioni a una richiesta: rispondi",
     date: request,
     destination: (item) => withRequest(item, "requests"),
   },

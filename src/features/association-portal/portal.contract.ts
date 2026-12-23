@@ -707,7 +707,10 @@ export const promotionTargetKinds = everyMember<PromotionTargetKind>()([
   "examGroup",
   "other",
 ])
-/** The target kinds that name Telegram groups: the 15-day rule covers only these, never channels or "other". */
+/**
+ * The target kinds that always name a Telegram group. The 15-day rule covers their groups, and the one confirmed for an
+ * "other", if any; never channels.
+ */
 export const PROMOTION_GROUP_KINDS = [
   "courseAll",
   "levelGeneral",
