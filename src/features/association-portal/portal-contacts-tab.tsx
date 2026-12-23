@@ -14,6 +14,7 @@ import {
   SectionHeading,
   SelectField,
   Sensitive,
+  usePrivacy,
 } from "@/components/primitives"
 import { appToast } from "@/components/shell"
 import { Button } from "@/components/ui/button"
@@ -65,6 +66,7 @@ export function ContactsTab({
   onSaveContacts: (contacts: Contact[], done: string) => Promise<void>
   onCollaboration: (open: boolean, contactId: string | null) => Promise<void>
 }) {
+  const { privacy } = usePrivacy()
   const rows = associationContacts(a)
   const contacts = withoutStale(rows)
   const proposal = workingProposal(a.requests)
@@ -143,7 +145,7 @@ export function ContactsTab({
       mobile: "full",
       cell: (row) => (
         <span className="block min-w-0">
-          <a href={`mailto:${row.email}`} className="wrap-anywhere text-(--pn-accent) underline">
+          <a href={privacy ? undefined : `mailto:${row.email}`} className="wrap-anywhere text-(--pn-accent) underline">
             <Sensitive>{row.email}</Sensitive>
           </a>
           {(row.name || row.phone) && (
