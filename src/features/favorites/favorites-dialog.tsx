@@ -14,7 +14,7 @@ import { favoriteLabel, favoriteOf, isSinglePage } from "./favorites"
 import { useFavoritePages } from "./favorites-nav"
 import { useFavorites } from "./favorites-provider"
 
-/** The button that opened the dialog may be gone: "Choose pages" leaves with the first star. */
+/** The button that opened the dialog may be gone: "Choose pages" and the pencil take turns as the list empties and fills. */
 function editButton() {
   const buttons = document.querySelectorAll<HTMLElement>("[data-edit-favorites]")
   return Array.from(buttons).find((button) => button.getClientRects().length > 0) ?? null

@@ -206,7 +206,7 @@ function FavoritesNotice({ failed, onEdit, className }: { failed: boolean; onEdi
       text="Press the star next to a page's title, or choose your pages from the whole list."
       className={cn("flex-none px-3 py-8", className)}
       action={
-        <Button variant="outline" size="sm" onClick={onEdit} className={buttonMotion}>
+        <Button variant="outline" size="sm" data-edit-favorites="" onClick={onEdit} className={buttonMotion}>
           Choose pages
         </Button>
       }
