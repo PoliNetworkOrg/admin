@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils"
 
 import type { ItemAction } from "./moderation.contract"
 
-/** Outlines only: the color is on the border, the icon and the label. */
+/** Outlines, with the color on the border, the icon and the label. Only Ban all is filled. */
 const COLOR = {
   green:
     "border-(--pn-act-green)/50 text-(--pn-act-green) hover:border-(--pn-act-green) hover:bg-(--pn-act-green)/8 hover:text-(--pn-act-green)",
@@ -14,7 +14,7 @@ const COLOR = {
     "border-(--pn-act-yellow)/50 text-(--pn-act-yellow) hover:border-(--pn-act-yellow) hover:bg-(--pn-act-yellow)/8 hover:text-(--pn-act-yellow)",
   orange:
     "border-(--pn-act-orange)/50 text-(--pn-act-orange) hover:border-(--pn-act-orange) hover:bg-(--pn-act-orange)/8 hover:text-(--pn-act-orange)",
-  red: "border-(--pn-act-red)/50 text-(--pn-act-red) hover:border-(--pn-act-red) hover:bg-(--pn-act-red)/8 hover:text-(--pn-act-red)",
+  red: "border-transparent bg-(--pn-ban-all-bg) bg-clip-border text-(--pn-ban-all-fg) hover:border-transparent hover:bg-(--pn-ban-all-bg-hover) hover:text-(--pn-ban-all-fg)",
 }
 
 /** One color per strength, from leaving the person alone to banning them everywhere. */

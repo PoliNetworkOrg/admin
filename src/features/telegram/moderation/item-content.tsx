@@ -1,4 +1,15 @@
-import { ChevronDown, ExternalLink, Flag, KeyRound, Maximize2, Minimize2, Paperclip, TriangleAlert } from "lucide-react"
+import {
+  ChevronDown,
+  ExternalLink,
+  Flag,
+  KeyRound,
+  type LucideIcon,
+  Maximize2,
+  MicOff,
+  Minimize2,
+  Paperclip,
+  TriangleAlert,
+} from "lucide-react"
 import { type ReactNode, useEffect, useId, useRef, useState } from "react"
 
 import {
@@ -15,7 +26,7 @@ import { formatDateTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 import { GroupLink } from "./group-link"
-import { deedOf, personName, SUSPICION } from "./moderation-copy"
+import { type BotStep, botSteps, deedOf, personName, SUSPICION } from "./moderation-copy"
 import type { ItemReview, ModerationItem } from "./moderation.contract"
 import { PersonLink } from "./person-link"
 
@@ -70,13 +81,36 @@ function Bubble({ text }: { text: string }) {
   )
 }
 
-/** The one thing the bot couldn't do by itself. */
-function NotDeleted() {
+const STEP_ICON = {
+  muted: MicOff,
+  held: MicOff,
+  not_deleted: TriangleAlert,
+} satisfies Record<BotStep["step"], LucideIcon>
+
+/** What the filter already did without a moderator, and for how long, side by side. Nothing on other cards. */
+export function BotSteps({ item }: { item: ModerationItem }) {
+  const steps = botSteps(item, new Date())
+  if (steps.length === 0) return null
   return (
-    <p className="flex items-start gap-1.5 text-[13px] leading-5 font-medium text-(--pn-warning-fg)">
-      <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-      Telegram didn't let the bot delete the message: delete it there.
-    </p>
+    <ul aria-label="What the bot did" className="flex flex-wrap items-center gap-x-6 gap-y-2">
+      {steps.map(({ step, text, note }) => {
+        const Icon = STEP_ICON[step]
+        const warning = step === "not_deleted"
+        return (
+          <li key={step} className={cn("flex items-center gap-2.5", warning && "text-(--pn-warning-fg)")}>
+            <Icon aria-hidden className={cn("size-[18px] shrink-0", !warning && "text-(--pn-fg-muted)")} />
+            <span className="flex min-w-0 flex-col">
+              <span className="text-[14px] leading-5 font-semibold">{text}</span>
+              {note && (
+                <span className={cn("text-xs leading-[18px] tabular-nums", !warning && "text-(--pn-fg-muted)")}>
+                  {note}
+                </span>
+              )}
+            </span>
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 
@@ -107,7 +141,7 @@ const SENT_GAP_MS = 60 * 60 * 1000
 
 /** Who the card is about, in which group, and what they wrote. */
 export function Story({ item, className }: { item: ModerationItem; className?: string }) {
-  const { message, review, target } = item
+  const { message, target } = item
   const name = personName(target)
   return (
     <div className={cn("flex min-w-0 items-start gap-3", className)}>
@@ -146,7 +180,6 @@ export function Story({ item, className }: { item: ModerationItem; className?: s
             The message is no longer kept: it is deleted 7 days after the card ends.
           </p>
         )}
-        {review?.messageDeleted === false && <NotDeleted />}
       </div>
     </div>
   )
@@ -203,8 +236,8 @@ export function Cause({ item }: { item: ModerationItem }) {
 }
 
 /** What the filter knows beyond its reasons; each of these is hinted at by a reason, so it can wait for a click. */
-function detailsOf(review: ItemReview, resolved: boolean): KeyValueItem[] {
-  const { topics, hiddenLinks, edit, attempts, firstAttemptAt, joinedAt, mutedUntil } = review
+function detailsOf(review: ItemReview): KeyValueItem[] {
+  const { topics, hiddenLinks, edit, attempts, firstAttemptAt, joinedAt } = review
   const items: KeyValueItem[] = []
   if (topics.length > 0) items.push({ key: "What it says", value: <FactList items={topics} /> })
   if (hiddenLinks.length > 0)
@@ -228,16 +261,14 @@ function detailsOf(review: ItemReview, resolved: boolean): KeyValueItem[] {
       value: `${attempts} in this group${firstAttemptAt ? `, the first on ${formatDateTime(firstAttemptAt)}` : ""}`,
     })
   if (joinedAt) items.push({ key: "Joined", value: formatDateTime(joinedAt) })
-  // The decision lifts the mute or replaces it with a ban.
-  if (mutedUntil && !resolved) items.push({ key: "Muted until", value: formatDateTime(mutedUntil) })
   return items
 }
 
 /** The filter's reasons, and the rest of what it knows behind a button. */
-export function Evidence({ item, review }: { item: ModerationItem; review: ItemReview }) {
+export function Evidence({ review }: { review: ItemReview }) {
   const [open, setOpen] = useState(false)
   const id = useId()
-  const details = detailsOf(review, item.resolution !== null)
+  const details = detailsOf(review)
   return (
     <div className="flex min-w-0 flex-col items-start gap-1 text-[13px] leading-5">
       <h4 className="font-medium text-(--pn-fg-muted)">Why it was flagged</h4>

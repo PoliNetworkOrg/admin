@@ -3,7 +3,7 @@ import { formatDateTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 import { ItemActions } from "./item-actions"
-import { Cause, Evidence, Story, TelegramLink } from "./item-content"
+import { BotSteps, Cause, Evidence, Story, TelegramLink } from "./item-content"
 import { chatName, orderedActions, personName } from "./moderation-copy"
 import type { ItemAction, ModerationItem } from "./moderation.contract"
 
@@ -33,7 +33,7 @@ type ItemCardProps = {
 
 /**
  * A card waiting for a moderator, read from the top: why it is here (the frame), who the decision is about and what
- * they wrote, then the bot's buttons.
+ * they wrote, then what the bot already did and its buttons.
  */
 export function ItemCard({ item, canAct, running, onAction }: ItemCardProps) {
   const unlessPrivate = useUnlessPrivate()
@@ -56,10 +56,11 @@ export function ItemCard({ item, canAct, running, onAction }: ItemCardProps) {
       <div className="flex flex-col rounded-[9px] bg-(--pn-surface) text-(--pn-fg)">
         <div className="grid gap-x-10 gap-y-4 p-4 @min-[860px]:grid-cols-[minmax(0,1fr)_360px]">
           <Story item={item} className={cn(!review && "@min-[860px]:col-span-2")} />
-          {review && <Evidence item={item} review={review} />}
+          {review && <Evidence review={review} />}
         </div>
         <footer className="flex flex-col gap-3 border-t border-(--pn-line) px-4 py-3 @min-[680px]:flex-row @min-[680px]:items-center @min-[680px]:justify-between">
-          <div className="flex flex-wrap gap-x-4 gap-y-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2">
+            <BotSteps item={item} />
             {message?.url && <TelegramLink href={message.url}>Open message</TelegramLink>}
             {done.length > 0 && <span className="text-xs text-(--pn-fg-muted)">{done.join(", ")}</span>}
           </div>

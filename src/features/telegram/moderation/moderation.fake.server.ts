@@ -155,7 +155,7 @@ function seedItems(now: number): Stored[] {
           "The same text came from 3 accounts in 2 groups in the last few hours",
         ],
         topics: ["Recruiting people to move money through their bank accounts", "Promises of easy daily earnings"],
-        mutedUntil: new Date(now + 23 * HOUR),
+        mutedUntil: new Date(now - 11 * MINUTE + DAY),
         joinedAt: new Date(now - 6 * HOUR),
       },
     },
@@ -169,7 +169,7 @@ function seedItems(now: number): Stored[] {
         reasons: ["It was edited into an advertisement 40 seconds after posting", "It hides a link behind a word"],
         hiddenLinks: ["https://shop.example.com/iphone?ref=9931"],
         edit: { originalText: "ciao a tutti", secondsAfterPost: 40 },
-        mutedUntil: new Date(now + 10 * MINUTE),
+        mutedUntil: new Date(now - 3 * HOUR + 10 * MINUTE),
         messageDeleted: false,
       },
       answer: "timeout",
@@ -217,7 +217,11 @@ function seedItems(now: number): Stored[] {
       target: person(7100000013, "Crypto Finta"),
       chat: GROUPS.matricole,
       text: "Investi 100€ e ne prendi 900 in due giorni",
-      review: { suspicion: "high", reasons: ["It uses phrases that only this kind of advertisement uses"] },
+      review: {
+        suspicion: "high",
+        reasons: ["It uses phrases that only this kind of advertisement uses"],
+        mutedUntil: new Date(now - 30 * HOUR + 10 * MINUTE),
+      },
       resolution: ended(29 * HOUR, "confirmed", by("Anna Moderatrice", 7100000020), "dashboard"),
     },
     {
@@ -226,7 +230,10 @@ function seedItems(now: number): Stored[] {
       target: person(7100000014, "Wei Campione", "weic"),
       chat: GROUPS.fisica,
       text: "有没有兼职推荐？想周末打工",
-      review: { reasons: ["The account joined minutes before writing"] },
+      review: {
+        reasons: ["The account joined minutes before writing"],
+        mutedUntil: new Date(now - 31 * HOUR + 10 * MINUTE),
+      },
       resolution: ended(30 * HOUR, "released", by("Bruno Moderatore", 7100000021)),
     },
     {
@@ -276,12 +283,12 @@ function seedLog(now: number): LogRecord[] {
   return [
     row(912, 11 * MINUTE, "mute", { id: 7100000007, name: "PG电子 注册送" }, GROUPS.matricole, {
       basis: "automatic",
-      until: new Date(now + 23 * HOUR),
+      until: new Date(now - 11 * MINUTE + DAY),
       reason: "Campaign spam: waiting for a moderator",
     }),
     row(911, 3 * HOUR, "mute", { id: 7100000008, name: "Yu Esempio" }, GROUPS.fisica, {
       basis: "automatic",
-      until: new Date(now + 10 * MINUTE),
+      until: new Date(now - 3 * HOUR + 10 * MINUTE),
       reason: "Campaign spam: waiting for a moderator",
     }),
     row(910, 29 * HOUR, "ban_all", { id: 7100000013, name: "Crypto Finta" }, null, {

@@ -6,7 +6,7 @@ import { Dialog, DialogDescription, DialogOverlay, DialogPortal, DialogTitle } f
 import { formatDateTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
-import { Cause, Evidence, Story, TelegramLink } from "./item-content"
+import { BotSteps, Cause, Evidence, Story, TelegramLink } from "./item-content"
 import { decidedBy, endedAt, outcomeOf } from "./moderation-copy"
 import type { ModerationItem } from "./moderation.contract"
 
@@ -79,11 +79,12 @@ export function ItemDialog({ open, onOpenChange, item }: ItemDialogProps) {
                   {formatDateTime(item.openedAt)}
                 </time>
               </div>
-              {review && <Evidence item={item} review={review} />}
+              {review && <Evidence review={review} />}
             </div>
-            {item.message?.url && (
-              <footer className="flex flex-wrap gap-x-4 gap-y-1 border-t border-(--pn-line) px-5 py-3.5">
-                <TelegramLink href={item.message.url}>Open message</TelegramLink>
+            {(review || item.message?.url) && (
+              <footer className="flex flex-wrap items-center gap-x-6 gap-y-2 empty:hidden border-t border-(--pn-line) px-5 py-3.5">
+                <BotSteps item={item} />
+                {item.message?.url && <TelegramLink href={item.message.url}>Open message</TelegramLink>}
               </footer>
             )}
           </div>

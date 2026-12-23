@@ -239,7 +239,7 @@ card surfaces and navigation bars are `#fff`, and the section panel is `#fbfcfd`
 | Lines               | `--pn-line` static borders · `--pn-line-strong` inputs, dividers on muted fills                                                                                                                                                    |
 | Text                | `--pn-fg` · `--pn-fg-muted` secondary text and icons · `--pn-fg-subtle` placeholders, disabled, decorative glyphs; never information                                                                                               |
 | Accent              | `--pn-accent(-hover)` text, icons, links · `--pn-accent-solid(-hover, -fg)` primary button · `--pn-accent-soft(-hover)` active/selected fills · `--pn-focus` · `--pn-selection`                                                    |
-| Status              | `--pn-{success,warning,danger}-{fg,bg,solid}`, `--pn-info-{fg,bg}` · `--pn-frame-{high,medium,low,report,granted}-{bg,fg}` and `--pn-act-{green,blue,yellow,orange,red}` moderation cards only                                     |
+| Status              | `--pn-{success,warning,danger}-{fg,bg,solid}`, `--pn-info-{fg,bg}` · `--pn-frame-{high,medium,low,report,granted}-{bg,fg}` and `--pn-act-{green,blue,yellow,orange}`, `--pn-ban-all-*` moderation cards only                       |
 | Charts              | paints are the same variables: `--pn-accent-solid` line and bars, `--pn-chart-soft` the second part or months to come, `--pn-line-strong` what is missing, `--pn-line` grid, `--pn-fg-muted` labels                                |
 | Elevation           | `--pn-shadow-float` popover, menu, toast · `--pn-shadow-modal` dialog, sheet · `--pn-media-ring` images, avatars                                                                                                                   |
 | Radii               | `--pn-r-1` 4 kbd, swatches · `-2` 6 menu items · `-3` 8 buttons, rail and panel items · `-4` 10 popovers, inner tiles · `-5` 12 cards, tables, toasts · 14 dialogs, hero and area cards · `-full` badges, pills, avatars           |
@@ -485,21 +485,24 @@ Italian ("Crea bozza", "Bozza creata.", "Non è stato possibile creare la bozza.
   a granted message needs no decision. A card is framed in its color (`--pn-frame-*`) and reads from the top. The 36px
   strip says why it is here: who reported it, or the suspicion in words and as one to three bars, or the grant; the
   time is on its right, or below when a long name needs the row. Solid red High, amber Medium, olive Low, blue for a
-  report, gray for a granted message: only High is a solid fill, so nothing on the page is louder. Below come the
-  person the decision is about, the group (underlined, it opens Telegram > Groups searched for it), and what they
-  wrote, across the whole column and three lines of it until opened; a review adds the filter's reasons on the right
-  (below under 860px of card width), with everything else it knows behind Details. The footer has the link to the
-  message and the buttons. The buttons have an icon and a label and run from the mildest to the strongest, all
-  outlines with one color per strength (`--pn-act-*`): green Ignore and Release, blue Delete, yellow Kick and End
-  grant, orange Ban, red Ban all. They are a 40px row, or two columns of 44px under 500px. Every button but Ignore and
-  Release asks first. The bot's own answer shows in the dialog when it refuses, and a card someone else decided leaves
-  with a notice. After an answer that got lost, like after a timeout, it says to check the card in Telegram first.
-  Without a linked Telegram account the cards have no buttons and one notice says why. The page reloads every 30
-  seconds. A Handled row opens its card in a dialog that reads in the same order: a band in the color of the outcome
-  says how it ended, by whom, when and where; then the person, the group and the message as on the card; then why the
-  card was there. No label and value rows. Handled and Log are Lists built alike: the person with their avatar, what
-  belongs together on two lines in one column (the kind over the group, the group over the reason, the time over a
-  mute's end), and last the outcome or action as a badge as wide as its column, the only color in the row.
+  report, gray for a granted message: only High is a solid fill, like the Ban all button. Below come the person the
+  decision is about, the group (underlined, it opens Telegram > Groups searched for it), and what they wrote, across
+  the whole column and three lines of it until opened; a review adds the filter's reasons on the right (below under
+  860px of card width), with everything else it knows behind Details. The footer has, on the left, what the bot
+  already did (muted for how long and until when, or since when that is over; a warning when it couldn't delete the
+  message; without a message, writing blocked until someone decides) and the link to the message, and on the right the
+  buttons. The buttons have an icon and a label and run from the mildest to the strongest, one color per strength:
+  outlines (`--pn-act-*`) in green Ignore and Release, blue Delete, yellow Kick and End grant, orange Ban, then Ban
+  all filled in red (`--pn-ban-all-*`). They are a 40px row, or two columns of 44px under 500px. Every button but
+  Ignore and Release asks first. The bot's own answer shows in the dialog when it refuses, and a card someone else
+  decided leaves with a notice. After an answer that got lost, like after a timeout, it says to check the card in
+  Telegram first. Without a linked Telegram account the cards have no buttons and one notice says why. The page
+  reloads every 30 seconds. A Handled row opens its card in a dialog that reads in the same order: a band in the color
+  of the outcome says how it ended, by whom, when and where; then the person, the group and the message as on the
+  card; then why the card was there. No label and value rows. Handled and Log are Lists built alike: the person with
+  their avatar, what belongs together on two lines in one column (the kind over the group, the group over the reason,
+  the time over a mute's end), and last the outcome or action as a badge as wide as its column, the only color in the
+  row.
 - **Telegram user messages**: a spaced feed with the group above each message, a borderless message bubble, and
   the timestamp and Telegram link below. Chat IDs stay in the group tooltip; message IDs name the accessible link.
   Message text preserves line breaks and wraps long words and URLs.

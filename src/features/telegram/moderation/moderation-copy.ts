@@ -1,5 +1,6 @@
 import type { StatusTone } from "@/components/primitives"
 
+import { formatDateTime, pluralize } from "../../../lib/format.ts"
 import type {
   ActResult,
   ItemAction,
@@ -257,6 +258,59 @@ const SOURCE = {
   member_join: "joined",
   message: "wrote in",
 } satisfies Record<NonNullable<ModerationItem["review"]>["source"], string>
+
+const MINUTE_MS = 60_000
+
+/** "10 minutes", "1 day", "1 hour 30 minutes". Past an hour, to the nearest five minutes. */
+function lengthOf(ms: number) {
+  const exact = Math.max(1, Math.round(ms / MINUTE_MS))
+  const minutes = exact < 60 ? exact : Math.round(exact / 5) * 5
+  const parts: [number, string][] = [
+    [Math.floor(minutes / 1440), "day"],
+    [Math.floor((minutes % 1440) / 60), "hour"],
+    [minutes % 60, "minute"],
+  ]
+  return parts.flatMap(([count, unit]) => (count > 0 ? [pluralize(count, unit)] : [])).join(" ")
+}
+
+export type BotStep = { step: "muted" | "held" | "not_deleted"; text: string; note?: string }
+
+/**
+ * What the filter already did by itself before asking, and for how long. It always deletes the message, so only a failure
+ * is worth saying.
+ */
+export function botSteps(
+  { expiresAt, openedAt, resolution, review }: Pick<ModerationItem, "expiresAt" | "openedAt" | "resolution" | "review">,
+  now: Date
+): BotStep[] {
+  if (!review) return []
+  const waiting = resolution === null && expiresAt > now
+  // Without a message there is no timed mute: the bot lets the person in, but not write.
+  if (review.source !== "message")
+    return [
+      waiting
+        ? { step: "held", text: "Writing blocked", note: "until someone decides" }
+        : { step: "held", text: "Writing blocked while the card waited" },
+    ]
+  const steps: BotStep[] = []
+  const { messageDeleted, mutedUntil } = review
+  if (mutedUntil) {
+    const muted: BotStep = {
+      step: "muted",
+      text: `Muted for ${lengthOf(mutedUntil.getTime() - openedAt.getTime())}`,
+    }
+    // The decision lifts the mute or replaces it with a ban, so its end only matters before.
+    if (waiting) muted.note = `${mutedUntil > now ? "until" : "over since"} ${formatDateTime(mutedUntil)}`
+    steps.push(muted)
+  }
+  if (messageDeleted === false)
+    steps.push({
+      step: "not_deleted",
+      text: "Message not deleted",
+      note: "Telegram didn't let the bot: delete it there",
+    })
+  return steps
+}
 
 /** What the person did, as the words between their name and the group's: "wrote in", "joined". */
 export function deedOf({ review }: Pick<ModerationItem, "review">) {

@@ -8,6 +8,7 @@ import ts from "@typescript/typescript6"
 import {
   actionCopy,
   actOutcome,
+  botSteps,
   logActor,
   newestFirst,
   openTotal,
@@ -146,4 +147,37 @@ test("All shows every kind's open cards together, newest first", () => {
     ["g2", "r2", "s1", "g1", "r1"]
   )
   assert.equal(openTotal({ report: 2, campaign_review: 1, granted_message: 2 }), 5)
+})
+
+test("a review says what the bot already did and for how long, and what it couldn't do", () => {
+  const openedAt = new Date("2026-12-21T10:00:00Z")
+  const after = (minutes) => new Date(openedAt.getTime() + minutes * 60_000)
+  const steps = (review, { now = after(5), ...rest } = {}) =>
+    botSteps(
+      {
+        openedAt,
+        expiresAt: after(30 * 1440),
+        resolution: null,
+        review: { source: "message", messageDeleted: true, mutedUntil: null, ...review },
+        ...rest,
+      },
+      now
+    ).map(({ step, text, note }) => [step, text, note].filter(Boolean).join(" | "))
+
+  assert.deepEqual(steps({ mutedUntil: after(10) }), ["muted | Muted for 10 minutes | until 21 Dec 2026, 11:10"])
+  // Cards often outlast the first short mute: the person can write again.
+  assert.match(steps({ mutedUntil: after(10) }, { now: after(60) })[0], /10 minutes \| over since 21 Dec 2026, 11:10$/)
+  assert.match(steps({ mutedUntil: after(1439) })[0], /^muted \| Muted for 1 day \|/)
+  assert.match(steps({ mutedUntil: after(90) })[0], /^muted \| Muted for 1 hour 30 minutes \|/)
+  assert.match(steps({ messageDeleted: false })[0], /^not_deleted \| Message not deleted/)
+  assert.deepEqual(steps({ messageDeleted: null }), [])
+
+  const resolution = { outcome: "released", at: after(20), via: "telegram", by: null }
+  assert.equal(steps({ mutedUntil: after(1440) }, { resolution })[0], "muted | Muted for 1 day")
+
+  const joined = { source: "member_join", messageDeleted: null }
+  assert.deepEqual(steps(joined), ["held | Writing blocked | until someone decides"])
+  for (const over of [{ resolution }, { now: after(31 * 1440) }])
+    assert.deepEqual(steps(joined, over), ["held | Writing blocked while the card waited"])
+  assert.deepEqual(botSteps({ ...report, review: null }, openedAt), [])
 })
