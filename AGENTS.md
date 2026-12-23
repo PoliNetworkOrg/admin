@@ -19,6 +19,16 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   `:rectify`). Soci reads use `sociReadMiddleware` (`soci:read`).
   The backend independently checks every procedure. `context.backend` forwards a bearer token, never cookies.
 - **Features** (`src/features/<area>/`): pages, dialogs, validation and `*.functions.ts` server functions.
+- **Telegram moderation** (`src/features/telegram/moderation/`, Telegram › Moderation): the cards the bot posts for
+  moderators (user reports, campaign spam reviews, messages sent with a grant), through `moderationApi(context)`, which
+  calls the backend's `tg.moderation.*` and `tg.auditLog.list` through the typed client (types in `moderation.types.ts`,
+  inputs in `moderation.validation.ts`) and serves `moderation.fake.server.ts` in agent mode (`AGENT_BACKEND_TOKEN`
+  calls a local backend instead). Any of `MODERATION_PERMISSIONS` opens the cards; `tg:audit:read` opens the log. A
+  button is pressed in the bot, as the caller's linked Telegram account and with its checks: the page shows
+  `item.actions` and never decides who may act. An action the dashboard doesn't know has no button and an unknown
+  outcome reads as Handled, until the package is bumped. `act` answers with an `error` when nothing was done, or returns
+  a `refusal` when the backend refused before asking the bot; after a `timeout`, or anything it throws (a lost answer),
+  the bot may still do it, so never retry it automatically.
 - **Microsoft 365**: read the member directory with `azure:members:read`, and list groups and their members with
   `azure:groups:read`, both read-only. Group membership is never edited from the dashboard: admitting a socio (People ›
   Soci) adds only that socio's account to Soci, new or existing, from which the IdP derives the Socio role, so adding or

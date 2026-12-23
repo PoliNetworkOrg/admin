@@ -50,6 +50,7 @@ import { Route as DashboardReportsResolvedRouteImport } from './routes/dashboard
 import { Route as DashboardTelegramCapoRouteImport } from './routes/dashboard/telegram/capo'
 import { Route as DashboardTelegramGrantsRouteImport } from './routes/dashboard/telegram/grants'
 import { Route as DashboardTelegramGroupsRouteImport } from './routes/dashboard/telegram/groups'
+import { Route as DashboardTelegramModerationRouteImport } from './routes/dashboard/telegram/moderation'
 import { Route as DashboardWebAcknowledgementsRouteImport } from './routes/dashboard/web/acknowledgements'
 import { Route as DashboardWebAssociationsRouteImport } from './routes/dashboard/web/associations'
 import { Route as DashboardWebDocumentsRouteImport } from './routes/dashboard/web/documents'
@@ -297,6 +298,12 @@ const DashboardTelegramGroupsRoute = DashboardTelegramGroupsRouteImport.update({
   path: '/telegram/groups',
   getParentRoute: () => DashboardRoute,
 } as any)
+const DashboardTelegramModerationRoute =
+  DashboardTelegramModerationRouteImport.update({
+    id: '/telegram/moderation',
+    path: '/telegram/moderation',
+    getParentRoute: () => DashboardRoute,
+  } as any)
 const DashboardWebAcknowledgementsRoute =
   DashboardWebAcknowledgementsRouteImport.update({
     id: '/acknowledgements',
@@ -541,6 +548,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/telegram/capo': typeof DashboardTelegramCapoRoute
   '/dashboard/telegram/grants': typeof DashboardTelegramGrantsRoute
   '/dashboard/telegram/groups': typeof DashboardTelegramGroupsRoute
+  '/dashboard/telegram/moderation': typeof DashboardTelegramModerationRoute
   '/dashboard/web/acknowledgements': typeof DashboardWebAcknowledgementsRoute
   '/dashboard/web/associations': typeof DashboardWebAssociationsRoute
   '/dashboard/web/documents': typeof DashboardWebDocumentsRoute
@@ -619,6 +627,7 @@ export interface FileRoutesByTo {
   '/dashboard/telegram/capo': typeof DashboardTelegramCapoRoute
   '/dashboard/telegram/grants': typeof DashboardTelegramGrantsRoute
   '/dashboard/telegram/groups': typeof DashboardTelegramGroupsRoute
+  '/dashboard/telegram/moderation': typeof DashboardTelegramModerationRoute
   '/dashboard/web/acknowledgements': typeof DashboardWebAcknowledgementsRoute
   '/dashboard/web/associations': typeof DashboardWebAssociationsRoute
   '/dashboard/web/documents': typeof DashboardWebDocumentsRoute
@@ -699,6 +708,7 @@ export interface FileRoutesById {
   '/dashboard/telegram/capo': typeof DashboardTelegramCapoRoute
   '/dashboard/telegram/grants': typeof DashboardTelegramGrantsRoute
   '/dashboard/telegram/groups': typeof DashboardTelegramGroupsRoute
+  '/dashboard/telegram/moderation': typeof DashboardTelegramModerationRoute
   '/dashboard/web/acknowledgements': typeof DashboardWebAcknowledgementsRoute
   '/dashboard/web/associations': typeof DashboardWebAssociationsRoute
   '/dashboard/web/documents': typeof DashboardWebDocumentsRoute
@@ -780,6 +790,7 @@ export interface FileRouteTypes {
     | '/dashboard/telegram/capo'
     | '/dashboard/telegram/grants'
     | '/dashboard/telegram/groups'
+    | '/dashboard/telegram/moderation'
     | '/dashboard/web/acknowledgements'
     | '/dashboard/web/associations'
     | '/dashboard/web/documents'
@@ -858,6 +869,7 @@ export interface FileRouteTypes {
     | '/dashboard/telegram/capo'
     | '/dashboard/telegram/grants'
     | '/dashboard/telegram/groups'
+    | '/dashboard/telegram/moderation'
     | '/dashboard/web/acknowledgements'
     | '/dashboard/web/associations'
     | '/dashboard/web/documents'
@@ -937,6 +949,7 @@ export interface FileRouteTypes {
     | '/dashboard/telegram/capo'
     | '/dashboard/telegram/grants'
     | '/dashboard/telegram/groups'
+    | '/dashboard/telegram/moderation'
     | '/dashboard/web/acknowledgements'
     | '/dashboard/web/associations'
     | '/dashboard/web/documents'
@@ -1287,6 +1300,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardTelegramGroupsRouteImport
       parentRoute: typeof DashboardRoute
     }
+    '/dashboard/telegram/moderation': {
+      id: '/dashboard/telegram/moderation'
+      path: '/telegram/moderation'
+      fullPath: '/dashboard/telegram/moderation'
+      preLoaderRoute: typeof DashboardTelegramModerationRouteImport
+      parentRoute: typeof DashboardRoute
+    }
     '/dashboard/web/acknowledgements': {
       id: '/dashboard/web/acknowledgements'
       path: '/acknowledgements'
@@ -1600,6 +1620,7 @@ interface DashboardRouteChildren {
   DashboardTelegramCapoRoute: typeof DashboardTelegramCapoRoute
   DashboardTelegramGrantsRoute: typeof DashboardTelegramGrantsRoute
   DashboardTelegramGroupsRoute: typeof DashboardTelegramGroupsRoute
+  DashboardTelegramModerationRoute: typeof DashboardTelegramModerationRoute
   DashboardWhatsappGroupsRoute: typeof DashboardWhatsappGroupsRoute
   DashboardAccountIndexRoute: typeof DashboardAccountIndexRoute
   DashboardAssociationsIndexRoute: typeof DashboardAssociationsIndexRoute
@@ -1655,6 +1676,7 @@ const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardTelegramCapoRoute: DashboardTelegramCapoRoute,
   DashboardTelegramGrantsRoute: DashboardTelegramGrantsRoute,
   DashboardTelegramGroupsRoute: DashboardTelegramGroupsRoute,
+  DashboardTelegramModerationRoute: DashboardTelegramModerationRoute,
   DashboardWhatsappGroupsRoute: DashboardWhatsappGroupsRoute,
   DashboardAccountIndexRoute: DashboardAccountIndexRoute,
   DashboardAssociationsIndexRoute: DashboardAssociationsIndexRoute,

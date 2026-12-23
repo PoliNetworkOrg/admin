@@ -9,7 +9,8 @@ import { getRoleApprovals } from "@/features/people/people-approvals.functions"
 import { getProjectRequestsPendingCount } from "@/features/project-portal/project-review.functions"
 import { getDraftsInApprovalCount } from "@/features/regulations/regulations-manage.functions"
 import { getFeesToReviewCount } from "@/features/soci/soci.functions"
-import { hasPermission, type Permission } from "@/server/permissions"
+import { getModerationPendingCount } from "@/features/telegram/moderation/moderation.functions"
+import { canModerateTelegram, hasPermission, type Permission } from "@/server/permissions"
 
 async function load(count: () => Promise<number>) {
   try {
@@ -30,6 +31,8 @@ export function loadPendingCounts(permissions: readonly string[]): PendingCounts
   return {
     // Reading reports needs the same permission as managing them.
     ...(can("web:reports:manage") && { reports: load(async () => (await getPendingGroupLinkReports()).length) }),
+    // User reports and spam reviews; a message sent with a grant only asks to be looked at.
+    ...(can() && canModerateTelegram(permissions) && { moderation: load(getModerationPendingCount) }),
     ...(can("esign:sign") && { signatures: load(getEsignPendingCount) }),
     // The transfer receipts of this fee year.
     ...(can("soci:read") && { fees: load(getFeesToReviewCount) }),
