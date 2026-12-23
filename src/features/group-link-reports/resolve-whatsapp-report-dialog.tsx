@@ -17,7 +17,7 @@ const LINK_HINT = "Must start with https://chat.whatsapp.com/"
 type ResolveWhatsappReportDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** The reported group as it is now: its link may have changed since the report. */
+  /** The reported group as it is now. */
   group: { id: number; title: string; link: string | null }
   reportedLink: string | null
   /** Closes the reports, once the group has a working link. May throw. */
@@ -36,11 +36,7 @@ export function ResolveWhatsappReportDialog({
 }: ResolveWhatsappReportDialogProps) {
   const editGroup = useServerFn(editWhatsappGroup)
   const linkId = `${useId()}-link`
-  // Already replaced from the group's page: confirming that link is enough.
-  const [initialLink] = useState(() =>
-    group.link && !(reportedLink && isSameWhatsappInvite(group.link, reportedLink)) ? group.link : ""
-  )
-  const [link, setLink] = useState(initialLink)
+  const [link, setLink] = useState("")
   const [error, setError] = useState<string | null>(null)
   /** Saved by an attempt that then failed to close the report: trying again doesn't save it twice. */
   const [savedLink, setSavedLink] = useState(group.link)
@@ -86,15 +82,11 @@ export function ResolveWhatsappReportDialog({
     <FormDialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Resolve broken link"
-      description={
-        initialLink
-          ? `The link of ${group.title} has changed since this report. Check that it works, or enter another one.`
-          : `Enter the new invite link of ${group.title}. It replaces the broken one, and the report is marked as resolved.`
-      }
+      title="Update link"
+      description={`Enter the new invite link of ${group.title}. It replaces the broken one, and the report is marked as resolved.`}
       noun="link"
-      dirty={link !== initialLink}
-      submitLabel={initialLink && link.trim() === initialLink ? "Resolve" : "Update link"}
+      dirty={link !== ""}
+      submitLabel="Update link"
       onSubmit={submit}
       finalFocus={finalFocus}
     >

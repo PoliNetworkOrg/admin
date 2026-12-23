@@ -6,6 +6,7 @@ import {
   ExternalLink,
   FolderSearch,
   Inbox,
+  Link2,
   Maximize2,
   Minimize2,
   TriangleAlert,
@@ -329,15 +330,18 @@ export function ReportsPage({
   }
 
   /**
-   * A broken WhatsApp link is resolved by entering the new one. Telegram links belong to the bot, and a missing group is
-   * added from its own page: those are only marked as resolved, like a WhatsApp group that is gone or not editable.
+   * The group whose link the row's button updates: a broken WhatsApp link is resolved by entering the new one.
+   * Telegram links belong to the bot, and a missing group is added from its own page: those are only marked as
+   * resolved, like a WhatsApp group that is gone or not editable.
    */
+  function replaceableGroup({ latest: { reportType, type, groupId } }: ReportGroup) {
+    return canEditWhatsapp && reportType === "broken_link" && type === "wa"
+      ? whatsappGroups.find(({ id }) => id === groupId)
+      : undefined
+  }
+
   function startResolve(report: ReportGroup, trigger: HTMLElement) {
-    const { reportType, type, groupId } = report.latest
-    const group =
-      canEditWhatsapp && reportType === "broken_link" && type === "wa"
-        ? whatsappGroups.find(({ id }) => id === groupId)
-        : undefined
+    const group = replaceableGroup(report)
     if (!group) {
       void settle(report, "resolve", trigger)
       return
@@ -528,12 +532,16 @@ export function ReportsPage({
                       <Button
                         variant="outline"
                         size="sm"
-                        aria-label={`Resolve report for ${reference(group.latest) ?? "this group"}`}
+                        aria-label={`${replaceableGroup(group) ? "Update link" : "Resolve report"} for ${reference(group.latest) ?? "this group"}`}
                         onClick={(event) => startResolve(group, event.currentTarget)}
                         className={cn(buttonMotion, "ml-1 h-9 px-2.5")}
                       >
-                        <Check aria-hidden data-icon="inline-start" />
-                        Resolve
+                        {replaceableGroup(group) ? (
+                          <Link2 aria-hidden data-icon="inline-start" />
+                        ) : (
+                          <Check aria-hidden data-icon="inline-start" />
+                        )}
+                        {replaceableGroup(group) ? "Update link" : "Resolve"}
                       </Button>
                     </>
                   )
@@ -541,7 +549,7 @@ export function ReportsPage({
                   ? (group) => <OpenReportedLink report={group.latest} />
                   : undefined
             }
-            actionsWidth={canSettle ? 292 : 88}
+            actionsWidth={canSettle ? 316 : 88}
             pagination={{
               page: currentPage,
               pageSize,
