@@ -7,6 +7,7 @@ import { withAssociationEmail } from "./portal-form.ts"
 import type { PortalApi, PortalEventsApi } from "./portal.api.server"
 import * as C from "./portal.contract.ts"
 import { type CalendarEvent, createEventService, memoryEventStore } from "./portal.fake-events.server.ts"
+import { createHomeService, homeSampleRecords } from "./portal.fake-home.server.ts"
 import {
   createAssociationService,
   type Mail,
@@ -72,7 +73,16 @@ function course(
 export function createPortalFixture(
   user: User,
   scenario: Scenario,
-  { samples = false, catalogue = SAMPLE_CATALOGUE }: { samples?: boolean; catalogue?: C.CatalogueCourse[] } = {}
+  {
+    samples = false,
+    homeSamples = false,
+    catalogue = SAMPLE_CATALOGUE,
+  }: {
+    samples?: boolean
+    /** With `samples`, the associations that give "Da fare" every kind of item (`homeSampleRecords`): agent mode's. */
+    homeSamples?: boolean
+    catalogue?: C.CatalogueCourse[]
+  } = {}
 ) {
   const dashboardUrl = new URL("http://localhost")
   // One contact of each visibility; the one only PoliNetwork sees names a representative (Sara Conti), so revoking her
@@ -291,6 +301,9 @@ export function createPortalFixture(
       collaboration: { open: true, contactId: betaCollaborations, updatedAt: new Date().toISOString() },
     })
   }
+  // Every "Da fare" kind has a sample (`homeSampleRecords`).
+  if (samples && homeSamples)
+    for (const record of homeSampleRecords(user, scenario, profile)) records.set(record.id, record)
   const store: Store = {
     list: async () => structuredClone([...records.values()]),
     get: async (id) => structuredClone(records.get(id) ?? null),
@@ -410,6 +423,7 @@ export function createPortalFixture(
   return {
     service,
     events,
+    home: createHomeService(store, events),
     /** As the backend's: `override` is an operator who also holds `associations:override` (the Master Admin). */
     viewer(user: User, permissions: readonly string[]): Viewer {
       const operator =
@@ -424,8 +438,9 @@ export function createPortalFixture(
 }
 
 /**
- * Sample events: Alfa's own in each step of the review, one of Beta's that Alfa co-organizes, and two of the
- * Direttivo's: PoliNetwork's own, published, and one it prepared for Alfa, waiting for Alfa's confirmation.
+ * Sample events: Alfa's own in each step of the review (the approved one within the week, an upcoming item in "Da fare"),
+ * one of Beta's that Alfa co-organizes, and two of the Direttivo's: PoliNetwork's own, published, and one it prepared
+ * for Alfa, waiting for Alfa's confirmation.
  */
 function sampleEvents(alfa: string, author: C.Member, beta: string, chessPoster: string): CalendarEvent[] {
   const now = Date.now()
@@ -547,7 +562,7 @@ function sampleEvents(alfa: string, author: C.Member, beta: string, chessPoster:
     ],
   })
   return [
-    event("cc10b8fc-17c8-4938-b184-1e2f78b19bd3", "Torneo di scacchi", 10, "approved", alfa, author, [], {
+    event("cc10b8fc-17c8-4938-b184-1e2f78b19bd3", "Torneo di scacchi", 5, "approved", alfa, author, [], {
       poster: chessPoster,
       descriptionIt:
         "Un pomeriggio di partite a scacchi aperto a chiunque voglia mettersi alla prova. Ci troviamo a Milano Leonardo. Le iscrizioni si fanno sul posto.",
@@ -590,7 +605,7 @@ const fixtures = new Map<string, ReturnType<typeof createPortalFixture>>()
 function fixtureFor(user: User, scenario: Scenario) {
   let fixture = fixtures.get(scenario)
   if (!fixture) {
-    fixture = createPortalFixture(user, scenario, { samples: true })
+    fixture = createPortalFixture(user, scenario, { samples: true, homeSamples: true })
     fixtures.set(scenario, fixture)
   }
   return fixture
@@ -626,6 +641,7 @@ export function fakePortalApi(user: User, permissions: readonly string[], scenar
     list: () => service.list(viewer),
     directory: () => service.directory(viewer),
     count: async () => ({ count: (await service.directory(viewer)).length }),
+    home: () => fixture.home.home(viewer),
     courses: () => service.courses(viewer),
     get: ({ id }) => service.get(viewer, id),
     create: async (input) => service.create(viewer, C.createSchema.parse(input)),

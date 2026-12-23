@@ -33,6 +33,7 @@ export function portalApi(context: Context): PortalApi {
     list: () => portal.list.query(),
     directory: () => portal.directory.query(),
     count: () => portal.count.query(),
+    home: () => portal.home.query(),
     courses: () => portal.courses.query(),
     get: (input) => portal.get.query(input),
     create: (input) => portal.create.mutate(input),

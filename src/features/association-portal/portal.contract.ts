@@ -67,6 +67,17 @@ export type ContactFunction = Contact["function"]
 export type ContactVisibility = Contact["visibility"]
 /** Whether the association is open to collaborations, and the contact other associations write to (any visibility). */
 export type Collaboration = Detail["collaboration"]
+/**
+ * What needs the account's attention across every association they deal with ("Da fare"), computed from current state on
+ * every call, sorted by urgency, then `at`, then name. `counters` only for approvers, each only with the permission
+ * that reviews its queue: a counter that is absent has no tile.
+ */
+export type Home = PortalOutput["home"]
+export type HomeItem = Home["items"][number]
+export type HomeItemKind = HomeItem["kind"]
+/** "action": someone waits on this account. "todo": unfinished work. "info": no action needed. */
+export type HomeUrgency = HomeItem["urgency"]
+export type HomeCounters = NonNullable<Home["counters"]>
 
 const storedText = (schema: z.ZodType<string, string>) =>
   schema.refine(
