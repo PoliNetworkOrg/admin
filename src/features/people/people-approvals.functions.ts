@@ -10,6 +10,11 @@ export const getRoleApprovals = createServerFn({ method: "GET" })
   .middleware([peopleReadMiddleware])
   .handler(async ({ context }) => (await peopleApi(context)).listApprovals())
 
+/** How many roles wait for approval, for the navigation. */
+export const getRoleApprovalsCount = createServerFn({ method: "GET" })
+  .middleware([peopleReadMiddleware])
+  .handler(async ({ context }) => (await peopleApi(context)).countApprovals())
+
 /** Pending roles on records not linked yet whose assigner couldn't give them now, to fix before invites go out. */
 export const checkPendingRoles = createServerFn({ method: "GET" })
   .middleware([peopleReadMiddleware])

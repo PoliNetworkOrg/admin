@@ -60,4 +60,4 @@ export const getFeeFile = createServerFn({ method: "GET" })
 /** The receipts waiting for review this fee year: the count next to Soci › Fees in the panel. */
 export const getFeesToReviewCount = createServerFn({ method: "GET" })
   .middleware([sociReadMiddleware])
-  .handler(async ({ context }) => (await (await sociApi(context)).fees.list({ status: "uploaded" })).totals.uploaded)
+  .handler(async ({ context }) => (await (await sociApi(context)).fees.totals()).totals.uploaded)

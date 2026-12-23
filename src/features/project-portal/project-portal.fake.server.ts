@@ -1421,6 +1421,10 @@ export function fakeProjectPortalApi(user: User, permissions: readonly string[],
   const review = <T>(run: () => T) => (viewer.reviewer ? run() : forbidden())
   return {
     directory: async () => service.directory(viewer),
+    counts: async () => {
+      const directory = service.directory(viewer)
+      return { total: directory.length, withOwners: directory.filter((project) => project.hasOwners).length }
+    },
     mine: async () => service.mine(viewer),
     home: async () => service.home(viewer),
     get: async (input) => service.get(viewer, input.projectId),
