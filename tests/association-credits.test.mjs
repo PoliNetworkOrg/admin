@@ -360,6 +360,26 @@ void test("sending is refused over the balance, less what the submitted requests
   assert.deepEqual(plain((await f.credits.account(f.responsible, ALFA)).expected), { general: 200, bonus: 75 })
 })
 
+void test("a request still to send is priced with the bonus the submitted ones leave, as when it is sent", async () => {
+  const f = fixture()
+  const targets = [{ kind: "courseBroadcast", courseCode: 531 }]
+  const draft = async () => {
+    const id = randomUUID()
+    await f.promotions.create(f.responsible, { id, associationId: ALFA, content: content(targets) })
+    return f.promotions.get(f.responsible, id)
+  }
+  const buckets = (p) => p.cost.breakdown.map((line) => line.bucket)
+  // 1 of bonus, 0,25 expected by the submitted requests: the first 0,5 fits, a second one doesn't.
+  const first = await draft()
+  assert.deepEqual(buckets(first), ["bonus"])
+  await f.promotions.command(f.responsible, { action: "submit", id: first.id, revision: first.revision })
+  assert.deepEqual(buckets(await f.promotions.get(f.responsible, first.id)), ["bonus"])
+  const second = await draft()
+  assert.deepEqual(buckets(second), ["general"])
+  await f.promotions.command(f.responsible, { action: "submit", id: second.id, revision: second.revision })
+  assert.equal((await f.credits.account(f.responsible, ALFA)).expected.general, 200)
+})
+
 void test("approval prices every other target, debits both buckets, and a rejection gives them back", async () => {
   const f = fixture()
   let p = await f.promotions.get(f.reviewer, PRICED)
@@ -657,6 +677,9 @@ void test("an adjustment or a sanction sent again with its id counts once", asyn
   const before = await f.credits.account(f.manager, ALFA)
   await f.credits.sanction(f.manager, sanction)
   assert.deepEqual(plain(await f.credits.account(f.manager, ALFA)), plain(before))
+  const other = await refusal(f.credits.sanction(f.manager, { ...sanction, reason: "Altro" }))
+  assert.equal(other, "This sanction was already recorded with another reason")
+  assert.match(portalSubmissionError(other), /già stata registrata, con un altro motivo/)
 })
 
 void test("with credits off nothing costs, nothing is checked and nothing is debited", async () => {

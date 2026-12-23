@@ -371,6 +371,10 @@ const messages = new Map([
     "This adjustment was already recorded with other values",
     "Questa rettifica è già stata registrata, con altri valori. Chiudi, controlla i movimenti e fanne un’altra se serve.",
   ],
+  [
+    "This sanction was already recorded with another reason",
+    "Questa sanzione è già stata registrata, con un altro motivo. Chiudi e controlla i movimenti.",
+  ],
   ["Semester starts must be different", "Le date di inizio dei semestri devono essere diverse."],
   ["Give an amount", "Indica un importo diverso da zero."],
   ["Choose a day every year has", "Scegli un giorno che esiste in ogni anno (non il 29 febbraio)."],
