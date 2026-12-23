@@ -331,7 +331,9 @@ Labels are verb + object in sentence case ("Add group", "Publish 12 groups").
 
 **Privacy mode** (`sensitive.tsx`, the eye in the top bar). For showing the dashboard to outsiders: a browser
 preference, not an access control. Every letter and digit of a sensitive value is replaced and blurred, so its layout
-stays and nothing readable is left on screen. The server reads the cookie, so the real values never show while loading.
+stays and nothing readable is left on screen. The blur grows slower than the type and every line fades out at both ends,
+so a value is a soft smudge, never a slab or a straight edge. The server reads the cookie, so the real values never show
+while loading.
 
 - **Hidden:** names, emails, usernames, IDs, member numbers, codici fiscali, IBANs, receipts, avatars, messages,
   documents that aren't public, and every total. **Readable:** group titles, teams, roles, labels, public documents and
