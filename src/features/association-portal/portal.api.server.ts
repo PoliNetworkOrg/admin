@@ -19,7 +19,7 @@ type Procedures<Input, Output> = {
 export type PortalApi = Omit<
   Procedures<ApiInput["associationPortal"], ApiOutput["associationPortal"]>,
   // Unused by the dashboard.
-  "lookup" | "delivery"
+  "lookup" | "delivery" | "mergePreview"
 >
 /** The backend's `associationEvents` router. */
 export type PortalEventsApi = Procedures<ApiInput["associationEvents"], ApiOutput["associationEvents"]>

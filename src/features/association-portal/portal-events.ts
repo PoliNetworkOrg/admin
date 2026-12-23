@@ -1,6 +1,7 @@
 import type { StatusTone } from "@/components/primitives"
 
-import type { EventStatus } from "./portal.contract"
+import { contactHistoryText } from "./portal-association-contacts.ts"
+import type { EventStatus } from "./portal.contract.ts"
 
 /** A calendar event's status, as the portal and the search name it. */
 export const eventStatusLabel = {
@@ -61,8 +62,18 @@ const eventLabels = new Map([
   ["Association merged into this one", "Un’altra associazione è stata unita a questa"],
   ["Association deleted", "Associazione eliminata"],
   ["Association restored", "Associazione ripristinata"],
+  // Contacts and collaborations (backend#277): the history names contacts by label and visibility only.
+  ["contacts.saved", "Contatti aggiornati"],
+  ["Open to collaborations", "Associazione aperta a collaborazioni"],
+  ["Closed to collaborations", "Collaborazioni chiuse"],
+  ["Collaboration contact changed", "Contatto per le collaborazioni cambiato"],
 ])
 
 export function eventLabel(action: string) {
   return eventLabels.get(action) ?? action
+}
+
+/** An event's detail as the history shows it: a contacts change in Italian, any other as recorded. */
+export function eventDetail(action: string, detail: string) {
+  return action === "contacts.saved" ? contactHistoryText(detail) : detail
 }

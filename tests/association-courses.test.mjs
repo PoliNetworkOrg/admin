@@ -33,7 +33,13 @@ const PROFILE = {
 }
 
 void test("a profile sent without courses and campuses has none", () => {
-  assert.deepEqual(profileSchema.parse(PROFILE), { ...PROFILE, courses: [], crossProgramme: false, campuses: [] })
+  assert.deepEqual(profileSchema.parse(PROFILE), {
+    ...PROFILE,
+    courses: [],
+    crossProgramme: false,
+    campuses: [],
+    contacts: [],
+  })
 })
 
 void test("the profile lists at most 20 courses and 6 campuses, each once", () => {
@@ -202,6 +208,16 @@ void test("the course filter shows a degree under two codes once, and finds the 
     results.map((entry) => entry.name),
     ["Nuovo", "Vecchio"]
   )
+})
+
+void test("a course chosen by its other code without the catalogue stays chosen when the catalogue is back", () => {
+  const vecchio = { courses: [358], crossProgramme: false, campuses: [] }
+  const chosen = { course: 358, campus: null }
+  assert.deepEqual(offeredCourseFilter(chosen, courseFilterOptions([vecchio], null)), chosen)
+  assert.deepEqual(offeredCourseFilter(chosen, courseFilterOptions([vecchio], catalogue)), {
+    course: 531,
+    campus: null,
+  })
 })
 
 void test("a filter choice no longer offered filters nothing", () => {

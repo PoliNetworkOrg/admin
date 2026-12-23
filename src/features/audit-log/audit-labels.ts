@@ -1,3 +1,5 @@
+import { z } from "zod"
+
 import type { StatusTone } from "@/components/primitives/status-badge"
 import type { AuditArea, AuditEvent, AuditOutcome } from "@/lib/api/types"
 
@@ -275,6 +277,22 @@ export function actionLabel(action: string) {
     .replace(/([a-z])([A-Z])/g, "$1 $2")
     .toLowerCase()
   return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+/**
+ * `associationPortal.command` records which command ran in its input's `action`: those with a name of their own.
+ * Every other command reads as the procedure ("Changed association").
+ */
+const portalCommand = z.object({ action: z.string() })
+const PORTAL_COMMANDS = new Map([
+  ["contacts", "Changed association contacts"],
+  ["collaboration", "Changed association collaborations"],
+])
+
+/** An event's action, named by the command it ran where the procedure runs many ("Changed association contacts"). */
+export function eventActionLabel(event: Pick<AuditEvent, "action" | "input">) {
+  const command = event.action === "associationPortal.command" ? portalCommand.safeParse(event.input) : null
+  return (command?.success && PORTAL_COMMANDS.get(command.data.action)) || actionLabel(event.action)
 }
 
 function isArea(value: string): value is AuditArea {

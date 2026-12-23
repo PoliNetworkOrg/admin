@@ -252,9 +252,19 @@ const messages = new Map([
   ],
   ["List each course once", "Indica ogni corso di studio una volta sola."],
   ["List each campus once", "Indica ogni sede una volta sola."],
+  // Contacts and the collaboration flag (backend#277).
+  [
+    "Contact linked to someone who doesn't represent the association",
+    "Il contatto è collegato a una persona che non rappresenta più l’associazione: scegli un referente attivo o nessuno.",
+  ],
+  [
+    "Choose one of the association's contacts",
+    "Scegli uno dei contatti dell’associazione. Ricarica la pagina e riprova.",
+  ],
+  ["List each contact once", "Ogni contatto può comparire una volta sola. Ricarica la pagina e riprova."],
 ])
 
-/** Refusals that name a course code or a campus: one Italian sentence each, whatever they name. */
+/** Refusals that name a course code, a campus or a limit: one Italian sentence each, whatever they name. */
 const patterns: [RegExp, string][] = [
   [
     /^Unknown course \S+$/,
@@ -265,6 +275,12 @@ const patterns: [RegExp, string][] = [
     "Uno dei corsi di studio scelti non è più attivo e non si può aggiungere di nuovo: toglilo e riprova.",
   ],
   [/^Unknown campus .+$/, "Una delle sedi scelte non è più disponibile: toglila e riprova."],
+  // The limits on contacts, whatever number the backend names.
+  [/^An association can have at most \d+ public contacts$/, "Hai raggiunto il numero massimo di contatti pubblici."],
+  [
+    /^An association can have at most \d+ non-public contacts$/,
+    "Hai raggiunto il numero massimo di contatti non pubblici, contando quelli in attesa di diventare pubblici.",
+  ],
 ]
 
 const translated = new Set([...messages.values(), ...patterns.map(([, italian]) => italian)])

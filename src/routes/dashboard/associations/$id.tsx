@@ -13,15 +13,19 @@ import {
   getPortalSupportContacts,
 } from "@/features/association-portal/portal.functions"
 
-const portalTabs = z.enum(["home", "profile", "events", "requests", "members", "activity"])
-/** `created`: just registered from the list, so the page confirms it before suggesting the next step. */
-type PortalDetailSearch = { tab?: z.infer<typeof portalTabs>; request?: string; created?: boolean }
+const portalTabs = z.enum(["home", "profile", "contacts", "events", "requests", "members", "activity"])
+/**
+ * `created`: just registered from the list, so the page confirms it before suggesting the next step. `contact`: a
+ * contact to highlight in the Contatti tab.
+ */
+type PortalDetailSearch = { tab?: z.infer<typeof portalTabs>; request?: string; created?: boolean; contact?: string }
 
 export const Route = createFileRoute("/dashboard/associations/$id")({
   validateSearch: (search): PortalDetailSearch => ({
     tab: portalTabs.safeParse(search.tab).data,
     request: z.uuid().safeParse(search.request).data,
     created: z.literal(true).safeParse(search.created).data,
+    contact: z.uuid().safeParse(search.contact).data,
   }),
   loader: async ({ params }) => {
     const parsed = refSchema.safeParse(params)

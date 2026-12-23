@@ -250,6 +250,7 @@ const comparisonProfile = {
   courses: [],
   crossProgramme: false,
   campuses: [],
+  contacts: [],
 }
 
 void test("the profile comparison identifies visible changes, additions and removals", () => {
@@ -275,6 +276,7 @@ void test("the profile comparison identifies visible changes, additions and remo
     courses: null,
     crossProgramme: null,
     campuses: null,
+    contacts: null,
   })
 })
 
@@ -323,6 +325,7 @@ void test("the profile comparison preserves duplicate links and recognises order
     courses: null,
     crossProgramme: null,
     campuses: null,
+    contacts: null,
   })
 })
 
@@ -989,9 +992,10 @@ void test("every refusal the portal fixture shares with the backend has an Itali
   // The fixture throws the backend's own messages, so a refusal added to both without a translation fails here.
   const messages = new Set()
   for (const file of ["portal.fake-service.server.ts", "portal.fake-events.server.ts", "portal.fake.server.ts"]) {
-    const source = (
-      await readFile(new URL(`../src/features/association-portal/${file}`, import.meta.url), "utf8")
-    ).replaceAll("${MAX_REPRESENTATIVES}", "10")
+    const source = (await readFile(new URL(`../src/features/association-portal/${file}`, import.meta.url), "utf8"))
+      .replaceAll("${MAX_REPRESENTATIVES}", "10")
+      .replaceAll("${MAX_PUBLIC_CONTACTS}", "10")
+      .replaceAll("${MAX_OTHER_CONTACTS}", "20")
     const calls = [...source.matchAll(/(?<!function )\bfail\(|new TRPCError\(/g)].map((m) =>
       argumentsOf(source, m.index + m[0].length - 1)
     )
@@ -1755,4 +1759,5 @@ const PROFILE = {
   courses: [],
   crossProgramme: false,
   campuses: [],
+  contacts: [],
 }

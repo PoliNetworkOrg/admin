@@ -75,6 +75,40 @@ export function createPortalFixture(
   { samples = false, catalogue = SAMPLE_CATALOGUE }: { samples?: boolean; catalogue?: C.CatalogueCourse[] } = {}
 ) {
   const dashboardUrl = new URL("http://localhost")
+  // One contact of each visibility; the one only PoliNetwork sees names a representative (Sara Conti), so revoking her
+  // flags it "Da aggiornare".
+  const presidency: C.PublicContact = {
+    id: "5b1f1c7e-2f6a-4d0c-9e3b-0a7c1d2e3f41",
+    function: "presidency",
+    label: "Presidenza",
+    email: "presidenza@associazione.example.org",
+    name: "",
+    phone: "",
+    visibility: "public",
+    linkedSub: null,
+  }
+  const alfaContacts: C.Contact[] = [
+    {
+      id: "6c2a2d8f-3a7b-4e1d-8f4c-1b8d2e3f4a52",
+      function: "events",
+      label: "Ufficio eventi",
+      email: "eventi@associazione.example.org",
+      name: "",
+      phone: "",
+      visibility: "associations",
+      linkedSub: null,
+    },
+    {
+      id: "7d3b3e90-4b8c-4f2e-9a5d-2c9e3f4a5b63",
+      function: "communication",
+      label: "Comunicazione",
+      email: "sara@associazione.example.org",
+      name: "Sara Conti",
+      phone: "+39 333 123 4567",
+      visibility: "polinetwork",
+      linkedSub: "sample-collaborator",
+    },
+  ]
   dashboardUrl.port = process.env.PORT ?? "3001"
   const records = new Map<string, Record>()
   const created = new Map<string, { id: string; fingerprint?: string }>()
@@ -100,6 +134,7 @@ export function createPortalFixture(
     courses: samples ? [531, 481] : [],
     crossProgramme: false,
     campuses: samples ? ["Milano Leonardo"] : [],
+    contacts: samples ? [presidency] : [],
   }
   const id = samples ? "ad324998-e174-40f9-bf42-a8edb86a5b31" : randomUUID()
   const member =
@@ -144,6 +179,20 @@ export function createPortalFixture(
           // Drops the course no longer offered, adds the master's degree and a campus.
           courses: [531, 542],
           campuses: ["Milano Leonardo", "Cremona"],
+          // Changes the presidency's address and adds a public contact for events.
+          contacts: [
+            { ...presidency, email: "presidente@associazione.example.org", name: "Giulia Bianchi" },
+            {
+              id: "8e4c4fa1-5c9d-4a3f-8b6e-3daf4a5b6c74",
+              function: "events",
+              label: "Eventi",
+              email: "eventi@associazione.example.org",
+              name: "",
+              phone: "",
+              visibility: "public",
+              linkedSub: null,
+            },
+          ],
         },
       },
       {
@@ -181,6 +230,8 @@ export function createPortalFixture(
     invitations: [],
     notes: "",
     commands: [],
+    contacts: samples ? alfaContacts : [],
+    collaboration: { open: false, contactId: null, updatedAt: null },
   })
   const partnerId = "911846f9-c589-4b6c-9892-ffdeaafcfc7f"
   if (samples) {
@@ -196,7 +247,10 @@ export function createPortalFixture(
       courses: [],
       crossProgramme: true,
       campuses: ["Milano Bovisa", "Milano Leonardo"],
+      contacts: [{ ...presidency, id: "9f5d5ab2-6dae-4b40-9c7f-4eb05b6c7d85", email: "presidenza@beta.example.org" }],
     }
+    // Open to collaborations, through a contact only representatives of active associations see.
+    const betaCollaborations = "a06e6bc3-7ebf-4c51-8d80-5fc16c7d8e96"
     records.set(partnerId, {
       id: partnerId,
       legacyId: 2,
@@ -212,6 +266,29 @@ export function createPortalFixture(
       invitations: [],
       notes: "",
       commands: [],
+      contacts: [
+        {
+          id: betaCollaborations,
+          function: "collaborations",
+          label: "Collaborazioni",
+          email: "collaborazioni@beta.example.org",
+          name: "",
+          phone: "",
+          visibility: "associations",
+          linkedSub: null,
+        },
+        {
+          id: "b17f7cd4-8fc0-4d62-9e91-60d27d8e9fa7",
+          function: "other",
+          label: "Tesoreria",
+          email: "tesoreria@beta.example.org",
+          name: "",
+          phone: "",
+          visibility: "polinetwork",
+          linkedSub: null,
+        },
+      ],
+      collaboration: { open: true, contactId: betaCollaborations, updatedAt: new Date().toISOString() },
     })
   }
   const store: Store = {
@@ -547,12 +624,13 @@ export function fakePortalApi(user: User, permissions: readonly string[], scenar
       return { url: FAKE_LOGO }
     },
     list: () => service.list(viewer),
-    directory: () => service.directory(),
-    count: async () => ({ count: (await service.directory()).length }),
+    directory: () => service.directory(viewer),
+    count: async () => ({ count: (await service.directory(viewer)).length }),
     courses: () => service.courses(viewer),
     get: ({ id }) => service.get(viewer, id),
     create: async (input) => service.create(viewer, C.createSchema.parse(input)),
-    command: async (input) => {
+    command: async (raw) => {
+      const input = C.commandSchema.parse(raw)
       // As the backend's router: only a contact PoliNetwork lists now, checked after replaying a retry.
       let unlistedContact = false
       if (input.action === "access" && input.verification?.method === "message") {

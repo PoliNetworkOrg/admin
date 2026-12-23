@@ -9,6 +9,7 @@ import {
   ClipboardList,
   Globe2,
   House,
+  Mail,
   UsersRound,
 } from "lucide-react"
 import { type ReactNode, useRef, useState } from "react"
@@ -39,8 +40,9 @@ import { Button } from "@/components/ui/button"
 
 import { EventsTab } from "./portal-calendar"
 import { accessMessage, mailtoHref, SupportContactsLine, whatsappHref } from "./portal-contacts"
+import { ContactsTab } from "./portal-contacts-tab"
 import { portalSubmissionError } from "./portal-errors"
-import { eventLabel } from "./portal-events"
+import { eventDetail, eventLabel } from "./portal-events"
 import {
   cleanProfile,
   linkNumbers,
@@ -132,7 +134,7 @@ export function PortalDetail({
   const [destination, setDestination] = useState<string | null>(null)
   const [redirectReason, setRedirectReason] = useState("")
   const review = useServerFn(reviewPortalAssociation)
-  const { tab: selectedTab, request, created } = detailRoute.useSearch()
+  const { tab: selectedTab, request, created, contact: highlightedContact } = detailRoute.useSearch()
   const navigate = detailRoute.useNavigate()
   const fullRecord = a.operator || !!a.role
   // As the backend: the profile of an association not registered yet goes to PoliNetwork with or after its registration.
@@ -141,6 +143,7 @@ export function PortalDetail({
   // Fall back from a tab the association doesn't offer (from an old link), like the nav below.
   const availableTab =
     (selectedTab === "events" && !events) ||
+    (selectedTab === "contacts" && !a.registered) ||
     ((selectedTab === "home" || selectedTab === "members") && !a.registered) ||
     (selectedTab === "home" && a.deletedAt)
       ? undefined
@@ -222,14 +225,18 @@ export function PortalDetail({
   const notesConflict = savedNotes !== notesBase
   const [lookingUp, setLookingUp] = useState(false)
   const [busy, setBusy] = useState(false)
-  /** `links`: the profile's link numbers in the form (`linkNumbers`), for a save that dropped empty rows. */
+  /**
+   * `links`: the profile's link numbers in the form (`linkNumbers`), for a save that dropped empty rows. `done`: the
+   * confirmation to show, in place of the action's own.
+   */
   async function run(
     action: Action,
     {
       links,
       commandId = crypto.randomUUID(),
       revision = a.revision,
-    }: { links?: number[]; commandId?: string; revision?: number } = {}
+      done,
+    }: { links?: number[]; commandId?: string; revision?: number; done?: string } = {}
   ) {
     const command = parseForm(
       commandSchema,
@@ -245,11 +252,12 @@ export function PortalDetail({
     else await change({ data: command })
     if (await reload()) {
       appToast.success(
-        action.action === "submit" || action.action === "reply" || action.action === "membership"
-          ? "Richiesta inviata a PoliNetwork."
-          : action.action === "review"
-            ? "Decisione registrata."
-            : (directDone[action.action] ?? "Modifica salvata.")
+        done ??
+          (action.action === "submit" || action.action === "reply" || action.action === "membership"
+            ? "Richiesta inviata a PoliNetwork."
+            : action.action === "review"
+              ? "Decisione registrata."
+              : (directDone[action.action] ?? "Modifica salvata."))
       )
     }
   }
@@ -665,6 +673,7 @@ export function PortalDetail({
               tabs={[
                 ...(a.registered && !a.deletedAt ? [{ id: "home", label: "Home", icon: House } as const] : []),
                 { id: "profile", label: "Scheda pubblica", icon: Globe2 },
+                ...(a.registered ? [{ id: "contacts", label: "Contatti", icon: Mail } as const] : []),
                 ...(events ? [{ id: "events", label: "Eventi", icon: CalendarDays } as const] : []),
                 { id: "requests", label: "Richieste", icon: ClipboardList },
                 ...(a.registered ? [{ id: "members", label: "Referenti", icon: UsersRound } as const] : []),
@@ -760,6 +769,29 @@ export function PortalDetail({
                 </section>
               )}
             </div>
+          )}
+          {tab === "contacts" && a.registered && (
+            <ContactsTab
+              association={a}
+              // As the backend: its representatives and the Direttivo, only while the association is active.
+              editable={!a.deletedAt && a.status === "active" && (a.operator || !!a.role)}
+              collaborate={!a.deletedAt && a.status === "active" && !!a.role}
+              highlight={highlightedContact}
+              onSaveContacts={(contacts, done) => run({ action: "contacts", contacts }, { done })}
+              onCollaboration={(open, contactId) =>
+                run(
+                  { action: "collaboration", open, contactId },
+                  {
+                    done:
+                      open === a.collaboration.open
+                        ? "Contatto per le collaborazioni salvato."
+                        : open
+                          ? "Associazione aperta a collaborazioni."
+                          : "Collaborazioni chiuse.",
+                  }
+                )
+              }
+            />
           )}
           {tab === "events" && events === "unavailable" && (
             <InlineAlert tone="danger">Impossibile caricare gli eventi. Ricarica la pagina tra poco.</InlineAlert>
@@ -976,7 +1008,11 @@ export function PortalDetail({
                           </div>
                         )}
                       {q.profile && showProfile && compareTo && (
-                        <ProfileComparison published={compareTo} proposed={q.profile} />
+                        <ProfileComparison
+                          published={compareTo}
+                          proposed={q.profile}
+                          personal={a.operator || !!a.role}
+                        />
                       )}
                       {evidence.explanation && (
                         <div className="space-y-1.5">
@@ -1424,7 +1460,7 @@ export function PortalDetail({
                     </p>
                     {e.detail && (
                       <p>
-                        <Sensitive>{e.detail}</Sensitive>
+                        <Sensitive>{eventDetail(e.action, e.detail)}</Sensitive>
                       </p>
                     )}
                   </div>
@@ -1720,7 +1756,7 @@ export function PortalDetail({
           open={merging}
           onOpenChange={setMerging}
           title="Unisci a un’altra associazione"
-          description={`${a.name} viene eliminata: i suoi referenti e i suoi eventi passano all’associazione che scegli, che tiene la propria scheda. Non si può annullare.`}
+          description={`${a.name} viene eliminata: i suoi referenti e i suoi eventi passano all’associazione che scegli, che tiene la propria scheda. I suoi contatti vengono cancellati, anche dalle proposte già chiuse. Non si può annullare.`}
           noun="unione"
           locale="it"
           tone="danger"
