@@ -289,11 +289,12 @@ function awaitingPublication(r: Record, shown: Contact[]) {
 }
 /**
  * As the backend: once a profile is approved or published, the contacts it makes public lose the non-public copy kept
- * until then, unless a proposal still open leaves them out.
+ * until then, unless a proposal still open leaves them out or has another version of them: rejected or withdrawn, the
+ * copy is what is left.
  */
 function dropReplacedContacts(r: Record) {
-  const working = new Set(workingProfile(r).contacts.map((c) => c.id))
-  const listed = new Set(r.profile.contacts.flatMap((c) => (working.has(c.id) ? [c.id] : [])))
+  const working = new Map(workingProfile(r).contacts.map((c) => [c.id, c]))
+  const listed = new Set(r.profile.contacts.flatMap((c) => (isDeepStrictEqual(working.get(c.id), c) ? [c.id] : [])))
   r.contacts = r.contacts.filter((c) => !listed.has(c.id))
 }
 /** Every contact anywhere, with those an open proposal removes, in the registered profile or on the website until then. */
