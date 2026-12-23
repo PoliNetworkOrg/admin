@@ -127,6 +127,7 @@ export function ProjectResourceDialog({
       >
         <Input
           id={id("url")}
+          data-privacy-visible=""
           type="url"
           inputMode="url"
           value={url}
@@ -152,6 +153,7 @@ export function ProjectResourceDialog({
       >
         <Input
           id={id("labelIt")}
+          data-privacy-visible=""
           value={labelIt}
           maxLength={PROJECT_RESOURCE_LABEL_MAX_LENGTH}
           placeholder="Per esempio ARM64"
@@ -174,6 +176,7 @@ export function ProjectResourceDialog({
       >
         <Input
           id={id("labelEn")}
+          data-privacy-visible=""
           value={labelEn}
           maxLength={PROJECT_RESOURCE_LABEL_MAX_LENGTH}
           placeholder="For example ARM64"

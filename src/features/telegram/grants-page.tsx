@@ -8,9 +8,12 @@ import {
   type DataTableColumn,
   EmptyState,
   SegmentedControl,
+  Sensitive,
+  sensitive,
   StatusBadge,
   type TableSort,
   Unset,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { Hint } from "@/components/primitives/hint"
 import { Count, PageBar, PageContent, Toolbar, useCan } from "@/components/shell"
@@ -71,15 +74,20 @@ const columns: DataTableColumn<Row>[] = [
       const name = userName(user, grant.userId)
       return (
         <span className="flex min-w-0 flex-col">
-          <Hint overflowOnly label={name}>
-            <span className="truncate">{name}</span>
+          <Hint overflowOnly label={<Sensitive>{name}</Sensitive>}>
+            <span className="truncate">
+              <Sensitive>{name}</Sensitive>
+            </span>
           </Hint>
           <span className="truncate text-xs leading-4 font-normal text-(--pn-fg-muted)">
             {user?.username ? (
-              `@${user.username}`
+              <Sensitive>@{user.username}</Sensitive>
             ) : (
               <>
-                Telegram ID <span className="font-mono tabular-nums">{grant.userId}</span>
+                Telegram ID{" "}
+                <span className="font-mono tabular-nums">
+                  <Sensitive>{grant.userId}</Sensitive>
+                </span>
               </>
             )}
           </span>
@@ -112,8 +120,10 @@ const columns: DataTableColumn<Row>[] = [
     mobile: "text",
     cell: ({ grant }) =>
       grant.reason ? (
-        <Hint overflowOnly label={grant.reason}>
-          <span className="block truncate max-shell:whitespace-normal">{grant.reason}</span>
+        <Hint overflowOnly label={<Sensitive>{grant.reason}</Sensitive>}>
+          <span className="block truncate max-shell:whitespace-normal">
+            <Sensitive>{grant.reason}</Sensitive>
+          </span>
         </Hint>
       ) : (
         <Unset />
@@ -163,8 +173,10 @@ const columns: DataTableColumn<Row>[] = [
 /** The grantor's IdP subject; the backend does not resolve it to a name. */
 function Grantor({ grant }: Pick<Row, "grant">) {
   return grant.grantedBySub ? (
-    <Hint label={`IdP user ${grant.grantedBySub}`}>
-      <span className="block truncate font-mono text-(--pn-fg-muted)">{grant.grantedBySub}</span>
+    <Hint label={sensitive`IdP user ${grant.grantedBySub}`}>
+      <span className="block truncate font-mono text-(--pn-fg-muted)">
+        <Sensitive>{grant.grantedBySub}</Sensitive>
+      </span>
     </Hint>
   ) : (
     <Unset />
@@ -177,6 +189,7 @@ const PAGE_SIZE = 20
 export function TelegramGrantsPage({ grants: { ongoing, scheduled } }: { grants: TelegramGrants }) {
   const navigate = useNavigate()
   const canWrite = useCan("tg:grants:manage")
+  const unlessPrivate = useUnlessPrivate()
   const [query, setQuery] = useState("")
   const [tab, setTab] = useState<Tab>("all")
   const [sort, setSort] = useState<TableSort>({ column: "starts", direction: "asc" })
@@ -268,7 +281,7 @@ export function TelegramGrantsPage({ grants: { ongoing, scheduled } }: { grants:
           onRowClick={(row) =>
             void navigate({ to: "/dashboard/telegram/users/$userId", params: { userId: String(row.grant.userId) } })
           }
-          rowLabel={(row) => userName(row.user, row.grant.userId)}
+          rowLabel={(row) => unlessPrivate(userName(row.user, row.grant.userId), "user")}
           rowHref={(row) => `/dashboard/telegram/users/${row.grant.userId}`}
           pagination={{
             page: currentPage,

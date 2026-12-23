@@ -5,7 +5,8 @@ import { cn } from "@/lib/utils"
 import { LabelDot } from "./label-chip"
 
 type RecordHeaderProps = {
-  title: string
+  /** The record's name, through `Sensitive` when it is a person's. */
+  title: ReactNode
   avatar?: ReactNode
   /** Label color; renders the 8px dot before the title. */
   dot?: string

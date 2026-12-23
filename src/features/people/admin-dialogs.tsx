@@ -1,5 +1,5 @@
 import { useServerFn } from "@tanstack/react-start"
-import { useMemo, useState } from "react"
+import { type ReactNode, useMemo, useState } from "react"
 
 import {
   DateField,
@@ -8,6 +8,8 @@ import {
   FormDialog,
   FormField,
   SelectField,
+  Sensitive,
+  sensitive,
   Spinner,
 } from "@/components/primitives"
 import { Input } from "@/components/ui/input"
@@ -39,6 +41,7 @@ export function capoOptions(capos: readonly CapoSummary[], exclude?: string) {
     .map((capo) => ({
       value: capo.person.id,
       label: `${personName(capo.person)}${capo.capo.capoScope ? ` · ${capo.capo.capoScope}` : ""}`,
+      sensitive: true,
     }))
     .toSorted((a, b) => a.label.localeCompare(b.label))
 }
@@ -96,7 +99,7 @@ export function AssignAdminDialog({
       throw new Error(errorMessage(caught, "Couldn't make them an admin."), { cause: caught })
     }
     const linked = fixedPerson?.linked ?? candidates.find((candidate) => candidate.id === person.id)?.linked ?? false
-    await refresh(changeOutcome(linked, `${person.name} is an admin.`))
+    await refresh(changeOutcome(linked, `${person.name} is an admin.`), "success", [person.name])
     onOpenChange(false)
   }
 
@@ -105,7 +108,7 @@ export function AssignAdminDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Make admin"
-      description={fixedPerson ? fixedPerson.name : "Admins administer Telegram groups."}
+      description={fixedPerson ? <Sensitive>{fixedPerson.name}</Sensitive> : "Admins administer Telegram groups."}
       noun="admin role"
       dirty={(!fixedPerson && person !== null) || since !== todayIso() || capo !== NONE}
       submitLabel="Make admin"
@@ -231,7 +234,7 @@ function EndRoleDialog({
   target: AdminTarget
   linked: boolean
   role: "admin" | "Capo Admin"
-  description: string
+  description: ReactNode
   end: (data: { personId: string; reason: string }) => Promise<void>
 }) {
   const refresh = useRefreshAfter()
@@ -253,7 +256,9 @@ function EndRoleDialog({
     await refresh(
       linked
         ? `${target.name}'s ${role} role is ending. PoliNetwork Auth takes it back shortly.`
-        : `${target.name}'s ${role} role ended.`
+        : `${target.name}'s ${role} role ended.`,
+      "success",
+      [target.name]
     )
     onOpenChange(false)
   }
@@ -293,7 +298,12 @@ export function EndAdminDialog(props: {
     <EndRoleDialog
       {...props}
       role="admin"
-      description={`${props.target.name} stops being an admin. ${props.linked ? "PoliNetwork Auth takes the role back; " : ""}the record keeps the history.`}
+      description={
+        <>
+          <Sensitive>{props.target.name}</Sensitive> stops being an admin.{" "}
+          {props.linked ? "PoliNetwork Auth takes the role back; " : ""}the record keeps the history.
+        </>
+      }
       end={(data) => end({ data })}
     />
   )
@@ -311,7 +321,12 @@ export function EndCapoDialog(props: {
     <EndRoleDialog
       {...props}
       role="Capo Admin"
-      description={`${props.target.name} stops being Capo Admin of ${props.scope} and stays an admin. The admins who answered to them have no Capo Admin until you set one.`}
+      description={
+        <>
+          <Sensitive>{props.target.name}</Sensitive> stops being Capo Admin of {props.scope} and stays an admin. The
+          admins who answered to them have no Capo Admin until you set one.
+        </>
+      }
       end={(data) => end({ data })}
     />
   )
@@ -356,7 +371,7 @@ export function CapoOfReferenceDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Capo Admin of reference"
-      description={`The Capo Admin ${target.name} answers to. They see ${target.name} in Telegram › Capo Admin.`}
+      description={sensitive`The Capo Admin ${target.name} answers to. They see ${target.name} in Telegram › Capo Admin.`}
       noun="change"
       dirty={value !== (current ?? NONE)}
       submitLabel="Save"
@@ -443,7 +458,7 @@ export function AppointCapoDialog({
       throw new Error(errorMessage(caught, "Couldn't appoint the Capo Admin."), { cause: caught })
     }
     const linked = fixedPerson?.linked ?? candidates.find((candidate) => candidate.id === person.id)?.linked ?? false
-    await refresh(changeOutcome(linked, `${person.name} appointed Capo Admin.`))
+    await refresh(changeOutcome(linked, `${person.name} appointed Capo Admin.`), "success", [person.name])
     onOpenChange(false)
   }
 
@@ -452,7 +467,12 @@ export function AppointCapoDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Appoint Capo Admin"
-      description={`${fixedPerson ? fixedPerson.name : "An admin"} coordinates the admins who have them as Capo Admin of reference, and sees them in Telegram › Capo Admin.`}
+      description={
+        <>
+          {fixedPerson ? <Sensitive>{fixedPerson.name}</Sensitive> : "An admin"} coordinates the admins who have them as
+          Capo Admin of reference, and sees them in Telegram › Capo Admin.
+        </>
+      }
       noun="appointment"
       dirty={(!fixedPerson && person !== null) || scope.trim() !== "" || since !== todayIso()}
       submitLabel="Appoint Capo Admin"
@@ -530,7 +550,7 @@ export function CapoScopeDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Change Capo Admin scope"
-      description={target.name}
+      description={<Sensitive>{target.name}</Sensitive>}
       noun="change"
       dirty={scope.trim() !== currentScope}
       submitLabel="Change scope"

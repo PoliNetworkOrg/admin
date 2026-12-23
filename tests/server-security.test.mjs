@@ -368,6 +368,7 @@ test("dashboard mutations enforce their exact write scope", async () => {
 test("dashboard mutation controls use their server's write scope", async () => {
   const scopes = {
     "src/features/azure/members-page.tsx": "soci:read",
+    "src/features/dashboard/overview-page.tsx": ["soci:read", "people:read", "associations:review"],
     "src/features/esign/requests-page.tsx": "esign:requests:manage",
     "src/features/esign/request-page.tsx": "esign:requests:manage",
     "src/features/esign/files-page.tsx": "esign:requests:manage",

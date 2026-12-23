@@ -11,22 +11,24 @@ import {
   RadioCardGroup,
   SelectField,
   Spinner,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { appToast } from "@/components/shell"
 import { Input } from "@/components/ui/input"
 
 import { createRectification } from "./regulations-draft.functions"
-import { baseLabel, formatDay, isFinalState, todayInRome, versionOrigin } from "./regulations-format"
+import { formatDay, isFinalState, todayInRome } from "./regulations-format"
 import { failureMessage, useLoaded } from "./regulations-hooks"
+import { BaseText, VersionOriginText } from "./regulations-ui"
 import { createDraft } from "./regulations-write.functions"
-import type { Me } from "./regulations.contract"
+import type { DocumentKind, Me } from "./regulations.contract"
 import { getRegulationDocument } from "./regulations.functions"
 
 export type NewDraftTarget =
   | {
       kind: "modifica"
       /** The documents to choose from: those that take drafts. */
-      documents: { key: string; title: string }[]
+      documents: { key: string; title: string; kind?: DocumentKind }[]
       /** Preselected document and base, e.g. "Nuova bozza da qui" on a version. */
       documentKey?: string
       from?: { kind: "version" | "draft"; id: string }
@@ -54,8 +56,9 @@ export function NewDraftDialog({
   const rectify = useServerFn(createRectification)
   const load = useServerFn(getRegulationDocument)
   const navigate = useNavigate()
+  const unlessPrivate = useUnlessPrivate()
   const rettifica = target.kind === "rettifica"
-  const documents =
+  const documents: { key: string; title: string; kind?: DocumentKind }[] =
     target.kind === "rettifica"
       ? target.documents.map((document) => ({ key: document.documentKey, title: document.title }))
       : target.documents
@@ -83,13 +86,13 @@ export function NewDraftDialog({
         ...data.versions.slice(0, 5).map((version) => ({
           value: `version:${version.id}`,
           label: `Versione ${version.label}`,
-          description: versionOrigin(version),
+          description: <VersionOriginText version={version} />,
         })),
         ...data.drafts
           .filter((draft) => !isFinalState(draft.state))
           .map((draft) => ({
             value: `draft:${draft.id}`,
-            label: baseLabel({ kind: "draft", title: draft.title }),
+            label: <BaseText base={{ kind: "draft", id: draft.id, title: draft.title }} secret={draft.secret} />,
             description: `Tavolo di lavoro, aggiornata il ${formatDay(draft.updatedAt)}`,
           })),
       ]
@@ -157,7 +160,11 @@ export function NewDraftDialog({
             <SelectField
               id="draft-document"
               value={documentKey}
-              options={documents.map((document) => ({ value: document.key, label: document.title }))}
+              options={documents.map((document) => ({
+                value: document.key,
+                label:
+                  document.kind === "privato" ? unlessPrivate(document.title, "Documento privato") : document.title,
+              }))}
               onChange={(key) => {
                 setDocumentKey(key)
                 setFrom(null)

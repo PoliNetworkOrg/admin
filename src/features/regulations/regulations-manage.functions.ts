@@ -16,6 +16,16 @@ import {
 
 /** Regolamenti steps of the Presidente and the Segretario (`regulations:manage`). */
 
+/** Drafts waiting for the approval to be recorded, for the navigation's counter. */
+export const getDraftsInApprovalCount = createServerFn({ method: "GET" })
+  .middleware([regulationsManageMiddleware])
+  .handler(
+    async ({ context }) =>
+      (await (await regulationsApi(context)).listDrafts({ includeClosed: false })).filter(
+        (draft) => draft.state === "in_approvazione"
+      ).length
+  )
+
 /** The approval: the target state `approvata` and its delibera. */
 export const approveDraftInput = transitionInputSchema
   .required({ delibera: true })

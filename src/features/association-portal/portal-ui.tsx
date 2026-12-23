@@ -25,6 +25,7 @@ import {
   FormField,
   SegmentedControl,
   SelectField,
+  Sensitive,
   StatusBadge,
   type StatusTone,
   fieldControl,
@@ -39,6 +40,7 @@ import { contactFunctionLabel, visibilityLabel, uniqueContacts } from "./portal-
 import { CourseFields, ProfilePlaces } from "./portal-course-fields"
 import { sameTypedName, validAssociationEmail } from "./portal-form"
 import { AssociationMark } from "./portal-media"
+import { awaitsResponsible } from "./portal-queue"
 import { type Contact, LOGO_MAX_BYTES, type Profile, type Request } from "./portal.contract"
 import { uploadPortalLogo } from "./portal.functions"
 
@@ -138,9 +140,6 @@ export const listStatusWidth = "sm:w-44"
 export function PortalBadge({ className, ...props }: Omit<ComponentProps<typeof StatusBadge>, "dot">) {
   return <StatusBadge {...props} dot={false} className={cn("justify-center", className)} />
 }
-
-/** Waiting for a responsible who can still answer: once none can, the backend leaves it to PoliNetwork. */
-export const awaitsResponsible = (request: Request) => request.status === "submitted" && !!request.awaitingResponsible
 
 export function RequestStatus({ request, className }: { request: Request; className?: string }) {
   const waitingForInvite = request.status === "submitted" && request.kind === "membership" && !request.accepted
@@ -602,7 +601,7 @@ export function ContactList({
                 )}
               </span>
               <span className="block text-xs wrap-anywhere text-(--pn-fg-muted)">
-                {[c.email, c.name, c.phone].filter(Boolean).join(" · ")}
+                <Sensitive>{[c.email, c.name, c.phone].filter(Boolean).join(" · ")}</Sensitive>
               </span>
             </span>
             {c.visibility && c.visibility !== "public" && (
@@ -635,7 +634,7 @@ export function ReasonDialog({
   onSubmit,
 }: {
   title: string
-  description?: string
+  description?: ReactNode
   label?: string
   danger?: boolean
   initial?: string

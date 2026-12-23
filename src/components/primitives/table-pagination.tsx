@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils"
 
 import { IconButton } from "./icon-button"
 import { buttonMotion, floatingMotion, raisedSurface } from "./motion"
+import { Sensitive, useUnlessPrivate } from "./sensitive"
 
 export const PAGE_SIZES = [20, 50, 100]
 
@@ -55,15 +56,18 @@ export function TablePaginationBar({ page, pageSize, total, onPage, onPageSize }
   const atStart = page <= 1
   const atEnd = page >= pageCount
   const labelId = useId()
+  const unlessPrivate = useUnlessPrivate()
 
   return (
     <div className="flex min-h-13 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-(--pn-line) py-2.5 pr-3 pl-4 text-[13px] text-(--pn-fg-muted) @max-[640px]:justify-center @max-[640px]:px-2.5">
       <p className="whitespace-nowrap tabular-nums @max-[640px]:hidden">
         Showing{" "}
         <span className="text-(--pn-fg)">
-          {formatNumber(first)}–{formatNumber(last)}
+          <Sensitive>
+            {formatNumber(first)}–{formatNumber(last)}
+          </Sensitive>
         </span>{" "}
-        of {formatNumber(total)}
+        of <Sensitive>{formatNumber(total)}</Sensitive>
       </p>
 
       <div className="flex flex-wrap items-center gap-4">
@@ -115,17 +119,21 @@ export function TablePaginationBar({ page, pageSize, total, onPage, onPageSize }
                 key={item.page}
                 variant="ghost"
                 size="icon-sm"
-                aria-label={`Page ${item.page}`}
+                aria-label={unlessPrivate(
+                  `Page ${item.page}`,
+                  item.page === pageCount ? "Last page" : `Page ${item.page}`
+                )}
                 aria-current={item.page === page ? "page" : undefined}
                 onClick={() => onPage(item.page)}
                 className={cn(pageButton, item.page !== page && "@max-[640px]:hidden")}
               >
-                {formatNumber(item.page)}
+                {/* The last page number gives the total away. */}
+                {item.page === pageCount ? <Sensitive>{formatNumber(item.page)}</Sensitive> : formatNumber(item.page)}
               </Button>
             )
           )}
           <span className="hidden px-2 whitespace-nowrap tabular-nums @max-[640px]:inline">
-            of {formatNumber(pageCount)}
+            of <Sensitive>{formatNumber(pageCount)}</Sensitive>
           </span>
           <IconButton
             label="Next page"

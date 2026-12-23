@@ -14,8 +14,10 @@ import {
   LoadingButton,
   raisedSurface,
   SegmentedControl,
+  Sensitive,
   StatusBadge,
   Unset,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { Hint } from "@/components/primitives/hint"
 import { appToast, PageBar, PageContent, Toolbar } from "@/components/shell"
@@ -71,8 +73,10 @@ const columns: DataTableColumn<AuditEvent>[] = [
     cell: (event) => {
       const name = targetName(event)
       return name ? (
-        <Hint overflowOnly label={name}>
-          <span className="block truncate max-shell:whitespace-normal">{name}</span>
+        <Hint overflowOnly label={<Sensitive>{name}</Sensitive>}>
+          <span className="block truncate max-shell:whitespace-normal">
+            <Sensitive>{name}</Sensitive>
+          </span>
         </Hint>
       ) : (
         <Unset />
@@ -86,8 +90,10 @@ const columns: DataTableColumn<AuditEvent>[] = [
     minWidth: 150,
     mobile: "meta",
     cell: (event) => (
-      <Hint overflowOnly label={actorName(event)}>
-        <span className="block truncate">{actorName(event)}</span>
+      <Hint overflowOnly label={<Sensitive>{actorName(event)}</Sensitive>}>
+        <span className="block truncate">
+          <Sensitive>{actorName(event)}</Sensitive>
+        </span>
       </Hint>
     ),
   },
@@ -99,8 +105,10 @@ const columns: DataTableColumn<AuditEvent>[] = [
     mobile: "hidden",
     cell: (event) =>
       event.reason ? (
-        <Hint overflowOnly label={event.reason}>
-          <span className="block truncate">{event.reason}</span>
+        <Hint overflowOnly label={<Sensitive>{event.reason}</Sensitive>}>
+          <span className="block truncate">
+            <Sensitive>{event.reason}</Sensitive>
+          </span>
         </Hint>
       ) : (
         <Unset />
@@ -130,6 +138,7 @@ export function AuditLogPage({ page, filters, eventId }: AuditLogPageProps) {
   const router = useRouter()
   const fetchEvents = useServerFn(getAuditEvents)
   const fetchEvent = useServerFn(getAuditEvent)
+  const unlessPrivate = useUnlessPrivate()
   const [query, setQuery] = useState(filters.q)
   // The older pages appended to `page`, and where the next one starts.
   const [more, setMore] = useState<{ after: AuditEventPage; events: AuditEvent[]; cursor: number | null }>({
@@ -304,7 +313,9 @@ export function AuditLogPage({ page, filters, eventId }: AuditLogPageProps) {
             rows={events}
             getRowId={(event) => event.id}
             onRowClick={openEvent}
-            rowLabel={(event) => `${eventActionLabel(event)} ${targetName(event) ?? ""}`.trim()}
+            rowLabel={(event) =>
+              unlessPrivate(`${eventActionLabel(event)} ${targetName(event) ?? ""}`.trim(), eventActionLabel(event))
+            }
             rowHref={eventHref}
             selectedRowId={eventId}
             empty={
@@ -342,7 +353,7 @@ export function AuditLogPage({ page, filters, eventId }: AuditLogPageProps) {
   )
 }
 
-const toolbarDate = "h-10 w-38 rounded-[9px] text-[14px] max-shell:w-full"
+const toolbarDate = "h-10 w-38 rounded-[9px] text-[14px] max-shell:w-auto max-shell:min-w-0 max-shell:flex-1"
 
 /** The first and the last day of the changes shown, both included; either may stay open. */
 function DateRange({
@@ -402,6 +413,7 @@ function ActorTargetFilters({
   onRemove: (next: Partial<AuditFilters>) => void
 }) {
   const [first] = events
+  const unlessPrivate = useUnlessPrivate()
   const actor =
     filters.by !== undefined || filters.byTelegram !== undefined
       ? first
@@ -417,24 +429,28 @@ function ActorTargetFilters({
       {actor !== null && (
         <Button
           variant="outline"
-          aria-label={`Remove the filter By: ${actor}`}
+          aria-label={unlessPrivate(`Remove the filter By: ${actor}`, "Remove the filter By")}
           className={cn(buttonMotion, activeFilter)}
           onClick={() => onRemove({ by: undefined, byTelegram: undefined })}
         >
           <span className="text-(--pn-fg-muted)">By</span>
-          <span className="truncate text-(--pn-accent)">{actor}</span>
+          <span className="truncate text-(--pn-accent)">
+            <Sensitive>{actor}</Sensitive>
+          </span>
           <X aria-hidden strokeWidth={1.75} className="size-4 text-(--pn-fg-muted)" />
         </Button>
       )}
       {target !== null && (
         <Button
           variant="outline"
-          aria-label={`Remove the filter Target: ${target}`}
+          aria-label={unlessPrivate(`Remove the filter Target: ${target}`, "Remove the filter Target")}
           className={cn(buttonMotion, activeFilter)}
           onClick={() => onRemove({ targetType: undefined, targetId: undefined })}
         >
           <span className="text-(--pn-fg-muted)">Target</span>
-          <span className="truncate text-(--pn-accent)">{target}</span>
+          <span className="truncate text-(--pn-accent)">
+            <Sensitive>{target}</Sensitive>
+          </span>
           <X aria-hidden strokeWidth={1.75} className="size-4 text-(--pn-fg-muted)" />
         </Button>
       )}

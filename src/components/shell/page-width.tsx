@@ -19,7 +19,7 @@ function subscribe(onChange: () => void) {
 }
 
 /**
- * Whether pages drop the 1280px template width and fill the column (`full-width:` in Tailwind). One preference for
+ * Whether pages drop the template width and fill the column (`full-width:` in Tailwind). One preference for
  * every page, kept in localStorage; `PageBar` and `PageContent` animate their shared edges between the two.
  */
 export function usePageWidth() {
@@ -38,15 +38,14 @@ export function usePageWidth() {
 }
 
 const swapIcon =
-  "col-start-1 row-start-1 size-4 transition-[opacity,scale,filter] duration-200 ease-(--pn-ease-out) motion-reduce:transition-none"
+  "col-start-1 row-start-1 size-4.5 transition-[opacity,scale,filter] duration-200 ease-(--pn-ease-out) motion-reduce:transition-none"
 const swapHidden = "scale-50 opacity-0 blur-[2px]"
 
 /**
- * Pinned to the scrolling column's top-right corner, over the page; shown once the column is wide enough for full
- * width to gain something (`@container/column`: 1280px plus both 36px gutters, plus 48px). It sits in the right
- * gutter, clear of the scrollbar, on the page background so content scrolling under it stays hidden.
+ * In the top bar once the column is wide enough for full width to gain something: 48px more than the template (1280px,
+ * 1600px on Overview, plus both 36px gutters).
  */
-export function PageWidthToggle() {
+export function PageWidthToggle({ wide, className }: { wide: boolean; className?: string }) {
   const { fullWidth, toggleFullWidth } = usePageWidth()
   return (
     <IconButton
@@ -55,8 +54,12 @@ export function PageWidthToggle() {
       tone={fullWidth ? "info" : "default"}
       aria-pressed={fullWidth}
       onClick={toggleFullWidth}
-      tooltipSide="left"
-      className="absolute top-1 right-3.5 z-20 hidden size-6 bg-(--pn-bg) @min-[1400px]/column:inline-flex"
+      className={cn(
+        className,
+        "hidden",
+        wide ? "@min-[1720px]/column:inline-flex" : "@min-[1400px]/column:inline-flex",
+        fullWidth && "text-(--pn-accent) hover:text-(--pn-accent)"
+      )}
       iconNode={
         <span aria-hidden className="grid place-items-center">
           <Maximize strokeWidth={1.75} className={cn(swapIcon, fullWidth && swapHidden)} />

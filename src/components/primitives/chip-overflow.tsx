@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils"
 
 import { CountBadge } from "./count-badge"
 import { floatingMotion, raisedSurface } from "./motion"
+import { Sensitive, usePrivacy } from "./sensitive"
 
 type ChipOverflowProps<T> = Omit<React.ComponentProps<"div">, "children"> & {
   items: T[]
@@ -18,6 +19,8 @@ type ChipOverflowProps<T> = Omit<React.ComponentProps<"div">, "children"> & {
   itemLabel: (item: T) => string
   /** The text the chip shows, when shorter than `itemLabel`; sizes the fit. */
   chipText?: (item: T) => string
+  /** The items are people: their names are hidden in privacy mode. */
+  sensitive?: boolean
 }
 
 /** Estimated chip geometry (12px DM Sans): padding and dot, average glyph width, the chip's max width. */
@@ -59,9 +62,11 @@ export function ChipOverflow<T>({
   renderItem,
   itemLabel,
   chipText = itemLabel,
+  sensitive = false,
   className,
   ...props
 }: ChipOverflowProps<T>) {
+  const { privacy } = usePrivacy()
   const ref = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState<number | null>(null)
   useLayoutEffect(() => {
@@ -107,8 +112,8 @@ export function ChipOverflow<T>({
             openOnHover
             delay={100}
             closeDelay={200}
-            aria-label={`Show ${rest.length} more: ${rest.join(", ")}`}
-            className="shrink-0 cursor-pointer rounded-(--pn-r-full) text-(--pn-fg-muted) transition-colors duration-120 hover:bg-(--pn-hover) hover:text-(--pn-accent)"
+            aria-label={sensitive && privacy ? "Show more" : `Show ${rest.length} more: ${rest.join(", ")}`}
+            className="tap-target shrink-0 cursor-pointer rounded-(--pn-r-full) text-(--pn-fg-muted) transition-colors duration-120 hover:bg-(--pn-hover) hover:text-(--pn-accent)"
           >
             <CountBadge value={rest.length} prefix="+" className="h-[22px] min-w-[22px] bg-transparent text-inherit" />
           </PopoverTrigger>
@@ -126,7 +131,7 @@ export function ChipOverflow<T>({
               {rest.map((label, index) => (
                 <li key={index} className="flex items-start gap-2 [overflow-wrap:anywhere]">
                   <span aria-hidden className="mt-2 size-1.5 shrink-0 rounded-full bg-(--pn-accent)" />
-                  {label}
+                  {sensitive ? <Sensitive>{label}</Sensitive> : label}
                 </li>
               ))}
             </CustomScrollbar>
