@@ -225,7 +225,7 @@ export function TextField({
   value: string
   onChange: (value: string) => void
   multiline?: boolean
-  hint?: string
+  hint?: ReactNode
   type?: string
   maxLength?: number
   /** Shown in place of the hint, with the field marked invalid. */

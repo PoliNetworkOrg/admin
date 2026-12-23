@@ -2,7 +2,7 @@ import { useServerFn } from "@tanstack/react-start"
 import { Plus, Search, X } from "lucide-react"
 import { useId, useState } from "react"
 
-import { FormDialog, FormField, InlineAlert } from "@/components/primitives"
+import { FormDialog, FormField, InlineAlert, sensitive } from "@/components/primitives"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 
@@ -374,9 +374,14 @@ export function ApproveDialog({
               title={`${provisional ? "Costo provvisorio" : "Costo finale"}: ${creditsText(final.estimate)}${unpriced ? " più «Altro», da indicare" : ""}`}
             />
             <p className="text-sm text-(--pn-fg-muted)">
-              {account
-                ? `Dai gruppi confermati. Saldo di ${p.associationName}: ${creditsText(account.balance.general)} disponibili e ${formatCredits(account.balance.bonus)} bonus.`
-                : "Dai gruppi confermati. Non è stato possibile leggere il saldo dell’associazione: lo controlla il backend all’approvazione."}
+              {account ? (
+                <>
+                  Dai gruppi confermati. Saldo di {p.associationName}:{" "}
+                  {sensitive`${creditsText(account.balance.general)} disponibili e ${formatCredits(account.balance.bonus)} bonus.`}
+                </>
+              ) : (
+                "Dai gruppi confermati. Non è stato possibile leggere il saldo dell’associazione: lo controlla il backend all’approvazione."
+              )}
             </p>
             {provisional && (
               <p className="text-sm text-(--pn-fg-muted)">
