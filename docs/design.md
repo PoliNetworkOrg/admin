@@ -79,9 +79,9 @@ Vocabulary, used throughout:
   actions; deep pages show a back button and a breadcrumb instead.
 - **Toolbar**: the row under the page header: `lead` (controls that scope the page), search, filters and `Count`.
 
-Services and sections are defined once, in `src/components/shell/nav.ts`, with each section's icon, search placeholder
-and whether it reads `?q=`; rail, panel, section picker, menu, command palette and Overview read from it, so a new area
-needs no other navigation change. A service is drawn with `ServiceGlyph`: its `logo` when it has one, else its monochrome
+Services and sections are defined once, in `src/components/shell/nav.ts`, with each section's icon and search
+placeholder; rail, panel, section picker, menu, the search's Pages and Overview read from it, so a new area needs no
+other navigation change. A service is drawn with `ServiceGlyph`: its `logo` when it has one, else its monochrome
 `icon`. Its `short` label is for a title too long for the rail and the menu's tiles ("M365").
 
 **Where each level is named**
@@ -133,9 +133,46 @@ the `h1`.
 | Deep page         | `BackButton` → breadcrumb (section / parent), record actions | none; `RecordHeader` follows in the content  |
 | Overview, Account | `h1`                                                         | none                                         |
 
-**Command palette** (`⌘K`/`Ctrl+K`, Search in the top bar and the bottom bar): sections, "Find “…” in
-{Service} › {Section}" for every section that reads `?q=` (Telegram users and groups, WhatsApp groups), and shell
-actions (theme, account, the source on GitHub, sign out).
+**Search** (`⌘K`/`Ctrl+K`, Search in the top bar and the bottom bar): one search over every record the user may read.
+One surface over the page, 80% of the window wide and 84% high (86% wide on tablets, 8px margins on phones), that
+appears and closes at once.
+
+```
+    ┌──────────────────────────────────────────────────────────────────────────┐
+    │ ┌──────────────────────────────────────────────────────────────────────┐ │
+    │ │ 🔍  anna                                                           ✕ │ │ 56px, 18px field
+    │ └──────────────────────────────────────────────────────────────────────┘ │
+    │ ( 👤 Volunteers 2 ) ( Admins 1 ) ( 🪪 Soci 1 ) ( ✈ Telegram users 1,706 ) │ 36px buttons
+    │ ┌──────────────────────────────────────────────────────────────────────┐ │
+    │ │ Volunteers                                                           │ │
+    │ │ (AM) Anna Moretti                                                    │ │ 52px rows
+    │ │      Admin                                                           │ │
+    │ │ Soci                                                                 │ │
+    │ │ (AB) Anna Bruno                                           ● Fee due  │ │
+    │ │      0034 · anna.bruno@…                                             │ │
+    │ └──────────────────────────────────────────────────────────────────────┘ │
+    └──────────────────────────────────────────────────────────────────────────┘
+```
+
+- **Surface**: `--pn-bg` with 20px corners, 10px around the field, the buttons and the results, which are `--pn-surface`
+  cards on it. The page behind is dimmed and, for this overlay alone, blurred. A press outside closes it.
+- **Categories** (`SEARCH_KINDS`, and Admins) are buttons right under the field, each with how many results it holds, and
+  they show only once there are few to choose from: two to six with a match, when every list has loaded. Before that,
+  with nothing or too little typed, there are none. One narrows the results to it and stays in view; pressing it again
+  searches everything. A category exists exactly when the navigation shows its section. On phones they scroll sideways.
+- **Results**: without a category, the first of each kind under its name, the surest match first, with "Show all" when
+  there are more. No filters, no preview and no side column: a press opens the record, or the page that lists it
+  narrowed to it (`?q=`, `?faq=`, `?document=`). A row found by something it doesn't show says so ("Phone: +39 …").
+- **Before typing**: what was opened last in this tab, or the field alone when nothing was. The surface is then no taller
+  than they need.
+- **Words** match in any order, without accents, inside names and at the start of an identifier (email, username, phone
+  number, ID, member number); every word must match. With no match at all, the results one typo away show under "No
+  exact matches. These are similar."
+- **Keyboard**: the field keeps the focus while the arrows move the active result; `↵` opens it, `⌘/Ctrl+↵` in a new tab.
+  `Esc` closes and clears the search. Opening a result closes it as it is, and the next opening has the text selected.
+- Categories load on their own: a spinner takes the magnifier's place while results may still arrive, and one that failed
+  says so with Retry while the others stay usable.
+- Privacy mode hides names and contacts, and leaves what was found in them unmarked.
 
 ## 3. Page templates
 
@@ -169,7 +206,8 @@ without making their line taller. Give columns
 whose content length varies a `width` (the table switches to fixed layout and the title column takes the rest), so
 nothing jumps across search, filters and paging. Pagination shows in the table footer once rows exceed the smallest page
 size (20; options 20/50/100). The page resets to page 1 itself when search, filters or sort change (`DataTable`
-doesn't). List state that other pages link to (`?q=`, `?visibility=`) goes through the route's `validateSearch`. Without
+doesn't). List state that other pages link to (`?q=`, `?visibility=`) goes through the route's `validateSearch`, and
+`useUrlQuery` keeps the page's search in step with `?q=`. Without
 write access the primary action and mutation controls disappear (read-only actions such as copying an invite link stay).
 
 **Queue.** A list whose rows are worked off: segmented filter with totals, row click opens the reported group or
@@ -444,7 +482,7 @@ Shared classes live in `primitives/motion.ts` (`buttonMotion`, `floatingMotion`,
 | Signer order number appearing (composer)                                               | opacity 0→1, 150ms ease-out, in the column the rows already keep for it                                                                                                                                                  |
 | Theme toggle                                                                           | light-bulb reveal: a View Transition `clip-path` circle from the toggle (700ms to light, 520ms to dark), reversible mid-way; element transitions are off while it runs (`data-theme-switching`). Go through `useTheme()` |
 | Signature box after signing                                                            | opacity 1→0, 200ms `--pn-ease-move`, once the signing dialog's exit ends; the stamp is already drawn underneath, hidden by the leaving box's opaque fill. A new PDF version replaces each page without a fade            |
-| Navigation, sort, filter, paging, inline-edit swap, command palette, active indicators | none                                                                                                                                                                                                                     |
+| Navigation, sort, filter, paging, inline-edit swaps, search overlay, active indicators | none                                                                                                                                                                                                                     |
 
 Reduced motion: the global rule in `styles.css` zeroes CSS durations; `motion/react` code checks `useReducedMotion()`;
 the theme reveal and the skeleton pulse switch off; the signed box is removed at once.

@@ -77,7 +77,8 @@ export function formatNumber(value: number): string {
   return numberFormat.format(value)
 }
 
-function pluralNoun(count: number, noun: string): string {
+/** The noun as it goes with a count: "group" for 1, "groups" for 0. */
+export function pluralNoun(count: number, noun: string): string {
   if (pluralRules.select(count) === "one") return noun
   const irregular = IRREGULAR_PLURALS.get(noun)
   if (irregular) return irregular

@@ -20,6 +20,7 @@ import { Count, PageBar, PageContent, Toolbar, useCan } from "@/components/shell
 import { Button } from "@/components/ui/button"
 import type { AzureMember } from "@/lib/api/types"
 import { formatLicense, pluralize } from "@/lib/format"
+import { useUrlQuery } from "@/lib/use-url-query"
 
 const DEFAULT_SORT: TableSort = { column: "employeeId", direction: "asc" }
 
@@ -158,13 +159,13 @@ const columns: DataTableColumn<AzureMember>[] = [
  * Microsoft 365 members: the directory with member IDs and who is in Soci, read-only. Admitting a socio and changing a
  * member number happen in People › Soci, which keeps the register and Microsoft 365 together.
  */
-export function AzureMembersPage({ members }: { members: AzureMember[] }) {
+export function AzureMembersPage({ members, initialQuery }: { members: AzureMember[]; initialQuery: string }) {
   const canSoci = useCan("soci:read")
-  const [query, setQuery] = useState("")
+  const [page, setPage] = useState(1)
+  const [query, setQuery] = useUrlQuery(initialQuery, () => setPage(1))
   const deferredQuery = useDeferredValue(query.trim().toLocaleLowerCase())
   const [membersOnly, setMembersOnly] = useState(false)
   const [sort, setSort] = useState(DEFAULT_SORT)
-  const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
   const filtered = members.filter((member) => (!membersOnly || member.isMember) && matches(member, deferredQuery))
   const sorted = filtered.toSorted((a, b) => compareMembers(a, b, sort))

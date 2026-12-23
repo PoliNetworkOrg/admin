@@ -73,8 +73,6 @@ export type Section = {
   icon: LucideIcon
   path: DashboardPath
   searchPlaceholder?: string
-  /** The section reads `?q=` into its search, so the command palette can search it ("Find “…” in Telegram › Groups"). */
-  queryable?: boolean
   permission?: Permission
   anyPermission?: readonly Permission[]
   /**
@@ -109,7 +107,7 @@ export const NO_PEOPLE_ROLES: PeopleRoles = { capoScope: null, leads: [] }
 
 /**
  * `path` is where the service lands (its first section, or its own page for Overview and Account). `logo` is the
- * branded mark that replaces `icon` wherever the service is named (rail, panel, menu, palette, Overview);
+ * branded mark that replaces `icon` wherever the service is named (rail, panel, menu, search, Overview);
  * `icon` is the monochrome glyph of services without one. `short` replaces a title too long for the rail and the menu
  * tiles.
  */
@@ -305,7 +303,6 @@ const telegram: Service = {
       path: "/dashboard/telegram/users",
       permission: "tg:users:read",
       searchPlaceholder: "Search name, username or ID…",
-      queryable: true,
     },
     {
       id: "groups",
@@ -313,7 +310,6 @@ const telegram: Service = {
       icon: MessagesSquare,
       path: "/dashboard/telegram/groups",
       searchPlaceholder: "Search by group name or tag…",
-      queryable: true,
     },
     {
       id: "grants",
@@ -341,7 +337,6 @@ const whatsapp: Service = {
       icon: MessagesSquare,
       path: "/dashboard/whatsapp/groups",
       searchPlaceholder: "Search by group name…",
-      queryable: true,
     },
   ],
 }
@@ -602,7 +597,7 @@ export const services: Service[] = [
 /** The services that own a panel, in rail order. */
 export const panelServices: Service[] = services.filter((service) => service.sections.length > 0)
 
-/** Rail, menu and palette services: Account has sections but lives under the avatar. */
+/** Rail and menu services: Account has sections but lives under the avatar. */
 export function isRailService(service: Service) {
   return service.id !== "account" && service.sections.length > 0
 }

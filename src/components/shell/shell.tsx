@@ -5,11 +5,11 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { CustomScrollbar } from "@/components/primitives/custom-scrollbar"
 import { TOOLTIP_DELAY } from "@/components/primitives/hint"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { SearchHost } from "@/features/search/search-host"
 import type { DashboardUser } from "@/lib/auth"
 
 import type { ShellUser } from "./account-avatar"
 import { BottomBar } from "./bottom-bar"
-import { CommandPalette } from "./command-palette"
 import {
   type DashboardPath,
   matchPath,
@@ -130,24 +130,25 @@ function DashboardFrame({ user: dashboardUser, pending }: DashboardShellProps) {
   const { signOut } = useSignOut()
   const onSignOut = useCallback(() => signOut(), [signOut])
 
-  const [paletteOpen, setPaletteOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
   const [main, setMain] = useState<HTMLElement | null>(null)
 
   const [sheet, setSheet] = useState<NavSheetView | null>(null)
   const toggleSheet = useCallback((view: NavSheetView) => setSheet((open) => (open === view ? null : view)), [])
-  // A page opened from the sheet, the bottom bar or the browser's back button closes it.
+  // A page opened from the sheet, the bottom bar, the search or the browser's back button closes both.
   const [sheetPathname, setSheetPathname] = useState(pathname)
   if (sheetPathname !== pathname) {
     setSheetPathname(pathname)
     setSheet(null)
+    setSearchOpen(false)
   }
 
-  const togglePalette = useCallback(() => setPaletteOpen((open) => !open), [])
-  const openPalette = useCallback(() => {
+  const toggleSearch = useCallback(() => setSearchOpen((open) => !open), [])
+  const openSearch = useCallback(() => {
     setSheet(null)
-    setPaletteOpen(true)
+    setSearchOpen(true)
   }, [])
-  useKeyboardShortcuts(togglePalette)
+  useKeyboardShortcuts(toggleSearch)
 
   const reduceMotion = useReducedMotion()
 
@@ -171,8 +172,8 @@ function DashboardFrame({ user: dashboardUser, pending }: DashboardShellProps) {
   }, [hasPanel, panelInLayout, reduceMotion])
 
   const frame = useMemo(
-    (): ShellFrame => ({ main, setMain, service, section, serviceHref, openPalette }),
-    [main, service, section, serviceHref, openPalette]
+    (): ShellFrame => ({ main, setMain, service, section, serviceHref, openSearch }),
+    [main, service, section, serviceHref, openSearch]
   )
 
   return (
@@ -219,7 +220,7 @@ function DashboardFrame({ user: dashboardUser, pending }: DashboardShellProps) {
               pending={pending}
               pickerOpen={sheet === "sections"}
               onOpenPicker={() => toggleSheet("sections")}
-              onOpenPalette={openPalette}
+              onOpenSearch={openSearch}
             />
             {/* One scroll container per page: keyed so each page starts at the top, and back/forward restore it. */}
             <CustomScrollbar
@@ -239,7 +240,7 @@ function DashboardFrame({ user: dashboardUser, pending }: DashboardShellProps) {
               atHome={atHome}
               sheet={sheet}
               onSheet={toggleSheet}
-              onOpenPalette={openPalette}
+              onOpenSearch={openSearch}
               pending={pending}
               className="shell:hidden"
             />
@@ -247,7 +248,7 @@ function DashboardFrame({ user: dashboardUser, pending }: DashboardShellProps) {
 
           <NavSheet view={sheet} onViewChange={setSheet} service={service} match={match} pending={pending} />
 
-          <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} onSignOut={onSignOut} />
+          <SearchHost open={searchOpen} onOpenChange={setSearchOpen} onSignOut={onSignOut} pending={pending} />
         </div>
       </TooltipProvider>
     </ShellFrameContext.Provider>

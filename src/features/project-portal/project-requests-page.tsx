@@ -14,7 +14,7 @@ import { appToast, PageBar, PageContent, Toolbar, useCan } from "@/components/sh
 import { Button } from "@/components/ui/button"
 
 import { ProjectContactsDialog } from "./project-contacts"
-import { formatDate, requestKindLabel, RequestStatusBadge, requestStatusLabel } from "./project-portal-ui"
+import { formatDate, RequestStatusBadge } from "./project-portal-ui"
 import {
   PROJECT_REQUEST_KINDS,
   PROJECT_REQUEST_STATUSES,
@@ -23,6 +23,7 @@ import {
   type ProjectReviewItem,
   type ProjectSupportContacts,
 } from "./project-portal.types"
+import { requestKindLabel, requestStatusLabel } from "./project-request-labels"
 
 const requestsRoute = getRouteApi("/dashboard/projects/requests/")
 /** Drafts are their requester's own: the queue never lists them. */

@@ -356,6 +356,14 @@ export const regulationsRectifyMiddleware = createMiddleware({ type: "function" 
   })
 
 /**
+ * The search, one kind at a time: anyone the dashboard admits, since what each account may search differs. Its function
+ * applies the rule of the kind's own section before it reads anything.
+ */
+export const searchReadMiddleware = createMiddleware({ type: "function" })
+  .middleware([dashboardUserMiddleware])
+  .server(({ next }) => next())
+
+/**
  * Association portal: open to every signed-in account, so anyone can apply. Representatives act on their associations
  * by their approved representation alone, which the backend checks on every call.
  */

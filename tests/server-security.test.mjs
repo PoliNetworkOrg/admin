@@ -248,6 +248,7 @@ test("dashboard server functions attach their scoped authorization middleware", 
     "src/features/regulations/regulations-write.functions.ts",
     "src/features/regulations/regulations-manage.functions.ts",
     "src/features/regulations/regulations-rectify.functions.ts",
+    "src/features/search/search.functions.ts",
   ]
 
   for (const file of adminFunctionFiles) {

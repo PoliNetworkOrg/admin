@@ -428,7 +428,7 @@ p {
 
 /*
  * Focus. Clearing --tw-ring-shadow drops the components' own focus ring so only one shows.
- * `data-focus-ring="none"` opts out, for inputs whose container already shows focus (the palette input).
+ * `data-focus-ring="none"` opts out, for inputs whose container already shows focus (the search's).
  */
 
 :focus-visible:not([data-focus-ring="none"]) {
