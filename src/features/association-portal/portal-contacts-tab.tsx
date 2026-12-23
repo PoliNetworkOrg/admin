@@ -37,6 +37,7 @@ import {
   withContact,
   withoutStale,
   workingProposal,
+  proposesContacts,
 } from "./portal-association-contacts"
 import { ContactDialog } from "./portal-contact-dialog"
 import { panelClass, PortalBadge } from "./portal-ui"
@@ -208,7 +209,7 @@ export function ContactsTab({
                   : "Solo i referenti dell’associazione e il Direttivo possono modificare i contatti."}
           </InlineAlert>
         )}
-        {pending && (
+        {proposal?.profile && proposesContacts(a, proposal.profile.contacts) && (
           <InlineAlert
             tone="info"
             action={

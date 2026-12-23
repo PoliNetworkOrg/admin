@@ -19,6 +19,7 @@ import {
   relinkText,
   uniqueContacts,
   withContact,
+  proposesContacts,
   withoutStale,
 } from "../src/features/association-portal/portal-association-contacts.ts"
 import { PORTAL_COMMAND_FALLBACK, portalSubmissionError } from "../src/features/association-portal/portal-errors.ts"
@@ -348,6 +349,18 @@ void test("a contact made non-public stays so when its proposal is rejected or w
   const unpublished = { ...detail, publishedProfile: null }
   assert.match(contactRemovedMessage(unpublished, row, left), /resta nella scheda registrata fino/)
   assert.match(contactRemovalText(unpublished, row), /ha ancora la versione pubblica.*non è sul sito.*torna pubblico/)
+  // Still public, its removal opens a proposal: the texts and the tab's notice say so with nothing on the website.
+  const shown = detail.profile.contacts.find((c) => c.id === presidency.id)
+  const registeredOnly = { ...unpublished, requests: [] }
+  assert.match(contactRemovedMessage(registeredOnly, shown, left), /^Rimozione aggiunta.*nella scheda registrata fino/)
+  assert.match(
+    contactRemovalText(registeredOnly, shown),
+    /resta nella scheda registrata.*non è sul sito.*torna pubblico/
+  )
+  const madeHidden = contactSavedMessage(registeredOnly, shown, { ...shown, visibility: "polinetwork" }, left)
+  assert.match(madeHidden, /^Rimozione aggiunta.*nella scheda registrata fino/)
+  assert.equal(proposesContacts(registeredOnly, []), true)
+  assert.equal(proposesContacts({ profile: { contacts: [] }, publishedProfile: null }, []), false)
   await send({ action: "contacts", contacts: (await rows()).filter((c) => c.id !== presidency.id) })
   detail = await load()
   assert.deepEqual([copies(detail.contacts), copies(associationContacts(detail))], [[], []])
