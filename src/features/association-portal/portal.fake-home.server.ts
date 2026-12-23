@@ -29,9 +29,11 @@ export const HOME_URGENCY = {
 const SUSPENDED_QUIET = new Set<HomeItemKind>(["contact.stale", "profile.changes"])
 const ORDER = { action: 0, todo: 1, info: 2 }
 
+/** An event as Home reads it, as the backend's `HomeEvent`: the website's organizer may have answered a later version. */
+type HomeEvent = CalendarEvent & { organizerNamed: boolean }
 type Events = {
-  /** The association's events as its representative sees them (`associationEvents.list`). */
-  list(v: Viewer, associationId: string): Promise<CalendarEvent[]>
+  /** The association's events as its representative sees them, and whether the website names their organizer. */
+  forHome(v: Viewer, associationId: string): Promise<HomeEvent[]>
   queue(v: Viewer, status?: CalendarEvent["status"]): Promise<CalendarEvent[]>
 }
 
@@ -45,7 +47,7 @@ const readyToSend = (q: Request) =>
  * (as the organizer of a Direttivo's event or as a co-organizer), else the association's own event to integrate or to
  * send; and, apart, its published events of the next 7 days, its own or co-organized.
  */
-export function eventItems(events: readonly CalendarEvent[], associationId: string, now = Date.now()) {
+export function eventItems(events: readonly HomeEvent[], associationId: string, now = Date.now()) {
   const items: { kind: HomeItemKind; targetId: string; at: string | null }[] = []
   for (const e of events) {
     const invited = [
@@ -62,9 +64,10 @@ export function eventItems(events: readonly CalendarEvent[], associationId: stri
     // What the website shows: the approved version, which stays online while a change awaits review.
     const published = e.status !== "cancelled" ? e.published : null
     const startsAt = published?.content.startsAt ? Date.parse(published.content.startsAt) : Number.NaN
-    // An organizer that declined the Direttivo's event is not reminded of it; a co-organizer is, as before.
-    const organizing = e.associationId === associationId && e.organizerConsent?.decision !== "declined"
-    const ours = organizing || !!published?.coOrganizers.some((a) => a.id === associationId)
+    // An organizer the website doesn't name, having declined the Direttivo's event, is not reminded of it.
+    const ours =
+      (e.associationId === associationId && e.organizerNamed) ||
+      !!published?.coOrganizers.some((a) => a.id === associationId)
     if (published && ours && startsAt >= now && startsAt - now <= 7 * DAY)
       items.push({ kind: "event.upcoming", targetId: e.id, at: published.content.startsAt })
   }
@@ -128,7 +131,7 @@ export function createHomeService(
       const live = new Set(records.map((r) => r.id))
       // An organizer archived or deleted takes its events off the website: none of them is upcoming.
       const listed = async (r: Record) =>
-        (await events.list(v, r.id)).map((e) =>
+        (await events.forHome(v, r.id)).map((e) =>
           e.associationId && !live.has(e.associationId) ? { ...e, published: null } : e
         )
       const items: HomeItem[] = []
