@@ -13,7 +13,7 @@ import { ServiceDot } from "./pending"
 import { ServiceGlyph } from "./service-glyph"
 import { type Home, useVisibleServices } from "./use-can"
 
-/** One rail entry: a labelled 76px tile from 1100px, a 40px icon with a tooltip below. */
+/** One rail entry: a labelled 64 × 52px tile from 1100px, a 40px icon with a tooltip below. */
 function RailItem({
   to,
   title,
@@ -43,7 +43,7 @@ function RailItem({
             data-rail-item=""
             tabIndex={focusable ? 0 : -1}
             className={cn(
-              "flex shrink-0 scroll-my-2 flex-col items-center justify-center gap-0.75 rounded-(--pn-r-3) bg-(--rail-tile) transition-[background-color,color] duration-120 hover:text-(--pn-fg) max-desk:size-10 desk:w-19 desk:pt-1.75 desk:pb-1.5",
+              "flex shrink-0 scroll-my-2 flex-col items-center justify-center gap-0.75 rounded-(--pn-r-3) bg-(--rail-tile) transition-[background-color,color] duration-120 hover:text-(--pn-fg) focus-visible:relative focus-visible:z-1 max-desk:size-10 desk:h-13 desk:w-16",
               // `--rail-tile` is the opaque fill under the glyph, which the pending dot's ring repeats.
               active
                 ? "text-(--pn-fg) [--rail-tile:var(--pn-nav-active)] dark:[--rail-tile:color-mix(in_oklab,white_10%,var(--pn-nav))] [&_svg]:text-(--pn-accent)"
@@ -57,7 +57,7 @@ function RailItem({
           {label}
         </span>
       </TooltipTrigger>
-      <TooltipContent side="right" sideOffset={8} className="desk:hidden">
+      <TooltipContent side="right" sideOffset={8} className={label === title ? "desk:hidden" : undefined}>
         {title}
       </TooltipContent>
     </Tooltip>
@@ -75,7 +75,7 @@ export type RailProps = {
 }
 
 /**
- * The areas, from 760px: icons on 64px, with their names on 88px from 1100px. One tab stop; ↑/↓, Home and End move between
+ * The areas, from 760px: icons on 64px, with their names on 76px from 1100px. One tab stop; ↑/↓, Home and End move between
  * items. It scrolls in a short window.
  */
 export function Rail({ activeService, home, atHome, serviceHref, pending, className }: RailProps) {
@@ -132,7 +132,7 @@ export function Rail({ activeService, home, atHome, serviceHref, pending, classN
       onBlur={onBlur}
       onKeyDown={onKeyDown}
       className={cn(
-        "flex h-full w-16 shrink-0 flex-col border-r border-(--pn-line) bg-(--pn-nav) select-none desk:w-22",
+        "flex h-full w-16 shrink-0 flex-col border-r border-(--pn-line) bg-(--pn-nav) select-none desk:w-19",
         className
       )}
     >
@@ -142,7 +142,8 @@ export function Rail({ activeService, home, atHome, serviceHref, pending, classN
       </div>
       <CustomScrollbar
         scrollLabel="Areas"
-        className="min-h-0 flex-1"
+        // The scrollbar keeps to the edge, clear of the longest names.
+        className="min-h-0 flex-1 [&>.custom-scroll-area\_\_track]:w-1.5!"
         viewportClassName="flex flex-col items-center gap-1 py-2 desk:gap-0.5"
       >
         <RailItem to={home.path} title="Home" active={atHome} focusable={tabStop === 0}>
