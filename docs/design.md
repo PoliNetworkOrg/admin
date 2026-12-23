@@ -98,12 +98,11 @@ other navigation change. A service is drawn with `ServiceGlyph`: its `logo` when
 Where the top bar already names the page, the `h1` stays for screen readers only; `PageBar` decides it.
 
 **Rail.** One tab stop with roving focus (`↑/↓`, `Home/End`); it scrolls when the window is too short. The logo is
-decoration, in a 56px header level with the panel's and the top bar, next to the favorites' toggle (under it below
-1100px); Home is the first entry, then the services in
-`group`s (community, channels, content, oversight) with a line between them. From 1100px an entry is a 64 × 52px tile
-around its icon and name: a name over 56px needs a `short` label. The active entry has a muted fill and an accent icon
-(a logo keeps its colors); the accent bar is the panel's, for the current section. A service opens the section last
-visited in it this session, else its first.
+decoration, in a 56px header level with the panel's and the top bar. The favorites' toggle is next to it, or under it
+below 1100px. Home is the first entry, then the services in `group`s (community, channels, content, oversight) with a
+line between them. From 1100px an entry is a 64 × 52px tile around its icon and name: a name over 56px needs a `short`
+label. The active entry has a muted fill and an accent icon (a logo keeps its colors); the accent bar is the panel's,
+for the current section. A service opens the section last visited in it this session, else its first.
 
 **Panel.** Only for services with two or more sections. A 56px header level with the top bar, then 38px items: the
 current one has a muted fill, an accent icon and a 3px accent bar; on deep pages the parent section keeps the fill and
