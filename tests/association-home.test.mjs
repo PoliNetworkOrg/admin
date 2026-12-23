@@ -123,6 +123,14 @@ void test("the panel groups by urgency and shows the first eight until expanded"
     ]
   )
   assert.deepEqual(homeGroups([], false), [])
+  // An urgency from a newer backend is a reminder, not an item that disappears.
+  assert.deepEqual(
+    homeGroups([item({ urgency: "later" }), item()], false).map((group) => [group.title, group.items.length]),
+    [
+      ["Ti aspettano", 1],
+      ["Promemoria", 1],
+    ]
+  )
 })
 
 void test("a counter tile shows only with its counter, linking to its queue filtered", () => {
@@ -179,7 +187,8 @@ void test("My area lists each association, those waiting on the account first", 
     [
       item({ associationId: "a", associationName: "Zeta" }),
       item({ associationId: "b", associationName: "Beta", urgency: "todo" }),
-      item({ associationId: "d", associationName: "Delta", urgency: "info" }),
+      // An urgency from a newer backend ranks as a reminder.
+      item({ associationId: "d", associationName: "Delta", urgency: "later" }),
     ]
   )
   assert.deepEqual(
