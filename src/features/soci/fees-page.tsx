@@ -10,6 +10,8 @@ import {
   FilterMenu,
   IconButton,
   SegmentedControl,
+  Sensitive,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { Count, PageBar, PageContent, Toolbar, useCan } from "@/components/shell"
 import { Button } from "@/components/ui/button"
@@ -18,7 +20,7 @@ import { useDialog } from "@/features/people/people-hooks"
 import { MonoChip, PersonCell } from "@/features/people/people-ui"
 
 import { MarkPaidDialog, ReviewFeeDialog } from "./fee-dialogs"
-import { amountMismatch, FeeBadge, feeSummary } from "./fee-ui"
+import { amountMismatch, FeeBadge, feeSummary, feeSummaryText } from "./fee-ui"
 import { feeYearLabel, pastDeadline, renewalDeadline } from "./soci-fees"
 import { FEE_STATUS, formatMemberNumber, socioName } from "./soci-format"
 import type { FEE_STATUSES, FeesList } from "./soci.contract"
@@ -49,7 +51,11 @@ const columns: DataTableColumn<FeeRow>[] = [
     label: "Number",
     width: 96,
     mobile: "hidden",
-    cell: (row) => <MonoChip>{formatMemberNumber(row.number)}</MonoChip>,
+    cell: (row) => (
+      <MonoChip>
+        <Sensitive>{formatMemberNumber(row.number)}</Sensitive>
+      </MonoChip>
+    ),
   },
   {
     id: "name",
@@ -63,7 +69,9 @@ const columns: DataTableColumn<FeeRow>[] = [
         {/* Mobile cards: the number and the fee on one line, then what happened to it. */}
         <span className="mt-2 hidden flex-col gap-1.5 pl-11 max-shell:flex">
           <span className="flex flex-wrap items-center gap-1.5">
-            <MonoChip>{formatMemberNumber(row.number)}</MonoChip>
+            <MonoChip>
+              <Sensitive>{formatMemberNumber(row.number)}</Sensitive>
+            </MonoChip>
             <FeeBadge status={row.fee.status} />
           </span>
           <span className="text-xs text-(--pn-fg-muted)">{feeSummary(row.fee)}</span>
@@ -77,7 +85,11 @@ const columns: DataTableColumn<FeeRow>[] = [
     width: 232,
     priority: 3,
     mobile: "hidden",
-    cell: (row) => <span className="block truncate font-mono text-[13px]">{row.mailbox}</span>,
+    cell: (row) => (
+      <span className="block truncate font-mono text-[13px]">
+        <Sensitive>{row.mailbox}</Sensitive>
+      </span>
+    ),
   },
   {
     id: "status",
@@ -92,20 +104,25 @@ const columns: DataTableColumn<FeeRow>[] = [
     width: 320,
     priority: 1,
     mobile: "hidden",
-    cell: (row) => (
-      <span
-        className={
-          amountMismatch(row.fee) && row.fee.status === "uploaded"
-            ? "block truncate text-[13px] text-(--pn-warning-fg)"
-            : "block truncate text-[13px] text-(--pn-fg-muted)"
-        }
-        title={feeSummary(row.fee)}
-      >
-        {feeSummary(row.fee)}
-      </span>
-    ),
+    cell: (row) => <FeeDetail fee={row.fee} />,
   },
 ]
+
+function FeeDetail({ fee }: { fee: FeeRow["fee"] }) {
+  const unlessPrivate = useUnlessPrivate()
+  return (
+    <span
+      className={
+        amountMismatch(fee) && fee.status === "uploaded"
+          ? "block truncate text-[13px] text-(--pn-warning-fg)"
+          : "block truncate text-[13px] text-(--pn-fg-muted)"
+      }
+      title={unlessPrivate(feeSummaryText(fee), FEE_STATUS[fee.status].label)}
+    >
+      {feeSummary(fee)}
+    </span>
+  )
+}
 
 /**
  * Soci › Fees: one fee year's fees as a queue, receipts to review first. The fee-year menu picks the year; segments
@@ -115,6 +132,7 @@ const columns: DataTableColumn<FeeRow>[] = [
 export function FeesPage({ fees, years }: { fees: FeesList; years: readonly number[] }) {
   const canWrite = useCan("soci:write")
   const navigate = useNavigate()
+  const unlessPrivate = useUnlessPrivate()
   const review = useDialog<FeeRow>()
   const markPaid = useDialog<FeeRow>()
   const [status, setStatus] = useState<Status>("uploaded")
@@ -190,7 +208,7 @@ export function FeesPage({ fees, years }: { fees: FeesList; years: readonly numb
           rows={rows}
           getRowId={(row) => row.number}
           rowHref={(row) => `/dashboard/people/soci/${row.number}`}
-          rowLabel={(row) => `${formatMemberNumber(row.number)} ${socioName(row)}`}
+          rowLabel={(row) => unlessPrivate(`${formatMemberNumber(row.number)} ${socioName(row)}`, "socio")}
           actions={
             canWrite
               ? (row) =>
@@ -199,7 +217,7 @@ export function FeesPage({ fees, years }: { fees: FeesList; years: readonly numb
                       {row.fee.status === "uploaded" ? (
                         <IconButton
                           label="Review"
-                          ariaLabel={`Review ${socioName(row)}'s receipt`}
+                          ariaLabel={unlessPrivate(`Review ${socioName(row)}'s receipt`, "Review the receipt")}
                           icon={FileSearch}
                           onClick={() => review.show(row)}
                         />
@@ -208,7 +226,7 @@ export function FeesPage({ fees, years }: { fees: FeesList; years: readonly numb
                       )}
                       <IconButton
                         label="Mark as paid"
-                        ariaLabel={`Mark ${socioName(row)}'s fee as paid`}
+                        ariaLabel={unlessPrivate(`Mark ${socioName(row)}'s fee as paid`, "Mark the fee as paid")}
                         icon={BadgeCheck}
                         onClick={() => markPaid.show(row)}
                       />

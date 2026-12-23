@@ -8,8 +8,8 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import type { DashboardUser } from "@/lib/auth"
 
 import type { ShellUser } from "./account-avatar"
+import { BottomBar } from "./bottom-bar"
 import { CommandPalette } from "./command-palette"
-import { MobileBottomNav, MobileTopBar } from "./mobile-nav"
 import {
   type DashboardPath,
   matchPath,
@@ -17,19 +17,21 @@ import {
   type Service,
   type ServiceId,
   sectionFor,
+  serviceById,
   serviceFor,
   services,
 } from "./nav"
-import { servicePanelVisible, type ShellFrame, ShellFrameContext, useRenderedPathname } from "./page-bar"
-import { PageWidthToggle } from "./page-width"
-import { Panel, SectionPills } from "./panel"
+import { NavSheet, type NavSheetView } from "./nav-sheet"
+import { sectionPickerVisible, type ShellFrame, ShellFrameContext, useRenderedPathname } from "./page-bar"
+import { Panel } from "./panel"
 import { Rail } from "./rail"
-import { useVisibleServices } from "./use-can"
+import { TopBar } from "./top-bar"
+import { useHome, useVisibleServices } from "./use-can"
 import { useKeyboardShortcuts } from "./use-keyboard-shortcuts"
 import { SignOutProvider, useSignOut } from "./use-sign-out"
 
-/** The shell's breakpoint (`shell:` in Tailwind): rail and panel from here, top bar, pills and bottom nav below. */
-const DESKTOP_QUERY = "(min-width: 760px)"
+/** Where the panel joins the layout (`desk:` in Tailwind). */
+const PANEL_QUERY = "(min-width: 1100px)"
 
 /**
  * The panel slides in from under the rail when a service page follows Overview/Account and back out the other way;
@@ -41,22 +43,20 @@ const DESKTOP_QUERY = "(min-width: 760px)"
  */
 const panelEnter: Transition = { duration: 0.22, ease: [0.32, 0.72, 0, 1] }
 const panelExit: Transition = { duration: 0.18, ease: [0.32, 0.72, 0, 1] }
-/** The panel's width (`w-60`, `w-50` below 1100px, Tailwind's `max-[1100px]:`): how far the column moves. */
-function panelWidth() {
-  return window.matchMedia("(width < 1100px)").matches ? 200 : 240
-}
+/** The panel's width (`w-60`): how far the column moves. */
+const PANEL_WIDTH = 240
 
-function subscribeDesktop(onChange: () => void) {
-  const query = window.matchMedia(DESKTOP_QUERY)
+function subscribePanel(onChange: () => void) {
+  const query = window.matchMedia(PANEL_QUERY)
   query.addEventListener("change", onChange)
   return () => query.removeEventListener("change", onChange)
 }
 
-/** True at >= 760px, where the rail and panel are in the layout. */
-function useIsDesktop() {
+/** True where the panel is in the layout. */
+function usePanelInLayout() {
   return useSyncExternalStore(
-    subscribeDesktop,
-    () => window.matchMedia(DESKTOP_QUERY).matches,
+    subscribePanel,
+    () => window.matchMedia(PANEL_QUERY).matches,
     () => true
   )
 }
@@ -94,14 +94,14 @@ function toShellUser(user: DashboardUser): ShellUser {
 export type DashboardShellProps = {
   /** The signed-in user `/dashboard` loaded: ID-token claims. */
   user: DashboardUser
-  /** Pending reports for the Reports dot and the Reports › Open count; streams in, null when it couldn't be loaded. */
+  /** What waits for the user, streaming in. */
   pending: PendingCounts
 }
 
 /**
- * The dashboard frame. From 760px: rail · panel · scrolling column. Below: top bar, then the scrolling column (the
- * service's section pills, then the page), then the bottom nav. Pages render their header through `PageBar` and
- * their body inside `PageContent`; both scroll with the page.
+ * The dashboard frame: a top bar over the scrolling page at every width, with rail and panel beside them from 1100px, the
+ * rail alone from 760px, and the bottom bar under them on phones. Below 1100px `NavSheet` holds the sections. Pages
+ * render their header through `PageBar` and their body inside `PageContent`; both scroll.
  */
 export function DashboardShell({ user, pending }: DashboardShellProps) {
   return (
@@ -115,11 +115,16 @@ function DashboardFrame({ user: dashboardUser, pending }: DashboardShellProps) {
   const pathname = useRenderedPathname()
   const match = matchPath(pathname)
   const rawService = serviceFor(match)
-  const service = useVisibleServices().find((candidate) => candidate.id === rawService.id) ?? rawService
+  const visibleServices = useVisibleServices()
+  const service = visibleServices.find((candidate) => candidate.id === rawService.id) ?? rawService
   const section = sectionFor(match)
-  const hasPanel = servicePanelVisible(service)
-  const isDesktop = useIsDesktop()
+  const hasPanel = sectionPickerVisible(service)
+  const panelInLayout = usePanelInLayout()
   const serviceHref = useRememberedSections(service, section?.path)
+
+  const home = useHome()
+  const atHome = pathname.replace(/\/$/, "") === home.path
+  const account = visibleServices.find((candidate) => candidate.id === "account") ?? serviceById("account")
 
   const user = toShellUser(dashboardUser)
   const { signOut } = useSignOut()
@@ -128,8 +133,20 @@ function DashboardFrame({ user: dashboardUser, pending }: DashboardShellProps) {
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [main, setMain] = useState<HTMLElement | null>(null)
 
+  const [sheet, setSheet] = useState<NavSheetView | null>(null)
+  const toggleSheet = useCallback((view: NavSheetView) => setSheet((open) => (open === view ? null : view)), [])
+  // A page opened from the sheet, the bottom bar or the browser's back button closes it.
+  const [sheetPathname, setSheetPathname] = useState(pathname)
+  if (sheetPathname !== pathname) {
+    setSheetPathname(pathname)
+    setSheet(null)
+  }
+
   const togglePalette = useCallback(() => setPaletteOpen((open) => !open), [])
-  const openPalette = useCallback(() => setPaletteOpen(true), [])
+  const openPalette = useCallback(() => {
+    setSheet(null)
+    setPaletteOpen(true)
+  }, [])
   useKeyboardShortcuts(togglePalette)
 
   const reduceMotion = useReducedMotion()
@@ -142,17 +159,16 @@ function DashboardFrame({ user: dashboardUser, pending }: DashboardShellProps) {
     const column = columnRef.current
     if (!column || columnHadPanel.current === hasPanel) return
     columnHadPanel.current = hasPanel
-    if (reduceMotion || !isDesktop) return
+    if (reduceMotion || !panelInLayout) return
     const offset = new DOMMatrixReadOnly(getComputedStyle(column).transform).m41
-    const width = panelWidth()
-    const from = `translateX(${offset + (hasPanel ? -width : width)}px)`
+    const from = `translateX(${offset + (hasPanel ? -PANEL_WIDTH : PANEL_WIDTH)}px)`
     column.style.transform = from
     animate(
       column,
       { transform: [from, "translateX(0px)"], transitionEnd: { transform: "none" } },
       hasPanel ? panelEnter : panelExit
     )
-  }, [hasPanel, isDesktop, reduceMotion])
+  }, [hasPanel, panelInLayout, reduceMotion])
 
   const frame = useMemo(
     (): ShellFrame => ({ main, setMain, service, section, serviceHref, openPalette }),
@@ -164,16 +180,16 @@ function DashboardFrame({ user: dashboardUser, pending }: DashboardShellProps) {
       <TooltipProvider delay={TOOLTIP_DELAY} closeDelay={0} timeout={300}>
         <div className="relative flex h-dvh overflow-hidden bg-(--pn-bg) text-[14px] leading-5 text-(--pn-fg)">
           <Rail
-            match={match}
+            activeService={service}
+            home={home}
+            atHome={atHome}
             serviceHref={serviceHref}
-            onOpenPalette={openPalette}
-            user={user}
             pending={pending}
             className="relative z-10 max-shell:hidden"
           />
           {/* No entrance on first paint; `popLayout` lifts the leaving panel out of the flow at once. The leaving panel
               keeps the props it last rendered with, so `exit` names its own transition. */}
-          <div className="relative shrink-0 max-shell:hidden">
+          <div className="relative shrink-0 max-desk:hidden">
             <AnimatePresence initial={false} mode="popLayout">
               {hasPanel ? (
                 <motion.div
@@ -194,7 +210,17 @@ function DashboardFrame({ user: dashboardUser, pending }: DashboardShellProps) {
           </div>
 
           <div ref={columnRef} className="@container/column relative flex min-w-0 flex-1 flex-col">
-            <MobileTopBar match={match} onOpenPalette={openPalette} user={user} className="shell:hidden" />
+            <TopBar
+              service={service}
+              section={section}
+              user={user}
+              accountPath={serviceHref(account)}
+              atHome={atHome}
+              pending={pending}
+              pickerOpen={sheet === "sections"}
+              onOpenPicker={() => toggleSheet("sections")}
+              onOpenPalette={openPalette}
+            />
             {/* One scroll container per page: keyed so each page starts at the top, and back/forward restore it. */}
             <CustomScrollbar
               key={pathname}
@@ -204,16 +230,22 @@ function DashboardFrame({ user: dashboardUser, pending }: DashboardShellProps) {
               className="min-h-0 flex-1"
               viewportClassName="overscroll-contain"
             >
-              {hasPanel ? (
-                <SectionPills service={service} match={match} pending={pending} className="shell:hidden" />
-              ) : null}
               <main className="flex min-h-full flex-col">
                 <Outlet />
               </main>
             </CustomScrollbar>
-            <MobileBottomNav match={match} serviceHref={serviceHref} pending={pending} className="shell:hidden" />
-            <PageWidthToggle />
+            <BottomBar
+              home={home}
+              atHome={atHome}
+              sheet={sheet}
+              onSheet={toggleSheet}
+              onOpenPalette={openPalette}
+              pending={pending}
+              className="shell:hidden"
+            />
           </div>
+
+          <NavSheet view={sheet} onViewChange={setSheet} service={service} match={match} pending={pending} />
 
           <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} onSignOut={onSignOut} />
         </div>

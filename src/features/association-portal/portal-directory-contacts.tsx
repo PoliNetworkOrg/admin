@@ -1,3 +1,5 @@
+import { Sensitive } from "@/components/primitives"
+
 import { ContactList, PortalBadge } from "./portal-ui"
 import type { DirectoryEntry } from "./portal.contract"
 
@@ -17,7 +19,7 @@ export function DirectoryContacts({ entry }: { entry: DirectoryEntry | undefined
             <span className="min-w-0 wrap-anywhere">
               Scrivi a{" "}
               <a href={`mailto:${dedicated.email}`} className="text-(--pn-accent) underline">
-                {dedicated.email}
+                <Sensitive>{dedicated.email}</Sensitive>
               </a>
             </span>
           )}

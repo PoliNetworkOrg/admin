@@ -3,13 +3,14 @@ import { useServerFn } from "@tanstack/react-start"
 import { Trash2 } from "lucide-react"
 import { useMemo } from "react"
 
-import { FormDialog, InlineAlert, Spinner } from "@/components/primitives"
+import { FormDialog, InlineAlert, Sensitive, SensitiveDetails, sensitive, Spinner } from "@/components/primitives"
 import { appToast } from "@/components/shell"
 import { pluralize } from "@/lib/format"
 
 import { deletePerson } from "./people-delete.functions"
 import { errorMessage, useLoaded, useRefreshAfter } from "./people-hooks"
 import { peopleReasonOf } from "./people-reasons"
+import { hidingIn } from "./people-ui"
 import type { DeletedPerson, PeopleReason } from "./people.contract"
 
 /** What the backend's dry run answered: what goes with the record, or why it can't go. */
@@ -89,14 +90,14 @@ export function DeletePersonDialog({
       try {
         await navigate({ to: "/dashboard/people" })
         await router.invalidate({ sync: true })
-        appToast.success(message)
+        appToast.success(hidingIn(message, [person.name]))
       } catch (caught) {
         console.error(caught)
-        appToast.warning(`${message.replace(/\.$/, "")}, but the page couldn't refresh.`)
+        appToast.warning(hidingIn(`${message.replace(/\.$/, "")}, but the page couldn't refresh.`, [person.name]))
       }
       return
     }
-    await refresh(message)
+    await refresh(message, "success", [person.name])
     onOpenChange(false)
   }
 
@@ -112,12 +113,14 @@ export function DeletePersonDialog({
     if (!result.ok)
       return (
         <div className="flex flex-col gap-3">
-          <InlineAlert tone={result.reason === "mail_sending" ? "info" : "danger"}>{result.message}</InlineAlert>
+          <InlineAlert tone={result.reason === "mail_sending" ? "info" : "danger"}>
+            <SensitiveDetails>{result.message}</SensitiveDetails>
+          </InlineAlert>
           {result.reason === "record_was_linked" || result.reason === "role_was_sent" ? (
             <p className="text-[13px] text-(--pn-fg-muted)">
               A record that was ever linked, or whose roles PoliNetwork Auth ever held, stays for history. If{" "}
-              {person.name} no longer has a role, end each one on the record. If it's a duplicate, open the record to
-              keep and use Merge with another record there.
+              <Sensitive>{person.name}</Sensitive> no longer has a role, end each one on the record. If it's a
+              duplicate, open the record to keep and use Merge with another record there.
             </p>
           ) : null}
         </div>
@@ -126,12 +129,18 @@ export function DeletePersonDialog({
     return (
       <div className="flex flex-col gap-3 text-[14px]">
         <p>
-          {parts.length
-            ? `It goes with ${joinParts(parts)}.`
-            : "It has no roles, note, history or invites: only the record goes."}
+          {parts.length ? (
+            <SensitiveDetails>{`It goes with ${joinParts(parts)}.`}</SensitiveDetails>
+          ) : (
+            "It has no roles, note, history or invites: only the record goes."
+          )}
           {result.deleted.invitesRevoked ? " The invite link stops working." : ""}
         </p>
-        {person.capo ? <p>Admins who have {person.name} as Capo Admin of reference are left without one.</p> : null}
+        {person.capo ? (
+          <p>
+            Admins who have <Sensitive>{person.name}</Sensitive> as Capo Admin of reference are left without one.
+          </p>
+        ) : null}
         <p className="text-[13px] text-(--pn-fg-muted)">
           It was never linked to an account and PoliNetwork Auth never held its roles, so nobody loses access. Only the
           audit log keeps a summary of it.
@@ -147,8 +156,8 @@ export function DeletePersonDialog({
       title={result && !result.ok ? "Can't delete record" : "Delete record?"}
       description={
         result && !result.ok
-          ? `${person.name} (${person.id}) stays.`
-          : `${person.name} (${person.id}) will be deleted for good. This can't be undone.`
+          ? sensitive`${person.name} (${person.id}) stays.`
+          : sensitive`${person.name} (${person.id}) will be deleted for good. This can't be undone.`
       }
       noun="record"
       dirty={false}

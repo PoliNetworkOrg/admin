@@ -12,6 +12,7 @@ import {
   RecordHeader,
   SectionCard,
   SectionEmpty,
+  Sensitive,
   StatusBadge,
 } from "@/components/primitives"
 import { appToast, PageBar, PageContent, useCan } from "@/components/shell"
@@ -219,7 +220,9 @@ export function ProjectPortalDetail({
                     ),
                   ]}
                 />
-                <p className="rounded-lg bg-(--pn-muted) p-3 text-sm whitespace-pre-wrap">{request.message}</p>
+                <p className="rounded-lg bg-(--pn-muted) p-3 text-sm whitespace-pre-wrap">
+                  <Sensitive>{request.message}</Sensitive>
+                </p>
                 {/* Only while it waits: a request decided since the page read the project shows its status alone. */}
                 {request.status === "submitted" && (
                   <p className={muted}>

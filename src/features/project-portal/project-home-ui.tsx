@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router"
 import { ArrowRight, CircleAlert, ClipboardList, Clock, ExternalLink, Globe, Pencil, UsersRound } from "lucide-react"
 import type { ReactNode } from "react"
 
-import { InlineAlert, SectionCard, SectionHeading } from "@/components/primitives"
+import { InlineAlert, SectionCard, SectionHeading, Sensitive, SensitiveDetails } from "@/components/primitives"
 import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
@@ -95,7 +95,7 @@ function CounterRows({ counters }: { counters: NonNullable<ProjectHome["counters
         <Link to="/dashboard/projects/requests" search={{ kind, status: "submitted" }} className={row}>
           <ClipboardList className="size-4 shrink-0 text-(--pn-accent)" aria-hidden />
           <span className="min-w-0 flex-1 text-sm font-medium">
-            {count} {count === 1 ? label[0] : label[1]} da decidere
+            <Sensitive>{count}</Sensitive> {count === 1 ? label[0] : label[1]} da decidere
           </span>
           {arrow}
         </Link>
@@ -147,7 +147,10 @@ export function MyProjectsCard({ home }: { home: LoadedProjectHome }) {
               <li>
                 <Link to="/dashboard/projects" className={row}>
                   <span className="min-w-0 flex-1 text-sm text-(--pn-accent)">
-                    {more === 1 ? "Un’altra cosa da fare" : `Altre ${more} cose da fare`} in Progetti
+                    <SensitiveDetails>
+                      {more === 1 ? "Un’altra cosa da fare" : `Altre ${more} cose da fare`}
+                    </SensitiveDetails>{" "}
+                    in Progetti
                   </span>
                   {arrow}
                 </Link>

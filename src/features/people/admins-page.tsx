@@ -11,8 +11,10 @@ import {
   FilterMenu,
   RowActions,
   SegmentedControl,
+  Sensitive,
   type TableSort,
   Unset,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { Count, PageBar, PageContent, Toolbar, useCan } from "@/components/shell"
 import { Button } from "@/components/ui/button"
@@ -79,12 +81,14 @@ const adminColumns = (invites: InvitesById, canReadSoci: boolean): DataTableColu
     mobile: "main",
     cell: ({ person, admin, capo }) => (
       <>
-        <PersonCell name={personName(person)} secondary={person.course?.name} />
+        <PersonCell name={personName(person)} secondary={person.course?.name} secondaryPublic />
         <span className="mt-2 hidden flex-wrap items-center gap-1.5 pl-11 max-shell:flex">
           {person.campus ? <Chip>{CAMPUS_LABEL[person.campus]}</Chip> : null}
           {capo?.capoScope ? <Chip>Capo Admin · {capo.capoScope}</Chip> : null}
           {admin.capoOfReference ? (
-            <span className="text-xs text-(--pn-fg-muted)">Capo Admin: {admin.capoOfReference.name}</span>
+            <span className="text-xs text-(--pn-fg-muted)">
+              Capo Admin: <Sensitive>{admin.capoOfReference.name}</Sensitive>
+            </span>
           ) : null}
           <AssignmentBadge assignment={admin} />
         </span>
@@ -100,7 +104,9 @@ const adminColumns = (invites: InvitesById, canReadSoci: boolean): DataTableColu
       capo ? (
         <TruncatedChip label={`Capo Admin · ${capo.capoScope ?? ""}`} />
       ) : admin.capoOfReference ? (
-        <span className="block truncate">{admin.capoOfReference.name}</span>
+        <span className="block truncate">
+          <Sensitive>{admin.capoOfReference.name}</Sensitive>
+        </span>
       ) : (
         <Unset />
       ),
@@ -159,7 +165,7 @@ const capoColumns: DataTableColumn<CapoSummary>[] = [
     mobile: "main",
     cell: ({ person, capo }) => (
       <>
-        <PersonCell name={personName(person)} secondary={capo.capoScope} />
+        <PersonCell name={personName(person)} secondary={capo.capoScope} secondaryPublic />
         <span className="mt-2 hidden flex-wrap items-center gap-1.5 pl-11 max-shell:flex">
           <AssignmentBadge assignment={capo} />
         </span>
@@ -182,7 +188,8 @@ const capoColumns: DataTableColumn<CapoSummary>[] = [
           items={admins.map((admin) => admin.name)}
           max={2}
           itemLabel={(admin) => admin}
-          renderItem={(admin) => <TruncatedChip key={admin} label={admin} />}
+          sensitive
+          renderItem={(admin) => <TruncatedChip key={admin} label={admin} sensitive />}
         />
       ) : (
         <Unset />
@@ -244,6 +251,7 @@ export function AdminsPage({
   const canWrite = useCan("people:write")
   const canAppoint = useCan("people:appoint")
   const canReadSoci = useCan("soci:read")
+  const unlessPrivate = useUnlessPrivate()
   const [tab, setTab] = useState<Tab>("admins")
   const [capoFilter, setCapoFilter] = useState<string | null>(null)
   const [telegramFilter, setTelegramFilter] = useState<TelegramFilter | null>(null)
@@ -384,6 +392,7 @@ export function AdminsPage({
                       ...capos.map((row) => ({
                         value: row.person.id,
                         label: `${personName(row.person)}${row.capo.capoScope ? ` · ${row.capo.capoScope}` : ""}`,
+                        sensitive: true,
                         count: row.admins.length,
                       })),
                     ]}
@@ -440,7 +449,7 @@ export function AdminsPage({
             rows={pageOf(sortedAdmins)}
             selection={canWrite ? { selected, onChange: setSelected } : undefined}
             getRowId={(row) => row.person.id}
-            rowLabel={(row) => personName(row.person)}
+            rowLabel={(row) => unlessPrivate(personName(row.person), "person")}
             rowHref={(row) => `/dashboard/people/${row.person.id}`}
             sort={sort}
             onSort={(next) => {
@@ -454,12 +463,15 @@ export function AdminsPage({
                   <OpenInTelegramButton name={personName(row.person)} telegram={row.person.telegram} />
                   <ActionMenu
                     keepSlot
-                    label={`More actions for ${personName(row.person)}`}
+                    label={unlessPrivate(`More actions for ${personName(row.person)}`, "More actions for the person")}
                     actions={[
                       canWrite &&
                         !row.capo && {
                           label: "Capo Admin of reference",
-                          ariaLabel: `Capo Admin of reference for ${personName(row.person)}`,
+                          ariaLabel: unlessPrivate(
+                            `Capo Admin of reference for ${personName(row.person)}`,
+                            "Capo Admin of reference for the person"
+                          ),
                           icon: UserRoundCog,
                           onClick: () => adminDialog.show({ kind: "capoRef", row }),
                         },
@@ -467,7 +479,10 @@ export function AdminsPage({
                         !row.capo &&
                         !waiting && {
                           label: "Appoint as Capo Admin",
-                          ariaLabel: `Appoint ${personName(row.person)} as Capo Admin`,
+                          ariaLabel: unlessPrivate(
+                            `Appoint ${personName(row.person)} as Capo Admin`,
+                            "Appoint the person as Capo Admin"
+                          ),
                           icon: Crown,
                           onClick: () => adminDialog.show({ kind: "appointCapo", row }),
                         },
@@ -476,7 +491,10 @@ export function AdminsPage({
                         !row.capo &&
                         !waiting && {
                           label: "End admin role",
-                          ariaLabel: `End the admin role of ${personName(row.person)}`,
+                          ariaLabel: unlessPrivate(
+                            `End the admin role of ${personName(row.person)}`,
+                            "End the person's admin role"
+                          ),
                           icon: UserMinus,
                           destructive: true,
                           onClick: () => adminDialog.show({ kind: "end", row }),
@@ -506,7 +524,7 @@ export function AdminsPage({
             columns={capoColumns}
             rows={pageOf(sortedCapos)}
             getRowId={(row) => row.person.id}
-            rowLabel={(row) => personName(row.person)}
+            rowLabel={(row) => unlessPrivate(personName(row.person), "person")}
             rowHref={(row) => `/dashboard/people/${row.person.id}`}
             sort={sort}
             onSort={(next) => {
@@ -518,18 +536,24 @@ export function AdminsPage({
                 <OpenInTelegramButton name={personName(row.person)} telegram={row.person.telegram} />
                 <ActionMenu
                   keepSlot
-                  label={`More actions for ${personName(row.person)}`}
+                  label={unlessPrivate(`More actions for ${personName(row.person)}`, "More actions for the person")}
                   actions={[
                     canAppoint && {
                       label: "Change scope",
-                      ariaLabel: `Change the scope of ${personName(row.person)}`,
+                      ariaLabel: unlessPrivate(
+                        `Change the scope of ${personName(row.person)}`,
+                        "Change the person's scope"
+                      ),
                       icon: Pencil,
                       onClick: () => capoDialog.show({ kind: "scope", row }),
                     },
                     canAppoint &&
                       !waitingForAuth(row.person) && {
                         label: "End Capo Admin role",
-                        ariaLabel: `End the Capo Admin role of ${personName(row.person)}`,
+                        ariaLabel: unlessPrivate(
+                          `End the Capo Admin role of ${personName(row.person)}`,
+                          "End the person's Capo Admin role"
+                        ),
                         icon: Crown,
                         destructive: true,
                         onClick: () => capoDialog.show({ kind: "end", row }),

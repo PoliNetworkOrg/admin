@@ -16,14 +16,27 @@ const insertMark =
   "rounded-[3px] bg-(--pn-success-bg) text-(--pn-fg) underline decoration-(--pn-success-fg) decoration-2"
 const deleteMark = "rounded-[3px] bg-(--pn-danger-bg) text-(--pn-fg) line-through decoration-(--pn-danger-fg)"
 
-function Side({ heading, label, children }: { heading: string; label: string | null; children: React.ReactNode }) {
+function Side({
+  heading,
+  label,
+  hidden,
+  children,
+}: {
+  heading: string
+  label: string | null
+  hidden: boolean
+  children: React.ReactNode
+}) {
   return (
     <div className="flex min-w-0 flex-col gap-1.5 p-4">
       <p className="text-xs text-(--pn-fg-muted)">
         {heading}
         {label ? <span className="text-(--pn-fg)"> · {label}</span> : null}
       </p>
-      <div className="text-[14px] leading-6 whitespace-pre-wrap text-(--pn-fg) [overflow-wrap:anywhere]">
+      <div
+        data-private={hidden ? "" : undefined}
+        className="text-[14px] leading-6 whitespace-pre-wrap text-(--pn-fg) [overflow-wrap:anywhere]"
+      >
         {children}
       </div>
     </div>
@@ -32,9 +45,10 @@ function Side({ heading, label, children }: { heading: string; label: string | n
 
 /**
  * One changed article, old and new side by side (stacked on narrow screens), with the words that changed marked on
- * each side. Added and removed articles show their one side whole.
+ * each side. Added and removed articles show their one side whole. `hidden`: a draft's text, not yet public, which
+ * privacy mode blurs.
  */
-export function DiffArticle({ article }: { article: ArticleChange }) {
+export function DiffArticle({ article, hidden }: { article: ArticleChange; hidden: boolean }) {
   const kind = KINDS[article.kind]
   const title = article.newLabel ?? article.oldLabel ?? article.id
   const words = article.words.length
@@ -71,6 +85,7 @@ export function DiffArticle({ article }: { article: ArticleChange }) {
         {article.kind !== "added" ? (
           <Side
             heading="Prima"
+            hidden={hidden}
             label={article.kind === "removed" ? null : article.oldLabel !== article.newLabel ? article.oldLabel : null}
           >
             {article.kind === "removed" ? (
@@ -89,7 +104,7 @@ export function DiffArticle({ article }: { article: ArticleChange }) {
           </Side>
         ) : null}
         {article.kind !== "removed" ? (
-          <Side heading="Dopo" label={null}>
+          <Side heading="Dopo" label={null} hidden={hidden}>
             {article.kind === "added" ? (
               <ins className={insertMark}>{article.newText}</ins>
             ) : (
