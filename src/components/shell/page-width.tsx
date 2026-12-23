@@ -7,6 +7,21 @@ import { cn } from "@/lib/utils"
 // Shared with the pre-paint script in __root.tsx, which sets the attribute before the first paint.
 const STORAGE_KEY = "polinetwork-page-width"
 const ATTRIBUTE = "data-page-width"
+/**
+ * On `<html>` while the column moves: the top bar ignores the pointer (`top-bar.tsx`), or its other controls, sliding
+ * under a still pointer, would light up and open their tooltips on the way.
+ */
+const MOVING_ATTRIBUTE = "data-page-width-moving"
+/** As long as `columnClass` transitions. */
+const MOVE_MS = 320
+
+let moveTimer: number | undefined
+
+function markMoving() {
+  window.clearTimeout(moveTimer)
+  document.documentElement.setAttribute(MOVING_ATTRIBUTE, "")
+  moveTimer = window.setTimeout(() => document.documentElement.removeAttribute(MOVING_ATTRIBUTE), MOVE_MS)
+}
 
 function readFullWidth() {
   return document.documentElement.getAttribute(ATTRIBUTE) === "full"
@@ -26,6 +41,7 @@ export function usePageWidth() {
   const fullWidth = useSyncExternalStore(subscribe, readFullWidth, () => false)
   const toggleFullWidth = useCallback(() => {
     const next = !readFullWidth()
+    markMoving()
     if (next) document.documentElement.setAttribute(ATTRIBUTE, "full")
     else document.documentElement.removeAttribute(ATTRIBUTE)
     try {
