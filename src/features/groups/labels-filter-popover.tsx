@@ -16,7 +16,6 @@ import {
   SectionEmpty,
   type TablePagination,
   type TableSort,
-  SensitiveDetails,
 } from "@/components/primitives"
 import { CustomScrollbar } from "@/components/primitives/custom-scrollbar"
 import { Button } from "@/components/ui/button"
@@ -198,9 +197,7 @@ export function LabelsFilterPopover({ labels, value, onChange, groupCount }: Lab
       >
         Clear label filters
       </Button>
-      <span className="text-xs text-(--pn-fg-muted) tabular-nums">
-        <SensitiveDetails>{pluralize(groupCount, "group")}</SensitiveDetails>
-      </span>
+      <span className="text-xs text-(--pn-fg-muted) tabular-nums">{pluralize(groupCount, "group")}</span>
     </div>
   )
 

@@ -1,6 +1,5 @@
 import { type CSSProperties, useEffect, useRef, useState } from "react"
 
-import { Sensitive, useUnlessPrivate } from "@/components/primitives"
 import { formatNumber, SHORT_MONTHS } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
@@ -35,7 +34,6 @@ function monthName({ month }: MonthCount) {
  * the pointer: the card's link covers the chart, so the card is what receives the pointer.
  */
 function MonthsChart({ months, label }: { months: MonthCount[]; label: string }) {
-  const unlessPrivate = useUnlessPrivate()
   const plot = useRef<HTMLDivElement>(null)
   const [active, setActive] = useState<number | null>(null)
   const count = months.length
@@ -66,12 +64,7 @@ function MonthsChart({ months, label }: { months: MonthCount[]; label: string })
   const shown = active === null ? undefined : months[active]
   const values = months.map((month) => `${monthName(month)}: ${formatNumber(month.count)}`).join(", ")
   return (
-    <div
-      ref={plot}
-      role="img"
-      aria-label={`${label} by month${unlessPrivate(`. ${values}`, "")}`}
-      className="relative flex h-full"
-    >
+    <div ref={plot} role="img" aria-label={`${label} by month. ${values}`} className="relative flex h-full">
       {months.map((month, index) => (
         <div key={month.month} className="flex min-w-0 flex-1 flex-col">
           <div className="flex min-h-0 flex-1 items-end border-b border-(--pn-line-strong) px-[12%]">
@@ -97,9 +90,7 @@ function MonthsChart({ months, label }: { months: MonthCount[]; label: string })
           className="pointer-events-none absolute bottom-full z-[2] mb-1 flex -translate-x-1/2 flex-col rounded-(--pn-r-3) border border-(--pn-line-strong) bg-(--pn-surface-raised) px-2.5 py-1.5 whitespace-nowrap shadow-(--pn-shadow-float)"
         >
           <span className="text-xs text-(--pn-fg-muted)">{monthName(shown)}</span>
-          <span className="text-[14px] font-semibold text-(--pn-fg) tabular-nums">
-            <Sensitive>{formatNumber(shown.count)}</Sensitive>
-          </span>
+          <span className="text-[14px] font-semibold text-(--pn-fg) tabular-nums">{formatNumber(shown.count)}</span>
         </span>
       ) : null}
     </div>
@@ -136,9 +127,7 @@ export function ShareChart({ parts, rest = true }: { parts: Amount[]; rest?: boo
           <div key={label} className="flex items-center gap-1.5">
             <span aria-hidden className={cn("size-2 rounded-[2px]", partColor(index, parts.length, rest))} />
             <dt className="text-(--pn-fg-muted)">{label}</dt>
-            <dd className="m-0 font-medium tabular-nums">
-              <Sensitive>{formatNumber(value)}</Sensitive>
-            </dd>
+            <dd className="m-0 font-medium tabular-nums">{formatNumber(value)}</dd>
           </div>
         ))}
       </dl>
@@ -162,9 +151,7 @@ function BarsChart({ rows }: { rows: Amount[] }) {
               className="pn-grow-x h-2.5 rounded-r-[4px] bg-(--pn-accent-solid)"
             />
           </dd>
-          <dd className="m-0 text-right font-medium tabular-nums">
-            <Sensitive>{formatNumber(value)}</Sensitive>
-          </dd>
+          <dd className="m-0 text-right font-medium tabular-nums">{formatNumber(value)}</dd>
         </div>
       ))}
     </dl>
@@ -177,9 +164,7 @@ function Totals({ rows }: { rows: Amount[] }) {
       {rows.map(({ label, value }) => (
         <div key={label} className="flex min-w-0 flex-col-reverse">
           <dt className="truncate text-[13px] leading-5 text-(--pn-fg-muted)">{label}</dt>
-          <dd className="m-0 text-[18px] leading-6 font-semibold tabular-nums">
-            <Sensitive>{formatNumber(value)}</Sensitive>
-          </dd>
+          <dd className="m-0 text-[18px] leading-6 font-semibold tabular-nums">{formatNumber(value)}</dd>
         </div>
       ))}
     </dl>

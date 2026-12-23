@@ -129,11 +129,9 @@ export function DeletePersonDialog({
     return (
       <div className="flex flex-col gap-3 text-[14px]">
         <p>
-          {parts.length ? (
-            <SensitiveDetails>{`It goes with ${joinParts(parts)}.`}</SensitiveDetails>
-          ) : (
-            "It has no roles, note, history or invites: only the record goes."
-          )}
+          {parts.length
+            ? `It goes with ${joinParts(parts)}.`
+            : "It has no roles, note, history or invites: only the record goes."}
           {result.deleted.invitesRevoked ? " The invite link stops working." : ""}
         </p>
         {person.capo ? (

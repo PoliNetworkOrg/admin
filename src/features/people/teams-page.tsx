@@ -711,7 +711,7 @@ export function TeamPage({ team, asSection = false }: { team: TeamSummary; asSec
                 title={team.name}
                 meta={
                   <>
-                    <SensitiveDetails>{pluralize(active.length, "active member")}</SensitiveDetails> ·{" "}
+                    {pluralize(active.length, "active member")} ·{" "}
                     {team.lead ? (
                       <>
                         Lead: <Sensitive>{team.lead.name}</Sensitive>

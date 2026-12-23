@@ -12,8 +12,8 @@ type AppToastOptions = Pick<ExternalToast, "id" | "duration" | "closeButton">
 /**
  * Toasts with these durations: success/info 4s, warning 6s, error 8s; loading stays until its `id` gets another
  * toast. They go to the one `Toaster` mounted in the root document. Copy follows the toast formula in docs/design.md:
- * "Group deleted.", "Couldn't delete the group." A message naming someone is written with `sensitive`; the numbers,
- * emails and usernames of a plain string are hidden in privacy mode anyway.
+ * "Group deleted.", "Couldn't delete the group." A message naming someone is written with `sensitive`; the emails,
+ * usernames and identifiers of a plain string are hidden in privacy mode anyway, its counts never.
  */
 export const appToast = {
   success: (message: ReactNode, options?: AppToastOptions) =>
