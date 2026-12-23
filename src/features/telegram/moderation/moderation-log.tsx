@@ -14,14 +14,18 @@ import { useLiveReload } from "@/features/live/live-provider"
 import type { LiveTopic } from "@/features/live/live.types"
 import { PersonAvatar } from "@/features/people/people-ui"
 import { formatDateTime } from "@/lib/format"
+import { cn } from "@/lib/utils"
 
-import { LOG_REVIEW_HINT, LOG_TYPE_LABEL, LOG_TYPE_TONE, logActor, personName } from "./moderation-copy"
+import { LOG_REVIEW_HINT, LOG_TYPE_LABEL, LOG_TYPE_TONE, logActor, personParts } from "./moderation-copy"
 import { getModerationLog } from "./moderation.functions"
 import type { LogPage, LogRecord } from "./moderation.types"
 import type { LogInput } from "./moderation.validation"
 import { ChatName, PersonLink } from "./person-link"
 import { TwoLines } from "./two-lines"
 import { type OlderPage, useOlder } from "./use-older"
+
+/** Filled like the Ban all button, so it stands out from a ban in one group. */
+const banAll = "bg-(--pn-ban-all-bg) font-semibold text-(--pn-ban-all-fg)"
 
 const columns: DataTableColumn<LogRecord>[] = [
   {
@@ -31,7 +35,7 @@ const columns: DataTableColumn<LogRecord>[] = [
     fill: true,
     cell: ({ target }) => (
       <span className="flex min-w-0 items-center gap-3 font-medium">
-        <PersonAvatar name={personName(target)} />
+        <PersonAvatar name={personParts(target).name} />
         <PersonLink person={target} />
       </span>
     ),
@@ -57,7 +61,7 @@ const columns: DataTableColumn<LogRecord>[] = [
     mobile: "meta",
     cell: (record) => (
       <span className="flex min-w-0 flex-col items-start gap-1 max-shell:flex-row max-shell:items-center max-shell:gap-2">
-        <TwoLines first={record.actor ? <Sensitive>{logActor(record)}</Sensitive> : logActor(record)} />
+        {record.actor ? <PersonLink person={record.actor} /> : logActor(record)}
         {record.review && (
           <Hint label={LOG_REVIEW_HINT[record.review]}>
             <span tabIndex={0} className="flex items-center gap-1 text-xs font-medium text-(--pn-warning-fg)">
@@ -86,7 +90,11 @@ const columns: DataTableColumn<LogRecord>[] = [
     width: 185,
     mobile: "meta",
     cell: ({ type }) => (
-      <StatusBadge tone={LOG_TYPE_TONE[type]} dot={false} className="justify-center shell:w-full">
+      <StatusBadge
+        tone={LOG_TYPE_TONE[type]}
+        dot={false}
+        className={cn("justify-center shell:w-full", type === "ban_all" && banAll)}
+      >
         {LOG_TYPE_LABEL[type]}
       </StatusBadge>
     ),

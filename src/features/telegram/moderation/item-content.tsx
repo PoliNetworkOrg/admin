@@ -226,7 +226,7 @@ export function Cause({ item }: { item: ModerationItem }) {
       {item.reporter ? (
         <span className="flex min-w-0 gap-1">
           <span className="shrink-0 font-normal">Reported by</span>
-          <PersonLink person={item.reporter} className="hover:text-current" />
+          <PersonLink person={item.reporter} className="decoration-current/50 hover:text-current" />
         </span>
       ) : (
         "Reported"

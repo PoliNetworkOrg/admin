@@ -278,8 +278,8 @@ function seedLog(now: number): LogRecord[] {
     actor: null,
     ...rest,
   })
-  const anna = { id: 7100000020, name: "Anna Moderatrice" }
-  const bruno = { id: 7100000021, name: "Bruno Moderatore" }
+  const anna = { id: 7100000020, name: "Anna Moderatrice (@annamoderatrice)" }
+  const bruno = { id: 7100000021, name: "Bruno Moderatore (@brunomoderatore)" }
   return [
     row(912, 11 * MINUTE, "mute", { id: 7100000007, name: "PG电子 注册送" }, GROUPS.matricole, {
       basis: "automatic",
@@ -307,7 +307,9 @@ function seedLog(now: number): LogRecord[] {
       reason: "Truffa sugli affitti",
       review: "unverified",
     }),
-    row(906, 4 * DAY, "unban", { id: 7100000012, name: "Luca Prototipo" }, GROUPS.analisi, { basis: "telegram_ui" }),
+    row(906, 4 * DAY, "unban", { id: 7100000012, name: "Luca Prototipo (@lucaproto)" }, GROUPS.analisi, {
+      basis: "telegram_ui",
+    }),
   ]
 }
 

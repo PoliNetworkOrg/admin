@@ -6,7 +6,6 @@ import {
   type DataTableColumn,
   EmptyState,
   LoadingButton,
-  Sensitive,
   StatusBadge,
   Unset,
   useUnlessPrivate,
@@ -18,10 +17,10 @@ import { PersonCell } from "@/features/people/people-ui"
 import { formatDateTime } from "@/lib/format"
 
 import { ItemDialog } from "./item-dialog"
-import { decidedBy, endedAt, kindName, outcomeOf, personName } from "./moderation-copy"
+import { endedAt, kindName, outcomeOf, personName } from "./moderation-copy"
 import { getModerationItems } from "./moderation.functions"
 import type { ItemCursor, ItemKind, ItemPage, ModerationItem } from "./moderation.types"
-import { ChatName } from "./person-link"
+import { ChatName, PersonLink } from "./person-link"
 import { TwoLines } from "./two-lines"
 import { type OlderPage, useOlder } from "./use-older"
 
@@ -49,10 +48,7 @@ const columns: DataTableColumn<ModerationItem>[] = [
     priority: 3,
     width: 170,
     mobile: "meta",
-    cell: (item) => {
-      const by = decidedBy(item)
-      return by ? <TwoLines first={<Sensitive>{by}</Sensitive>} /> : <Unset />
-    },
+    cell: ({ resolution }) => (resolution?.by ? <PersonLink person={resolution.by} /> : <Unset />),
   },
   {
     id: "ended",

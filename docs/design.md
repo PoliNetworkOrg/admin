@@ -282,7 +282,7 @@ card surfaces and navigation bars are `#fff`, and the section panel is `#fbfcfd`
 | Lines               | `--pn-line` static borders · `--pn-line-strong` inputs, dividers on muted fills                                                                                                                                                    |
 | Text                | `--pn-fg` · `--pn-fg-muted` secondary text and icons · `--pn-fg-subtle` placeholders, disabled, decorative glyphs; never information                                                                                               |
 | Accent              | `--pn-accent(-hover)` text, icons, links · `--pn-accent-solid(-hover, -fg)` primary button · `--pn-accent-soft(-hover)` active/selected fills · `--pn-focus` · `--pn-selection`                                                    |
-| Status              | `--pn-{success,warning,danger}-{fg,bg,solid}`, `--pn-info-{fg,bg}` · `--pn-frame-{high,medium,low,report,granted}-{bg,fg}` and `--pn-act-{green,blue,yellow,orange}`, `--pn-ban-all-*` moderation cards only                       |
+| Status              | `--pn-{success,warning,danger}-{fg,bg,solid}`, `--pn-info-{fg,bg}` · `--pn-frame-{high,medium,low,report,granted}-{bg,fg}` and `--pn-act-{green,blue,yellow,orange}`, `--pn-ban-all-*` Telegram moderation only                    |
 | Charts              | paints are the same variables: `--pn-accent-solid` line and bars, `--pn-chart-soft` the second part or months to come, `--pn-line-strong` what is missing, `--pn-line` grid, `--pn-fg-muted` labels                                |
 | Elevation           | `--pn-shadow-float` popover, menu, toast · `--pn-shadow-modal` dialog, sheet · `--pn-media-ring` images, avatars                                                                                                                   |
 | Radii               | `--pn-r-1` 4 kbd, swatches · `-2` 6 menu items · `-3` 8 buttons, rail and panel items · `-4` 10 popovers, inner tiles · `-5` 12 cards, tables, toasts · 14 dialogs, hero and area cards · `-full` badges, pills, avatars           |
@@ -302,7 +302,7 @@ meta · 13 secondary rows · 14 body, table cells, panel items, inputs, dialog d
 section headings · 18/600 dialog titles, empty-state titles · 24/600 page `h1` (22 on mobile) · 28/600 `RecordHeader`
 `h1`, stat numbers · 44/600 the Overview users total. Weights 400/500/600, and never change on hover, active or
 selected. No uppercase (no eyebrows, no uppercase table headers; the
-IT/EN language codes are the exception) and no italic. Numbers, counts and dates get `tabular-nums` and never wrap.
+IT/EN language codes and BAN ALL in Telegram moderation are the exceptions) and no italic. Numbers, counts and dates get `tabular-nums` and never wrap.
 Headings `text-wrap: balance`, body `pretty`. Truncate with an ellipsis plus a `Hint`. Use `…`, not three dots. Inputs
 are 16px on coarse pointers (no iOS zoom).
 
@@ -551,7 +551,10 @@ Italian ("Crea bozza", "Bozza creata.", "Non è stato possibile creare la bozza.
   by whom, when and where; then the person, the group and the message as on the card; then why the card was there. No
   label and value rows. Handled and Log are Lists built alike: the person with their avatar, what belongs together on
   two lines in one column (the kind over the group, the group over the reason, the time over a mute's end), and last
-  the outcome or action as a badge as wide as its column, the only color in the row.
+  the outcome or action as a badge as wide as its column, the only color in the row. In Log, BAN ALL is filled in red like the Ban all
+  button, a ban in one group only tinted. A Telegram user's name is underlined in the
+  text color (`PersonLink`), without the username: hovering or focusing it opens a card with name, username and ID,
+  and it leads to their page.
 - **Telegram user messages**: a spaced feed with the group above each message, a borderless message bubble, and
   the timestamp and Telegram link below. Chat IDs stay in the group tooltip; message IDs name the accessible link.
   Message text preserves line breaks and wraps long words and URLs.
