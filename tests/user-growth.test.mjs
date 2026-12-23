@@ -80,7 +80,7 @@ test("no users yet gives an empty all-time series", () => {
   assert.ok(series.points.every((point) => point.total === 0))
 })
 
-test("y axis labels stay distinct on narrow ranges", () => {
+test("the y axis starts at zero, covers the series and never repeats a label", () => {
   const cases = [
     [{ total: 13_300 }, { total: 13_380 }],
     [{ total: 1_180 }, { total: 1_420 }],
@@ -92,12 +92,13 @@ test("y axis labels stay distinct on narrow ranges", () => {
   for (const points of cases) {
     const axis = growthAxis(points)
     const labels = axis.values.map(axis.format)
+    assert.equal(axis.domain[0], 0)
     assert.equal(new Set(labels).size, labels.length, labels.join(", "))
     assert.ok(axis.values.length >= 2)
     assert.ok(points.every(({ total }) => total >= axis.domain[0] && total <= axis.domain[1]))
   }
-  const narrow = growthAxis([{ total: 13_300 }, { total: 13_380 }])
-  assert.deepEqual(narrow.values.map(narrow.format), ["13,300", "13,320", "13,340", "13,360", "13,380"])
+  const small = growthAxis([{ total: 13_300 }, { total: 18_420 }])
+  assert.deepEqual(small.values.map(small.format), ["0", "5,000", "10,000", "15,000", "20,000"])
   const large = growthAxis([{ total: 1_240_000 }, { total: 1_310_000 }])
-  assert.deepEqual(large.values.map(large.format), ["1.24m", "1.26m", "1.28m", "1.3m", "1.32m"])
+  assert.deepEqual(large.values.map(large.format), ["0", "0.5m", "1m", "1.5m"])
 })

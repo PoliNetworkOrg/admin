@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils"
 import { InlineAlert } from "./inline-alert"
 import { LoadingButton } from "./loading-button"
 import { buttonMotion, dialogMotion, scrimClasses } from "./motion"
+import { sensitiveDetails, sensitiveRefusal } from "./sensitive"
 
 /**
  * Centered 14px-radius panel; below 760px a bottom sheet (full width, rounded top, sliding up). A nested dialog dims
@@ -45,7 +46,8 @@ type ConfirmDialogProps = {
   open?: boolean
   onOpenChange?: (open: boolean) => void
   /** "{Verb} {object}?" */
-  title: string
+  /** Its numbers and emails are hidden in privacy mode; mark a name with `Sensitive`. */
+  title: ReactNode
   /** One sentence stating the consequence. */
   description: ReactNode
   confirmLabel: string
@@ -135,9 +137,9 @@ export function ConfirmDialog({
               </span>
             ) : null}
             <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <AlertDialogTitle className={dialogTitleText}>{title}</AlertDialogTitle>
+              <AlertDialogTitle className={dialogTitleText}>{sensitiveDetails(title)}</AlertDialogTitle>
               <AlertDialogDescription className={dialogDescriptionText}>{description}</AlertDialogDescription>
-              {error && <InlineAlert className="mt-3">{error}</InlineAlert>}
+              {error && <InlineAlert className="mt-3">{sensitiveRefusal(error)}</InlineAlert>}
             </div>
           </CustomScrollbar>
           <div className={dialogFooter}>
@@ -150,7 +152,7 @@ export function ConfirmDialog({
               pending={pending}
               onClick={confirm}
             >
-              {confirmLabel}
+              {sensitiveDetails(confirmLabel)}
             </LoadingButton>
           </div>
         </AlertDialogPrimitive.Popup>

@@ -18,7 +18,14 @@ import {
 import { type ReactElement, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { z } from "zod"
 
-import { buttonMotion, dialogMotion, InlineAlert, LoadingButton, scrimClasses } from "@/components/primitives"
+import {
+  buttonMotion,
+  dialogMotion,
+  InlineAlert,
+  LoadingButton,
+  scrimClasses,
+  Sensitive,
+} from "@/components/primitives"
 import {
   dialogDescriptionText,
   dialogFooter,
@@ -1280,7 +1287,9 @@ function JobRows({ jobs, states, stopped }: { jobs: Job[]; states: Map<string, J
               <Circle aria-label="Waiting" className="mt-0.5 size-4 shrink-0 text-(--pn-fg-muted)" />
             )}
             <span className="min-w-0">
-              <span className="block truncate text-(--pn-fg)">{job.title}</span>
+              <span className="block truncate text-(--pn-fg)">
+                <Sensitive>{job.title}</Sensitive>
+              </span>
               {failure && <span className="block text-pretty text-(--pn-danger-fg)">{failure}</span>}
             </span>
           </li>

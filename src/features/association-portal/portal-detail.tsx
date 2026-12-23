@@ -12,7 +12,7 @@ import {
   Mail,
   UsersRound,
 } from "lucide-react"
-import { useRef, useState } from "react"
+import { type ReactNode, useRef, useState } from "react"
 
 import {
   buttonTones,
@@ -31,6 +31,9 @@ import {
   RecordHeader,
   SectionHeading,
   SelectField,
+  sensitive,
+  Sensitive,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { appToast, PageBar, PageContent } from "@/components/shell"
 import { Button } from "@/components/ui/button"
@@ -55,10 +58,10 @@ import {
 import { AssociationMark } from "./portal-media"
 import { AssociationOverview } from "./portal-overview"
 import { ProfileComparison } from "./portal-profile-comparison"
+import { awaitsResponsible } from "./portal-queue"
 import { reviewPortalAssociation } from "./portal-review.functions"
 import {
   AssociationEmailField,
-  awaitsResponsible,
   isOpenRequest,
   panelClass,
   PortalTabs,
@@ -120,6 +123,7 @@ export function PortalDetail({
   contacts: SupportContacts
 }) {
   const router = useRouter()
+  const unlessPrivate = useUnlessPrivate()
   const { user } = useRouteContext({ from: "/dashboard" })
   const change = useServerFn(changePortalAssociation)
   const registry = useServerFn(getPortal)
@@ -172,7 +176,7 @@ export function PortalDetail({
   const [logoUploading, setLogoUploading] = useState(false)
   const [reasonAction, setReasonAction] = useState<{
     title: string
-    description?: string
+    description?: ReactNode
     danger?: boolean
     label?: string
     initial?: string
@@ -725,7 +729,9 @@ export function PortalDetail({
                   <SectionHeading title="Proposta di aggiornamento" action={<RequestStatus request={working} />} />
                   {working.response && working.status === "changes" && (
                     <InlineAlert tone="warning">
-                      <p className="whitespace-pre-wrap">{working.response}</p>
+                      <p className="whitespace-pre-wrap">
+                        <Sensitive>{working.response}</Sensitive>
+                      </p>
                     </InlineAlert>
                   )}
                   <div className="flex flex-wrap gap-2">
@@ -845,7 +851,7 @@ export function PortalDetail({
                       </div>
                       <KeyValueList
                         items={[
-                          { key: "Inviata da", value: q.byName },
+                          { key: "Inviata da", value: <Sensitive>{q.byName}</Sensitive> },
                           ...(showIdentity
                             ? [
                                 // On a proposal, these describe the invited person, not who sent it.
@@ -853,7 +859,7 @@ export function PortalDetail({
                                   ? [
                                       {
                                         key: q.kind === "membership" ? "Persona invitata" : "Nome e cognome",
-                                        value: personName,
+                                        value: <Sensitive>{personName}</Sensitive>,
                                       },
                                     ]
                                   : []),
@@ -872,7 +878,7 @@ export function PortalDetail({
                                       className="break-all underline"
                                       href={`mailto:${encodeURIComponent(accountEmail)}`}
                                     >
-                                      {accountEmail}
+                                      <Sensitive>{accountEmail}</Sensitive>
                                     </a>
                                   ) : (
                                     "Non disponibile"
@@ -884,7 +890,7 @@ export function PortalDetail({
                           ...((q.kind === "membership" || q.kind === "access") &&
                           (q.targetName || q.email) &&
                           (q.targetName || q.email) !== q.byName
-                            ? [{ key: "Per", value: q.targetName || q.email }]
+                            ? [{ key: "Per", value: <Sensitive>{q.targetName || q.email}</Sensitive> }]
                             : []),
                           ...((q.kind === "membership" || q.kind === "access") && !q.remove && !changedMember
                             ? [{ key: "Ruolo richiesto", value: statusLabel[q.role] }]
@@ -893,7 +899,11 @@ export function PortalDetail({
                             ? [
                                 {
                                   key: "Email dell’associazione dichiarata",
-                                  value: <span className="break-all">{evidence.email}</span>,
+                                  value: (
+                                    <span className="break-all">
+                                      <Sensitive>{evidence.email}</Sensitive>
+                                    </span>
+                                  ),
                                 },
                               ]
                             : []),
@@ -906,7 +916,7 @@ export function PortalDetail({
                                       className="break-all underline"
                                       href={`mailto:${encodeURIComponent(q.verification.email)}`}
                                     >
-                                      {q.verification.email}
+                                      <Sensitive>{q.verification.email}</Sensitive>
                                     </a>
                                   ),
                                 },
@@ -932,13 +942,15 @@ export function PortalDetail({
                                         })}
                                       >
                                         {q.verification.channel === "email"
-                                          ? `Scrivi a ${q.verification.to}`
-                                          : `Scrivi su WhatsApp al ${q.verification.to}`}
+                                          ? sensitive`Scrivi a ${q.verification.to}`
+                                          : sensitive`Scrivi su WhatsApp al ${q.verification.to}`}
                                       </a>
                                     ) : q.verification.channel === "email" ? (
-                                      <span className="break-all">Email a {q.verification.to}</span>
+                                      <span className="break-all">
+                                        Email a <Sensitive>{q.verification.to}</Sensitive>
+                                      </span>
                                     ) : (
-                                      `Messaggio WhatsApp al ${q.verification.to}`
+                                      sensitive`Messaggio WhatsApp al ${q.verification.to}`
                                     ),
                                 },
                               ]
@@ -952,7 +964,7 @@ export function PortalDetail({
                                       className="break-all underline"
                                       href={`tel:${q.verification.phone.replace(/[^+\d]/g, "")}`}
                                     >
-                                      {q.verification.phone}
+                                      <Sensitive>{q.verification.phone}</Sensitive>
                                     </a>
                                   ),
                                 },
@@ -1006,7 +1018,7 @@ export function PortalDetail({
                         <div className="space-y-1.5">
                           <p className="text-[13px] font-medium text-(--pn-fg-muted)">Motivazione</p>
                           <p className="rounded-lg bg-(--pn-muted) p-3 text-sm whitespace-pre-wrap">
-                            {evidence.explanation}
+                            <Sensitive>{evidence.explanation}</Sensitive>
                           </p>
                         </div>
                       )}
@@ -1024,7 +1036,8 @@ export function PortalDetail({
                       )}
                       {q.kind === "membership" && q.targetEmail && (
                         <p className="text-sm text-(--pn-fg-muted)">
-                          Invito inviato a {q.email} · accettato dall’account {q.targetEmail}
+                          Invito inviato a <Sensitive>{q.email}</Sensitive> · accettato dall’account{" "}
+                          <Sensitive>{q.targetEmail}</Sensitive>
                         </p>
                       )}
                       {q.kind === "membership" &&
@@ -1043,9 +1056,11 @@ export function PortalDetail({
                               : q.activatedByInvite
                                 ? "Accesso attivato con l’invito"
                                 : "Risposta di PoliNetwork"}
-                            {q.decidedBy && ` · ${q.decidedBy}`}
+                            {q.decidedBy && sensitive` · ${q.decidedBy}`}
                           </p>
-                          <p className="whitespace-pre-wrap">{q.response}</p>
+                          <p className="whitespace-pre-wrap">
+                            <Sensitive>{q.response}</Sensitive>
+                          </p>
                         </div>
                       )}
                       {q.profile && showProfile && !compareTo && (
@@ -1103,7 +1118,10 @@ export function PortalDetail({
                           <>
                             <ConfirmDialog
                               tone="primary"
-                              title={`Concedere l’accesso a ${q.targetName ?? q.byName}?`}
+                              title={unlessPrivate(
+                                `Concedere l’accesso a ${q.targetName ?? q.byName}?`,
+                                "Concedere l’accesso?"
+                              )}
                               description="Diventa subito collaboratore dell’associazione e la richiesta si chiude."
                               confirmLabel="Concedi accesso"
                               cancelLabel="Annulla"
@@ -1111,7 +1129,10 @@ export function PortalDetail({
                               trigger={<Button disabled={busy}>Conferma e concedi accesso</Button>}
                             />
                             <ConfirmDialog
-                              title={`Respingere la richiesta di ${q.targetName ?? q.byName}?`}
+                              title={unlessPrivate(
+                                `Respingere la richiesta di ${q.targetName ?? q.byName}?`,
+                                "Respingere la richiesta?"
+                              )}
                               description="La richiesta si chiude come respinta e la persona riceve un’email. Non si può annullare."
                               confirmLabel="Respingi"
                               cancelLabel="Annulla"
@@ -1292,7 +1313,7 @@ export function PortalDetail({
                   >
                     <div>
                       <p className="font-medium">
-                        {m.name}
+                        <Sensitive>{m.name}</Sensitive>
                         {self && " (tu)"}
                       </p>
                       <p className="text-sm text-(--pn-fg-muted)">
@@ -1307,24 +1328,29 @@ export function PortalDetail({
                           onClick={() =>
                             setReasonAction({
                               title: changeRoleLabel,
-                              description: [
-                                `${m.name} diventa subito ${statusLabel[nextRole].toLowerCase()}.`,
-                                // As in the backend: only a pending change of this person's role is closed.
-                                open.some((q) => q.kind === "membership" && !q.remove) &&
-                                  "La proposta di cambio di ruolo in corso per questa persona viene chiusa.",
-                                open.some((q) => q.remove) && "La richiesta di rimozione in corso resta aperta.",
-                                m.role === "responsible" &&
-                                  a.requests.some(
-                                    (q) =>
-                                      q.kind === "membership" &&
-                                      q.by === m.sub &&
-                                      !q.staffProposal &&
-                                      (q.status === "submitted" || q.status === "changes")
-                                  ) &&
-                                  "Le proposte sui referenti fatte da questa persona e ancora aperte vengono chiuse.",
-                              ]
-                                .filter(Boolean)
-                                .join(" "),
+                              description: (
+                                <>
+                                  <Sensitive>{m.name}</Sensitive>{" "}
+                                  {[
+                                    `diventa subito ${statusLabel[nextRole].toLowerCase()}.`,
+                                    // As in the backend: only a pending change of this person's role is closed.
+                                    open.some((q) => q.kind === "membership" && !q.remove) &&
+                                      "La proposta di cambio di ruolo in corso per questa persona viene chiusa.",
+                                    open.some((q) => q.remove) && "La richiesta di rimozione in corso resta aperta.",
+                                    m.role === "responsible" &&
+                                      a.requests.some(
+                                        (q) =>
+                                          q.kind === "membership" &&
+                                          q.by === m.sub &&
+                                          !q.staffProposal &&
+                                          (q.status === "submitted" || q.status === "changes")
+                                      ) &&
+                                      "Le proposte sui referenti fatte da questa persona e ancora aperte vengono chiuse.",
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" ")}
+                                </>
+                              ),
                               label: "Cambia ruolo",
                               action: (reason) => ({ action: "role", sub: m.sub, role: nextRole, reason }),
                             })
@@ -1339,7 +1365,12 @@ export function PortalDetail({
                           onClick={() =>
                             setReasonAction({
                               title: changeRoleLabel,
-                              description: `Invii a PoliNetwork una proposta per rendere ${m.name} ${statusLabel[nextRole].toLowerCase()}.`,
+                              description: (
+                                <>
+                                  Invii a PoliNetwork una proposta per rendere <Sensitive>{m.name}</Sensitive>{" "}
+                                  {statusLabel[nextRole].toLowerCase()}.
+                                </>
+                              ),
                               label: "Invia proposta",
                               action: (reason) => ({
                                 action: "membership",
@@ -1361,7 +1392,7 @@ export function PortalDetail({
                           onClick={() =>
                             setReasonAction({
                               title: "Proponi rimozione",
-                              description: `${m.name} perderà l’accesso dopo l’approvazione di PoliNetwork.`,
+                              description: sensitive`${m.name} perderà l’accesso dopo l’approvazione di PoliNetwork.`,
                               label: "Invia proposta",
                               danger: true,
                               action: (reason) => ({
@@ -1425,9 +1456,13 @@ export function PortalDetail({
                   <div key={e.id} className="border-t border-(--pn-line) pt-3 text-sm">
                     <p>{eventLabel(e.action)}</p>
                     <p className="text-(--pn-fg-muted)">
-                      {e.actor} · {dateTimeFormat.format(new Date(e.at))}
+                      <Sensitive>{e.actor}</Sensitive> · {dateTimeFormat.format(new Date(e.at))}
                     </p>
-                    {e.detail && <p>{eventDetail(e.action, e.detail)}</p>}
+                    {e.detail && (
+                      <p>
+                        <Sensitive>{eventDetail(e.action, e.detail)}</Sensitive>
+                      </p>
+                    )}
                   </div>
                 ))}
               </section>
@@ -1443,7 +1478,9 @@ export function PortalDetail({
                         Un’altra persona del Direttivo ha cambiato le note mentre le modificavi. Le note salvate ora
                         sono:
                       </p>
-                      <p className="whitespace-pre-wrap">{savedNotes || "(vuote)"}</p>
+                      <p className="whitespace-pre-wrap">
+                        {savedNotes ? <Sensitive>{savedNotes}</Sensitive> : "(vuote)"}
+                      </p>
                       <div className="flex flex-wrap gap-2 pt-2">
                         <Button
                           variant="outline"
@@ -1777,6 +1814,7 @@ export function PortalDetail({
 }
 
 function AssociationRequestTable({ associationId, requests }: { associationId: string; requests: Request[] }) {
+  const unlessPrivate = useUnlessPrivate()
   const columns: DataTableColumn<Request>[] = [
     {
       id: "request",
@@ -1786,7 +1824,9 @@ function AssociationRequestTable({ associationId, requests }: { associationId: s
       cell: (request) => (
         <span className="flex min-w-0 flex-col">
           <span className="truncate font-medium">{requestTitle(request)}</span>
-          <span className="truncate text-xs text-(--pn-fg-muted)">{request.byName}</span>
+          <span className="truncate text-xs text-(--pn-fg-muted)">
+            <Sensitive>{request.byName}</Sensitive>
+          </span>
         </span>
       ),
     },
@@ -1815,7 +1855,7 @@ function AssociationRequestTable({ associationId, requests }: { associationId: s
       rows={requests}
       getRowId={(request) => request.id}
       rowHref={(request) => `/dashboard/associations/${associationId}?tab=requests&request=${request.id}`}
-      rowLabel={(request) => `${requestTitle(request)} · ${request.byName}`}
+      rowLabel={(request) => unlessPrivate(`${requestTitle(request)} · ${request.byName}`, requestTitle(request))}
       empty={null}
     />
   )

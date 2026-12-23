@@ -16,8 +16,11 @@ import {
   RowActions,
   SectionHeading,
   SegmentedControl,
+  Sensitive,
+  SensitiveDetails,
   type TableSort,
   Unset,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { Hint } from "@/components/primitives/hint"
 import { Count, PageBar, PageContent, Toolbar, useCan, useHasAdminAccess, usePeopleRoles } from "@/components/shell"
@@ -86,7 +89,13 @@ function matchesQuery(row: TeamRow, query: string) {
 /** Where the membership stands with Auth; a refusal's reason is the badge's tooltip, and on the person's record. */
 function MembershipStatus({ membership }: { membership: TeamAssignment }) {
   return (
-    <Hint label={membership.status === "refused" ? membership.refusal : null}>
+    <Hint
+      label={
+        membership.status === "refused" && membership.refusal ? (
+          <SensitiveDetails>{membership.refusal}</SensitiveDetails>
+        ) : null
+      }
+    >
       <span className="inline-flex min-w-0">
         <AssignmentBadge assignment={membership} />
       </span>
@@ -118,6 +127,7 @@ function MemberActions({
   onOpen: (dialog: TeamDialog) => void
 }) {
   const name = personName(row.person)
+  const unlessPrivate = useUnlessPrivate()
   // Nothing to end while Auth hasn't answered: the backend refuses another change until it does.
   const ending = row.membership.endedOn !== null
   const canEnd = !ending && !waitingForAuth(row.person) && (row.membership.teamRole !== "lead" || canAppoint)
@@ -126,17 +136,17 @@ function MemberActions({
     <RowActions>
       <IconButton
         label="Edit team fields"
-        ariaLabel={`Edit team fields of ${name}`}
+        ariaLabel={unlessPrivate(`Edit team fields of ${name}`, "Edit the person's team fields")}
         icon={Pencil}
         onClick={() => onOpen({ kind: "fields", target: targetOf(row) })}
       />
       <ActionMenu
         keepSlot
-        label={`More actions for ${name}`}
+        label={unlessPrivate(`More actions for ${name}`, "More actions for the person")}
         actions={[
           canEnd && {
             label: "End membership",
-            ariaLabel: `End the team membership of ${name}`,
+            ariaLabel: unlessPrivate(`End the team membership of ${name}`, "End the person's team membership"),
             icon: UserMinus,
             destructive: true,
             onClick: () => onOpen({ kind: "end", target: targetOf(row) }),
@@ -189,6 +199,7 @@ export function TeamsPage({ teams }: { teams: TeamSummary[] }) {
   const hasAdminAccess = useHasAdminAccess()
   const canRead = useCan("people:read") && hasAdminAccess
   const canWrite = useCan("people:write") && hasAdminAccess
+  const unlessPrivate = useUnlessPrivate()
   const canAppoint = useCan("people:appoint") && hasAdminAccess
   const all = teams.flatMap((team) => rowsOf(team, false))
   const [query, setQuery] = useState("")
@@ -296,7 +307,15 @@ export function TeamsPage({ teams }: { teams: TeamSummary[] }) {
                   noun="member"
                   description={
                     <span className="flex flex-col">
-                      <span className="block truncate">{summary.lead ? `Lead: ${summary.lead.name}` : "No Lead"}</span>
+                      <span className="block truncate">
+                        {summary.lead ? (
+                          <>
+                            Lead: <Sensitive>{summary.lead.name}</Sensitive>
+                          </>
+                        ) : (
+                          "No Lead"
+                        )}
+                      </span>
                       {bindingNote(summary) ? (
                         <span className="block truncate text-xs text-(--pn-fg-muted)">{bindingNote(summary)}</span>
                       ) : null}
@@ -348,7 +367,7 @@ export function TeamsPage({ teams }: { teams: TeamSummary[] }) {
               columns={columns}
               rows={rows}
               getRowId={rowId}
-              rowLabel={(row) => personName(row.person)}
+              rowLabel={(row) => unlessPrivate(personName(row.person), "person")}
               rowHref={canRead ? (row) => `/dashboard/people/${row.person.id}` : undefined}
               sort={sort}
               onSort={(next) => {
@@ -426,6 +445,7 @@ export function TeamPage({ team, asSection = false }: { team: TeamSummary; asSec
   const hasAdminAccess = useHasAdminAccess()
   const canRead = useCan("people:read") && hasAdminAccess
   const canWrite = useCan("people:write") && hasAdminAccess
+  const unlessPrivate = useUnlessPrivate()
   const canAppoint = useCan("people:appoint") && hasAdminAccess
   const { leads } = usePeopleRoles()
   const isLead = leads.includes(team.id)
@@ -468,6 +488,7 @@ export function TeamPage({ team, asSection = false }: { team: TeamSummary; asSec
         <PersonCell
           name={personName(row.person)}
           secondary={row.membership.status === "applied" ? null : assignmentState(row.membership).label}
+          secondaryPublic
           muted={scope === "former"}
         />
       ),
@@ -512,7 +533,9 @@ export function TeamPage({ team, asSection = false }: { team: TeamSummary; asSec
           )
         }
         return value ? (
-          <span className={field.mono ? "block truncate font-mono text-[13px]" : "block truncate"}>{value}</span>
+          <span className={field.mono ? "block truncate font-mono text-[13px]" : "block truncate"}>
+            <Sensitive>{value}</Sensitive>
+          </span>
         ) : (
           <Unset />
         )
@@ -528,8 +551,10 @@ export function TeamPage({ team, asSection = false }: { team: TeamSummary; asSec
             cell: (row) =>
               row.membership.status === "refused" ? (
                 <MembershipStatus membership={row.membership} />
+              ) : row.membership.endReason ? (
+                <Sensitive>{row.membership.endReason}</Sensitive>
               ) : (
-                (row.membership.endReason ?? <Unset />)
+                <Unset />
               ),
           } satisfies DataTableColumn<TeamRow>,
         ]
@@ -552,7 +577,13 @@ export function TeamPage({ team, asSection = false }: { team: TeamSummary; asSec
                   priority: 5,
                   mobile: "meta",
                   cell: (row) =>
-                    row.person.phone ? <span className="whitespace-nowrap">{row.person.phone}</span> : <Unset />,
+                    row.person.phone ? (
+                      <span className="whitespace-nowrap">
+                        <Sensitive>{row.person.phone}</Sensitive>
+                      </span>
+                    ) : (
+                      <Unset />
+                    ),
                 } satisfies DataTableColumn<TeamRow>,
               ]
             : []),
@@ -616,7 +647,7 @@ export function TeamPage({ team, asSection = false }: { team: TeamSummary; asSec
       columns={columns}
       rows={rows}
       getRowId={rowId}
-      rowLabel={(row) => personName(row.person)}
+      rowLabel={(row) => unlessPrivate(personName(row.person), "person")}
       rowHref={canRead ? (row) => `/dashboard/people/${row.person.id}` : undefined}
       sort={sort}
       onSort={setSort}
@@ -678,13 +709,19 @@ export function TeamPage({ team, asSection = false }: { team: TeamSummary; asSec
             <div className="flex flex-col gap-6">
               <RecordHeader
                 title={team.name}
-                meta={[
-                  pluralize(active.length, "active member"),
-                  team.lead ? `Lead: ${team.lead.name}` : "No Lead",
-                  bindingNote(team),
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
+                meta={
+                  <>
+                    <SensitiveDetails>{pluralize(active.length, "active member")}</SensitiveDetails> ·{" "}
+                    {team.lead ? (
+                      <>
+                        Lead: <Sensitive>{team.lead.name}</Sensitive>
+                      </>
+                    ) : (
+                      "No Lead"
+                    )}
+                    {bindingNote(team) ? ` · ${bindingNote(team)}` : ""}
+                  </>
+                }
                 actions={addButton}
               />
               {toolbar}

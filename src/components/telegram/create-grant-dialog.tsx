@@ -13,7 +13,10 @@ import {
   InlineAlert,
   LoadingButton,
   SegmentedControl,
+  Sensitive,
+  sensitive,
   useOpenGeneration,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { appToast } from "@/components/shell"
 import { Button } from "@/components/ui/button"
@@ -64,6 +67,7 @@ function CreateGrantDialogBody({ open, onOpenChange, user: fixedUser }: CreateGr
   const router = useRouter()
   const createGrant = useServerFn(createTelegramGrant)
   const lookupUser = useServerFn(findTelegramUser)
+  const unlessPrivate = useUnlessPrivate()
   const [step, setStep] = useState<Step>(fixedUser ? "details" : "user")
   const [lookupBy, setLookupBy] = useState<LookupBy>("username")
   const [query, setQuery] = useState("")
@@ -153,7 +157,7 @@ function CreateGrantDialogBody({ open, onOpenChange, user: fixedUser }: CreateGr
       throw new Error(grantMutationError(result.error))
     }
     await refreshAfterMutation(router, "The grant was created, but the latest grants could not be refreshed.")
-    appToast.success(`Grant created for ${telegramUserName(selectedUser)}.`)
+    appToast.success(sensitive`Grant created for ${telegramUserName(selectedUser)}.`)
     onOpenChange(false)
   }
 
@@ -234,7 +238,10 @@ function CreateGrantDialogBody({ open, onOpenChange, user: fixedUser }: CreateGr
                 tone="success"
                 action={
                   <IconButton
-                    label={`Clear selected user ${telegramUserName(selectedUser)}`}
+                    label={unlessPrivate(
+                      `Clear selected user ${telegramUserName(selectedUser)}`,
+                      "Clear selected user"
+                    )}
                     icon={X}
                     onClick={() => {
                       setSelectedUser(null)
@@ -300,9 +307,19 @@ function CreateGrantDialogBody({ open, onOpenChange, user: fixedUser }: CreateGr
 function SelectedUser({ user }: { user: GrantDialogUser }) {
   return (
     <>
-      <p className="font-medium text-(--pn-fg)">{telegramUserName(user)}</p>
+      <p className="font-medium text-(--pn-fg)">
+        <Sensitive>{telegramUserName(user)}</Sensitive>
+      </p>
       <p className="text-(--pn-fg-muted)">
-        {user.username && `@${user.username}, `}Telegram ID <span className="font-mono tabular-nums">{user.id}</span>
+        {user.username && (
+          <>
+            <Sensitive>@{user.username}</Sensitive>,{" "}
+          </>
+        )}
+        Telegram ID{" "}
+        <span className="font-mono tabular-nums">
+          <Sensitive>{user.id}</Sensitive>
+        </span>
       </p>
     </>
   )

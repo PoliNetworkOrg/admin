@@ -10,6 +10,7 @@ import {
   InlineAlert,
   inlineLink,
   initialsOf,
+  Sensitive,
   type TableSort,
   ToggleFilter,
   Unset,
@@ -59,7 +60,9 @@ const columns: DataTableColumn<AzureMember>[] = [
     mobile: "meta",
     cell: (member) =>
       member.employeeId ? (
-        <span className="font-mono text-[13px] text-(--pn-fg-muted)">#{member.employeeId}</span>
+        <span className="font-mono text-[13px] text-(--pn-fg-muted)">
+          <Sensitive>#{member.employeeId}</Sensitive>
+        </span>
       ) : (
         <Unset />
       ),
@@ -78,10 +81,12 @@ const columns: DataTableColumn<AzureMember>[] = [
           aria-hidden
           className="grid size-8 shrink-0 place-items-center rounded-full border border-(--pn-line-strong) bg-(--pn-muted) text-[11px] font-semibold text-(--pn-fg-muted)"
         >
-          {initialsOf(memberName(member), member.mail ?? "")}
+          <Sensitive>{initialsOf(memberName(member), member.mail ?? "")}</Sensitive>
         </span>
-        <Hint overflowOnly label={memberName(member)}>
-          <span className="truncate">{memberName(member)}</span>
+        <Hint overflowOnly label={<Sensitive>{memberName(member)}</Sensitive>}>
+          <span className="truncate">
+            <Sensitive>{memberName(member)}</Sensitive>
+          </span>
         </Hint>
       </span>
     ),
@@ -95,8 +100,10 @@ const columns: DataTableColumn<AzureMember>[] = [
     mobile: "full",
     cell: (member) =>
       member.mail ? (
-        <Hint overflowOnly label={member.mail}>
-          <span className="block max-w-[280px] truncate font-mono text-[13px]">{member.mail}</span>
+        <Hint overflowOnly label={<Sensitive>{member.mail}</Sensitive>}>
+          <span className="block max-w-[280px] truncate font-mono text-[13px]">
+            <Sensitive>{member.mail}</Sensitive>
+          </span>
         </Hint>
       ) : (
         <Unset />

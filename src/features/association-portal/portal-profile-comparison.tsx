@@ -1,6 +1,8 @@
 import { diffWordsWithSpace } from "diff"
 import type { ReactNode } from "react"
 
+import { Sensitive } from "@/components/primitives"
+
 import {
   compareContacts,
   contactFieldLabel,
@@ -42,9 +44,11 @@ type Change = {
   /** Mark the changed words rather than the whole value. */
   words?: boolean
   language?: "it" | "en"
+  /** A person's name, email or phone: hidden in privacy mode. */
+  sensitive?: boolean
 }
 
-function TextChange({ before, after, words, language }: Change) {
+function TextChange({ before, after, words, language, sensitive }: Change) {
   const parts = words && before && after ? diffWordsWithSpace(before, after, { maxEditLength: 300 }) : undefined
   return (
     <div className={sides}>
@@ -64,7 +68,7 @@ function TextChange({ before, after, words, language }: Change) {
                   )
                 )
             ) : (
-              <Mark before>{before}</Mark>
+              <Mark before>{sensitive ? <Sensitive>{before}</Sensitive> : before}</Mark>
             )}
           </p>
         ) : (
@@ -81,7 +85,7 @@ function TextChange({ before, after, words, language }: Change) {
                   part.added ? <Mark key={index}>{part.value}</Mark> : <span key={index}>{part.value}</span>
                 )
             ) : (
-              <Mark>{after}</Mark>
+              <Mark>{sensitive ? <Sensitive>{after}</Sensitive> : after}</Mark>
             )}
           </p>
         ) : (
@@ -167,8 +171,16 @@ function SetChange({ label, added, removed }: { label: string; added: SetEntry[]
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-(--pn-line) bg-(--pn-muted) px-4 py-2.5">
         <h4 className="text-sm font-semibold">{label}</h4>
         <div className="flex flex-wrap gap-2">
-          {!!removed.length && <PortalBadge tone="danger">{removed.length} da rimuovere</PortalBadge>}
-          {!!added.length && <PortalBadge tone="success">{added.length} da aggiungere</PortalBadge>}
+          {!!removed.length && (
+            <PortalBadge tone="danger">
+              <Sensitive>{removed.length}</Sensitive> da rimuovere
+            </PortalBadge>
+          )}
+          {!!added.length && (
+            <PortalBadge tone="success">
+              <Sensitive>{added.length}</Sensitive> da aggiungere
+            </PortalBadge>
+          )}
         </div>
       </div>
       <div className={sides}>
@@ -187,7 +199,7 @@ function ContactSummary({ contact: c, personal }: { contact: PublicContact; pers
         {c.label} · {contactFunctionLabel[c.function]}
       </p>
       <p className="wrap-anywhere text-(--pn-fg-muted)">
-        {[c.email, ...(personal ? [c.name, c.phone] : [])].filter(Boolean).join(" · ")}
+        <Sensitive>{[c.email, ...(personal ? [c.name, c.phone] : [])].filter(Boolean).join(" · ")}</Sensitive>
       </p>
     </>
   )
@@ -226,8 +238,16 @@ function ContactsChange({
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-(--pn-line) bg-(--pn-muted) px-4 py-2.5">
             <h4 className="text-sm font-semibold">Contatti pubblici</h4>
             <div className="flex flex-wrap gap-2">
-              {!!change.removed.length && <PortalBadge tone="danger">{change.removed.length} da rimuovere</PortalBadge>}
-              {!!change.added.length && <PortalBadge tone="success">{change.added.length} da aggiungere</PortalBadge>}
+              {!!change.removed.length && (
+                <PortalBadge tone="danger">
+                  <Sensitive>{change.removed.length}</Sensitive> da rimuovere
+                </PortalBadge>
+              )}
+              {!!change.added.length && (
+                <PortalBadge tone="success">
+                  <Sensitive>{change.added.length}</Sensitive> da aggiungere
+                </PortalBadge>
+              )}
             </div>
           </div>
           <div className={sides}>
@@ -246,6 +266,7 @@ function ContactsChange({
                 label={`Contatto «${after.label}» · ${contactFieldLabel[field]}`}
                 before={field === "function" ? contactFunctionLabel[before.function] : before[field] || null}
                 after={field === "function" ? contactFunctionLabel[after.function] : after[field] || null}
+                sensitive={field === "email" || field === "name" || field === "phone"}
               />
             ))}
             {shown.length < fields.length && (
