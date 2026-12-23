@@ -355,7 +355,7 @@ Visibility, labels, edit and leave/delete all hover in brand blue (`--pn-accent`
 the hidden visibility eye and invite-link actions remain muted. Group rows separate the invite-link pair
 from the rest with a 1px divider; a group without a link shows an amber "Not shared" badge in place of the pair. In
 tables mixing Telegram and WhatsApp rows an action one platform lacks keeps an empty 36px slot, so the columns of icons
-align. Queues use labelled buttons instead (Reports: ghost "Dismiss", outline "Resolve"). Outside tables,
+align. Queues use labelled buttons instead (Reports: ghost "Dismiss", outline "Resolve", after the icon that opens the link). Outside tables,
 `appearance="boxed"` draws a bordered 36px button (Microsoft 365 add/remove member).
 
 **Badges and chips.** `StatusBadge` (dot + label, tones `neutral`/`brand`/`success`/`warning`/`danger`) only for states:
@@ -392,7 +392,7 @@ while loading.
 - Fields show dots; one that never holds personal data opts out with `data-privacy-visible`.
 
 **Dialogs.** Forms use `FormDialog` (`md` one column, `lg` two columns or steppers); confirmations use `ConfirmDialog`
-(460px `AlertDialog`, no close button, no outside-click close, focus on Cancel). 14px panel radius; header: 18px title
+(460px `AlertDialog`, 640px with `size="lg"` when it shows something to check, no close button, no outside-click close, focus on Cancel). 14px panel radius; header: 18px title
 and 14px description, no eyebrow; confirmations lead with a 40px icon tile (danger-tinted for destructive ones, a
 warning sign unless the action has its own icon). A form that confirms something destructive (declining a signature
 request, with its optional reason) is a `FormDialog` with `tone="danger"`: the same tile before its title and a solid
@@ -611,7 +611,10 @@ Rules that the templates above don't imply.
 - **Reports**: rows group duplicates (`×n`), but counts and the panel badge count individual reports. Open is
   oldest-first, Closed newest-first. Closed columns are Reference, Status, Issue, Details, Date; mobile status and issue sit at the
   top right of the reference, and absent details render nothing. Report links are monospace; missing groups have
-  their own icon.
+  their own icon. "Open reported link" comes before Dismiss and Resolve, and stays on Closed and
+  without write access: anyone can send a report, so a confirmation shows the full link and warns that it may not be
+  safe before it opens in a new tab. The link is one line that scrolls sideways, with a button that wraps it when it
+  doesn't fit.
 - **Signatures**: the request and batch pages put the PDF viewer (pdf.js, so every browser renders the same) left of
   a 360px column once the page content is 896px wide (a container query, so the viewer keeps about 520px; windows
   from about 1270px with the panel). There the page doesn't scroll: the viewer fills the window, the action card sits

@@ -59,6 +59,8 @@ const ALARM = {
   confirm: "bg-white text-(--pn-ban-all-bg) hover:bg-white/90 hover:text-(--pn-ban-all-bg-hover)",
 }
 
+const WIDTH = { md: "max-w-[460px]", lg: "max-w-[640px]" }
+
 type ConfirmDialogProps = {
   /** Omit with `trigger` to let the dialog manage its own open state. */
   open?: boolean
@@ -68,6 +70,10 @@ type ConfirmDialogProps = {
   title: ReactNode
   /** One sentence stating the consequence. */
   description: ReactNode
+  /** What the user checks before confirming, under the description: a link in full. */
+  children?: ReactNode
+  /** `lg` (640px) when `children` needs the width. */
+  size?: keyof typeof WIDTH
   confirmLabel: string
   cancelLabel?: string
   /** `alarm` turns the panel red: only for what reaches every group at once. */
@@ -87,7 +93,7 @@ type ConfirmDialogProps = {
 }
 
 /**
- * 460px confirmation (a bottom sheet below 760px): an icon tile, "{Verb} {object}?" and its consequence; focus on
+ * 460px confirmation (640px with `size="lg"`; a bottom sheet below 760px): an icon tile, "{Verb} {object}?" and its consequence; focus on
  * Cancel, spinner while confirming, closes on success, inline error on failure.
  */
 export function ConfirmDialog({
@@ -95,6 +101,8 @@ export function ConfirmDialog({
   onOpenChange,
   title,
   description,
+  children,
+  size = "md",
   confirmLabel,
   cancelLabel = "Cancel",
   tone = "danger",
@@ -147,7 +155,7 @@ export function ConfirmDialog({
         <AlertDialogPrimitive.Popup
           initialFocus={cancelRef}
           finalFocus={finalFocus ? () => finalFocus() ?? true : undefined}
-          className={cn(dialogPanel, dialogMotion, "max-w-[460px]", alarm?.panel)}
+          className={cn(dialogPanel, dialogMotion, WIDTH[size], alarm?.panel)}
         >
           <CustomScrollbar className="min-h-0 flex-1" viewportClassName="flex items-start gap-3.5 px-5.5 pt-5 pb-5">
             {Icon ? (
@@ -160,6 +168,7 @@ export function ConfirmDialog({
               <AlertDialogDescription className={cn(dialogDescriptionText, alarm?.description)}>
                 {description}
               </AlertDialogDescription>
+              {children}
               {error && <InlineAlert className="mt-3">{error}</InlineAlert>}
             </div>
           </CustomScrollbar>
