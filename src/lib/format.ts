@@ -101,6 +101,13 @@ export function hostOf(url: string): string {
   return URL.canParse(url) ? new URL(url).host.replace(/^www\./, "") : url
 }
 
+/** Whether a stored address is safe as an `href`: a web page, never `javascript:` or another scheme. */
+export function isHttpUrl(value: string): boolean {
+  if (!URL.canParse(value)) return false
+  const { protocol } = new URL(value)
+  return protocol === "http:" || protocol === "https:"
+}
+
 const LICENSE_ACRONYMS = new Set(["BI", "AAD", "EMS", "SKU"])
 
 /** License SKUs as names: "OFFICE_365" → "Office 365", "POWER_BI_FREE" → "Power BI Free". */

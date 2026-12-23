@@ -1,14 +1,26 @@
 import { linkOptions, useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
-import { Check, CircleCheck, FolderSearch, Inbox, X } from "lucide-react"
-import { useDeferredValue, useMemo, useState } from "react"
+import {
+  Check,
+  CircleCheck,
+  ExternalLink,
+  FolderSearch,
+  Inbox,
+  Maximize2,
+  Minimize2,
+  TriangleAlert,
+  X,
+} from "lucide-react"
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react"
 
 import {
   buttonMotion,
+  ConfirmDialog,
   CountBadge,
   DataTable,
   type DataTableColumn,
   EmptyState,
+  IconButton,
   PlatformGlyph,
   SegmentedControl,
   Sensitive,
@@ -24,7 +36,7 @@ import { dismissGroupLinkReport, resolveGroupLinkReport } from "@/features/group
 import { useLiveReload } from "@/features/live/live-provider"
 import type { LiveTopic } from "@/features/live/live.types"
 import type { GroupLinkReport } from "@/lib/api/types"
-import { formatDate, hostOf } from "@/lib/format"
+import { formatDate, hostOf, isHttpUrl } from "@/lib/format"
 import { useUrlQuery } from "@/lib/use-url-query"
 import { cn } from "@/lib/utils"
 
@@ -100,6 +112,85 @@ function inSegment(report: GroupLinkReport, segment: Segment) {
 function reference(report: GroupLinkReport) {
   if (report.reportType === "broken_link") return report.groupTitle
   return report.label ? formatLabelBreadcrumb(report.label) : null
+}
+
+/**
+ * The reported link when it can be opened: anyone can send a report, so only web addresses are. Normalized, so what the
+ * confirmation shows is what the browser opens (a look-alike host reads as `xn--…`).
+ */
+function openableLink(report: GroupLinkReport) {
+  const link = report.reportType === "broken_link" ? report.reportedLink : null
+  return link && isHttpUrl(link) ? new URL(link).href : null
+}
+
+/** A link on one line that scrolls sideways; when it doesn't fit, a button wraps it so all of it shows at once. */
+function LinkBlock({ link }: { link: string }) {
+  const [expanded, setExpanded] = useState(false)
+  const [long, setLong] = useState(false)
+  const ref = useRef<HTMLPreElement>(null)
+  useEffect(() => {
+    const line = ref.current
+    if (!line || expanded) return
+    const observer = new ResizeObserver(() => setLong(line.scrollWidth > line.clientWidth + 1))
+    observer.observe(line)
+    return () => observer.disconnect()
+  }, [expanded])
+  return (
+    <div className="mt-3 flex min-h-11 items-start gap-1 rounded-(--pn-r-3) border border-(--pn-line) bg-(--pn-muted) py-1 pr-1 pl-3">
+      <pre
+        ref={ref}
+        className={cn(
+          "min-w-0 flex-1 py-2 font-mono text-[13px] leading-5 text-(--pn-fg)",
+          expanded
+            ? "break-all whitespace-pre-wrap"
+            : "overflow-x-auto [scrollbar-color:var(--pn-line-strong)_transparent] [scrollbar-width:thin]"
+        )}
+      >
+        <Sensitive>{link}</Sensitive>
+      </pre>
+      {long && (
+        <IconButton
+          label={expanded ? "Show on one line" : "Show the whole link"}
+          icon={expanded ? Minimize2 : Maximize2}
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        />
+      )}
+    </div>
+  )
+}
+
+/** Opens the reported link in a new tab to check whether it works, after a confirmation showing it in full. */
+function OpenReportedLink({ report }: { report: GroupLinkReport }) {
+  const [confirming, setConfirming] = useState(false)
+  const link = openableLink(report)
+  if (!link) return null
+  return (
+    <>
+      <IconButton
+        label="Open reported link"
+        ariaLabel={`Open reported link for ${reference(report) ?? "this group"}`}
+        icon={ExternalLink}
+        onClick={() => setConfirming(true)}
+      />
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        tone="primary"
+        icon={TriangleAlert}
+        iconClassName="border-transparent bg-(--pn-warning-bg) text-(--pn-warning-fg)"
+        title="Open external link?"
+        size="lg"
+        description="This link comes from a report and leads outside the dashboard: it may not be safe. It opens in a new tab."
+        confirmLabel="Open link"
+        onConfirm={async () => {
+          window.open(link, "_blank", "noopener,noreferrer")
+        }}
+      >
+        <LinkBlock link={link} />
+      </ConfirmDialog>
+    </>
+  )
 }
 
 /** "t.me/joinchat/abc": the host without "www." plus the path. */
@@ -182,6 +273,7 @@ export function ReportsPage({
   // Removing the last row of the last page moves back a page.
   const currentPage = Math.min(page, pageCount)
   const rows = groups.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+  const canSettle = open && canWrite
   const filteredView = deferredQuery !== "" || segment !== "all"
   // Each segment's total ignores the search, like every segmented filter, so the counts stay put while typing.
   const visibleReports = reports.filter((report) => !removed.has(groupKey(report)))
@@ -376,9 +468,10 @@ export function ReportsPage({
               return target && router.buildLocation(target).href
             }}
             actions={
-              open && canWrite
+              canSettle
                 ? (group) => (
                     <>
+                      <OpenReportedLink report={group.latest} />
                       <Button
                         variant="ghost"
                         size="sm"
@@ -401,9 +494,11 @@ export function ReportsPage({
                       </Button>
                     </>
                   )
-                : undefined
+                : groups.some((group) => openableLink(group.latest))
+                  ? (group) => <OpenReportedLink report={group.latest} />
+                  : undefined
             }
-            actionsWidth={222}
+            actionsWidth={canSettle ? 260 : 88}
             pagination={{
               page: currentPage,
               pageSize,
