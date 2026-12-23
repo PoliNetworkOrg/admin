@@ -252,6 +252,10 @@ export function FavoritesSidebar({ match, pending, atHome, onEdit, leave }: Favo
     return () => hold.cancel()
   }, [isPresent, safeToRemove, leave])
 
+  useEffect(() => {
+    sidebar.current?.querySelector("[aria-current=page], [data-ancestor]")?.scrollIntoView({ block: "nearest" })
+  }, [section?.path])
+
   return (
     <aside
       ref={sidebar}
