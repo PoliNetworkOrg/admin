@@ -25,8 +25,12 @@ import {
   withoutStale,
   workingProposal,
 } from "./portal-association-contacts"
-import { ContactDialog } from "./portal-contact-dialog"
+import { ContactDialog, ContactRemovalDialog } from "./portal-contact-dialog"
 import {
+  blocksHandover,
+  closedByLeaving,
+  earlierCopy,
+  earlierCopyUntil,
   handoverContactIds,
   handoverProgress,
   openItemLinks,
@@ -120,6 +124,47 @@ function HandoverStep({
   )
 }
 
+/** What a contact's row says while an earlier version of it still shows somewhere, and until when. */
+function EarlierCopyNote({
+  contact: p,
+  outgoingSub,
+  until,
+}: {
+  contact: PersonalContact
+  outgoingSub: string
+  until: string
+}) {
+  const earlier = earlierCopy(p, outgoingSub)
+  if (!earlier) return null
+  const before = p.source === "listed" && p.online
+  return (
+    <p className="text-xs wrap-anywhere text-(--pn-fg-muted)">
+      {earlier === "removed" ? (
+        <>La versione pubblica è ancora sul sito: sparisce {until}.</>
+      ) : earlier === "link" ? (
+        <>Il collegamento con te termina {until}. Sul sito non cambia nulla.</>
+      ) : earlier === "portal" ? (
+        <>Chi lo vedeva già nel portale vede ancora la versione di prima, con i dati personali: cambia {until}.</>
+      ) : (
+        <>
+          Sul sito c’è ancora la versione di prima
+          {before && (
+            <>
+              {" "}
+              (
+              <Sensitive>
+                {[before.label, before.email, before.name, before.phone].filter(Boolean).join(" · ")}
+              </Sensitive>
+              )
+            </>
+          )}
+          : cambia {until}.
+        </>
+      )}
+    </p>
+  )
+}
+
 /**
  * The outgoing responsible's guided card: the successor, the personal contacts (edited with the Contatti dialog), the
  * open work, then «Completa» or «Annulla». Every state comes from the backend (`handover`, `handoverChecklist`); the
@@ -155,7 +200,7 @@ export function HandoverCard({
   const contacts = withoutStale(rows)
   const online = new Set((a.publishedProfile?.contacts ?? []).map((c) => c.id))
   const personal = personalContactRows(rows, checklist, a.publishedProfile?.contacts)
-  const stale = personal.filter((p) => p.source !== "unknown" && p.contact.stale)
+  const stale = personal.filter((p) => blocksHandover(p, h.outgoingSub))
   const proposal = workingProposal(a.requests)
   // While PoliNetwork reviews the profile proposal, its public contacts stay as they are.
   const publicLocked = proposal?.status === "submitted"
@@ -163,7 +208,8 @@ export function HandoverCard({
   const lockedBecause = (p: PersonalContact): "unknown" | "published" | "proposal" | "suspended" | null => {
     if (p.source === "unknown") return "unknown"
     if (p.source === "published") return "published"
-    if (!a.canEdit) return "suspended"
+    // Not `canEdit`, which stays true for an approver: the backend refuses the change whoever sends it.
+    if (a.status !== "active") return "suspended"
     return publicLocked && p.contact.visibility === "public" ? "proposal" : null
   }
   const blocked = new Set(stale.map(lockedBecause).filter((reason) => reason !== null))
@@ -177,6 +223,9 @@ export function HandoverCard({
       Apri la proposta di scheda
     </Link>
   )
+  /** Changes to personal contacts that wait in a proposal nobody has sent yet. */
+  const unsent = !!proposal && !publicLocked && personal.some((p) => earlierCopy(p, h.outgoingSub) !== null)
+  const closing = closedByLeaving(a.requests, h.outgoingSub)
   const successors = a.members.filter((m) => m.active && m.role === "responsible" && m.sub !== h.outgoingSub)
   const openItems = openItemLinks(a.id, checklist)
   const missing = [
@@ -293,18 +342,14 @@ export function HandoverCard({
                         <span className="font-medium wrap-anywhere">{c.label}</span>
                         <span className="text-(--pn-fg-muted)">· {contactFunctionLabel[c.function]}</span>
                         {c.stale && <PortalBadge tone="warning">Da aggiornare</PortalBadge>}
+                        {c.linkedSub === h.outgoingSub && <PortalBadge tone="brand">Collegato a te</PortalBadge>}
                       </p>
                       <p className="text-xs wrap-anywhere text-(--pn-fg-muted)">
                         <Sensitive>{[c.email, c.name, c.phone].filter(Boolean).join(" · ")}</Sensitive> ·{" "}
                         {visibilityLabel[c.visibility]}
                       </p>
                       {c.stale && <p className="text-xs text-(--pn-fg-muted)">{STALE_CONTACT_HINT}.</p>}
-                      {locked === "published" && (
-                        <p className="text-xs text-(--pn-fg-muted)">
-                          Ancora sul sito: la proposta di scheda in corso lo toglie, e sparisce quando PoliNetwork la
-                          approva.
-                        </p>
-                      )}
+                      <EarlierCopyNote contact={p} outgoingSub={h.outgoingSub} until={earlierCopyUntil(proposal)} />
                       {locked === "proposal" && (
                         <p className="text-xs text-(--pn-fg-muted)">
                           È nella proposta di scheda che PoliNetwork sta valutando: potrai modificarlo dopo la
@@ -353,6 +398,12 @@ export function HandoverCard({
               )}
               {blocked.has("suspended") &&
                 " Con la gestione sospesa non si modificano: PoliNetwork deve prima riattivare l’associazione."}
+            </InlineAlert>
+          )}
+          {unsent && (
+            <InlineAlert tone="warning" action={proposalLink}>
+              La proposta di scheda con le modifiche ai contatti non è ancora stata inviata: finché non la inviate e
+              PoliNetwork non la approva, resta visibile la versione di prima.
             </InlineAlert>
           )}
           {error?.step === "contacts" && (
@@ -451,7 +502,7 @@ export function HandoverCard({
           <RadioCard
             value="leave"
             label="Lascio l’associazione adesso"
-            description="La tua rappresentanza termina subito e le tue richieste in sospeso si chiudono. Per tornare dovrai chiedere di nuovo l’accesso."
+            description="La tua rappresentanza termina subito e si chiudono le tue richieste in sospeso, compresi gli inviti e le proposte sui referenti che hai fatto. Per tornare dovrai chiedere di nuovo l’accesso."
           />
           <RadioCard
             value="stay"
@@ -459,6 +510,25 @@ export function HandoverCard({
             description="Resti responsabile insieme a chi ti succede. Potrai lasciare più tardi da Referenti."
           />
         </RadioCardGroup>
+        {closing.length > 0 && choice !== "stay" && (
+          <InlineAlert tone="warning">
+            <p>Se lasci adesso si chiudono, anche se già accettati:</p>
+            <ul className="list-disc pl-5">
+              {closing.map((q) => (
+                <li key={q.id}>
+                  {q.what}: <Sensitive>{q.name}</Sensitive>
+                </li>
+              ))}
+            </ul>
+            <p>Per non perderli, resta come referente finché PoliNetwork non li ha decisi: potrai lasciare dopo.</p>
+          </InlineAlert>
+        )}
+        {unsent && (
+          <InlineAlert tone="warning" action={proposalLink}>
+            La proposta di scheda con le modifiche ai contatti non è ancora stata inviata. Inviala prima di completare,
+            o dovrà farlo chi resta.
+          </InlineAlert>
+        )}
       </FormDialog>
       {editing && (
         <ContactDialog
@@ -473,29 +543,16 @@ export function HandoverCard({
           }}
         />
       )}
-      <ConfirmDialog
-        open={!!removing}
-        onOpenChange={(open) => {
-          if (!open) setRemoving(null)
-        }}
-        title="Rimuovere il contatto?"
-        description={
-          removing?.visibility === "public"
-            ? online.has(removing.id)
-              ? "Il contatto esce dalla proposta di scheda e resta sul sito finché PoliNetwork non la approva."
-              : "Il contatto esce dalla proposta di scheda."
-            : "Il contatto non sarà più visibile. Lo storico ne conserva l’etichetta."
-        }
-        confirmLabel="Rimuovi contatto"
-        cancelLabel="Annulla"
-        onConfirm={async () => {
-          if (!removing) return
-          await onSaveContacts(
-            contacts.filter((c) => c.id !== removing.id),
-            "Contatto rimosso."
+      <ContactRemovalDialog
+        association={a}
+        contact={removing}
+        onClose={() => setRemoving(null)}
+        onRemove={(contact, done) =>
+          onSaveContacts(
+            contacts.filter((c) => c.id !== contact.id),
+            done
           )
-          setRemoving(null)
-        }}
+        }
       />
     </section>
   )

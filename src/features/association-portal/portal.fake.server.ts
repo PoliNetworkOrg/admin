@@ -1157,6 +1157,7 @@ function sampleCredits(rules: C.CreditRules, records: Record[], alfa: string, be
     sanctions: records.some((r) => r.id === beta)
       ? [
           {
+            id: crypto.randomUUID(),
             associationId: beta,
             fromPeriod: currentPeriod(sampleRules),
             periods: sampleRules.sanctionSemesters,
@@ -1314,7 +1315,8 @@ export function fakePortalCreditsApi(user: User, permissions: readonly string[],
     account: async ({ associationId }: { associationId: string }) =>
       C.creditAccountSchema.parse(await credits.account(viewer, associationId)),
     overview: async () => C.creditOverviewSchema.parse(await credits.overview(viewer)),
-    saveRules: async (input: C.CreditRules) => C.creditRulesSchema.parse(await credits.saveRules(viewer, input)),
+    saveRules: async (input: { rules: C.CreditRules; from: C.CreditRules }) =>
+      C.creditRulesSchema.parse(await credits.saveRules(viewer, input)),
     openPeriod: async (input: { period: string; dryRun: boolean }) =>
       C.creditOpenPeriodResultSchema.parse(await credits.openPeriod(viewer, input)),
     adjust: async (input: Parameters<typeof credits.adjust>[1]) => credits.adjust(viewer, input),

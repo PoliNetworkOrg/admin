@@ -2,6 +2,7 @@
 // them one by one. Keep them in sync with the backend, like `portal.contract.ts`.
 
 import { uniqueContacts } from "./portal-association-contacts.ts"
+import { isPersonalContact } from "./portal-handover.ts"
 import type { Contact, Handover, HandoverChecklist, Member, Request } from "./portal.contract.ts"
 
 /** An open event or promotion request, as the checklist links it. */
@@ -24,15 +25,15 @@ const awaitingDecision = (q: Request) => q.status === "submitted" || q.status ==
 const activeResponsible = (members: readonly Member[], sub: string) =>
   members.some((m) => m.active && m.role === "responsible" && m.sub === sub)
 
-/** A contact the outgoing responsible reviews: linked to them, or naming a person or a phone number. */
-export const isPersonalContact = (contact: Contact, outgoingSub: string) =>
-  contact.linkedSub === outgoingSub || !!contact.name.trim() || !!contact.phone.trim()
 /**
- * What the outgoing responsible reviews: of the association's contacts, and of those only the website still shows,
- * removed or made impersonal by a proposal PoliNetwork hasn't approved.
+ * What the outgoing responsible reviews: of the association's contacts, then of the non-public copies `kept` for those
+ * who saw them before a proposal made them public, and of those only the website still shows, removed or made impersonal
+ * by a proposal PoliNetwork hasn't approved.
  */
-export const personalContacts = (listed: readonly Contact[], published: readonly Contact[], outgoingSub: string) =>
-  uniqueContacts([...listed, ...published].filter((c) => isPersonalContact(c, outgoingSub)))
+export const personalContacts = (
+  { listed, kept, published }: Record<"listed" | "kept" | "published", readonly Contact[]>,
+  outgoingSub: string
+) => uniqueContacts([...listed, ...kept, ...published].filter((c) => isPersonalContact(c, outgoingSub)))
 
 /** Another active responsible, who can carry on once the outgoing one completes and, maybe, leaves. */
 export const successorReady = (members: readonly Member[], outgoingSub: string) =>

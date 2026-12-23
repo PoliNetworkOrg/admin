@@ -3,6 +3,7 @@
 
 import { romeParts } from "./portal-dates.ts"
 import {
+  type Dashboard,
   type Home,
   type HomeCounters,
   type HomeItem,
@@ -44,7 +45,18 @@ const promotion = (item: HomeItem): HomeDestination =>
     ? { to: "/dashboard/associations/promotions/$promotionId", params: { promotionId: item.targetId } }
     : association(item, "promozioni")
 
-type HomeItemCopy = { area: HomeArea; text: string; destination: (item: HomeItem) => HomeDestination }
+type HomeItemCopy = {
+  area: HomeArea
+  text: string
+  /** What `at` is for this kind, worded around the relative date ("inizia tra 3 giorni", "proposta di 2 mesi fa"). */
+  date: (when: string) => string
+  destination: (item: HomeItem) => HomeDestination
+}
+const starts = (when: string) => `inizia ${when}`
+const proposal = (when: string) => `proposta di ${when}`
+const request = (when: string) => `richiesta di ${when}`
+const draft = (when: string) => `bozza di ${when}`
+const asked = (when: string) => `data chiesta: ${when}`
 
 /**
  * Every kind this version knows: a sentence (the association's name is shown beside it) and where it is resolved.
@@ -54,81 +66,97 @@ export const HOME_ITEMS = {
   "profile.changes": {
     area: "profile",
     text: "PoliNetwork ha chiesto modifiche alla proposta di scheda",
+    date: proposal,
     destination: (item) => withRequest(item, "profile"),
   },
   "profile.draft": {
     area: "profile",
     text: "Completa la tua bozza della scheda pubblica",
+    date: draft,
     destination: (item) => withRequest(item, "profile"),
   },
   "profile.toSubmit": {
     area: "profile",
     text: "La proposta di scheda è pronta: inviala a PoliNetwork",
+    date: proposal,
     destination: (item) => withRequest(item, "profile"),
   },
   "profile.unpublished": {
     area: "profile",
     text: "La scheda non è sul sito: preparala e inviala a PoliNetwork",
+    date: proposal,
     destination: (item) => association(item, "profile"),
   },
   "access.toConfirm": {
     area: "requests",
     text: "Una richiesta di accesso aspetta la tua conferma",
+    date: request,
     destination: (item) => withRequest(item, "requests"),
   },
   "request.changes": {
     area: "requests",
     text: "PoliNetwork ha chiesto integrazioni alla tua richiesta",
+    date: request,
     destination: (item) => withRequest(item, "requests"),
   },
   "contact.stale": {
     area: "contacts",
     text: "Un contatto è collegato a chi non è più referente: aggiornalo",
+    date: (when) => when,
     destination: (item) => association(item, "contacts", item.targetId ? { contact: item.targetId } : {}),
   },
   "event.toAnswer": {
     area: "events",
     text: "Un evento aspetta la vostra risposta all’invito",
+    date: starts,
     destination: event,
   },
   "event.changes": {
     area: "events",
     text: "PoliNetwork ha chiesto modifiche a un evento",
+    date: starts,
     destination: event,
   },
   "event.draft": {
     area: "events",
     text: "Completa e invia la bozza di un evento",
+    date: starts,
     destination: event,
   },
   "event.upcoming": {
     area: "events",
     text: "Un vostro evento si avvicina",
+    date: starts,
     destination: event,
   },
   "promotion.changes": {
     area: "promotions",
     text: "PoliNetwork ha chiesto modifiche a una richiesta di promozione",
+    date: asked,
     destination: promotion,
   },
   "promotion.draft": {
     area: "promotions",
     text: "Completa e invia la bozza di una promozione",
+    date: asked,
     destination: promotion,
   },
   "promotion.scheduled": {
     area: "promotions",
     text: "Una vostra promozione sarà pubblicata a breve",
+    date: (when) => `esce ${when}`,
     destination: promotion,
   },
   "promotion.published": {
     area: "promotions",
     text: "Una vostra promozione è stata pubblicata",
+    date: (when) => `pubblicata ${when}`,
     destination: promotion,
   },
   "handover.ongoing": {
     area: "handover",
     text: "Completa il passaggio di consegne",
+    date: (when) => `avviato ${when}`,
     destination: (item) => association(item, "members"),
   },
 } satisfies { [K in HomeItemKind]: HomeItemCopy }
@@ -137,6 +165,7 @@ export const HOME_ITEMS = {
 export const GENERIC_HOME_ITEM: HomeItemCopy = {
   area: "other",
   text: "C’è qualcosa da controllare",
+  date: (when) => when,
   destination: (item) => association(item, "home"),
 }
 
@@ -144,7 +173,64 @@ const known = new Set<string>(homeItemKinds)
 export const isHomeItemKind = (kind: string): kind is HomeItemKind => known.has(kind)
 export const homeItemCopy = (item: HomeItem): HomeItemCopy =>
   isHomeItemKind(item.kind) ? HOME_ITEMS[item.kind] : GENERIC_HOME_ITEM
+/** The item's date worded for its kind, null without a valid one. */
+export function homeItemWhen(item: HomeItem, now = Date.now()) {
+  const when = relativeDate(item.at, now)
+  return when ? homeItemCopy(item).date(when) : null
+}
 export const homeItemKey = (item: HomeItem) => `${item.kind}:${item.associationId}:${item.targetId ?? ""}`
+
+/**
+ * What an association's Home can name an item by, from what its page already holds: an event's or a
+ * promotion's title, a request's title, a contact's label. Null when nothing names it (the item's kind is then all a row says).
+ */
+export function homeItemTitle(
+  item: HomeItem,
+  named: {
+    events: readonly { id: string; content: { title: string } }[]
+    requests: readonly { id: string; title: string }[]
+    promotions: readonly { id: string; content: { title: string } }[]
+    contacts: readonly { id: string; label: string }[]
+  }
+) {
+  if (!item.targetId) return null
+  if (item.kind.startsWith("event.")) {
+    const event = named.events.find((e) => e.id === item.targetId)
+    return event ? event.content.title.trim() || "Evento senza titolo" : null
+  }
+  if (item.kind.startsWith("promotion.")) {
+    const promotion = named.promotions.find((p) => p.id === item.targetId)
+    return promotion?.content.title.trim() || null
+  }
+  if (item.kind === "contact.stale") {
+    const contact = named.contacts.find((c) => c.id === item.targetId)
+    return contact?.label.trim() || null
+  }
+  const request = named.requests.find((q) => q.id === item.targetId)
+  return request?.title ?? null
+}
+
+/** What My area needs of the register: the associations an account deals with, never anyone else's data. */
+export type MyPortal = {
+  operator: boolean
+  associations: { id: string; name: string; role: Dashboard["associations"][number]["role"] }[]
+}
+
+/**
+ * The account's own associations, from the whole register, for the server to filter before anything reaches the
+ * browser: those it represents, and those with a request of its own open. An invitation an approver sent
+ * (`staffProposal`) is not the approver's own request: it counts only for the invited account (`targetSub`).
+ */
+export function myPortal(portal: Dashboard, sub: string): MyPortal {
+  const open = (status: string) => status === "draft" || status === "submitted" || status === "changes"
+  const associations = [
+    ...portal.associations.filter((a) => a.role && !a.deletedAt).map((a) => ({ id: a.id, name: a.name, role: a.role })),
+    ...portal.requests
+      .filter((r) => open(r.status) && (r.targetSub === sub || (r.by === sub && !r.staffProposal)))
+      .map((r) => ({ id: r.associationId, name: r.associationName, role: null })),
+  ].filter((a, index, list) => list.findIndex((other) => other.id === a.id) === index)
+  return { operator: portal.operator, associations }
+}
 
 /** The groups of the "Da fare" panel, most urgent first. */
 export const HOME_GROUPS: { urgency: HomeUrgency; title: string }[] = [

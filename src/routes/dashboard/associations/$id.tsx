@@ -16,7 +16,6 @@ import {
   getPortalSupportContacts,
 } from "@/features/association-portal/portal.functions"
 import { getPortalPromotions } from "@/features/association-portal/promotion.functions"
-import { hasPermission } from "@/server/permissions"
 
 const portalTabs = z.enum([
   "home",
@@ -42,7 +41,7 @@ export const Route = createFileRoute("/dashboard/associations/$id")({
     created: z.literal(true).safeParse(search.created).data,
     contact: z.uuid().safeParse(search.contact).data,
   }),
-  loader: async ({ params, context }) => {
+  loader: async ({ params }) => {
     const parsed = refSchema.safeParse(params)
     if (!parsed.success) throw notFound()
     // The contacts only add the support line to an access request: without them the page still opens.
@@ -92,22 +91,7 @@ export const Route = createFileRoute("/dashboard/associations/$id")({
               })
             : null,
         ])
-      : [
-          null,
-          null,
-          // Promotion reviewers and credit managers read the balance too; refused, no tab.
-          rules?.enabled &&
-          association.registered &&
-          !association.deletedAt &&
-          (["associations:promotions:review", "associations:credits:manage"] as const).some((p) =>
-            hasPermission(context.permissions, p)
-          )
-            ? await getCreditAccount({ data: { associationId: association.id } }).catch((error) => {
-                console.error(error)
-                return null
-              })
-            : null,
-        ]
+      : [null, null, null]
     const credits = rules?.enabled && account ? { rules, account } : null
     return { association, events, promotions, contacts, courses, home, rules, credits }
   },

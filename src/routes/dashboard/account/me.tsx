@@ -60,7 +60,6 @@ function MyAreaRoute() {
       associations={
         <MyAssociationsCard
           data={associations}
-          sub={user.sub}
           approver={
             hasPermission(permissions, "associations:review") ||
             hasPermission(permissions, "associations:promotions:review")

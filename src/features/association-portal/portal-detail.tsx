@@ -128,7 +128,7 @@ const directDone: Partial<Record<Action["action"], string>> = {
 /**
  * `events`: the association's calendar events, null when the viewer can't read them (an applicant), "unavailable" when
  * they could not be loaded; `promotions`, its promotion requests, the same way. `credits`: the rules and its credit
- * account while credits are on and the viewer reads them, null otherwise (no Crediti tab). `home`: "Da fare" across the
+ * account while credits are on, null otherwise (no Crediti tab). `home`: "Da fare" across the
  * account's associations, which Home and Eventi filter to this one.
  */
 export function PortalDetail({
@@ -418,7 +418,8 @@ export function PortalDetail({
               <MenuItem onClick={() => editProfile(undefined, true)}>Modifica e pubblica la scheda</MenuItem>
             )}
             {manageable && <MenuItem onClick={openAdd}>Aggiungi referente</MenuItem>}
-            {a.handover && (
+            {/* Whoever started it closes it from its card: a reason would be dropped. */}
+            {a.handover && handoverView(a, user.sub) !== "outgoing" && (
               <MenuItem
                 onClick={() =>
                   setReasonAction({
@@ -784,7 +785,9 @@ export function PortalDetail({
               )}
             />
           )}
-          {tab === "home" && a.registered && <AssociationOverview association={a} events={events ?? []} home={home} />}
+          {tab === "home" && a.registered && (
+            <AssociationOverview association={a} events={events ?? []} promotions={promotions ?? []} home={home} />
+          )}
           {tab === "profile" && (
             <div className="space-y-5">
               <section className="space-y-4">
@@ -1883,7 +1886,7 @@ export function PortalDetail({
           open={merging}
           onOpenChange={setMerging}
           title="Unisci a un’altra associazione"
-          description={`${a.name} viene eliminata: i suoi referenti e i suoi eventi passano all’associazione che scegli, che tiene la propria scheda. Non si può annullare.`}
+          description={`${a.name} viene eliminata: i suoi referenti e i suoi eventi passano all’associazione che scegli, che tiene la propria scheda. I suoi contatti non vengono trasferiti. Non si può annullare.`}
           noun="unione"
           locale="it"
           tone="danger"

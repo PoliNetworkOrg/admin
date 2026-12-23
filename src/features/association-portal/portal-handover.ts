@@ -3,8 +3,8 @@
 
 import { z } from "zod"
 
-import type { ContactRow } from "./portal-association-contacts.ts"
-import type { Contact, Detail, HandoverChecklist } from "./portal.contract.ts"
+import { type ContactRow, isPublicContact, publishedDiffers } from "./portal-association-contacts.ts"
+import type { Contact, Detail, HandoverChecklist, Request } from "./portal.contract.ts"
 
 /**
  * What the viewer sees of the handover on Referenti: `start` the button (an active responsible, none in progress),
@@ -37,15 +37,20 @@ export function handoverProgress(a: Pick<Detail, "handover" | "handoverChecklist
   return { successor, contacts, openItems, complete: successor && contacts && openItems }
 }
 
+/** A contact the outgoing responsible reviews: linked to them, or naming a person or a phone number. */
+export const isPersonalContact = (contact: Contact, outgoingSub: string) =>
+  contact.linkedSub === outgoingSub || !!contact.name.trim() || !!contact.phone.trim()
+
 /**
  * A personal contact the checklist names, as the page can show it: `listed` is one the Contatti tab lists (with
- * `stale`), which Modifica and Rimuovi change; `published` one only the published profile still carries (a public
+ * `stale`), which Modifica and Rimuovi change, and `online` its copy on the website, if any; `published` one only the published profile still carries (a public
  * contact the open proposal drops, on the website until PoliNetwork decides), shown without commands and never stale,
  * since the backend doesn't wait for it; `unknown` one the
  * page can't show at all, a placeholder row.
  */
 export type PersonalContact =
-  | { id: string; source: "listed" | "published"; contact: ContactRow }
+  | { id: string; source: "listed"; contact: ContactRow; online: Contact | null }
+  | { id: string; source: "published"; contact: ContactRow }
   | { id: string; source: "unknown" }
 
 /**
@@ -62,11 +67,62 @@ export function personalContactRows(
   const onWebsite = new Map(published.map((c) => [c.id, c]))
   return (checklist?.personalContacts ?? []).map((id): PersonalContact => {
     const row = listed.get(id)
-    if (row) return { id, source: "listed", contact: row }
     const contact = onWebsite.get(id)
+    if (row) return { id, source: "listed", contact: row, online: contact ?? null }
     return contact ? { id, source: "published", contact: { ...contact, stale: false } } : { id, source: "unknown" }
   })
 }
+
+/**
+ * Whether a contact blocks the confirmation, as in the backend: the copy the association can still correct is personal
+ * and stale. One listed only for the copy the website shows doesn't, even when its own link is stale.
+ */
+export const blocksHandover = (p: PersonalContact, outgoingSub: string) =>
+  p.source === "listed" && p.contact.stale && isPersonalContact(p.contact, outgoingSub)
+
+/**
+ * Where an earlier version of a personal contact still shows, until PoliNetwork approves the profile proposal: on the
+ * `website`, with the `removed` contact or one made non-public, or with the data `changed` since; only its `link` to a
+ * representative, which no one sees; in the `portal`, for those who saw a contact before it was made public (the page
+ * doesn't read that copy: it is the only reason left why the backend names the contact). Null when nothing does.
+ */
+export type EarlierCopy = "removed" | "changed" | "link" | "portal" | null
+export function earlierCopy(p: PersonalContact, outgoingSub: string): EarlierCopy {
+  if (p.source === "unknown") return null
+  if (p.source === "published") return "removed"
+  if (p.online && !isPublicContact(p.contact)) return "removed"
+  if (p.online && publishedDiffers(p.online, p.contact)) return "changed"
+  if (isPersonalContact(p.contact, outgoingSub)) return null
+  return p.online && isPersonalContact(p.online, outgoingSub) ? "link" : "portal"
+}
+
+/** When an earlier copy goes away, by where the open profile proposal stands: there is none, it is unsent, or sent. */
+export function earlierCopyUntil(proposal: Pick<Request, "status"> | undefined) {
+  if (!proposal) return "solo con una nuova proposta di scheda approvata da PoliNetwork"
+  return proposal.status === "submitted"
+    ? "quando PoliNetwork approva la proposta di scheda in revisione"
+    : "solo dopo che la proposta di scheda, ancora da inviare, è stata inviata e PoliNetwork l’ha approvata"
+}
+
+/**
+ * The invitations and proposals about representatives that leaving closes, decided or not by whoever they concern: the
+ * viewer's own, never those made as the Direttivo.
+ */
+export const closedByLeaving = (requests: readonly Request[], sub: string) =>
+  requests
+    .filter(
+      (q) =>
+        q.kind === "membership" &&
+        q.by === sub &&
+        q.targetSub !== sub &&
+        !q.staffProposal &&
+        (q.status === "submitted" || q.status === "changes")
+    )
+    .map((q) => ({
+      id: q.id,
+      what: q.remove ? "Rimozione" : q.membershipSource === "invite" ? "Invito" : "Cambio di ruolo",
+      name: q.targetName || q.email || q.targetEmail,
+    }))
 
 /** What "Ho controllato i contatti" sends: the IDs the backend listed, every one of them shown. */
 export const handoverContactIds = (checklist: Pick<HandoverChecklist, "personalContacts"> | null) => [

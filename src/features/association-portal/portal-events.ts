@@ -48,6 +48,7 @@ const eventLabels = new Map([
   ["Closed to collaborations", "Collaborazioni chiuse"],
   // The guided handover (backend#246).
   ...HANDOVER_HISTORY,
+  ["Collaboration contact changed", "Contatto per le collaborazioni cambiato"],
 ])
 
 export function eventLabel(action: string) {

@@ -12,6 +12,7 @@ import {
   uniqueContacts,
   workingProposal,
 } from "./portal-association-contacts.ts"
+import { isPersonalContact } from "./portal-handover.ts"
 import {
   type CatalogueCourse,
   type Collaboration,
@@ -33,7 +34,6 @@ import {
   contactsRefusal,
   handoverChecklist,
   handoverEnded,
-  isPersonalContact,
   personalContacts,
   NO_OPEN_WORK,
   type OpenWork,
@@ -193,16 +193,19 @@ function registrationFingerprint(input: RegistrationPayload) {
 }
 /**
  * As the backend: the profile a `save` or `publish` leaves, with the courses, campuses and contacts its client left out as they are now,
- * in the request being edited, else in the published profile, else in the registered one.
+ * in the request being edited, else in the published profile, else in the registered one. A new proposal and a publication leave out the
+ * contacts made non-public meanwhile, which a client may still send as the profile lists them.
  */
 function completeProfile(input: ProfileInput, r: Record, requestId: string | null = null): Profile {
-  const current = r.requests.find((q) => q.id === requestId)?.profile ?? r.published ?? r.profile
+  const edited = r.requests.find((q) => q.id === requestId)?.profile
+  const current = edited ?? r.published ?? r.profile
+  const contacts = input.contacts ?? current.contacts
   return {
     ...input,
     courses: input.courses ?? current.courses,
     crossProgramme: input.crossProgramme ?? current.crossProgramme,
     campuses: input.campuses ?? current.campuses,
-    contacts: input.contacts ?? current.contacts,
+    contacts: edited ? contacts : withoutRestricted(r, contacts),
   }
 }
 /** Politecnico's courses (`polimi_courses`), every one: active or no longer offered. */
@@ -262,21 +265,39 @@ const activeMember = (r: Record, v: Viewer) => (r.status !== "archived" ? member
 const awaitingDecision = (q: Request) => q.status === "submitted" || q.status === "changes"
 /** The profile as it is being worked on: the open proposal's, else the registry's. */
 const workingProfile = (r: Record) => workingProposal(r.requests)?.profile ?? r.profile
-/** Every contact once: the working profile's public ones, then the others. */
-const allContacts = (r: Record): Contact[] => uniqueContacts([...workingProfile(r).contacts, ...r.contacts])
+const approvedIds = (r: Record) => new Set([r.profile, r.published].flatMap((p) => p?.contacts.map((c) => c.id) ?? []))
+/**
+ * As the backend: a profile's contacts without those since made non-public. Their public copy stays in the registered
+ * profile and on the website until a proposal without it is approved, but the association's choice stands even when that
+ * proposal is withdrawn or rejected.
+ */
+function withoutRestricted<T extends Contact>(r: Record, contacts: T[]): T[] {
+  const approved = approvedIds(r)
+  const restricted = new Set(r.contacts.flatMap((c) => (approved.has(c.id) ? [c.id] : [])))
+  return contacts.filter((c) => !restricted.has(c.id))
+}
+/** Every contact once: the public ones of the open proposal, else of the registered profile, then the others. */
+const allContacts = (r: Record): Contact[] =>
+  uniqueContacts([
+    ...(workingProposal(r.requests)?.profile?.contacts ?? withoutRestricted(r, r.profile.contacts)),
+    ...r.contacts,
+  ])
 /**
  * As the backend: the non-public copies of contacts made public but not on the website yet, kept for whoever saw them
  * until the proposal is approved. Rejected or withdrawn, the contact stays as it was.
  */
 function awaitingPublication(r: Record, shown: Contact[]) {
-  const online = new Set([r.profile, r.published].flatMap((p) => p?.contacts.map((c) => c.id) ?? []))
-  const proposed = new Set(shown.flatMap((c) => (online.has(c.id) ? [] : [c.id])))
+  const approved = approvedIds(r)
+  const proposed = new Set(shown.flatMap((c) => (approved.has(c.id) ? [] : [c.id])))
   return r.contacts.filter((c) => proposed.has(c.id))
 }
-/** Without an open proposal, a contact has one copy: the public one if the profile lists it. */
+/**
+ * As the backend: once a profile is approved or published, the contacts it makes public lose the non-public copy kept
+ * until then, unless a proposal still open leaves them out.
+ */
 function dropReplacedContacts(r: Record) {
-  if (workingProposal(r.requests)) return
-  const listed = new Set(r.profile.contacts.map((c) => c.id))
+  const working = new Set(workingProfile(r).contacts.map((c) => c.id))
+  const listed = new Set(r.profile.contacts.flatMap((c) => (working.has(c.id) ? [c.id] : [])))
   r.contacts = r.contacts.filter((c) => !listed.has(c.id))
 }
 /** Every contact anywhere, with those an open proposal removes, in the registered profile or on the website until then. */
@@ -506,6 +527,12 @@ function unretire(r: Record) {
   delete r.deletedAt
   delete r.deletedReason
 }
+/** Every copy of the contacts the outgoing responsible reviews. */
+const contactCopies = (r: Record) => ({
+  listed: allContacts(r),
+  kept: r.contacts,
+  published: r.published?.contacts ?? [],
+})
 /** Of the handover's contacts, those the association can still correct: a copy only the website shows waits for approval. */
 const hasStaleContacts = (r: Record, h: Handover) =>
   allContacts(r).some((c) => isPersonalContact(c, h.outgoingSub) && isStale(r, c))
@@ -554,7 +581,7 @@ export function present(r: Record, v: Viewer, work: OpenWork = NO_OPEN_WORK) {
             r.members,
             // Never an invitation that has expired: no one can accept it any more.
             requests.filter((q) => q.kind !== "membership" || liveMembershipRequest(r, q, now)),
-            personalContacts(allContacts(r), r.published?.contacts ?? [], r.handover.outgoingSub),
+            personalContacts(contactCopies(r), r.handover.outgoingSub),
             work
           )
         : null,
@@ -1148,6 +1175,7 @@ export function createAssociationService(
                 validatePublication(q.profile)
                 r.profile = q.profile
                 r.published = q.profile
+                dropReplacedContacts(r)
               } else {
                 if (q.kind !== "registration" && (!q.accepted || !q.targetSub))
                   fail("BAD_REQUEST", "The invited person must accept before approval")
@@ -1304,8 +1332,9 @@ export function createAssociationService(
               fail("BAD_REQUEST", "Choose one of the association's contacts")
             unchanged = r.collaboration.open === c.open && r.collaboration.contactId === c.contactId
             if (!unchanged) {
+              const opened = c.open ? "Open to collaborations" : "Closed to collaborations"
+              event(r, v, r.collaboration.open === c.open ? "Collaboration contact changed" : opened)
               r.collaboration = { open: c.open, contactId: c.contactId, updatedAt: new Date().toISOString() }
-              event(r, v, c.open ? "Open to collaborations" : "Closed to collaborations")
             }
           } else if (c.action === "publish") {
             operator(v)
@@ -1319,6 +1348,7 @@ export function createAssociationService(
             validatePublication(profile)
             r.profile = profile
             r.published = profile
+            dropReplacedContacts(r)
             event(r, v, "Profile published by PoliNetwork", c.note)
           } else if (c.action === "role") {
             operator(v)
@@ -1420,7 +1450,7 @@ export function createAssociationService(
             } else if (c.action === "handoverConfirm") {
               // Neither step depends on the association's status (only starting does): `openItems` is always allowed.
               if (c.step === "contacts") {
-                const personal = personalContacts(allContacts(r), r.published?.contacts ?? [], h.outgoingSub)
+                const personal = personalContacts(contactCopies(r), h.outgoingSub)
                 const refused = contactsRefusal(personal, hasStaleContacts(r, h), c.contactIds)
                 if (refused) fail("CONFLICT", refused)
                 h.contactsConfirmedAt = new Date().toISOString()
@@ -1459,7 +1489,6 @@ export function createAssociationService(
           closeApplicantProfile(r, v, "Registrazione chiusa senza approvazione")
           settleHandover(r, v)
           // After any command: one that removes a contact, approves, rejects or withdraws a proposal, or publishes.
-          dropReplacedContacts(r)
           dropRemovedCollaborationContact(r)
           remember(r, { key, fingerprint: digest, id: r.id })
           if (!unchanged) r.revision++

@@ -4,7 +4,6 @@ import { Pencil, Plus, Trash2 } from "lucide-react"
 import { useId, useState } from "react"
 
 import {
-  ConfirmDialog,
   DataTable,
   type DataTableColumn,
   FormField,
@@ -27,19 +26,22 @@ import {
   contactFunctionLabel,
   approvedContacts,
   contactLimit,
-  contactRemovedMessage,
   contactSavedMessage,
+  isPublicContact,
+  REMOVAL_PROPOSED,
   STALE_CONTACT_HINT,
   visibilityLabel,
   withContact,
   withoutStale,
   workingProposal,
 } from "./portal-association-contacts"
-import { ContactDialog } from "./portal-contact-dialog"
+import { ContactDialog, ContactRemovalDialog } from "./portal-contact-dialog"
 import { panelClass, PortalBadge } from "./portal-ui"
 import type { Contact, Detail } from "./portal.contract"
 
 const NO_CONTACT = "none"
+const STILL_ONLINE_HINT =
+  "La versione pubblica resta sul sito finché PoliNetwork non approva una proposta di scheda senza questo contatto"
 
 /**
  * The Contatti tab: the association's contacts by function and its collaboration flag. `editable`: the viewer may
@@ -71,6 +73,21 @@ export function ContactsTab({
     ? compareContacts(a.publishedProfile?.contacts ?? [], proposal.profile.contacts)
     : null
   const online = new Set((a.publishedProfile?.contacts ?? []).map((c) => c.id))
+  // Made non-public, with the public copy still on the website.
+  const stillOnline = (row: ContactRow) => !isPublicContact(row) && online.has(row.id)
+  const [proposing, setProposing] = useState(false)
+  async function proposeRemoval() {
+    setProposing(true)
+    try {
+      // The same list: the public contacts it leaves out open a new proposal.
+      await onSaveContacts(contacts, REMOVAL_PROPOSED)
+    } catch (error) {
+      console.error(error)
+      appToast.error(error instanceof Error ? error.message : "Impossibile salvare. Riprova.")
+    } finally {
+      setProposing(false)
+    }
+  }
   const unpublished = new Set(
     [
       ...(pending?.added ?? []),
@@ -107,6 +124,13 @@ export function ContactsTab({
             </Hint>
           )}
           {unpublished.has(row.id) && <PortalBadge tone="brand">Nella proposta</PortalBadge>}
+          {stillOnline(row) && (
+            <Hint label={STILL_ONLINE_HINT}>
+              <span tabIndex={0} aria-label={`Ancora sul sito: ${STILL_ONLINE_HINT}`} className="rounded-full">
+                <PortalBadge tone="warning">Ancora sul sito</PortalBadge>
+              </span>
+            </Hint>
+          )}
         </span>
       ),
     },
@@ -202,6 +226,19 @@ export function ContactsTab({
                 : "Le modifiche ai contatti pubblici sono nella proposta di scheda: un responsabile la invia a PoliNetwork, che la pubblica dopo l’approvazione."}
           </InlineAlert>
         )}
+        {!proposal && editable && rows.some(stillOnline) && (
+          <InlineAlert
+            tone="warning"
+            action={
+              <Button variant="outline" size="sm" disabled={proposing} onClick={() => void proposeRemoval()}>
+                Proponi la rimozione
+              </Button>
+            }
+          >
+            La versione pubblica di un contatto che avete reso non pubblico è ancora sul sito: toglierla richiede
+            l’approvazione di una proposta di scheda.
+          </InlineAlert>
+        )}
         <DataTable
           label="Contatti dell’associazione"
           locale="it"
@@ -250,39 +287,16 @@ export function ContactsTab({
           }}
         />
       )}
-      <ConfirmDialog
-        open={!!removing}
-        onOpenChange={(open) => {
-          if (!open) setRemoving(null)
-        }}
-        title="Eliminare il contatto?"
-        description={[
-          removing?.visibility === "public"
-            ? online.has(removing.id)
-              ? "Il contatto esce dalla proposta di scheda e resta sul sito finché PoliNetwork non la approva."
-              : approvedContacts(a).some((c) => c.id === removing.id)
-                ? "Il contatto esce dalla proposta di scheda."
-                : // It may have been non-public before: that copy, still shown in the portal, goes with it.
-                  "Il contatto esce dalla proposta di scheda. Se qualcuno lo vedeva già nel portale, non lo vedrà più da subito."
-            : "Il contatto non sarà più visibile. Lo storico ne conserva l’etichetta.",
-          removing && a.collaboration.contactId === removing.id
-            ? removing.visibility === "public" && approvedContacts(a).some((c) => c.id === removing.id)
-              ? "È il contatto per le collaborazioni: lo resta finché PoliNetwork non approva la proposta."
-              : "È il contatto per le collaborazioni: non lo sarà più."
-            : "",
-        ]
-          .filter(Boolean)
-          .join(" ")}
-        confirmLabel="Elimina contatto"
-        cancelLabel="Annulla"
-        onConfirm={async () => {
-          if (!removing) return
-          await onSaveContacts(
-            contacts.filter((c) => c.id !== removing.id),
-            removing.visibility === "public" ? contactRemovedMessage(removing, online) : "Contatto eliminato."
+      <ContactRemovalDialog
+        association={a}
+        contact={removing}
+        onClose={() => setRemoving(null)}
+        onRemove={(contact, done) =>
+          onSaveContacts(
+            contacts.filter((c) => c.id !== contact.id),
+            done
           )
-          setRemoving(null)
-        }}
+        }
       />
     </div>
   )
@@ -311,6 +325,7 @@ function CollaborationPanel({
   // A public contact already approved, removed in the proposal, stays the contact for collaborations until the approval.
   const leaving = chosen ? undefined : approvedContacts(a).find((c) => c.id === contactId)
   const current = chosen ?? leaving
+  const currentOnline = (a.publishedProfile?.contacts ?? []).some((c) => c.id === current?.id)
   async function save(nextOpen: boolean, nextContact: string | null) {
     if (saving) return
     setSaving(true)
@@ -352,9 +367,11 @@ function CollaborationPanel({
         hint={
           leaving
             ? "Questo contatto esce dalla scheda con la proposta: resta il contatto per le collaborazioni finché PoliNetwork non la approva."
-            : current?.visibility === "polinetwork"
-              ? "Questo contatto lo vede solo PoliNetwork: le altre associazioni vedranno solo che siete aperte a collaborazioni."
-              : "Le altre associazioni lo vedono se la sua visibilità lo permette."
+            : current?.visibility === "polinetwork" && currentOnline
+              ? "La versione pubblica di questo contatto è ancora sul sito: le altre associazioni la vedono finché PoliNetwork non approva la proposta di scheda che la toglie."
+              : current?.visibility === "polinetwork"
+                ? "Questo contatto lo vede solo PoliNetwork: le altre associazioni vedranno solo che siete aperte a collaborazioni."
+                : "Le altre associazioni lo vedono se la sua visibilità lo permette."
         }
       >
         <SelectField

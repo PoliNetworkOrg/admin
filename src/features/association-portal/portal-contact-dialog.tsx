@@ -1,19 +1,30 @@
 import { useId, useState } from "react"
 
-import { FormDialog, FormField, InlineAlert, RadioCard, RadioCardGroup, SelectField } from "@/components/primitives"
+import {
+  ConfirmDialog,
+  FormDialog,
+  FormField,
+  InlineAlert,
+  RadioCard,
+  RadioCardGroup,
+  SelectField,
+} from "@/components/primitives"
 
 import {
+  approvedContacts,
   CONTACT_FUNCTIONS,
   CONTACT_VISIBILITIES,
   contactFunctionLabel,
   contactLimit,
+  contactRemovalText,
+  contactRemovedMessage,
   PHONE_PATTERN,
   PRIVACY_POLICY_URL,
   visibilityDescription,
   visibilityLabel,
 } from "./portal-association-contacts"
 import { TextField } from "./portal-ui"
-import { type Contact, contactSchema, type Member } from "./portal.contract"
+import { type Contact, contactSchema, type Detail, type Member } from "./portal.contract"
 
 const functionOptions = CONTACT_FUNCTIONS.map((value) => ({ value, label: contactFunctionLabel[value] }))
 const NOBODY = "none"
@@ -32,6 +43,49 @@ export function ContactPrivacyNotice() {
         Informativa privacy
       </a>
     </InlineAlert>
+  )
+}
+
+/**
+ * Confirms the removal of `contact`, saying where a copy of it stays and whether it is the one for collaborations: the
+ * same words from Contatti and from the handover. `onRemove` gets the message to confirm it and throws an Italian one.
+ */
+export function ContactRemovalDialog({
+  association: a,
+  contact,
+  onClose,
+  onRemove,
+}: {
+  association: Pick<Detail, "profile" | "publishedProfile" | "collaboration">
+  contact: Contact | null
+  onClose: () => void
+  onRemove: (contact: Contact, done: string) => Promise<void>
+}) {
+  const online = new Set((a.publishedProfile?.contacts ?? []).map((c) => c.id))
+  return (
+    <ConfirmDialog
+      open={!!contact}
+      onOpenChange={(open) => {
+        if (!open) onClose()
+      }}
+      title="Eliminare il contatto?"
+      description={
+        contact
+          ? contactRemovalText(contact, {
+              approved: new Set(approvedContacts(a).map((c) => c.id)),
+              online,
+              collaboration: a.collaboration.contactId === contact.id,
+            })
+          : ""
+      }
+      confirmLabel="Elimina contatto"
+      cancelLabel="Annulla"
+      onConfirm={async () => {
+        if (!contact) return
+        await onRemove(contact, contactRemovedMessage(contact, online))
+        onClose()
+      }}
+    />
   )
 }
 

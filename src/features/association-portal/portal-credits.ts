@@ -138,6 +138,30 @@ export function previousPeriod(rules: Pick<CreditRules, "semesterStarts">, perio
   const year = Number(period.slice(0, 4))
   return [...startsOf(rules, year - 1), ...startsOf(rules, year)].filter((start) => start < period).at(-1) ?? period
 }
+/** How far a semester's start can move and still be the same one's. */
+const MOVED_START_DAYS = 60
+const daysBetween = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / 86_400_000
+/**
+ * Whether `start`, a start in the rules after the last semester opened, begins another one. The rules may have moved
+ * the opened one's start meanwhile (1 to 15 September): the semester is already open, and its credits assigned.
+ */
+export function startsAnother(rules: Pick<CreditRules, "semesterStarts">, last: string, start: string) {
+  if (start <= last) return false
+  const distance = daysBetween(last, start)
+  // Nearer to the one opened than to the start before it, unless the rules' semesters are themselves that short.
+  return distance > MOVED_START_DAYS || distance * 2 >= daysBetween(previousPeriod(rules, start), start)
+}
+/** The semester after the last one opened. */
+export function followingPeriod(rules: Pick<CreditRules, "semesterStarts">, last: string) {
+  let period = nextPeriod(rules, last)
+  while (!startsAnother(rules, last, period)) period = nextPeriod(rules, period)
+  return period
+}
+/** The semester running now: the last one opened, until another one starts. */
+export function runningPeriod(rules: Pick<CreditRules, "semesterStarts">, last: string | null, now = Date.now()) {
+  const current = currentPeriod(rules, now)
+  return last && !startsAnother(rules, last, current) ? last : current
+}
 /** Whether a date is one of the rules' semester starts. */
 export const isPeriodStart = (rules: Pick<CreditRules, "semesterStarts">, period: string) =>
   startsOf(rules, Number(period.slice(0, 4))).includes(period)
@@ -246,18 +270,30 @@ export function promotionCost(targets: readonly PromotionTarget[], input: CostIn
 }
 
 /**
- * Whether the cost may still go down: an exam without a course whose courses aren't known (still loading, or the lookup
- * failed) is priced in full, and may belong to a course the association lists. Then the cost is only provisional.
+ * Whether the cost may still go down, and is only provisional. An exam without a course whose courses aren't known
+ * (still loading, or the lookup failed) is priced in full, and may belong to a course the association lists. Without the
+ * catalogue, so may a target whose course is the other code of a listed degree, or of one with the bonus.
  */
 export function costProvisional(
   targets: readonly PromotionTarget[],
-  courses: readonly number[],
+  input: CostInput,
   examKnown: (examCode: string) => boolean
 ) {
-  return (
-    courses.length > 0 && targets.some((t) => t.kind === "examGroup" && t.courseCode === null && !examKnown(t.examCode))
-  )
+  if (!input.courses.length) return false
+  const { courseCodes } = input.rules.bonus
+  return targets.some((target) => {
+    if (target.kind === "examGroup" && target.courseCode === null && !examKnown(target.examCode)) return true
+    if (input.catalogue) return false
+    const courses = targetCourses(target, input.examCourses)
+    const own = courses.filter((code) => input.courses.includes(code))
+    if (!own.length) return courses.length > 0
+    return input.bonusBalance > 0 && courseCodes.length > 0 && !own.some((code) => courseCodes.includes(code))
+  })
 }
+
+/** Whether the estimate may be exceeded: these targets cost per confirmed group, and it counts one. */
+export const pricedPerGroup = (targets: readonly (PromotionTarget | null)[]) =>
+  targets.some((target) => target?.kind === "levelGeneral" || target?.kind === "examGroup")
 
 /** What a cost takes from each bucket. */
 export function bucketTotals(breakdown: readonly CreditBreakdown[]) {
@@ -270,34 +306,45 @@ export function bucketTotals(breakdown: readonly CreditBreakdown[]) {
   return { general, bonus }
 }
 
+/** Whether two costs of the same confirmed groups take the same credits from each bucket; null with credits off. */
+export function isSamePrice(a: { needs: CreditTotals } | null, b: { needs: CreditTotals } | null) {
+  if (!a || !b) return !a === !b
+  return a.needs.general === b.needs.general && a.needs.bonus === b.needs.bonus
+}
+type CreditTotals = ReturnType<typeof bucketTotals>
+
+/** The bonus the submitted requests leave to another one, as they were sent first. */
+export const bonusLeft = (account: Pick<CreditAccount, "balance" | "expected">) =>
+  account.balance.bonus - account.expected.bonus
+
 /**
  * Whether the association can send a request costing this (backend#245's submit check): the priced estimate against the
- * general credits less what its submitted requests are expected to use, plus the bonus it may spend on these targets
- * (which the breakdown already chose only where it covers them). A request that costs nothing is never over, however
- * much the others are expected to use. `after`: the balance left if it's approved.
+ * general credits less what its submitted requests are expected to take. The bonus they leave (`bonusLeft`) is what the
+ * breakdown was priced with, so it already covers what it pays. A request the general credits don't pay for is never
+ * over, however much the others are expected to use. `after`: the balance left if they are all approved.
  */
 export function affordability(
   breakdown: readonly CreditBreakdown[],
   account: Pick<CreditAccount, "balance" | "expected">
 ) {
   const needs = bucketTotals(breakdown)
-  const available = account.balance.general - account.expected
+  const available = account.balance.general - account.expected.general
   return {
     over: needs.general > 0 && needs.general > available,
     available,
-    after: { general: available - needs.general, bonus: account.balance.bonus - needs.bonus },
+    after: { general: available - needs.general, bonus: bonusLeft(account) - needs.bonus },
   }
 }
 
 /**
- * What an adjustment or a sanction says when its outcome is unknown: the command may have gone through, and sent again
- * it would count twice.
+ * What an adjustment or a sanction says when its outcome is unknown: the command may have gone through. Its dialog
+ * sends it again with the same `id`, which the backend records once; a new dialog is another command.
  */
 export const CREDIT_UNCERTAIN = {
   adjust:
-    "Non sappiamo se la rettifica è stata registrata. Prima di riprovare controlla i movimenti nella scheda Crediti dell’associazione.",
+    "Non sappiamo se la rettifica è stata registrata. Riprova da qui: non viene contata due volte. Se invece chiudi, controlla i movimenti dell’associazione prima di rifarla.",
   sanction:
-    "Non sappiamo se la sanzione è stata registrata. Prima di riprovare controlla i movimenti nella scheda Crediti dell’associazione.",
+    "Non sappiamo se la sanzione è stata registrata. Riprova da qui: non viene contata due volte. Se invece chiudi, controlla i movimenti dell’associazione prima di rifarla.",
 }
 
 /** "N associazioni riceveranno 3 crediti, M anche il bonus, K escluse (sanzione)", before opening a semester. */

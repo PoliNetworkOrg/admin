@@ -47,6 +47,8 @@ export const MCP_EXCLUDED = {
     "People's names as suggestions for the browser's Ringraziamenti name field; people.persons.list lists People records.",
   "src/features/association-portal/portal.functions.ts#getPortal":
     "Association portal self-service: representatives, who usually have no PoliNetwork account, apply and edit in the browser.",
+  "src/features/association-portal/portal.functions.ts#getMyPortalAssociations":
+    "A slice of getPortal for the browser's My area card (the account's own associations); the MCP's associations.home.get already says what waits on the account.",
   "src/features/association-portal/portal.functions.ts#getPortalDirectory":
     "Association portal self-service: representatives, who usually have no PoliNetwork account, apply and edit in the browser.",
   "src/features/association-portal/portal.functions.ts#getPortalSupportContacts":

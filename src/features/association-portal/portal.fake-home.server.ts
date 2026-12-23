@@ -26,6 +26,8 @@ export const HOME_URGENCY = {
   "promotion.published": "info",
   "handover.ongoing": "todo",
 } satisfies { [K in HomeItemKind]: HomeItem["urgency"] }
+/** Nothing to do while the association is suspended, though someone may be waiting: the changes would be refused. */
+const SUSPENDED_QUIET = new Set<HomeItemKind>(["contact.stale", "profile.changes"])
 const ORDER = { action: 0, todo: 1, info: 2 }
 
 type Events = {
@@ -61,7 +63,9 @@ export function eventItems(events: readonly CalendarEvent[], associationId: stri
     // What the website shows: the approved version, which stays online while a change awaits review.
     const published = e.status !== "cancelled" ? e.published : null
     const startsAt = published?.content.startsAt ? Date.parse(published.content.startsAt) : Number.NaN
-    const ours = e.associationId === associationId || !!published?.coOrganizers.some((a) => a.id === associationId)
+    // An organizer that declined the Direttivo's event is not reminded of it; a co-organizer is, as before.
+    const organizing = e.associationId === associationId && e.organizerConsent?.decision !== "declined"
+    const ours = organizing || !!published?.coOrganizers.some((a) => a.id === associationId)
     if (published && ours && startsAt >= now && startsAt - now <= 7 * DAY)
       items.push({ kind: "event.upcoming", targetId: e.id, at: published.content.startsAt })
   }
@@ -131,8 +135,8 @@ export function createHomeService(
       const items: HomeItem[] = []
       for (const r of records) {
         const push = (kind: HomeItemKind, targetId: string | null, at: string | null) => {
-          // A suspended association keeps only what someone waits on.
-          if (r.status === "suspended" && HOME_URGENCY[kind] !== "action") return
+          // A suspended association keeps only what someone waits on, and not the changes it could not make.
+          if (r.status === "suspended" && (HOME_URGENCY[kind] !== "action" || SUSPENDED_QUIET.has(kind))) return
           items.push({
             kind,
             associationId: r.id,
@@ -144,7 +148,13 @@ export function createHomeService(
         }
         // The applicant's own registration and access requests.
         for (const q of r.requests)
-          if (q.by === v.sub && (q.kind === "registration" || q.kind === "access") && q.status === "changes")
+          if (
+            q.by === v.sub &&
+            (q.kind === "registration" || q.kind === "access") &&
+            q.status === "changes" &&
+            // A suspended association takes no access request back for integrations.
+            !(r.status === "suspended" && q.kind === "access")
+          )
             push("request.changes", q.id, q.createdAt)
         const working = workingProposal(r.requests)
         const member = memberOf(r, v.sub)
@@ -152,6 +162,9 @@ export function createHomeService(
           // An applicant prepares the profile beside the registration, until the Direttivo decides.
           if (!r.registered && working?.status === "draft" && working.by === v.sub)
             push("profile.draft", working.id, working.createdAt)
+          // Sent back by PoliNetwork: the applicant integrates it, as a representative would.
+          if (!r.registered && working?.status === "changes" && working.by === v.sub)
+            push("profile.changes", working.id, working.createdAt)
           // The Direttivo prepares its own events for an association (`managedBy: "polinetwork"`): an operator who can
           // edit one gets its draft, as whoever can edit an event does. Reminders of upcoming events are representatives'.
           if (v.operator && r.registered)

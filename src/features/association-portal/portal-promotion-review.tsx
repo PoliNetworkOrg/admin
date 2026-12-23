@@ -1,11 +1,12 @@
 import { useServerFn } from "@tanstack/react-start"
 import { Plus, Search, X } from "lucide-react"
-import { useId, useState } from "react"
+import { useEffect, useId, useState } from "react"
 
 import { FormDialog, FormField, InlineAlert, sensitive } from "@/components/primitives"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 
+import { getCreditAccount, getCreditRules } from "./credit.functions"
 import { useCourseCatalogue } from "./portal-course-fields"
 import { courseName } from "./portal-courses"
 import {
@@ -13,13 +14,23 @@ import {
   costProvisional,
   creditsText,
   formatCredits,
+  isSamePrice,
   parseCredits,
   promotionCost,
 } from "./portal-credits"
 import { PromotionCostPanel, useExamCourses } from "./portal-credits-ui"
 import { formatMoment, romeMoment, romeParts } from "./portal-dates"
 import { MomentFields, momentError } from "./portal-moment-fields"
-import { conflictText, describeTarget, groupsComplete, jointFreeAt, namesGroups } from "./portal-promotions"
+import {
+  approvedAt,
+  conflictText,
+  cutText,
+  describeTarget,
+  earliestDesiredAt,
+  groupsComplete,
+  jointFreeAt,
+  namesGroups,
+} from "./portal-promotions"
 import { TextField, useSubmission } from "./portal-ui"
 import {
   type CreditAccount,
@@ -42,7 +53,7 @@ function suggestedTitle(target: PromotionTarget, course: (code: number) => strin
     case "courseBroadcast":
       return `Canale di ${course(target.courseCode)}`
     case "other":
-      return target.description.slice(0, 200)
+      return cutText(target.description, 200).text
     default:
       return null
   }
@@ -167,25 +178,30 @@ function ChannelName({ onAdd }: { onAdd: (title: string) => void }) {
   )
 }
 
+/** The rules and an association's account while credits are on, null when off; the account null when unreadable. */
+type Credits = { rules: CreditRules; account: CreditAccount | null } | null
+
 /**
  * Approva: for each target, the groups or channels it goes to. Before approving, `checkPromotionGroups` shows each
  * 15-day conflict at the desired date; then the dialog offers "Chiedi modifiche", with the first free date, instead.
  * While credits are on (`credits`), each "other" target needs a price, and the dialog shows the final cost from the
- * confirmed groups against the association's balance: the backend refuses an approval the balance doesn't cover.
+ * confirmed groups against the association's balance: the backend refuses an approval the balance doesn't cover. The
+ * page may have been open for a while, and the backend charges with the rules and the balance of that moment: both are
+ * read again when the dialog opens and right before approving, which stops to show a cost that changed.
  */
 export function ApproveDialog({
   promotion: p,
-  credits,
+  credits: loadedCredits,
   onClose,
   onApprove,
   onRequestChanges,
+  exams: examNames = new Map(),
 }: {
   promotion: Promotion
-  /**
-   * The rules and the association's account while credits are on, null when off; the account is null when it could not
-   * be read, and then only the backend checks the balance.
-   */
-  credits: { rules: CreditRules; account: CreditAccount | null } | null
+  /** As the page loaded them; without the account only the backend checks the balance. */
+  credits: Credits
+  /** The names of the exam codes the targets use. */
+  exams?: ReadonlyMap<string, string>
   onClose: () => void
   onApprove: (groups: PromotionGroupChoice[], otherPrices: { targetIndex: number; amount: number }[]) => Promise<void>
   /** Opens "Chiedi modifiche" with this reason. */
@@ -202,42 +218,68 @@ export function ApproveDialog({
   )
   const [conflicts, setConflicts] = useState<PromotionConflict[] | null>(null)
   const [prices, setPrices] = useState<Record<number, string>>({})
-  const exams = useExamCourses(p.content.targets, !!credits)
+  const [credits, setCredits] = useState(loadedCredits)
+  const [costChanged, setCostChanged] = useState(false)
+  const loadRules = useServerFn(getCreditRules)
+  const loadAccount = useServerFn(getCreditAccount)
+  /** The credits as they are now; those already shown when they can't be read. */
+  const readCredits = async (shown: Credits): Promise<Credits> => {
+    try {
+      const rules = await loadRules()
+      if (!rules.enabled) return null
+      return { rules, account: await loadAccount({ data: { associationId: p.associationId } }) }
+    } catch (error) {
+      console.error(error)
+      return shown
+    }
+  }
+  useEffect(() => {
+    let current = true
+    void readCredits(loadedCredits).then((now) => {
+      if (current) setCredits(now)
+    })
+    return () => {
+      current = false
+    }
+    // Once, when the dialog opens.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  const examLookup = useExamCourses(p.content.targets, !!credits)
   const otherPrices = p.content.targets.flatMap((target, targetIndex) => {
     const amount = target.kind === "other" ? parseCredits(prices[targetIndex] ?? "") : null
     return amount !== null && amount >= 0 && amount <= CREDIT_MAX ? [{ targetIndex, amount }] : []
   })
-  const unpriced =
-    !!credits &&
-    p.content.targets.some(
-      (target, index) => target.kind === "other" && !otherPrices.some((price) => price.targetIndex === index)
-    )
-  const courses = credits?.account?.courses ?? p.associationCourses
-  const final = credits
-    ? promotionCost(p.content.targets, {
-        rules: credits.rules,
-        courses,
-        catalogue: catalogue?.courses,
-        examCourses: exams.examCourses,
-        bonusBalance: credits.account?.balance.bonus ?? 0,
-        groupCount: (index) => groups.filter((group) => group.targetIndex === index).length,
-        otherPrices: new Map(otherPrices.map((price) => [price.targetIndex, price.amount])),
-      })
-    : null
-  const needs = final && bucketTotals(final.breakdown)
+  const unpricedOther = p.content.targets.some(
+    (target, index) => target.kind === "other" && !otherPrices.some((price) => price.targetIndex === index)
+  )
+  /** The cost of the confirmed groups under `credits`, and whether the balance falls short of it. */
+  const priceWith = ({ rules, account }: NonNullable<Credits>) => {
+    const input = {
+      rules,
+      courses: account?.courses ?? p.associationCourses,
+      catalogue: catalogue?.courses,
+      examCourses: examLookup.examCourses,
+      bonusBalance: account?.balance.bonus ?? 0,
+      groupCount: (index: number) => groups.filter((group) => group.targetIndex === index).length,
+      otherPrices: new Map(otherPrices.map((price) => [price.targetIndex, price.amount])),
+    }
+    const final = promotionCost(p.content.targets, input)
+    const needs = bucketTotals(final.breakdown)
+    const provisional = costProvisional(p.content.targets, input, examLookup.examKnown)
+    const short =
+      !provisional && !!account && (needs.general > account.balance.general || needs.bonus > account.balance.bonus)
+    return { final, needs, provisional, short }
+  }
+  const price = credits && priceWith(credits)
+  const unpriced = !!credits && unpricedOther
   const account = credits?.account ?? null
-  const provisional = !!credits && costProvisional(p.content.targets, courses, exams.examKnown)
-  const short =
-    !provisional &&
-    !!account &&
-    !!needs &&
-    (needs.general > account.balance.general || needs.bonus > account.balance.bonus)
   // The first date free in every chosen group together, for "Chiedi modifiche"; null when it couldn't be found.
   const [free, setFree] = useState<string | null>(null)
   const change = (next: PromotionGroupChoice[]) => {
     setGroups(next)
     setConflicts(null)
     setFree(null)
+    setCostChanged(false)
   }
   const add = (choice: PromotionGroupChoice) => {
     if (
@@ -264,7 +306,7 @@ export function ApproveDialog({
       size="lg"
       dirty={!!groups.length}
       submitLabel={conflicts?.length ? "Approva" : "Controlla e approva"}
-      canSubmit={groupsComplete(p.content.targets, groups) && !conflicts?.length && !unpriced && !short}
+      canSubmit={groupsComplete(p.content.targets, groups) && !conflicts?.length && !unpriced && !price?.short}
       submitOnEnter={false}
       notice={conflicts?.length ? <Conflicts conflicts={conflicts} /> : undefined}
       footerStart={
@@ -274,7 +316,13 @@ export function ApproveDialog({
             disabled={submitting}
             onClick={() =>
               onRequestChanges(
-                `Nei gruppi scelti c’è già una promozione a meno di 15 giorni dalla data desiderata. ${free ? `La prima data libera in tutti i gruppi è ${formatMoment(free)}: spostate` : "Spostate"} la data desiderata e inviate di nuovo la richiesta.`
+                `Nei gruppi scelti c’è già una promozione a meno di 15 giorni dalla data desiderata. ${
+                  free
+                    ? p.content.deadlineAt && Date.parse(free) > Date.parse(p.content.deadlineAt)
+                      ? `La prima data libera in tutti i gruppi è ${formatMoment(free)}, dopo la scadenza (${formatMoment(p.content.deadlineAt)}): spostate la data desiderata e la scadenza`
+                      : `La prima data libera in tutti i gruppi è ${formatMoment(free)}: spostate la data desiderata`
+                    : "Spostate la data desiderata"
+                } e inviate di nuovo la richiesta.`
               )
             }
           >
@@ -290,7 +338,10 @@ export function ApproveDialog({
             try {
               joint = await jointFreeAt(
                 found.conflicts,
-                async (at) => (await check({ data: { promotionId: p.id, groups, at } })).conflicts
+                async (at) => (await check({ data: { promotionId: p.id, groups, at } })).conflicts,
+                10,
+                // Whoever follows the date must be able to send it: three days' notice, with room for the answer.
+                earliestDesiredAt()
               )
             } catch (error) {
               // Only the suggestion is lost: the conflicts are shown all the same.
@@ -300,7 +351,15 @@ export function ApproveDialog({
             setConflicts(found.conflicts)
             return
           }
-          await onApprove(groups, credits ? otherPrices : [])
+          const now = await readCredits(credits)
+          const fresh = now && priceWith(now)
+          setCredits(now)
+          // What the reviewer hasn't seen yet is shown first: another cost, a balance too low, credits turned on or off.
+          if (!isSamePrice(price, fresh) || fresh?.short || (now && unpricedOther)) {
+            setCostChanged(true)
+            return
+          }
+          await onApprove(groups, now ? otherPrices : [])
           onClose()
         })
       }
@@ -315,7 +374,7 @@ export function ApproveDialog({
               // oxlint-disable-next-line react/no-array-index-key
               <li key={targetIndex} className="space-y-3 rounded-lg border border-(--pn-line) p-3">
                 <div>
-                  <p className="text-sm font-medium">{describeTarget(target, catalogue)}</p>
+                  <p className="text-sm font-medium">{describeTarget(target, catalogue, examNames)}</p>
                   <p className="text-xs text-(--pn-fg-muted)">
                     {group
                       ? "Scegli almeno un gruppo Telegram: vale la regola dei 15 giorni."
@@ -365,13 +424,21 @@ export function ApproveDialog({
             )
           })}
         </ol>
-        {credits && final && needs && (
+        {costChanged && (
+          <InlineAlert tone="warning">
+            {credits
+              ? "Nel frattempo sono cambiati le regole dei crediti o il saldo dell’associazione, e con loro il costo: ricontrollalo qui sotto prima di approvare."
+              : "Nel frattempo i crediti sono stati disattivati: l’approvazione non ne addebita. Premi di nuovo per approvare."}
+          </InlineAlert>
+        )}
+        {credits && price && (
           <div className="space-y-2">
             <PromotionCostPanel
-              cost={{ ...final, final: null }}
+              cost={{ ...price.final, final: null }}
               targets={p.content.targets}
+              exams={examNames}
               percent={credits.rules.ownCourseMultiplierPercent}
-              title={`${provisional ? "Costo provvisorio" : "Costo finale"}: ${creditsText(final.estimate)}${unpriced ? " più «Altro», da indicare" : ""}`}
+              title={`${price.provisional ? "Costo provvisorio" : "Costo finale"}: ${creditsText(price.final.estimate)}${unpriced ? " più «Altro», da indicare" : ""}`}
             />
             <p className="text-sm text-(--pn-fg-muted)">
               {account ? (
@@ -383,13 +450,13 @@ export function ApproveDialog({
                 "Dai gruppi confermati. Non è stato possibile leggere il saldo dell’associazione: lo controlla il backend all’approvazione."
               )}
             </p>
-            {provisional && (
+            {price.provisional && (
               <p className="text-sm text-(--pn-fg-muted)">
-                Non sappiamo ancora se un esame è di un corso dell’associazione, quindi è contato a prezzo pieno: il
-                costo può essere più basso. Lo controlla il backend all’approvazione.
+                Non sappiamo ancora se un corso o un esame è tra quelli dell’associazione, quindi è contato a prezzo
+                pieno: il costo può essere più basso. Lo controlla il backend all’approvazione.
               </p>
             )}
-            {short && (
+            {price.short && (
               <InlineAlert tone="danger">
                 L’associazione non ha abbastanza crediti per questa promozione: il backend rifiuterebbe l’approvazione.
                 Togli qualche gruppo, chiedi modifiche o rifiuta la richiesta.
@@ -444,7 +511,7 @@ export function ScheduleDialog({
           const at = romeMoment(moment.day, moment.time)
           if (!at) throw new Error("Scegli giorno e ora.")
           if (Date.parse(at) < Date.now()) throw new Error("Scegli una data e un’ora future.")
-          if (p.content.deadlineAt && at > p.content.deadlineAt)
+          if (p.content.deadlineAt && Date.parse(at) > Date.parse(p.content.deadlineAt))
             throw new Error("Programma la promozione entro la scadenza indicata.")
           const found = await check({ data: { promotionId: p.id, groups: p.resolution?.groups ?? [], at } })
           setConflicts(found.conflicts)
@@ -469,6 +536,10 @@ export function ScheduleDialog({
   )
 }
 
+/** One link per distinct group, though the same group may serve two targets: its Telegram ID, or its name for a channel. */
+const groupKey = (group: { telegramId: number | null; title: string }) =>
+  group.telegramId === null ? `title:${group.title}` : `id:${group.telegramId}`
+
 /** Segna come pubblicata: when it was posted (default now) and, for each confirmed group, the message's link. */
 export function PublishedDialog({
   promotion: p,
@@ -480,8 +551,12 @@ export function PublishedDialog({
   onPublished: (at: string, links: { resolutionIndex: number; url: string | null }[]) => Promise<void>
 }) {
   const groups = p.resolution?.groups ?? []
+  const distinct = groups.filter(
+    (group, index) => groups.findIndex((other) => groupKey(other) === groupKey(group)) === index
+  )
+  const approved = approvedAt(p)
   const [moment, setMoment] = useState(() => romeParts(new Date().toISOString()))
-  const [links, setLinks] = useState(() => groups.map(() => ""))
+  const [links, setLinks] = useState<Record<string, string>>({})
   const [submitting, submission] = useSubmission()
   return (
     <FormDialog
@@ -490,13 +565,15 @@ export function PublishedDialog({
         if (!open) onClose()
       }}
       title="Segna come pubblicata"
-      description="Pubblica tu il messaggio nei gruppi confermati, poi registra quando e, se c’è, il link a ogni messaggio. I referenti lo vedono nella richiesta."
+      description={`Pubblica tu il messaggio nei gruppi confermati, poi registra quando e, se c’è, il link a ogni messaggio. I referenti lo vedono nella richiesta.${approved ? ` Non può essere prima dell’approvazione (${formatMoment(approved)}).` : ""}`}
       noun="pubblicazione"
       locale="it"
       size="lg"
-      dirty={links.some(Boolean)}
+      dirty={Object.values(links).some(Boolean)}
       submitLabel="Segna come pubblicata"
       canSubmit={!!moment.day && !!moment.time}
+      // A link left out can't be added later: only the button sends.
+      submitOnEnter={false}
       onSubmit={() =>
         submission(async () => {
           const invalid = momentError("pubblicazione", moment)
@@ -505,10 +582,13 @@ export function PublishedDialog({
           if (!at) throw new Error("Scegli giorno e ora.")
           if (Date.parse(at) > Date.now() + 60_000)
             throw new Error("La data di pubblicazione non può essere nel futuro.")
-          const parsed = links.map((link, resolutionIndex) => {
-            const url = link.trim()
+          // The time chosen has no seconds: right after an approval, now is a moment before it.
+          if (approved && Date.parse(at) < Date.parse(approved) - 60_000)
+            throw new Error("La pubblicazione non può essere prima dell’approvazione.")
+          const parsed = groups.map((group, resolutionIndex) => {
+            const url = (links[groupKey(group)] ?? "").trim()
             if (url && !httpUrl.safeParse(url).success)
-              throw new Error(`Il link per ${groups[resolutionIndex]?.title ?? "il gruppo"} non è un indirizzo valido.`)
+              throw new Error(`Il link per ${group.title} non è un indirizzo valido.`)
             return { resolutionIndex, url: url || null }
           })
           await onPublished(at, parsed)
@@ -517,16 +597,21 @@ export function PublishedDialog({
       }
     >
       <fieldset disabled={submitting} className="contents">
-        <MomentFields label="Pubblicata il" timeLabel="Ora (Italia)" value={moment} onChange={setMoment} />
-        {groups.map((group, index) => (
+        {/* The past year too: a post from December is recorded in January. */}
+        <MomentFields
+          label="Pubblicata il"
+          timeLabel="Ora (Italia)"
+          value={moment}
+          onChange={setMoment}
+          pastYears={1}
+        />
+        {distinct.map((group) => (
           <TextField
-            // The confirmed groups are positions in the resolution: the links answer them in order.
-            // oxlint-disable-next-line react/no-array-index-key
-            key={index}
+            key={groupKey(group)}
             label={`Link al messaggio in ${group.title} (facoltativo)`}
             type="url"
-            value={links[index] ?? ""}
-            onChange={(value) => setLinks(links.map((link, at) => (at === index ? value : link)))}
+            value={links[groupKey(group)] ?? ""}
+            onChange={(value) => setLinks({ ...links, [groupKey(group)]: value })}
             maxLength={2048}
             hint="Ad esempio https://t.me/… Lascialo vuoto se il gruppo non ha un link pubblico."
           />

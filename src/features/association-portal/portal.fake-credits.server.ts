@@ -11,13 +11,16 @@ import { TRPCError } from "@trpc/server"
 import { degreeCodes } from "./portal-courses.ts"
 import {
   affordability,
+  bonusLeft,
   bucketTotals,
   currentPeriod,
+  followingPeriod,
   isPeriodStart,
-  nextPeriod,
   periodsFrom,
   promotionCost,
   romeToday,
+  runningPeriod,
+  startsAnother,
 } from "./portal-credits.ts"
 import type {
   CatalogueCourse,
@@ -39,6 +42,7 @@ export type StoredCreditEntry = CreditEntry & { associationId: string; actorSub:
 export type StoredPeriod = { period: string; openedAt: string; openedBySub: string; openedByName: string }
 /** A row of `web_association_credit_sanction`: the grants of `periods` semesters from `fromPeriod` on are skipped. */
 export type StoredSanction = {
+  id: string
   associationId: string
   fromPeriod: string
   periods: number
@@ -116,9 +120,9 @@ export function createCreditService(deps: CreditDependencies, seed: CreditSeed) 
     })
   /** The sanction still skipping a semester from today's on, the one that ends last if more than one, and its last. */
   function sanctionInForce(associationId: string) {
-    const current = currentPeriod(rules)
     const last = lastOpened()
-    const next = last ? nextPeriod(rules, last) : current
+    const current = runningPeriod(rules, last)
+    const next = last ? followingPeriod(rules, last) : current
     return (
       sanctionsOf(associationId)
         .flatMap((s) => {
@@ -140,7 +144,7 @@ export function createCreditService(deps: CreditDependencies, seed: CreditSeed) 
   function post(
     associationId: string,
     entry: Omit<StoredCreditEntry, "id" | "associationId" | "at" | "promotionId" | "promotionTitle" | "reversesId"> &
-      Partial<Pick<StoredCreditEntry, "promotionId" | "promotionTitle" | "reversesId">>
+      Partial<Pick<StoredCreditEntry, "id" | "promotionId" | "promotionTitle" | "reversesId">>
   ) {
     entries.push({
       id: randomUUID(),
@@ -174,25 +178,37 @@ export function createCreditService(deps: CreditDependencies, seed: CreditSeed) 
       owed.push({ period, kind: "bonus", bucket: "bonus", amount: rules.bonus.amount })
     return { owed, sanctioned }
   }
-  function estimate(targets: StoredPromotion["content"]["targets"], r: Record) {
+  /** `bonusBalance`: what is left of the bonus for these targets, all of it unless said. */
+  function estimate(targets: StoredPromotion["content"]["targets"], r: Record, bonusBalance = balanceOf(r.id).bonus) {
     return promotionCost(targets, {
       rules,
       courses: publishedCourses(r),
       catalogue: deps.catalogue,
       examCourses,
-      bonusBalance: balanceOf(r.id).bonus,
+      bonusBalance,
     })
   }
+  /** What submitted requests are expected to take from each bucket: priced together, as they share one bonus. */
+  const expectedUsage = (submitted: readonly StoredPromotion[], r: Record) =>
+    bucketTotals(
+      estimate(
+        submitted.flatMap((p) => p.content.targets),
+        r
+      ).breakdown
+    )
   const present = ({ associationId: _a, actorSub: _s, ...e }: StoredCreditEntry): CreditEntry => structuredClone(e)
 
   return {
     async rules() {
       return structuredClone(rules)
     },
-    async saveRules(v: Viewer, next: CreditRules) {
+    /** `from`: the rules the change was made on. */
+    async saveRules(v: Viewer, { rules: next, from }: { rules: CreditRules; from: CreditRules }) {
       manager(v)
       for (const code of next.bonus.courseCodes)
         if (!deps.catalogue.some((course) => course.code === code)) fail("BAD_REQUEST", `Unknown course ${code}`)
+      if (!isDeepStrictEqual(next, rules) && !isDeepStrictEqual(from, rules))
+        fail("CONFLICT", "The credit rules changed in the meantime")
       // A new row: past entries keep what they were.
       rules = structuredClone(next)
       return structuredClone(rules)
@@ -211,7 +227,7 @@ export function createCreditService(deps: CreditDependencies, seed: CreditSeed) 
         associationId,
         period: lastOpened(),
         balance: balanceOf(associationId),
-        expected: rules.enabled ? submitted.reduce((sum, p) => sum + estimate(p.content.targets, r).estimate, 0) : 0,
+        expected: rules.enabled ? expectedUsage(submitted, r) : { general: 0, bonus: 0 },
         courses: [...publishedCourses(r)],
         sanction: sanction && {
           fromPeriod: sanction.s.fromPeriod,
@@ -227,7 +243,7 @@ export function createCreditService(deps: CreditDependencies, seed: CreditSeed) 
     },
     async overview(v: Viewer): Promise<CreditOverview> {
       manager(v)
-      const current = currentPeriod(rules)
+      const current = runningPeriod(rules, lastOpened())
       return {
         current,
         open: periods.some((p) => p.period === current),
@@ -259,11 +275,15 @@ export function createCreditService(deps: CreditDependencies, seed: CreditSeed) 
     async openPeriod(v: Viewer, input: { period: string; dryRun: boolean }): Promise<CreditOpenPeriodResult> {
       manager(v)
       if (!rules.enabled) fail("BAD_REQUEST", "Turn credits on before opening a semester")
-      if (!isPeriodStart(rules, input.period)) fail("BAD_REQUEST", "Choose the first day of a semester in the rules")
+      const alreadyOpen = periods.some((p) => p.period === input.period)
+      // One already open can be opened again, for those still without their credits, wherever its start moved.
+      if (!alreadyOpen && !isPeriodStart(rules, input.period))
+        fail("BAD_REQUEST", "Choose the first day of a semester in the rules")
       if (input.period > romeToday()) fail("BAD_REQUEST", "This semester has not started yet")
       const last = lastOpened()
       if (last && input.period < last) fail("BAD_REQUEST", "A later semester is already open")
-      const alreadyOpen = periods.some((p) => p.period === input.period)
+      if (last && input.period !== last && !startsAnother(rules, last, input.period))
+        fail("BAD_REQUEST", "This semester is already open, from its start before the rules changed")
       const result = { period: input.period, dryRun: input.dryRun, alreadyOpen, granted: 0, bonus: 0, sanctioned: 0 }
       const associations = (await deps.registry.list()).filter(granted)
       const owed = associations.map((r) => {
@@ -284,14 +304,24 @@ export function createCreditService(deps: CreditDependencies, seed: CreditSeed) 
       for (const [id, list] of owed) for (const e of list) post(id, { ...e, reason: null, actorSub: v.sub })
       return result
     },
-    /** ± hundredths in one bucket, with a reason; never below zero. */
-    async adjust(v: Viewer, input: { associationId: string; bucket: CreditBucket; amount: number; reason: string }) {
+    /** ± hundredths in one bucket, with a reason; never below zero. Sent again with its `id`, it writes nothing. */
+    async adjust(
+      v: Viewer,
+      input: { id: string; associationId: string; bucket: CreditBucket; amount: number; reason: string }
+    ) {
       manager(v)
       const r = await deps.registry.get(input.associationId)
       if (!r || r.deletedAt) fail("NOT_FOUND", "Association not found")
       if (!r.registered) fail("BAD_REQUEST", "Only registered associations have credits")
+      const written = entries.find((e) => e.id === input.id && e.associationId === r.id)
+      if (written) {
+        if (written.bucket !== input.bucket || written.amount !== input.amount || written.reason !== input.reason)
+          fail("CONFLICT", "This adjustment was already recorded with other values")
+        return { associationId: r.id }
+      }
       if (balanceOf(r.id)[input.bucket] + input.amount < 0) fail("BAD_REQUEST", "A balance cannot go below zero")
       post(r.id, {
+        id: input.id,
         period: ledgerPeriod(),
         kind: "adjustment",
         bucket: input.bucket,
@@ -301,12 +331,13 @@ export function createCreditService(deps: CreditDependencies, seed: CreditSeed) 
       })
       return { associationId: r.id }
     },
-    /** c. 10: both buckets to zero now, and the next `sanctionSemesters` grants skipped. Emails the responsibles. */
-    async sanction(v: Viewer, input: { associationId: string; reason: string }) {
+    /** c. 10: both buckets to zero now, and the next `sanctionSemesters` grants skipped, once per `id`. Emails the responsibles. */
+    async sanction(v: Viewer, input: { id: string; associationId: string; reason: string }) {
       manager(v)
       const r = await deps.registry.get(input.associationId)
       if (!r || r.deletedAt) fail("NOT_FOUND", "Association not found")
       if (!r.registered) fail("BAD_REQUEST", "Only registered associations have credits")
+      if (sanctionsOf(r.id).some((s) => s.id === input.id)) return { associationId: r.id }
       const balance = balanceOf(r.id)
       const last = lastOpened()
       for (const bucket of ["general", "bonus"] as const)
@@ -320,8 +351,9 @@ export function createCreditService(deps: CreditDependencies, seed: CreditSeed) 
             actorSub: v.sub,
           })
       sanctions.push({
+        id: input.id,
         associationId: r.id,
-        fromPeriod: last ? nextPeriod(rules, last) : currentPeriod(rules),
+        fromPeriod: last ? followingPeriod(rules, last) : currentPeriod(rules),
         periods: rules.sanctionSemesters,
         reason: input.reason,
         actorSub: v.sub,
@@ -341,11 +373,12 @@ export function createCreditService(deps: CreditDependencies, seed: CreditSeed) 
     /** `submit`: the priced estimate against the balance less what the other submitted requests expect to use. */
     checkSubmit(p: StoredPromotion, r: Record, others: readonly StoredPromotion[]) {
       if (!rules.enabled) return
-      const expected = others
-        .filter((o) => o.id !== p.id && o.associationId === p.associationId && o.status === "submitted")
-        .reduce((sum, o) => sum + estimate(o.content.targets, r).estimate, 0)
-      const cost = estimate(p.content.targets, r)
-      if (affordability(cost.breakdown, { balance: balanceOf(r.id), expected }).over)
+      const expected = expectedUsage(
+        others.filter((o) => o.id !== p.id && o.associationId === p.associationId && o.status === "submitted"),
+        r
+      )
+      const account = { balance: balanceOf(r.id), expected }
+      if (affordability(estimate(p.content.targets, r, bonusLeft(account)).breakdown, account).over)
         fail("BAD_REQUEST", "Not enough credits for this request")
     },
     /**
@@ -440,7 +473,7 @@ export function createCreditService(deps: CreditDependencies, seed: CreditSeed) 
       const period = lastOpened()
       if (!r || !granted(r) || !period || !rules.enabled) return
       if (before && granted(before) && isDeepStrictEqual(before.published?.courses, r.published?.courses)) return
-      const over = period < currentPeriod(rules)
+      const over = period !== runningPeriod(rules, period)
       for (const e of semesterEntries(r, period).owed)
         if (!over || e.kind === "expiry") post(r.id, { ...e, reason: null, actorSub })
     },

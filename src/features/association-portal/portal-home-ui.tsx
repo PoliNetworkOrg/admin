@@ -23,14 +23,15 @@ import {
   homeGroups,
   homeItemCopy,
   homeItemKey,
+  homeItemWhen,
   type HomeDestination,
   HOME_PREVIEW,
   type LoadedHome,
-  relativeDate,
+  type MyPortal,
 } from "./portal-home"
-import { isOpenRequest, statusLabel } from "./portal-ui"
-import type { Dashboard, HomeCounters, HomeItem } from "./portal.contract"
-import { getPortal, getPortalHome } from "./portal.functions"
+import { statusLabel } from "./portal-ui"
+import type { HomeCounters, HomeItem } from "./portal.contract"
+import { getMyPortalAssociations, getPortalHome } from "./portal.functions"
 
 const AREA_ICONS: Record<HomeArea, LucideIcon> = {
   profile: Globe2,
@@ -65,12 +66,22 @@ function HomeLink({ to, className, children }: { to: HomeDestination; className:
   )
 }
 
-/** One item: its area's icon, the sentence, the association (unless the list is one association's) and when. */
-export function HomeItemRow({ item, showAssociation = true }: { item: HomeItem; showAssociation?: boolean }) {
+/**
+ * One item: its area's icon, the sentence, the association (unless the list is one association's) and when, worded for
+ * its kind. `title` names what it is about (an event, a request) where the page knows it.
+ */
+export function HomeItemRow({
+  item,
+  showAssociation = true,
+  title = null,
+}: {
+  item: HomeItem
+  showAssociation?: boolean
+  title?: string | null
+}) {
   const copy = homeItemCopy(item)
   const Icon = AREA_ICONS[copy.area]
-  const when = relativeDate(item.at)
-  const context = [showAssociation ? item.associationName : null, when].filter(Boolean)
+  const context = [title, showAssociation ? item.associationName : null, homeItemWhen(item)].filter(Boolean)
   return (
     <li>
       <HomeLink to={copy.destination(item)} className={row}>
@@ -93,7 +104,15 @@ export function HomeItemRow({ item, showAssociation = true }: { item: HomeItem; 
 }
 
 /** The items, grouped by urgency ("Ti aspettano", "Da completare", "Promemoria"), the first eight until expanded. */
-export function HomeItemList({ items, showAssociation = true }: { items: HomeItem[]; showAssociation?: boolean }) {
+export function HomeItemList({
+  items,
+  showAssociation = true,
+  titleOf,
+}: {
+  items: HomeItem[]
+  showAssociation?: boolean
+  titleOf?: (item: HomeItem) => string | null
+}) {
   const [expanded, setExpanded] = useState(false)
   return (
     <>
@@ -102,7 +121,12 @@ export function HomeItemList({ items, showAssociation = true }: { items: HomeIte
           <h3 className="px-4 pt-3 pb-1 text-[13px] font-medium text-(--pn-fg-muted) sm:px-5">{group.title}</h3>
           <ul className="divide-y divide-(--pn-line)">
             {group.items.map((item) => (
-              <HomeItemRow key={homeItemKey(item)} item={item} showAssociation={showAssociation} />
+              <HomeItemRow
+                key={homeItemKey(item)}
+                item={item}
+                showAssociation={showAssociation}
+                title={titleOf?.(item)}
+              />
             ))}
           </ul>
         </div>
@@ -125,7 +149,14 @@ export function HomeItemList({ items, showAssociation = true }: { items: HomeIte
 }
 
 /** The approvers' queues: one tile per counter the backend sent, each opening its queue filtered. */
-export function CounterTiles({ counters }: { counters: HomeCounters | null }) {
+export function CounterTiles({
+  counters,
+  onNavigate,
+}: {
+  counters: HomeCounters | null
+  /** Called when a tile is opened, so the page it opens can drop what it had narrowed (the search). */
+  onNavigate?: () => void
+}) {
   const tiles = counterTiles(counters)
   if (!counters || !tiles.length) return null
   const tile = "flex min-w-0 flex-col gap-1 rounded-(--pn-r-5) border border-(--pn-line) bg-(--pn-surface) p-4"
@@ -147,6 +178,7 @@ export function CounterTiles({ counters }: { counters: HomeCounters | null }) {
               <Link
                 to={link.to}
                 search={link.search}
+                onClick={onNavigate}
                 className={cn(
                   tile,
                   "flex-1 transition-[background-color] duration-120 hover:bg-(--pn-hover) focus-visible:outline-2 focus-visible:outline-(--pn-accent)"
@@ -168,7 +200,7 @@ export function CounterTiles({ counters }: { counters: HomeCounters | null }) {
  * The top of Associazioni: "Da fare" across every association the account deals with, and the approvers' counters.
  * An approver with nothing of their own to do sees only the counters.
  */
-export function HomePanel({ home }: { home: LoadedHome }) {
+export function HomePanel({ home, onNavigate }: { home: LoadedHome; onNavigate?: () => void }) {
   if (home === "unavailable")
     return (
       <section aria-label="Da fare">
@@ -195,18 +227,18 @@ export function HomePanel({ home }: { home: LoadedHome }) {
           )}
         </section>
       )}
-      <CounterTiles counters={home.counters} />
+      <CounterTiles counters={home.counters} onNavigate={onNavigate} />
     </div>
   )
 }
 
 /** My area's «Le tue associazioni»: the associations list (null when it couldn't be read) and the Home. */
-export type MyAssociations = { portal: Dashboard | null; home: LoadedHome }
+export type MyAssociations = { portal: MyPortal | null; home: LoadedHome }
 
 /** For the account pages' loaders: both reads at once, each failure kept apart (see `MyAssociationsCard`). */
 export async function loadMyAssociations(): Promise<MyAssociations> {
   const [portal, home] = await Promise.all([
-    getPortal().catch((error) => {
+    getMyPortalAssociations().catch((error) => {
       console.error(error)
       return null
     }),
@@ -226,16 +258,9 @@ const openLink = cn(buttonVariants({ variant: "outline", size: "sm" }), buttonMo
  * and the approvers' counters. `approver`: the account holds one of them, so the card shows even when the list could
  * not be read.
  */
-export function MyAssociationsCard({ data, sub, approver }: { data: MyAssociations; sub: string; approver: boolean }) {
+export function MyAssociationsCard({ data, approver }: { data: MyAssociations; approver: boolean }) {
   const { portal, home } = data
-  const own = portal
-    ? [
-        ...portal.associations.filter((a) => a.role && !a.deletedAt),
-        ...portal.requests
-          .filter((r) => isOpenRequest(r) && (r.by === sub || r.targetSub === sub))
-          .map((r) => ({ id: r.associationId, name: r.associationName, role: null })),
-      ].filter((a, index, list) => list.findIndex((other) => other.id === a.id) === index)
-    : []
+  const own = portal?.associations ?? []
   // A promotions reviewer may not approve anything else: the list's `operator` doesn't count them.
   const operator = !!portal?.operator || approver
   // Without the list nobody knows whether the account has associations: only an approver's card shows the failure.

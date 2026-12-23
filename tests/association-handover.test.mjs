@@ -5,10 +5,15 @@ import test from "node:test"
 import { PORTAL_COMMAND_FALLBACK, portalSubmissionError } from "../src/features/association-portal/portal-errors.ts"
 import { eventDetail, eventLabel } from "../src/features/association-portal/portal-events.ts"
 import {
+  blocksHandover,
+  closedByLeaving,
+  earlierCopy,
+  earlierCopyUntil,
   handoverContactIds,
   handoverHistoryText,
   handoverProgress,
   handoverView,
+  isPersonalContact,
   openItemLinks,
   outgoingName,
   personalContactRows,
@@ -29,7 +34,6 @@ import {
   completeRefusal,
   contactsRefusal,
   handoverEnded,
-  isPersonalContact,
   pendingSuccessors,
   personalContacts,
 } from "../src/features/association-portal/portal.fake-handover.server.ts"
@@ -169,6 +173,75 @@ void test("the steps' state, the personal contacts and the open work's links com
   assert.equal(successorStatus({ kind: "role", status: "changes", accepted: true }), "Integrazioni richieste")
 })
 
+void test("a personal contact's row says where its earlier version still shows, and only its current copy can block", () => {
+  const contact = (fields) => ({
+    id: "1",
+    function: "presidency",
+    label: "Presidenza",
+    email: "p@example.org",
+    name: "",
+    phone: "",
+    visibility: "public",
+    linkedSub: null,
+    stale: false,
+    ...fields,
+  })
+  const row = (fields, online = null) => ({ id: "1", source: "listed", contact: contact(fields), online })
+  const old = contact({ name: "Anna", phone: "+39 02 1234" })
+  assert.equal(earlierCopy(row({ name: "Anna", phone: "+39 02 1234" }, old), "a"), null)
+  assert.equal(earlierCopy(row({ name: "Luca" }, old), "a"), "changed")
+  // Name and phone cleared: listed only for the website's copy.
+  assert.equal(earlierCopy(row({}, old), "a"), "changed")
+  assert.equal(earlierCopy(row({ name: "Anna", visibility: "polinetwork" }, old), "a"), "removed")
+  assert.equal(earlierCopy({ id: "1", source: "published", contact: old }, "a"), "removed")
+  assert.equal(earlierCopy(row({ linkedSub: "b" }, contact({ linkedSub: "a" })), "a"), "link")
+  assert.equal(earlierCopy(row({ name: "Anna" }), "a"), null)
+  // Impersonal, and not on the website: those who saw it before it was made public still do.
+  assert.equal(earlierCopy(row({}), "a"), "portal")
+  assert.equal(earlierCopy({ id: "1", source: "unknown" }, "a"), null)
+
+  assert.equal(blocksHandover(row({ name: "Anna", stale: true }), "a"), true)
+  assert.equal(blocksHandover(row({ linkedSub: "gone", stale: true }, old), "a"), false)
+  assert.equal(blocksHandover({ id: "1", source: "unknown" }, "a"), false)
+
+  assert.match(earlierCopyUntil(undefined), /nuova proposta/)
+  assert.match(earlierCopyUntil({ status: "submitted" }), /in revisione/)
+  for (const status of ["draft", "changes"]) assert.match(earlierCopyUntil({ status }), /ancora da inviare/)
+})
+
+void test("leaving names the invitations and role changes it closes, not the access requests or the Direttivo's", () => {
+  const q = (fields) => ({
+    id: "q",
+    kind: "membership",
+    by: "a",
+    targetSub: null,
+    targetName: null,
+    targetEmail: "",
+    email: "",
+    status: "submitted",
+    remove: false,
+    staffProposal: false,
+    ...fields,
+  })
+  const closing = closedByLeaving(
+    [
+      q({ id: "invite", membershipSource: "invite", email: "luca@example.org", accepted: true }),
+      q({ id: "role", targetSub: "s", targetName: "Sara", status: "changes" }),
+      q({ id: "removal", targetSub: "s", targetName: "Sara", remove: true }),
+      q({ id: "staff", staffProposal: true }),
+      q({ id: "access", kind: "access" }),
+      q({ id: "other", by: "b" }),
+      q({ id: "done", status: "approved" }),
+    ],
+    "a"
+  )
+  assert.deepEqual(closing, [
+    { id: "invite", what: "Invito", name: "luca@example.org" },
+    { id: "role", what: "Cambio di ruolo", name: "Sara" },
+    { id: "removal", what: "Rimozione", name: "Sara" },
+  ])
+})
+
 void test("the fake's rules: personal contacts, pending successors, refusals and automatic closure", () => {
   const contact = (fields) => ({ id: randomUUID(), name: "", phone: "", linkedSub: null, ...fields })
   assert.equal(isPersonalContact(contact({ linkedSub: "a" }), "a"), true)
@@ -182,8 +255,15 @@ void test("the fake's rules: personal contacts, pending successors, refusals and
   // A copy only the website shows is reviewed too, each contact once.
   const web = contact({ name: "Luca" })
   assert.deepEqual(
-    personalContacts([{ ...web, name: "" }, shown], [web, shown], "a").map((c) => c.id),
+    personalContacts({ listed: [{ ...web, name: "" }, shown], kept: [], published: [web, shown] }, "a").map(
+      (c) => c.id
+    ),
     [shown.id, web.id]
+  )
+  // So is the one other associations keep seeing until the proposal that made it public, and impersonal, is approved.
+  assert.deepEqual(
+    personalContacts({ listed: [{ ...web, name: "" }], kept: [web], published: [] }, "a").map((c) => c.id),
+    [web.id]
   )
   const event = (startsAt, extra = {}) => ({ associationId: "x", managedBy: null, content: { startsAt }, ...extra })
   const [soon, past] = [1, -3].map((days) => new Date(Date.now() + days * 86_400_000).toISOString())
