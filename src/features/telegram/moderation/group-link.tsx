@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router"
 
 import { cn } from "@/lib/utils"
 
-import type { ModerationItem } from "./moderation.contract"
+import type { ModerationItem } from "./moderation.types"
 import { ChatName } from "./person-link"
 
 type GroupLinkProps = { chat: ModerationItem["chat"]; className?: string }

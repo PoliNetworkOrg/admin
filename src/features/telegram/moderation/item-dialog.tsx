@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils"
 
 import { BotSteps, Cause, Evidence, Story, TelegramLink } from "./item-content"
 import { decidedBy, endedAt, outcomeOf } from "./moderation-copy"
-import type { ModerationItem } from "./moderation.contract"
+import type { ModerationItem } from "./moderation.types"
 
 const TONE = {
   success: { band: "bg-(--pn-success-bg) text-(--pn-success-fg)", icon: Check },

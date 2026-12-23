@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils"
 import { ItemActions } from "./item-actions"
 import { BotSteps, Cause, Evidence, Story, TelegramLink } from "./item-content"
 import { chatName, orderedActions, personName } from "./moderation-copy"
-import type { ItemAction, ModerationItem } from "./moderation.contract"
+import type { ItemAction, ModerationItem } from "./moderation.types"
 
 const FRAME = {
   high: "bg-(--pn-frame-high-bg) text-(--pn-frame-high-fg)",

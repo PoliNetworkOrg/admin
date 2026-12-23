@@ -20,8 +20,8 @@ import { OwnWordsError } from "@/lib/errors"
 
 import { ItemCard } from "./item-card"
 import { actionCopy, actOutcome, hiddenIn, KIND, newestFirst, NO_ANSWER, openTotal, REFUSED } from "./moderation-copy"
-import type { ActRefusal, ActResult, ItemAction, ItemKind, ModerationItem, OpenCounts } from "./moderation.contract"
 import { actOnModerationItem } from "./moderation.functions"
+import type { ActRefusal, ActResult, ItemAction, ItemKind, ModerationItem, OpenCounts } from "./moderation.types"
 
 /** Someone else may decide in Telegram at any moment. */
 const RELOAD_MS = 30_000

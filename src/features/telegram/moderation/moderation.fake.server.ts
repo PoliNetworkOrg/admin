@@ -8,7 +8,7 @@ import {
   type LogRecord,
   type LogType,
   type ModerationItem,
-} from "./moderation.contract"
+} from "./moderation.types"
 
 /**
  * Agent mode's stand-in for the backend's `tg.moderation.*` and `tg.auditLog.list`. State lives for the dev server's

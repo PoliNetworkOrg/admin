@@ -9,13 +9,14 @@ import {
   actionCopy,
   actOutcome,
   botSteps,
+  kindName,
   logActor,
   newestFirst,
   openTotal,
   orderedActions,
   outcomeOf,
 } from "../src/features/telegram/moderation/moderation-copy.ts"
-import { ITEM_ACTIONS } from "../src/features/telegram/moderation/moderation.contract.ts"
+import { ITEM_ACTIONS } from "../src/features/telegram/moderation/moderation.types.ts"
 import * as permissions from "../src/server/permissions.ts"
 
 async function nav() {
@@ -134,6 +135,9 @@ void test("a pressed button settles the card only when it no longer waits", () =
   assert.equal(act(answer("refused", {}, "Message older than 48h")).quoted, true)
   for (const error of ["unavailable", "offline", "timeout"])
     assert.equal(act(answer(error, {}, "Something of the bot's")).quoted, false, error)
+  const unknown = act(answer("newer_than_the_dashboard"))
+  assert.equal(unknown.settled, false)
+  assert.match(unknown.message, /may have done it/)
   // The bot may still act after a timeout, so the message must not say that nothing happened.
   assert.match(act(answer("timeout")).message, /may still do it/)
 })
@@ -141,6 +145,8 @@ void test("a pressed button settles the card only when it no longer waits", () =
 void test("an ended card without a decision expired, and the log names the bot when it acted by itself", () => {
   assert.equal(outcomeOf(report).label, "Expired")
   assert.equal(outcomeOf({ ...report, ...handledBy(null, "ban_all") }).label, "Banned from all groups")
+  assert.equal(outcomeOf({ ...report, ...handledBy(null, "newer_than_the_dashboard") }).label, "Handled")
+  assert.equal(kindName("newer_than_the_dashboard"), "Other card")
   assert.equal(logActor({ actor: null, basis: "automatic" }), "Moderation bot")
   assert.equal(logActor({ actor: null, basis: "permission" }), "Unknown")
   assert.equal(logActor({ actor: { id: 5, name: "" }, basis: "permission" }), "User 5")

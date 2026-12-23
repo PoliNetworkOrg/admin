@@ -14,7 +14,6 @@ import {
   telegramGroupChatInput,
   telegramGroupVisibilityInput,
 } from "@/features/telegram/groups.functions"
-import { actInputSchema, itemListInputSchema, logInputSchema } from "@/features/telegram/moderation/moderation.contract"
 import {
   actOnModerationItem,
   getModerationItems,
@@ -22,6 +21,11 @@ import {
   getModerationPendingCount,
   getOpenModerationItems,
 } from "@/features/telegram/moderation/moderation.functions"
+import {
+  actInputSchema,
+  itemListInputSchema,
+  logInputSchema,
+} from "@/features/telegram/moderation/moderation.validation"
 import {
   findTelegramUser,
   getTelegramUserDetails,

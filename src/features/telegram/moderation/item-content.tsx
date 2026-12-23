@@ -27,7 +27,7 @@ import { cn } from "@/lib/utils"
 
 import { GroupLink } from "./group-link"
 import { type BotStep, botSteps, deedOf, personName, SUSPICION } from "./moderation-copy"
-import type { ItemReview, ModerationItem } from "./moderation.contract"
+import type { ItemReview, ModerationItem } from "./moderation.types"
 import { PersonLink } from "./person-link"
 
 type Suspicion = ItemReview["suspicion"]

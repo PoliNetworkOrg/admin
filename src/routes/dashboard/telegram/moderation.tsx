@@ -9,13 +9,13 @@ import {
   ModerationPage,
   type ModerationView,
 } from "@/features/telegram/moderation/moderation-page"
-import { ITEM_KINDS, LOG_TYPES, LOG_VIEWS } from "@/features/telegram/moderation/moderation.contract"
 import {
   getModerationItems,
   getModerationLog,
   getModerationOpenCounts,
   getOpenModerationItems,
 } from "@/features/telegram/moderation/moderation.functions"
+import { ITEM_KINDS, LOG_TYPES, LOG_VIEWS } from "@/features/telegram/moderation/moderation.types"
 import { canModerateTelegram, hasPermission } from "@/server/permissions"
 
 const viewSchema = z.enum(MODERATION_VIEWS)

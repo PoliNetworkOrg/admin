@@ -16,9 +16,9 @@ import { PersonCell } from "@/features/people/people-ui"
 import { formatDateTime } from "@/lib/format"
 
 import { ItemDialog } from "./item-dialog"
-import { decidedBy, endedAt, KIND, outcomeOf, personName } from "./moderation-copy"
-import type { ItemCursor, ItemKind, ItemPage, ModerationItem } from "./moderation.contract"
+import { decidedBy, endedAt, kindName, outcomeOf, personName } from "./moderation-copy"
 import { getModerationItems } from "./moderation.functions"
+import type { ItemCursor, ItemKind, ItemPage, ModerationItem } from "./moderation.types"
 import { ChatName } from "./person-link"
 import { TwoLines } from "./two-lines"
 import { type OlderPage, useOlder } from "./use-older"
@@ -39,7 +39,7 @@ const columns: DataTableColumn<ModerationItem>[] = [
     priority: 2,
     width: 260,
     mobile: "full",
-    cell: ({ kind, chat }) => <TwoLines first={KIND[kind].one} second={<ChatName chat={chat} />} />,
+    cell: ({ kind, chat }) => <TwoLines first={kindName(kind)} second={<ChatName chat={chat} />} />,
   },
   {
     id: "by",

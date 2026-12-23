@@ -10,7 +10,7 @@ import type {
   LogType,
   ModerationItem,
   OpenCounts,
-} from "./moderation.contract"
+} from "./moderation.types"
 
 /** The order of the queue: a person waits behind a report, a filter behind a review, nobody behind a granted message. */
 export const KIND_ORDER = ["report", "campaign_review", "granted_message"] as const satisfies readonly ItemKind[]
@@ -26,6 +26,9 @@ export const KIND = {
   campaign_review: { one: "Spam review", title: "Spam", empty: "No reviews waiting" },
   granted_message: { one: "Granted message", title: "Granted", empty: "No messages to check" },
 } satisfies Record<ItemKind, { one: string; title: string; empty: string }>
+
+/** A card's kind in a table; one newer than this dashboard has no name yet. */
+export const kindName = (kind: ItemKind) => (Object.hasOwn(KIND, kind) ? KIND[kind].one : "Other card")
 
 export const SUSPICION = {
   high: "High",
@@ -151,9 +154,11 @@ const OUTCOME = {
 } satisfies Record<NonNullable<ModerationItem["resolution"]>["outcome"], Outcome>
 const EXPIRED: Outcome = { label: "Expired", tone: "neutral" }
 
-/** How an ended item ended; one nobody decided on in time expired. */
+/** How an ended item ended: expired when nobody decided in time, handled when the way is newer than this dashboard. */
 export function outcomeOf(item: ModerationItem): Outcome {
-  return item.resolution ? OUTCOME[item.resolution.outcome] : EXPIRED
+  if (!item.resolution) return EXPIRED
+  const { outcome } = item.resolution
+  return Object.hasOwn(OUTCOME, outcome) ? OUTCOME[outcome] : OUTCOME.handled
 }
 
 /** When an ended item ended. */
@@ -235,6 +240,9 @@ export function actOutcome(pressed: { item: ModerationItem; action: ItemAction }
         message: "The bot hasn't answered yet and may still do it. Check the card in Telegram before trying again.",
         quoted: false,
       }
+    // An answer newer than this dashboard: nothing says whether the bot acted.
+    default:
+      return { settled: false, tone: "error", message: NO_ANSWER, quoted: false }
   }
 }
 

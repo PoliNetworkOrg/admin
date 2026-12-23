@@ -3,7 +3,7 @@ import { createServerFn } from "@tanstack/react-start"
 import { telegramModerationManageMiddleware, telegramModerationLogReadMiddleware } from "@/server/auth.middleware"
 
 import { moderationApi } from "./moderation.api.server"
-import { actInputSchema, itemListInputSchema, logInputSchema } from "./moderation.contract"
+import { actInputSchema, itemListInputSchema, logInputSchema } from "./moderation.validation"
 
 /** Moderation › To handle: the newest open cards of each kind, and how many there are. */
 export const getOpenModerationItems = createServerFn({ method: "GET" })

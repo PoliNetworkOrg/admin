@@ -5,7 +5,7 @@ import { useCan } from "@/components/shell"
 import { cn } from "@/lib/utils"
 
 import { personName } from "./moderation-copy"
-import type { ItemPerson, ModerationItem } from "./moderation.contract"
+import type { ItemPerson, ModerationItem } from "./moderation.types"
 
 type PersonLinkProps = { person: Pick<ItemPerson, "id" | "name">; className?: string }
 

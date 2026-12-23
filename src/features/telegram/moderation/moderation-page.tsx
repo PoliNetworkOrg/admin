@@ -12,12 +12,12 @@ import {
   type ItemKind,
   type ItemPage,
   LOG_TYPES,
-  type LogInput,
   type LogPage,
   type LogType,
   type ModerationItem,
   type OpenCounts,
-} from "./moderation.contract"
+} from "./moderation.types"
+import type { LogInput } from "./moderation.validation"
 import { OpenItems, type OpenTab } from "./open-items"
 
 export const MODERATION_VIEWS = ["open", "handled", "log"] as const

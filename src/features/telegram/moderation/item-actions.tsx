@@ -3,7 +3,7 @@ import { Ban, Check, DoorOpen, Gavel, LockOpen, type LucideIcon, ShieldOff, Tras
 import { LoadingButton } from "@/components/primitives"
 import { cn } from "@/lib/utils"
 
-import type { ItemAction } from "./moderation.contract"
+import type { ItemAction } from "./moderation.types"
 
 /** Outlines, with the color on the border, the icon and the label. Only Ban all is filled. */
 const COLOR = {
