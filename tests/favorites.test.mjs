@@ -6,6 +6,7 @@ import { runInNewContext } from "node:vm"
 import ts from "@typescript/typescript6"
 
 import { favoritesStore } from "../src/features/favorites/favorites-store.ts"
+import { setFavoriteInputSchema } from "../src/features/favorites/favorites.validation.ts"
 import * as permissions from "../src/server/permissions.ts"
 
 async function load(file, modules) {
@@ -30,14 +31,17 @@ const services = (granted, home = "/dashboard") => favorites.favoriteServices(na
 const labels = (keys, granted) =>
   Array.from(favorites.visibleFavorites(keys, services(granted)), favorites.favoriteLabel)
 
-void test("every section can be saved: the backend accepts its key, and no two share one", () => {
+void test("every section can be saved: its key is valid, and no two share one", () => {
   const keys = nav.services.flatMap((service) =>
     service.sections.map((section) => favorites.favoriteKey(service.id, section.id))
   )
   assert.ok(keys.length > 0)
   for (const key of keys) {
-    assert.match(key, /^[a-z0-9-]+\/[a-z0-9-]+$/)
-    assert.ok(key.length <= 80, key)
+    assert.ok(setFavoriteInputSchema.safeParse({ section: key, favorite: true }).success, key)
+  }
+  // The backend's own rule, which it doesn't publish.
+  for (const key of ["telegram", "telegram/", "Telegram/users", "telegram/users/1", `telegram/${"a".repeat(72)}`]) {
+    assert.ok(!setFavoriteInputSchema.safeParse({ section: key, favorite: true }).success, key)
   }
   assert.equal(new Set(keys).size, keys.length)
 })
