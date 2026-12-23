@@ -340,10 +340,11 @@ while loading.
   documents that aren't public. **Readable:** every count, total and chart, group titles, teams, roles, labels, public
   documents and regulation titles, event titles, dates, statuses and interface text.
 - Text: `Sensitive`; a sentence with emails, usernames or identifiers in it, `SensitiveDetails` (`numbers` when one of
-  its numbers may be a member number); a toast or dialog text, ``sensitive`${name} added.` ``. Page descriptions, toasts,
-  dialog titles and copyable values already do it. A picture, PDF or editor gets `data-private`, which only blurs it.
-  Text is blurred by its own shadow, never by `filter`: a page has a hundred values, and as many filters drop frames in
-  every animation.
+  its numbers may be a member number); a toast or dialog text, ``sensitive`${name} added.` ``. A failure shown word for
+  word is hidden whole (`failureText`); one in the dashboard's own words, which name no one, is thrown as an
+  `OwnWordsError` and stays readable. Page descriptions, toasts, dialog titles and copyable values already do it. A
+  picture, PDF or editor gets `data-private`, which only blurs it. Text is blurred by its own shadow, never by `filter`:
+  a page has a hundred values, and as many filters drop frames in every animation.
 - `aria-label`, `alt`, `placeholder`: `unlessPrivate(text, generic)`. The tab's title never holds personal data.
 - Fields show dots; one that never holds personal data opts out with `data-privacy-visible`.
 

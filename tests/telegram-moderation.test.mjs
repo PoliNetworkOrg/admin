@@ -96,6 +96,7 @@ void test("a pressed button settles the card only when it no longer waits", () =
     settled: true,
     tone: "success",
     message: "Marco Esempio kicked.",
+    quoted: false,
   })
   // The bot's own words win over the dashboard's.
   assert.equal(act(answer(null, handledBy(null, "already_banned"), "Already banned")).message, "Already banned.")
@@ -106,16 +107,22 @@ void test("a pressed button settles the card only when it no longer waits", () =
     settled: true,
     tone: "info",
     message: "Anna Moderatrice already handled this.",
+    quoted: false,
   })
   assert.equal(act(answer("gone")).settled, true)
   // The dashboard was behind: the bot refuses because someone decided in Telegram.
   const late = act(answer("refused", { ...handledBy(anna, "banned"), ...ended }, "This report was already handled"))
-  assert.deepEqual(late, { settled: true, tone: "info", message: "Anna Moderatrice already handled this." })
+  assert.deepEqual(late, {
+    settled: true,
+    tone: "info",
+    message: "Anna Moderatrice already handled this.",
+    quoted: false,
+  })
   const again = actOutcome(
     { item: { ...report, kind: "granted_message", actions: ["delete", "interrupt"] }, action: "delete" },
     answer("refused", { kind: "granted_message", actions: ["interrupt"], done: ["delete"] }, "Message already deleted")
   )
-  assert.deepEqual(again, { settled: true, tone: "info", message: "Message already deleted." })
+  assert.deepEqual(again, { settled: true, tone: "info", message: "Message already deleted.", quoted: true })
 
   for (const error of ["refused", "unavailable", "offline", "timeout"]) {
     const outcome = act(answer(error))
@@ -123,6 +130,10 @@ void test("a pressed button settles the card only when it no longer waits", () =
     assert.equal(outcome.tone, "error", error)
   }
   assert.equal(act(answer("refused", {}, "Message older than 48h")).message, "Message older than 48h.")
+  // Only the bot's words may name someone: privacy mode keeps the dashboard's own readable, whatever the bot added.
+  assert.equal(act(answer("refused", {}, "Message older than 48h")).quoted, true)
+  for (const error of ["unavailable", "offline", "timeout"])
+    assert.equal(act(answer(error, {}, "Something of the bot's")).quoted, false, error)
   // The bot may still act after a timeout, so the message must not say that nothing happened.
   assert.match(act(answer("timeout")).message, /may still do it/)
 })

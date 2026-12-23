@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils"
 import { InlineAlert } from "./inline-alert"
 import { LoadingButton } from "./loading-button"
 import { buttonMotion, dialogMotion, scrimClasses } from "./motion"
-import { sensitiveDetails, sensitiveRefusal } from "./sensitive"
+import { failureText, sensitiveDetails } from "./sensitive"
 
 /**
  * Centered 14px-radius panel; below 760px a bottom sheet (full width, rounded top, sliding up). A nested dialog dims
@@ -53,7 +53,10 @@ type ConfirmDialogProps = {
   confirmLabel: string
   cancelLabel?: string
   tone?: "danger" | "primary"
-  /** May throw; the message is shown inside the dialog and it stays open. */
+  /**
+   * May throw; the message is shown inside the dialog and it stays open. Privacy mode hides it, as it may name someone,
+   * unless it is an `OwnWordsError`.
+   */
   onConfirm: () => Promise<void>
   trigger?: ReactElement
   /** Element to focus on close, e.g. `useFocusAfterRemoval().target` when confirming removes the trigger's row. */
@@ -82,7 +85,7 @@ export function ConfirmDialog({
   const Icon = icon ?? (tone === "danger" ? TriangleAlert : null)
   const [ownOpen, setOwnOpen] = useState(false)
   const [pending, setPending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<ReactNode>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
   const isOpen = open ?? ownOpen
 
@@ -99,7 +102,7 @@ export function ConfirmDialog({
       commitOpen(false)
     } catch (caught) {
       console.error(caught)
-      setError(caught instanceof Error ? caught.message : FALLBACK_ERROR)
+      setError(failureText(caught, FALLBACK_ERROR))
     } finally {
       setPending(false)
     }
@@ -139,7 +142,7 @@ export function ConfirmDialog({
             <div className="flex min-w-0 flex-1 flex-col gap-1">
               <AlertDialogTitle className={dialogTitleText}>{sensitiveDetails(title)}</AlertDialogTitle>
               <AlertDialogDescription className={dialogDescriptionText}>{description}</AlertDialogDescription>
-              {error && <InlineAlert className="mt-3">{sensitiveRefusal(error)}</InlineAlert>}
+              {error && <InlineAlert className="mt-3">{error}</InlineAlert>}
             </div>
           </CustomScrollbar>
           <div className={dialogFooter}>

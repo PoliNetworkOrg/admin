@@ -11,11 +11,12 @@ import {
   SensitiveDetails,
   useFocusAfterRemoval,
 } from "@/components/primitives"
-import { sensitiveRefusal } from "@/components/primitives/sensitive"
+import { failureText, sensitiveRefusal } from "@/components/primitives/sensitive"
 import { appToast } from "@/components/shell"
 import { useReloadWhile } from "@/features/esign/use-reload-while"
 import { errorMessage, useDialog } from "@/features/people/people-hooks"
 import { hidingIn } from "@/features/people/people-ui"
+import { OwnWordsError } from "@/lib/errors"
 
 import { ItemCard } from "./item-card"
 import { actionCopy, actOutcome, hiddenIn, KIND, newestFirst, NO_ANSWER, openTotal, REFUSED } from "./moderation-copy"
@@ -56,16 +57,17 @@ export function OpenItems({ tab, counts, items }: OpenItemsProps) {
     // resolves to nothing when it is JSON.
     if (!result || "refusal" in result) {
       void reload()
-      throw new Error(result ? errorMessage(result.refusal, REFUSED) : NO_ANSWER)
+      const reason = result && errorMessage(result.refusal, "")
+      throw reason ? new Error(reason) : new OwnWordsError(result ? REFUSED : NO_ANSWER)
     }
     const outcome = actOutcome(target, result)
     if (!outcome.settled) {
       if (result.error === "timeout") void reload()
-      throw new Error(outcome.message)
+      throw outcome.quoted ? new Error(outcome.message) : new OwnWordsError(outcome.message)
     }
     await reload()
     appToast[outcome.tone](
-      result.message ? sensitiveRefusal(outcome.message) : hidingIn(outcome.message, hiddenIn(result.item))
+      outcome.quoted ? sensitiveRefusal(outcome.message) : hidingIn(outcome.message, hiddenIn(result.item))
     )
   }
 
@@ -90,7 +92,7 @@ export function OpenItems({ tab, counts, items }: OpenItemsProps) {
       await press(target)
     } catch (error) {
       console.error(error)
-      appToast.error(sensitiveRefusal(errorMessage(error, NO_ANSWER)))
+      appToast.error(failureText(error, NO_ANSWER))
     } finally {
       setRunning((current) => new Map([...current].filter(([other]) => other !== id)))
     }

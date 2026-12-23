@@ -178,9 +178,14 @@ const sentence = (text: string) => (/[.!?…]$/.test(text) ? text : `${text}.`)
 
 /**
  * What to say after pressing a button. `settled`: the card is no longer waiting, so the page reloads and the dialog
- * closes; otherwise the action can be tried again.
+ * closes; otherwise the action can be tried again. `quoted`: `message` is the bot's, so it may name anyone.
  */
-export type ActOutcome = { settled: boolean; tone: "success" | "info" | "error"; message: string }
+export type ActOutcome = {
+  settled: boolean
+  tone: "success" | "info" | "error"
+  message: string
+  quoted: boolean
+}
 
 export function actOutcome(pressed: { item: ModerationItem; action: ItemAction }, result: ActResult): ActOutcome {
   const bot = result.message ? sentence(result.message) : null
@@ -194,6 +199,7 @@ export function actOutcome(pressed: { item: ModerationItem; action: ItemAction }
         settled: true,
         tone: changedPlan ? "info" : "success",
         message: bot ?? actionCopy(pressed.item, pressed.action).done,
+        quoted: bot !== null,
       }
     }
     case "ended":
@@ -203,23 +209,31 @@ export function actOutcome(pressed: { item: ModerationItem; action: ItemAction }
         settled: true,
         tone: "info",
         message: by ? `${by} already handled this.` : (bot ?? "This was already handled, or is too old."),
+        quoted: !by && bot !== null,
       }
     }
     case "refused":
-      return { settled: false, tone: "error", message: bot ?? "The bot refused the action." }
+      return { settled: false, tone: "error", message: bot ?? "The bot refused the action.", quoted: bot !== null }
     case "unavailable":
       return {
         settled: false,
         tone: "error",
         message: "The bot can't read this card right now, so nothing happened. Try again in a minute.",
+        quoted: false,
       }
     case "offline":
-      return { settled: false, tone: "error", message: "The bot is offline, so nothing happened. Try again later." }
+      return {
+        settled: false,
+        tone: "error",
+        message: "The bot is offline, so nothing happened. Try again later.",
+        quoted: false,
+      }
     case "timeout":
       return {
         settled: false,
         tone: "error",
         message: "The bot hasn't answered yet and may still do it. Check the card in Telegram before trying again.",
+        quoted: false,
       }
   }
 }

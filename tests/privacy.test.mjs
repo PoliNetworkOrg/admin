@@ -8,6 +8,8 @@ import ts from "@typescript/typescript6"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 
+import { OwnWordsError } from "../src/lib/errors.ts"
+import * as privacy from "../src/lib/privacy.ts"
 import { privacyFromCookies, redact, sentenceParts } from "../src/lib/privacy.ts"
 
 test("redact changes every letter and digit and keeps length, case and separators", () => {
@@ -81,8 +83,9 @@ test("only the exact cookie turns privacy mode on", () => {
   assert.equal(privacyFromCookies(""), false)
 })
 
-test("a message that names two people hides the longer name whole when both start the same", async () => {
-  const source = await readFile("src/features/people/people-ui.tsx", "utf8")
+/** A component module's exports, with `modules` in place of its imports and anything else stubbed. */
+async function load(path, modules) {
+  const source = await readFile(path, "utf8")
   const compiled = ts.transpileModule(source, {
     compilerOptions: {
       target: ts.ScriptTarget.ESNext,
@@ -95,17 +98,37 @@ test("a message that names two people hides the longer name whole when both star
   const exports = {}
   runInNewContext(compiled, {
     exports,
-    require: (name) => {
-      if (name === "react" || name === "react/jsx-runtime") return require(name)
-      return name === "@/components/primitives"
-        ? { Sensitive: ({ children }) => createElement("s", null, children) }
-        : stub
-    },
+    Error,
+    require: (name) =>
+      name === "react" || name === "react/jsx-runtime" || name === "zod" ? require(name) : (modules[name] ?? stub),
   })
-  const html = (text, values) => renderToStaticMarkup(exports.hidingIn(text, values))
+  return exports
+}
+
+test("a message that names two people hides the longer name whole when both start the same", async () => {
+  const { hidingIn } = await load("src/features/people/people-ui.tsx", {
+    "@/components/primitives": { Sensitive: ({ children }) => createElement("s", null, children) },
+  })
+  const html = (text, values) => renderToStaticMarkup(hidingIn(text, values))
   const handled = "Anna Moderatrice already handled this."
   assert.equal(html(handled, ["Anna", "Anna Moderatrice"]), "<s>Anna Moderatrice</s> already handled this.")
   assert.equal(html(handled, ["Anna Moderatrice", "Anna"]), "<s>Anna Moderatrice</s> already handled this.")
   assert.equal(html("Anna told Bruno.", ["Bruno", null, "Anna"]), "<s>Anna</s> told <s>Bruno</s>.")
   assert.equal(html("Group deleted.", ["Anna"]), "Group deleted.")
+})
+
+test("privacy mode keeps a failure in the dashboard's own words readable, and hides anyone else's", async () => {
+  const { failureText } = await load("src/components/primitives/sensitive.tsx", {
+    "@tanstack/react-start": { createIsomorphicFn: () => ({ server: () => ({ client: () => () => true }) }) },
+    "@/lib/errors": { OwnWordsError },
+    "@/lib/privacy": privacy,
+  })
+  const shown = (caught) => renderToStaticMarkup(createElement("p", null, failureText(caught, "Try again.")))
+  assert.equal(
+    shown(new OwnWordsError("Check the card in Telegram first.")),
+    "<p>Check the card in Telegram first.</p>"
+  )
+  assert.doesNotMatch(shown(new Error("Anna already did it.")), /Anna|already/)
+  assert.equal(shown(new Error("")), "<p>Try again.</p>")
+  assert.equal(shown("lost"), "<p>Try again.</p>")
 })
