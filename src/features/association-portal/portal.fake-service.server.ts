@@ -300,6 +300,12 @@ function dropReplacedContacts(r: Record) {
 /** Every contact anywhere, with those an open proposal removes, in the registered profile or on the website until then. */
 const knownContacts = (r: Record): Contact[] =>
   uniqueContacts([...allContacts(r), ...r.profile.contacts, ...(r.published?.contacts ?? [])])
+/** As the backend: a merged association never comes back, so its contacts go, closed proposals' too. */
+function eraseContacts(r: Record) {
+  r.contacts = []
+  for (const p of [r.profile, r.published, ...r.requests.map((q) => q.profile)]) if (p) p.contacts = []
+  r.collaboration = { ...r.collaboration, open: false, contactId: null }
+}
 /**
  * The contact for collaborations, once removed everywhere, is no longer theirs to point to. A public contact stays
  * theirs until the proposal that removes it is approved (or the Direttivo publishes without it).
@@ -779,7 +785,9 @@ export function createAssociationService(
                 "CONFLICT",
                 `An association can have at most ${MAX_REPRESENTATIVES} representatives. Remove some first.`
               )
+            const droppedContacts = knownContacts(source).length
             retire(source, `Associazione unita a ${destination.profile.name}`, c.reason, destination.id)
+            eraseContacts(source)
             remember(source, { key, fingerprint: digest, id: destination.id })
             source.revision++
             destination.revision++
@@ -788,7 +796,7 @@ export function createAssociationService(
               destination,
               v,
               "Association merged into this one",
-              `${source.profile.name}. ${c.reason}${excluded ? ` (${excluded} referenti non riammessi: avevano lasciato l’associazione o erano stati revocati)` : ""}`
+              `${source.profile.name}. ${c.reason}${excluded ? ` (${excluded} referenti non riammessi: avevano lasciato l’associazione o erano stati revocati)` : ""}${droppedContacts ? ` (contatti eliminati: ${droppedContacts})` : ""}`
             )
             return { id: destination.id, replayed: false }
           },

@@ -598,6 +598,20 @@ void test("at most 10 public contacts and 20 others", () => {
     assert.notEqual(portalSubmissionError(message, "fallback"), "fallback", message)
 })
 
+void test("agent mode: merging erases the contacts of the association merged", async () => {
+  const { viewer: approver, service, alfa, beta, send } = await samples(operatorUser, "operator", OPERATOR)
+  assert.ok(associationContacts(await service.get(approver, alfa)).length)
+  const kept = associationContacts(await service.get(approver, beta))
+  await send({ action: "merge", destinationId: beta, reason: "Doppione" })
+  const merged = await service.get(approver, alfa)
+  assert.deepEqual(associationContacts(merged), [])
+  assert.ok(merged.requests.every((q) => !q.profile?.contacts.length))
+  assert.deepEqual([merged.collaboration.open, merged.collaboration.contactId], [false, null])
+  const destination = await service.get(approver, beta)
+  assert.deepEqual(associationContacts(destination), kept)
+  assert.match(destination.events.at(-1).detail, /contatti eliminati: \d+/)
+})
+
 void test("the audit log names the contacts and collaboration commands", () => {
   const event = (action, input) => ({ action, input })
   assert.equal(
