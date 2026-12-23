@@ -42,6 +42,8 @@ type Invite = {
   acceptedAt: Date | null
   acceptedBy: string | null
   revokedAt: Date | null
+  /** Accounts removed from the owners while it was open: accepting it opens a claim. */
+  removedOwners: string[]
   /** The claim an acceptance with another account opened. */
   requestId: string | null
 }
@@ -215,6 +217,7 @@ const DAY_MS = 86_400_000
 const tokenHash = (token: string) => createHash("sha256").update(token).digest("hex")
 /** The claim's message when an invitation accepted with another account comes without one (as the backend). */
 const INVITE_CLAIM_MESSAGE = "Ho accettato un invito a gestire il progetto con un account diverso da quello invitato."
+const REMOVED_OWNER_CLAIM_MESSAGE = "Ho accettato un invito a gestire di nuovo il progetto."
 /** An address as the invitation's landing page shows it (the backend's `maskEmail`): `m•••@polimi.it`. */
 const maskEmail = (email: string) => {
   const at = email.lastIndexOf("@")
@@ -508,6 +511,7 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
       acceptedAt: null,
       acceptedBy: null,
       revokedAt: null,
+      removedOwners: [],
       requestId: null,
     }
     invites.push(invite)
@@ -1096,6 +1100,7 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
                 email: invite.email,
                 invitedBy: { sub: invite.invitedBy, name: name(invite.invitedBy) },
                 createdAt: invite.createdAt.toISOString(),
+                removedOwner: invite.removedOwners.includes(row.requesterSub),
               }
             : null,
           published: row.kind === "change" && project ? publishedOf(project) : null,
@@ -1251,6 +1256,7 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
         revokeSentTo(project.id, input.sub)
         for (const invite of openInvitesOf(project.id))
           if (invite.invitedBy === input.sub) invite.revokedAt = new Date()
+          else invite.removedOwners.push(input.sub)
         return { projectId: project.id, sub: input.sub }
       },
     },
@@ -1262,6 +1268,7 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
       const invite = invites.find((i) => i.tokenHash === tokenHash(token))
       if (!invite || (!isOpen(invite) && !owns(invite.projectId, viewer.sub))) fail("INVITE_NOT_FOUND")
       const project = projectOf(invite.projectId)
+      const removedOwner = invite.removedOwners.includes(viewer.sub)
       return {
         projectId: project.id,
         title: project.title,
@@ -1270,7 +1277,8 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
         email: maskEmail(invite.email),
         invitedBy: name(invite.invitedBy),
         expiresAt: invite.expiresAt.toISOString(),
-        addressMatches: usesAddress(viewer.sub, invite.email),
+        addressMatches: usesAddress(viewer.sub, invite.email) && !removedOwner,
+        removedOwner,
         mine: owns(project.id, viewer.sub),
       }
     },
@@ -1343,13 +1351,14 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
         if (owns(project.id, viewer.sub)) fail("ALREADY_OWNER")
         if (!isOpen(invite)) fail("INVITE_NOT_FOUND")
         const sameAddress = usesAddress(viewer.sub, invite.email)
+        const atOnce = sameAddress && !invite.removedOwners.includes(viewer.sub)
         const verification = input.verification ?? null
-        if (!sameAddress) {
+        if (!atOnce) {
           if (!verification) fail("VERIFICATION_REQUIRED")
           checkContact(verification)
         }
         const now = new Date()
-        if (sameAddress) {
+        if (atOnce) {
           Object.assign(invite, { acceptedBy: viewer.sub, acceptedAt: now })
           addOwner(project.id, viewer.sub, "invite", invite.invitedBy)
           for (const row of requests)
@@ -1372,7 +1381,7 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
           status: "submitted",
           projectId: project.id,
           requesterSub: viewer.sub,
-          message: input.message?.trim() || INVITE_CLAIM_MESSAGE,
+          message: input.message?.trim() || (sameAddress ? REMOVED_OWNER_CLAIM_MESSAGE : INVITE_CLAIM_MESSAGE),
           verification,
           content: null,
           base: null,

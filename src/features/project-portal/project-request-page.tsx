@@ -175,8 +175,10 @@ export function ProjectRequestPage({
           {decidable && request.invite && (
             <InlineAlert tone="warning">
               <Sensitive>{request.requester.name}</Sensitive> ha accettato l’invito inviato a{" "}
-              <Sensitive>{request.invite.email}</Sensitive> con un account che non usa quell’indirizzo: verifica che sia
-              la stessa persona prima di approvare.
+              <Sensitive>{request.invite.email}</Sensitive>
+              {request.invite.removedOwner
+                ? " con un account tolto dagli owner di questo progetto dopo l’invio: approvando torna a gestirlo."
+                : " con un account che non usa quell’indirizzo: verifica che sia la stessa persona prima di approvare."}
             </InlineAlert>
           )}
           {request.kind === "creation" && request.status === "approved" && request.projectId !== null && (

@@ -33,7 +33,8 @@ const readContacts = () =>
  * `/projects/invite`, outside the dashboard shell: an invitation to manage a project, from the backend's email. The
  * server has already exchanged the email's `?token=` for `?invite=` and a sealed one-hour cookie (`src/start.ts`), so the
  * sign-in returns here without the token. The page shows the signed-in account before accepting: with the invited
- * address the account becomes an owner at once, with another one accepting opens a claim the IT Lead verifies.
+ * address the account becomes an owner at once, with another one, or one removed from the owners since, accepting opens a
+ * claim the IT Lead verifies.
  */
 export const Route = createFileRoute("/projects/invite")({
   validateSearch: z.object({
@@ -304,6 +305,12 @@ function OpenInvitation({
       </div>
       {invitation.mine ? (
         <p>Gestisci già questo progetto con l’account {account}: l’invito non ti serve.</p>
+      ) : invitation.removedOwner ? (
+        <p>
+          {invitation.invitedBy} ha invitato {invitation.email} a gestire {invitation.title}, ma dopo l’invio questo
+          account è stato tolto dagli owner del progetto. Puoi accettare lo stesso: l’IT Lead valuta l’invito come una
+          richiesta di gestione, scegli come può verificare che sei tu.
+        </p>
       ) : unverified ? (
         <p role="alert">
           Non possiamo confermare che l’indirizzo invitato sia solo di questo account. Puoi accettare lo stesso: l’IT

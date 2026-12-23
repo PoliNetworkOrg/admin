@@ -48,6 +48,7 @@ Il link porta a `/projects/invite`, fuori dalla dashboard: anche un account senz
 
 - **Stesso indirizzo dell’invito**: «Accetta con questo account» rende subito responsabili, senza passare dall’IT Lead; un’eventuale richiesta di gestione dello stesso progetto ancora in attesa viene approvata.
 - **Un altro account**: la pagina offre «Usa un altro account», che esce (poi va riaperto il link dall’email), e spiega che l’IT Lead esaminerà l’accettazione come una richiesta di gestione e chiede come verificare il ruolo, come nella richiesta di gestione. Nel dettaglio della richiesta l’IT Lead vede a quale indirizzo era stato mandato l’invito e da chi, con l’avviso di verificare che sia la stessa persona.
+- **Un responsabile rimosso dopo l’invio dell’invito**: anche con l’indirizzo invitato, accettare apre una richiesta di gestione. La pagina lo spiega e il dettaglio della richiesta lo segnala all’IT Lead. Un invito mandato dopo la rimozione funziona come gli altri.
 
 Chi è stato invitato e non ha ancora accettato trova l’invito tra le cose da fare. Un invito scaduto, revocato o già usato mostra «Invito non disponibile», tranne a chi gestisce già il progetto: legge che è già suo, con il link per aprirlo; se invece è passata l’ora del cookie, la pagina chiede di riaprire il link dall’email. Se la pagina non riesce a verificarlo lo dice, con «Riprova». Se l’account non risulta più quello dell’indirizzo invitato (per esempio l’email è cambiata nel frattempo), accettando la pagina passa alla richiesta di gestione, con la scelta della verifica.
 
