@@ -18,7 +18,7 @@ const COLOR = {
 }
 
 /** One color per strength, from leaving the person alone to banning them everywhere. */
-const BUTTON = {
+export const BUTTON = {
   ignore: { label: "Ignore", icon: Check, color: "green" },
   release: { label: "Release", icon: LockOpen, color: "green" },
   delete: { label: "Delete", icon: Trash2, color: "blue" },
