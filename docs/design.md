@@ -142,10 +142,10 @@ actions (theme, account, the source on GitHub, sign out).
 Wrap every page body in `PageContent` and give `PageBar` the same `width` (both default to `wide`), so header and content
 share edges. All templates have the same 1280px maximum content width, except Overview: 1600px on screens from 1920px,
 where its cards gain a column. The full-width toggle (Maximize / Minimize, in the top bar, shown once the column is wide
-enough to gain from it) drops that maximum on every page
-until it is pressed again; it is remembered in the browser and applied before the first paint, and header and content
-animate their shared edges together. Every route's `pendingComponent` renders the same `PageBar` (deep pages: with their `back`), so the title
-does not move when data arrives.
+enough to gain from it) drops that maximum on every page until it is pressed again; it is remembered in the browser and
+applied before the first paint, and header and content animate their shared edges together. The top bar ignores the
+pointer meanwhile, so the controls that slide under it don't light up or open tooltips. Every route's `pendingComponent`
+renders the same `PageBar` (deep pages: with their `back`), so the title does not move when data arrives.
 
 | Template        | `width`    | Used by                                                        |
 | --------------- | ---------- | -------------------------------------------------------------- |
@@ -340,7 +340,8 @@ while loading.
   regulation titles, event titles, dates, statuses and interface text.
 - Text: `Sensitive`; a sentence with numbers or emails in it, `SensitiveDetails`; a toast or dialog text,
   ``sensitive`${name} added.` ``. Page descriptions, counts, badges, toasts, dialog titles and copyable values already do
-  it. A picture, PDF or editor gets `data-private`, which only blurs it.
+  it. A picture, PDF or editor gets `data-private`, which only blurs it. Text is blurred by its own shadow, never by
+  `filter`: a page has a hundred values, and as many filters drop frames in every animation.
 - `aria-label`, `alt`, `placeholder`: `unlessPrivate(text, generic)`. The tab's title never holds personal data.
 - Fields show dots; one that never holds personal data opts out with `data-privacy-visible`.
 - Charts keep their shape and dates and hide every value: axis, tooltip and description.
