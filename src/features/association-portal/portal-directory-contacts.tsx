@@ -1,4 +1,4 @@
-import { Sensitive } from "@/components/primitives"
+import { Sensitive, usePrivacy } from "@/components/primitives"
 
 import { ContactList, PortalBadge } from "./portal-ui"
 import type { DirectoryEntry } from "./portal.contract"
@@ -8,6 +8,7 @@ import type { DirectoryEntry } from "./portal.contract"
  * never filters them itself.
  */
 export function DirectoryContacts({ entry }: { entry: DirectoryEntry | undefined }) {
+  const { privacy } = usePrivacy()
   if (!entry || (!entry.contacts.length && !entry.collaboration.open)) return null
   const dedicated = entry.contacts.find((c) => c.id === entry.collaboration.contactId)
   return (
@@ -18,7 +19,7 @@ export function DirectoryContacts({ entry }: { entry: DirectoryEntry | undefined
           {dedicated && (
             <span className="min-w-0 wrap-anywhere">
               Scrivi a{" "}
-              <a href={`mailto:${dedicated.email}`} className="text-(--pn-accent) underline">
+              <a href={privacy ? undefined : `mailto:${dedicated.email}`} className="text-(--pn-accent) underline">
                 <Sensitive>{dedicated.email}</Sensitive>
               </a>
             </span>
