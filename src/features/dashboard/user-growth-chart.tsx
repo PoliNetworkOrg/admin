@@ -5,9 +5,7 @@ import { tooltip } from "@tanstack/charts/tooltip"
 import { Chart } from "@tanstack/react-charts/tooltip"
 import { useMemo } from "react"
 
-import { Sensitive, usePrivacy } from "@/components/primitives"
 import { formatNumber } from "@/lib/format"
-import { redact } from "@/lib/privacy"
 
 import { type GrowthPoint, type GrowthSeries, growthAxis } from "./user-growth"
 
@@ -16,11 +14,9 @@ export const GROWTH_CHART_HEIGHT = 240
 /**
  * One 2px accent line of the running total over its tinted area and a light grid, month labels below and distinct
  * counts on the left. Hover or keyboard focus shows a dashed guide, the point and a tooltip with the bucket's date,
- * total and growth. Paints are CSS variables, so the chart follows the theme without being rebuilt. Privacy mode hides
- * every count and keeps the line and the dates.
+ * total and growth. Paints are CSS variables, so the chart follows the theme without being rebuilt.
  */
 export function UserGrowthChart({ series, description }: { series: GrowthSeries; description: string }) {
-  const { privacy } = usePrivacy()
   const yAxis = useMemo(() => growthAxis(series.points), [series])
   const definition = useMemo(
     () =>
@@ -73,7 +69,7 @@ export function UserGrowthChart({ series, description }: { series: GrowthSeries;
                 values: yAxis.values,
                 size: 0,
                 padding: 8,
-                format: (value) => (privacy ? redact(yAxis.format(value)) : yAxis.format(value)),
+                format: yAxis.format,
               },
             },
           },
@@ -91,11 +87,10 @@ export function UserGrowthChart({ series, description }: { series: GrowthSeries;
           motion: false,
           sticky: true,
           // The plain-text form is the live region's label; the visible body is `GrowthTooltip`.
-          format: (point) =>
-            privacy ? point.datum.label : `${point.datum.label}: ${formatNumber(point.datum.total)} users`,
+          format: (point) => `${point.datum.label}: ${formatNumber(point.datum.total)} users`,
         },
       }),
-    [series, yAxis, privacy]
+    [series, yAxis]
   )
 
   return (
@@ -105,7 +100,7 @@ export function UserGrowthChart({ series, description }: { series: GrowthSeries;
         height={GROWTH_CHART_HEIGHT}
         initialWidth={640}
         ariaLabel="Telegram users over time"
-        ariaDescription={privacy ? undefined : description}
+        ariaDescription={description}
         renderTooltipBody={({ primaryPoint }) => (primaryPoint ? <GrowthTooltip point={primaryPoint.datum} /> : null)}
       />
     </div>
@@ -117,11 +112,9 @@ function GrowthTooltip({ point }: { point: GrowthPoint }) {
     <span className="flex flex-col gap-0.5 rounded-(--pn-r-3) border border-(--pn-line-strong) bg-(--pn-surface-raised) px-2.5 py-2 font-sans whitespace-nowrap shadow-(--pn-shadow-float)">
       <span className="text-xs text-(--pn-fg-muted)">{point.label}</span>
       <span className="text-[14px] font-semibold text-(--pn-fg) tabular-nums">
-        <Sensitive>{formatNumber(point.total)}</Sensitive>{" "}
+        {formatNumber(point.total)}{" "}
         {point.added > 0 ? (
-          <span className="font-normal text-(--pn-fg-muted)">
-            <Sensitive>+{formatNumber(point.added)}</Sensitive>
-          </span>
+          <span className="font-normal text-(--pn-fg-muted)">+{formatNumber(point.added)}</span>
         ) : null}
       </span>
     </span>

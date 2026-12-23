@@ -22,8 +22,8 @@ Login and onboarding pages use the same tokens but not the shell.
    and ease-out. Switching pages, sorting, filtering, paging and keyboard moves never animate; the exceptions are the
    panel sliding in or out (§6), the page width growing or shrinking with the full-width toggle (§3) and Overview's
    charts drawing themselves once per page load (§6).
-6. **Personal data and totals can be hidden.** Every name, contact, identifier and count goes through the privacy
-   primitives (§5), so the dashboard can be shown to outsiders.
+6. **Personal data can be hidden.** Every name, contact and identifier goes through the privacy primitives (§5), so the
+   dashboard can be shown to outsiders. Counts stay readable.
 
 ## 2. Shell and wayfinding
 
@@ -143,10 +143,10 @@ actions (theme, account, the source on GitHub, sign out).
 Wrap every page body in `PageContent` and give `PageBar` the same `width` (both default to `wide`), so header and content
 share edges. All templates have the same 1280px maximum content width, except Overview: 1600px on screens from 1920px,
 where its cards gain a column. The full-width toggle (Maximize / Minimize, in the top bar, shown once the column is wide
-enough to gain from it) drops that maximum on every page
-until it is pressed again; it is remembered in the browser and applied before the first paint, and header and content
-animate their shared edges together. Every route's `pendingComponent` renders the same `PageBar` (deep pages: with their `back`), so the title
-does not move when data arrives.
+enough to gain from it) drops that maximum on every page until it is pressed again; it is remembered in the browser and
+applied before the first paint, and header and content animate their shared edges together. The top bar ignores the
+pointer meanwhile, so the controls that slide under it don't light up or open tooltips. Every route's `pendingComponent`
+renders the same `PageBar` (deep pages: with their `back`), so the title does not move when data arrives.
 
 | Template        | `width`    | Used by                                                        |
 | --------------- | ---------- | -------------------------------------------------------------- |
@@ -332,17 +332,20 @@ Labels are verb + object in sentence case ("Add group", "Publish 12 groups").
 
 **Privacy mode** (`sensitive.tsx`, the eye in the top bar). For showing the dashboard to outsiders: a browser
 preference, not an access control. Every letter and digit of a sensitive value is replaced and blurred, so its layout
-stays and nothing readable is left on screen. The server reads the cookie, so the real values never show while loading.
+stays and nothing readable is left on screen. The blur grows slower than the type and every line fades out at both ends,
+so a value is a soft smudge, never a slab or a straight edge. The server reads the cookie, so the real values never show
+while loading.
 
 - **Hidden:** names, emails, usernames, IDs, member numbers, codici fiscali, IBANs, receipts, avatars, messages,
-  documents that aren't public, and every total. **Readable:** group titles, teams, roles, labels, public documents and
-  regulation titles, event titles, dates, statuses and interface text.
-- Text: `Sensitive`; a sentence with numbers or emails in it, `SensitiveDetails`; a toast or dialog text,
-  ``sensitive`${name} added.` ``. Page descriptions, counts, badges, toasts, dialog titles and copyable values already do
-  it. A picture, PDF or editor gets `data-private`, which only blurs it.
+  documents that aren't public. **Readable:** every count, total and chart, group titles, teams, roles, labels, public
+  documents and regulation titles, event titles, dates, statuses and interface text.
+- Text: `Sensitive`; a sentence with emails, usernames or identifiers in it, `SensitiveDetails` (`numbers` when one of
+  its numbers may be a member number); a toast or dialog text, ``sensitive`${name} added.` ``. Page descriptions, toasts,
+  dialog titles and copyable values already do it. A picture, PDF or editor gets `data-private`, which only blurs it.
+  Text is blurred by its own shadow, never by `filter`: a page has a hundred values, and as many filters drop frames in
+  every animation.
 - `aria-label`, `alt`, `placeholder`: `unlessPrivate(text, generic)`. The tab's title never holds personal data.
 - Fields show dots; one that never holds personal data opts out with `data-privacy-visible`.
-- Charts keep their shape and dates and hide every value: axis, tooltip and description.
 
 **Dialogs.** Forms use `FormDialog` (`md` one column, `lg` two columns or steppers); confirmations use `ConfirmDialog`
 (460px `AlertDialog`, no close button, no outside-click close, focus on Cancel). 14px panel radius; header: 18px title
@@ -720,7 +723,7 @@ Rules that the templates above don't imply.
 - **Admins**: Groups, Capo Admin of reference, Member and Census never hide; the rest follow the table width. The four
   quick filters scroll sideways on phones.
 - **Teams**: index cards then all members; a Team Lead without `people:read` sees only their team, as the section
-  itself. Team-field columns come from `TEAMS` in `people.contract.ts`.
+  itself. Team-field columns come from `TEAMS` in `src/features/people/types.ts`.
 - **Census**: answer segments become a filter menu on phones. The import wizard skips steps with nothing to settle and
   saves nothing before Confirm. Reminders report sent and skipped counts after sending.
 - **Linking**: segments Not linked, Invites and Recently linked (last 30 days), each with its total. Send invite

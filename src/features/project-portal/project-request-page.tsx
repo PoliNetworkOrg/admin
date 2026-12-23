@@ -40,12 +40,12 @@ import {
   verificationItems,
 } from "./project-portal-ui"
 import {
-  type approveSchema,
   MAX_PROJECT_OWNERS,
   type ProjectInvite,
   type ProjectDirectory,
   type ProjectReviewDetail,
-} from "./project-portal.contract"
+} from "./project-portal.types"
+import type { approveSchema } from "./project-portal.validation"
 import { approveProjectRequest, markProjectDuplicate, rejectProjectRequest } from "./project-review.functions"
 
 type ApproveInput = z.input<typeof approveSchema>

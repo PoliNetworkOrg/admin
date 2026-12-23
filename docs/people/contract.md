@@ -1,10 +1,12 @@
 # People area: backend contract
 
-The dashboard calls these procedures under `people.*` on the tRPC backend (`@polinetwork/backend`), served by the
-backend's `src/people/router.ts` (Phase 1: PoliNetworkOrg/backend#105 and #106). **`src/features/people/people.contract.ts`
-is the source of truth** for every shape and input; it is a copy of the backend's `src/people/contract.ts`, so change
-both together. In agent mode the dashboard serves the same shapes from `people.fake.server.ts` over
-`people.fixtures.server.ts`.
+The dashboard calls these procedures under `people.*` on the tRPC backend, served by the backend's
+`src/people/router.ts` (Phase 1: PoliNetworkOrg/backend#105 and #106). Their types come from `@polinetwork/backend`'s
+`AppRouter`: `people.api.server.ts` calls them through the typed client, `src/features/people/types.ts` names the
+shapes the pages use and writes out the unions they iterate (checked against the backend's at compile time), and
+`people.validation.ts` holds the inputs the dashboard's server functions validate before calling them. This page
+describes the model; the package is the source of truth for every shape. In agent mode the dashboard serves the same
+types from `people.fake.server.ts` over `people.fixtures.server.ts`.
 
 Every procedure checks permissions server-side, and every role change is checked again by PoliNetwork Auth. Dates are
 ISO `YYYY-MM-DD` strings; timestamps ISO 8601. Actors (`assignedBy`, `sentBy`, `linkedBy`, activity `actor`) are

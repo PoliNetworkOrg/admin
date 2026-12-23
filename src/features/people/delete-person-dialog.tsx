@@ -11,7 +11,7 @@ import { deletePerson } from "./people-delete.functions"
 import { errorMessage, useLoaded, useRefreshAfter } from "./people-hooks"
 import { peopleReasonOf } from "./people-reasons"
 import { hidingIn } from "./people-ui"
-import type { DeletedPerson, PeopleReason } from "./people.contract"
+import type { DeletedPerson, PeopleReason } from "./types"
 
 /** What the backend's dry run answered: what goes with the record, or why it can't go. */
 type Check = { ok: true; deleted: DeletedPerson } | { ok: false; reason: PeopleReason | null; message: string }
@@ -129,11 +129,9 @@ export function DeletePersonDialog({
     return (
       <div className="flex flex-col gap-3 text-[14px]">
         <p>
-          {parts.length ? (
-            <SensitiveDetails>{`It goes with ${joinParts(parts)}.`}</SensitiveDetails>
-          ) : (
-            "It has no roles, note, history or invites: only the record goes."
-          )}
+          {parts.length
+            ? `It goes with ${joinParts(parts)}.`
+            : "It has no roles, note, history or invites: only the record goes."}
           {result.deleted.invitesRevoked ? " The invite link stops working." : ""}
         </p>
         {person.capo ? (

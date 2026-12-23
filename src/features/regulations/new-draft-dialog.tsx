@@ -21,8 +21,8 @@ import { formatDay, isFinalState, todayInRome } from "./regulations-format"
 import { failureMessage, useLoaded } from "./regulations-hooks"
 import { BaseText, VersionOriginText } from "./regulations-ui"
 import { createDraft } from "./regulations-write.functions"
-import type { DocumentKind, Me } from "./regulations.contract"
 import { getRegulationDocument } from "./regulations.functions"
+import type { DocumentKind, Me } from "./regulations.types"
 
 export type NewDraftTarget =
   | {

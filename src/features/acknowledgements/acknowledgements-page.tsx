@@ -31,7 +31,6 @@ import {
   RowActions,
   Sensitive,
   sensitive,
-  SensitiveDetails,
   useFocusAfterRemoval,
   useUnlessPrivate,
 } from "@/components/primitives"
@@ -296,7 +295,7 @@ export function AcknowledgementsPage({ data }: { data: AcknowledgementsPageData 
             {parts.length ? (
               <>
                 {" "}
-                e {parts.length === 2 ? "le sue" : "la sua"} <SensitiveDetails>{parts.join(" con ")}</SensitiveDetails>
+                e {parts.length === 2 ? "le sue" : "la sua"} {parts.join(" con ")}
               </>
             ) : null}{" "}
             {parts.length ? "vengono eliminati" : "viene eliminato"} dalla pagina Ringraziamenti. Non si può annullare.
@@ -313,14 +312,8 @@ export function AcknowledgementsPage({ data }: { data: AcknowledgementsPageData 
           count > 0 ? (
             <>
               {deleting.section.name} e{" "}
-              {count === 1 ? (
-                "la sua persona vengono eliminate"
-              ) : (
-                <>
-                  le sue <SensitiveDetails>{people(count)}</SensitiveDetails> vengono eliminate
-                </>
-              )}{" "}
-              dalla pagina Ringraziamenti. Non si può annullare.
+              {count === 1 ? "la sua persona vengono eliminate" : <>le sue {people(count)} vengono eliminate</>} dalla
+              pagina Ringraziamenti. Non si può annullare.
             </>
           ) : (
             `${deleting.section.name} viene eliminata. Non si può annullare.`
@@ -426,9 +419,7 @@ export function AcknowledgementsPage({ data }: { data: AcknowledgementsPageData 
                           <span aria-hidden>·</span>
                         </>
                       ) : null}
-                      <span>
-                        <SensitiveDetails>{people(total)}</SensitiveDetails>
-                      </span>
+                      <span>{people(total)}</span>
                       {total > 0 ? (
                         <>
                           <span aria-hidden>·</span>
@@ -565,7 +556,7 @@ export function AcknowledgementsPage({ data }: { data: AcknowledgementsPageData 
                                 {" · "}
                               </>
                             ) : null}
-                            <SensitiveDetails>{people(credits.length)}</SensitiveDetails>
+                            {people(credits.length)}
                           </span>
                         </div>
                         {canWrite ? (
@@ -807,7 +798,7 @@ function ProjectPill({
         )}
         <span className="min-w-0 truncate">{project.name}</span>
         <span className="ml-auto font-mono text-xs font-normal text-(--pn-fg-muted) tabular-nums max-[1099px]:ml-1">
-          <Sensitive>{formatNumber(projectPeople(project))}</Sensitive>
+          {formatNumber(projectPeople(project))}
         </span>
       </button>
     </div>

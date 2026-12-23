@@ -133,6 +133,10 @@ Member numbers: a number is free only if no `soci_members` row has ever held it 
 | `accounts.delete`                                                                   | `admin:access` + `soci:delete` |
 | `me.get`, `me.uploadReceipt`, `me.completeDetails`                                  | `people:self` + Entra identity |
 
+The dashboard calls them through the typed backend client (`soci.api.server.ts`), with the shapes the published
+`@polinetwork/backend` package declares (`src/features/soci/types.ts`). `soci.validation.ts` validates the inputs of the
+dashboard's own server functions and forms, each checked against the backend's input type at compile time.
+
 `me.*` finds the socio by the signed-in account's Microsoft 365 object ID, which Auth adds to the access snapshot
 (auth issue). Without it, `me.get` answers "not a socio". `me.completeDetails` only fills fields that are still empty;
 anything already recorded is changed by the Direttivo.

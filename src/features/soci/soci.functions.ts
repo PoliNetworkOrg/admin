@@ -6,7 +6,7 @@ import { sociReadMiddleware } from "@/server/auth.middleware"
 
 import { feeYearsSince } from "./soci-fees"
 import { sociApi } from "./soci.api.server"
-import { feeYearSchema, fileInputSchema, numberInputSchema } from "./soci.contract"
+import { feeYearSchema, fileInputSchema, numberInputSchema } from "./soci.validation"
 
 /** Soci › Register: every record, with mismatches against the Soci group, and the group's accounts without one. */
 export const getSociRegister = createServerFn({ method: "GET" })

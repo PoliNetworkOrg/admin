@@ -1,9 +1,7 @@
-import type { z } from "zod"
-
-import type { calendarEventSchema } from "../association-portal/portal.contract.ts"
-import type { PersonRow } from "../people/people.contract.ts"
-import type { StateKey } from "../regulations/regulations.contract.ts"
-import type { FeesList, SociList } from "../soci/soci.contract.ts"
+import type { CalendarEvent } from "../association-portal/portal.contract.ts"
+import type { PersonRow } from "../people/types.ts"
+import type { StateKey } from "../regulations/regulations.types.ts"
+import type { FeesList, SociList } from "../soci/types.ts"
 
 /** The cards on Overview, in order. Each loads on its own (`getOverviewArea`), so a slow one holds no other back. */
 export const OVERVIEW_AREAS = [
@@ -125,7 +123,7 @@ export function sociSummary({ members }: Pick<SociList, "members">, fees: Pick<F
 /** The approved events by the month they start in, two months ahead included; without `events` only the total. */
 export function associationsSummary(
   associations: number,
-  events: readonly Pick<z.infer<typeof calendarEventSchema>, "status" | "content">[] | null,
+  events: readonly Pick<CalendarEvent, "status" | "content">[] | null,
   now: Date
 ): AreaSummary {
   if (events === null) {
