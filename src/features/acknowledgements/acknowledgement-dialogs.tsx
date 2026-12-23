@@ -20,7 +20,6 @@ import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
 
 import { ACKNOWLEDGEMENT_ICON_MAP } from "./acknowledgement-icon"
-import { ACKNOWLEDGEMENT_ICONS } from "./acknowledgements.contract"
 import {
   createAcknowledgementCredit,
   createAcknowledgementProject,
@@ -45,6 +44,7 @@ import {
   updateAcknowledgementProjectInput,
   updateAcknowledgementSectionInput,
 } from "./acknowledgements.validation"
+import { ACKNOWLEDGEMENT_ICONS } from "./types"
 import type { AcknowledgementIconName, Credit, CreditList, Project, Section } from "./types"
 
 const ARROW_STEPS = new Map([

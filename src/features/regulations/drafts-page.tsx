@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button"
 import { NewDraftDialog, type NewDraftTarget } from "./new-draft-dialog"
 import { formatDay, isFinalState, ROLE_LABELS } from "./regulations-format"
 import { BaseText, DraftKindMark, DraftSecretMark, DraftStateBadge, DraftTitle } from "./regulations-ui"
-import type { DocumentInfo, DraftSummary, Me } from "./regulations.contract"
+import type { DocumentInfo, DraftSummary, Me } from "./regulations.types"
 
 type Filter = "open" | "closed"
 

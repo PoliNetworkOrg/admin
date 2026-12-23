@@ -2,13 +2,12 @@ import { createFileRoute } from "@tanstack/react-router"
 
 import { TableSkeleton } from "@/components/primitives"
 import { PageBar, PageContent } from "@/components/shell"
+import { getProjectSupportContacts } from "@/features/project-portal/project-portal.functions"
+import type { ProjectRequestKind, ProjectRequestStatus } from "@/features/project-portal/project-portal.types"
 import {
-  type ProjectRequestKind,
-  type ProjectRequestStatus,
   projectRequestKindSchema,
   projectRequestStatusSchema,
-} from "@/features/project-portal/project-portal.contract"
-import { getProjectSupportContacts } from "@/features/project-portal/project-portal.functions"
+} from "@/features/project-portal/project-portal.validation"
 import { ProjectRequestsPage } from "@/features/project-portal/project-requests-page"
 import { getProjectRequests } from "@/features/project-portal/project-review.functions"
 

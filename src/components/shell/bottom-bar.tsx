@@ -34,7 +34,7 @@ export type BottomBarProps = {
   atHome: boolean
   sheet: NavSheetView | null
   onSheet: (view: NavSheetView) => void
-  onOpenPalette: () => void
+  onOpenSearch: () => void
   pending: PendingCounts
   className?: string
 }
@@ -43,7 +43,7 @@ export type BottomBarProps = {
  * The phone's bar: Home, what waits, search and every area. It holds no area of its own, so it stays the same however
  * many there are; Menu is marked while the page is in one.
  */
-export function BottomBar({ home, atHome, sheet, onSheet, onOpenPalette, pending, className }: BottomBarProps) {
+export function BottomBar({ home, atHome, sheet, onSheet, onOpenSearch, pending, className }: BottomBarProps) {
   return (
     <nav
       aria-label="Main"
@@ -74,7 +74,7 @@ export function BottomBar({ home, atHome, sheet, onSheet, onOpenPalette, pending
           </span>
         </TabBody>
       </button>
-      <button type="button" aria-haspopup="dialog" onClick={onOpenPalette} className={tabClass(false)}>
+      <button type="button" aria-haspopup="dialog" onClick={onOpenSearch} className={tabClass(false)}>
         <TabBody icon={Search} label="Search" />
       </button>
       <button

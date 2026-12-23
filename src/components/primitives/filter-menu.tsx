@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils"
 
 import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger } from "./menu"
 import { buttonMotion } from "./motion"
-import { Sensitive, sensitiveDetails } from "./sensitive"
+import { Sensitive } from "./sensitive"
 
 /** The 40px outline look shared by toolbar filters. */
 export const toolbarControl =
@@ -80,7 +80,7 @@ export function FilterMenu<T extends string>(props: FilterMenuProps<T>) {
         <MenuRadioGroup value={value ?? ""} onValueChange={choose}>
           {props.allLabel !== undefined ? (
             <>
-              <MenuRadioItem value="">{sensitiveDetails(props.allLabel)}</MenuRadioItem>
+              <MenuRadioItem value="">{props.allLabel}</MenuRadioItem>
               <MenuSeparator />
             </>
           ) : null}
@@ -90,9 +90,7 @@ export function FilterMenu<T extends string>(props: FilterMenuProps<T>) {
                 <OptionLabel {...option} />
               </span>
               {option.count !== undefined ? (
-                <span className="font-mono text-xs text-(--pn-fg-muted) tabular-nums">
-                  <Sensitive>{option.count}</Sensitive>
-                </span>
+                <span className="font-mono text-xs text-(--pn-fg-muted) tabular-nums">{option.count}</span>
               ) : null}
             </MenuRadioItem>
           ))}
@@ -131,9 +129,7 @@ export function ToggleFilter({
       {pressed ? <Check aria-hidden strokeWidth={2} className="size-4" /> : null}
       {label}
       {count !== undefined ? (
-        <span className="font-mono text-xs font-normal text-(--pn-fg-muted) tabular-nums">
-          <Sensitive>{count}</Sensitive>
-        </span>
+        <span className="font-mono text-xs font-normal text-(--pn-fg-muted) tabular-nums">{count}</span>
       ) : null}
     </Toggle>
   )

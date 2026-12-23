@@ -13,6 +13,7 @@ import {
   Flag,
   FolderKanban,
   FolderTree,
+  Gavel,
   Globe,
   Handshake,
   HeartHandshake,
@@ -47,7 +48,7 @@ import telegramLogo from "@/assets/svg/telegram.svg"
 import whatsappLogo from "@/assets/svg/whatsapp.svg"
 import { urlSegmentsToLabelPath } from "@/features/group-labels/label-tree"
 import type { FileRoutesByTo } from "@/routeTree.gen"
-import { hasPermission, type Permission } from "@/server/permissions"
+import { hasPermission, MODERATION_PERMISSIONS, type Permission } from "@/server/permissions"
 
 /** Every navigable dashboard route path, as TanStack `Link`'s `to` accepts it. */
 export type DashboardPath = Extract<keyof FileRoutesByTo, `/dashboard${string}`>
@@ -73,8 +74,6 @@ export type Section = {
   icon: LucideIcon
   path: DashboardPath
   searchPlaceholder?: string
-  /** The section reads `?q=` into its search, so the command palette can search it ("Find “…” in Telegram › Groups"). */
-  queryable?: boolean
   permission?: Permission
   anyPermission?: readonly Permission[]
   /**
@@ -109,7 +108,7 @@ export const NO_PEOPLE_ROLES: PeopleRoles = { capoScope: null, leads: [] }
 
 /**
  * `path` is where the service lands (its first section, or its own page for Overview and Account). `logo` is the
- * branded mark that replaces `icon` wherever the service is named (rail, panel, menu, palette, Overview);
+ * branded mark that replaces `icon` wherever the service is named (rail, panel, menu, search, Overview);
  * `icon` is the monochrome glyph of services without one. `short` replaces a title too long for the rail and the menu
  * tiles.
  */
@@ -151,6 +150,7 @@ export type PageMatch =
   | { kind: "people-campaign"; campaignId: string }
   | { kind: "people-linking" }
   | { kind: "telegram-capo" }
+  | { kind: "telegram-moderation" }
   | { kind: "telegram-users" }
   | { kind: "telegram-user"; userId: number }
   | { kind: "telegram-groups" }
@@ -299,13 +299,20 @@ const telegram: Service = {
   path: "/dashboard/telegram/users",
   sections: [
     {
+      id: "moderation",
+      title: "Moderation",
+      icon: Gavel,
+      path: "/dashboard/telegram/moderation",
+      // The cards need a permission behind one of their buttons, the log its own.
+      anyPermission: [...MODERATION_PERMISSIONS, "tg:audit:read"],
+    },
+    {
       id: "users",
       title: "Users",
       icon: UserRound,
       path: "/dashboard/telegram/users",
       permission: "tg:users:read",
       searchPlaceholder: "Search name, username or ID…",
-      queryable: true,
     },
     {
       id: "groups",
@@ -313,7 +320,6 @@ const telegram: Service = {
       icon: MessagesSquare,
       path: "/dashboard/telegram/groups",
       searchPlaceholder: "Search by group name or tag…",
-      queryable: true,
     },
     {
       id: "grants",
@@ -341,7 +347,6 @@ const whatsapp: Service = {
       icon: MessagesSquare,
       path: "/dashboard/whatsapp/groups",
       searchPlaceholder: "Search by group name…",
-      queryable: true,
     },
   ],
 }
@@ -459,6 +464,7 @@ const esign: Service = {
 const regulations: Service = {
   id: "regulations",
   title: "Regolamenti",
+  short: "Docs",
   icon: Scale,
   group: "content",
   path: "/dashboard/regulations",
@@ -492,6 +498,7 @@ const regulations: Service = {
 const associations: Service = {
   id: "associations",
   title: "Associazioni",
+  short: "Assoc",
   // Not People's UsersRound: the two sit side by side in the rail.
   icon: Handshake,
   group: "community",
@@ -602,7 +609,7 @@ export const services: Service[] = [
 /** The services that own a panel, in rail order. */
 export const panelServices: Service[] = services.filter((service) => service.sections.length > 0)
 
-/** Rail, menu and palette services: Account has sections but lives under the avatar. */
+/** Rail and menu services: Account has sections but lives under the avatar. */
 export function isRailService(service: Service) {
   return service.id !== "account" && service.sections.length > 0
 }
@@ -719,6 +726,7 @@ export function matchPath(pathname: string): PageMatch {
 
   if (head === "telegram") {
     if (second === "capo" && third === undefined) return { kind: "telegram-capo" }
+    if (second === "moderation" && third === undefined) return { kind: "telegram-moderation" }
     if (second === "users" && third === undefined) return { kind: "telegram-users" }
     if (second === "users" && third !== undefined && /^\d+$/.test(third)) {
       return { kind: "telegram-user", userId: Number(third) }
@@ -817,6 +825,7 @@ export function serviceFor(match: PageMatch): Service {
     case "people-linking":
       return people
     case "telegram-capo":
+    case "telegram-moderation":
     case "telegram-users":
     case "telegram-user":
     case "telegram-groups":
@@ -909,6 +918,8 @@ export function sectionFor(match: PageMatch): Section | null {
       return section(people, "linking")
     case "telegram-capo":
       return section(telegram, "capo")
+    case "telegram-moderation":
+      return section(telegram, "moderation")
     case "telegram-users":
     case "telegram-user":
       return section(telegram, "users")
@@ -1010,6 +1021,7 @@ export function documentTitle(match: PageMatch): string {
 
 export type PendingKey =
   | "reports"
+  | "moderation"
   | "signatures"
   | "fees"
   | "approvals"
@@ -1027,6 +1039,7 @@ export type PendingItem = { key: PendingKey; label: string; icon: LucideIcon; se
  */
 export const pendingItems: readonly PendingItem[] = [
   { key: "reports", label: "Open reports", icon: Flag, service: "reports", section: "open" },
+  { key: "moderation", label: "Telegram reports and reviews", icon: Gavel, service: "telegram", section: "moderation" },
   { key: "signatures", label: "Documents to sign", icon: PenLine, service: "esign", section: "inbox" },
   { key: "fees", label: "Fee receipts to review", icon: Receipt, service: "people", section: "fees" },
   { key: "approvals", label: "Roles to approve", icon: Link2, service: "people", section: "linking" },

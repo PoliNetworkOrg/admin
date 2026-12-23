@@ -192,6 +192,8 @@ export function useGroupActions(labels: GroupLabel[], groups: GroupWithLabels[])
     isHidden,
     isToggling: (group: GroupWithLabels) => toggling === groupKey(group),
     toggleVisibility,
+    /** A dialog is open or a visibility is being saved. */
+    busy: open || toggling !== null,
     show,
     dialogs,
     surfaceRef: focus.surfaceRef,

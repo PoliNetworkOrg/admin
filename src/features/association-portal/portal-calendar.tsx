@@ -25,7 +25,6 @@ import {
   SegmentedControl,
   SelectField,
   Sensitive,
-  type StatusTone,
   TimeField,
 } from "@/components/primitives"
 import { appToast, PageBar, PageContent, Toolbar } from "@/components/shell"
@@ -36,6 +35,7 @@ import { cn } from "@/lib/utils"
 
 import { changePortalEvent, createPortalEvent, uploadPortalPoster } from "./event.functions"
 import { formatMoment, formatMomentWithOffset, formatSpan, romeMoment, romeParts, romeTimeExists } from "./portal-dates"
+import { eventStatusLabel, eventStatusTone } from "./portal-events"
 import { parseForm } from "./portal-form"
 import { PortalMedia } from "./portal-media"
 import { FieldChange } from "./portal-profile-comparison"
@@ -43,6 +43,7 @@ import { createPoliNetworkEvent, reviewPortalEvent } from "./portal-review.funct
 import { listStatusWidth, panelClass, PortalBadge, TextField } from "./portal-ui"
 import {
   type CalendarEvent,
+  credits,
   type EventCommand,
   eventCommandSchema,
   type EventContent,
@@ -57,30 +58,6 @@ import { getPortal, getPortalDirectory } from "./portal.functions"
 
 type Action = EventCommand extends infer T ? (T extends EventCommand ? Omit<T, "id" | "revision"> : never) : never
 type Association = { id: string; name: string }
-
-export const eventStatusLabel = {
-  draft: "Bozza",
-  submitted: "In revisione",
-  changes_requested: "Modifiche richieste",
-  approved: "Approvato",
-  rejected: "Respinto",
-  cancelled: "Annullato",
-} satisfies Record<EventStatus, string>
-const statusTone = {
-  draft: "neutral",
-  submitted: "brand",
-  changes_requested: "warning",
-  approved: "success",
-  rejected: "danger",
-  cancelled: "neutral",
-} satisfies Record<EventStatus, StatusTone>
-
-/**
- * A confirmation, a co-organizer added before they were asked (`legacy`) or credited by the Direttivo without asking
- * (`polinetwork`), as the backend counts them.
- */
-const consents = (decision: CalendarEvent["coOrganizers"][number]["decision"]) =>
-  decision === "confirmed" || decision === "legacy" || decision === "polinetwork"
 
 /** The Direttivo prepares and sends this event itself: PoliNetwork's own, or one an association organizes. */
 const byDirettivo = (event: CalendarEvent) => event.managedBy === "polinetwork"
@@ -111,7 +88,7 @@ const collaborationGate = (event: CalendarEvent) => {
   if (event.status !== "submitted") return null
   const invitations = invitationsOf(event)
   if (invitations.some(({ decision }) => decision === "declined")) return "declined"
-  if (invitations.some(({ decision }) => !consents(decision))) return "pending"
+  if (invitations.some(({ decision }) => !credits(decision))) return "pending"
   return null
 }
 
@@ -141,7 +118,7 @@ function WorkingStatusBadge({ event, className }: { event: CalendarEvent; classN
       </PortalBadge>
     )
   return (
-    <PortalBadge tone={statusTone[event.status]} className={className}>
+    <PortalBadge tone={eventStatusTone[event.status]} className={className}>
       {eventStatusLabel[event.status]}
     </PortalBadge>
   )

@@ -1,4 +1,4 @@
-// An association's contacts by function, and its collaboration flag (backend#241). Not to be confused with Recapiti
+// An association's contacts by function, and its collaboration flag (backend#277). Not to be confused with Recapiti
 // (`portal-contacts.tsx`), PoliNetwork's own contacts for applicants.
 
 import { z } from "zod"

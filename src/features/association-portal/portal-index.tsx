@@ -61,9 +61,10 @@ import {
   type AccessVerification,
   type CourseCatalogue,
   createSchema,
+  type Dashboard,
+  type DashboardRequest,
+  type Directory,
   type DirectoryEntry,
-  type dashboardSchema,
-  type directorySchema,
   type SupportContacts,
 } from "./portal.contract"
 import { createPortalAssociation, changePortalAssociation } from "./portal.functions"
@@ -80,8 +81,6 @@ const reviewFilters = [
   { value: "closed", label: "Archivio" },
 ] as const
 
-type PortalRequest = z.infer<typeof dashboardSchema>["requests"][number]
-
 const requestDate = new Intl.DateTimeFormat("it-IT", { dateStyle: "medium", timeZone: "Europe/Rome" })
 
 /** Requests as a table: the association (logo first), the request, when it was sent and its status. */
@@ -90,11 +89,11 @@ function RequestTable({
   operator,
   logoOf,
 }: {
-  requests: PortalRequest[]
+  requests: DashboardRequest[]
   operator: boolean
   logoOf: (associationId: string) => string | null | undefined
 }) {
-  const columns: DataTableColumn<PortalRequest>[] = [
+  const columns: DataTableColumn<DashboardRequest>[] = [
     {
       id: "association",
       label: "Associazione",
@@ -375,8 +374,8 @@ export function PortalIndex({
   contacts,
   courses,
 }: {
-  portal: z.infer<typeof dashboardSchema>
-  directory: z.infer<typeof directorySchema>
+  portal: Dashboard
+  directory: Directory
   /** Politecnico's courses, for the course filter's names; null when they could not be read. */
   courses: CourseCatalogue | null
   /** Null when they could not be read: the page opens, but the editor does not, lest it save over them. */

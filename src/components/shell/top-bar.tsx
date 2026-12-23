@@ -29,7 +29,7 @@ export type TopBarProps = {
   pending: PendingCounts
   pickerOpen: boolean
   onOpenPicker: () => void
-  onOpenPalette: () => void
+  onOpenSearch: () => void
 }
 
 /**
@@ -45,7 +45,7 @@ export function TopBar({
   pending,
   pickerOpen,
   onOpenPicker,
-  onOpenPalette,
+  onOpenSearch,
 }: TopBarProps) {
   const { theme, toggleTheme } = useTheme()
   const modifierKey = useModifierKey()
@@ -53,7 +53,13 @@ export function TopBar({
 
   return (
     <header className={cn("h-14 shrink-0 border-b border-(--pn-line) bg-(--pn-nav) max-shell:pr-2", gutter)}>
-      <div className={cn(columnClass, widthClass[overview ? "overview" : "wide"], "flex h-full items-center gap-1")}>
+      <div
+        className={cn(
+          columnClass,
+          widthClass[overview ? "overview" : "wide"],
+          "flex h-full items-center gap-1 in-data-page-width-moving:pointer-events-none"
+        )}
+      >
         {section && sectionPickerVisible(service) ? (
           <button
             type="button"
@@ -82,7 +88,7 @@ export function TopBar({
 
         <button
           type="button"
-          onClick={onOpenPalette}
+          onClick={onOpenSearch}
           aria-haspopup="dialog"
           className="flex h-10 max-w-110 min-w-0 flex-1 items-center gap-2.5 rounded-(--pn-r-3) border border-(--pn-line-strong) bg-(--pn-surface) px-3 text-left text-(--pn-fg-muted) transition-[border-color] duration-120 hover:border-(--pn-hover-line) max-desk:not-first:ml-3 max-shell:hidden"
         >

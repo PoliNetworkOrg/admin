@@ -1,14 +1,27 @@
 import { linkOptions, useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
-import { Check, CircleCheck, FolderSearch, Inbox, X } from "lucide-react"
-import { useDeferredValue, useMemo, useState } from "react"
+import {
+  Check,
+  CircleCheck,
+  ExternalLink,
+  FolderSearch,
+  Inbox,
+  Link2,
+  Maximize2,
+  Minimize2,
+  TriangleAlert,
+  X,
+} from "lucide-react"
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react"
 
 import {
   buttonMotion,
+  ConfirmDialog,
   CountBadge,
   DataTable,
   type DataTableColumn,
   EmptyState,
+  IconButton,
   PlatformGlyph,
   SegmentedControl,
   Sensitive,
@@ -21,8 +34,13 @@ import { appToast, Count, PageBar, PageContent, Toolbar, useCan } from "@/compon
 import { Button } from "@/components/ui/button"
 import { formatLabelBreadcrumb, labelPathToUrlSegments } from "@/features/group-labels/label-tree"
 import { dismissGroupLinkReport, resolveGroupLinkReport } from "@/features/group-link-reports/reports.functions"
-import type { GroupLinkReport } from "@/lib/api/types"
-import { formatDate, hostOf } from "@/lib/format"
+import { ResolveWhatsappReportDialog } from "@/features/group-link-reports/resolve-whatsapp-report-dialog"
+import { useRefreshGroups } from "@/features/groups/group-row-actions"
+import { useLiveReload } from "@/features/live/live-provider"
+import type { LiveTopic } from "@/features/live/live.types"
+import type { ApiOutput, GroupLinkReport } from "@/lib/api/types"
+import { formatDate, hostOf, isHttpUrl } from "@/lib/format"
+import { useUrlQuery } from "@/lib/use-url-query"
 import { cn } from "@/lib/utils"
 
 export type ReportStatus = "open" | "closed"
@@ -38,7 +56,7 @@ const segments = {
   closed: [
     { value: "all", label: "All" },
     { value: "resolved", label: "Resolved" },
-    { value: "dismissed", label: "Dismissed" },
+    { value: "dismissed", label: "Not an issue" },
   ],
 } satisfies Record<ReportStatus, { value: Segment; label: string }[]>
 
@@ -99,6 +117,85 @@ function reference(report: GroupLinkReport) {
   return report.label ? formatLabelBreadcrumb(report.label) : null
 }
 
+/**
+ * The reported link when it can be opened: anyone can send a report, so only web addresses are. Normalized, so what the
+ * confirmation shows is what the browser opens (a look-alike host reads as `xn--…`).
+ */
+function openableLink(report: GroupLinkReport) {
+  const link = report.reportType === "broken_link" ? report.reportedLink : null
+  return link && isHttpUrl(link) ? new URL(link).href : null
+}
+
+/** A link on one line that scrolls sideways; when it doesn't fit, a button wraps it so all of it shows at once. */
+function LinkBlock({ link }: { link: string }) {
+  const [expanded, setExpanded] = useState(false)
+  const [long, setLong] = useState(false)
+  const ref = useRef<HTMLPreElement>(null)
+  useEffect(() => {
+    const line = ref.current
+    if (!line || expanded) return
+    const observer = new ResizeObserver(() => setLong(line.scrollWidth > line.clientWidth + 1))
+    observer.observe(line)
+    return () => observer.disconnect()
+  }, [expanded])
+  return (
+    <div className="mt-3 flex min-h-11 items-start gap-1 rounded-(--pn-r-3) border border-(--pn-line) bg-(--pn-muted) py-1 pr-1 pl-3">
+      <pre
+        ref={ref}
+        className={cn(
+          "min-w-0 flex-1 py-2 font-mono text-[13px] leading-5 text-(--pn-fg)",
+          expanded
+            ? "break-all whitespace-pre-wrap"
+            : "overflow-x-auto [scrollbar-color:var(--pn-line-strong)_transparent] [scrollbar-width:thin]"
+        )}
+      >
+        <Sensitive>{link}</Sensitive>
+      </pre>
+      {long && (
+        <IconButton
+          label={expanded ? "Show on one line" : "Show the whole link"}
+          icon={expanded ? Minimize2 : Maximize2}
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        />
+      )}
+    </div>
+  )
+}
+
+/** Opens the reported link in a new tab to check whether it works, after a confirmation showing it in full. */
+function OpenReportedLink({ report }: { report: GroupLinkReport }) {
+  const [confirming, setConfirming] = useState(false)
+  const link = openableLink(report)
+  if (!link) return null
+  return (
+    <>
+      <IconButton
+        label="Open reported link"
+        ariaLabel={`Open reported link for ${reference(report) ?? "this group"}`}
+        icon={ExternalLink}
+        onClick={() => setConfirming(true)}
+      />
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        tone="primary"
+        icon={TriangleAlert}
+        iconClassName="border-transparent bg-(--pn-warning-bg) text-(--pn-warning-fg)"
+        title="Open external link?"
+        size="lg"
+        description="This link comes from a report and leads outside the dashboard: it may not be safe. It opens in a new tab."
+        confirmLabel="Open link"
+        onConfirm={async () => {
+          window.open(link, "_blank", "noopener,noreferrer")
+        }}
+      >
+        <LinkBlock link={link} />
+      </ConfirmDialog>
+    </>
+  )
+}
+
 /** "t.me/joinchat/abc": the host without "www." plus the path. */
 function shortLink(url: string) {
   if (!URL.canParse(url)) return url
@@ -134,24 +231,46 @@ function reportTarget(report: GroupLinkReport) {
   return null
 }
 
+type WhatsappGroup = ApiOutput["wa"]["groups"]["getAll"][number]
+
 const LEAVE_MS = 120
+const LIVE: readonly LiveTopic[] = ["web.reports"]
 
 /** Reports › Open and Reports › Closed. */
-export function ReportsPage({ status, reports }: { status: ReportStatus; reports: GroupLinkReport[] }) {
+export function ReportsPage({
+  status,
+  reports,
+  whatsappGroups = [],
+  initialQuery,
+}: {
+  status: ReportStatus
+  reports: GroupLinkReport[]
+  /** The groups whose broken link Resolve replaces; only Open needs them. */
+  whatsappGroups?: WhatsappGroup[]
+  initialQuery: string
+}) {
   const open = status === "open"
   const router = useRouter()
   const resolve = useServerFn(resolveGroupLinkReport)
   const dismiss = useServerFn(dismissGroupLinkReport)
+  const refresh = useRefreshGroups()
   const canWrite = useCan("web:reports:manage")
-  const [query, setQuery] = useState("")
+  const canEditWhatsapp = useCan("wa:groups:manage")
+  const [page, setPage] = useState(1)
+  const [query, setQuery] = useUrlQuery(initialQuery, () => setPage(1))
   const deferredQuery = useDeferredValue(query.trim().toLocaleLowerCase())
   const [segment, setSegment] = useState<Segment>("all")
-  const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
   /** Rows fading out after Resolve/Dismiss, then rows hidden until the reloaded list drops them. */
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set())
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set())
+  /** The broken WhatsApp link being replaced; kept while the dialog fades out. */
+  const [replacing, setReplacing] = useState<{ report: ReportGroup; group: WhatsappGroup; attempt: number } | null>(
+    null
+  )
+  const [replacingOpen, setReplacingOpen] = useState(false)
   const focus = useFocusAfterRemoval<HTMLDivElement>("tbody tr")
+  useLiveReload(LIVE, leaving.size > 0 || replacingOpen)
 
   const matching = useMemo(
     () => (deferredQuery === "" ? reports : reports.filter((report) => searchText(report).includes(deferredQuery))),
@@ -169,6 +288,7 @@ export function ReportsPage({ status, reports }: { status: ReportStatus; reports
   // Removing the last row of the last page moves back a page.
   const currentPage = Math.min(page, pageCount)
   const rows = groups.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+  const canSettle = open && canWrite
   const filteredView = deferredQuery !== "" || segment !== "all"
   // Each segment's total ignores the search, like every segmented filter, so the counts stay put while typing.
   const visibleReports = reports.filter((report) => !removed.has(groupKey(report)))
@@ -206,7 +326,37 @@ export function ReportsPage({ status, reports }: { status: ReportStatus; reports
     window.clearTimeout(unmount)
     setKey(setLeaving, group.key, false)
     setKey(setRemoved, group.key, false)
-    appToast.success(action === "resolve" ? "Report resolved." : "Report dismissed.")
+    appToast.success(action === "resolve" ? "Report resolved." : "Report marked as not an issue.")
+  }
+
+  /**
+   * The group whose link the row's button updates: a broken WhatsApp link is resolved by entering the new one.
+   * Telegram links belong to the bot, and a missing group is added from its own page: those are only marked as
+   * resolved, like a WhatsApp group that is gone or not editable.
+   */
+  function replaceableGroup({ latest: { reportType, type, groupId } }: ReportGroup) {
+    return canEditWhatsapp && reportType === "broken_link" && type === "wa"
+      ? whatsappGroups.find(({ id }) => id === groupId)
+      : undefined
+  }
+
+  function startResolve(report: ReportGroup, trigger: HTMLElement) {
+    const group = replaceableGroup(report)
+    if (!group) {
+      void settle(report, "resolve", trigger)
+      return
+    }
+    focus.capture(trigger)
+    // Each opening starts from an empty form.
+    setReplacing((last) => ({ report, group, attempt: (last?.attempt ?? 0) + 1 }))
+    setReplacingOpen(true)
+  }
+
+  async function resolveReplaced(report: ReportGroup, linkChanged: boolean) {
+    await resolve({ data: { ids: report.ids } })
+    await refresh("The report was resolved, but the list could not be refreshed.")
+    setReplacingOpen(false)
+    appToast.success(linkChanged ? "Link updated and report resolved." : "Report resolved.")
   }
 
   function openReport(group: ReportGroup) {
@@ -247,7 +397,7 @@ export function ReportsPage({ status, reports }: { status: ReportStatus; reports
               {!open && (
                 <span className="ml-auto flex shrink-0 flex-col items-end gap-1 shell:hidden">
                   <StatusBadge tone={latest.status === "resolved" ? "success" : "neutral"}>
-                    {latest.status === "resolved" ? "Resolved" : "Dismissed"}
+                    {latest.status === "resolved" ? "Resolved" : "Not an issue"}
                   </StatusBadge>
                   <span className="flex items-center gap-1 text-xs font-normal text-(--pn-fg-muted)">
                     <ReportIssue report={latest} />
@@ -280,7 +430,7 @@ export function ReportsPage({ status, reports }: { status: ReportStatus; reports
               latest.status === "resolved" ? (
                 <StatusBadge tone="success">Resolved</StatusBadge>
               ) : (
-                <StatusBadge tone="neutral">Dismissed</StatusBadge>
+                <StatusBadge tone="neutral">Not an issue</StatusBadge>
               ),
           },
         ]),
@@ -326,7 +476,9 @@ export function ReportsPage({ status, reports }: { status: ReportStatus; reports
     <>
       <PageBar
         title={open ? "Open reports" : "Closed reports"}
-        description={open ? "Broken links and missing groups reported by students" : "Resolved and dismissed reports"}
+        description={
+          open ? "Broken links and missing groups reported by students" : "Reports resolved or marked as not an issue"
+        }
         left={
           <Toolbar
             search={{ value: query, onChange: changeQuery }}
@@ -363,34 +515,41 @@ export function ReportsPage({ status, reports }: { status: ReportStatus; reports
               return target && router.buildLocation(target).href
             }}
             actions={
-              open && canWrite
+              canSettle
                 ? (group) => (
                     <>
+                      <OpenReportedLink report={group.latest} />
                       <Button
                         variant="ghost"
                         size="sm"
-                        aria-label={`Dismiss report for ${reference(group.latest) ?? "this group"}`}
+                        aria-label={`Not an issue: close report for ${reference(group.latest) ?? "this group"}`}
                         onClick={(event) => void settle(group, "dismiss", event.currentTarget)}
                         className={cn(buttonMotion, "h-9 px-2.5 text-(--pn-fg-muted) hover:text-(--pn-fg)")}
                       >
                         <X aria-hidden data-icon="inline-start" />
-                        Dismiss
+                        Not an issue
                       </Button>
                       <Button
                         variant="outline"
                         size="sm"
-                        aria-label={`Resolve report for ${reference(group.latest) ?? "this group"}`}
-                        onClick={(event) => void settle(group, "resolve", event.currentTarget)}
+                        aria-label={`${replaceableGroup(group) ? "Update link" : "Resolve report"} for ${reference(group.latest) ?? "this group"}`}
+                        onClick={(event) => startResolve(group, event.currentTarget)}
                         className={cn(buttonMotion, "ml-1 h-9 px-2.5")}
                       >
-                        <Check aria-hidden data-icon="inline-start" />
-                        Resolve
+                        {replaceableGroup(group) ? (
+                          <Link2 aria-hidden data-icon="inline-start" />
+                        ) : (
+                          <Check aria-hidden data-icon="inline-start" />
+                        )}
+                        {replaceableGroup(group) ? "Update link" : "Resolve"}
                       </Button>
                     </>
                   )
-                : undefined
+                : groups.some((group) => openableLink(group.latest))
+                  ? (group) => <OpenReportedLink report={group.latest} />
+                  : undefined
             }
-            actionsWidth={222}
+            actionsWidth={canSettle ? 316 : 88}
             pagination={{
               page: currentPage,
               pageSize,
@@ -428,12 +587,23 @@ export function ReportsPage({ status, reports }: { status: ReportStatus; reports
                 <EmptyState
                   icon={CircleCheck}
                   title="No closed reports"
-                  text="Resolved and dismissed reports appear here."
+                  text="Reports resolved or marked as not an issue appear here."
                 />
               )
             }
           />
         </div>
+        {replacing && (
+          <ResolveWhatsappReportDialog
+            key={replacing.attempt}
+            open={replacingOpen}
+            onOpenChange={setReplacingOpen}
+            group={replacing.group}
+            reportedLink={replacing.report.latest.reportedLink}
+            onResolve={(linkChanged) => resolveReplaced(replacing.report, linkChanged)}
+            finalFocus={focus.target}
+          />
+        )}
       </PageContent>
     </>
   )

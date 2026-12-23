@@ -1,5 +1,73 @@
 import { z } from "zod"
 
+import type { ApiInput, ApiOutput } from "@/lib/api/types"
+
+import { everyMember } from "../../lib/api/every-member.ts"
+
+/*
+ * The backend's `associationPortal` and `associationEvents` routers (`@polinetwork/backend`): the responses are typed by
+ * the client, so only what the dashboard itself checks is written here. The input schemas validate every server
+ * function's input before it reaches the backend, and the action lists decide which server function may send which
+ * command; each one is checked against `AppRouter` at compile time, so a change to the backend's inputs fails
+ * compilation here.
+ */
+
+type PortalOutput = ApiOutput["associationPortal"]
+type PortalInput = ApiInput["associationPortal"]
+type EventsOutput = ApiOutput["associationEvents"]
+type EventsInput = ApiInput["associationEvents"]
+
+export type Dashboard = PortalOutput["list"]
+/**
+ * An association in the dashboard's list. `deletedAt`: deleted by the Direttivo, so only approvers still see it, and may
+ * restore it; `mergedInto`: the association it was merged into, for one deleted that way.
+ */
+export type Summary = Dashboard["associations"][number]
+/** A request in the dashboard's list, with its association. */
+export type DashboardRequest = Dashboard["requests"][number]
+export type Directory = PortalOutput["directory"]
+export type DirectoryEntry = Directory[number]
+/**
+ * Politecnico's courses, as the profile editor offers them: those still offered (`active`) and those no longer offered
+ * that a profile the viewer can see lists, which stay on it but cannot be chosen again. The campuses are those of the
+ * courses still offered.
+ */
+export type CourseCatalogue = PortalOutput["courses"]
+/**
+ * A Politecnico course. `regulation`, as in People: "96/23" for the current courses, "270" for the older ones, kept until
+ * their students finish. A profile refers to the degree: codes with the same name, level and school are one degree.
+ */
+export type CatalogueCourse = CourseCatalogue["courses"][number]
+/** Where applicants can write to PoliNetwork, set by the Direttivo: none until set. */
+export type SupportContacts = PortalOutput["supportContacts"]
+export type Detail = PortalOutput["get"]
+export type Profile = Detail["profile"]
+export type Request = Detail["requests"][number]
+export type AccessVerification = NonNullable<Request["verification"]>
+export type RequesterIdentity = NonNullable<Request["requesterIdentity"]>
+export type Member = Detail["members"][number]
+/** An entry of the association's history. */
+export type Event = Detail["events"][number]
+export type Invitation = PortalOutput["invitation"]
+export type Role = Member["role"]
+export type LinkPlatform = Profile["links"][number]["platform"]
+/**
+ * An association's contact by function, with a visibility. Not to be confused with Recapiti (`supportContactsSchema`),
+ * PoliNetwork's own contacts for applicants. The backend adds `stale` where it lists them: its linked representative
+ * stopped representing the association.
+ */
+export type Contact = Omit<Detail["contacts"][number], "stale">
+/** A contact in the profile: the public ones, published with it. */
+export type PublicContact = Profile["contacts"][number]
+export type ContactFunction = Contact["function"]
+/**
+ * `public`: on the website, in the profile, reviewed with it. `associations`: also the representatives of every active
+ * association, in the portal directory. `polinetwork`: only the association's own representatives and the Direttivo.
+ */
+export type ContactVisibility = Contact["visibility"]
+/** Whether the association is open to collaborations, and the contact other associations write to (any visibility). */
+export type Collaboration = Detail["collaboration"]
+
 const storedText = (schema: z.ZodType<string, string>) =>
   schema.refine(
     (value) => !value.includes("\u0000") && !/[\uD800-\uDFFF]/u.test(value),
@@ -8,33 +76,30 @@ const storedText = (schema: z.ZodType<string, string>) =>
 const text = storedText(z.string().trim().max(20000))
 const reason = storedText(z.string().trim().min(1).max(4000))
 export const httpUrl = storedText(z.url().max(2048)).refine((s) => /^https?:\/\//i.test(s), "Usa un link HTTP o HTTPS")
+export const LINK_PLATFORMS = everyMember<LinkPlatform>()([
+  "website",
+  "facebook",
+  "instagram",
+  "tiktok",
+  "x",
+  "youtube",
+  "telegram",
+  "linkedin",
+  "spotify",
+  "twitch",
+  "other",
+])
 export const linkSchema = z.object({
-  platform: z.enum([
-    "website",
-    "facebook",
-    "instagram",
-    "tiktok",
-    "x",
-    "youtube",
-    "telegram",
-    "linkedin",
-    "spotify",
-    "twitch",
-    "other",
-  ]),
+  platform: z.enum(LINK_PLATFORMS),
   label: storedText(z.string().trim().min(1).max(100)),
   url: httpUrl,
 })
 export const MAX_PROFILE_COURSES = 20
 export const MAX_PROFILE_CAMPUSES = 6
-// Association contacts by function (backend#241), each with a visibility. Not to be confused with Recapiti
-// (`supportContactsSchema`), PoliNetwork's own contacts for applicants.
-export const contactFunction = z.enum(["presidency", "events", "collaborations", "communication", "other"])
-/**
- * `public`: on the website, in the profile, reviewed with it. `associations`: also the representatives of every active
- * association, in the portal directory. `polinetwork`: only the association's own representatives and the Direttivo.
- */
-export const contactVisibility = z.enum(["public", "associations", "polinetwork"])
+export const contactFunction = z.enum(
+  everyMember<ContactFunction>()(["presidency", "events", "collaborations", "communication", "other"])
+)
+export const contactVisibility = z.enum(everyMember<ContactVisibility>()(["public", "associations", "polinetwork"]))
 export const contactSchema = z.object({
   /** Chosen by the client, stable across edits. */
   id: z.uuid(),
@@ -48,9 +113,10 @@ export const contactSchema = z.object({
   visibility: contactVisibility,
   /** The representative the contact refers to: an active one when saved, flagged `stale` once they stop representing. */
   linkedSub: z.string().min(1).max(200).nullable().default(null),
-})
-/** A contact in the profile: the public ones, published with it. */
-export const publicContactSchema = contactSchema.extend({ visibility: z.literal("public") })
+}) satisfies z.ZodType<Contact>
+export const publicContactSchema = contactSchema.extend({
+  visibility: z.literal("public"),
+}) satisfies z.ZodType<PublicContact>
 export const MAX_PUBLIC_CONTACTS = 10
 export const MAX_OTHER_CONTACTS = 20
 export const profileSchema = z.object({
@@ -61,7 +127,7 @@ export const profileSchema = z.object({
   logo: httpUrl.nullable(),
   email: z.union([z.literal(""), z.email().max(320)]),
   links: z.array(linkSchema).max(30),
-  // Courses and campuses (backend#240): defaults, so that a backend that predates them still parses.
+  // Courses and campuses: defaults, for a form or a tab that leaves them out.
   /** Polimi course codes (`polimi_courses.code`), at most 20, no duplicates. Empty when `crossProgramme`. */
   courses: z
     .array(z.number().int().positive())
@@ -76,12 +142,13 @@ export const profileSchema = z.object({
     .max(MAX_PROFILE_CAMPUSES)
     .refine((values) => new Set(values).size === values.length, "List each campus once")
     .default([]),
-  /** Public contacts (backend#241), at most 10: none from a backend that predates them. */
+  /** Public contacts, at most 10. */
   contacts: z.array(publicContactSchema).max(MAX_PUBLIC_CONTACTS).default([]),
 })
+export const roleSchema = z.enum(everyMember<Role>()(["responsible", "collaborator"]))
 /**
- * A profile as `save` and `publish` send it. A dashboard tab opened before courses, or contacts, existed leaves them out: they reach
- * the backend left out, which keeps the association's current ones. An empty list clears them.
+ * A profile as `save` and `publish` send it. A dashboard tab opened before courses, or contacts, existed leaves
+ * them out: they reach the backend left out, which keeps the association's current ones. An empty list clears them.
  */
 export const profileInputSchema = profileSchema.extend({
   courses: profileSchema.shape.courses.removeDefault().optional(),
@@ -89,36 +156,6 @@ export const profileInputSchema = profileSchema.extend({
   campuses: profileSchema.shape.campuses.removeDefault().optional(),
   contacts: profileSchema.shape.contacts.removeDefault().optional(),
 })
-export const COURSE_LEVELS = ["bachelor", "master", "single-cycle"] as const
-export const SCHOOL_IDS = ["auic", "icat", "3i", "design"] as const
-/** A Politecnico course, as the profile editor offers it (`associationPortal.courses`). */
-export const catalogueCourseSchema = z.object({
-  code: z.number().int(),
-  name: z.string(),
-  level: z.enum(COURSE_LEVELS),
-  school: z.enum(SCHOOL_IDS),
-  /**
-   * As in People: "96/23" for the current courses, "270" for the older ones, kept until their students finish. A profile
-   * refers to the degree: codes with the same name, level and school are one degree. Empty from a backend without it.
-   */
-  regulation: z.string().default(""),
-  campuses: z.array(z.string()),
-  /** False for a course no longer offered: it stays on the profiles that list it, but cannot be chosen again. */
-  active: z.boolean(),
-})
-/**
- * `associationPortal.courses`: the courses still offered and those no longer offered that a profile the viewer can see
- * lists, by school, level and name; the campuses are those of the courses still offered.
- */
-export const courseCatalogueSchema = z.object({
-  courses: z.array(catalogueCourseSchema),
-  campuses: z.array(z.string()),
-})
-export type CatalogueCourse = z.infer<typeof catalogueCourseSchema>
-export type CourseCatalogue = z.infer<typeof courseCatalogueSchema>
-export const requestStatus = z.enum(["draft", "submitted", "changes", "approved", "rejected", "withdrawn"])
-export const roleSchema = z.enum(["responsible", "collaborator"])
-export const memberSchema = z.object({ sub: z.string(), name: z.string(), role: roleSchema, active: z.boolean() })
 const digitCount = (value: string) => value.replace(/\D/g, "").length
 /** An international number WhatsApp can open (`wa.me/<digits>`): a leading +, then digits and spaces. */
 export const whatsappNumberSchema = z
@@ -137,8 +174,7 @@ export const supportContactsSchema = z.object({
     .array(whatsappNumberSchema)
     .max(5)
     .refine((values) => new Set(values.map((value) => value.replace(/\D/g, ""))).size === values.length),
-})
-export type SupportContacts = z.infer<typeof supportContactsSchema>
+}) satisfies z.ZodType<PortalInput["setSupportContacts"]>
 export const accessVerificationSchema = z.discriminatedUnion("method", [
   z.object({ method: z.literal("responsible") }),
   z.object({ method: z.literal("email"), email: z.email().max(320) }),
@@ -157,138 +193,8 @@ export const accessVerificationSchema = z.discriminatedUnion("method", [
   // The applicant writes to one of PoliNetwork's support contacts, as they were when the request was sent.
   z.object({ method: z.literal("message"), channel: z.enum(["email", "whatsapp"]), to: z.string().trim().max(320) }),
 ])
-export const requesterIdentitySchema = z.object({
-  givenName: z.string().optional(),
-  familyName: z.string().optional(),
-  nameVerified: z.boolean().optional(),
-})
-export type AccessVerification = z.infer<typeof accessVerificationSchema>
-export type RequesterIdentity = z.infer<typeof requesterIdentitySchema>
-export const requestSchema = z.object({
-  id: z.uuid(),
-  redirectId: z.uuid().nullable().default(null),
-  kind: z.enum(["registration", "access", "membership", "content"]),
-  status: requestStatus,
-  by: z.string(),
-  byName: z.string(),
-  requesterIdentity: requesterIdentitySchema.optional(),
-  verification: accessVerificationSchema.optional(),
-  responsibleResponse: z.enum(["confirmed", "declined"]).optional(),
-  /** Still waiting for a responsible's answer, and some responsible can still give it; otherwise it is PoliNetwork's. */
-  awaitingResponsible: z.boolean().optional(),
-  /** Approved by accepting a responsible's invitation with the invited account, without PoliNetwork. */
-  activatedByInvite: z.boolean().optional(),
-  canConfirmAccess: z.boolean().optional(),
-  explanation: z.string(),
-  response: z.string(),
-  reply: z.string().optional(),
-  membershipSource: z.enum(["invite", "member"]).optional(),
-  staffProposal: z.boolean().optional(),
-  profile: profileSchema.nullable(),
-  targetSub: z.string().nullable(),
-  targetName: z.string().nullable(),
-  targetEmail: z.string().default(""),
-  role: roleSchema,
-  email: z.string(),
-  remove: z.boolean(),
-  accepted: z.boolean(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
-  decidedBy: z.string().nullable(),
-})
-export const eventSchema = z.object({
-  requestId: z.uuid().optional(),
-  id: z.uuid(),
-  at: z.string(),
-  actor: z.string(),
-  action: z.string(),
-  detail: z.string(),
-})
-export const summarySchema = z.object({
-  id: z.uuid(),
-  name: z.string(),
-  status: z.enum(["pending", "active", "suspended", "archived"]),
-  registered: z.boolean(),
-  published: z.boolean(),
-  /** The published profile's logo; null from a backend that predates it. */
-  logo: z.string().nullable().default(null),
-  role: roleSchema.nullable(),
-  pending: z.number(),
-  unrepresented: z.boolean(),
-  /** Deleted by the Direttivo: only approvers still see it, and may restore it. Null from an older backend. */
-  deletedAt: z.string().nullable().default(null),
-  /** The association it was merged into, for one deleted that way. */
-  mergedInto: z.uuid().nullable().default(null),
-})
-/**
- * Whether the association is open to collaborations, and the contact other associations write to (any visibility). A
- * backend that predates it answers closed.
- */
-export const collaborationSchema = z.object({
-  open: z.boolean(),
-  contactId: z.uuid().nullable(),
-  updatedAt: z.string().nullable().default(null),
-})
-export const CLOSED_COLLABORATION = { open: false, contactId: null, updatedAt: null }
-export const detailSchema = summarySchema.extend({
-  revision: z.number().int(),
-  profile: profileSchema,
-  publishedProfile: profileSchema.nullable(),
-  /**
-   * For the association's representatives and the Direttivo, empty for anyone else: its contacts, public ones as in the
-   * working profile, each `stale` once its linked representative stopped representing the association.
-   */
-  contacts: z.array(contactSchema.extend({ stale: z.boolean().default(false) })).default([]),
-  collaboration: collaborationSchema.default(CLOSED_COLLABORATION),
-  members: z.array(memberSchema),
-  requests: z.array(requestSchema),
-  events: z.array(eventSchema),
-  notes: z.string().nullable(),
-  canEdit: z.boolean(),
-  canSubmit: z.boolean(),
-  canManage: z.boolean(),
-  operator: z.boolean(),
-})
-export const dashboardSchema = z.object({
-  operator: z.boolean(),
-  associations: z.array(summarySchema),
-  requests: z.array(requestSchema.extend({ associationId: z.uuid(), associationName: z.string() })),
-})
-/** A contact as the directory lists it: what the viewer may see, the visibility when the backend names it. */
-const directoryContactSchema = contactSchema
-  .omit({ linkedSub: true })
-  .extend({ visibility: contactVisibility.optional() })
-export const directorySchema = z.array(
-  // `logo`: null from a backend that predates it.
-  z.object({
-    id: z.uuid(),
-    name: z.string(),
-    logo: z.string().nullable().default(null),
-    revision: z.number(),
-    // The published profile's courses and campuses; none from a backend that predates them.
-    courses: z.array(z.number()).default([]),
-    crossProgramme: z.boolean().default(false),
-    campuses: z.array(z.string()).default([]),
-    canAskResponsible: z.boolean().optional(),
-    /**
-     * Only the contacts this viewer may see, as the backend filters them: public ones of the published profile for
-     * everyone, `associations` ones too for a representative of an active association, all of them for its own
-     * representatives and the Direttivo. None from a backend that predates them.
-     */
-    contacts: z.array(directoryContactSchema).default([]),
-    /** `contactId` only when that contact is among `contacts`; also read from a `contact` the backend may send whole. */
-    collaboration: z
-      .object({
-        open: z.boolean(),
-        contactId: z.uuid().nullable().optional(),
-        contact: z.object({ id: z.uuid() }).nullable().optional(),
-      })
-      .transform(({ open, contactId, contact }) => ({ open, contactId: contactId ?? contact?.id ?? null }))
-      .default({ open: false, contactId: null }),
-  })
-)
 const commandUuid = z.uuid().transform((id) => id.toLowerCase())
-export const refSchema = z.object({ id: commandUuid })
+export const refSchema = z.object({ id: commandUuid }) satisfies z.ZodType<PortalInput["get"]>
 /** The logo upload: the association's id and a PNG or JPEG of at most 1 MiB. */
 export const LOGO_MAX_BYTES = 1024 * 1024
 export const logoFormSchema = z.instanceof(FormData).transform((form, ctx) => {
@@ -328,7 +234,7 @@ export const createSchema = z.object({
   explanation: reason,
   submit: z.boolean(),
   commandId: commandUuid,
-})
+}) satisfies z.ZodType<PortalInput["create"]>
 const base = { id: commandUuid, revision: z.number().int().nonnegative(), commandId: commandUuid }
 export const saveProfileSchema = z.object({
   ...base,
@@ -407,7 +313,7 @@ export const commandSchema = z.discriminatedUnion("action", [
   z.object({ ...base, action: z.literal("delete"), reason }),
   /** Brings a deleted association back, archived. */
   z.object({ ...base, action: z.literal("restore"), reason }),
-])
+]) satisfies z.ZodType<PortalInput["command"]>
 /** Commands only approvers may send (`associations:review`); every other action is an applicant action. */
 export const operatorActions = [
   "redirect",
@@ -422,7 +328,7 @@ export const operatorActions = [
   "merge",
   "delete",
   "restore",
-] as const
+] as const satisfies readonly Command["action"][]
 export const applicantActions = [
   "save",
   "submit",
@@ -436,20 +342,72 @@ export const applicantActions = [
   // The backend lets operators send these too: they go through the same function.
   "contacts",
   "collaboration",
-] as const
-type Uncovered = Exclude<Command["action"], (typeof operatorActions)[number] | (typeof applicantActions)[number]>
-// Compile error if `commandSchema` gains an action that is in neither list.
+] as const satisfies readonly Command["action"][]
+type Uncovered = Exclude<
+  PortalInput["command"]["action"],
+  (typeof operatorActions)[number] | (typeof applicantActions)[number]
+>
+// Compile error if the backend gains a command that is in neither list, or that `commandSchema` lacks.
 export const actionsCovered: [Uncovered] extends [never] ? true : never = true
 const operatorSet = new Set<string>(operatorActions)
 const applicantSet = new Set<string>(applicantActions)
 export const isOperatorAction = (action: string) => operatorSet.has(action)
 export const isApplicantAction = (action: string) => applicantSet.has(action)
 export const invitationFlowSchema = z.object({ invite: z.uuid() })
-export const inviteSchema = z.object({ token: z.string().min(32).max(128) })
-export const invitationSchema = z.object({ associationName: z.string(), role: roleSchema, expiresAt: z.string() })
-// Calendar events, as the backend's `associationEvents` router defines them (`src/associations/contract.ts`). An
-// association proposes them; they reach the website only once PoliNetwork approves them.
-export const eventStatus = z.enum(["draft", "submitted", "changes_requested", "approved", "rejected", "cancelled"])
+export const inviteSchema = z.object({ token: z.string().min(32).max(128) }) satisfies z.ZodType<
+  PortalInput["invitation"]
+>
+
+// Calendar events (`associationEvents`). An association proposes them; they reach the website only once PoliNetwork
+// approves them.
+/**
+ * An event as the viewer sees it. `associationId` is null for PoliNetwork's own event, which `associationName` then names
+ * "PoliNetwork". `organizerConsent`: for an event the Direttivo prepared for an association, that association's answer,
+ * which publication always needs. `published`: the version on the website's calendar, as PoliNetwork last approved it,
+ * with the co-organizers credited there; it stays online while a change is prepared and reviewed. `coOrganizer`: the
+ * viewer represents an invited association only, and reads the event once it has been sent. `canPublish`: the Direttivo
+ * may put its own event online at once, asking and emailing no one.
+ */
+export type CalendarEvent = EventsOutput["get"]
+export type EventStatus = CalendarEvent["status"]
+/** Who prepares and sends an event: the association's representatives, or PoliNetwork's Direttivo. */
+export type EventManager = CalendarEvent["managedBy"]
+export type EventContent = CalendarEvent["content"]
+/**
+ * A status change, or a comment that leaves the status as it is. `deleted` records who deleted the event and why.
+ * `collaboration` is a co-organizer's answer to its invitation; `restored` is PoliNetwork refusing a change to a
+ * published event, whose approved version comes back.
+ */
+export type EventTransition = CalendarEvent["transitions"][number]
+/**
+ * A co-organizer's answer for the current submission. `legacy`: added before co-organizers were asked, so it counts as
+ * confirmed until the event is sent to PoliNetwork again. `polinetwork`: the Direttivo published its own event without
+ * waiting for this association, which is credited all the same.
+ */
+export type EventCollaborationDecision = NonNullable<CalendarEvent["coOrganizers"][number]["decision"]>
+/**
+ * The answers that credit an association on the website, as the backend counts them: a confirmation, a co-organizer
+ * added before they were asked (`legacy`) or credited by the Direttivo without asking (`polinetwork`). The backend
+ * exposes only the answers, so a new one must be placed here.
+ */
+const creditingDecisions = {
+  confirmed: true,
+  legacy: true,
+  polinetwork: true,
+  declined: false,
+} satisfies Record<EventCollaborationDecision, boolean>
+export const credits = (decision: EventCollaborationDecision | null | undefined) =>
+  !!decision && creditingDecisions[decision]
+
+export const EVENT_STATUSES = everyMember<EventStatus>()([
+  "draft",
+  "submitted",
+  "changes_requested",
+  "approved",
+  "rejected",
+  "cancelled",
+])
+export const eventStatus = z.enum(EVENT_STATUSES)
 /** At most milliseconds, as the backend stores them. */
 const eventTime = z.iso
   .datetime({ offset: true })
@@ -467,104 +425,21 @@ export const eventContentSchema = z.object({
   poster: httpUrl.nullable(),
   /** Other registered associations invited to co-organize the event. */
   coOrganizerIds: z.array(commandUuid).max(10),
-})
-export const eventTransitionSchema = z.object({
-  id: z.uuid(),
-  /**
-   * A status change, or a comment that leaves the status as it is. `deleted` records who deleted the event and why.
-   * `collaboration` is a co-organizer's answer to its invitation; `restored` is PoliNetwork refusing a change to a
-   * published event, whose approved version comes back.
-   */
-  kind: z.enum(["transition", "comment", "deleted", "collaboration", "restored"]),
-  from: eventStatus.nullable(),
-  to: eventStatus.nullable(),
-  at: z.string(),
-  actorName: z.string(),
-  note: z.string(),
-  /** Only operators see internal notes. */
-  internal: z.boolean(),
-})
-/**
- * A co-organizer's answer for the current submission. `legacy`: added before co-organizers were asked, so it counts as
- * confirmed until the event is sent to PoliNetwork again. `polinetwork`: the Direttivo published its own event without
- * waiting for this association, which is credited all the same.
- */
-export const eventCollaborationDecision = z.enum(["confirmed", "declined", "legacy", "polinetwork"])
-export type EventCollaborationDecision = z.infer<typeof eventCollaborationDecision>
-
-/** Who prepares and sends an event: the association's representatives, or PoliNetwork's Direttivo. */
-export const eventManager = z.enum(["association", "polinetwork"])
-export const calendarEventSchema = z.object({
-  id: z.uuid(),
-  /** Null for PoliNetwork's own event, which `associationName` then names "PoliNetwork". */
-  associationId: z.uuid().nullable(),
-  associationName: z.string(),
-  managedBy: eventManager.default("association"),
-  /**
-   * For an event the Direttivo prepared for an association: that association's answer, which publication always needs.
-   * Null otherwise.
-   */
-  organizerConsent: z
-    .object({ decision: eventCollaborationDecision.nullable(), canRespond: z.boolean() })
-    .nullable()
-    .default(null),
-  coOrganizers: z.array(
-    z.object({
-      id: z.uuid(),
-      name: z.string(),
-      decision: eventCollaborationDecision.nullable().default(null),
-      canRespond: z.boolean().default(false),
-    })
-  ),
-  status: eventStatus,
-  revision: z.number().int(),
-  content: eventContentSchema,
-  createdByName: z.string(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
-  transitions: z.array(eventTransitionSchema),
-  /**
-   * The version on the website's calendar, as PoliNetwork last approved it, with the co-organizers credited there (those
-   * that confirmed). It stays online while a change is prepared and reviewed, until it is approved, cancelled or
-   * deleted. Null when the event was never approved.
-   */
-  published: z
-    .object({
-      content: eventContentSchema,
-      approvedAt: z.string(),
-      coOrganizers: z.array(z.object({ id: z.uuid(), name: z.string() })),
-    })
-    .nullable()
-    .default(null),
-  /**
-   * The viewer represents an invited association only (a co-organizer, or the organizer of an event the Direttivo
-   * prepared). Invited associations see an event, read-only, once it has been sent for the first time.
-   */
-  coOrganizer: z.boolean(),
-  canEdit: z.boolean(),
-  canSubmit: z.boolean(),
-  canWithdraw: z.boolean(),
-  /**
-   * The Direttivo publishes its own event at once: no association is asked or emailed, and those that have not answered
-   * are credited (`polinetwork`).
-   */
-  canPublish: z.boolean().default(false),
-  canCancel: z.boolean(),
-  canDelete: z.boolean(),
-  canComment: z.boolean(),
-  operator: z.boolean(),
-})
-export const calendarEventListSchema = z.array(calendarEventSchema)
-export const eventListSchema = z.object({ associationId: commandUuid })
-export const eventQueueSchema = z.object({ status: eventStatus.optional() })
+}) satisfies z.ZodType<EventContent>
+export const eventListSchema = z.object({ associationId: commandUuid }) satisfies z.ZodType<EventsInput["list"]>
+export const eventQueueSchema = z.object({ status: eventStatus.optional() }) satisfies z.ZodType<EventsInput["queue"]>
 /** The client picks the event's ID, so a retried creation finds the event it already made. */
-export const eventCreateSchema = z.object({ id: commandUuid, associationId: commandUuid, content: eventContentSchema })
+export const eventCreateSchema = z.object({
+  id: commandUuid,
+  associationId: commandUuid,
+  content: eventContentSchema,
+}) satisfies z.ZodType<EventsInput["create"]>
 /** The Direttivo's own event: organized by PoliNetwork (`associationId: null`) or by an active association. */
 export const eventCreateAsPoliNetworkSchema = z.object({
   id: commandUuid,
   associationId: commandUuid.nullable(),
   content: eventContentSchema,
-})
+}) satisfies z.ZodType<EventsInput["createAsPoliNetwork"]>
 const eventBase = { id: commandUuid, revision: z.number().int().nonnegative() }
 const note = storedText(z.string().trim().max(4000))
 export const eventCommandSchema = z.discriminatedUnion("action", [
@@ -594,21 +469,32 @@ export const eventCommandSchema = z.discriminatedUnion("action", [
   z.object({ ...eventBase, action: z.literal("cancel"), note }),
   z.object({ ...eventBase, action: z.literal("delete"), note }),
   z.object({ ...eventBase, action: z.literal("comment"), note: reason, internal: z.boolean() }),
-])
+]) satisfies z.ZodType<EventsInput["command"]>
 /**
  * Event commands only approvers send (`reviewPortalEvent`). Cancel, delete and comment are open to both sides: an
  * operator sends them through the review function too, the only one that may carry an internal note.
  */
-export const eventOperatorActions = ["changes", "approve", "reject", "publish"] as const
-export const eventRepresentativeActions = ["save", "submit", "withdraw", "respondCollaboration"] as const
-export const eventSharedActions = ["cancel", "delete", "comment"] as const
+export const eventOperatorActions = [
+  "changes",
+  "approve",
+  "reject",
+  "publish",
+] as const satisfies readonly EventAction[]
+export const eventRepresentativeActions = [
+  "save",
+  "submit",
+  "withdraw",
+  "respondCollaboration",
+] as const satisfies readonly EventAction[]
+export const eventSharedActions = ["cancel", "delete", "comment"] as const satisfies readonly EventAction[]
+type EventAction = EventCommand["action"]
 type UncoveredEvent = Exclude<
-  EventCommand["action"],
+  EventsInput["command"]["action"],
   | (typeof eventOperatorActions)[number]
   | (typeof eventRepresentativeActions)[number]
   | (typeof eventSharedActions)[number]
 >
-// Compile error if `eventCommandSchema` gains an action that is in no list.
+// Compile error if the backend gains an event command that is in no list, or that `eventCommandSchema` lacks.
 export const eventActionsCovered: [UncoveredEvent] extends [never] ? true : never = true
 const eventOperatorSet = new Set<string>(eventOperatorActions)
 const eventRepresentativeSet = new Set<string>([...eventRepresentativeActions, ...eventSharedActions])
@@ -646,22 +532,6 @@ export const posterFormSchema = z.instanceof(FormData).transform((form, ctx) => 
   }
   return form
 })
-export type Profile = z.infer<typeof profileSchema>
-export type Contact = z.infer<typeof contactSchema>
-export type PublicContact = z.infer<typeof publicContactSchema>
-export type ContactFunction = z.infer<typeof contactFunction>
-export type ContactVisibility = z.infer<typeof contactVisibility>
-export type Collaboration = z.infer<typeof collaborationSchema>
-export type DirectoryEntry = z.infer<typeof directorySchema>[number]
-export type Request = z.infer<typeof requestSchema>
-export type Detail = z.infer<typeof detailSchema>
 export type ProfileInput = z.infer<typeof profileInputSchema>
 export type Command = z.infer<typeof commandSchema>
-export type Member = z.infer<typeof memberSchema>
-export type Event = z.infer<typeof eventSchema>
-export type EventStatus = z.infer<typeof eventStatus>
-export type EventManager = z.infer<typeof eventManager>
-export type EventContent = z.infer<typeof eventContentSchema>
-export type EventTransition = z.infer<typeof eventTransitionSchema>
 export type EventCommand = z.infer<typeof eventCommandSchema>
-export type CalendarEvent = z.infer<typeof calendarEventSchema>

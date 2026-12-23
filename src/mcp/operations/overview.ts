@@ -17,7 +17,7 @@ export const overviewOperations = [
     guard: "adminMiddleware",
     input: overviewAreaInput,
     description:
-      "One area's headline number and small chart, as on its Overview card: totals only, no names. `key` is the area's own total (volunteers, active soci, associations, groups). Status forbidden without its read permission.",
+      "One area's headline number and small chart, as on its Overview card: totals only, no names. `key` is the area's own total (volunteers, active soci, associations, groups); `trend`, for people and telegram, is the volunteers or the groups at the end of each month. Status forbidden without its read permission.",
   }),
   read("overview.telegramUsers.history", getTelegramUserHistory, {
     guard: "adminMiddleware",

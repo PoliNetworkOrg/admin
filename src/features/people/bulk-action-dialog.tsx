@@ -14,7 +14,6 @@ import {
   RadioCard,
   RadioCardGroup,
   SelectField,
-  SensitiveDetails,
   Spinner,
 } from "@/components/primitives"
 import { appToast } from "@/components/shell"
@@ -29,8 +28,8 @@ import { errorMessage, useLoaded } from "./people-hooks"
 import { revokePersonInvites, sendPersonInvites } from "./people-invites.functions"
 import { addTeamMembers, getTeams } from "./people-teams.functions"
 import { assignAdmins } from "./people-write.functions"
+import { BULK_MAX } from "./people.validation"
 import {
-  BULK_MAX,
   type CapoSummary,
   type PersonBulkRow,
   type PersonRow,
@@ -38,7 +37,7 @@ import {
   type TeamId,
   type TeamRole,
   type TeamSummary,
-} from "./people.contract"
+} from "./types"
 
 const NONE = "none"
 
@@ -283,7 +282,7 @@ export function BulkActionDialog({
     if (tooMany)
       return (
         <InlineAlert tone="warning">
-          <SensitiveDetails>{`${pluralize(ids.length, "person")} selected: act on at most ${BULK_MAX} at a time. Narrow the selection with a filter.`}</SensitiveDetails>
+          {`${pluralize(ids.length, "person")} selected: act on at most ${BULK_MAX} at a time. Narrow the selection with a filter.`}
         </InlineAlert>
       )
     if (current.step === "results") {
@@ -296,9 +295,7 @@ export function BulkActionDialog({
       const shown = resultRows(rows)
       return (
         <>
-          <p className="text-[14px]">
-            <SensitiveDetails>{summary(shown, "result")}</SensitiveDetails>
-          </p>
+          <p className="text-[14px]">{summary(shown, "result")}</p>
           {action === "invite" || action === "resend" ? (
             <InviteSendingNote queued={current.outcome.queued} estimatedSeconds={current.outcome.estimatedSeconds} />
           ) : null}
@@ -311,9 +308,7 @@ export function BulkActionDialog({
       return (
         <>
           <p className="text-[14px]">
-            <SensitiveDetails>
-              {`${ready.length ? copy.will(ready.length) : "Nothing to do for this selection."} ${summary(rows, "preview")}`}
-            </SensitiveDetails>
+            {`${ready.length ? copy.will(ready.length) : "Nothing to do for this selection."} ${summary(rows, "preview")}`}
           </p>
           <ResultRows rows={resultRows(rows)} mode="preview" />
         </>
@@ -324,14 +319,12 @@ export function BulkActionDialog({
         <InlineAlert>Couldn't check the selection. Close this dialog and try again.</InlineAlert>
       ) : (
         <div role="status" className="flex items-center gap-2 text-sm">
-          <Spinner /> Checking <SensitiveDetails>{pluralize(ids.length, "person")}</SensitiveDetails>…
+          <Spinner /> Checking {pluralize(ids.length, "person")}…
         </div>
       )
     return (
       <>
-        <p className="text-[14px]">
-          <SensitiveDetails>{`${pluralize(ids.length, "person")} selected.`}</SensitiveDetails>
-        </p>
+        <p className="text-[14px]">{`${pluralize(ids.length, "person")} selected.`}</p>
         {action === "team" ? (
           <FormField
             label="Team"

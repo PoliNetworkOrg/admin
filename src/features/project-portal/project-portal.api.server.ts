@@ -1,81 +1,90 @@
-import { z } from "zod"
-
 import { env } from "@/env"
-import { createUntypedBackendClient } from "@/server/backend.server"
+import type { ApiInput, ApiOutput } from "@/lib/api/types"
+import { createBackendClient } from "@/server/backend.server"
 import { agentPermissions } from "@/server/permissions"
 
-import * as C from "./project-portal.contract"
 import { fakeProjectPortalApi } from "./project-portal.fake.server"
 
 type Context = {
   session: { accessToken: string | null; user: { sub: string; name: string; email: string } }
   agentMode: boolean
 }
-const projectResult = z.object({ projectId: z.number().int() })
-const ownerResult = z.object({ projectId: z.number().int(), sub: z.string() })
-const count = z.number().int()
 
-/**
- * The backend's `web.projectPortal`, each response parsed with the contract. Agent mode without a backend token answers
- * from the fake (`AGENT_PROJECT_ROLE`).
- */
-export function projectPortalApi(context: Context) {
+type Input = ApiInput["web"]["projectPortal"]
+type Output = ApiOutput["web"]["projectPortal"]
+
+/** The backend's `web.projectPortal`, one method per procedure; the agent-mode fake implements the same. */
+export type ProjectPortalApi = {
+  directory: () => Promise<Output["directory"]>
+  counts: () => Promise<Output["counts"]>
+  mine: () => Promise<Output["mine"]>
+  home: () => Promise<Output["home"]>
+  get: (input: Input["get"]) => Promise<Output["get"]>
+  request: (input: Input["request"]) => Promise<Output["request"]>
+  supportContacts: () => Promise<Output["supportContacts"]>
+  claim: (input: Input["claim"]) => Promise<Output["claim"]>
+  withdraw: (input: Input["withdraw"]) => Promise<Output["withdraw"]>
+  leave: (input: Input["leave"]) => Promise<Output["leave"]>
+  saveCreation: (input: Input["saveCreation"]) => Promise<Output["saveCreation"]>
+  saveChange: (input: Input["saveChange"]) => Promise<Output["saveChange"]>
+  submit: (input: Input["submit"]) => Promise<Output["submit"]>
+  /**
+   * FormData `{ requestId, file, revision? }`: the backend checks the image and saves it in the draft at once.
+   * `revision`: the draft's as the client read it (`STALE_REVISION` when it changed since).
+   */
+  uploadLogo: (input: Input["uploadLogo"]) => Promise<Output["uploadLogo"]>
+  reviewList: (input: Input["review"]["list"]) => Promise<Output["review"]["list"]>
+  reviewGet: (input: Input["review"]["get"]) => Promise<Output["review"]["get"]>
+  approve: (input: Input["review"]["approve"]) => Promise<Output["review"]["approve"]>
+  reject: (input: Input["review"]["reject"]) => Promise<Output["review"]["reject"]>
+  /** `claim`: the one the request became, waiting for the IT Lead; null when the requester already manages the project. */
+  markDuplicate: (input: Input["review"]["markDuplicate"]) => Promise<Output["review"]["markDuplicate"]>
+  pendingCount: () => Promise<Output["review"]["pendingCount"]>
+  setSupportContacts: (input: Input["review"]["setSupportContacts"]) => Promise<Output["review"]["setSupportContacts"]>
+  owners: (input: Input["owners"]["list"]) => Promise<Output["owners"]["list"]>
+  addOwner: (input: Input["owners"]["add"]) => Promise<Output["owners"]["add"]>
+  removeOwner: (input: Input["owners"]["remove"]) => Promise<Output["owners"]["remove"]>
+  invitation: (input: Input["invitation"]) => Promise<Output["invitation"]>
+  invites: (input: Input["invites"]["list"]) => Promise<Output["invites"]["list"]>
+  invite: (input: Input["invites"]["create"]) => Promise<Output["invites"]["create"]>
+  revokeInvite: (input: Input["invites"]["revoke"]) => Promise<Output["invites"]["revoke"]>
+  acceptInvite: (input: Input["invites"]["accept"]) => Promise<Output["invites"]["accept"]>
+}
+
+/** The typed client's procedures. Agent mode without a backend token answers from the fake (`AGENT_PROJECT_ROLE`). */
+export function projectPortalApi(context: Context): ProjectPortalApi {
   if (context.agentMode && !env.AGENT_BACKEND_TOKEN)
     return fakeProjectPortalApi(context.session.user, agentPermissions(env.AGENT_PERMISSIONS), env.AGENT_PROJECT_ROLE)
-  const client = createUntypedBackendClient(context.session.accessToken)
+  const portal = createBackendClient(context.session.accessToken).web.projectPortal
   return {
-    directory: async () => C.directorySchema.parse(await client.query("web.projectPortal.directory")),
-    mine: async () => C.mineSchema.parse(await client.query("web.projectPortal.mine")),
-    home: async () => C.homeSchema.parse(await client.query("web.projectPortal.home")),
-    get: async (input: z.infer<typeof C.projectRefSchema>) =>
-      C.projectDetailSchema.parse(await client.query("web.projectPortal.get", input)),
-    request: async (input: z.infer<typeof C.requestRefSchema>) =>
-      C.requestDetailSchema.parse(await client.query("web.projectPortal.request", input)),
-    supportContacts: async () =>
-      C.projectSupportContactsSchema.parse(await client.query("web.projectPortal.supportContacts")),
-    claim: async (input: z.infer<typeof C.claimSchema>) =>
-      C.myRequestSchema.parse(await client.mutation("web.projectPortal.claim", input)),
-    withdraw: async (input: z.infer<typeof C.withdrawSchema>) =>
-      C.requestResultSchema.parse(await client.mutation("web.projectPortal.withdraw", input)),
-    leave: async (input: z.infer<typeof C.projectRefSchema>) =>
-      projectResult.parse(await client.mutation("web.projectPortal.leave", input)),
-    saveCreation: async (input: z.input<typeof C.saveCreationSchema>) =>
-      C.requestDetailSchema.parse(await client.mutation("web.projectPortal.saveCreation", input)),
-    saveChange: async (input: z.input<typeof C.saveChangeSchema>) =>
-      C.requestDetailSchema.parse(await client.mutation("web.projectPortal.saveChange", input)),
-    submit: async (input: z.input<typeof C.submitSchema>) =>
-      C.requestResultSchema.parse(await client.mutation("web.projectPortal.submit", input)),
-    /** FormData `{ requestId, file, revision? }`: the backend checks the image and saves it in the draft at once. */
-    uploadLogo: async (input: FormData) =>
-      C.uploadLogoResultSchema.parse(await client.mutation("web.projectPortal.uploadLogo", input)),
-    reviewList: async (input: z.infer<typeof C.reviewFilterSchema>) =>
-      C.reviewListSchema.parse(await client.query("web.projectPortal.review.list", input)),
-    reviewGet: async (input: z.infer<typeof C.requestRefSchema>) =>
-      C.reviewDetailSchema.parse(await client.query("web.projectPortal.review.get", input)),
-    approve: async (input: z.infer<typeof C.approveSchema>) =>
-      C.requestResultSchema.parse(await client.mutation("web.projectPortal.review.approve", input)),
-    reject: async (input: z.infer<typeof C.rejectSchema>) =>
-      C.requestResultSchema.parse(await client.mutation("web.projectPortal.review.reject", input)),
-    markDuplicate: async (input: z.infer<typeof C.markDuplicateSchema>) =>
-      C.markDuplicateResultSchema.parse(await client.mutation("web.projectPortal.review.markDuplicate", input)),
-    pendingCount: async () => count.parse(await client.query("web.projectPortal.review.pendingCount")),
-    setSupportContacts: async (input: C.ProjectSupportContacts) =>
-      C.projectSupportContactsSchema.parse(await client.mutation("web.projectPortal.review.setSupportContacts", input)),
-    owners: async (input: z.infer<typeof C.projectRefSchema>) =>
-      z.array(C.reviewOwnerSchema).parse(await client.query("web.projectPortal.owners.list", input)),
-    addOwner: async (input: z.infer<typeof C.addOwnerSchema>) =>
-      ownerResult.parse(await client.mutation("web.projectPortal.owners.add", input)),
-    removeOwner: async (input: z.infer<typeof C.removeOwnerSchema>) =>
-      ownerResult.parse(await client.mutation("web.projectPortal.owners.remove", input)),
-    invitation: async (input: z.infer<typeof C.invitationRefSchema>) =>
-      C.invitationSchema.parse(await client.query("web.projectPortal.invitation", input)),
-    invites: async (input: z.infer<typeof C.projectRefSchema>) =>
-      z.array(C.projectInviteSchema).parse(await client.query("web.projectPortal.invites.list", input)),
-    invite: async (input: z.infer<typeof C.createInviteSchema>) =>
-      C.projectInviteSchema.parse(await client.mutation("web.projectPortal.invites.create", input)),
-    revokeInvite: async (input: z.infer<typeof C.inviteRefSchema>) =>
-      C.revokeInviteResultSchema.parse(await client.mutation("web.projectPortal.invites.revoke", input)),
-    acceptInvite: async (input: z.input<typeof C.acceptInviteSchema>) =>
-      C.acceptInviteResultSchema.parse(await client.mutation("web.projectPortal.invites.accept", input)),
+    directory: () => portal.directory.query(),
+    counts: () => portal.counts.query(),
+    mine: () => portal.mine.query(),
+    home: () => portal.home.query(),
+    get: (input) => portal.get.query(input),
+    request: (input) => portal.request.query(input),
+    supportContacts: () => portal.supportContacts.query(),
+    claim: (input) => portal.claim.mutate(input),
+    withdraw: (input) => portal.withdraw.mutate(input),
+    leave: (input) => portal.leave.mutate(input),
+    saveCreation: (input) => portal.saveCreation.mutate(input),
+    saveChange: (input) => portal.saveChange.mutate(input),
+    submit: (input) => portal.submit.mutate(input),
+    uploadLogo: (input) => portal.uploadLogo.mutate(input),
+    reviewList: (input) => portal.review.list.query(input),
+    reviewGet: (input) => portal.review.get.query(input),
+    approve: (input) => portal.review.approve.mutate(input),
+    reject: (input) => portal.review.reject.mutate(input),
+    markDuplicate: (input) => portal.review.markDuplicate.mutate(input),
+    pendingCount: () => portal.review.pendingCount.query(),
+    setSupportContacts: (input) => portal.review.setSupportContacts.mutate(input),
+    owners: (input) => portal.owners.list.query(input),
+    addOwner: (input) => portal.owners.add.mutate(input),
+    removeOwner: (input) => portal.owners.remove.mutate(input),
+    invitation: (input) => portal.invitation.query(input),
+    invites: (input) => portal.invites.list.query(input),
+    invite: (input) => portal.invites.create.mutate(input),
+    revokeInvite: (input) => portal.invites.revoke.mutate(input),
+    acceptInvite: (input) => portal.invites.accept.mutate(input),
   }
 }
