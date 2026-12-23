@@ -19,13 +19,34 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   `:rectify`). Soci reads use `sociReadMiddleware` (`soci:read`).
   The backend independently checks every procedure. `context.backend` forwards a bearer token, never cookies.
 - **Features** (`src/features/<area>/`): pages, dialogs, validation and `*.functions.ts` server functions.
+- **Telegram moderation** (`src/features/telegram/moderation/`, Telegram › Moderation): the cards the bot posts for
+  moderators (user reports, campaign spam reviews, messages sent with a grant), through `moderationApi(context)`, which
+  calls the backend's `tg.moderation.*` and `tg.auditLog.list` through the typed client (types in `moderation.types.ts`,
+  inputs in `moderation.validation.ts`) and serves `moderation.fake.server.ts` in agent mode (`AGENT_BACKEND_TOKEN`
+  calls a local backend instead). Any of `MODERATION_PERMISSIONS` opens the cards; `tg:audit:read` opens the log. A
+  button is pressed in the bot, as the caller's linked Telegram account and with its checks: the page shows
+  `item.actions` and never decides who may act. An action the dashboard doesn't know has no button and an unknown
+  outcome reads as Handled, until the package is bumped. `act` answers with an `error` when nothing was done, or returns
+  a `refusal` when the backend refused before asking the bot; after a `timeout`, or anything it throws (a lost answer),
+  the bot may still do it, so never retry it automatically.
+- **Live updates** (`src/features/live/`): what the bot or the website changes reaches an open page at once. The browser
+  opens a WebSocket on `/api/live` while its tab is visible (`LiveProvider`, `admin:access`); the route checks the Origin
+  and the session, then `live.server.ts` opens one to the backend's `/dashboard` namespace with the user's token. Only
+  the topic that changed travels (`LIVE_TOPICS`, the backend's `LiveTopic`), never data: `useLiveReload(topics, hold)`
+  reloads the page through its loader, at most every 2 s, and waits while `hold` is true (an open dialog, an action
+  running, older pages loaded). A page showing something the bot changes calls it, with `topics` in a constant. The
+  shell's counts read again only the one that changed (`useLivePending`, `LIVE_COUNTS`). The backend cuts the connection
+  when the access token expires, so the browser connects again every few minutes, reads everything again, and the open
+  tab counts as activity for the session. Nitro would accept a WebSocket on every path:
+  `src/server/websocket-upgrades.ts` refuses all but this one. Agent mode connects but hears nothing without
+  `AGENT_BACKEND_TOKEN`.
 - **Microsoft 365**: read the member directory with `azure:members:read`, and list groups and their members with
   `azure:groups:read`, both read-only. Group membership is never edited from the dashboard: admitting a socio (People ›
   Soci) adds only that socio's account to Soci, new or existing, from which the IdP derives the Socio role, so adding or
   removing anyone in a group would grant or revoke IdP roles. Nothing else about users or groups can be edited from
   Microsoft 365's pages.
-- **People** (`src/features/people/`): every page reads and writes through `peopleApi(context)`, which parses the
-  backend's `people.*` responses with `people.contract.ts` (a copy of the backend's) and, in agent mode, uses the
+- **People** (`src/features/people/`): every page reads and writes through `peopleApi(context)`, which calls the
+  backend's `people.*` through the typed client (types in `types.ts`, inputs in `people.validation.ts`) and, in agent mode, uses the
   in-memory fake (`AGENT_PERMISSIONS`, `AGENT_PERSON` pick the viewer). A person's roles are assignments (Admin, Capo
   Admin, team member or Lead, nothing else): `pending` until the record is linked to an account, then held by
   PoliNetwork Auth, which may refuse a change; pages show each assignment's status and Auth's refusal word for word.
@@ -47,8 +68,8 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   only open their sections. Census is an unconnected mockup (#138): static sample data from `mockup-data.ts`, no server
   functions, disabled actions and a `MockupBanner`, gated by `people:read`, to be rebuilt in Phase 3 (#145). Handoff
   notes, decisions and the plan: `docs/people/`.
-- **Soci** (`src/features/soci/`, People's Soci group): the Libro Soci, through `sociApi(context)`, which parses the
-  backend's `soci.*` responses with `soci.contract.ts` (a copy of the backend's) and serves `soci.fake.server.ts` in agent
+- **Soci** (`src/features/soci/`, People's Soci group): the Libro Soci, through `sociApi(context)`, which calls the
+  backend's `soci.*` through the typed client (types in `types.ts`, inputs in `soci.validation.ts`) and serves `soci.fake.server.ts` in agent
   mode. `soci:read` opens Register and the socio pages, `soci:write` admits (a new Microsoft 365 account in Soci, or an
   existing PoliNetwork account found by address and added to Soci, then the record), registers an account already in
   Soci, edits and changes member numbers, which moved here from Microsoft 365 › Members. Soci › Fees reviews uploaded transfer receipts (Confirm, Reject) and marks fees as paid, also from the socio
@@ -61,7 +82,8 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   account's choices ("Not a socio", passkey dismissed, `doneSince`) are the backend's `me.updateChecklist`.
   `AGENT_TELEGRAM_ID=none` previews an account without Telegram.
 - **Regolamenti** (`src/features/regulations/`): every PoliNetwork document, through `regulationsApi(context)`, which
-  parses the backend's `regulations.*` responses with `regulations.contract.ts` (a copy of the backend's) and, in agent
+  calls the backend's `regulations.*` through the typed client (`regulations.types.ts`, inputs in
+  `regulations.validation.ts`) and, in agent
   mode, serves `regulations.fake.server.ts` with a local Hocuspocus and `xelatex` (`AGENT_BACKEND_TOKEN` calls a local
   backend instead; `AGENT_REGULATIONS_ASSIGNMENTS=true` makes an account without `regulations:read` a member of the
   sample drafts). Documenti groups documents by `kind`: regolamenti (the RRI's procedure `rri`), documenti generali
@@ -83,16 +105,32 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   caller (bearer access token plus the MCP client's ID token), each operation in `src/mcp/operations/<area>.ts` behind
   its own middleware. `src/mcp/client/` is the downloadable stdio bridge (`pnpm mcp:build`): Node only, nothing from
   the admin's server code; Account › Sign-in & security links it.
+- **Backend types**: every procedure goes through the typed client (`context.backend`, or `createBackendClient` in a
+  feature's `*.api.server.ts`), with types from `AppRouter` (`ApiInput`/`ApiOutput` in `src/lib/api/types.ts`); never
+  copy the backend's shapes. Zod schemas validate the dashboard's own inputs, `satisfies z.ZodType<ApiInput[…]>`, and a
+  list the UI iterates uses `everyMember` (`src/lib/api/every-member.ts`), so a backend change fails the build.
 - **Overview** (`src/features/dashboard/`): key figures, what waits for the user, and a card per area. `getOverviewArea`
-  aggregates one area on the server (`overview-areas.server.ts` loads, `overview-areas.ts` counts) and returns only
-  totals. What waits comes from `loadPendingCounts`, which the shell's badges and To do share.
-- **Privacy mode** (`src/components/primitives/sensitive.tsx`, `src/lib/privacy.ts`): personal data and totals are
-  replaced and blurred. Every new name, contact, identifier or total goes through `Sensitive` or its helpers; what counts
-  as sensitive is in `docs/design.md`. It changes no permission.
+  aggregates one area on the server (`overview-areas.server.ts` calls the backend's count procedures, never its lists;
+  `overview-areas.ts` turns them into a card) and returns only totals. What waits comes from `loadPendingCounts`, which
+  the shell's badges and To do share.
+- **Search** (`src/features/search/`, `⌘K`): an overlay searching the records the user may read. Opening it loads
+  each kind (`SEARCH_KINDS` in `search-kinds.ts`) once through `getSearchSource`, as a compact list kept only in memory,
+  and the browser searches those lists as the user types (`search-engine.ts`, no request per keystroke). A kind is
+  allowed exactly when `nav.ts` shows its `section`, checked in the server function before it reads. A new kind of
+  record needs an entry in `KINDS`, a builder in `search-docs.ts` (only what a row shows or is found by; personal
+  text goes in `contact` or in a fact without `open`) and a source in `search-sources.server.ts`. Whatever
+  reloads the `/dashboard` route marks the lists stale, so a change shows at the next opening.
+- **Telegram users**: `loadTelegramUsers` (`src/features/telegram/users-cache.server.ts`) keeps the whole list in the
+  server's memory for five minutes, shared by Telegram › Users, the search and the MCP, since the backend decrypts every
+  user for each `tg.users.getAll`: never call that procedure directly. A kept list doesn't reach the backend's check, so
+  the function checks `tg:users:read` itself.
+- **Privacy mode** (`src/components/primitives/sensitive.tsx`, `src/lib/privacy.ts`): personal data is
+  replaced and blurred, counts stay readable. Every new name, contact or identifier goes through `Sensitive` or its
+  helpers; what counts as sensitive is in `docs/design.md`. It changes no permission.
 - **Shared UI**: `src/components/shell`, `src/components/primitives`, `src/components/ui`.
 
 - **Associazioni** (`src/features/association-portal/`): register, representatives and review; see `docs/associations/README.md`. The shell admits every signed-in account with a fresh `me.access`, so any function using `dashboardUserMiddleware` must add its own permission check; `associationSelfMiddleware` grants none. Approver commands (`operatorActions` in `portal.contract.ts`) go through `reviewPortalAssociation` (`associationReviewMiddleware`: `admin:access` + `associations:review`, given to the Direttivo); `changePortalAssociation` accepts only `applicantActions`. The Direttivo's direct changes (`publish`, `role`, `add`, `merge`, `delete`, `restore`) are operator actions, offered from the association page's Gestione menu; deletion is logical (`deletedAt`, the index's Eliminate view). A representative acts on an association by their approved representation alone, which the backend checks on every call: PoliNetwork Auth holds no representative role, so access starts as soon as the representation is approved. Calendar events (`portal-calendar.tsx`, `event.functions.ts`, the backend's `associationEvents`) follow the backend's `can*` flags; approvers' decisions and internal notes go through `reviewPortalEvent`, and the queue (`/dashboard/associations/events`) through `getPortalEventQueue`, both behind `associationReviewMiddleware`, as is `createPoliNetworkEvent`: the Direttivo's own events (`managedBy: "polinetwork"`, organized by PoliNetwork or by an association; `submit` asks the associations involved and the last confirmation publishes it, `publish` puts it online at once, emailing no one, once every association has answered, without crediting those that declined). No association is named on the website without its answer: publishing before then is the Master Admin's bypass (`associations:override`, which no role grants; the backend exposes it only through `canPublish`, and agent mode leaves it out unless `AGENT_PERMISSIONS` lists it). "Da fare" (`getPortalHome`, the backend's `associationPortal.home`) is the one source for the index's panel and counters, each association's Home and Eventi "Da seguire", and My area's «Le tue associazioni»: `portal-home.ts` gives every `kind` a sentence and a destination (a test checks each), an unknown kind a generic one. Promotion requests (`promotion.functions.ts`, `representativePromotionActions`; the backend's `associationPromotions`) are the representatives'; reviewers' decisions, internal notes, the queue (`/dashboard/associations/promotions`) and the 15-day group check go through `promotion-review.functions.ts` behind `associationPromotionReviewMiddleware` (`admin:access` + `associations:promotions:review`, which `associations:review` alone does not give). Promotion credits (`credit.functions.ts`, the backend's `associationCredits`, amounts in hundredths) show only while the backend's rules are `enabled`: `promotionCost` in `portal-credits.ts` is the one cost function, for the request form's estimate and the agent-mode fake (`portal.fake-credits.server.ts`; `AGENT_CREDITS=off` turns them off); rules, semesters, adjustments and sanctions are Associazioni › Crediti, behind `associationCreditsManageMiddleware` (`admin:access` + `associations:credits:manage`). UI copy is Italian.
-- **Progetti** (`src/features/project-portal/`): the community projects' portal, through `projectPortalApi(context)`, which parses the backend's `web.projectPortal.*` responses with `project-portal.contract.ts` (a copy of the backend's) and serves `project-portal.fake.server.ts` in agent mode (`AGENT_PROJECT_ROLE`). Every signed-in account opens Portale progetti (`projectSelfMiddleware`, which grants nothing: the backend checks ownership on every call), asks to manage a project (a claim, verified through a Recapito or by being contacted), proposes a new one (`/dashboard/projects/new`, its request id in the URL from the moment the form opens) and follows its requests; owners propose changes (`/dashboard/projects/$projectId/edit`, one open proposal per project, shared by its owners). Both use `project-editor.tsx` (no category: the IT Lead keeps it), the logo a PNG/JPEG upload (`uploadProjectLogo`, guarded in `src/start.ts`). Only the IT Lead decides, from Richieste: approve (a creation's slug may change), reject with a reason (a change returns to draft), mark a creation as a duplicate (it becomes a claim); `project-comparison.tsx` shows a change against its base and warns when the project changed after it was sent. Richieste, the owners of every project and the projects' Recapiti use `projectReviewMiddleware` (`admin:access` + `projects:review`); `web:content:write` decides nothing here. The Home (`web.projectPortal.home`, `getProjectHome`) is the account's own: «I tuoi progetti» (`MyProjectsCard`) in My area, or on Account for an account without `people:self`, shown only when it has projects, items or the IT Lead's counters (each linking to Richieste filtered); «Da fare» at the top of `/dashboard/projects`; and each project's Home tab (tabs Home, Scheda, Owner, Richieste via `?tab=`, for owners and the IT Lead). `project-home.ts` gives every item `kind` a sentence and a destination, and an unknown kind (the contract copy accepts any string) a generic one: add new kinds there. A failed load shows an `InlineAlert`, never «tutto in ordine». Owners, and the IT Lead from any project's Owner card, invite owners by email and revoke pending invites (`project-invites.tsx`); open invites take an owner's place. The email links to `/projects/invite`, outside the dashboard shell like `/people/invite`: `src/start.ts` exchanges `?token=` for a sealed one-hour cookie (`project-invitation.server.ts`, its own sealing purpose) before sign-in, and the page shows the signed-in account before accepting (`project-invitation.functions.ts`, `projectSelfMiddleware`, excluded from MCP because the token lives in the browser's cookie). The invited address becomes an owner at once; another account answers a verification and opens a claim, which Richieste shows with the invite (`reviewDetailSchema.invite`). Web › Projects (`src/features/projects/`) stays the website's content editor. UI copy is Italian; user-facing guide: `docs/projects/README.md`.
+- **Progetti** (`src/features/project-portal/`): the community projects' portal, through `projectPortalApi(context)`, which calls the backend's `web.projectPortal.*` through the typed client (types in `project-portal.types.ts`, inputs in `project-portal.validation.ts`) and serves `project-portal.fake.server.ts` in agent mode (`AGENT_PROJECT_ROLE`). Every signed-in account opens Portale progetti (`projectSelfMiddleware`, which grants nothing: the backend checks ownership on every call), asks to manage a project (a claim, verified through a Recapito or by being contacted), proposes a new one (`/dashboard/projects/new`, its request id in the URL from the moment the form opens) and follows its requests; owners propose changes (`/dashboard/projects/$projectId/edit`, one open proposal per project, shared by its owners). Both use `project-editor.tsx` (no category: the IT Lead keeps it), the logo a PNG/JPEG upload (`uploadProjectLogo`, guarded in `src/start.ts`). Only the IT Lead decides, from Richieste: approve (a creation's slug may change), reject with a reason (a change returns to draft), mark a creation as a duplicate (it becomes a claim); `project-comparison.tsx` shows a change against its base and warns when the project changed after it was sent. Richieste, the owners of every project and the projects' Recapiti use `projectReviewMiddleware` (`admin:access` + `projects:review`); `web:content:write` decides nothing here. The Home (`web.projectPortal.home`, `getProjectHome`) is the account's own: «I tuoi progetti» (`MyProjectsCard`) in My area, or on Account for an account without `people:self`, shown only when it has projects, items or the IT Lead's counters (each linking to Richieste filtered); «Da fare» at the top of `/dashboard/projects`; and each project's Home tab (tabs Home, Scheda, Owner, Richieste via `?tab=`, for owners and the IT Lead). `project-home.ts` gives every item `kind` a sentence and a destination, and an unknown kind (from a newer backend) a generic one: add new kinds there. A failed load shows an `InlineAlert`, never «tutto in ordine». Owners, and the IT Lead from any project's Owner card, invite owners by email and revoke pending invites (`project-invites.tsx`); open invites take an owner's place. The email links to `/projects/invite`, outside the dashboard shell like `/people/invite`: `src/start.ts` exchanges `?token=` for a sealed one-hour cookie (`project-invitation.server.ts`, its own sealing purpose) before sign-in, and the page shows the signed-in account before accepting (`project-invitation.functions.ts`, `projectSelfMiddleware`, excluded from MCP because the token lives in the browser's cookie). The invited address becomes an owner at once; another account answers a verification and opens a claim, which Richieste shows with the invite (`ProjectReviewDetail`'s `invite`). Web › Projects (`src/features/projects/`) stays the website's content editor. UI copy is Italian; user-facing guide: `docs/projects/README.md`.
 
 ## Conventions
 
@@ -113,8 +151,8 @@ settings and [docs/design.md](docs/design.md) for UI rules.
 - **MCP operations**: every new server function in a `*.functions.ts` file gets an operation in
   `src/mcp/operations/<area>.ts` naming its middleware, or an `MCP_EXCLUDED` entry with the reason (test).
 - **New dashboard page**: add its section to `src/components/shell/nav.ts` (`PageMatch` and `matchPath`): rail, panel,
-  menu, palette and Overview follow. The `/dashboard` route derives `document.title` from it, so pages set no title. A
-  new area also gets its card (`OVERVIEW_AREAS`), and a count of what waits there goes in `pendingItems`.
+  menu, the search's Pages and Overview follow. The `/dashboard` route derives `document.title` from it, so pages set no
+  title. A new area also gets its card (`OVERVIEW_AREAS`), and a count of what waits there goes in `pendingItems`.
 
 ## Previewing
 

@@ -16,7 +16,6 @@ registerHooks({
 })
 
 const { fakePeopleApi } = await import("../src/features/people/people.fake.server.ts")
-const { myAreaSchema } = await import("../src/features/people/people.contract.ts")
 const { telegramLabel, telegramSearchText, telegramUrl } = await import("../src/features/people/people-format.ts")
 
 const ALL = ["people:read", "people:write", "people:appoint", "people:link", "people:self"]
@@ -178,10 +177,9 @@ void test("Telegram is the linked account's: null until the record is linked, by
   const { id } = await hr.createPerson({ firstName: "Con", lastName: "Telegram", contactEmail: "", phone: "" })
   await hr.linkAccount({ personId: id, accountId: "sub-0101", reason: "Checked in person" })
   assert.deepEqual((await hr.getPerson(id)).telegram, { id: "5100000101", username: "saracolombo" })
-  // My area's contacts and roster carry the same shape as the backend's, which the page parses.
+  // My area's contacts carry the Telegram account too.
   const area = await fakePeopleApi({ permissions: SELF, personId: capo.id }).getMyArea()
   assert.equal(area.state, "linked")
-  assert.deepEqual(myAreaSchema.parse(area), area)
   assert.ok(area.contacts.some((contact) => contact.telegram !== null))
 })
 
@@ -256,7 +254,10 @@ void test("Auth refusal on linking leaves roles open for approval and ending a C
   await hr.linkAccount({ personId, accountId: "sub-0012", reason: "Test" })
 
   const roles = (await hr.listApprovals()).filter(({ person }) => person.id === personId)
-  assert.deepEqual(roles.map(({ assignment }) => assignment.kind).sort(), ["admin", "capo"])
+  assert.deepEqual(
+    roles.map(({ assignment }) => assignment.kind).sort((a, b) => a.localeCompare(b)),
+    ["admin", "capo"]
+  )
   for (const role of roles) assert.match(role.problem, /permissions/)
 
   const assignmentIds = roles.map(({ assignment }) => assignment.id)

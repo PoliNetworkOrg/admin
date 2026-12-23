@@ -106,6 +106,7 @@ function FaqRowView({ faq, canWrite, onEdit, onDelete, sortableRefs }: FaqRowPro
     // Hovering the header (the clickable part) tints the whole item, so an open item's answers are not left out.
     <AccordionItem
       ref={sortableRefs?.itemRef}
+      id={`faq-${faq.faqId}`}
       value={faq.faqId}
       className={cn(
         "border-(--pn-line) transition-[background-color] duration-120 pointer-fine:has-[>h3:hover]:bg-(--pn-hover)",

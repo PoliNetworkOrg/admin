@@ -106,12 +106,15 @@ void test("a message with a poster is a caption: at most 1024 characters, 4096 w
 void test("agent mode has a promotion in every state, across two associations", async () => {
   const f = fixture()
   const all = await f.promotions.queue(f.reviewer, {})
-  assert.deepEqual([...new Set(all.map((p) => p.status))].sort(), [...promotionStatuses].sort())
+  assert.deepEqual(new Set(all.map((p) => p.status)), new Set(promotionStatuses))
   assert.equal(new Set(all.map((p) => p.associationId)).size, 2)
   // The backend's order: submitted first, then by desired date.
   assert.equal(all[0].status, "submitted")
   const rest = all.filter((p) => p.status !== "submitted").map((p) => p.content.desiredAt)
-  assert.deepEqual(rest, rest.toSorted())
+  assert.deepEqual(
+    rest,
+    rest.toSorted((a, b) => a.localeCompare(b))
+  )
 })
 
 void test("the queue page puts overdue promotions right after the submitted ones, by scheduled time", () => {

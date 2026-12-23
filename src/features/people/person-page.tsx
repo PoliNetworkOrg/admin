@@ -92,6 +92,9 @@ import {
   Rows,
   StateBadge,
 } from "./people-ui"
+import { PersonDialog } from "./person-dialog"
+import { AddToTeamDialog, EditTeamFieldsDialog, EndTeamMembershipDialog, type TeamMemberTarget } from "./team-dialogs"
+import { TelegramAccount, telegramLinkProps } from "./telegram-ui"
 import {
   type Assignment,
   type PersonDetail,
@@ -100,10 +103,7 @@ import {
   TEAM_IDS,
   teamFields,
   type TeamSummary,
-} from "./people.contract"
-import { PersonDialog } from "./person-dialog"
-import { AddToTeamDialog, EditTeamFieldsDialog, EndTeamMembershipDialog, type TeamMemberTarget } from "./team-dialogs"
-import { TelegramAccount, telegramLinkProps } from "./telegram-ui"
+} from "./types"
 
 type RoleDialog =
   | { kind: "assignAdmin" | "endAdmin" | "capoRef" | "appointCapo" | "capoScope" | "endCapo" }

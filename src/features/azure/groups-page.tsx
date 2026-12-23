@@ -1,21 +1,13 @@
 import { ChevronRight, Database, UsersRound } from "lucide-react"
 import { type ReactNode, useDeferredValue, useId, useLayoutEffect, useMemo, useState } from "react"
 
-import {
-  AvatarGroup,
-  EmptyState,
-  IconButton,
-  Reveal,
-  SectionEmpty,
-  Sensitive,
-  SensitiveDetails,
-  Unset,
-} from "@/components/primitives"
+import { AvatarGroup, EmptyState, IconButton, Reveal, SectionEmpty, Sensitive, Unset } from "@/components/primitives"
 import { Hint } from "@/components/primitives/hint"
 import { Count, PageBar, PageContent, Toolbar } from "@/components/shell"
 import { Button } from "@/components/ui/button"
 import type { AzureGroup, AzureMember } from "@/lib/api/types"
 import { pluralize } from "@/lib/format"
+import { useUrlQuery } from "@/lib/use-url-query"
 import { cn } from "@/lib/utils"
 
 import { GroupMembersDialog } from "./group-members-dialog"
@@ -51,11 +43,13 @@ type DialogTarget = { groupId: string }
 export function AzureGroupsPage({
   groups,
   directoryMembers,
+  initialQuery,
 }: {
   groups: AzureGroup[]
   directoryMembers: AzureMember[] | null
+  initialQuery: string
 }) {
-  const [query, setQuery] = useState("")
+  const [query, setQuery] = useUrlQuery(initialQuery)
   const deferredQuery = useDeferredValue(query.trim().toLocaleLowerCase())
   const [openState, setOpenState] = useState(DEFAULT_OPEN)
   // The stored state is applied without animating, before the first paint on client navigations.
@@ -221,9 +215,7 @@ function GroupSection({ title, emptyTitle, groups, open, onToggle, revealClassNa
             )}
           />
           <span className="text-[15px] leading-5 font-semibold text-(--pn-fg)">{title}</span>
-          <span className="font-mono text-xs text-(--pn-fg-muted) tabular-nums">
-            <Sensitive>{groups.length}</Sensitive>
-          </span>
+          <span className="font-mono text-xs text-(--pn-fg-muted) tabular-nums">{groups.length}</span>
         </button>
       </h2>
       <Reveal open={open} lazy className={revealClassName}>
@@ -269,7 +261,7 @@ function GroupRow({ group, onOpenDialog }: RowActionsProps & { group: AzureGroup
         <AvatarGroup people={people} listLabel={`Members of ${group.displayName}`} />
       </div>
       <span className="w-24 shrink-0 text-right text-[14px] whitespace-nowrap text-(--pn-fg) tabular-nums max-shell:w-auto max-shell:flex-1 max-shell:text-left max-shell:text-[13px] max-shell:text-(--pn-fg-muted)">
-        <SensitiveDetails>{pluralize(group.members.length, "member")}</SensitiveDetails>
+        {pluralize(group.members.length, "member")}
       </span>
       <div className="flex items-center gap-1.5">
         <IconButton

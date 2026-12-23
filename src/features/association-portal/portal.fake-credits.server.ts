@@ -1,4 +1,4 @@
-// Agent mode only: a copy of the backend's promotion credits (backend#245, `associationCredits`), so the fake portal
+// Agent mode only: a copy of the backend's promotion credits (backend#280, `associationCredits`), so the fake portal
 // applies the same rules, buckets, semesters, sanctions and refusals. The cost is `promotionCost` in
 // `portal-credits.ts`, the function the request form estimates with. Keep it in sync with the backend, like the
 // promotion copy in `portal.fake-promotions.server.ts`. Emails are only logged.
@@ -375,7 +375,7 @@ export function createCreditService(deps: CreditDependencies, seed: CreditSeed) 
       return { associationId: r.id }
     },
 
-    // What the promotions copy calls (backend#245's integration with backend#243).
+    // What the promotions copy calls (backend#280's integration with backend#279).
 
     /**
      * `cost` of `get` and the lists: the estimate and the final cost, only while credits are on. One still to send gets

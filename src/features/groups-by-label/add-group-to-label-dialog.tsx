@@ -15,8 +15,6 @@ import {
   PlatformGlyph,
   SectionEmpty,
   SegmentedControl,
-  Sensitive,
-  useUnlessPrivate,
 } from "@/components/primitives"
 import { CustomScrollbar } from "@/components/primitives/custom-scrollbar"
 import { Hint } from "@/components/primitives/hint"
@@ -94,7 +92,6 @@ export function AddGroupToLabelDialog({
   const [platform, setPlatform] = useState<GroupType>("tg")
   const [query, setQuery] = useState("")
   const [selected, setSelected] = useState<GroupRef[]>([])
-  const unlessPrivate = useUnlessPrivate()
   const [submitting, setSubmitting] = useState(false)
   const [title, setTitle] = useState("")
   const [link, setLink] = useState("")
@@ -240,7 +237,7 @@ export function AddGroupToLabelDialog({
         step === "choose"
           ? undefined
           : step === "existing" && selected.length > 1
-            ? unlessPrivate(`Add ${selected.length} groups`, "Add groups")
+            ? `Add ${selected.length} groups`
             : "Add group"
       }
       canSubmit={step === "new" ? newReady : step === "existing" && selected.length > 0}
@@ -362,12 +359,12 @@ export function AddGroupToLabelDialog({
             {selected.length > 0 && (
               <CustomScrollbar
                 as="section"
-                aria-label={unlessPrivate(pluralize(selected.length, "selected group"), "Selected groups")}
+                aria-label={pluralize(selected.length, "selected group")}
                 className="max-h-[76px] min-w-0"
                 viewportClassName="flex items-start gap-2"
               >
                 <span className="pt-0.5 text-xs font-medium whitespace-nowrap text-(--pn-fg-muted) tabular-nums">
-                  <Sensitive>{selected.length}</Sensitive> selected
+                  {selected.length} selected
                 </span>
                 <div className="flex min-w-0 flex-1 flex-wrap gap-1">
                   {selected.map((ref) => (

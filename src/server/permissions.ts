@@ -10,6 +10,9 @@ export const PERMISSIONS = [
   "tg:groups:manage",
   "tg:grants:read",
   "tg:grants:manage",
+  "tg:moderate",
+  "tg:moderate:global",
+  "tg:messages:delete",
   "wa:groups:manage",
   "groups:labels:write",
   "web:content:write",
@@ -47,6 +50,18 @@ export type Permission = (typeof PERMISSIONS)[number]
 
 export function hasPermission(permissions: readonly string[], permission: Permission) {
   return permissions.includes(permission)
+}
+
+/** The permissions behind the buttons of the bot's moderation cards: whoever holds one of them sees the cards. */
+export const MODERATION_PERMISSIONS = [
+  "tg:moderate",
+  "tg:moderate:global",
+  "tg:messages:delete",
+  "tg:grants:manage",
+] as const satisfies readonly Permission[]
+
+export function canModerateTelegram(permissions: readonly string[]) {
+  return MODERATION_PERMISSIONS.some((permission) => hasPermission(permissions, permission))
 }
 
 /**

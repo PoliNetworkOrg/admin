@@ -30,8 +30,8 @@ import {
   targetName,
   targetTypeLabel,
 } from "@/features/audit-log/audit-labels"
-import { personIdSchema } from "@/features/people/people.contract"
-import { memberNumberSchema } from "@/features/soci/soci.contract"
+import { personIdSchema } from "@/features/people/people.validation"
+import { memberNumberSchema } from "@/features/soci/soci.validation"
 import type { AuditEvent, AuditJson } from "@/lib/api/types"
 import { formatDateTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -284,7 +284,7 @@ export function AuditEventDialog({ event, onClose }: AuditEventDialogProps) {
                     value: (
                       <StatusBadge tone={OUTCOME[loaded.outcome].tone}>{OUTCOME[loaded.outcome].label}</StatusBadge>
                     ),
-                    hint: loaded.error && <SensitiveDetails>{loaded.error}</SensitiveDetails>,
+                    hint: loaded.error && <SensitiveDetails numbers>{loaded.error}</SensitiveDetails>,
                   },
                   { key: "Reason", value: loaded.reason === null ? null : <Sensitive>{loaded.reason}</Sensitive> },
                   { key: "Action", value: loaded.action, mono: true },

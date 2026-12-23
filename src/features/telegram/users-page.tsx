@@ -97,7 +97,7 @@ export function TelegramUsersPage({ users, initialQuery = "" }: { users: TgUser[
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(PAGE_SIZE)
 
-  // A later navigation to this page with another `?q=` (the command palette's "Find …") replaces the search.
+  // A later navigation to this page with another `?q=` (a link from another page) replaces the search.
   if (initialQuery !== syncedQuery) {
     setSyncedQuery(initialQuery)
     setQuery(initialQuery)

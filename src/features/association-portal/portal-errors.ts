@@ -252,7 +252,7 @@ const messages = new Map([
   ],
   ["List each course once", "Indica ogni corso di studio una volta sola."],
   ["List each campus once", "Indica ogni sede una volta sola."],
-  // Contacts and the collaboration flag (backend#241).
+  // Contacts and the collaboration flag (backend#277).
   [
     "Contact linked to someone who doesn't represent the association",
     "Il contatto è collegato a una persona che non rappresenta più l’associazione: scegli un referente attivo o nessuno.",
@@ -262,7 +262,7 @@ const messages = new Map([
     "Scegli uno dei contatti dell’associazione. Ricarica la pagina e riprova.",
   ],
   ["List each contact once", "Ogni contatto può comparire una volta sola. Ricarica la pagina e riprova."],
-  // Promotion requests (backend#243).
+  // Promotion requests (backend#279).
   ["Promotion not found", "Richiesta di promozione non trovata."],
   [
     "Promotion review permission is required",
@@ -341,7 +341,7 @@ const messages = new Map([
   ["The publication time cannot be in the future", "La data di pubblicazione non può essere nel futuro."],
   ["The publication can't be before the approval", "La pubblicazione non può essere prima dell’approvazione."],
   ["Give one link for each confirmed group", "Indica un link (o nessuno) per ogni gruppo confermato."],
-  // Promotion credits (backend#245).
+  // Promotion credits (backend#280).
   [
     "Not enough credits for this request",
     "I crediti disponibili non bastano per questa richiesta, contando quelle già inviate: togli qualche destinatario o aspetta il prossimo semestre.",

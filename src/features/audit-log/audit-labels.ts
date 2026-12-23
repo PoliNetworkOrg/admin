@@ -16,6 +16,8 @@ export const AREA_LABEL = {
   me: "My area",
   associationPortal: "Associations",
   associationEvents: "Association events",
+  associationPromotions: "Association promotions",
+  associationCredits: "Association credits",
 } satisfies Record<AuditArea, string>
 
 export const OUTCOME = {
@@ -31,6 +33,7 @@ export const OUTCOME = {
 const ACTIONS = new Map([
   ["tg.grants.create", "Created grant"],
   ["tg.grants.interrupt", "Interrupted grant"],
+  ["tg.moderation.act", "Acted on moderation card"],
   ["tg.groups.create", "Synced groups"],
   ["tg.groups.delete", "Removed group"],
   ["tg.groups.setHide", "Changed group visibility"],
@@ -135,7 +138,7 @@ const ACTIONS = new Map([
   ["web.guides_matricole.deleteGuide", "Deleted freshman guide"],
   ["web.reports.create", "Reported group"],
   ["web.reports.resolve", "Resolved reports"],
-  ["web.reports.dismiss", "Dismissed reports"],
+  ["web.reports.dismiss", "Marked reports as not an issue"],
   ["groups.labels.create", "Created label"],
   ["groups.labels.modify", "Edited label"],
   ["groups.labels.delete", "Deleted label"],
@@ -299,7 +302,7 @@ const PORTAL_COMMANDS = new Map([
   ["collaboration", "Changed association collaborations"],
 ])
 
-/** `associationPromotions.command` likewise records its command in `action` (backend#243): each has its own name. */
+/** `associationPromotions.command` likewise records its command in `action` (backend#279): each has its own name. */
 const PROMOTION_COMMANDS = new Map([
   ["save", "Saved promotion request"],
   ["submit", "Submitted promotion request"],
@@ -327,19 +330,10 @@ function isArea(value: string): value is AuditArea {
   return Object.hasOwn(AREA_LABEL, value)
 }
 
-/**
- * Areas the backend records before the installed backend types list them (`AuditArea`): promotion requests
- * (backend#243) and promotion credits (backend#245). Move each into `AREA_LABEL` once the types include it.
- */
-const NEWER_AREA_LABEL = new Map([
-  ["associationPromotions", "Association promotions"],
-  ["associationCredits", "Association credits"],
-])
-
 /** Where the change was made: "Telegram" for `tg.grants.create`. */
 export function areaLabel(action: string) {
   const area = action.split(".")[0] ?? action
-  return isArea(area) ? AREA_LABEL[area] : (NEWER_AREA_LABEL.get(area) ?? area)
+  return isArea(area) ? AREA_LABEL[area] : area
 }
 
 export function targetTypeLabel(type: string) {

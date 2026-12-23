@@ -12,8 +12,8 @@ import { copyText } from "@/lib/clipboard"
 
 import { formatEuro } from "./soci-fees"
 import { FEE_STATUS, PAYMENT_METHOD } from "./soci-format"
-import type { Fee, FeeFile } from "./soci.contract"
 import { getFeeFile } from "./soci.functions"
+import type { Fee, FeeFile } from "./types"
 
 export function FeeBadge({ status }: { status: Fee["status"] | null }) {
   return status ? (

@@ -1,4 +1,5 @@
-// Agent mode runs the same registry rules over its in-memory store. Keep this copy in sync with the backend service.
+// Agent mode runs the same registry rules over its in-memory store: a copy of the backend service's rules
+// (`src/associations/service.ts`), typed from `AppRouter`. Keep the rules in sync with the backend.
 
 import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { isDeepStrictEqual } from "node:util"
@@ -27,6 +28,9 @@ import {
   type Request,
   type RequesterIdentity,
 } from "./portal.contract.ts"
+
+/** The input once validated, as the backend sees it: with the profile's defaults. */
+type CreateInput = z.infer<typeof createSchema>
 
 /**
  * Who is calling. `operator` approves (`admin:access` + `associations:review`). A representative needs no permission:
@@ -151,7 +155,7 @@ export const MAX_DAILY_REQUESTS = 20
 export const MAX_REPRESENTATIVES = 10
 const hash = (token: string) => createHash("sha256").update(token).digest("hex")
 type CommandPayload = Omit<Command, "commandId" | "revision">
-type RegistrationPayload = Omit<z.infer<typeof createSchema>, "commandId">
+type RegistrationPayload = Omit<CreateInput, "commandId">
 
 const fingerprint = <T>(input: T) =>
   hash(
@@ -688,7 +692,7 @@ export function createAssociationService(
       const [named] = await withCurrentNames([r])
       return present(named, v)
     },
-    async create(v: Viewer, input: z.infer<typeof createSchema>, onReplay?: () => void) {
+    async create(v: Viewer, input: CreateInput, onReplay?: () => void) {
       checkLogo(input.profile)
       const courses = await catalogueFor(input.profile)
       const q = request(v, "registration", input.explanation, input.profile)

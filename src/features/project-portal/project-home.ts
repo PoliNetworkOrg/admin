@@ -6,7 +6,7 @@ import type {
   ProjectHomeItem,
   ProjectHomeItemKind,
   ProjectRequestStatus,
-} from "./project-portal.contract"
+} from "./project-portal.types"
 
 /** The project page's tabs, in order; `requests` only for its owners. */
 export const PROJECT_TABS = ["home", "profile", "owners", "requests"] as const

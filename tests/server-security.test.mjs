@@ -8,7 +8,7 @@ import { agentUserAgent } from "../src/features/esign/agent.ts"
 import { isValidLabelSegment } from "../src/features/group-labels/label-tree.ts"
 import { parseGuideForm } from "../src/features/guides/guides.validation.ts"
 import { parseProjectForm, projectSaveErrorMessage } from "../src/features/projects/projects.validation.ts"
-import { isValidWhatsappInviteLink } from "../src/features/whatsapp/whatsapp.validation.ts"
+import { isSameWhatsappInvite, isValidWhatsappInviteLink } from "../src/features/whatsapp/whatsapp.validation.ts"
 import { isCsrfExemptPath, isTrustedRequest } from "../src/server/csrf.ts"
 import { agentPermissions, isAgentModeEnabled } from "../src/server/permissions.ts"
 import { resolveBackendUrl } from "../src/server/runtime-env.ts"
@@ -202,6 +202,13 @@ test("WhatsApp group links require a real HTTPS invite code", () => {
   assert.equal(isValidWhatsappInviteLink("not a URL"), false)
 })
 
+test("a WhatsApp link is the same invite whatever its query or trailing slash", () => {
+  const link = "https://chat.whatsapp.com/AbCdEf123456"
+  assert.equal(isSameWhatsappInvite(link, `${link}/?mode=ems_copy_t`), true)
+  assert.equal(isSameWhatsappInvite(link, "https://chat.whatsapp.com/abcdef123456"), false)
+  assert.equal(isSameWhatsappInvite(link, "not a URL"), false)
+})
+
 test("dashboard server functions attach their scoped authorization middleware", async () => {
   const adminFunctionFiles = [
     "src/features/association-portal/portal.functions.ts",
@@ -229,6 +236,7 @@ test("dashboard server functions attach their scoped authorization middleware", 
     "src/features/faqs/faqs.functions.ts",
     "src/features/telegram/grants.functions.ts",
     "src/features/telegram/groups.functions.ts",
+    "src/features/telegram/moderation/moderation.functions.ts",
     "src/features/telegram/users.functions.ts",
     "src/features/whatsapp/groups.functions.ts",
     "src/features/people/people.functions.ts",
@@ -251,6 +259,7 @@ test("dashboard server functions attach their scoped authorization middleware", 
     "src/features/regulations/regulations-write.functions.ts",
     "src/features/regulations/regulations-manage.functions.ts",
     "src/features/regulations/regulations-rectify.functions.ts",
+    "src/features/search/search.functions.ts",
   ]
 
   for (const file of adminFunctionFiles) {
@@ -302,6 +311,7 @@ test("dashboard mutations enforce their exact write scope", async () => {
     ["esignDrivesManageMiddleware", ["src/features/esign/drives.functions.ts"]],
     ["grantsWriteMiddleware", ["src/features/telegram/grants.functions.ts"]],
     ["telegramGroupsWriteMiddleware", ["src/features/telegram/groups.functions.ts"]],
+    ["telegramModerationManageMiddleware", ["src/features/telegram/moderation/moderation.functions.ts"]],
     ["whatsappGroupsWriteMiddleware", ["src/features/whatsapp/groups.functions.ts"]],
     ["labelsWriteMiddleware", ["src/features/group-labels/group-labels.functions.ts"]],
     [
@@ -390,6 +400,7 @@ test("dashboard mutation controls use their server's write scope", async () => {
     "src/features/telegram/grants-page.tsx": "tg:grants:manage",
     "src/features/telegram/user-detail/profile.tsx": "tg:grants:manage",
     "src/features/telegram/groups-page.tsx": ["tg:groups:manage", "groups:labels:write"],
+    "src/features/telegram/moderation/person-link.tsx": "tg:users:read",
     "src/features/whatsapp/whatsapp-groups-page.tsx": ["wa:groups:manage", "groups:labels:write"],
     "src/features/faqs/faqs-page.tsx": "web:content:write",
     "src/features/group-labels/group-labels-page.tsx": "groups:labels:write",
@@ -399,7 +410,7 @@ test("dashboard mutation controls use their server's write scope", async () => {
     "src/features/groups/group-row-actions.tsx": ["groups:labels:write", "tg:groups:manage", "wa:groups:manage"],
     "src/features/groups-by-label/combined-groups-table.tsx": ["tg:groups:manage", "wa:groups:manage"],
     "src/features/groups-by-label/add-group-to-label-dialog.tsx": "wa:groups:manage",
-    "src/features/group-link-reports/reports-page.tsx": "web:reports:manage",
+    "src/features/group-link-reports/reports-page.tsx": ["web:reports:manage", "wa:groups:manage"],
     "src/features/guides/guides-page.tsx": "web:content:write",
     "src/features/documents/documents-page.tsx": "web:content:write",
     "src/features/acknowledgements/acknowledgements-page.tsx": "web:content:write",
@@ -472,6 +483,7 @@ test("session middleware marks identity-dependent responses private", async () =
 test("event handlers integrate protected server-function redirects with the router", async () => {
   const consumers = {
     "src/components/telegram/create-grant-dialog.tsx": ["createTelegramGrant", "findTelegramUser"],
+    "src/features/telegram/moderation/open-items.tsx": ["actOnModerationItem"],
     "src/features/association-portal/portal-ui.tsx": ["uploadPortalLogo"],
     "src/features/association-portal/portal-index.tsx": ["createPortalAssociation", "changePortalAssociation"],
     "src/features/association-portal/portal-contacts.tsx": ["setPortalSupportContacts"],
@@ -581,6 +593,7 @@ test("event handlers integrate protected server-function redirects with the rout
     "src/features/group-labels/group-labels-page.tsx": ["editGroupLabel", "deleteGroupLabel"],
     "src/features/group-labels/rename-label-dialog.tsx": ["renameGroupLabel"],
     "src/features/group-link-reports/reports-page.tsx": ["resolveGroupLinkReport", "dismissGroupLinkReport"],
+    "src/features/group-link-reports/resolve-whatsapp-report-dialog.tsx": ["editWhatsappGroup"],
     "src/features/groups/group-row-actions.tsx": ["setGroupVisibility", "setWhatsappGroupVisibility"],
     "src/features/groups-by-label/add-child-label-dialog.tsx": ["createGroupLabel"],
     "src/features/groups-by-label/add-group-to-label-dialog.tsx": [

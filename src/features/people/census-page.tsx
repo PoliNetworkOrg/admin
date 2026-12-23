@@ -13,7 +13,6 @@ import {
   RowActions,
   SectionCard,
   SegmentedControl,
-  Sensitive,
   type TableSort,
   Unset,
   useUnlessPrivate,
@@ -40,15 +39,10 @@ const percent = (part: number, whole: number) => (whole ? Math.round((part / who
 /** Stacked meter: continuing (success) then leaving (warning) over the expected people. */
 function CensusMeter({ campaign, className }: { campaign: MockCampaign; className?: string }) {
   const { expected, continuing, leaving, noAnswer } = campaign
-  const unlessPrivate = useUnlessPrivate()
   return (
     <span
       role="img"
-      aria-label={unlessPrivate(
-        `${continuing} continuing, ${leaving} leaving, ${noAnswer} no answer`,
-        "Continuing, leaving and no answer"
-      )}
-      data-private=""
+      aria-label={`${continuing} continuing, ${leaving} leaving, ${noAnswer} no answer`}
       className={className ?? "flex h-1.5 w-full overflow-hidden rounded-(--pn-r-full) bg-(--pn-muted)"}
     >
       <span className="bg-(--pn-success-solid)" style={{ width: `${(continuing / (expected || 1)) * 100}%` }} />
@@ -108,7 +102,7 @@ const campaignColumns: DataTableColumn<MockCampaign>[] = [
       <span className="flex items-center gap-2.5">
         <CensusMeter campaign={campaign} />
         <span className="shrink-0 text-xs text-(--pn-fg-muted) tabular-nums">
-          <Sensitive>{percent(campaign.continuing + campaign.leaving, campaign.expected)}%</Sensitive>
+          {percent(campaign.continuing + campaign.leaving, campaign.expected)}%
         </span>
       </span>
     ),
@@ -119,7 +113,7 @@ const campaignColumns: DataTableColumn<MockCampaign>[] = [
     width: 104,
     align: "end",
     mobile: "meta",
-    cell: (campaign) => <Sensitive>{formatNumber(campaign.expected)}</Sensitive>,
+    cell: (campaign) => formatNumber(campaign.expected),
   },
   {
     id: "continuing",
@@ -128,7 +122,7 @@ const campaignColumns: DataTableColumn<MockCampaign>[] = [
     align: "end",
     priority: 2,
     mobile: "hidden",
-    cell: (campaign) => <Sensitive>{formatNumber(campaign.continuing)}</Sensitive>,
+    cell: (campaign) => formatNumber(campaign.continuing),
   },
   {
     id: "leaving",
@@ -137,7 +131,7 @@ const campaignColumns: DataTableColumn<MockCampaign>[] = [
     align: "end",
     priority: 2,
     mobile: "hidden",
-    cell: (campaign) => <Sensitive>{formatNumber(campaign.leaving)}</Sensitive>,
+    cell: (campaign) => formatNumber(campaign.leaving),
   },
   {
     id: "noAnswer",
@@ -145,7 +139,7 @@ const campaignColumns: DataTableColumn<MockCampaign>[] = [
     width: 112,
     align: "end",
     mobile: "hidden",
-    cell: (campaign) => <Sensitive>{formatNumber(campaign.noAnswer)}</Sensitive>,
+    cell: (campaign) => formatNumber(campaign.noAnswer),
   },
 ]
 
@@ -259,7 +253,7 @@ const columns: DataTableColumn<MockCampaignRow>[] = [
     align: "end",
     priority: 5,
     mobile: "hidden",
-    cell: (row) => <Sensitive>{row.reminders}</Sensitive>,
+    cell: (row) => row.reminders,
   },
 ]
 
@@ -337,10 +331,9 @@ export function CampaignPage({ detail }: { detail: { campaign: MockCampaign; peo
             <div className="flex flex-col gap-3">
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <span className="text-[15px] font-semibold tabular-nums">
-                  <Sensitive>{formatNumber(answered)}</Sensitive> of{" "}
-                  <Sensitive>{formatNumber(campaign.expected)}</Sensitive> answered
+                  {formatNumber(answered)} of {formatNumber(campaign.expected)} answered
                   <span className="ml-2 text-[13px] font-normal text-(--pn-fg-muted)">
-                    <Sensitive>{percent(answered, campaign.expected)}%</Sensitive>
+                    {percent(answered, campaign.expected)}%
                   </span>
                 </span>
                 <span className="text-[13px] text-(--pn-fg-muted)">
@@ -354,15 +347,15 @@ export function CampaignPage({ detail }: { detail: { campaign: MockCampaign; peo
               <ul className="flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-(--pn-fg-muted)">
                 <li className="flex items-center gap-1.5">
                   <span aria-hidden className="size-2 rounded-full bg-(--pn-success-solid)" />
-                  <Sensitive>{formatNumber(campaign.continuing)}</Sensitive> continuing
+                  {formatNumber(campaign.continuing)} continuing
                 </li>
                 <li className="flex items-center gap-1.5">
                   <span aria-hidden className="size-2 rounded-full bg-(--pn-warning-solid)" />
-                  <Sensitive>{formatNumber(campaign.leaving)}</Sensitive> leaving
+                  {formatNumber(campaign.leaving)} leaving
                 </li>
                 <li className="flex items-center gap-1.5">
                   <span aria-hidden className="size-2 rounded-full bg-(--pn-muted) ring-1 ring-(--pn-line-strong)" />
-                  <Sensitive>{formatNumber(campaign.noAnswer)}</Sensitive> no answer
+                  {formatNumber(campaign.noAnswer)} no answer
                 </li>
               </ul>
             </div>

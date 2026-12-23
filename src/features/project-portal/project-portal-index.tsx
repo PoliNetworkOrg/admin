@@ -20,7 +20,7 @@ import {
   verificationItems,
   WithdrawRequestButton,
 } from "./project-portal-ui"
-import type { ProjectDirectory, ProjectMine } from "./project-portal.contract"
+import type { ProjectDirectory, ProjectMine } from "./project-portal.types"
 
 const indexRoute = getRouteApi("/dashboard/projects/")
 const outlineLink = cn(buttonVariants({ variant: "outline" }), buttonMotion)

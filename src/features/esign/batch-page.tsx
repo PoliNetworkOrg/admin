@@ -134,7 +134,7 @@ export function EsignBatchPage({
     handOff,
     // To sign only loses the documents: the toast says they were signed.
     onSigned: () =>
-      appToast.success(included.length === 1 ? "Document signed." : sensitive`${included.length} documents signed.`),
+      appToast.success(included.length === 1 ? "Document signed." : `${included.length} documents signed.`),
   })
 
   const activeDocument = active?.currentDocumentId
@@ -203,7 +203,7 @@ export function EsignBatchPage({
       ? `Check the blue ${boxes}, then open the next one.`
       : included.length === 1
         ? `Check the blue ${boxes}, then sign with CIE.`
-        : sensitive`All checked. One PIN signs all ${included.length}.`
+        : `All checked. One PIN signs all ${included.length}.`
 
   // A box dragged where the backend would refuse it, in any document to sign, keeps signing off until it's fixed.
   const misplaced = included.find((item) => {
@@ -224,7 +224,7 @@ export function EsignBatchPage({
         disabled={placeLock !== null}
         describedBy={placeLock ? lockId : undefined}
       >
-        {included.length === 1 ? "Sign with CIE" : sensitive`Sign ${included.length} documents`}
+        {included.length === 1 ? "Sign with CIE" : `Sign ${included.length} documents`}
       </SignTrigger>
     )
 
@@ -327,7 +327,7 @@ export function EsignBatchPage({
                   signs &&
                   more > 0 && (
                     <>
-                      <Sensitive>{more}</Sensitive> more {more === 1 ? "is" : "are"} waiting after these.
+                      {more} more {more === 1 ? "is" : "are"} waiting after these.
                     </>
                   )
                 }

@@ -1,4 +1,4 @@
-import type { MyProjectRequest, ProjectRequestKind } from "./project-portal.contract.ts"
+import type { MyProjectRequest, ProjectRequestKind } from "./project-portal.types.ts"
 
 /**
  * What a requester writes to PoliNetwork's Recapiti about a project (a claim, or a new project), with the account they

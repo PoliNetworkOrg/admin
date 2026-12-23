@@ -11,7 +11,7 @@ import {
   STATE_TONES,
   versionOrigin,
 } from "./regulations-format"
-import type { Delibera, DocumentInfo, DraftBase, DraftKind, StateKey, VersionSummary } from "./regulations.contract"
+import type { Delibera, DocumentInfo, DraftBase, DraftKind, StateKey, VersionSummary } from "./regulations.types"
 
 /** A draft's state, in the procedure's words when given. */
 export function DraftStateBadge({ state, label }: { state: StateKey; label?: string }) {

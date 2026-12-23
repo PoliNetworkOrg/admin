@@ -21,8 +21,9 @@ import { TextField } from "../association-portal/portal-ui"
 import { placesTaken } from "./project-claim-state"
 import { InviteOwnerButton, PendingInvites } from "./project-invites"
 import { formatDate, ownerSourceLabel } from "./project-portal-ui"
-import { addOwnerSchema, MAX_PROJECT_OWNERS, type ProjectInvite, type ProjectOwner } from "./project-portal.contract"
 import { leaveProject } from "./project-portal.functions"
+import { MAX_PROJECT_OWNERS, type ProjectInvite, type ProjectOwner } from "./project-portal.types"
+import { addOwnerSchema } from "./project-portal.validation"
 import { addProjectOwner, removeProjectOwner } from "./project-review.functions"
 
 type Owner = ProjectOwner & { email?: string | null }

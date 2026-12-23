@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router"
 import { ArrowRight, Plus } from "lucide-react"
 import { type ReactNode, useMemo, useState } from "react"
 
-import { buttonMotion, LabelDot, Sensitive, SensitiveDetails } from "@/components/primitives"
+import { buttonMotion, LabelDot } from "@/components/primitives"
 import { PageBar, PageContent, useCan } from "@/components/shell"
 import { Button } from "@/components/ui/button"
 import { AddCategoryDialog } from "@/features/group-labels/add-category-dialog"
@@ -82,8 +82,8 @@ function RootCard({ root, groupLabels }: { root: LabelTreeNode; groupLabels: str
             </Link>
           </h2>
           <span className="text-[13px] text-(--pn-fg-muted) tabular-nums">
-            <SensitiveDetails>{pluralize(countCategoryDescendants(root), "category")}</SensitiveDetails>,{" "}
-            <SensitiveDetails>{pluralize(countBranchGroups(groupLabels, root.path), "group")}</SensitiveDetails>
+            {pluralize(countCategoryDescendants(root), "category")},{" "}
+            {pluralize(countBranchGroups(groupLabels, root.path), "group")}
           </span>
         </div>
         <ArrowRight
@@ -98,7 +98,7 @@ function RootCard({ root, groupLabels }: { root: LabelTreeNode; groupLabels: str
               <SubChip path={child.path}>
                 {formatLabelSegment(child.segment)}
                 <span className="font-mono text-[11px] font-normal text-(--pn-fg-muted) tabular-nums">
-                  <Sensitive>{formatNumber(countBranchGroups(groupLabels, child.path))}</Sensitive>
+                  {formatNumber(countBranchGroups(groupLabels, child.path))}
                   <span className="sr-only"> groups</span>
                 </span>
               </SubChip>
@@ -106,9 +106,7 @@ function RootCard({ root, groupLabels }: { root: LabelTreeNode; groupLabels: str
           ))}
           {hidden > 0 ? (
             <li>
-              <SubChip path={root.path}>
-                + <Sensitive>{formatNumber(hidden)}</Sensitive> more
-              </SubChip>
+              <SubChip path={root.path}>+ {formatNumber(hidden)} more</SubChip>
             </li>
           ) : null}
         </ul>

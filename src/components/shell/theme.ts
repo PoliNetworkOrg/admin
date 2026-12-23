@@ -102,7 +102,7 @@ function iconCenter(element: Element | null): Point | null {
   return null
 }
 
-/** The pressed toggle; without one (command palette) the first visible `data-theme-toggle`. */
+/** The pressed toggle; without one (the search) the first visible `data-theme-toggle`. */
 function revealToggle(source?: ThemeToggleSource): HTMLElement | null {
   if (source?.currentTarget instanceof HTMLElement) return source.currentTarget
   return (

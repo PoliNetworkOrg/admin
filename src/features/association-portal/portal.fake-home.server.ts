@@ -1,4 +1,4 @@
-// Agent mode only: what the backend's `associationPortal.home` (backend#242) computes, from the sample register's
+// Agent mode only: what the backend's `associationPortal.home` (backend#278) computes, from the sample register's
 // current state, never stored. Keep it in sync with the backend, like `portal.contract.ts`.
 
 import { uniqueContacts, workingProposal } from "./portal-association-contacts.ts"
@@ -75,7 +75,7 @@ export function eventItems(events: readonly HomeEvent[], associationId: string, 
 }
 
 /**
- * The promotion items of one association for one of its representatives (backend#243): a request PoliNetwork sent
+ * The promotion items of one association for one of its representatives (backend#279): a request PoliNetwork sent
  * back, a draft (its author's, or any for a responsible), one scheduled within 7 days, one published in the last 7.
  */
 export function promotionItems(

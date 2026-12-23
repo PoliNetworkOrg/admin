@@ -1,5 +1,5 @@
 import type { AcknowledgementsApi } from "./acknowledgements.api.server"
-import type { AcknowledgementIconName, Credit, Project } from "./acknowledgements.contract"
+import type { AcknowledgementIconName, Credit, Project } from "./types"
 
 /**
  * Agent mode's stand-in for the backend's `web.acknowledgements.*` procedures. State lives for the dev server's

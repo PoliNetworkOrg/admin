@@ -12,6 +12,7 @@ import {
   projectResourceInput,
   reorderProjectResourcesInput,
 } from "../src/features/projects/projects.validation.ts"
+import * as permissions from "../src/server/permissions.ts"
 import { createMemoryHistory, createRootRoute, createRoute, createRouter } from "./client-router.mjs"
 
 async function nav() {
@@ -23,9 +24,7 @@ async function nav() {
   runInNewContext(compiled, {
     exports,
     require: (name) =>
-      name.endsWith("permissions")
-        ? { hasPermission: (available, permission) => available.includes(permission) }
-        : new Proxy({}, { get: (_, property) => String(property) }),
+      name.endsWith("permissions") ? permissions : new Proxy({}, { get: (_, property) => String(property) }),
   })
   return exports
 }

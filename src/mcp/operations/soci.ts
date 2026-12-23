@@ -11,6 +11,15 @@ import {
   updateSocio,
 } from "@/features/soci/soci-write.functions"
 import {
+  getFeeFile,
+  getFeesToReviewCount,
+  getSociFees,
+  getSociList,
+  getSociRegister,
+  getSocio,
+  sociFeesInput,
+} from "@/features/soci/soci.functions"
+import {
   admitExistingInputSchema,
   admitInputSchema,
   completeDetailsInputSchema,
@@ -24,16 +33,7 @@ import {
   reviewInputSchema,
   setNumberInputSchema,
   updateInputSchema,
-} from "@/features/soci/soci.contract"
-import {
-  getFeeFile,
-  getFeesToReviewCount,
-  getSociFees,
-  getSociList,
-  getSociRegister,
-  getSocio,
-  sociFeesInput,
-} from "@/features/soci/soci.functions"
+} from "@/features/soci/soci.validation"
 
 import { destructive, read, write } from "../operation"
 

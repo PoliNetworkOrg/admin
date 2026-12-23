@@ -19,8 +19,9 @@ import { Button } from "@/components/ui/button"
 
 import { TextField } from "../association-portal/portal-ui"
 import { formatDate } from "./project-portal-ui"
-import { createInviteSchema, PROJECT_INVITE_DAYS, type ProjectInvite } from "./project-portal.contract"
 import { inviteProjectOwner, revokeProjectInvite } from "./project-portal.functions"
+import { PROJECT_INVITE_DAYS, type ProjectInvite } from "./project-portal.types"
+import { createInviteSchema } from "./project-portal.validation"
 
 async function reload(router: ReturnType<typeof useRouter>, done: ReactNode) {
   try {

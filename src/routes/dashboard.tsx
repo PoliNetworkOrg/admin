@@ -3,8 +3,10 @@ import { createFileRoute, redirect } from "@tanstack/react-router"
 import { RouteNotFound } from "@/components/route-error"
 import { canOpenPage, DashboardShell, documentTitle, matchPath, NO_PEOPLE_ROLES } from "@/components/shell"
 import { getDashboardAccess } from "@/features/auth/auth.functions"
+import { PendingCountsProvider, useLivePending } from "@/features/dashboard/live-pending"
 import { loadPendingCounts } from "@/features/dashboard/pending-counts"
 import { EsignSigningHost } from "@/features/esign/signing-host"
+import { LiveProvider } from "@/features/live/live-provider"
 import { getMyPeopleRoles } from "@/features/people/people.functions"
 import { getMyRegulations } from "@/features/regulations/regulations.functions"
 import { signInRedirect } from "@/lib/sign-in"
@@ -69,12 +71,23 @@ export const Route = createFileRoute("/dashboard")({
 })
 
 function DashboardLayout() {
-  const { user } = Route.useRouteContext()
-  const { pending } = Route.useLoaderData()
+  const permissions = Route.useRouteContext({ select: (context) => context.permissions })
   // A signature from New request or a batch keeps its dialog while the page it lands on loads.
   return (
     <EsignSigningHost>
-      <DashboardShell user={user} pending={pending} />
+      <LiveProvider enabled={hasPermission(permissions, "admin:access")}>
+        <LiveShell />
+      </LiveProvider>
     </EsignSigningHost>
+  )
+}
+
+function LiveShell() {
+  const { user } = Route.useRouteContext()
+  const pending = useLivePending(Route.useLoaderData({ select: (data) => data.pending }))
+  return (
+    <PendingCountsProvider value={pending}>
+      <DashboardShell user={user} pending={pending} />
+    </PendingCountsProvider>
   )
 }

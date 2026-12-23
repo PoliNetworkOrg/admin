@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as UnauthorizedRouteImport } from './routes/unauthorized'
+import { Route as ApiLiveRouteImport } from './routes/api/live'
 import { Route as AssociationsInviteRouteImport } from './routes/associations/invite'
 import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
 import { Route as AuthLoginRouteImport } from './routes/auth/login'
@@ -51,6 +52,7 @@ import { Route as DashboardReportsResolvedRouteImport } from './routes/dashboard
 import { Route as DashboardTelegramCapoRouteImport } from './routes/dashboard/telegram/capo'
 import { Route as DashboardTelegramGrantsRouteImport } from './routes/dashboard/telegram/grants'
 import { Route as DashboardTelegramGroupsRouteImport } from './routes/dashboard/telegram/groups'
+import { Route as DashboardTelegramModerationRouteImport } from './routes/dashboard/telegram/moderation'
 import { Route as DashboardWebAcknowledgementsRouteImport } from './routes/dashboard/web/acknowledgements'
 import { Route as DashboardWebAssociationsRouteImport } from './routes/dashboard/web/associations'
 import { Route as DashboardWebDocumentsRouteImport } from './routes/dashboard/web/documents'
@@ -108,6 +110,11 @@ const LoginRoute = LoginRouteImport.update({
 const UnauthorizedRoute = UnauthorizedRouteImport.update({
   id: '/unauthorized',
   path: '/unauthorized',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiLiveRoute = ApiLiveRouteImport.update({
+  id: '/api/live',
+  path: '/api/live',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AssociationsInviteRoute = AssociationsInviteRouteImport.update({
@@ -306,6 +313,12 @@ const DashboardTelegramGroupsRoute = DashboardTelegramGroupsRouteImport.update({
   path: '/telegram/groups',
   getParentRoute: () => DashboardRoute,
 } as any)
+const DashboardTelegramModerationRoute =
+  DashboardTelegramModerationRouteImport.update({
+    id: '/telegram/moderation',
+    path: '/telegram/moderation',
+    getParentRoute: () => DashboardRoute,
+  } as any)
 const DashboardWebAcknowledgementsRoute =
   DashboardWebAcknowledgementsRouteImport.update({
     id: '/acknowledgements',
@@ -532,6 +545,7 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof DashboardRouteWithChildren
   '/login': typeof LoginRoute
   '/unauthorized': typeof UnauthorizedRoute
+  '/api/live': typeof ApiLiveRoute
   '/associations/invite': typeof AssociationsInviteRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/login': typeof AuthLoginRoute
@@ -563,6 +577,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/telegram/capo': typeof DashboardTelegramCapoRoute
   '/dashboard/telegram/grants': typeof DashboardTelegramGrantsRoute
   '/dashboard/telegram/groups': typeof DashboardTelegramGroupsRoute
+  '/dashboard/telegram/moderation': typeof DashboardTelegramModerationRoute
   '/dashboard/web/acknowledgements': typeof DashboardWebAcknowledgementsRoute
   '/dashboard/web/associations': typeof DashboardWebAssociationsRoute
   '/dashboard/web/documents': typeof DashboardWebDocumentsRoute
@@ -613,6 +628,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/unauthorized': typeof UnauthorizedRoute
+  '/api/live': typeof ApiLiveRoute
   '/associations/invite': typeof AssociationsInviteRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/login': typeof AuthLoginRoute
@@ -644,6 +660,7 @@ export interface FileRoutesByTo {
   '/dashboard/telegram/capo': typeof DashboardTelegramCapoRoute
   '/dashboard/telegram/grants': typeof DashboardTelegramGrantsRoute
   '/dashboard/telegram/groups': typeof DashboardTelegramGroupsRoute
+  '/dashboard/telegram/moderation': typeof DashboardTelegramModerationRoute
   '/dashboard/web/acknowledgements': typeof DashboardWebAcknowledgementsRoute
   '/dashboard/web/associations': typeof DashboardWebAssociationsRoute
   '/dashboard/web/documents': typeof DashboardWebDocumentsRoute
@@ -696,6 +713,7 @@ export interface FileRoutesById {
   '/dashboard': typeof DashboardRouteWithChildren
   '/login': typeof LoginRoute
   '/unauthorized': typeof UnauthorizedRoute
+  '/api/live': typeof ApiLiveRoute
   '/associations/invite': typeof AssociationsInviteRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/login': typeof AuthLoginRoute
@@ -727,6 +745,7 @@ export interface FileRoutesById {
   '/dashboard/telegram/capo': typeof DashboardTelegramCapoRoute
   '/dashboard/telegram/grants': typeof DashboardTelegramGrantsRoute
   '/dashboard/telegram/groups': typeof DashboardTelegramGroupsRoute
+  '/dashboard/telegram/moderation': typeof DashboardTelegramModerationRoute
   '/dashboard/web/acknowledgements': typeof DashboardWebAcknowledgementsRoute
   '/dashboard/web/associations': typeof DashboardWebAssociationsRoute
   '/dashboard/web/documents': typeof DashboardWebDocumentsRoute
@@ -780,6 +799,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/login'
     | '/unauthorized'
+    | '/api/live'
     | '/associations/invite'
     | '/auth/callback'
     | '/auth/login'
@@ -811,6 +831,7 @@ export interface FileRouteTypes {
     | '/dashboard/telegram/capo'
     | '/dashboard/telegram/grants'
     | '/dashboard/telegram/groups'
+    | '/dashboard/telegram/moderation'
     | '/dashboard/web/acknowledgements'
     | '/dashboard/web/associations'
     | '/dashboard/web/documents'
@@ -861,6 +882,7 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/unauthorized'
+    | '/api/live'
     | '/associations/invite'
     | '/auth/callback'
     | '/auth/login'
@@ -892,6 +914,7 @@ export interface FileRouteTypes {
     | '/dashboard/telegram/capo'
     | '/dashboard/telegram/grants'
     | '/dashboard/telegram/groups'
+    | '/dashboard/telegram/moderation'
     | '/dashboard/web/acknowledgements'
     | '/dashboard/web/associations'
     | '/dashboard/web/documents'
@@ -943,6 +966,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/login'
     | '/unauthorized'
+    | '/api/live'
     | '/associations/invite'
     | '/auth/callback'
     | '/auth/login'
@@ -974,6 +998,7 @@ export interface FileRouteTypes {
     | '/dashboard/telegram/capo'
     | '/dashboard/telegram/grants'
     | '/dashboard/telegram/groups'
+    | '/dashboard/telegram/moderation'
     | '/dashboard/web/acknowledgements'
     | '/dashboard/web/associations'
     | '/dashboard/web/documents'
@@ -1026,6 +1051,7 @@ export interface RootRouteChildren {
   DashboardRoute: typeof DashboardRouteWithChildren
   LoginRoute: typeof LoginRoute
   UnauthorizedRoute: typeof UnauthorizedRoute
+  ApiLiveRoute: typeof ApiLiveRoute
   AssociationsInviteRoute: typeof AssociationsInviteRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   AuthLoginRoute: typeof AuthLoginRoute
@@ -1065,6 +1091,13 @@ declare module '@tanstack/react-router' {
       path: '/unauthorized'
       fullPath: '/unauthorized'
       preLoaderRoute: typeof UnauthorizedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/live': {
+      id: '/api/live'
+      path: '/api/live'
+      fullPath: '/api/live'
+      preLoaderRoute: typeof ApiLiveRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/associations/invite': {
@@ -1331,6 +1364,13 @@ declare module '@tanstack/react-router' {
       path: '/telegram/groups'
       fullPath: '/dashboard/telegram/groups'
       preLoaderRoute: typeof DashboardTelegramGroupsRouteImport
+      parentRoute: typeof DashboardRoute
+    }
+    '/dashboard/telegram/moderation': {
+      id: '/dashboard/telegram/moderation'
+      path: '/telegram/moderation'
+      fullPath: '/dashboard/telegram/moderation'
+      preLoaderRoute: typeof DashboardTelegramModerationRouteImport
       parentRoute: typeof DashboardRoute
     }
     '/dashboard/web/acknowledgements': {
@@ -1661,6 +1701,7 @@ interface DashboardRouteChildren {
   DashboardTelegramCapoRoute: typeof DashboardTelegramCapoRoute
   DashboardTelegramGrantsRoute: typeof DashboardTelegramGrantsRoute
   DashboardTelegramGroupsRoute: typeof DashboardTelegramGroupsRoute
+  DashboardTelegramModerationRoute: typeof DashboardTelegramModerationRoute
   DashboardWhatsappGroupsRoute: typeof DashboardWhatsappGroupsRoute
   DashboardAccountIndexRoute: typeof DashboardAccountIndexRoute
   DashboardAssociationsIndexRoute: typeof DashboardAssociationsIndexRoute
@@ -1719,6 +1760,7 @@ const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardTelegramCapoRoute: DashboardTelegramCapoRoute,
   DashboardTelegramGrantsRoute: DashboardTelegramGrantsRoute,
   DashboardTelegramGroupsRoute: DashboardTelegramGroupsRoute,
+  DashboardTelegramModerationRoute: DashboardTelegramModerationRoute,
   DashboardWhatsappGroupsRoute: DashboardWhatsappGroupsRoute,
   DashboardAccountIndexRoute: DashboardAccountIndexRoute,
   DashboardAssociationsIndexRoute: DashboardAssociationsIndexRoute,
@@ -1770,6 +1812,7 @@ const rootRouteChildren: RootRouteChildren = {
   DashboardRoute: DashboardRouteWithChildren,
   LoginRoute: LoginRoute,
   UnauthorizedRoute: UnauthorizedRoute,
+  ApiLiveRoute: ApiLiveRoute,
   AssociationsInviteRoute: AssociationsInviteRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   AuthLoginRoute: AuthLoginRoute,

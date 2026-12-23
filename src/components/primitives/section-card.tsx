@@ -3,7 +3,7 @@ import type { ReactNode } from "react"
 import { formatNumber } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
-import { Sensitive, sensitiveDetails } from "./sensitive"
+import { sensitiveDetails } from "./sensitive"
 
 const bodyPadding = {
   default: "p-4",
@@ -67,7 +67,7 @@ export function SectionCard({
                 {title}
                 {count !== undefined && (
                   <span className="font-mono text-xs font-normal tracking-normal text-(--pn-fg-muted) tabular-nums">
-                    <Sensitive>{formatNumber(count)}</Sensitive>
+                    {formatNumber(count)}
                   </span>
                 )}
               </h2>
