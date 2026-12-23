@@ -11,7 +11,6 @@ import {
   initialsOf,
   scrimClasses,
   Sensitive,
-  SensitiveDetails,
 } from "@/components/primitives"
 import { dialogTitleText, dialogDescriptionText } from "@/components/primitives/confirm-dialog"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
@@ -82,7 +81,7 @@ export function GroupMembersDialog({ group, directoryMembers, open, onOpenChange
           <header className="relative flex shrink-0 flex-col gap-1.5 px-5 pt-5 pr-14">
             <DialogTitle className={dialogTitleText}>Members of {group.displayName}</DialogTitle>
             <DialogDescription className={dialogDescriptionText}>
-              <SensitiveDetails>{pluralize(group.members.length, "member")}</SensitiveDetails>
+              {pluralize(group.members.length, "member")}
               {group.mailAddress ? (
                 <>
                   {" "}

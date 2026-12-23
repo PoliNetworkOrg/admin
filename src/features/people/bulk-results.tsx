@@ -109,8 +109,7 @@ export function InviteSendingNote({ queued, estimatedSeconds }: { queued: number
   if (!queued) return null
   return (
     <p className="text-[14px]">
-      <SensitiveDetails>{queued === 1 ? "Sending 1 invite" : `Sending ${queued} invites`}</SensitiveDetails>:{" "}
-      {sendingTimeText(estimatedSeconds)}.{" "}
+      {queued === 1 ? "Sending 1 invite" : `Sending ${queued} invites`}: {sendingTimeText(estimatedSeconds)}.{" "}
       <Link to="/dashboard/people/linking" search={{ tab: "invites" }} className={inlineLink}>
         Follow each email in People › Linking
       </Link>

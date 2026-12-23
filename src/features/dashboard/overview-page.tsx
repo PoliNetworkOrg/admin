@@ -2,7 +2,7 @@ import { Link, useRouter } from "@tanstack/react-router"
 import { ArrowUp, ChevronRight, CircleCheck } from "lucide-react"
 import { type ReactNode, Suspense, use, useDeferredValue, useEffect, useState } from "react"
 
-import { InlineAlert, LoadingButton, SegmentedControl, Sensitive } from "@/components/primitives"
+import { InlineAlert, LoadingButton, SegmentedControl } from "@/components/primitives"
 import {
   type DashboardPath,
   PageBar,
@@ -119,9 +119,7 @@ function Figure({ value, className }: { value: number | null; className: string 
       —
     </span>
   ) : (
-    <span className={cn(className, "tabular-nums")}>
-      <Sensitive>{formatNumber(value)}</Sensitive>
-    </span>
+    <span className={cn(className, "tabular-nums")}>{formatNumber(value)}</span>
   )
 }
 
@@ -271,7 +269,7 @@ function UsersPanel({ counts, history }: UsersPanelProps) {
               <span className="inline-flex items-center gap-1 text-[13px] text-(--pn-accent) tabular-nums">
                 <ArrowUp aria-hidden strokeWidth={2} className="size-3.5" />
                 <span>
-                  <Sensitive>+{formatNumber(series.added)}</Sensitive> {span}
+                  +{formatNumber(series.added)} {span}
                 </span>
               </span>
             ) : null}
@@ -343,9 +341,7 @@ function AttentionList({ pending }: { pending: PendingCounts }) {
                 className="group/item flex min-h-14 min-w-0 flex-1 items-center gap-3 px-4.5 py-2.5 transition-[background-color] duration-120 hover:bg-(--pn-hover) focus-visible:-outline-offset-2 max-shell:px-4"
               >
                 <item.icon aria-hidden strokeWidth={1.75} className="size-5 shrink-0 text-(--pn-fg-muted)" />
-                <span className="min-w-7 text-[20px] leading-7 font-semibold tabular-nums">
-                  <Sensitive>{formatNumber(count)}</Sensitive>
-                </span>
+                <span className="min-w-7 text-[20px] leading-7 font-semibold tabular-nums">{formatNumber(count)}</span>
                 <span className="min-w-0 flex-1 truncate text-[15px]">{item.label}</span>
                 <ChevronRight
                   aria-hidden
@@ -473,11 +469,11 @@ function AreaNumbers({ card, summary }: { card: OverviewCard; summary: AreaSumma
       <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <span className={areaFigure}>
           {figure ? (
-            <Sensitive>
+            <>
               {figure.unit === "+" ? "+" : ""}
               {formatNumber(figure.value)}
               {figure.unit === "%" ? "%" : ""}
-            </Sensitive>
+            </>
           ) : (
             "—"
           )}

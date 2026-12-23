@@ -219,7 +219,8 @@ export function AdmitSocioDialog({
     try {
       const result = await admitExisting({ data: parsed })
       onOpenChange(false)
-      await refresh(`${formatMemberNumber(result.number)} admitted: ${result.mailbox} added to Soci.`)
+      const number = formatMemberNumber(result.number)
+      await refresh(`${number} admitted: ${result.mailbox} added to Soci.`, "success", [number, result.mailbox])
       await navigate({ to: "/dashboard/people/soci/$number", params: { number: String(result.number) } })
     } catch (caught) {
       console.error(caught)
@@ -243,11 +244,13 @@ export function AdmitSocioDialog({
     try {
       const result = await admit({ data: parsed })
       onOpenChange(false)
+      const number = formatMemberNumber(result.number)
       await refresh(
         result.welcomeMailSent
-          ? `${formatMemberNumber(result.number)} admitted: ${result.mailbox} created and the welcome email sent.`
-          : `${formatMemberNumber(result.number)} admitted and ${result.mailbox} created, but the welcome email couldn't be sent.`,
-        result.welcomeMailSent ? "success" : "warning"
+          ? `${number} admitted: ${result.mailbox} created and the welcome email sent.`
+          : `${number} admitted and ${result.mailbox} created, but the welcome email couldn't be sent.`,
+        result.welcomeMailSent ? "success" : "warning",
+        [number, result.mailbox]
       )
       await navigate({ to: "/dashboard/people/soci/$number", params: { number: String(result.number) } })
     } catch (caught) {
@@ -755,7 +758,7 @@ export function RegisterSocioDialog({
       await refresh(
         `${account.displayName ?? "Socio"} registered as ${formatMemberNumber(result.number)}.`,
         "success",
-        [account.displayName ?? ""]
+        [account.displayName ?? "", formatMemberNumber(result.number)]
       )
     } catch (caught) {
       console.error(caught)

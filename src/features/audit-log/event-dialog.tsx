@@ -284,7 +284,7 @@ export function AuditEventDialog({ event, onClose }: AuditEventDialogProps) {
                     value: (
                       <StatusBadge tone={OUTCOME[loaded.outcome].tone}>{OUTCOME[loaded.outcome].label}</StatusBadge>
                     ),
-                    hint: loaded.error && <SensitiveDetails>{loaded.error}</SensitiveDetails>,
+                    hint: loaded.error && <SensitiveDetails numbers>{loaded.error}</SensitiveDetails>,
                   },
                   { key: "Reason", value: loaded.reason === null ? null : <Sensitive>{loaded.reason}</Sensitive> },
                   { key: "Action", value: loaded.action, mono: true },

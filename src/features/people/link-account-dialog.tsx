@@ -11,7 +11,6 @@ import {
   RadioCardGroup,
   Sensitive,
   sensitive,
-  SensitiveDetails,
   Spinner,
   StatusBadge,
   useUnlessPrivate,
@@ -141,11 +140,9 @@ export function LinkAccountDialog({
             ) : (
               <>
                 {sensitive`Link ${chosen.email || chosen.name} to ${person.name}? `}
-                {person.roles ? (
-                  <SensitiveDetails>{`${pluralize(person.roles, "role")} go${person.roles === 1 ? "es" : ""} to PoliNetwork Auth, acting as you; Auth refuses any you can't give.`}</SensitiveDetails>
-                ) : (
-                  "The record has no roles yet."
-                )}
+                {person.roles
+                  ? `${pluralize(person.roles, "role")} go${person.roles === 1 ? "es" : ""} to PoliNetwork Auth, acting as you; Auth refuses any you can't give.`
+                  : "The record has no roles yet."}
               </>
             )}
           </InlineAlert>

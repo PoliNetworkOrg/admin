@@ -13,7 +13,7 @@ export function PrivacyToggle({ className }: { className?: string }) {
   const { privacy, togglePrivacy } = usePrivacy()
   const Icon = privacy ? EyeOff : Eye
   return (
-    <Hint label={privacy ? "Show personal data and totals" : "Hide personal data and totals"}>
+    <Hint label={privacy ? "Show personal data" : "Hide personal data"}>
       <Button
         variant="ghost"
         aria-label="Privacy mode"

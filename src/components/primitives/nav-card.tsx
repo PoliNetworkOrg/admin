@@ -6,7 +6,6 @@ import { pluralize } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 import { LabelDot } from "./label-chip"
-import { SensitiveDetails } from "./sensitive"
 
 type NavCardProps = {
   title: string
@@ -53,14 +52,14 @@ export function NavCard({
             <span className="truncate text-sm leading-5 font-medium">{title}</span>
             {stackedCount && count !== undefined && (
               <span className="text-xs text-(--pn-fg-muted) tabular-nums">
-                <SensitiveDetails>{noun === undefined ? count : pluralize(count, noun)}</SensitiveDetails>
+                {noun === undefined ? count : pluralize(count, noun)}
               </span>
             )}
             {description && <span className="text-xs leading-4 text-pretty text-(--pn-fg-muted)">{description}</span>}
           </span>
           {!stackedCount && count !== undefined && (
             <span className="shrink-0 text-xs whitespace-nowrap text-(--pn-fg-muted) tabular-nums">
-              <SensitiveDetails>{noun === undefined ? count : pluralize(count, noun)}</SensitiveDetails>
+              {noun === undefined ? count : pluralize(count, noun)}
             </span>
           )}
           <ChevronRight aria-hidden className="size-4 shrink-0 text-(--pn-fg-muted)" />

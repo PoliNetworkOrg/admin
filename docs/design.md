@@ -22,8 +22,8 @@ Login and onboarding pages use the same tokens but not the shell.
    and ease-out. Switching pages, sorting, filtering, paging and keyboard moves never animate; the exceptions are the
    panel sliding in or out (§6), the page width growing or shrinking with the full-width toggle (§3) and Overview's
    charts drawing themselves once per page load (§6).
-6. **Personal data and totals can be hidden.** Every name, contact, identifier and count goes through the privacy
-   primitives (§5), so the dashboard can be shown to outsiders.
+6. **Personal data can be hidden.** Every name, contact and identifier goes through the privacy primitives (§5), so the
+   dashboard can be shown to outsiders. Counts stay readable.
 
 ## 2. Shell and wayfinding
 
@@ -331,18 +331,20 @@ Labels are verb + object in sentence case ("Add group", "Publish 12 groups").
 
 **Privacy mode** (`sensitive.tsx`, the eye in the top bar). For showing the dashboard to outsiders: a browser
 preference, not an access control. Every letter and digit of a sensitive value is replaced and blurred, so its layout
-stays and nothing readable is left on screen. The server reads the cookie, so the real values never show while loading.
+stays and nothing readable is left on screen. The blur grows slower than the type and every line fades out at both ends,
+so a value is a soft smudge, never a slab or a straight edge. The server reads the cookie, so the real values never show
+while loading.
 
 - **Hidden:** names, emails, usernames, IDs, member numbers, codici fiscali, IBANs, receipts, avatars, messages,
-  documents that aren't public, and every total. **Readable:** group titles, teams, roles, labels, public documents and
-  regulation titles, event titles, dates, statuses and interface text.
-- Text: `Sensitive`; a sentence with numbers or emails in it, `SensitiveDetails`; a toast or dialog text,
-  ``sensitive`${name} added.` ``. Page descriptions, counts, badges, toasts, dialog titles and copyable values already do
-  it. A picture, PDF or editor gets `data-private`, which only blurs it. Text is blurred by its own shadow, never by
-  `filter`: a page has a hundred values, and as many filters drop frames in every animation.
+  documents that aren't public. **Readable:** every count, total and chart, group titles, teams, roles, labels, public
+  documents and regulation titles, event titles, dates, statuses and interface text.
+- Text: `Sensitive`; a sentence with emails, usernames or identifiers in it, `SensitiveDetails` (`numbers` when one of
+  its numbers may be a member number); a toast or dialog text, ``sensitive`${name} added.` ``. Page descriptions, toasts,
+  dialog titles and copyable values already do it. A picture, PDF or editor gets `data-private`, which only blurs it.
+  Text is blurred by its own shadow, never by `filter`: a page has a hundred values, and as many filters drop frames in
+  every animation.
 - `aria-label`, `alt`, `placeholder`: `unlessPrivate(text, generic)`. The tab's title never holds personal data.
 - Fields show dots; one that never holds personal data opts out with `data-privacy-visible`.
-- Charts keep their shape and dates and hide every value: axis, tooltip and description.
 
 **Dialogs.** Forms use `FormDialog` (`md` one column, `lg` two columns or steppers); confirmations use `ConfirmDialog`
 (460px `AlertDialog`, no close button, no outside-click close, focus on Cancel). 14px panel radius; header: 18px title

@@ -10,7 +10,6 @@ import {
   SectionCard,
   SectionHeading,
   SelectField,
-  Sensitive,
   Spinner,
   StatusBadge,
   type StatusTone,
@@ -252,8 +251,7 @@ export function MergePage({
                   {applyError ? <InlineAlert className="basis-full">{applyError}</InlineAlert> : null}
                   {plan.conflicts.length ? (
                     <p className="text-[13px] text-(--pn-fg-muted) tabular-nums" aria-live="polite">
-                      <Sensitive>{resolved}</Sensitive> di <Sensitive>{plan.conflicts.length}</Sensitive> conflitti
-                      risolti
+                      {resolved} di {plan.conflicts.length} conflitti risolti
                     </p>
                   ) : null}
                   <LoadingButton

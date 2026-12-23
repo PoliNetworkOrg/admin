@@ -13,7 +13,6 @@ import {
   Unset,
   SegmentedControl,
   Sensitive,
-  SensitiveDetails,
   type TableSort,
   useUnlessPrivate,
 } from "@/components/primitives"
@@ -210,7 +209,10 @@ export function RegisterPage({ register, unregistered }: { register: SociList; u
     } catch (caught) {
       console.error(caught)
       appToast.error(
-        hidingIn(errorMessage(caught, `Couldn't load ${socioName(socio)}. Try again.`), [socioName(socio)])
+        hidingIn(errorMessage(caught, `Couldn't load ${socioName(socio)}. Try again.`), [
+          socioName(socio),
+          String(socio.number),
+        ])
       )
     } finally {
       setLoadingEdit(null)
@@ -294,8 +296,8 @@ export function RegisterPage({ register, unregistered }: { register: SociList; u
                 ) : undefined
               }
             >
-              <SensitiveDetails>{pluralize(unregistered.length, "socio")}</SensitiveDetails> in Microsoft 365{" "}
-              {unregistered.length === 1 ? "has" : "have"} no record:{" "}
+              {pluralize(unregistered.length, "socio")} in Microsoft 365 {unregistered.length === 1 ? "has" : "have"} no
+              record:{" "}
               <Sensitive>{unregistered.map((account) => account.displayName ?? account.mail).join(", ")}</Sensitive>.
             </InlineAlert>
           ) : null}

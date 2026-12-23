@@ -11,8 +11,6 @@ import {
   FilterMenu,
   IconButton,
   RowActions,
-  Sensitive,
-  SensitiveDetails,
   StatusBadge,
   type TableSort,
   Unset,
@@ -132,25 +130,10 @@ function matchesQuery(person: PersonRow, query: string) {
 function ChangesBadge({ person }: { person: PersonRow }) {
   const refused = openRefusals(person).length
   if (refused)
-    return (
-      <StatusBadge tone="danger">
-        {refused > 1 ? (
-          <>
-            <Sensitive>{refused}</Sensitive> refused
-          </>
-        ) : (
-          "Refused by Auth"
-        )}
-      </StatusBadge>
-    )
+    return <StatusBadge tone="danger">{refused > 1 ? <>{refused} refused</> : "Refused by Auth"}</StatusBadge>
   if (CHANGE_TEST.sent(person)) return <StatusBadge tone="brand">Waiting for Auth</StatusBadge>
   const pending = person.assignments.filter((a) => a.endedOn === null && a.status === "pending").length
-  if (pending)
-    return (
-      <StatusBadge tone="neutral">
-        <SensitiveDetails>{`${pluralize(pending, "role")} pending`}</SensitiveDetails>
-      </StatusBadge>
-    )
+  if (pending) return <StatusBadge tone="neutral">{`${pluralize(pending, "role")} pending`}</StatusBadge>
   return null
 }
 
