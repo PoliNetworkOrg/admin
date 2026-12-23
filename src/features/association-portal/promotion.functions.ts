@@ -15,7 +15,7 @@ import {
   refSchema,
 } from "./portal.contract"
 
-// Representatives' promotion requests (backend#243). Every signed-in account reaches these; the backend checks on every
+// Representatives' promotion requests (backend#279). Every signed-in account reaches these; the backend checks on every
 // call that the viewer represents the association, approves associations (read only) or reviews promotions. Reviewers'
 // commands go through `promotion-review.functions.ts`.
 export const getPortalPromotions = createServerFn()

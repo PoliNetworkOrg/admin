@@ -1,4 +1,4 @@
-// Agent mode only: the guided handover's rules (backend#246), apart from the registry's commands so that tests can read
+// Agent mode only: the guided handover's rules (backend#281), apart from the registry's commands so that tests can read
 // them one by one. Keep them in sync with the backend, like `portal.contract.ts`.
 
 import { uniqueContacts } from "./portal-association-contacts.ts"

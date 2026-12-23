@@ -1,4 +1,4 @@
-// The guided handover (backend#246), without React: who sees what, the steps' state, the open work's links and the
+// The guided handover (backend#281), without React: who sees what, the steps' state, the open work's links and the
 // history's wording. `portal-handover-card.tsx` renders it; `tests/association-handover.test.mjs` checks it.
 
 import { z } from "zod"

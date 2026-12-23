@@ -2,8 +2,10 @@ import { randomUUID } from "node:crypto"
 
 import { TRPCError } from "@trpc/server"
 
+import { lastMonths, monthOf } from "../../lib/calendar.ts"
 import { currentPeriod, DEFAULT_CREDIT_RULES, previousPeriod } from "./portal-credits.ts"
 import { withAssociationEmail } from "./portal-form.ts"
+import type { PortalApi, PortalCreditsApi, PortalEventsApi, PortalPromotionsApi } from "./portal.api.server"
 import * as C from "./portal.contract.ts"
 import { createCreditService, type CreditSeed } from "./portal.fake-credits.server.ts"
 import { type CalendarEvent, createEventService, memoryEventStore, ownUpcoming } from "./portal.fake-events.server.ts"
@@ -245,12 +247,12 @@ export function createPortalFixture(
     homeSamples?: boolean
     catalogue?: C.CatalogueCourse[]
     /**
-     * Promotion credits on (backend#245): agent mode's default, `AGENT_CREDITS=off` leaves them off as the backend
+     * Promotion credits on (backend#280): agent mode's default, `AGENT_CREDITS=off` leaves them off as the backend
      * seeds them. With `samples`, last semester's ledger is there either way (`sampleCredits`).
      */
     credits?: boolean
     /**
-     * With `samples`, what previews the guided handover (backend#246): Alfa gains a contact linked to a former
+     * With `samples`, what previews the guided handover (backend#281): Alfa gains a contact linked to a former
      * collaborator, Beta has a handover in progress (Marco Rossi's), with `homeSamples` Delta has a second
      * responsible, so that its handover can be completed, and as `operator` the account is Eta's only responsible,
      * with a successor's accepted invitation to approve (`etaHandoverSample`). Agent mode's.
@@ -1196,13 +1198,13 @@ function fixtureFor(user: User, scenario: Scenario) {
 let fakeSupportContacts: C.SupportContacts = { emails: ["direttivo@polinetwork.org"], whatsapp: ["+39 371 799 1893"] }
 const sameNumber = (a: string, b: string) => a.replace(/\D/g, "") === b.replace(/\D/g, "")
 
-export function fakePortalApi(user: User, permissions: readonly string[], scenario: Scenario) {
+export function fakePortalApi(user: User, permissions: readonly string[], scenario: Scenario): PortalApi {
   const fixture = fixtureFor(user, scenario)
   const { service } = fixture
   const viewer = fixture.viewer(user, permissions)
   return {
     supportContacts: async () => fakeSupportContacts,
-    setSupportContacts: async (input: C.SupportContacts) => {
+    setSupportContacts: async (input) => {
       if (!viewer.operator) throw new TRPCError({ code: "FORBIDDEN" })
       fakeSupportContacts = C.supportContactsSchema.parse(input)
       return fakeSupportContacts
@@ -1219,18 +1221,20 @@ export function fakePortalApi(user: User, permissions: readonly string[], scenar
         throw new TRPCError({ code: "FORBIDDEN" })
       return { url: FAKE_LOGO }
     },
-    list: async () => C.dashboardSchema.parse(await service.list(viewer)),
-    directory: async () => C.directorySchema.parse(await service.directory(viewer)),
-    home: async () => C.homeSchema.parse(await fixture.home.home(viewer)),
-    courses: async () => C.courseCatalogueSchema.parse(await service.courses(viewer)),
-    get: async ({ id }: { id: string }) => C.detailSchema.parse(await service.get(viewer, id)),
-    create: async (input: Parameters<typeof service.create>[1]) => {
-      const created = await service.create(viewer, input)
+    list: () => service.list(viewer),
+    directory: () => service.directory(viewer),
+    count: async () => ({ count: (await service.directory(viewer)).length }),
+    home: () => fixture.home.home(viewer),
+    courses: () => service.courses(viewer),
+    get: ({ id }) => service.get(viewer, id),
+    create: async (input) => {
+      const created = await service.create(viewer, C.createSchema.parse(input))
       // A registration the Direttivo makes directly is approved at once: it gets the open semester's credits.
       await fixture.credits.settle(created.id, null, viewer.sub)
       return created
     },
-    command: async (input: C.Command) => {
+    command: async (raw) => {
+      const input = C.commandSchema.parse(raw)
       // As the backend's router: only a contact PoliNetwork lists now, checked after replaying a retry.
       let unlistedContact = false
       if (input.action === "access" && input.verification?.method === "message") {
@@ -1241,30 +1245,35 @@ export function fakePortalApi(user: User, permissions: readonly string[], scenar
       }
       const before = await fixture.store.get(input.id)
       const result = await service.command(viewer, input, { unlistedContact })
-      // Registered, restored or publishing other courses, it gets now what it lacks of the open semester (backend#245).
+      // Registered, restored or publishing other courses, it gets now what it lacks of the open semester (backend#280).
       await fixture.credits.settle(input.id, before, viewer.sub)
       return result
     },
-    invitation: async ({ token }: { token: string }) => service.invitation(token),
-    accept: async ({ token }: { token: string }) => service.accept(viewer, token),
+    invitation: ({ token }) => service.invitation(token),
+    accept: ({ token }) => service.accept(viewer, token),
   }
 }
 
-export function fakePortalEventsApi(user: User, permissions: readonly string[], scenario: Scenario) {
+export function fakePortalEventsApi(user: User, permissions: readonly string[], scenario: Scenario): PortalEventsApi {
   const fixture = fixtureFor(user, scenario)
   const { events } = fixture
   const viewer = fixture.viewer(user, permissions)
   return {
-    list: async ({ associationId }: { associationId: string }) =>
-      C.calendarEventListSchema.parse(await events.list(viewer, associationId)),
-    queue: async ({ status }: { status?: C.EventStatus }) =>
-      C.calendarEventListSchema.parse(await events.queue(viewer, status)),
-    get: async ({ id }: { id: string }) => C.calendarEventSchema.parse(await events.get(viewer, id)),
-    create: async (input: Parameters<typeof events.create>[1]) => ({ id: (await events.create(viewer, input)).id }),
-    createAsPoliNetwork: async (input: Parameters<typeof events.createAsPoliNetwork>[1]) => ({
-      id: (await events.createAsPoliNetwork(viewer, input)).id,
-    }),
-    command: async (input: C.EventCommand) => events.command(viewer, input),
+    list: ({ associationId }) => events.list(viewer, associationId),
+    queue: ({ status }) => events.queue(viewer, status),
+    approvedByMonth: async ({ months = 12, ahead = 0 } = {}) => {
+      const starts = (await events.queue(viewer, "approved")).flatMap(({ content }) =>
+        content.startsAt === null ? [] : [monthOf(new Date(content.startsAt))]
+      )
+      return lastMonths(new Date(), months, ahead).map((month) => ({
+        month,
+        count: starts.filter((start) => start === month).length,
+      }))
+    },
+    get: ({ id }) => events.get(viewer, id),
+    create: async (input) => ({ id: (await events.create(viewer, input)).id }),
+    createAsPoliNetwork: async (input) => ({ id: (await events.createAsPoliNetwork(viewer, input)).id }),
+    command: (input) => events.command(viewer, input),
     uploadPoster: async (input: FormData) => {
       // `posterFormSchema` has already checked the form; this only reads the association back out of it. Without one,
       // a poster for one of the Direttivo's events.
@@ -1278,23 +1287,23 @@ export function fakePortalEventsApi(user: User, permissions: readonly string[], 
   }
 }
 
-export function fakePortalPromotionsApi(user: User, permissions: readonly string[], scenario: Scenario) {
+export function fakePortalPromotionsApi(
+  user: User,
+  permissions: readonly string[],
+  scenario: Scenario
+): PortalPromotionsApi {
   const fixture = fixtureFor(user, scenario)
   const { promotions, events } = fixture
   const viewer = fixture.viewer(user, permissions)
   return {
-    list: async ({ associationId }: { associationId: string }) =>
-      C.promotionListSchema.parse(await promotions.list(viewer, associationId)),
-    get: async ({ id }: { id: string }) => C.promotionSchema.parse(await promotions.get(viewer, id)),
-    queue: async (input: C.PromotionQueueFilter) => C.promotionListSchema.parse(await promotions.queue(viewer, input)),
-    create: async (input: Parameters<typeof promotions.create>[1]) => promotions.create(viewer, input),
-    command: async (input: C.PromotionCommand) => promotions.command(viewer, input),
-    checkGroups: async (input: Parameters<typeof promotions.checkGroups>[1]) =>
-      C.promotionCheckResultSchema.parse(await promotions.checkGroups(viewer, input)),
-    searchGroups: async ({ query }: { query: string }) =>
-      C.promotionGroupListSchema.parse(await promotions.searchGroups(viewer, query)),
-    searchExams: async ({ query, courseCode }: { query: string; courseCode?: number }) =>
-      C.promotionExamListSchema.parse(await promotions.searchExams(query, courseCode)),
+    list: ({ associationId }) => promotions.list(viewer, associationId),
+    get: ({ id }) => promotions.get(viewer, id),
+    queue: (input) => promotions.queue(viewer, input),
+    create: (input) => promotions.create(viewer, C.promotionCreateSchema.parse(input)),
+    command: (input) => promotions.command(viewer, C.promotionCommandSchema.parse(input)),
+    checkGroups: (input) => promotions.checkGroups(viewer, input),
+    searchGroups: ({ query }) => promotions.searchGroups(viewer, query),
+    searchExams: ({ query, courseCode }) => promotions.searchExams(query, courseCode),
     // As for event posters: only a representative of an active association uploads one.
     uploadPoster: async (input: FormData) => {
       const associationId = C.refSchema.parse({ id: input.get("associationId") }).id
@@ -1306,20 +1315,17 @@ export function fakePortalPromotionsApi(user: User, permissions: readonly string
   }
 }
 
-export function fakePortalCreditsApi(user: User, permissions: readonly string[], scenario: Scenario) {
+export function fakePortalCreditsApi(user: User, permissions: readonly string[], scenario: Scenario): PortalCreditsApi {
   const fixture = fixtureFor(user, scenario)
   const { credits } = fixture
   const viewer = fixture.viewer(user, permissions)
   return {
-    rules: async () => C.creditRulesSchema.parse(await credits.rules()),
-    account: async ({ associationId }: { associationId: string }) =>
-      C.creditAccountSchema.parse(await credits.account(viewer, associationId)),
-    overview: async () => C.creditOverviewSchema.parse(await credits.overview(viewer)),
-    saveRules: async (input: { rules: C.CreditRules; from: C.CreditRules }) =>
-      C.creditRulesSchema.parse(await credits.saveRules(viewer, input)),
-    openPeriod: async (input: { period: string; dryRun: boolean }) =>
-      C.creditOpenPeriodResultSchema.parse(await credits.openPeriod(viewer, input)),
-    adjust: async (input: Parameters<typeof credits.adjust>[1]) => credits.adjust(viewer, input),
-    sanction: async (input: Parameters<typeof credits.sanction>[1]) => credits.sanction(viewer, input),
+    rules: async () => credits.rules(),
+    account: ({ associationId }) => credits.account(viewer, associationId),
+    overview: () => credits.overview(viewer),
+    saveRules: (input) => credits.saveRules(viewer, input),
+    openPeriod: (input) => credits.openPeriod(viewer, input),
+    adjust: (input) => credits.adjust(viewer, C.creditAdjustSchema.parse(input)),
+    sanction: (input) => credits.sanction(viewer, C.creditSanctionInputSchema.parse(input)),
   }
 }

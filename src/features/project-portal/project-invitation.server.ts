@@ -5,7 +5,7 @@ import { authConfig, isAgentMode } from "@/server/auth.server"
 import { serializeCookie } from "@/server/cookies"
 import { openInvitationState, RETURN_STATE_MAX_AGE_S, sealInvitationState } from "@/server/oidc-login"
 
-import { invitationRefSchema } from "./project-portal.contract"
+import { invitationRefSchema } from "./project-portal.validation"
 
 /**
  * The landing page of an invitation to manage a project, outside the dashboard: the backend's email links to

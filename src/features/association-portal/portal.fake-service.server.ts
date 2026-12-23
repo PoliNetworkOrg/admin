@@ -1,4 +1,5 @@
-// Agent mode runs the same registry rules over its in-memory store. Keep this copy in sync with the backend service.
+// Agent mode runs the same registry rules over its in-memory store: a copy of the backend service's rules
+// (`src/associations/service.ts`), typed from `AppRouter`. Keep the rules in sync with the backend.
 
 import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { isDeepStrictEqual } from "node:util"
@@ -38,6 +39,9 @@ import {
   NO_OPEN_WORK,
   type OpenWork,
 } from "./portal.fake-handover.server.ts"
+
+/** The input once validated, as the backend sees it: with the profile's defaults. */
+type CreateInput = z.infer<typeof createSchema>
 
 /**
  * Who is calling. `operator` approves (`admin:access` + `associations:review`). A representative needs no permission:
@@ -86,7 +90,7 @@ export type Record = {
   /** Contacts visible to other associations or to PoliNetwork only; public ones live in the profile. */
   contacts: Contact[]
   collaboration: Collaboration
-  /** The handover in progress (backend#246), at most one; none on a record that predates it. */
+  /** The handover in progress (backend#281), at most one; none on a record that predates it. */
   handover?: Handover | null
 }
 /** An account PoliNetwork Auth knows, found by its address for a representative the Direttivo adds directly. */
@@ -164,7 +168,7 @@ export const MAX_DAILY_REQUESTS = 20
 export const MAX_REPRESENTATIVES = 10
 const hash = (token: string) => createHash("sha256").update(token).digest("hex")
 type CommandPayload = Omit<Command, "commandId" | "revision">
-type RegistrationPayload = Omit<z.infer<typeof createSchema>, "commandId">
+type RegistrationPayload = Omit<CreateInput, "commandId">
 
 const fingerprint = <T>(input: T) =>
   hash(
@@ -752,7 +756,7 @@ export function createAssociationService(
       const outgoing = !!r.handover && r.handover.outgoingSub === v.sub && !!activeMember(r, v)
       return present(named, v, outgoing ? await openWork(v, r.id) : NO_OPEN_WORK)
     },
-    async create(v: Viewer, input: z.infer<typeof createSchema>, onReplay?: () => void) {
+    async create(v: Viewer, input: CreateInput, onReplay?: () => void) {
       checkLogo(input.profile)
       const courses = await catalogueFor(input.profile)
       const q = request(v, "registration", input.explanation, input.profile)
@@ -1445,7 +1449,7 @@ export function createAssociationService(
           ) {
             const h = r.handover
             if (!h) fail("CONFLICT", "No handover is in progress")
-            // By role, as backend#246 states it: the outgoing responsible, even one who also approves for the
+            // By role, as backend#281 states it: the outgoing responsible, even one who also approves for the
             // Direttivo, cancels their own handover without a reason; another operator closes it with one.
             const outgoing = h.outgoingSub === v.sub && !!activeMember(r, v)
             if (c.action === "handoverCancel" && !outgoing && v.operator) {

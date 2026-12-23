@@ -1,4 +1,4 @@
-// Agent mode only: what the backend's `associationPortal.home` (backend#242) computes, from the sample register's
+// Agent mode only: what the backend's `associationPortal.home` (backend#278) computes, from the sample register's
 // current state, never stored. Keep it in sync with the backend, like `portal.contract.ts`.
 
 import { uniqueContacts, workingProposal } from "./portal-association-contacts.ts"
@@ -76,7 +76,7 @@ export function eventItems(events: readonly HomeEvent[], associationId: string, 
 }
 
 /**
- * The promotion items of one association for one of its representatives (backend#243): a request PoliNetwork sent
+ * The promotion items of one association for one of its representatives (backend#279): a request PoliNetwork sent
  * back, a draft (its author's, or any for a responsible), one scheduled within 7 days, one published in the last 7.
  */
 export function promotionItems(
@@ -184,7 +184,7 @@ export function createHomeService(
           else if (working.by === v.sub) push("profile.draft", working.id, working.createdAt)
         }
         if (responsible && r.registered && !r.published && !working) push("profile.unpublished", null, null)
-        // The outgoing responsible's own handover, until they complete or cancel it (backend#246).
+        // The outgoing responsible's own handover, until they complete or cancel it (backend#281).
         if (r.handover?.outgoingSub === v.sub && responsible)
           push("handover.ongoing", r.handover.id, r.handover.startedAt)
         for (const q of r.requests) if (canConfirmAccess(r, q, v.sub)) push("access.toConfirm", q.id, q.createdAt)

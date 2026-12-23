@@ -3,7 +3,7 @@ import { createServerFn } from "@tanstack/react-start"
 import { peopleDeleteMiddleware } from "@/server/auth.middleware"
 
 import { peopleApi } from "./people.api.server"
-import { deletePersonInputSchema } from "./people.contract"
+import { deletePersonInputSchema } from "./people.validation"
 
 /**
  * Deletes a record that never became real (`people.persons.delete`): never linked to an account, and none of its roles

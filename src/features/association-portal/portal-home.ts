@@ -1,4 +1,4 @@
-// "Da fare" (backend#242, `associationPortal.home`): what each item says and where it is resolved, in one map, like
+// "Da fare" (backend#278, `associationPortal.home`): what each item says and where it is resolved, in one map, like
 // the refusals in `portal-errors.ts`. The backend decides which items exist; this only words and links them.
 
 import { romeParts } from "./portal-dates.ts"
@@ -8,7 +8,6 @@ import {
   type HomeCounters,
   type HomeItem,
   type HomeItemKind,
-  homeItemKinds,
   type HomeUrgency,
 } from "./portal.contract.ts"
 
@@ -170,8 +169,8 @@ export const GENERIC_HOME_ITEM: HomeItemCopy = {
   destination: (item) => association(item, "home"),
 }
 
-const known = new Set<string>(homeItemKinds)
-export const isHomeItemKind = (kind: string): kind is HomeItemKind => known.has(kind)
+/** The backend may add kinds before this version knows them. */
+const isHomeItemKind = (kind: string): kind is HomeItemKind => Object.hasOwn(HOME_ITEMS, kind)
 export const homeItemCopy = (item: HomeItem): HomeItemCopy =>
   isHomeItemKind(item.kind) ? HOME_ITEMS[item.kind] : GENERIC_HOME_ITEM
 /** The item's date worded for its kind, null without a valid one. */
@@ -353,14 +352,14 @@ export type CounterLink =
   | { to: "/dashboard/associations/promotions"; search: { status: "submitted" | "approved" | "scheduled" } }
 
 /**
- * The approvers' counters, in the order the tiles show them. A tile shows only when the backend sends its counter, so
- * the promotions' tiles appear only for `associations:promotions:review`. `link` null: a tile that is only a count.
+ * The approvers' counters, in the order the tiles show them. A tile shows only when the backend sends its counter: each
+ * goes only to who reviews its queue.
  */
 export const COUNTER_TILES: {
   key: keyof HomeCounters
   label: string
   description: string
-  link: CounterLink | null
+  link: CounterLink
 }[] = [
   {
     key: "profiles",

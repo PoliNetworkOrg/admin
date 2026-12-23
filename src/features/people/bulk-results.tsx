@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils"
 
 import { sendingTimeText } from "./people-bulk"
 import { getRoleBatch } from "./people-teams.functions"
-import type { BatchRow, BulkStatus } from "./people.contract"
+import type { BatchRow, BulkStatus } from "./types"
 
 /** One row of a bulk preview or result, as the dialogs show it. */
 export type ResultRow = {
@@ -109,8 +109,7 @@ export function InviteSendingNote({ queued, estimatedSeconds }: { queued: number
   if (!queued) return null
   return (
     <p className="text-[14px]">
-      <SensitiveDetails>{queued === 1 ? "Sending 1 invite" : `Sending ${queued} invites`}</SensitiveDetails>:{" "}
-      {sendingTimeText(estimatedSeconds)}.{" "}
+      {queued === 1 ? "Sending 1 invite" : `Sending ${queued} invites`}: {sendingTimeText(estimatedSeconds)}.{" "}
       <Link to="/dashboard/people/linking" search={{ tab: "invites" }} className={inlineLink}>
         Follow each email in People › Linking
       </Link>

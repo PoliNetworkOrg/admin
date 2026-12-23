@@ -4,6 +4,7 @@ import {
   approveRoles,
   checkPendingRoles,
   getRoleApprovals,
+  getRoleApprovalsCount,
 } from "@/features/people/people-approvals.functions"
 import { getCapoArea } from "@/features/people/people-capo.functions"
 import { deletePerson } from "@/features/people/people-delete.functions"
@@ -41,6 +42,17 @@ import {
   updatePerson,
 } from "@/features/people/people-write.functions"
 import {
+  getAdminsAndCapos,
+  getAssociationSuggestions,
+  getCourses,
+  getMyPeopleRoles,
+  getPendingInvites,
+  getPeople,
+  getPerson,
+  getPersonInput,
+  getRecentLinks,
+} from "@/features/people/people.functions"
+import {
   addTeamMemberInputSchema,
   addTeamMembersInputSchema,
   appointCapoInputSchema,
@@ -63,24 +75,12 @@ import {
   personRefInputSchema,
   searchAccountsInputSchema,
   setNoteInputSchema,
-  TEAM_IDS,
-  TEAMS,
   teamCandidatesInputSchema,
   teamFieldsInputSchema,
   unlinkAccountInputSchema,
   updatePersonInputSchema,
-} from "@/features/people/people.contract"
-import {
-  getAdminsAndCapos,
-  getAssociationSuggestions,
-  getCourses,
-  getMyPeopleRoles,
-  getPendingInvites,
-  getPeople,
-  getPerson,
-  getPersonInput,
-  getRecentLinks,
-} from "@/features/people/people.functions"
+} from "@/features/people/people.validation"
+import { TEAM_IDS, TEAMS } from "@/features/people/types"
 
 import { destructive, read, write } from "../operation"
 
@@ -296,6 +296,10 @@ export const peopleOperations = [
   read("people.linking.approvals", getRoleApprovals, {
     guard: "peopleReadMiddleware",
     description: "List linked People roles waiting for HR’s approval.",
+  }),
+  read("people.linking.approvalsCount", getRoleApprovalsCount, {
+    guard: "peopleReadMiddleware",
+    description: "How many linked People roles wait for HR’s approval.",
   }),
   read("people.assignments.checkPending", checkPendingRoles, {
     guard: "peopleReadMiddleware",

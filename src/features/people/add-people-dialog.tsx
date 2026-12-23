@@ -41,8 +41,8 @@ import { todayIso } from "./people-format"
 import { errorMessage } from "./people-hooks"
 import { sendPersonInvites } from "./people-invites.functions"
 import { assignAdmins, createPeople } from "./people-write.functions"
-import type { PersonBulkRow, SentInvites } from "./people.contract"
 import { getCourses } from "./people.functions"
+import type { PersonBulkRow, SentInvites } from "./types"
 
 const SKIP = "skip"
 
@@ -416,7 +416,7 @@ export function AddPeopleDialog({ open, onOpenChange }: { open: boolean; onOpenC
         return (
           <>
             <p className="text-[14px]">
-              <SensitiveDetails>{`${pluralize(dataRows.length, "row")}. Say what each column holds; columns you don't need stay out.`}</SensitiveDetails>
+              {`${pluralize(dataRows.length, "row")}. Say what each column holds; columns you don't need stay out.`}
             </p>
             <label className="flex items-start gap-2.5 text-[14px]">
               <Checkbox
@@ -483,17 +483,15 @@ export function AddPeopleDialog({ open, onOpenChange }: { open: boolean; onOpenC
         return (
           <>
             <p className="text-[14px]">
-              <SensitiveDetails>
-                {[
-                  ready.length ? `${pluralize(ready.length, "person")} will be added.` : "Nobody will be added.",
-                  duplicates
-                    ? `${pluralize(duplicates, "row")} look${duplicates === 1 ? "s" : ""} like someone already in People or another row: tick Add anyway only for someone else.`
-                    : null,
-                  refused ? `${pluralize(refused, "row")} can't be added, as each one says.` : null,
-                ]
-                  .filter(Boolean)
-                  .join(" ")}
-              </SensitiveDetails>
+              {[
+                ready.length ? `${pluralize(ready.length, "person")} will be added.` : "Nobody will be added.",
+                duplicates
+                  ? `${pluralize(duplicates, "row")} look${duplicates === 1 ? "s" : ""} like someone already in People or another row: tick Add anyway only for someone else.`
+                  : null,
+                refused ? `${pluralize(refused, "row")} can't be added, as each one says.` : null,
+              ]
+                .filter(Boolean)
+                .join(" ")}
             </p>
             {ready.length ? (
               <fieldset className="flex flex-col gap-3">
@@ -523,11 +521,9 @@ export function AddPeopleDialog({ open, onOpenChange }: { open: boolean; onOpenC
                   <span className="flex flex-col gap-0.5">
                     <span className="font-medium">Send their invites</span>
                     <span className="text-xs text-(--pn-fg-muted)">
-                      {withEmail ? (
-                        <SensitiveDetails>{`An email to each of the ${pluralize(withEmail, "person")} with a contact email, with a link to link their account. The outbox sends about 20 a minute; the results say how long it takes.`}</SensitiveDetails>
-                      ) : (
-                        "Nobody here has a contact email."
-                      )}
+                      {withEmail
+                        ? `An email to each of the ${pluralize(withEmail, "person")} with a contact email, with a link to link their account. The outbox sends about 20 a minute; the results say how long it takes.`
+                        : "Nobody here has a contact email."}
                     </span>
                   </span>
                 </label>
@@ -545,15 +541,13 @@ export function AddPeopleDialog({ open, onOpenChange }: { open: boolean; onOpenC
         return (
           <>
             <p className="text-[14px]">
-              <SensitiveDetails>
-                {[
-                  `${pluralize(results.created, "person")} added.`,
-                  counts.skipped ? `${counts.skipped} skipped.` : null,
-                  counts.failed ? `${counts.failed} not added.` : null,
-                ]
-                  .filter(Boolean)
-                  .join(" ")}
-              </SensitiveDetails>
+              {[
+                `${pluralize(results.created, "person")} added.`,
+                counts.skipped ? `${counts.skipped} skipped.` : null,
+                counts.failed ? `${counts.failed} not added.` : null,
+              ]
+                .filter(Boolean)
+                .join(" ")}
             </p>
             {results.problems.map((text) => (
               <InlineAlert key={text} tone="warning">

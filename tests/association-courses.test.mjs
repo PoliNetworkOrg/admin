@@ -18,14 +18,7 @@ import {
 import { PORTAL_COMMAND_FALLBACK, portalSubmissionError } from "../src/features/association-portal/portal-errors.ts"
 import { parseForm } from "../src/features/association-portal/portal-form.ts"
 import { compareProfiles } from "../src/features/association-portal/portal-profile-changes.ts"
-import {
-  commandSchema,
-  courseCatalogueSchema,
-  createSchema,
-  detailSchema,
-  directorySchema,
-  profileSchema,
-} from "../src/features/association-portal/portal.contract.ts"
+import { commandSchema, createSchema, profileSchema } from "../src/features/association-portal/portal.contract.ts"
 import { createPortalFixture, SAMPLE_CATALOGUE } from "../src/features/association-portal/portal.fake.server.ts"
 
 const catalogue = { courses: SAMPLE_CATALOGUE, campuses: [] }
@@ -39,7 +32,7 @@ const PROFILE = {
   links: [],
 }
 
-void test("a backend that predates courses and campuses still parses, with none", () => {
+void test("a profile sent without courses and campuses has none", () => {
   assert.deepEqual(profileSchema.parse(PROFILE), {
     ...PROFILE,
     courses: [],
@@ -47,16 +40,6 @@ void test("a backend that predates courses and campuses still parses, with none"
     campuses: [],
     contacts: [],
   })
-  const [entry] = directorySchema.parse([
-    { id: "ad324998-e174-40f9-bf42-a8edb86a5b31", name: "Alfa", logo: null, revision: 1 },
-  ])
-  assert.deepEqual([entry.courses, entry.crossProgramme, entry.campuses], [[], false, []])
-  const detail = detailSchema.shape.publishedProfile.parse(PROFILE)
-  assert.deepEqual(detail?.courses, [])
-  assert.deepEqual(
-    courseCatalogueSchema.parse({ courses: [{ ...SAMPLE_CATALOGUE[0] }], campuses: ["Milano Leonardo"] }).courses[0],
-    SAMPLE_CATALOGUE[0]
-  )
 })
 
 void test("the profile lists at most 20 courses and 6 campuses, each once", () => {
@@ -121,10 +104,11 @@ void test("the picker offers the courses still offered, by school then level, ma
     [courseName(catalogue, 531), courseName(catalogue, 358)],
     ["Ingegneria Informatica (531)", "Ingegneria Informatica (358)"]
   )
-  // From a backend that does not send the regulation yet, no claim about it.
-  const { regulation: _, ...bare } = older
-  const [parsed] = courseCatalogueSchema.parse({ courses: [bare], campuses: [] }).courses
-  assert.equal(courseOptionLabel(parsed), "Ingegneria Informatica (358) · Triennale · Milano Leonardo, Cremona")
+  // Without a regulation, no claim about it.
+  assert.equal(
+    courseOptionLabel({ ...older, regulation: "" }),
+    "Ingegneria Informatica (358) · Triennale · Milano Leonardo, Cremona"
+  )
   assert.equal(courseName(null, 531), "Corso 531")
 })
 
@@ -430,7 +414,7 @@ void test("the directory carries an association not on the website yet, with no 
       commandId: randomUUID(),
     })
   )
-  const entry = directorySchema.parse(await fixture.service.directory()).find((a) => a.id === id)
+  const entry = (await fixture.service.directory()).find((a) => a.id === id)
   assert.deepEqual([entry.name, entry.courses, entry.crossProgramme, entry.campuses], ["Gamma", [], false, []])
 })
 

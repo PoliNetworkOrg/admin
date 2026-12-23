@@ -1,4 +1,4 @@
-// Promotion credits (backend#245, RRI reg. 4 art. 7 c. 4–7 and 10): the cost function the request form estimates with
+// Promotion credits (backend#280, RRI reg. 4 art. 7 c. 4–7 and 10): the cost function the request form estimates with
 // and the agent-mode fake charges with, the semesters, and how amounts read, in one place and without React, so the
 // estimate is tested against the same fixtures as the backend's.
 
@@ -201,7 +201,7 @@ export const periodLabel = (period: string) => `Semestre dal ${formatDay(period)
 export const semesterStartLabel = (start: { month: number; day: number }) => `${start.day} ${MONTHS[start.month - 1]}`
 export const MONTH_NAMES = MONTHS
 
-// The cost of a promotion (backend#245): one pure function, for the form's estimate and the reviewer's final cost.
+// The cost of a promotion (backend#280): one pure function, for the form's estimate and the reviewer's final cost.
 
 export type CostInput = {
   rules: Pick<CreditRules, "costs" | "ownCourseMultiplierPercent" | "bonus">
@@ -318,7 +318,7 @@ export const bonusLeft = (account: Pick<CreditAccount, "balance" | "expected">) 
   account.balance.bonus - account.expected.bonus
 
 /**
- * Whether the association can send a request costing this (backend#245's submit check): the priced estimate against the
+ * Whether the association can send a request costing this (backend#280's submit check): the priced estimate against the
  * general credits less what its submitted requests are expected to take. The bonus they leave (`bonusLeft`) is what the
  * breakdown was priced with, so it already covers what it pays. A request the general credits don't pay for is never
  * over, however much the others are expected to use. `after`: the balance left if they are all approved.

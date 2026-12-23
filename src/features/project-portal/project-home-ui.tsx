@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router"
 import { ArrowRight, CircleAlert, ClipboardList, Clock, ExternalLink, Globe, Pencil, UsersRound } from "lucide-react"
 import type { ReactNode } from "react"
 
-import { InlineAlert, SectionCard, SectionHeading, Sensitive, SensitiveDetails } from "@/components/primitives"
+import { InlineAlert, SectionCard, SectionHeading } from "@/components/primitives"
 import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
@@ -22,7 +22,7 @@ import type {
   ProjectHome,
   ProjectHomeItem,
   ProjectHomeUrgency,
-} from "./project-portal.contract"
+} from "./project-portal.types"
 
 /** `home` as the loaders hand it over: "error" when it could not be read, so no page says that nothing is pending. */
 export type LoadedProjectHome = ProjectHome | "error"
@@ -95,7 +95,7 @@ function CounterRows({ counters }: { counters: NonNullable<ProjectHome["counters
         <Link to="/dashboard/projects/requests" search={{ kind, status: "submitted" }} className={row}>
           <ClipboardList className="size-4 shrink-0 text-(--pn-accent)" aria-hidden />
           <span className="min-w-0 flex-1 text-sm font-medium">
-            <Sensitive>{count}</Sensitive> {count === 1 ? label[0] : label[1]} da decidere
+            {count} {count === 1 ? label[0] : label[1]} da decidere
           </span>
           {arrow}
         </Link>
@@ -147,10 +147,7 @@ export function MyProjectsCard({ home }: { home: LoadedProjectHome }) {
               <li>
                 <Link to="/dashboard/projects" className={row}>
                   <span className="min-w-0 flex-1 text-sm text-(--pn-accent)">
-                    <SensitiveDetails>
-                      {more === 1 ? "Un’altra cosa da fare" : `Altre ${more} cose da fare`}
-                    </SensitiveDetails>{" "}
-                    in Progetti
+                    {more === 1 ? "Un’altra cosa da fare" : `Altre ${more} cose da fare`} in Progetti
                   </span>
                   {arrow}
                 </Link>

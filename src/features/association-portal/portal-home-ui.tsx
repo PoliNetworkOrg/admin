@@ -162,39 +162,24 @@ export function CounterTiles({
 }) {
   const tiles = counterTiles(counters)
   if (!counters || !tiles.length) return null
-  const tile = "flex min-w-0 flex-col gap-1 rounded-(--pn-r-5) border border-(--pn-line) bg-(--pn-surface) p-4"
   return (
     <ul aria-label="Code da valutare" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-      {tiles.map(({ key, label, description, link }) => {
-        const body = (
-          <>
+      {tiles.map(({ key, label, description, link }) => (
+        <li key={key} className="flex">
+          <Link
+            to={link.to}
+            search={link.search}
+            onClick={onNavigate}
+            className="flex min-w-0 flex-1 flex-col gap-1 rounded-(--pn-r-5) border border-(--pn-line) bg-(--pn-surface) p-4 transition-[background-color] duration-120 hover:bg-(--pn-hover) focus-visible:outline-2 focus-visible:outline-(--pn-accent)"
+          >
             <span className="text-[28px] leading-8.5 font-semibold tabular-nums max-shell:text-[22px] max-shell:leading-7">
               <Sensitive>{counters[key]}</Sensitive>
             </span>
             <span className="text-sm font-medium">{label}</span>
             <span className="text-xs text-(--pn-fg-muted)">{description}</span>
-          </>
-        )
-        return (
-          <li key={key} className="flex">
-            {link ? (
-              <Link
-                to={link.to}
-                search={link.search}
-                onClick={onNavigate}
-                className={cn(
-                  tile,
-                  "flex-1 transition-[background-color] duration-120 hover:bg-(--pn-hover) focus-visible:outline-2 focus-visible:outline-(--pn-accent)"
-                )}
-              >
-                {body}
-              </Link>
-            ) : (
-              <div className={cn(tile, "flex-1")}>{body}</div>
-            )}
-          </li>
-        )
-      })}
+          </Link>
+        </li>
+      ))}
     </ul>
   )
 }

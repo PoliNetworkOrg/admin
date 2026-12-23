@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-import { MAX_PROJECT_LOGO_BYTES } from "./project-portal.contract.ts"
+import { MAX_PROJECT_LOGO_BYTES } from "./project-portal.types.ts"
 
 /** What an owner may upload as a logo: PNG or JPEG only, never SVG (PoliNetworkOrg/backend#140). */
 export const PROJECT_LOGO_TYPES = ["image/png", "image/jpeg"] as const

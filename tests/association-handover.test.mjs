@@ -22,9 +22,6 @@ import {
 import { COUNTER_TILES, HOME_ITEMS } from "../src/features/association-portal/portal-home.ts"
 import {
   commandSchema,
-  dashboardSchema,
-  detailSchema,
-  handoverChecklistSchema,
   isApplicantAction,
   isOperatorAction,
   isReviewAction,
@@ -79,27 +76,6 @@ void test("the handover's commands: applicant actions, and the Direttivo closes 
   assert.equal(commandSchema.safeParse({ ...base, action: "handoverConfirm", step: "other" }).success, false)
   assert.equal(commandSchema.parse({ ...base, action: "handoverCancel" }).reason, "")
   assert.equal(commandSchema.safeParse({ ...base, action: "handoverComplete" }).success, false)
-})
-
-void test("a backend that predates handovers still parses: none in progress, no checklist, no badge", () => {
-  const detail = detailSchema.shape
-  assert.equal(detail.handover.parse(undefined), null)
-  assert.equal(detail.handoverChecklist.parse(undefined), null)
-  const row = dashboardSchema.shape.associations.element.parse({
-    id: ALFA,
-    name: "Alfa",
-    status: "active",
-    registered: true,
-    published: true,
-    role: null,
-    pending: 0,
-    unrepresented: false,
-  })
-  assert.equal(row.handoverOngoing, false)
-  // The checklist's personal contacts are read from their IDs, or from the contacts sent whole.
-  const checklist = handoverChecklistSchema.parse({ successorReady: false, personalContacts: [TREASURY, { id: ALFA }] })
-  assert.deepEqual(checklist.personalContacts, [TREASURY, ALFA])
-  assert.deepEqual(checklist.openItems, { profileRequests: [], events: [], promotions: [] })
 })
 
 void test("who sees what on Referenti: collaborators never the controls", () => {

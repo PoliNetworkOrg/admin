@@ -61,7 +61,7 @@ const originCheckMiddleware = createMiddleware().server(async ({ request, next }
     const projectLogoPath = new URL(uploadProjectLogo.url, url).pathname
     if (pathname === projectLogoPath || pathname.startsWith(`${projectLogoPath}/`)) {
       const [{ MAX_PROJECT_LOGO_BYTES }, { withinRequestSize }] = await Promise.all([
-        import("@/features/project-portal/project-portal.contract"),
+        import("@/features/project-portal/project-portal.types"),
         import("@/server/request-size"),
       ])
       if (!(await withinRequestSize(request, MAX_PROJECT_LOGO_BYTES + 16 * 1024)))

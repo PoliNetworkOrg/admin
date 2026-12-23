@@ -13,7 +13,7 @@ import {
   creditSaveRulesSchema,
 } from "./portal.contract"
 
-// Promotion credits (backend#245, RRI reg. 4 art. 7). The rules and an association's account reach every signed-in
+// Promotion credits (backend#280, RRI reg. 4 art. 7). The rules and an association's account reach every signed-in
 // account: the backend answers the account only to that association's representatives, approvers, promotion reviewers
 // and credit managers. Everything else is the credit managers' (`admin:access` and `associations:credits:manage`).
 

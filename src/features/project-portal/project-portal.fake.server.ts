@@ -4,7 +4,9 @@ import type { z } from "zod"
 
 import { projectSlugFromTitle } from "../projects/projects.validation.ts"
 import { logoFormFields, logoKind } from "./project-logo.ts"
-import * as C from "./project-portal.contract.ts"
+import type { ProjectPortalApi } from "./project-portal.api.server"
+import * as C from "./project-portal.types.ts"
+import * as V from "./project-portal.validation.ts"
 
 type User = { sub: string; name: string; email: string }
 /** `AGENT_PROJECT_ROLE`: the IT Lead (with `admin:access` and `projects:review`), an owner, or a new account. */
@@ -21,7 +23,7 @@ type Project = {
   link: string | null
   resources: {
     id: number
-    kind: (typeof C.PROJECT_RESOURCE_KINDS)[number]
+    kind: C.ProjectResourceKind
     url: string
     labelIt: string | null
     labelEn: string | null
@@ -50,11 +52,11 @@ type Request = {
   projectId: number | null
   requesterSub: string
   message: string
-  verification: C.ProjectVerification | null
+  verification: V.ProjectVerification | null
   /** What a creation or a change proposes. */
-  content: C.ProjectContent | null
+  content: V.ProjectContent | null
   /** For a change: the published content it was prepared against, and from `submit` the one it was sent against. */
-  base: C.PublishedProjectContent | null
+  base: V.PublishedProjectContent | null
   duplicateOf: number | null
   decisionReason: string | null
   decidedBy: string | null
@@ -147,11 +149,11 @@ const byTitle = (a: { title: string; id: number }, b: { title: string; id: numbe
 /** Two values of the same shape, built in the same key order (`published`, `proposed`), as the backend compares them. */
 const sameJson = <T extends object>(a: T, b: T) => JSON.stringify(a) === JSON.stringify(b)
 const byKey = ([a]: [string, unknown], [b]: [string, unknown]) => a.localeCompare(b)
-const sameVerification = (a: C.ProjectVerification | null, b: C.ProjectVerification | null) =>
+const sameVerification = (a: V.ProjectVerification | null, b: V.ProjectVerification | null) =>
   JSON.stringify(a && Object.entries(a).sort(byKey)) === JSON.stringify(b && Object.entries(b).sort(byKey))
 
 /** The fields a proposal may change, in a fixed order, so that two contents compare by their JSON (as the backend). */
-const published = (c: C.PublishedProjectContent): C.PublishedProjectContent => ({
+const published = (c: V.PublishedProjectContent): V.PublishedProjectContent => ({
   title: c.title,
   descriptionIt: c.descriptionIt,
   descriptionEn: c.descriptionEn,
@@ -159,8 +161,8 @@ const published = (c: C.PublishedProjectContent): C.PublishedProjectContent => (
   logo: c.logo,
   resources: c.resources.map((r) => ({ kind: r.kind, url: r.url, labelIt: r.labelIt, labelEn: r.labelEn })),
 })
-const proposed = (c: C.ProjectContent): C.ProjectContent => {
-  const content: C.ProjectContent = published(c)
+const proposed = (c: V.ProjectContent): V.ProjectContent => {
+  const content: V.ProjectContent = published(c)
   if (c.slug !== undefined) content.slug = c.slug
   return content
 }
@@ -170,26 +172,26 @@ const SCALAR_FIELDS = ["title", "descriptionIt", "descriptionEn", "link", "logo"
 const CONTENT_FIELDS = [...SCALAR_FIELDS, "resources"] as const
 type ContentField = (typeof CONTENT_FIELDS)[number]
 /** As the backend: the whitespace around a text is never a change. */
-const comparable = (content: C.PublishedProjectContent, field: ContentField) =>
+const comparable = (content: V.PublishedProjectContent, field: ContentField) =>
   field === "resources"
     ? published(content).resources.map((r) => ({ ...r, labelIt: r.labelIt?.trim(), labelEn: r.labelEn?.trim() }))
     : content[field]?.trim()
-const sameField = (a: C.PublishedProjectContent, b: C.PublishedProjectContent, field: ContentField) =>
+const sameField = (a: V.PublishedProjectContent, b: V.PublishedProjectContent, field: ContentField) =>
   JSON.stringify(comparable(a, field)) === JSON.stringify(comparable(b, field))
 /** `from` with the fields `take` picks as `other` has them. */
 const takeFields = (
-  from: C.PublishedProjectContent,
-  other: C.PublishedProjectContent,
+  from: V.PublishedProjectContent,
+  other: V.PublishedProjectContent,
   take: (field: ContentField) => boolean
 ) => published({ ...from, ...Object.fromEntries(CONTENT_FIELDS.filter(take).map((field) => [field, other[field]])) })
 /** A change draft brought up to the website (`live`): the fields it leaves as in `base` follow the direct edits since. */
 const rebased = (
-  content: C.PublishedProjectContent,
-  base: C.PublishedProjectContent | null,
-  live: C.PublishedProjectContent
+  content: V.PublishedProjectContent,
+  base: V.PublishedProjectContent | null,
+  live: V.PublishedProjectContent
 ) => takeFields(content, live, (field) => sameField(content, base ?? live, field))
 
-type Proposal = { content: C.PublishedProjectContent; base: C.PublishedProjectContent }
+type Proposal = { content: V.PublishedProjectContent; base: V.PublishedProjectContent }
 /** Whether two change drafts propose the same: the same fields, each with the same value. */
 const sameProposal = (a: Proposal, b: Proposal) =>
   CONTENT_FIELDS.every((field) => {
@@ -321,7 +323,7 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
     { projectId: 2, sub: "sample-owner", source: "operator", addedBy: "sample-it-lead", createdAt: hoursAgo(24 * 20) },
   ]
   const contacts: C.ProjectSupportContacts = { emails: ["progetti@polinetwork.org"], whatsapp: ["+39 300 000 0000"] }
-  const sampleClaim = (sub: string, projectId: number, message: string, verification: C.ProjectVerification) => {
+  const sampleClaim = (sub: string, projectId: number, message: string, verification: V.ProjectVerification) => {
     const submittedAt = hoursAgo(sub === user.sub ? 3 : 26)
     return {
       id: randomUUID(),
@@ -362,7 +364,7 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
 
   const resourcesOf = (project: Project) =>
     project.resources.map(({ kind, url, labelIt, labelEn }) => ({ kind, url, labelIt, labelEn }))
-  const publishedOf = (project: Project): C.PublishedProjectContent =>
+  const publishedOf = (project: Project): V.PublishedProjectContent =>
     published({ ...project, resources: resourcesOf(project) })
   // A new project waiting for the IT Lead, with a slug its requester suggests.
   const creationAt = hoursAgo(5)
@@ -560,7 +562,7 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
     duplicateOf: row.duplicateOf,
   })
   /** A change draft as its owners edit it: as `submit` would send it now, with what the website shows. */
-  const draftDetail = (row: Request, live: C.PublishedProjectContent): C.ProjectRequestDetail => ({
+  const draftDetail = (row: Request, live: V.PublishedProjectContent): C.ProjectRequestDetail => ({
     ...requestDetail({ ...row, content: row.content && rebased(row.content, row.base, live) }),
     published: live,
   })
@@ -594,7 +596,7 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
   const checkLogo = (logo: string | null, ...allowed: (string | null | undefined)[]) => {
     if (logo !== null && !allowed.includes(logo)) fail("LOGO_NOT_UPLOADED")
   }
-  const checkContact = (verification: C.ProjectVerification | null | undefined) => {
+  const checkContact = (verification: V.ProjectVerification | null | undefined) => {
     if (verification?.method !== "message") return
     const listed =
       verification.channel === "email"
@@ -604,7 +606,7 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
   }
   const slugTaken = (slug: string) => projects.some((project) => project.slug === slug)
   let resourceIds = 100
-  const withIds = (resources: C.ProjectContent["resources"]) =>
+  const withIds = (resources: V.ProjectContent["resources"]) =>
     resources.map((resource) => ({ id: ++resourceIds, ...resource }))
   const touch = (row: Request, changes: Partial<Request>) => {
     Object.assign(row, changes, { updatedAt: new Date(), revision: row.revision + 1 })
@@ -841,7 +843,7 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
       return project ? draftDetail(row, publishedOf(project)) : requestDetail(row)
     },
     supportContacts: () => structuredClone(contacts),
-    claim: (viewer: Viewer, input: z.output<typeof C.claimSchema>) => {
+    claim: (viewer: Viewer, input: z.output<typeof V.claimSchema>) => {
       const { verification } = input
       checkContact(verification)
       const project = projectOf(input.projectId)
@@ -896,7 +898,7 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
       return resultOf(row)
     },
     /** A new project, saved as a draft under the id the browser generated; the same save again changes nothing. */
-    saveCreation: (viewer: Viewer, input: z.output<typeof C.saveCreationSchema>) => {
+    saveCreation: (viewer: Viewer, input: z.output<typeof V.saveCreationSchema>) => {
       const content = proposed(input.content)
       const verification = input.verification ?? null
       const row = requests.find((r) => r.id === input.id)
@@ -945,7 +947,7 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
       return requestDetail(created)
     },
     /** Creates or updates the project's single open proposal, which all its owners share. */
-    saveChange: (viewer: Viewer, input: z.output<typeof C.saveChangeSchema>) => {
+    saveChange: (viewer: Viewer, input: z.output<typeof V.saveChangeSchema>) => {
       const sent = published(input.content)
       const project = projectOf(input.projectId)
       if (!owns(project.id, viewer.sub)) fail("NOT_OWNER")
@@ -1001,7 +1003,7 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
       draftOnly(row)
       if (row.revision !== input.revision) fail("STALE_REVISION")
       let content = row.content ?? fail("REQUEST_NOT_FOUND")
-      let base: C.PublishedProjectContent | null = null
+      let base: V.PublishedProjectContent | null = null
       if (row.kind === "creation") {
         if (!row.message.trim()) fail("MESSAGE_REQUIRED")
         if (!row.verification) fail("VERIFICATION_REQUIRED")
@@ -1324,7 +1326,7 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
        * had waiting on the project is approved with it; any other account opens a claim for the IT Lead, with a
        * verification. The same account accepting again gets the same answer.
        */
-      accept: (viewer: Viewer, input: z.output<typeof C.acceptInviteSchema>): C.ProjectInviteAcceptance => {
+      accept: (viewer: Viewer, input: z.output<typeof V.acceptInviteSchema>): C.ProjectInviteAcceptance => {
         const invite = invites.find((i) => i.tokenHash === tokenHash(input.token))
         if (!invite) fail("INVITE_NOT_FOUND")
         if (invite.acceptedBy === viewer.sub) {
@@ -1408,7 +1410,7 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
 const fixtures = new Map<ProjectRole, ReturnType<typeof createProjectPortalFixture>>()
 
 /** The fake `projectPortalApi`: the same methods, answered by the fixture of the preview's role. */
-export function fakeProjectPortalApi(user: User, permissions: readonly string[], role: ProjectRole) {
+export function fakeProjectPortalApi(user: User, permissions: readonly string[], role: ProjectRole): ProjectPortalApi {
   let fixture = fixtures.get(role)
   if (!fixture) {
     fixture = createProjectPortalFixture(user, role)
@@ -1418,61 +1420,46 @@ export function fakeProjectPortalApi(user: User, permissions: readonly string[],
   const viewer = fixture.viewer(user, permissions)
   const review = <T>(run: () => T) => (viewer.reviewer ? run() : forbidden())
   return {
-    directory: async () => C.directorySchema.parse(service.directory(viewer)),
-    mine: async () => C.mineSchema.parse(service.mine(viewer)),
-    home: async () => C.homeSchema.parse(service.home(viewer)),
-    get: async (input: z.infer<typeof C.projectRefSchema>) =>
-      C.projectDetailSchema.parse(service.get(viewer, input.projectId)),
-    request: async (input: z.infer<typeof C.requestRefSchema>) =>
-      C.requestDetailSchema.parse(service.request(viewer, input.id)),
-    supportContacts: async () => C.projectSupportContactsSchema.parse(service.supportContacts()),
-    claim: async (input: z.infer<typeof C.claimSchema>) =>
-      C.myRequestSchema.parse(service.claim(viewer, C.claimSchema.parse(input))),
-    withdraw: async (input: z.infer<typeof C.withdrawSchema>) =>
-      C.requestResultSchema.parse(service.withdraw(viewer, input)),
-    leave: async (input: z.infer<typeof C.projectRefSchema>) => service.leave(viewer, input.projectId),
-    saveCreation: async (input: z.input<typeof C.saveCreationSchema>) =>
-      C.requestDetailSchema.parse(service.saveCreation(viewer, C.saveCreationSchema.parse(input))),
-    saveChange: async (input: z.input<typeof C.saveChangeSchema>) =>
-      C.requestDetailSchema.parse(service.saveChange(viewer, C.saveChangeSchema.parse(input))),
-    submit: async (input: z.input<typeof C.submitSchema>) =>
-      C.requestResultSchema.parse(service.submit(viewer, C.submitSchema.parse(input))),
+    directory: async () => service.directory(viewer),
+    counts: async () => {
+      const directory = service.directory(viewer)
+      return { total: directory.length, withOwners: directory.filter((project) => project.hasOwners).length }
+    },
+    mine: async () => service.mine(viewer),
+    home: async () => service.home(viewer),
+    get: async (input) => service.get(viewer, input.projectId),
+    request: async (input) => service.request(viewer, input.id),
+    supportContacts: async () => service.supportContacts(),
+    claim: async (input) => service.claim(viewer, V.claimSchema.parse(input)),
+    withdraw: async (input) => service.withdraw(viewer, input),
+    leave: async (input) => service.leave(viewer, input.projectId),
+    saveCreation: async (input) => service.saveCreation(viewer, V.saveCreationSchema.parse(input)),
+    saveChange: async (input) => service.saveChange(viewer, V.saveChangeSchema.parse(input)),
+    submit: async (input) => service.submit(viewer, V.submitSchema.parse(input)),
     // As the backend's router: the request id and the file from the form.
-    uploadLogo: async (input: FormData) => {
+    uploadLogo: async (input) => {
       const { requestId, revision } = logoFormFields.parse({
         requestId: input.get("requestId"),
         revision: input.get("revision") ?? undefined,
       })
       const file = input.get("file")
       if (!(file instanceof File)) badRequest("Invalid upload")
-      return C.uploadLogoResultSchema.parse(await service.uploadLogo(viewer, { requestId, file, revision }))
+      return await service.uploadLogo(viewer, { requestId, file, revision })
     },
-    reviewList: async (input: z.infer<typeof C.reviewFilterSchema>) =>
-      C.reviewListSchema.parse(review(() => service.review.list(input))),
-    reviewGet: async (input: z.infer<typeof C.requestRefSchema>) =>
-      C.reviewDetailSchema.parse(review(() => service.review.get(input.id))),
-    approve: async (input: z.infer<typeof C.approveSchema>) =>
-      C.requestResultSchema.parse(review(() => service.review.approve(viewer, input))),
-    reject: async (input: z.infer<typeof C.rejectSchema>) =>
-      C.requestResultSchema.parse(review(() => service.review.reject(viewer, input))),
-    markDuplicate: async (input: z.infer<typeof C.markDuplicateSchema>) =>
-      C.markDuplicateResultSchema.parse(review(() => service.review.markDuplicate(viewer, input))),
+    reviewList: async (input) => review(() => service.review.list(input ?? undefined)),
+    reviewGet: async (input) => review(() => service.review.get(input.id)),
+    approve: async (input) => review(() => service.review.approve(viewer, input)),
+    reject: async (input) => review(() => service.review.reject(viewer, input)),
+    markDuplicate: async (input) => review(() => service.review.markDuplicate(viewer, input)),
     pendingCount: async () => review(() => service.review.pendingCount()),
-    setSupportContacts: async (input: C.ProjectSupportContacts) =>
-      C.projectSupportContactsSchema.parse(review(() => service.review.setSupportContacts(input))),
-    owners: async (input: z.infer<typeof C.projectRefSchema>) =>
-      review(() => service.owners.list(input.projectId)).map((owner) => C.reviewOwnerSchema.parse(owner)),
-    addOwner: async (input: z.infer<typeof C.addOwnerSchema>) => review(() => service.owners.add(viewer, input)),
-    removeOwner: async (input: z.infer<typeof C.removeOwnerSchema>) => review(() => service.owners.remove(input)),
-    invitation: async (input: z.infer<typeof C.invitationRefSchema>) =>
-      C.invitationSchema.parse(service.invitation(viewer, input.token)),
-    invites: async (input: z.infer<typeof C.projectRefSchema>) =>
-      service.invites.list(viewer, input.projectId).map((invite) => C.projectInviteSchema.parse(invite)),
-    invite: async (input: z.infer<typeof C.createInviteSchema>) =>
-      C.projectInviteSchema.parse(service.invites.create(viewer, C.createInviteSchema.parse(input))),
-    revokeInvite: async (input: z.infer<typeof C.inviteRefSchema>) =>
-      C.revokeInviteResultSchema.parse(service.invites.revoke(viewer, input.id)),
-    acceptInvite: async (input: z.input<typeof C.acceptInviteSchema>) =>
-      C.acceptInviteResultSchema.parse(service.invites.accept(viewer, C.acceptInviteSchema.parse(input))),
+    setSupportContacts: async (input) => review(() => service.review.setSupportContacts(input)),
+    owners: async (input) => review(() => service.owners.list(input.projectId)),
+    addOwner: async (input) => review(() => service.owners.add(viewer, input)),
+    removeOwner: async (input) => review(() => service.owners.remove(input)),
+    invitation: async (input) => service.invitation(viewer, input.token),
+    invites: async (input) => service.invites.list(viewer, input.projectId),
+    invite: async (input) => service.invites.create(viewer, V.createInviteSchema.parse(input)),
+    revokeInvite: async (input) => service.invites.revoke(viewer, input.id),
+    acceptInvite: async (input) => service.invites.accept(viewer, V.acceptInviteSchema.parse(input)),
   }
 }

@@ -9,7 +9,6 @@ import {
   labelKind,
   RecordHeader,
   SectionHeading,
-  SensitiveDetails,
 } from "@/components/primitives"
 import { type PageBarBack, PageBar, PageContent, SearchField, useCan } from "@/components/shell"
 import { Button } from "@/components/ui/button"
@@ -108,9 +107,7 @@ export function TagGroupsPage({ tag, labels, groups, tgGroups }: TagGroupsPagePr
               publication ? (
                 "Publishing makes these groups visible and clears this tag."
               ) : (
-                <span className="tabular-nums">
-                  <SensitiveDetails>{pluralize(rows.length, "group")}</SensitiveDetails> with this attribute.
-                </span>
+                <span className="tabular-nums">{pluralize(rows.length, "group")} with this attribute.</span>
               )
             }
             description={label?.description}

@@ -25,8 +25,6 @@ import { PORTAL_COMMAND_FALLBACK, portalSubmissionError } from "../src/features/
 import { eventDetail, eventLabel } from "../src/features/association-portal/portal-events.ts"
 import {
   commandSchema,
-  detailSchema,
-  directorySchema,
   isApplicantAction,
   isOperatorAction,
 } from "../src/features/association-portal/portal.contract.ts"
@@ -67,23 +65,6 @@ async function samples(user, scenario, permissions = []) {
     service.command(as, { id, revision: (await load(as, id)).revision, commandId: randomUUID(), ...command })
   return { fixture, viewer, service, alfa, beta, load, send }
 }
-
-void test("a backend that predates contacts still parses: none, closed to collaborations", () => {
-  const [entry] = directorySchema.parse([{ id: "ad324998-e174-40f9-bf42-a8edb86a5b31", name: "Alfa", revision: 1 }])
-  assert.deepEqual([entry.contacts, entry.collaboration], [[], { open: false, contactId: null }])
-  const collaboration = detailSchema.shape.collaboration.parse(undefined)
-  assert.deepEqual(collaboration, { open: false, contactId: null, updatedAt: null })
-  assert.deepEqual(detailSchema.shape.contacts.parse(undefined), [])
-})
-
-void test("the directory's collaboration contact is read from its id, or from the contact sent whole", () => {
-  const id = "5b1f1c7e-2f6a-4d0c-9e3b-0a7c1d2e3f41"
-  const base = { id: "ad324998-e174-40f9-bf42-a8edb86a5b31", name: "Alfa", revision: 1 }
-  const parse = (collaboration) => directorySchema.parse([{ ...base, collaboration }])[0].collaboration
-  assert.deepEqual(parse({ open: true, contactId: id }), { open: true, contactId: id })
-  assert.deepEqual(parse({ open: true, contact: { id, label: "Collaborazioni" } }), { open: true, contactId: id })
-  assert.deepEqual(parse({ open: true, contact: null }), { open: true, contactId: null })
-})
 
 void test("contacts and collaboration are applicant commands, which operators send through the same function", () => {
   for (const action of ["contacts", "collaboration"]) {
@@ -139,8 +120,7 @@ void test("the directory shows each viewer exactly the contacts its visibility a
     seen.operator["Associazione Alfa"].contacts.some((c) => c.linkedSub),
     false
   )
-  const parsed = directorySchema.parse(Object.values(seen.collaborator))
-  assert.equal(parsed.filter(openToCollaborations).length, 1)
+  assert.equal(Object.values(seen.collaborator).filter(openToCollaborations).length, 1)
 })
 
 void test("a representative of a suspended association sees only public contacts of the others", async () => {

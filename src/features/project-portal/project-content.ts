@@ -1,14 +1,12 @@
 import { PROJECT_DESCRIPTION_MAX_LENGTH, PROJECT_TITLE_MAX_LENGTH } from "../projects/projects.constants.ts"
 import { projectResourceFields, projectSlug } from "../projects/projects.validation.ts"
+import type { ProjectDetail, PROJECT_RESOURCE_KINDS, ProjectRequestStatus } from "./project-portal.types.ts"
 import {
   type ProjectContent,
   projectContentSchema,
-  type ProjectDetail,
-  type PROJECT_RESOURCE_KINDS,
-  type ProjectRequestStatus,
   saveChangeSchema,
   saveCreationSchema,
-} from "./project-portal.contract.ts"
+} from "./project-portal.validation.ts"
 
 type ResourceKind = (typeof PROJECT_RESOURCE_KINDS)[number]
 /** A project's content as the backend stores it: the website's, or what a request proposes. */

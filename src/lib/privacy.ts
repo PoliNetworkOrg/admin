@@ -38,14 +38,31 @@ export function redact(text: string) {
 /** One piece of a sentence, and whether it is a value to hide. */
 export type SentencePart = { text: string; sensitive: boolean }
 
-/** Emails, @usernames and numbers ("1,318", "57%", "3/12"). */
-const DETAILS = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+|@[\p{L}\p{N}_]+|\p{N}[\p{N}.,/:]*\p{N}|\p{N}/gu
+const EMAIL = String.raw`[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+`
+const USERNAME = String.raw`@[\p{L}\p{N}_]+`
+/** A People record's ID ("P-0142"), an account's UUID, a phone number with its prefix. */
+const RECORD_ID = String.raw`P-\p{N}{4}`
+const UUID = String.raw`[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}`
+const PHONE = String.raw`\+\p{N}[\p{N} ]{6,}\p{N}`
+/** A Telegram ID or a codice fiscale: five or more digits in one word, where a count has separators ("18,420"). */
+const LONG_ID = String.raw`-?(?=(?:\p{L}*\p{N}){5})[\p{L}\p{N}]+`
+/** A member number, padded with zeros ("0042"), not the end of "1,000". */
+const PADDED = String.raw`(?<![\p{N}.,])0\p{N}{2,}`
+/** Any number ("1,318", "57%", "3/12"). */
+const NUMBER = String.raw`\p{N}[\p{N}.,/:]*\p{N}|\p{N}`
 
-/** Splits a sentence around its emails, @usernames and numbers: "680 groups managed" hides only the 680. */
-export function sentenceParts(sentence: string): SentencePart[] {
+const identifiers = [EMAIL, USERNAME, RECORD_ID, UUID, PHONE, LONG_ID, PADDED].join("|")
+const IDENTIFIERS = new RegExp(identifiers, "gu")
+const IDENTIFIERS_AND_NUMBERS = new RegExp(`${identifiers}|${NUMBER}`, "gu")
+
+/**
+ * Splits a sentence around its emails, @usernames and identifiers: "@anna left 12 groups" hides only the username.
+ * `numbers` hides every number too, for texts that may write a member number like a count.
+ */
+export function sentenceParts(sentence: string, numbers = false): SentencePart[] {
   const parts: SentencePart[] = []
   let end = 0
-  for (const match of sentence.matchAll(DETAILS)) {
+  for (const match of sentence.matchAll(numbers ? IDENTIFIERS_AND_NUMBERS : IDENTIFIERS)) {
     if (match.index > end) parts.push({ text: sentence.slice(end, match.index), sensitive: false })
     parts.push({ text: match[0], sensitive: true })
     end = match.index + match[0].length

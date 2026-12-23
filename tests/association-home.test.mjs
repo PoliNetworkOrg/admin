@@ -20,9 +20,9 @@ import {
   relativeDate,
 } from "../src/features/association-portal/portal-home.ts"
 import { readyRequests } from "../src/features/association-portal/portal-queue.ts"
-import { homeItemKinds, homeSchema } from "../src/features/association-portal/portal.contract.ts"
 import {
   createHomeService,
+  HOME_URGENCY,
   eventItems,
   sortHomeItems,
 } from "../src/features/association-portal/portal.fake-home.server.ts"
@@ -30,6 +30,8 @@ import { createPortalFixture } from "../src/features/association-portal/portal.f
 
 const ALFA = "ad324998-e174-40f9-bf42-a8edb86a5b31"
 const BETA = "911846f9-c589-4b6c-9892-ffdeaafcfc7f"
+/** Every kind of the backend's: the table is checked against its type. */
+const homeItemKinds = Object.keys(HOME_URGENCY).sort()
 const DETAIL_TABS = ["home", "profile", "contacts", "events", "promozioni", "requests", "members", "activity"]
 const OPERATOR = ["admin:access", "associations:review"]
 const user = { sub: "local-user", name: "Utente", email: "utente@example.org" }
@@ -52,7 +54,7 @@ function home(scenario, permissions = []) {
 }
 
 void test("every kind has a sentence and leads where it is resolved", () => {
-  assert.deepEqual(Object.keys(HOME_ITEMS).sort(), [...homeItemKinds].sort())
+  assert.deepEqual(Object.keys(HOME_ITEMS).sort(), homeItemKinds)
   for (const kind of homeItemKinds) {
     const copy = HOME_ITEMS[kind]
     assert.ok(copy.text.trim().length > 10, kind)
@@ -91,18 +93,11 @@ void test("every kind has a sentence and leads where it is resolved", () => {
   assert.deepEqual(HOME_ITEMS["event.draft"].destination(item({ targetId: null })).search, { tab: "events" })
 })
 
-void test("a kind or an urgency from a newer backend is kept and shown generically, never thrown", () => {
-  const parsed = homeSchema.parse({
-    items: [item({ kind: "handover.pending", urgency: "urgent", targetId: undefined })],
-  })
-  assert.equal(parsed.items.length, 1)
-  assert.equal(parsed.items[0].kind, "handover.pending")
-  assert.equal(parsed.items[0].urgency, "info")
-  assert.equal(parsed.items[0].targetId, null)
-  assert.equal(parsed.counters, null)
-  const copy = homeItemCopy(parsed.items[0])
+void test("a kind from a newer backend is shown generically, never thrown", () => {
+  const unknown = item({ kind: "newer.kind", targetId: null })
+  const copy = homeItemCopy(unknown)
   assert.equal(copy, GENERIC_HOME_ITEM)
-  assert.deepEqual(copy.destination(parsed.items[0]).search, { tab: "home" })
+  assert.deepEqual(copy.destination(unknown).search, { tab: "home" })
   assert.equal(homeItemCopy(item()).text, HOME_ITEMS["profile.changes"].text)
 })
 
@@ -147,17 +142,6 @@ void test("a counter tile shows only with its counter, linking to its queue filt
     to: "/dashboard/associations/events",
     search: { status: "submitted" },
   })
-  // Promotions (phase 5) only for `associations:promotions:review`, which is when the backend sends them.
-  assert.equal(
-    tiles.some((tile) => tile.key.startsWith("promotions")),
-    false
-  )
-  assert.deepEqual(
-    counterTiles({ profiles: 0, promotions: 4, promotionsToSchedule: 1, promotionsOverdue: 0 }).map(
-      (tile) => tile.label
-    ),
-    ["Schede", "Promozioni", "Da programmare", "In ritardo"]
-  )
 })
 
 void test("the request queue's types: access counts representatives' requests too", () => {
@@ -243,7 +227,7 @@ void test("the Home shows to an account without associations once it has items o
   assert.equal(homeHasContent("unavailable"), false)
   assert.equal(homeHasContent({ items: [], counters: null }), false)
   assert.equal(homeHasContent({ items: [item()], counters: null }), true)
-  assert.equal(homeHasContent({ items: [], counters: { promotions: 0 } }), true)
+  assert.equal(homeHasContent({ items: [], counters: { events: 0 } }), true)
 })
 
 void test("agent mode: a responsible gets every kind, sorted as the backend sorts", async () => {
@@ -259,7 +243,7 @@ void test("agent mode: a responsible gets every kind, sorted as the backend sort
   })
   const { items, counters } = await load()
   assert.equal(counters, null)
-  assert.deepEqual([...new Set(items.map((i) => i.kind))].sort(), [...homeItemKinds].sort())
+  assert.deepEqual(new Set(items.map((i) => i.kind)), new Set(homeItemKinds))
   const order = { action: 0, todo: 1, info: 2 }
   for (let index = 1; index < items.length; index++) {
     const [a, b] = [items[index - 1], items[index]]
@@ -267,8 +251,6 @@ void test("agent mode: a responsible gets every kind, sorted as the backend sort
     if (a.urgency === b.urgency && a.at && b.at) assert.ok(a.at <= b.at, `${a.kind} before ${b.kind}`)
   }
   assert.deepEqual(sortHomeItems([...items].reverse()), items)
-  // Every item parses, and each targets something the account can open.
-  assert.equal(homeSchema.parse({ items, counters }).items.length, items.length)
   const stale = items.find((i) => i.kind === "contact.stale")
   assert.equal(stale.associationName, "Associazione Gamma")
   assert.equal(stale.targetId, "d7e1f5a9-6b0c-4d4e-8f8a-1b5c9d7e3f44")
@@ -277,15 +259,18 @@ void test("agent mode: a responsible gets every kind, sorted as the backend sort
 void test("agent mode: a collaborator sees only what collaborators act on", async () => {
   const { items } = await home("collaborator").load()
   // A collaborator's own draft promotion is theirs to finish; the rest every representative sees.
-  assert.deepEqual([...new Set(items.map((i) => i.kind))].sort(), [
-    "event.changes",
-    "event.draft",
-    "event.upcoming",
-    "promotion.changes",
-    "promotion.draft",
-    "promotion.published",
-    "promotion.scheduled",
-  ])
+  assert.deepEqual(
+    new Set(items.map((i) => i.kind)),
+    new Set([
+      "event.changes",
+      "event.draft",
+      "event.upcoming",
+      "promotion.changes",
+      "promotion.draft",
+      "promotion.published",
+      "promotion.scheduled",
+    ])
+  )
   assert.ok(items.every((i) => i.associationId === ALFA))
 })
 
