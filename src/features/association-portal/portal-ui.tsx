@@ -30,6 +30,7 @@ import {
   type StatusTone,
   fieldControl,
   fieldHintId,
+  usePrivacy,
 } from "@/components/primitives"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -601,11 +602,13 @@ export function ContactList({
   contacts: (Omit<Contact, "linkedSub" | "visibility"> & { visibility?: Contact["visibility"] })[]
   className?: string
 }) {
+  const { privacy } = usePrivacy()
   return (
     <ul className={cn("divide-y divide-(--pn-line) overflow-hidden rounded-lg border border-(--pn-line)", className)}>
       {uniqueContacts(contacts).map((c) => (
         <li key={c.id}>
-          <a href={`mailto:${c.email}`} className={profileLinkClass}>
+          {/* The browser shows a link's address on hover, so in privacy mode there is none. */}
+          <a href={privacy ? undefined : `mailto:${c.email}`} className={profileLinkClass}>
             <Mail className="size-4 shrink-0 text-(--pn-accent)" aria-hidden />
             <span className="min-w-0 flex-1">
               <span className="block font-medium wrap-anywhere">
