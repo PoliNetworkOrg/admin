@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { readFile } from "node:fs/promises"
+import { glob, readFile } from "node:fs/promises"
 import { createRequire } from "node:module"
 import test from "node:test"
 import { runInNewContext } from "node:vm"
@@ -131,4 +131,64 @@ test("privacy mode keeps a failure in the dashboard's own words readable, and hi
   assert.doesNotMatch(shown(new Error("Anna already did it.")), /Anna|already/)
   assert.equal(shown(new Error("")), "<p>Try again.</p>")
   assert.equal(shown("lost"), "<p>Try again.</p>")
+})
+
+/** `sensitive.tsx` rendered with privacy mode on or off. */
+const loadSensitive = (on) =>
+  load("src/components/primitives/sensitive.tsx", {
+    "@tanstack/react-start": { createIsomorphicFn: () => ({ server: () => ({ client: () => () => on }) }) },
+    "@/lib/errors": { OwnWordsError },
+    "@/lib/privacy": privacy,
+    "@/lib/utils": { cn: (...names) => names.filter(Boolean).join(" ") },
+  })
+
+test("a sensitive link has its address only outside privacy mode", async () => {
+  const link = async (on) => {
+    const { Sensitive, SensitiveLink } = await loadSensitive(on)
+    const text = createElement(Sensitive, null, "anna@polimi.it")
+    return renderToStaticMarkup(
+      createElement(SensitiveLink, { href: "mailto:anna@polimi.it", className: "link" }, text)
+    )
+  }
+  assert.equal(await link(false), '<a href="mailto:anna@polimi.it" class="link">anna@polimi.it</a>')
+  const hiddenLink = await link(true)
+  assert.match(hiddenLink, /^<a class="link pointer-events-none">/)
+  assert.doesNotMatch(hiddenLink, /href|anna|polimi/)
+})
+
+/** Addresses built from a contact or an account; a fixed one, like `mailto:it@polinetwork.org`, is public. */
+const CONTACT_ADDRESS =
+  /(?:mailto|tel):\$\{|wa\.me\/\$\{|t\.me\/\$\{|\b(?:mailtoHref|whatsappHref|whatsappUrl|telegramUrl)\(/
+/** Contacts published on the website, shown in privacy mode too. */
+const PUBLIC_CONTACTS = new Set(["src/features/association-portal/portal-ui.tsx: `mailto:${profile.email}`"])
+
+test("links to a person's contact or account go through SensitiveLink", async () => {
+  const plain = []
+  let checked = 0
+  for await (const path of glob("src/**/*.tsx")) {
+    const source = ts.createSourceFile(
+      path,
+      await readFile(path, "utf8"),
+      ts.ScriptTarget.ESNext,
+      true,
+      ts.ScriptKind.TSX
+    )
+    const visit = (node) => {
+      if (ts.isJsxAttribute(node) && node.name.getText() === "href" && node.initializer) {
+        const value = node.initializer.getText().replace(/^\{|\}$/g, "")
+        if (CONTACT_ADDRESS.test(value)) {
+          checked++
+          if (node.parent.parent.tagName.getText() !== "SensitiveLink") plain.push(`${path}: ${value}`)
+        }
+      }
+      ts.forEachChild(node, visit)
+    }
+    visit(source)
+  }
+  assert.ok(checked > PUBLIC_CONTACTS.size, "no contact link was found: the pattern no longer matches the code")
+  assert.deepEqual(
+    plain.filter((link) => !PUBLIC_CONTACTS.has(link)),
+    [],
+    "use SensitiveLink (src/components/primitives/sensitive.tsx), so the address is hidden in privacy mode"
+  )
 })

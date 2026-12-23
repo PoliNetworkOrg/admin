@@ -28,6 +28,7 @@ import {
   RadioCardGroup,
   SectionHeading,
   Sensitive,
+  SensitiveLink,
   sensitive,
   ToggleFilter,
 } from "@/components/primitives"
@@ -336,7 +337,7 @@ function AccessRequestDialog({
           </p>
         )}
         {written && (
-          <a
+          <SensitiveLink
             className="inline-block text-sm break-all underline"
             href={
               written.channel === "email"
@@ -348,7 +349,7 @@ function AccessRequestDialog({
             {written.channel === "email"
               ? sensitive`Apri l’email per ${written.to}`
               : sensitive`Apri WhatsApp per ${written.to}`}
-          </a>
+          </SensitiveLink>
         )}
         {choice === "email" && (
           <TextField

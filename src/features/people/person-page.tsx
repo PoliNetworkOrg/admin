@@ -9,7 +9,6 @@ import {
   NotebookPen,
   Pencil,
   RefreshCw,
-  Send,
   ShieldUser,
   Trash2,
   Unlink,
@@ -75,7 +74,6 @@ import {
   roleLabels,
   teamName,
   type TeamAssignment,
-  telegramUrl,
   waitingForAuth,
 } from "./people-format"
 import { useDialog, useDialogState } from "./people-hooks"
@@ -94,7 +92,7 @@ import {
 } from "./people-ui"
 import { PersonDialog } from "./person-dialog"
 import { AddToTeamDialog, EditTeamFieldsDialog, EndTeamMembershipDialog, type TeamMemberTarget } from "./team-dialogs"
-import { TelegramAccount, telegramLinkProps } from "./telegram-ui"
+import { OpenPersonInTelegram, TelegramAccount } from "./telegram-ui"
 import {
   type Assignment,
   type PersonDetail,
@@ -525,20 +523,7 @@ export function PersonPage({
           <div className={canReadSoci ? "grid items-start gap-4 min-[900px]:grid-cols-2" : "flex flex-col gap-4"}>
             <SectionCard
               title="Account"
-              action={
-                person.telegram ? (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className={buttonMotion}
-                    nativeButton={false}
-                    render={<a href={telegramUrl(person.telegram)} {...telegramLinkProps(person.telegram)} />}
-                  >
-                    <Send data-icon="inline-start" />
-                    Open in Telegram
-                  </Button>
-                ) : undefined
-              }
+              action={person.telegram ? <OpenPersonInTelegram telegram={person.telegram} /> : undefined}
               footer={
                 hasAccountActions ? (
                   <div className="flex flex-wrap gap-2">

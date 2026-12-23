@@ -14,7 +14,7 @@ import {
 } from "react"
 import { z } from "zod"
 
-import { IconButton, InlineAlert, useUnlessPrivate } from "@/components/primitives"
+import { IconButton, InlineAlert, usePrivacy, useUnlessPrivate } from "@/components/primitives"
 import { cn } from "@/lib/utils"
 
 import type { TextAnchor } from "./places"
@@ -493,6 +493,7 @@ function PdfPage({
   children,
 }: PdfPageProps) {
   const unlessPrivate = useUnlessPrivate()
+  const { privacy } = usePrivacy()
   const hidden = publicDocument ? undefined : ""
   const wrapperRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -666,7 +667,7 @@ function PdfPage({
             <a
               // biome-ignore lint/suspicious/noArrayIndexKey: links are positional
               key={at}
-              href={link.url}
+              href={privacy && !publicDocument ? undefined : link.url}
               target="_blank"
               rel="noopener noreferrer"
               title={publicDocument ? link.url : unlessPrivate(link.url, linkLabel)}
