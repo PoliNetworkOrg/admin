@@ -381,6 +381,12 @@ const accessRole = (r: Record): Request["role"] =>
   r.members.some((m) => m.active && m.role === "responsible") ? "collaborator" : "responsible"
 const responsible = (r: Record, v: Viewer) =>
   v.operator || (r.status === "active" && activeMember(r, v)?.role === "responsible")
+/** As the backend: who answers when PoliNetwork asks for more; for an invitation, its invitee too. */
+export const canReply = (r: Record, q: Request, v: Viewer) =>
+  q.kind === "membership"
+    ? (q.membershipSource === "invite" && !!q.accepted && q.targetSub === v.sub) ||
+      (q.by === v.sub && responsible(r, v))
+    : q.by === v.sub
 const isActiveResponsible = (r: Record, sub: string) =>
   r.registered && r.status === "active" && !r.deletedAt && memberOf(r, sub)?.role === "responsible"
 
@@ -943,10 +949,7 @@ export function createAssociationService(
             event(r, v, "Draft saved", "", q.id)
           } else if (c.action === "reply") {
             const q = r.requests.find((q) => q.id === c.requestId)
-            const acceptedInvitee = q?.membershipSource === "invite" && q.accepted && q.targetSub === v.sub
-            const canReply =
-              q?.kind === "membership" ? acceptedInvitee || (q.by === v.sub && responsible(r, v)) : q?.by === v.sub
-            if (!q || !canReply || q.status !== "changes" || q.profile !== null)
+            if (!q || !canReply(r, q, v) || q.status !== "changes" || q.profile !== null)
               fail("FORBIDDEN", "Only an authorized participant can answer a request for information")
             if (isRepresentationRequest(q) && !v.operator && r.status !== "active")
               fail("FORBIDDEN", "The association is not active")
