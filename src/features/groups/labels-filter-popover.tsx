@@ -16,7 +16,6 @@ import {
   SectionEmpty,
   type TablePagination,
   type TableSort,
-  SensitiveDetails,
 } from "@/components/primitives"
 import { CustomScrollbar } from "@/components/primitives/custom-scrollbar"
 import { Button } from "@/components/ui/button"
@@ -64,7 +63,7 @@ export function useGroupListState({ defaultSort, urlQuery, visibility, onVisibil
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(PAGE_SIZES[0])
 
-  // A later navigation to the same page with another `?q=` (command palette, reports) replaces the search.
+  // A later navigation to the same page with another `?q=` (the search, reports) replaces the search.
   if (urlQuery !== syncedQuery) {
     setSyncedQuery(urlQuery)
     setQueryValue(urlQuery)
@@ -198,9 +197,7 @@ export function LabelsFilterPopover({ labels, value, onChange, groupCount }: Lab
       >
         Clear label filters
       </Button>
-      <span className="text-xs text-(--pn-fg-muted) tabular-nums">
-        <SensitiveDetails>{pluralize(groupCount, "group")}</SensitiveDetails>
-      </span>
+      <span className="text-xs text-(--pn-fg-muted) tabular-nums">{pluralize(groupCount, "group")}</span>
     </div>
   )
 

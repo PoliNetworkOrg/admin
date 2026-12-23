@@ -2,8 +2,8 @@ import { createFileRoute, notFound } from "@tanstack/react-router"
 
 import { RecordSkeleton } from "@/components/primitives"
 import { PageBar, PageContent } from "@/components/shell"
-import { requestRefSchema } from "@/features/project-portal/project-portal.contract"
 import { getProjectDirectory, getProjectInvites } from "@/features/project-portal/project-portal.functions"
+import { requestRefSchema } from "@/features/project-portal/project-portal.validation"
 import { ProjectRequestPage } from "@/features/project-portal/project-request-page"
 import { getProjectRequest } from "@/features/project-portal/project-review.functions"
 

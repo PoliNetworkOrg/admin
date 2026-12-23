@@ -20,7 +20,7 @@ import { PageBar, PageContent } from "@/components/shell"
 import { type LoadedProjectHome, MyProjectsCard } from "@/features/project-portal/project-home-ui"
 import { MySocioCards } from "@/features/soci/my-socio-card"
 import { formatMemberNumber } from "@/features/soci/soci-format"
-import type { Me } from "@/features/soci/soci.contract"
+import type { Me } from "@/features/soci/types"
 import { type IdpLinks, linkMethodUrl } from "@/lib/idp-links"
 
 import {
@@ -33,9 +33,9 @@ import {
   teamName,
 } from "./people-format"
 import { AssignmentBadge, PersonAvatar, PersonCell, RefusalText, Row, RowIcon, Rows } from "./people-ui"
-import type { MyArea } from "./people.contract"
 import { MY_AREA_PATH, SetupChecklist } from "./setup-checklist"
 import { OpenInTelegramButton, TelegramAccount, TelegramNotLinked } from "./telegram-ui"
+import type { MyArea } from "./types"
 
 type Linked = Extract<MyArea, { state: "linked" }>
 

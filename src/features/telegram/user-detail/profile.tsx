@@ -25,6 +25,8 @@ import { PageBar, PageContent, useCan } from "@/components/shell"
 import { CreateGrantDialog } from "@/components/telegram/create-grant-dialog"
 import { telegramUserName } from "@/components/telegram/telegram-user"
 import { Button } from "@/components/ui/button"
+import { useLiveReload } from "@/features/live/live-provider"
+import type { LiveTopic } from "@/features/live/live.types"
 import type { TgGrant } from "@/lib/api/types"
 import { formatDateTime, formatRange } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -32,6 +34,7 @@ import { cn } from "@/lib/utils"
 import { InterruptGrantDialog } from "./grant-dialogs"
 import type { TelegramUserDetail } from "./types"
 
+const LIVE: readonly LiveTopic[] = ["tg.grants", "tg.auditLog"]
 const BACK = { label: "users", link: { to: "/dashboard/telegram/users" } } as const
 
 type Message = NonNullable<TelegramUserDetail["messages"]>[number]
@@ -74,6 +77,7 @@ export function TelegramUserDetailPage({ data }: { data: TelegramUserDetail }) {
   const { user, messages, audits, grants } = data
   const canWrite = useCan("tg:grants:manage")
   const [dialog, setDialog] = useState<OpenDialog>("none")
+  useLiveReload(LIVE, dialog !== "none")
   const name = telegramUserName(user)
   const unlessPrivate = useUnlessPrivate()
 

@@ -12,7 +12,7 @@ import {
   projectPortalFailure,
   projectPortalReasonOf,
 } from "../src/features/project-portal/project-portal-errors.ts"
-import { PROJECT_PORTAL_REASONS } from "../src/features/project-portal/project-portal.contract.ts"
+import { PROJECT_PORTAL_REASONS } from "../src/features/project-portal/project-portal.types.ts"
 import { failureMessage } from "../src/mcp/failure.ts"
 
 const preview = { sub: "agent-preview-user", name: "Preview Agent", email: "agent@polinetwork.org" }
@@ -651,8 +651,7 @@ void test("the comparison tells added, removed, relabelled and moved links apart
 
 void test("every Home kind has an Italian sentence and a destination; an unknown kind is kept, with a generic one", async () => {
   const { projectHomeEntry } = await import("../src/features/project-portal/project-home.ts")
-  const { PROJECT_HOME_ITEM_KINDS, homeSchema } =
-    await import("../src/features/project-portal/project-portal.contract.ts")
+  const { PROJECT_HOME_ITEM_KINDS } = await import("../src/features/project-portal/project-portal.types.ts")
   const item = (kind, fields = {}) => ({
     kind,
     projectId: 7,
@@ -689,12 +688,10 @@ void test("every Home kind has an Italian sentence and a destination; an unknown
     "/dashboard/projects/new"
   )
 
-  // A kind the backend ships before this dashboard knows it is parsed, kept and given the generic sentence.
-  const home = homeSchema.parse({ items: [item("owner.removed")], projects: [], counters: null })
-  assert.equal(home.items[0].kind, "owner.removed")
+  // A kind the backend ships before this dashboard knows it is kept and given the generic sentence.
   assert.match(generic, /«Polimappe»/)
   assert.equal(
-    projectHomeEntry({ ...home.items[0], title: null, projectId: null }).destination.to,
+    projectHomeEntry(item("owner.removed", { title: null, projectId: null })).destination.to,
     "/dashboard/projects"
   )
 })
@@ -993,17 +990,6 @@ void test("an expired cookie is not an expired invitation, and open invitations 
   // Whoever joins takes the place their own invitation held.
   assert.equal(placesTaken(8, open, "uno@example.org"), 9)
   assert.equal(placesTaken(8, null), 8)
-})
-
-void test("a request opens also from a backend without invitations or a draft's published content", async () => {
-  const { reviewDetailSchema, requestDetailSchema } =
-    await import("../src/features/project-portal/project-portal.contract.ts")
-  const portal = await fixture("reviewer")
-  const { invite, ...older } = portal.service.review.get(portal.service.review.list({ kind: "claim" })[0].id)
-  assert.notEqual(invite, undefined)
-  assert.equal(reviewDetailSchema.safeParse(older).success, true)
-  const { published: _published, ...detail } = older
-  assert.equal(requestDetailSchema.safeParse(detail).success, true)
 })
 
 void test("an invitation's failure is logged without its token", async () => {

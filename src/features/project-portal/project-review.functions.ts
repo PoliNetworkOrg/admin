@@ -14,7 +14,7 @@ import {
   removeOwnerSchema,
   requestRefSchema,
   reviewFilterSchema,
-} from "./project-portal.contract"
+} from "./project-portal.validation"
 
 // The IT Lead (`admin:access` and `projects:review`) decides requests and manages owners; `web:content:write` alone
 // decides nothing. The backend checks both permissions on every call.

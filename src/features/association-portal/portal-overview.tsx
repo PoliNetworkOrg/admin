@@ -184,8 +184,8 @@ export function AssociationOverview({
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-semibold">Referenti</span>
               <span className="block text-sm text-(--pn-fg-muted)">
-                <Sensitive>{active.length}</Sensitive> {active.length === 1 ? "attivo" : "attivi"} ·{" "}
-                <Sensitive>{responsible}</Sensitive> {responsible === 1 ? "responsabile" : "responsabili"}
+                {active.length} {active.length === 1 ? "attivo" : "attivi"} · {responsible}{" "}
+                {responsible === 1 ? "responsabile" : "responsabili"}
               </span>
             </span>
             <ArrowRight className="size-4 shrink-0 text-(--pn-fg-muted) group-hover:text-(--pn-accent)" aria-hidden />

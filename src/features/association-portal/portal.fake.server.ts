@@ -2,7 +2,9 @@ import { randomUUID } from "node:crypto"
 
 import { TRPCError } from "@trpc/server"
 
+import { lastMonths, monthOf } from "../../lib/calendar.ts"
 import { withAssociationEmail } from "./portal-form.ts"
+import type { PortalApi, PortalEventsApi } from "./portal.api.server"
 import * as C from "./portal.contract.ts"
 import { type CalendarEvent, createEventService, memoryEventStore } from "./portal.fake-events.server.ts"
 import { createHomeService, homeSampleRecords } from "./portal.fake-home.server.ts"
@@ -613,13 +615,13 @@ function fixtureFor(user: User, scenario: Scenario) {
 let fakeSupportContacts: C.SupportContacts = { emails: ["direttivo@polinetwork.org"], whatsapp: ["+39 371 799 1893"] }
 const sameNumber = (a: string, b: string) => a.replace(/\D/g, "") === b.replace(/\D/g, "")
 
-export function fakePortalApi(user: User, permissions: readonly string[], scenario: Scenario) {
+export function fakePortalApi(user: User, permissions: readonly string[], scenario: Scenario): PortalApi {
   const fixture = fixtureFor(user, scenario)
   const { service } = fixture
   const viewer = fixture.viewer(user, permissions)
   return {
     supportContacts: async () => fakeSupportContacts,
-    setSupportContacts: async (input: C.SupportContacts) => {
+    setSupportContacts: async (input) => {
       if (!viewer.operator) throw new TRPCError({ code: "FORBIDDEN" })
       fakeSupportContacts = C.supportContactsSchema.parse(input)
       return fakeSupportContacts
@@ -636,13 +638,15 @@ export function fakePortalApi(user: User, permissions: readonly string[], scenar
         throw new TRPCError({ code: "FORBIDDEN" })
       return { url: FAKE_LOGO }
     },
-    list: async () => C.dashboardSchema.parse(await service.list(viewer)),
-    directory: async () => C.directorySchema.parse(await service.directory(viewer)),
-    home: async () => C.homeSchema.parse(await fixture.home.home(viewer)),
-    courses: async () => C.courseCatalogueSchema.parse(await service.courses(viewer)),
-    get: async ({ id }: { id: string }) => C.detailSchema.parse(await service.get(viewer, id)),
-    create: async (input: Parameters<typeof service.create>[1]) => service.create(viewer, input),
-    command: async (input: C.Command) => {
+    list: () => service.list(viewer),
+    directory: () => service.directory(viewer),
+    count: async () => ({ count: (await service.directory(viewer)).length }),
+    home: () => fixture.home.home(viewer),
+    courses: () => service.courses(viewer),
+    get: ({ id }) => service.get(viewer, id),
+    create: async (input) => service.create(viewer, C.createSchema.parse(input)),
+    command: async (raw) => {
+      const input = C.commandSchema.parse(raw)
       // As the backend's router: only a contact PoliNetwork lists now, checked after replaying a retry.
       let unlistedContact = false
       if (input.action === "access" && input.verification?.method === "message") {
@@ -653,26 +657,31 @@ export function fakePortalApi(user: User, permissions: readonly string[], scenar
       }
       return service.command(viewer, input, { unlistedContact })
     },
-    invitation: async ({ token }: { token: string }) => service.invitation(token),
-    accept: async ({ token }: { token: string }) => service.accept(viewer, token),
+    invitation: ({ token }) => service.invitation(token),
+    accept: ({ token }) => service.accept(viewer, token),
   }
 }
 
-export function fakePortalEventsApi(user: User, permissions: readonly string[], scenario: Scenario) {
+export function fakePortalEventsApi(user: User, permissions: readonly string[], scenario: Scenario): PortalEventsApi {
   const fixture = fixtureFor(user, scenario)
   const { events } = fixture
   const viewer = fixture.viewer(user, permissions)
   return {
-    list: async ({ associationId }: { associationId: string }) =>
-      C.calendarEventListSchema.parse(await events.list(viewer, associationId)),
-    queue: async ({ status }: { status?: C.EventStatus }) =>
-      C.calendarEventListSchema.parse(await events.queue(viewer, status)),
-    get: async ({ id }: { id: string }) => C.calendarEventSchema.parse(await events.get(viewer, id)),
-    create: async (input: Parameters<typeof events.create>[1]) => ({ id: (await events.create(viewer, input)).id }),
-    createAsPoliNetwork: async (input: Parameters<typeof events.createAsPoliNetwork>[1]) => ({
-      id: (await events.createAsPoliNetwork(viewer, input)).id,
-    }),
-    command: async (input: C.EventCommand) => events.command(viewer, input),
+    list: ({ associationId }) => events.list(viewer, associationId),
+    queue: ({ status }) => events.queue(viewer, status),
+    approvedByMonth: async ({ months = 12, ahead = 0 } = {}) => {
+      const starts = (await events.queue(viewer, "approved")).flatMap(({ content }) =>
+        content.startsAt === null ? [] : [monthOf(new Date(content.startsAt))]
+      )
+      return lastMonths(new Date(), months, ahead).map((month) => ({
+        month,
+        count: starts.filter((start) => start === month).length,
+      }))
+    },
+    get: ({ id }) => events.get(viewer, id),
+    create: async (input) => ({ id: (await events.create(viewer, input)).id }),
+    createAsPoliNetwork: async (input) => ({ id: (await events.createAsPoliNetwork(viewer, input)).id }),
+    command: (input) => events.command(viewer, input),
     uploadPoster: async (input: FormData) => {
       // `posterFormSchema` has already checked the form; this only reads the association back out of it. Without one,
       // a poster for one of the Direttivo's events.

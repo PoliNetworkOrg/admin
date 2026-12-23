@@ -1,4 +1,4 @@
-// Agent mode only: what the backend's `associationPortal.home` (backend#242) computes, from the sample register's
+// Agent mode only: what the backend's `associationPortal.home` (backend#278) computes, from the sample register's
 // current state, never stored. Keep it in sync with the backend, like `portal.contract.ts`.
 
 import { uniqueContacts, workingProposal } from "./portal-association-contacts.ts"

@@ -1,16 +1,17 @@
 import { type CSSProperties, useEffect, useRef, useState } from "react"
 
-import { Sensitive, useUnlessPrivate } from "@/components/primitives"
-import { formatNumber, SHORT_MONTHS } from "@/lib/format"
+import { formatNumber, shortMonth } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
-import type { Amount, AreaChart as Chart, MonthCount } from "./overview-areas"
+import type { Amount, AreaChart as Chart, DayCount, MonthCount } from "./overview-areas"
 
 /** An area's small chart. It takes no focus and no clicks: the whole card is one link. */
-export function AreaChart({ chart, label }: { chart: Exclude<Chart, { kind: "changes" }>; label: string }) {
+export function AreaChart({ chart, label }: { chart: Chart; label: string }) {
   switch (chart.kind) {
     case "months":
-      return <MonthsChart months={chart.months} label={label} />
+      return <TimeChart bars={chart.months.map(monthBar)} label={`${label} by month`} />
+    case "days":
+      return <TimeChart bars={chart.days.map(dayBar)} label={`${label} by day`} dense />
     case "share":
       return <ShareChart parts={chart.parts} />
     case "bars":
@@ -20,26 +21,35 @@ export function AreaChart({ chart, label }: { chart: Exclude<Chart, { kind: "cha
   }
 }
 
-/** The bars' entrance follows its place in the chart (`pn-grow` in styles.css). */
-function delay(index: number): CSSProperties {
-  return { animationDelay: `${index * 25}ms` }
+/** One bar of a chart over time. `tick`: its label under the baseline, if any. */
+type Bar = { key: string; name: string; tick: string; count: number; ahead?: boolean; detail?: string }
+
+function monthBar({ month, count, ahead, detail }: MonthCount): Bar {
+  const name = shortMonth(month)
+  return { key: month, name: `${name} ${month.slice(0, 4)}`, tick: name.charAt(0), count, ahead, detail }
 }
 
-function monthName({ month }: MonthCount) {
-  const [year, number] = month.split("-")
-  return `${SHORT_MONTHS[Number(number) - 1]} ${year}`
+/** Only Mondays are labelled: there is no room for every day. */
+function dayBar({ date, count }: DayCount): Bar {
+  const day = Number(date.slice(8, 10))
+  const monday = new Date(`${date}T00:00:00Z`).getUTCDay() === 1
+  return { key: date, name: `${day} ${shortMonth(date)} ${date.slice(0, 4)}`, tick: monday ? String(day) : "", count }
+}
+
+/** The bars' entrance follows its place in the chart (`pn-grow` in styles.css). */
+function delay(index: number, step = 25): CSSProperties {
+  return { animationDelay: `${index * step}ms` }
 }
 
 /**
- * One bar per month over a baseline, lighter for the months to come. Hovering anywhere over the card reads the bar at
- * the pointer: the card's link covers the chart, so the card is what receives the pointer.
+ * One bar per month or day over a baseline, lighter for the months to come. Hovering anywhere over the card reads the
+ * bar at the pointer: the card's link covers the chart, so the card is what receives the pointer.
  */
-function MonthsChart({ months, label }: { months: MonthCount[]; label: string }) {
-  const unlessPrivate = useUnlessPrivate()
+function TimeChart({ bars, label, dense = false }: { bars: Bar[]; label: string; dense?: boolean }) {
   const plot = useRef<HTMLDivElement>(null)
   const [active, setActive] = useState<number | null>(null)
-  const count = months.length
-  const top = Math.max(1, ...months.map((month) => month.count))
+  const count = bars.length
+  const top = Math.max(1, ...bars.map((bar) => bar.count))
 
   useEffect(() => {
     const card = plot.current?.closest("[data-area-card]")
@@ -63,30 +73,29 @@ function MonthsChart({ months, label }: { months: MonthCount[]; label: string })
     }
   }, [count])
 
-  const shown = active === null ? undefined : months[active]
-  const values = months.map((month) => `${monthName(month)}: ${formatNumber(month.count)}`).join(", ")
+  const shown = active === null ? undefined : bars[active]
+  const values = bars
+    .map((bar) => `${bar.name}: ${formatNumber(bar.count)}${bar.detail ? ` (${bar.detail})` : ""}`)
+    .join(", ")
   return (
-    <div
-      ref={plot}
-      role="img"
-      aria-label={`${label} by month${unlessPrivate(`. ${values}`, "")}`}
-      className="relative flex h-full"
-    >
-      {months.map((month, index) => (
-        <div key={month.month} className="flex min-w-0 flex-1 flex-col">
+    <div ref={plot} role="img" aria-label={`${label}. ${values}`} className="relative flex h-full">
+      {bars.map((bar, index) => (
+        <div key={bar.key} className="flex min-w-0 flex-1 flex-col">
           <div className="flex min-h-0 flex-1 items-end border-b border-(--pn-line-strong) px-[12%]">
             <div
-              style={{ height: `${(month.count / top) * 100}%`, ...delay(index) }}
+              style={{ height: `${(bar.count / top) * 100}%`, ...delay(index, dense ? 10 : 25) }}
               className={cn(
-                "pn-grow-y w-full rounded-t-[3px] bg-(--pn-accent-solid) transition-[opacity] duration-120",
-                month.count > 0 && "min-h-0.5",
-                month.ahead && "bg-(--pn-chart-soft)",
+                "pn-grow-y w-full bg-(--pn-accent-solid) transition-[opacity] duration-120",
+                dense ? "rounded-t-[2px]" : "rounded-t-[3px]",
+                bar.count > 0 && "min-h-0.5",
+                bar.ahead && "bg-(--pn-chart-soft)",
                 active !== null && active !== index && "opacity-45"
               )}
             />
           </div>
-          <span className="pt-1 text-center font-mono text-[11px] leading-4 text-(--pn-fg-muted)">
-            {monthName(month).charAt(0)}
+          {/* A day's label is wider than its bar. */}
+          <span className="flex h-5 justify-center pt-1 font-mono text-[11px] leading-4 whitespace-nowrap text-(--pn-fg-muted)">
+            {bar.tick}
           </span>
         </div>
       ))}
@@ -96,13 +105,32 @@ function MonthsChart({ months, label }: { months: MonthCount[]; label: string })
           style={{ left: `clamp(48px, ${((active + 0.5) / count) * 100}%, calc(100% - 48px))` }}
           className="pointer-events-none absolute bottom-full z-[2] mb-1 flex -translate-x-1/2 flex-col rounded-(--pn-r-3) border border-(--pn-line-strong) bg-(--pn-surface-raised) px-2.5 py-1.5 whitespace-nowrap shadow-(--pn-shadow-float)"
         >
-          <span className="text-xs text-(--pn-fg-muted)">{monthName(shown)}</span>
-          <span className="text-[14px] font-semibold text-(--pn-fg) tabular-nums">
-            <Sensitive>{formatNumber(shown.count)}</Sensitive>
-          </span>
+          <span className="text-xs text-(--pn-fg-muted)">{shown.name}</span>
+          <span className="text-[14px] font-semibold text-(--pn-fg) tabular-nums">{formatNumber(shown.count)}</span>
+          {shown.detail ? <span className="text-xs text-(--pn-fg-muted)">{shown.detail}</span> : null}
         </span>
       ) : null}
     </div>
+  )
+}
+
+/** The last 12 months of a key figure as bars, from zero. Its change is written beside it, so this is decoration. */
+export function TrendBars({ months }: { months: readonly { month: string; count: number }[] }) {
+  const bars = months.slice(-12)
+  const top = Math.max(1, ...bars.map(({ count }) => count))
+  return (
+    <span aria-hidden className="flex h-6 w-15 items-end gap-px">
+      {bars.map(({ month, count }, index) => (
+        <span
+          key={month}
+          style={{ height: `${(count / top) * 100}%`, ...delay(index) }}
+          className={cn(
+            "pn-grow-y min-w-0 flex-1 rounded-t-[1px]",
+            index === bars.length - 1 ? "bg-(--pn-accent-solid)" : "bg-(--pn-chart-soft)"
+          )}
+        />
+      ))}
+    </span>
   )
 }
 
@@ -136,9 +164,7 @@ export function ShareChart({ parts, rest = true }: { parts: Amount[]; rest?: boo
           <div key={label} className="flex items-center gap-1.5">
             <span aria-hidden className={cn("size-2 rounded-[2px]", partColor(index, parts.length, rest))} />
             <dt className="text-(--pn-fg-muted)">{label}</dt>
-            <dd className="m-0 font-medium tabular-nums">
-              <Sensitive>{formatNumber(value)}</Sensitive>
-            </dd>
+            <dd className="m-0 font-medium tabular-nums">{formatNumber(value)}</dd>
           </div>
         ))}
       </dl>
@@ -162,9 +188,7 @@ function BarsChart({ rows }: { rows: Amount[] }) {
               className="pn-grow-x h-2.5 rounded-r-[4px] bg-(--pn-accent-solid)"
             />
           </dd>
-          <dd className="m-0 text-right font-medium tabular-nums">
-            <Sensitive>{formatNumber(value)}</Sensitive>
-          </dd>
+          <dd className="m-0 text-right font-medium tabular-nums">{formatNumber(value)}</dd>
         </div>
       ))}
     </dl>
@@ -177,9 +201,7 @@ function Totals({ rows }: { rows: Amount[] }) {
       {rows.map(({ label, value }) => (
         <div key={label} className="flex min-w-0 flex-col-reverse">
           <dt className="truncate text-[13px] leading-5 text-(--pn-fg-muted)">{label}</dt>
-          <dd className="m-0 text-[18px] leading-6 font-semibold tabular-nums">
-            <Sensitive>{formatNumber(value)}</Sensitive>
-          </dd>
+          <dd className="m-0 text-[18px] leading-6 font-semibold tabular-nums">{formatNumber(value)}</dd>
         </div>
       ))}
     </dl>

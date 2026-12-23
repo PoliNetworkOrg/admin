@@ -252,7 +252,7 @@ const messages = new Map([
   ],
   ["List each course once", "Indica ogni corso di studio una volta sola."],
   ["List each campus once", "Indica ogni sede una volta sola."],
-  // Contacts and the collaboration flag (backend#241).
+  // Contacts and the collaboration flag (backend#277).
   [
     "Contact linked to someone who doesn't represent the association",
     "Il contatto è collegato a una persona che non rappresenta più l’associazione: scegli un referente attivo o nessuno.",

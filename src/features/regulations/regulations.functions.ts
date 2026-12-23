@@ -16,7 +16,7 @@ import {
   mergeInputSchema,
   snapshotRefInputSchema,
   userSearchInputSchema,
-} from "./regulations.contract"
+} from "./regulations.validation"
 
 /**
  * Regolamenti reads. Draft-scoped ones run for anyone the dashboard admits: the backend answers only for drafts the

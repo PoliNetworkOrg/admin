@@ -5,6 +5,8 @@ import { runInNewContext } from "node:vm"
 
 import ts from "@typescript/typescript6"
 
+import * as permissions from "../src/server/permissions.ts"
+
 async function nav() {
   const source = await readFile("src/components/shell/nav.ts", "utf8")
   const compiled = ts.transpileModule(source, {
@@ -15,9 +17,7 @@ async function nav() {
     exports,
     Promise,
     require: (name) =>
-      name.endsWith("permissions")
-        ? { hasPermission: (available, permission) => available.includes(permission) }
-        : new Proxy({}, { get: (_, property) => String(property) }),
+      name.endsWith("permissions") ? permissions : new Proxy({}, { get: (_, property) => String(property) }),
   })
   return exports
 }

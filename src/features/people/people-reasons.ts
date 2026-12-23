@@ -1,8 +1,8 @@
 import { z } from "zod"
 
-import { type PeopleReason, peopleReasonSchema } from "./people.contract"
+import { PEOPLE_REASONS, type PeopleReason } from "./types"
 
-const reasoned = z.object({ data: z.object({ reason: peopleReasonSchema }) })
+const reasoned = z.object({ data: z.object({ reason: z.enum(PEOPLE_REASONS) }) })
 
 /**
  * Why a People call failed (`error.data.reason`, PoliNetworkOrg/backend#168), from a tRPC client error or the

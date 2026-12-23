@@ -7,8 +7,8 @@ import { appToast } from "@/components/shell"
 
 import { TextField } from "../association-portal/portal-ui"
 import { claimMessage } from "./project-message"
-import type { ProjectSupportContacts } from "./project-portal.contract"
 import { claimProject } from "./project-portal.functions"
+import type { ProjectSupportContacts } from "./project-portal.types"
 import { VerificationFields, verificationOf, verificationState } from "./project-verification"
 
 /** The backend's limit for a claim's motivation. */

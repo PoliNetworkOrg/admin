@@ -9,9 +9,9 @@
 > (€5, renewals until 31 December) and the `soci:*` permissions.
 
 How a member renews and gets a receipt. Shapes and procedures are in [`contract.md`](contract.md) ("Fees and
-receipts"); `src/features/people/people.contract.ts` stays the source of truth. The design canvas (desktop and mobile,
-light and dark, every state) is <https://claude.ai/artifact/LoNAUNpx6bfgRni9Bhqkyy>, private to the owner; like the
-People prototype it fixes structure and copy, while spacing comes from the primitives.
+receipts"); the published `@polinetwork/backend` package's types are the source of truth. The design canvas (desktop
+and mobile, light and dark, every state) is <https://claude.ai/artifact/LoNAUNpx6bfgRni9Bhqkyy>, private to the owner;
+like the People prototype it fixes structure and copy, while spacing comes from the primitives.
 
 ## The flow
 

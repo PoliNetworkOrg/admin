@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils"
 
 import { Hint, TOOLTIP_DELAY } from "./hint"
 import { buttonMotion, floatingMotion, raisedSurface } from "./motion"
-import { Sensitive, SensitiveDetails, useUnlessPrivate } from "./sensitive"
+import { Sensitive, useUnlessPrivate } from "./sensitive"
 
 export type AvatarPerson = { id: string | number; name: string }
 
@@ -70,13 +70,13 @@ export function AvatarGroup({ people, max = 7, listLabel = "Members", className 
             openOnHover
             delay={TOOLTIP_DELAY}
             closeDelay={150}
-            aria-label={unlessPrivate(`Show ${pluralize(rest.length, "more member")}`, "Show more members")}
+            aria-label={`Show ${pluralize(rest.length, "more member")}`}
             className={cn(
               buttonMotion,
               "relative -ml-0.5 inline-flex h-6 min-w-6 cursor-pointer items-center justify-center rounded-(--pn-r-full) border border-(--pn-line-strong) bg-(--pn-muted) px-1.5 text-[11px] font-medium text-(--pn-fg-muted) tabular-nums ring-2 ring-(--pn-surface) transition-[color,border-color] hover:border-(--pn-hover-line) hover:text-(--pn-fg) data-popup-open:border-(--pn-fg-subtle) data-popup-open:text-(--pn-fg)"
             )}
           >
-            +<Sensitive>{rest.length}</Sensitive>
+            +{rest.length}
           </PopoverTrigger>
           <PopoverContent
             align="end"
@@ -85,7 +85,7 @@ export function AvatarGroup({ people, max = 7, listLabel = "Members", className 
             className={cn(raisedSurface, floatingMotion, "w-64 gap-0 rounded-(--pn-r-4) p-0")}
           >
             <p className="border-b border-(--pn-line) px-3 py-2 text-xs text-(--pn-fg-muted) tabular-nums">
-              <SensitiveDetails>{pluralize(rest.length, "more member")}</SensitiveDetails>
+              {pluralize(rest.length, "more member")}
             </p>
             <CustomScrollbar
               as="ul"

@@ -10,7 +10,8 @@ import { adoptRoles, approveRoles, checkPendingRoles } from "./people-approvals.
 import { actorName, assignmentLabel, formatDay } from "./people-format"
 import { useLoaded, useRefreshAfter } from "./people-hooks"
 import { Row, RowIcon, Rows } from "./people-ui"
-import { type AssignmentIssue, BULK_MAX, type BulkRow, type PersonRow } from "./people.contract"
+import { BULK_MAX } from "./people.validation"
+import { type AssignmentIssue, type BulkRow, type PersonRow } from "./types"
 
 export function RoleReviewRows({ issues, people }: { issues: AssignmentIssue[]; people: PersonRow[] }) {
   return (
@@ -107,13 +108,7 @@ export function RoleReviewDialog({
         <InlineAlert>Could not check pending roles. Close this dialog and try again.</InlineAlert>
       ) : rows ? (
         <>
-          <p className="text-sm">
-            {result ? (
-              "Result"
-            ) : (
-              <SensitiveDetails>{`${eligible.length} of ${rows.length} roles can be updated.`}</SensitiveDetails>
-            )}
-          </p>
+          <p className="text-sm">{result ? "Result" : `${eligible.length} of ${rows.length} roles can be updated.`}</p>
           <ul className="divide-y divide-border">
             {rows.map((row) => {
               const issue = preview?.batch.find(({ assignment }) => assignment.id === row.assignmentId)
@@ -146,7 +141,7 @@ export function RoleReviewDialog({
                 Previous
               </Button>
               <span>
-                {offset + 1}–{offset + batch.length} of <Sensitive>{issues.length}</Sensitive>
+                {offset + 1}–{offset + batch.length} of {issues.length}
               </span>
               <Button
                 type="button"

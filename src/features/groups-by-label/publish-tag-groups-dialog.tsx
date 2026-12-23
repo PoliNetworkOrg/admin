@@ -3,14 +3,7 @@ import { useServerFn } from "@tanstack/react-start"
 import { Megaphone } from "lucide-react"
 import { useState } from "react"
 
-import {
-  buttonMotion,
-  ConfirmDialog,
-  labelDisplayName,
-  Sensitive,
-  SensitiveDetails,
-  useUnlessPrivate,
-} from "@/components/primitives"
+import { buttonMotion, ConfirmDialog, labelDisplayName } from "@/components/primitives"
 import { appToast } from "@/components/shell"
 import { Button } from "@/components/ui/button"
 import { untagGroup } from "@/features/group-labels/group-labels.functions"
@@ -40,23 +33,21 @@ export function PublishTagGroupsDialog({ tag, rows }: PublishTagGroupsDialogProp
   const tagName = labelDisplayName(tag)
   const [open, setOpen] = useState(false)
   const [batch, setBatch] = useState<GroupWithLabels[]>([])
-  const unlessPrivate = useUnlessPrivate()
 
   if (!isReleaseLabel(tag)) return null
 
   const groups = pluralize(batch.length, "group")
   const hidden = batch.filter((row) => row.hide).length
-  const shownGroups = <SensitiveDetails>{groups}</SensitiveDetails>
   const state =
     hidden > 0 ? (
       <>
-        <Sensitive>{hidden}</Sensitive> of the {shownGroups} tagged {tagName} {hidden === 1 ? "is" : "are"} still hidden
-        and will become visible on the site.
+        {hidden} of the {groups} tagged {tagName} {hidden === 1 ? "is" : "are"} still hidden and will become visible on
+        the site.
       </>
     ) : (
       <>
-        All {shownGroups} tagged {tagName} currently appear visible. Publishing makes them visible again before clearing
-        the tag.
+        All {groups} tagged {tagName} currently appear visible. Publishing makes them visible again before clearing the
+        tag.
       </>
     )
 
@@ -80,10 +71,7 @@ export function PublishTagGroupsDialog({ tag, rows }: PublishTagGroupsDialogProp
       throw new Error(
         failed === batch.length
           ? "Couldn't publish the groups. Check your permissions and try again."
-          : unlessPrivate(
-              `${failed} of ${groups} couldn't be published; the rest were. They're still listed here, so you can try again.`,
-              "Some groups couldn't be published; the rest were. They're still listed here, so you can try again."
-            )
+          : `${failed} of ${groups} couldn't be published; the rest were. They're still listed here, so you can try again.`
       )
     }
     appToast.success(`Published ${tagName}: ${groups} visible, tag cleared.`)
@@ -101,7 +89,7 @@ export function PublishTagGroupsDialog({ tag, rows }: PublishTagGroupsDialogProp
           }}
         >
           <Megaphone aria-hidden data-icon="inline-start" />
-          Publish <SensitiveDetails>{pluralize(rows.length, "group")}</SensitiveDetails>
+          Publish {pluralize(rows.length, "group")}
         </Button>
       )}
       <ConfirmDialog
@@ -115,7 +103,7 @@ export function PublishTagGroupsDialog({ tag, rows }: PublishTagGroupsDialogProp
             untouched.
           </>
         }
-        confirmLabel={unlessPrivate(`Publish ${groups}`, "Publish groups")}
+        confirmLabel={`Publish ${groups}`}
         onConfirm={publish}
       />
     </>

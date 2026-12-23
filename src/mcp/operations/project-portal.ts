@@ -1,20 +1,6 @@
 import { proposalChangeSchema, proposalCreationSchema } from "@/features/project-portal/project-content"
 import { logoUploadFields } from "@/features/project-portal/project-logo"
 import {
-  claimSchema,
-  createInviteSchema,
-  inviteRefSchema,
-  markDuplicateSchema,
-  projectRefSchema,
-  rejectSchema,
-  removeOwnerSchema,
-  projectSupportContactsSchema,
-  requestRefSchema,
-  reviewFilterSchema,
-  submitSchema,
-  withdrawSchema,
-} from "@/features/project-portal/project-portal.contract"
-import {
   claimProject,
   getMyProjectRequest,
   getMyProjects,
@@ -32,6 +18,20 @@ import {
   uploadProjectLogo,
   withdrawProjectRequest,
 } from "@/features/project-portal/project-portal.functions"
+import {
+  claimSchema,
+  createInviteSchema,
+  inviteRefSchema,
+  markDuplicateSchema,
+  projectRefSchema,
+  rejectSchema,
+  removeOwnerSchema,
+  projectSupportContactsSchema,
+  requestRefSchema,
+  reviewFilterSchema,
+  submitSchema,
+  withdrawSchema,
+} from "@/features/project-portal/project-portal.validation"
 import {
   getProjectOwners,
   getProjectRequest,
