@@ -19,6 +19,7 @@ import {
   homeHasContent,
   relativeDate,
 } from "../src/features/association-portal/portal-home.ts"
+import { readyRequests } from "../src/features/association-portal/portal-queue.ts"
 import { homeItemKinds, homeSchema } from "../src/features/association-portal/portal.contract.ts"
 import {
   createHomeService,
@@ -293,6 +294,21 @@ void test("agent mode: approvers get the counters, each as its queue's «Da valu
   assert.equal((await load(fixture.viewer(user, ["admin:access"]))).counters, null)
 })
 
+void test("«Da valutare» leaves out what no one can decide yet, as the counters do", () => {
+  const association = (id, fields = {}) => ({ id, status: "active", registered: true, ...fields })
+  const request = (associationId, fields = {}) => ({ associationId, kind: "content", status: "submitted", ...fields })
+  const associations = [
+    association("active"),
+    association("archived", { status: "archived" }),
+    association("new", { registered: false }),
+  ]
+  const ready = (...requests) => readyRequests({ associations, requests }).length
+  assert.equal(ready(request("active"), request("active", { kind: "access" })), 2)
+  assert.equal(ready(request("archived"), request("archived", { kind: "access" })), 0)
+  assert.equal(ready(request("new")), 0)
+  assert.equal(ready(request("new", { kind: "registration" })), 1)
+})
+
 void test("agent mode: a suspended association keeps only what someone waits on; an archived one nothing", async () => {
   const { fixture, load } = home("responsible")
   const gamma = "a4b8c2d6-3e7f-4a1b-9c5d-8e2f6a4b0c11"
@@ -442,7 +458,7 @@ void test("a row names what it is about where the page knows it: an event, a req
       { id: b, content: { title: " " } },
     ],
     requests: [{ id: c, title: "Richiesta di accesso" }],
-    contacts: [{ id: d, label: "Tesoreria", name: "Paolo" }],
+    contacts: [{ id: d, label: "Tesoreria" }],
   }
   const title = (kind, targetId) => homeItemTitle(item({ kind, targetId }), named)
   assert.equal(title("event.draft", a), "Cena sociale")
@@ -519,12 +535,6 @@ void test("a counter tile and the tabs clear the search before opening another q
   assert.match(index, /onClick=\{resetSearch\}/)
   const ui = await readFile("src/features/association-portal/portal-home-ui.tsx", "utf8")
   assert.match(ui, /onClick=\{onNavigate\}/)
-})
-
-void test("archived associations' requests wait, so a tile's number matches the queue it opens", async () => {
-  const { readFile } = await import("node:fs/promises")
-  const index = await readFile("src/features/association-portal/portal-index.tsx", "utf8")
-  assert.match(index, /byId\.get\(r\.associationId\)\?\.status !== "archived"/)
 })
 
 void test("agent mode: an applicant also integrates a proposal sent back, until the association is registered", async () => {

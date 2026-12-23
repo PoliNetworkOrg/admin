@@ -151,7 +151,7 @@ export function homeItemTitle(
   named: {
     events: readonly { id: string; content: { title: string } }[]
     requests: readonly { id: string; title: string }[]
-    contacts: readonly { id: string; label: string; name: string }[]
+    contacts: readonly { id: string; label: string }[]
   }
 ) {
   if (!item.targetId) return null
@@ -161,7 +161,7 @@ export function homeItemTitle(
   }
   if (item.kind === "contact.stale") {
     const contact = named.contacts.find((c) => c.id === item.targetId)
-    return contact ? contact.label.trim() || contact.name.trim() || null : null
+    return contact?.label.trim() || null
   }
   const request = named.requests.find((q) => q.id === item.targetId)
   return request?.title ?? null
