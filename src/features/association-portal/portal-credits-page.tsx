@@ -519,7 +519,7 @@ function MovementsDialog({ association, onClose }: { association: Association; o
       (loaded) => {
         if (current) setAccount(loaded)
       },
-      (error: unknown) => {
+      (error) => {
         console.error(error)
         if (current) setAccount("unavailable")
       }
