@@ -214,7 +214,7 @@ doesn't). List state that other pages link to (`?q=`, `?visibility=`) goes throu
 write access the primary action and mutation controls disappear (read-only actions such as copying an invite link stay).
 
 **Queue.** A list whose rows are worked off: segmented filter with totals, row click opens the reported group or
-category, and resolve/dismiss remove the row optimistically.
+category, and closing a report (Resolve, Not an issue) removes the row optimistically, unless Resolve asks for a link.
 
 **Card collection.** Cards edited in place (`InlineEditCard`, §5). New items start as a draft card on top. Cards in a
 row share their height so footers line up.
@@ -355,11 +355,11 @@ Visibility, labels, edit and leave/delete all hover in brand blue (`--pn-accent`
 the hidden visibility eye and invite-link actions remain muted. Group rows separate the invite-link pair
 from the rest with a 1px divider; a group without a link shows an amber "Not shared" badge in place of the pair. In
 tables mixing Telegram and WhatsApp rows an action one platform lacks keeps an empty 36px slot, so the columns of icons
-align. Queues use labelled buttons instead (Reports: ghost "Dismiss", outline "Resolve", after the icon that opens the link). Outside tables,
+align. Queues use labelled buttons instead (Reports: ghost "Not an issue", outline "Resolve", after the icon that opens the link). Outside tables,
 `appearance="boxed"` draws a bordered 36px button (Microsoft 365 add/remove member).
 
 **Badges and chips.** `StatusBadge` (dot + label, tones `neutral`/`brand`/`success`/`warning`/`danger`) only for states:
-grant Active (success), Scheduled (brand); report Pending (warning), Resolved (success), Dismissed (neutral); session
+grant Active (success), Scheduled (brand); report Pending (warning), Resolved (success), Not an issue (neutral); session
 "Current" and guide edition "Latest" (brand); Draft (warning). Absence of a state shows nothing (no "Visible", "Public"
 or "Published" badges). `Chip` for categorical values (roles, licenses, IT/EN markers). `LabelChip` for labels: a neutral fill and readable neutral text, with a colored dot carrying the label color.
 `CountBadge` for neutral counts such as `×3` duplicates. Platforms are a 16px `PlatformGlyph` (the service's logo with an
@@ -614,10 +614,12 @@ Rules that the templates above don't imply.
 - **Reports**: rows group duplicates (`×n`), but counts and the panel badge count individual reports. Open is
   oldest-first, Closed newest-first. Closed columns are Reference, Status, Issue, Details, Date; mobile status and issue sit at the
   top right of the reference, and absent details render nothing. Report links are monospace; missing groups have
-  their own icon. "Open reported link" comes before Dismiss and Resolve, and stays on Closed and
+  their own icon. "Open reported link" comes before Not an issue and Resolve, and stays on Closed and
   without write access: anyone can send a report, so a confirmation shows the full link and warns that it may not be
   safe before it opens in a new tab. The link is one line that scrolls sideways, with a button that wraps it when it
-  doesn't fit.
+  doesn't fit. Resolve on a broken WhatsApp link asks for the group's new invite link (prefilled when it already changed
+  since the report), saves it and closes the reports; without `wa:groups:manage`, and for Telegram links (the bot's) and
+  missing groups, it only marks them as resolved.
 - **Signatures**: the request and batch pages put the PDF viewer (pdf.js, so every browser renders the same) left of
   a 360px column once the page content is 896px wide (a container query, so the viewer keeps about 520px; windows
   from about 1270px with the panel). There the page doesn't scroll: the viewer fills the window, the action card sits

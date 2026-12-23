@@ -127,7 +127,7 @@ const ACTIONS = new Map([
   ["web.guides_matricole.deleteGuide", "Deleted freshman guide"],
   ["web.reports.create", "Reported group"],
   ["web.reports.resolve", "Resolved reports"],
-  ["web.reports.dismiss", "Dismissed reports"],
+  ["web.reports.dismiss", "Marked reports as not an issue"],
   ["groups.labels.create", "Created label"],
   ["groups.labels.modify", "Edited label"],
   ["groups.labels.delete", "Deleted label"],
