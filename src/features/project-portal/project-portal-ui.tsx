@@ -19,14 +19,14 @@ import { mailtoHref, whatsappHref } from "../association-portal/portal-contacts"
 import { PortalBadge } from "../association-portal/portal-ui"
 import { WebLogo } from "../web/logo-upload"
 import { claimMessage } from "./project-message"
+import { withdrawProjectRequest } from "./project-portal.functions"
 import type {
   PROJECT_RESOURCE_KINDS,
   ProjectOwnerSource,
   ProjectRequestKind,
   ProjectRequestStatus,
-  ProjectVerification,
-} from "./project-portal.contract"
-import { withdrawProjectRequest } from "./project-portal.functions"
+} from "./project-portal.types"
+import type { ProjectVerification } from "./project-portal.validation"
 
 export const muted = "text-sm text-(--pn-fg-muted)"
 export const panelClass = "rounded-xl border border-(--pn-line) bg-(--pn-surface) p-5 space-y-4"

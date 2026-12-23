@@ -17,7 +17,7 @@ registerHooks({
 
 const { fakePeopleApi } = await import("../src/features/people/people.fake.server.ts")
 const { createPersonInputSchema, newPersonInputSchema, updatePersonInputSchema } =
-  await import("../src/features/people/people.contract.ts")
+  await import("../src/features/people/people.validation.ts")
 
 const ALL = ["people:read", "people:write", "people:appoint", "people:link", "people:self"]
 const hr = fakePeopleApi({ permissions: ALL, personId: "P-0002" })

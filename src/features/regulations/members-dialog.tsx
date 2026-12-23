@@ -23,8 +23,8 @@ import { HiddenValues } from "@/features/esign/hidden-values"
 import { ROLE_LABELS } from "./regulations-format"
 import { failureMessage, useRefreshAfter } from "./regulations-hooks"
 import { removeDraftAssignment, setDraftAssignment } from "./regulations-write.functions"
-import { type Assignment, DRAFT_ROLES, type DraftRole, type UserMatch } from "./regulations.contract"
 import { searchRegulationUsers } from "./regulations.functions"
+import { type Assignment, DRAFT_ROLES, type DraftRole, type UserMatch } from "./regulations.types"
 
 const ROLE_OPTIONS = DRAFT_ROLES.map((role) => ({ value: role, label: ROLE_LABELS[role] }))
 const SEARCH_ERROR = "Non è stato possibile cercare gli account. Riprova."

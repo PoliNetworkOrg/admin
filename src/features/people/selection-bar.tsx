@@ -1,6 +1,6 @@
 import { Mail, RefreshCw, ShieldPlus, UsersRound, X } from "lucide-react"
 
-import { buttonMotion, Sensitive } from "@/components/primitives"
+import { buttonMotion } from "@/components/primitives"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
@@ -46,11 +46,11 @@ export function SelectionBar({
       className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-(--pn-r-5) border border-(--pn-line) bg-(--pn-accent-soft) px-3.5 py-2.5"
     >
       <p role="status" className="text-[14px] font-medium text-(--pn-fg)">
-        <Sensitive>{selected}</Sensitive> selected
+        {selected} selected
       </p>
       {selected < matching ? (
         <Button size="sm" variant="ghost" className={buttonMotion} onClick={onSelectAll}>
-          Select all <Sensitive>{matching}</Sensitive> matching
+          Select all {matching} matching
         </Button>
       ) : null}
       <Button size="sm" variant="ghost" className={buttonMotion} onClick={onClear}>
@@ -66,7 +66,7 @@ export function SelectionBar({
             onClick={() => onAction(action)}
           >
             <Icon data-icon="inline-start" />
-            {label} (<Sensitive>{counts[action]}</Sensitive>)
+            {label} ({counts[action]})
           </Button>
         ))}
       </div>

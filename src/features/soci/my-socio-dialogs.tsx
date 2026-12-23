@@ -19,8 +19,9 @@ import { codiceFiscaleProblem, matchesBirthDate, normalizeCodiceFiscale } from "
 import { birthDateFor } from "./codice-fiscale-birth"
 import { formatEuro, MAX_RECEIPT_BYTES, parseEuro, RECEIPT_ACCEPT, RECEIPT_TYPES } from "./soci-fees"
 import { completeMyDetails, uploadMyReceipt } from "./soci-self.functions"
-import { completeDetailsInputSchema, type Me, SELF_FIELDS } from "./soci.contract"
+import { completeDetailsInputSchema } from "./soci.validation"
 import { type FieldErrors, fieldErrors } from "./socio-form"
+import { type Me, SELF_FIELDS, type SelfField } from "./types"
 
 type DialogProps = { open: boolean; onOpenChange: (open: boolean) => void }
 
@@ -138,8 +139,6 @@ export function UploadReceiptDialog({
     </FormDialog>
   )
 }
-
-type SelfField = (typeof SELF_FIELDS)[number]
 
 const LABELS = {
   codiceFiscale: "Codice fiscale",

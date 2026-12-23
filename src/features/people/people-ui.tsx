@@ -34,7 +34,7 @@ import { formatMemberNumber } from "@/features/soci/soci-format"
 import { cn } from "@/lib/utils"
 
 import { assignmentState, courseDetail } from "./people-format"
-import { type Assignment, type Course, type InviteMail, type PersonRow, SCHOOLS } from "./people.contract"
+import { type Assignment, type Course, type InviteMail, type PersonRow, SCHOOLS } from "./types"
 
 /**
  * `text` with every occurrence of `values` through `Sensitive`: a message built as a string that names someone

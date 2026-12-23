@@ -3,6 +3,7 @@ import { romeDay } from "@/features/people/people-format"
 import { matchesBirthDate } from "./codice-fiscale"
 import { feeYearLabel, feeYearOf, MAX_RECEIPT_BYTES, renewalDeadline, RECEIPT_TYPES } from "./soci-fees"
 import type { SociApi } from "./soci.api.server"
+import { samplePdf, samplePng } from "./soci.samples.server"
 import {
   type AccountSocio,
   type Fee,
@@ -12,8 +13,7 @@ import {
   type SocioDetails,
   type SocioRecord,
   type SocioRow,
-} from "./soci.contract"
-import { samplePdf, samplePng } from "./soci.samples.server"
+} from "./types"
 
 /**
  * Agent mode's stand-in for the backend's `soci.members.*` procedures. State lives for the dev server's lifetime, so

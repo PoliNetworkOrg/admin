@@ -1,8 +1,4 @@
-import type { z } from "zod"
-
-import type { dashboardSchema, Request } from "./portal.contract"
-
-type Dashboard = z.infer<typeof dashboardSchema>
+import type { Dashboard, Request } from "./portal.contract"
 
 /** Waiting for a responsible who can still answer: once none can, the backend leaves it to PoliNetwork. */
 export const awaitsResponsible = (request: Pick<Request, "status" | "awaitingResponsible">) =>
