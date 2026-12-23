@@ -709,7 +709,10 @@ export type PromotionContent = Promotion["content"]
 export type PromotionTarget = PromotionContent["targets"][number]
 export type PromotionTargetKind = PromotionTarget["kind"]
 export type PromotionLevel = Extract<PromotionTarget, { kind: "levelGeneral" }>["level"]
-/** A confirmed destination: for a group target, a Telegram group the bot knows; for a channel or "other", a name. */
+/**
+ * A confirmed destination: for a group target, a Telegram group the bot knows; for a channel, a name; for "other", the
+ * Telegram group if it is one (the 15-day rule then applies), otherwise a name.
+ */
 export type PromotionGroupChoice = NonNullable<Promotion["resolution"]>["groups"][number]
 export type PromotionTransition = Promotion["transitions"][number]
 /** With credits on (backend#280): the estimate, and the final cost once approved. */
