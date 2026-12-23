@@ -263,8 +263,8 @@ export function ManagedOwnersCard({
           removing ? (
             <>
               <Sensitive>{removing.name}</Sensitive> non potrà più gestire {project.title} dal portale. Per tornare a
-              gestirlo dovrà inviare una nuova richiesta. Gli inviti ancora aperti per il progetto che ha mandato, o
-              mandati al suo indirizzo, vengono revocati.
+              gestirlo dovrà inviare una nuova richiesta. Tutti gli inviti ancora aperti per il progetto vengono
+              annullati: chi serve ancora va invitato di nuovo.
             </>
           ) : (
             ""
