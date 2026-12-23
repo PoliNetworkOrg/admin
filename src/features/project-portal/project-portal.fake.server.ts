@@ -1247,8 +1247,9 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
         const index = owners.findIndex((owner) => owner.projectId === project.id && owner.sub === input.sub)
         if (index === -1) fail("NOT_OWNER", "NOT_FOUND")
         owners.splice(index, 1)
-        // As the backend: the project's open invitations close, deleted so that an address can be invited again today.
-        for (const invite of openInvitesOf(project.id)) invites.splice(invites.indexOf(invite), 1)
+        // As the backend: the project's open invitations close, expiring too so that an address can be invited again today.
+        const now = new Date()
+        for (const invite of openInvitesOf(project.id)) Object.assign(invite, { revokedAt: now, expiresAt: now })
         return { projectId: project.id, sub: input.sub }
       },
     },
@@ -1300,7 +1301,11 @@ export function createProjectPortalFixture(user: User, role: ProjectRole) {
         ))
           invites.splice(invites.indexOf(expired), 1)
         const previous = invites.filter(
-          (i) => sameAddress(i) && ((!i.acceptedAt && !i.revokedAt) || i.createdAt.getTime() > now - DAY_MS)
+          (i) =>
+            sameAddress(i) &&
+            ((!i.acceptedAt && !i.revokedAt) ||
+              // Not the ones an owner's removal closed: they expired as they were revoked.
+              (i.createdAt.getTime() > now - DAY_MS && (!i.revokedAt || i.expiresAt > i.revokedAt)))
         )
         if (previous.some((i) => !i.acceptedAt && !i.revokedAt)) fail("INVITE_OPEN")
         if (previous.length) fail("INVITE_LIMIT")
