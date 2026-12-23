@@ -13,6 +13,7 @@ import { ITEM_KINDS, LOG_TYPES, LOG_VIEWS } from "@/features/telegram/moderation
 import {
   getModerationItems,
   getModerationLog,
+  getModerationOpenCounts,
   getOpenModerationItems,
 } from "@/features/telegram/moderation/moderation.functions"
 import { canModerateTelegram, hasPermission } from "@/server/permissions"
@@ -35,6 +36,14 @@ function viewsFor(permissions: readonly string[]) {
   )
 }
 
+/** The tabs' counts beside another view: without them that view still opens. */
+function tabCounts() {
+  return getModerationOpenCounts().catch((error) => {
+    console.error(error)
+    return null
+  })
+}
+
 export const Route = createFileRoute("/dashboard/telegram/moderation")({
   // A value the address mistypes is left out rather than failing the page.
   validateSearch: (search): ModerationSearch => ({
@@ -43,19 +52,28 @@ export const Route = createFileRoute("/dashboard/telegram/moderation")({
     type: typeSchema.safeParse(search.type).data,
     by: bySchema.safeParse(search.by).data,
   }),
-  loaderDeps: ({ search }) => search,
+  // To handle loads every kind at once: its tabs switch without a reload.
+  loaderDeps: ({ search }) =>
+    search.view === "handled" || search.view === "log" ? search : { ...search, kind: undefined },
   loader: async ({ context, deps }): Promise<ModerationData & { views: ModerationView[] }> => {
     const views = viewsFor(context.permissions)
     // The section opens with either permission (`nav.ts`), so there is always a first view.
     const view = views.find((candidate) => candidate === deps.view) ?? views[0]
     switch (view) {
       case "handled": {
-        const page = await getModerationItems({ data: { state: "ended", kind: deps.kind } })
-        return { view, views, kind: deps.kind, page }
+        const [page, counts] = await Promise.all([
+          getModerationItems({ data: { state: "ended", kind: deps.kind } }),
+          tabCounts(),
+        ])
+        return { view, views, kind: deps.kind, page, counts }
       }
       case "log": {
         const filters = { type: deps.type, view: deps.by }
-        return { view, views, filters, page: await getModerationLog({ data: filters }) }
+        const [page, counts] = await Promise.all([
+          getModerationLog({ data: filters }),
+          views.includes("open") ? tabCounts() : null,
+        ])
+        return { view, views, filters, page, counts }
       }
       default:
         return { view: "open", views, ...(await getOpenModerationItems()) }

@@ -22,6 +22,11 @@ export const getOpenModerationItems = createServerFn({ method: "GET" })
     }
   })
 
+/** How many cards of each kind are open, for the tabs while another view shows. */
+export const getModerationOpenCounts = createServerFn({ method: "GET" })
+  .middleware([telegramModerationManageMiddleware])
+  .handler(async ({ context }) => (await moderationApi(context)).openCounts())
+
 /** One page of the cards in a state, newest first; `cursor` is the previous page's `nextCursor`. */
 export const getModerationItems = createServerFn({ method: "GET" })
   .middleware([telegramModerationManageMiddleware])

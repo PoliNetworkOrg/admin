@@ -1,7 +1,10 @@
-import { useNavigate } from "@tanstack/react-router"
+import { getRouteApi, Link, useNavigate } from "@tanstack/react-router"
+import { Flag, History, KeyRound, type LucideIcon, ScrollText, ShieldAlert } from "lucide-react"
+import { useState } from "react"
 
-import { FilterMenu, SegmentedControl } from "@/components/primitives"
+import { FilterMenu } from "@/components/primitives"
 import { PageBar, PageContent, Toolbar } from "@/components/shell"
+import { PortalTabs } from "@/features/association-portal/portal-ui"
 
 import { HandledItems } from "./handled-items"
 import { KIND, KIND_ORDER, LOG_TYPE_LABEL } from "./moderation-copy"
@@ -21,16 +24,22 @@ import { OpenItems } from "./open-items"
 export const MODERATION_VIEWS = ["open", "handled", "log"] as const
 export type ModerationView = (typeof MODERATION_VIEWS)[number]
 
-const VIEW = {
-  open: { label: "To handle", description: "What the bot asks moderators to decide, here or in Telegram" },
-  handled: { label: "Handled", description: "How each card ended, wherever it was decided" },
-  log: { label: "Log", description: "Bans, kicks and mutes in every group, by people and by the bot" },
-} satisfies Record<ModerationView, { label: string; description: string }>
+const DESCRIPTION = {
+  open: "What the bot asks moderators to decide, here or in Telegram",
+  handled: "How each card ended, wherever it was decided",
+  log: "Bans, kicks and mutes in every group, by people and by the bot",
+} satisfies Record<ModerationView, string>
+
+const KIND_ICON = {
+  report: Flag,
+  campaign_review: ShieldAlert,
+  granted_message: KeyRound,
+} satisfies Record<ItemKind, LucideIcon>
 
 export type ModerationData =
   | { view: "open"; counts: OpenCounts; items: Record<ItemKind, ModerationItem[]> }
-  | { view: "handled"; kind: ItemKind | undefined; page: ItemPage }
-  | { view: "log"; filters: Pick<LogInput, "type" | "view">; page: LogPage }
+  | { view: "handled"; kind: ItemKind | undefined; page: ItemPage; counts: OpenCounts | null }
+  | { view: "log"; filters: Pick<LogInput, "type" | "view">; page: LogPage; counts: OpenCounts | null }
 
 type ModerationPageProps = {
   data: ModerationData
@@ -38,23 +47,32 @@ type ModerationPageProps = {
   views: readonly ModerationView[]
 }
 
-/** Telegram › Moderation: the cards waiting for a decision, those that ended, and the moderation log. */
+const moderationRoute = getRouteApi("/dashboard/telegram/moderation")
+
+const firstKind = (counts: OpenCounts | null) => KIND_ORDER.find((kind) => counts?.[kind]) ?? KIND_ORDER[0]
+
+/** Telegram › Moderation: the cards waiting for a decision by kind, those that ended, and the moderation log. */
 export function ModerationPage({ data, views }: ModerationPageProps) {
+  const chosen = moderationRoute.useSearch({ select: (search) => search.kind })
+  // Picked on entering the queue: handling a tab's last card doesn't move the moderator to another.
+  const [first, setFirst] = useState({ view: data.view, kind: firstKind(data.counts) })
+  if (first.view !== data.view) setFirst({ view: data.view, kind: firstKind(data.counts) })
+  const kind = chosen ?? first.kind
   return (
     <>
       <PageBar
-        description={VIEW[data.view].description}
+        description={DESCRIPTION[data.view]}
         left={
-          views.length > 1 || data.view !== "open" ? (
-            <Toolbar
-              lead={views.length > 1 && <ViewControl view={data.view} views={views} />}
-              filters={<Filters data={data} />}
-            />
-          ) : undefined
+          <div className="flex w-full min-w-0 flex-col gap-4">
+            {views.length > 1 && (
+              <ModerationTabs current={data.view === "open" ? kind : data.view} counts={data.counts} views={views} />
+            )}
+            {data.view !== "open" && <Toolbar filters={<Filters data={data} />} />}
+          </div>
         }
       />
       <PageContent>
-        {data.view === "open" && <OpenItems counts={data.counts} items={data.items} />}
+        {data.view === "open" && <OpenItems kind={kind} counts={data.counts} items={data.items} />}
         {data.view === "handled" && <HandledItems page={data.page} kind={data.kind} />}
         {data.view === "log" && <ModerationLog page={data.page} filters={data.filters} />}
       </PageContent>
@@ -62,15 +80,33 @@ export function ModerationPage({ data, views }: ModerationPageProps) {
   )
 }
 
-function ViewControl({ view, views }: { view: ModerationView; views: readonly ModerationView[] }) {
-  const navigate = useNavigate({ from: "/dashboard/telegram/moderation" })
+type ModerationTabsProps = {
+  current: ItemKind | "handled" | "log"
+  counts: OpenCounts | null
+  views: readonly ModerationView[]
+}
+
+/** One row for the whole section: what waits, by kind, and at the far end what is over. */
+function ModerationTabs({ current, counts, views }: ModerationTabsProps) {
   return (
-    <SegmentedControl
-      label="View"
-      items={views.map((value) => ({ value, label: VIEW[value].label }))}
-      value={view}
-      // Each view has its own filters: they don't follow.
-      onValueChange={(next) => void navigate({ search: next === "open" ? {} : { view: next } })}
+    <PortalTabs
+      label="Moderation"
+      current={current}
+      tabs={[
+        ...KIND_ORDER.map((id) => ({ id, label: KIND[id].title, icon: KIND_ICON[id], count: counts?.[id] })),
+        { id: "handled" as const, label: "Handled", icon: History, apart: true },
+        ...(views.includes("log") ? [{ id: "log" as const, label: "Log", icon: ScrollText }] : []),
+      ]}
+      renderLink={(id, props) => (
+        <Link
+          to="/dashboard/telegram/moderation"
+          // Each view has its own filters: they don't follow.
+          search={id === "handled" || id === "log" ? { view: id } : { kind: id }}
+          activeOptions={{ exact: true }}
+          resetScroll={false}
+          {...props}
+        />
+      )}
     />
   )
 }

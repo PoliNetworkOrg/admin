@@ -1,11 +1,25 @@
-import { ExternalLink } from "lucide-react"
-import { type ReactNode, useState } from "react"
+import { ChevronDown, ExternalLink, Flag, KeyRound, Maximize2, Minimize2, Paperclip, TriangleAlert } from "lucide-react"
+import { type ReactNode, useId, useState } from "react"
 
-import { Chip, Sensitive, SensitiveDetails } from "@/components/primitives"
+import {
+  IconButton,
+  initialsOf,
+  KeyValueList,
+  type KeyValueItem,
+  Reveal,
+  Sensitive,
+  SensitiveDetails,
+} from "@/components/primitives"
+import { Button } from "@/components/ui/button"
 import { formatDateTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
+import { GroupLink } from "./group-link"
+import { deedOf, personName, SUSPICION } from "./moderation-copy"
 import type { ItemReview, ModerationItem } from "./moderation.contract"
+import { PersonLink } from "./person-link"
+
+type Suspicion = ItemReview["suspicion"]
 
 /** Longer than this, or on more lines, a message starts folded. */
 const FOLD_CHARS = 420
@@ -34,65 +48,35 @@ function Bubble({ text }: { text: string }) {
   const [open, setOpen] = useState(false)
   const long = text.length > FOLD_CHARS || text.split("\n").length > FOLD_LINES
   return (
-    <div className="flex min-w-0 flex-col items-start gap-1.5">
-      <blockquote
-        className={cn(
-          "w-fit max-w-full rounded-(--pn-r-4) rounded-tl-(--pn-r-1) bg-(--pn-muted) px-3.5 py-2.5 text-[14px] leading-[22px] text-(--pn-fg)"
-        )}
-      >
-        <p className={cn("whitespace-pre-wrap [overflow-wrap:anywhere]", long && !open && "line-clamp-5")}>
-          <Sensitive>{text}</Sensitive>
-        </p>
-      </blockquote>
+    <blockquote
+      className={cn(
+        "relative w-fit max-w-full rounded-(--pn-r-3) bg-(--pn-muted) px-3.5 py-3 text-[14px] leading-[22px] text-(--pn-fg)",
+        long && "pr-12"
+      )}
+    >
+      <p className={cn("max-w-[65ch] whitespace-pre-wrap [overflow-wrap:anywhere]", long && !open && "line-clamp-5")}>
+        <Sensitive>{text}</Sensitive>
+      </p>
       {long && (
-        <button
-          type="button"
+        <IconButton
+          label={open ? "Show less" : "Show the whole message"}
+          icon={open ? Minimize2 : Maximize2}
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          className={cn(textLink, "-my-1.5 min-h-9 text-xs")}
-        >
-          {open ? "Show less" : "Show the whole message"}
-        </button>
+          className="absolute top-1.5 right-1.5"
+        />
       )}
-    </div>
+    </blockquote>
   )
 }
 
-/** The message a card is about: its text, what it was before an edit, and where to see it in Telegram. */
-function Message({ message, edit }: { message: NonNullable<ModerationItem["message"]>; edit?: ItemReview["edit"] }) {
+/** The one thing the bot couldn't do by itself. */
+function NotDeleted() {
   return (
-    <div className="flex min-w-0 flex-col gap-2.5">
-      {message.text !== null && <Bubble text={message.text} />}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-(--pn-fg-muted)">
-        {message.media && <Chip>{mediaName(message.media)}</Chip>}
-        <time dateTime={message.sentAt.toISOString()} className="tabular-nums">
-          Sent {formatDateTime(message.sentAt)}
-        </time>
-        {message.url && <TelegramLink href={message.url}>Open message</TelegramLink>}
-      </div>
-      {edit && (
-        <Facts
-          title={`Before the edit, ${edit.secondsAfterPost} ${edit.secondsAfterPost === 1 ? "second" : "seconds"} after posting`}
-        >
-          {edit.originalText === null ? (
-            <p className="text-(--pn-fg-muted)">The bot no longer has the first text.</p>
-          ) : (
-            <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
-              <Sensitive>{edit.originalText}</Sensitive>
-            </p>
-          )}
-        </Facts>
-      )}
-    </div>
-  )
-}
-
-function Facts({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1 text-[13px] leading-5">
-      <h4 className="text-xs leading-5 font-medium text-(--pn-fg-muted)">{title}</h4>
-      {children}
-    </div>
+    <p className="flex items-start gap-1.5 text-[13px] leading-5 font-medium text-(--pn-warning-fg)">
+      <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+      Telegram didn't let the bot delete the message: delete it there.
+    </p>
   )
 }
 
@@ -118,62 +102,170 @@ function FactList({ items, mono = false, quoted = false }: FactListProps) {
   )
 }
 
-/** What the campaign filter saw, and what it already did. */
-function Review({ review }: { review: ItemReview }) {
-  const state = [
-    review.attempts > 1 &&
-      `Attempt ${review.attempts} in this group${review.firstAttemptAt ? ` since ${formatDateTime(review.firstAttemptAt)}` : ""}.`,
-    review.joinedAt && `Joined on ${formatDateTime(review.joinedAt)}.`,
-    review.mutedUntil && `Muted until ${formatDateTime(review.mutedUntil)}.`,
-    review.messageDeleted === true && "The message is already deleted.",
-  ].filter(Boolean)
+/** A message much older than its card says when it was sent. */
+const SENT_GAP_MS = 60 * 60 * 1000
+
+/** Who the card is about, in which group, and what they wrote. */
+export function Story({ item, className }: { item: ModerationItem; className?: string }) {
+  const { message, review, target } = item
+  const name = personName(target)
   return (
-    <div className="flex min-w-0 flex-col gap-3">
-      {review.reasons.length > 0 && (
-        <Facts title="Why it was flagged">
-          <FactList items={review.reasons} />
-        </Facts>
-      )}
-      {review.topics.length > 0 && (
-        <Facts title="What it says">
-          <FactList items={review.topics} />
-        </Facts>
-      )}
-      {review.hiddenLinks.length > 0 && (
-        <Facts title="Links behind words">
-          <FactList items={[...new Set(review.hiddenLinks)]} mono quoted />
-        </Facts>
-      )}
-      {(state.length > 0 || review.messageDeleted === false) && (
-        <Facts title="So far">
-          {state.length > 0 && <p className="tabular-nums">{state.join(" ")}</p>}
-          {review.messageDeleted === false && (
-            <p className="font-medium text-(--pn-warning-fg)">
-              Telegram didn't let the bot delete the message: delete it there.
-            </p>
-          )}
-        </Facts>
-      )}
+    <div className={cn("flex min-w-0 items-start gap-3", className)}>
+      <span
+        aria-hidden
+        className="grid size-10 shrink-0 place-items-center rounded-full bg-(--pn-muted) text-[13px] font-medium text-(--pn-fg-muted)"
+      >
+        <Sensitive>{initialsOf(name)}</Sensitive>
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+        <div className="flex min-w-0 flex-col">
+          <h3 className="flex min-w-0 items-baseline gap-2 text-[16px] leading-[22px] font-semibold">
+            <PersonLink person={target} />
+            <span className="min-w-0 truncate text-[13px] font-normal text-(--pn-fg-muted) tabular-nums">
+              <Sensitive>{target.username ? `@${target.username}` : `#${target.id}`}</Sensitive>
+            </span>
+          </h3>
+          <p className="text-sm leading-[22px] text-(--pn-fg-muted)">
+            {deedOf(item)} <GroupLink chat={item.chat} className="font-medium text-(--pn-fg)" />
+          </p>
+        </div>
+        {message?.text && <Bubble text={message.text} />}
+        {message?.media && (
+          <p className="flex items-center gap-1.5 text-[13px] leading-5 text-(--pn-fg-muted)">
+            <Paperclip aria-hidden className="size-4 shrink-0" />
+            {mediaName(message.media)}, only visible in Telegram
+          </p>
+        )}
+        {message && item.openedAt.getTime() - message.sentAt.getTime() > SENT_GAP_MS && (
+          <p className="text-[13px] leading-5 text-(--pn-fg-muted) tabular-nums">
+            Sent {formatDateTime(message.sentAt)}
+          </p>
+        )}
+        {item.contentCleared && (
+          <p className="text-[13px] leading-5 text-(--pn-fg-muted)">
+            The message is no longer kept: it is deleted 7 days after the card ends.
+          </p>
+        )}
+        {review?.messageDeleted === false && <NotDeleted />}
+      </div>
     </div>
   )
 }
 
-/** The message and, for a campaign review, what the filter saw beside it (below it in narrow containers). */
-export function ItemContent({ item }: { item: ModerationItem }) {
-  const { message, review } = item
-  if (item.contentCleared)
-    return (
-      <p className="text-[13px] leading-5 text-(--pn-fg-muted)">
-        The message is no longer kept: it is deleted 7 days after the card ends.
-      </p>
-    )
-  if (!message && !review) return null
+const BARS = { low: 1, medium: 2, high: 3 } satisfies Record<Suspicion, number>
+
+/** The suspicion in words and as one to three bars, so it never rests on the color alone. */
+function SuspicionLevel({ level }: { level: Suspicion }) {
   return (
-    <div className="@container">
-      <div className={cn("grid gap-x-8 gap-y-4", message && review && "@min-[720px]:grid-cols-2")}>
-        {message && <Message message={message} edit={review?.edit} />}
-        {review && <Review review={review} />}
-      </div>
+    <span className="flex min-w-0 items-center gap-2">
+      {SUSPICION[level]} suspicion
+      <span aria-hidden className="flex items-end gap-0.5">
+        {[1, 2, 3].map((bar) => (
+          <span
+            key={bar}
+            className={cn(
+              "w-1 rounded-[1px] bg-current",
+              bar === 1 && "h-1.5",
+              bar === 2 && "h-2",
+              bar === 3 && "h-2.5",
+              bar > BARS[level] && "opacity-30"
+            )}
+          />
+        ))}
+      </span>
+    </span>
+  )
+}
+
+/** Why the card is here: who reported it, how sure the filter is, or the grant that let the message through. */
+export function Cause({ item }: { item: ModerationItem }) {
+  if (item.review) return <SuspicionLevel level={item.review.suspicion} />
+  if (item.kind === "granted_message")
+    return (
+      <span className="flex min-w-0 items-center gap-2">
+        <KeyRound aria-hidden className="size-4 shrink-0" />
+        Sent with a grant
+      </span>
+    )
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <Flag aria-hidden className="size-4 shrink-0" />
+      {item.reporter ? (
+        <span className="flex min-w-0 gap-1">
+          <span className="shrink-0 font-normal">Reported by</span>
+          <PersonLink person={item.reporter} className="hover:text-current" />
+        </span>
+      ) : (
+        "Reported"
+      )}
+    </span>
+  )
+}
+
+/** What the filter knows beyond its reasons; each of these is hinted at by a reason, so it can wait for a click. */
+function detailsOf(review: ItemReview, resolved: boolean): KeyValueItem[] {
+  const { topics, hiddenLinks, edit, attempts, firstAttemptAt, joinedAt, mutedUntil } = review
+  const items: KeyValueItem[] = []
+  if (topics.length > 0) items.push({ key: "What it says", value: <FactList items={topics} /> })
+  if (hiddenLinks.length > 0)
+    items.push({ key: "Hidden links", value: <FactList items={[...new Set(hiddenLinks)]} mono quoted /> })
+  if (edit)
+    items.push({
+      key: "Before the edit",
+      value: (
+        <span className="whitespace-pre-wrap">
+          {edit.originalText === null ? (
+            "The bot no longer has the first text."
+          ) : (
+            <Sensitive>{edit.originalText}</Sensitive>
+          )}
+        </span>
+      ),
+    })
+  if (attempts > 1)
+    items.push({
+      key: "Attempts",
+      value: `${attempts} in this group${firstAttemptAt ? `, the first on ${formatDateTime(firstAttemptAt)}` : ""}`,
+    })
+  if (joinedAt) items.push({ key: "Joined", value: formatDateTime(joinedAt) })
+  // The decision lifts the mute or replaces it with a ban.
+  if (mutedUntil && !resolved) items.push({ key: "Muted until", value: formatDateTime(mutedUntil) })
+  return items
+}
+
+/** The filter's reasons, and the rest of what it knows behind a button. */
+export function Evidence({ item, review }: { item: ModerationItem; review: ItemReview }) {
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  const details = detailsOf(review, item.resolution !== null)
+  return (
+    <div className="flex min-w-0 flex-col items-start gap-1 text-[13px] leading-5">
+      <h4 className="font-medium text-(--pn-fg-muted)">Why it was flagged</h4>
+      <FactList items={review.reasons} />
+      {details.length > 0 && (
+        <>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-expanded={open}
+            aria-controls={id}
+            onClick={() => setOpen(!open)}
+            className="-mb-1.5 -ml-2.5 text-(--pn-fg-muted)"
+          >
+            Details
+            <ChevronDown
+              aria-hidden
+              data-icon="inline-end"
+              className={cn("transition-transform duration-150 motion-reduce:transition-none", open && "rotate-180")}
+            />
+          </Button>
+          <div id={id} className={cn("w-full", !open && "-mt-1")}>
+            <Reveal open={open}>
+              <KeyValueList items={details} className="pt-1" />
+            </Reveal>
+          </div>
+        </>
+      )}
     </div>
   )
 }

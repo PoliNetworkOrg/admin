@@ -8,7 +8,6 @@ import {
   EmptyState,
   InlineAlert,
   inlineLink,
-  SectionHeading,
   SensitiveDetails,
   useFocusAfterRemoval,
 } from "@/components/primitives"
@@ -30,10 +29,10 @@ const dashboardRoute = getRouteApi("/dashboard")
 
 type Press = { item: ModerationItem; action: ItemAction }
 
-type OpenItemsProps = { counts: OpenCounts; items: Record<ItemKind, ModerationItem[]> }
+type OpenItemsProps = { kind: ItemKind; counts: OpenCounts; items: Record<ItemKind, ModerationItem[]> }
 
-/** Moderation › To handle: the cards waiting for a moderator, the most urgent kind first. */
-export function OpenItems({ counts, items }: OpenItemsProps) {
+/** Moderation, a kind's tab: the cards of one kind waiting for a moderator. */
+export function OpenItems({ kind, counts, items }: OpenItemsProps) {
   const router = useRouter()
   const act = useServerFn(actOnModerationItem)
   const linked = dashboardRoute.useRouteContext({ select: (context) => context.user.telegramId !== null })
@@ -96,7 +95,7 @@ export function OpenItems({ counts, items }: OpenItemsProps) {
   const asked = dialog.target && actionCopy(dialog.target.item, dialog.target.action)
 
   return (
-    <div ref={focus.surfaceRef} tabIndex={-1} className="flex flex-col gap-8 rounded-(--pn-r-5)">
+    <div ref={focus.surfaceRef} tabIndex={-1} className="flex flex-col gap-5 rounded-(--pn-r-5)">
       {!linked && total > 0 && (
         <InlineAlert tone="info">
           Link your Telegram account in{" "}
@@ -113,31 +112,33 @@ export function OpenItems({ counts, items }: OpenItemsProps) {
           text="User reports, suspected campaign spam and messages sent with a grant appear here as the bot posts them."
         />
       ) : (
-        KIND_ORDER.map((kind) => (
-          <section key={kind} aria-labelledby={`moderation-${kind}`} className="flex flex-col gap-3">
-            <SectionHeading id={`moderation-${kind}`} title={KIND[kind].title} count={counts[kind]} />
-            {items[kind].length === 0 ? (
-              <p className="text-[13px] leading-5 text-(--pn-fg-muted)">{KIND[kind].empty}.</p>
-            ) : (
-              items[kind].map((item) => (
-                <ItemCard
-                  key={item.id}
-                  item={item}
-                  canAct={linked}
-                  running={running.get(item.id) ?? null}
-                  onAction={(action, trigger) => void start({ item, action }, trigger)}
-                />
-              ))
-            )}
-            {counts[kind] > items[kind].length && items[kind].length > 0 && (
-              <p className="text-[13px] leading-5 text-(--pn-fg-muted)">
-                <SensitiveDetails>
-                  {`The newest ${items[kind].length} are shown. Older ones appear as these are handled.`}
-                </SensitiveDetails>
-              </p>
-            )}
-          </section>
-        ))
+        <section aria-labelledby="moderation-kind" className="flex flex-col gap-3">
+          <h2 id="moderation-kind" className="sr-only">
+            {KIND[kind].title}
+          </h2>
+          {items[kind].length === 0 ? (
+            <EmptyState
+              icon={CircleCheck}
+              title={KIND[kind].empty}
+              text="New ones appear here as the bot posts them."
+            />
+          ) : (
+            items[kind].map((item) => (
+              <ItemCard
+                key={item.id}
+                item={item}
+                canAct={linked}
+                running={running.get(item.id) ?? null}
+                onAction={(action, trigger) => void start({ item, action }, trigger)}
+              />
+            ))
+          )}
+          {counts[kind] > items[kind].length && items[kind].length > 0 && (
+            <p className="text-[13px] leading-5 text-(--pn-fg-muted)">
+              <SensitiveDetails>{`The newest ${items[kind].length} are shown. Older ones appear as these are handled.`}</SensitiveDetails>
+            </p>
+          )}
+        </section>
       )}
       {dialog.target && asked?.confirm && (
         <ConfirmDialog

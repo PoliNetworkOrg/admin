@@ -14,16 +14,16 @@ import type {
 export const KIND_ORDER = ["report", "campaign_review", "granted_message"] as const satisfies readonly ItemKind[]
 
 export const KIND = {
-  report: { one: "User report", title: "User reports", empty: "No open reports" },
-  campaign_review: { one: "Spam review", title: "Campaign spam reviews", empty: "No reviews waiting" },
-  granted_message: { one: "Granted message", title: "Messages sent with a grant", empty: "No messages to check" },
+  report: { one: "User report", title: "Reports", empty: "No open reports" },
+  campaign_review: { one: "Spam review", title: "Spam", empty: "No reviews waiting" },
+  granted_message: { one: "Granted message", title: "Granted", empty: "No messages to check" },
 } satisfies Record<ItemKind, { one: string; title: string; empty: string }>
 
 export const SUSPICION = {
-  high: { label: "High suspicion", tone: "danger" },
-  medium: { label: "Medium suspicion", tone: "warning" },
-  low: { label: "Low suspicion", tone: "neutral" },
-} satisfies Record<NonNullable<ModerationItem["review"]>["suspicion"], { label: string; tone: StatusTone }>
+  high: "High",
+  medium: "Medium",
+  low: "Low",
+} satisfies Record<NonNullable<ModerationItem["review"]>["suspicion"], string>
 
 export function personName({ id, name }: Pick<ItemPerson, "id" | "name">) {
   return name || `User ${id}`
@@ -128,7 +128,7 @@ export function orderedActions(item: Pick<ModerationItem, "actions">): ItemActio
   return BUTTON_ORDER.filter((action) => item.actions.includes(action))
 }
 
-type Outcome = { label: string; tone: StatusTone }
+type Outcome = { label: string; tone: Extract<StatusTone, "neutral" | "success" | "warning" | "danger"> }
 const OUTCOME = {
   ignored: { label: "Ignored", tone: "neutral" },
   deleted: { label: "Message deleted", tone: "warning" },
@@ -235,12 +235,12 @@ export function logActor({ actor, basis }: Pick<LogRecord, "actor" | "basis">) {
 }
 
 const SOURCE = {
-  join_request: "Asked to join",
-  member_join: "Joined",
-  message: "Wrote a message",
+  join_request: "asked to join",
+  member_join: "joined",
+  message: "wrote in",
 } satisfies Record<NonNullable<ModerationItem["review"]>["source"], string>
 
-/** What made the filter look: a message, or the account itself when it joined. */
-export function reviewSource(review: NonNullable<ModerationItem["review"]>) {
-  return SOURCE[review.source]
+/** What the person did, as the words between their name and the group's: "wrote in", "joined". */
+export function deedOf({ review }: Pick<ModerationItem, "review">) {
+  return SOURCE[review?.source ?? "message"]
 }
