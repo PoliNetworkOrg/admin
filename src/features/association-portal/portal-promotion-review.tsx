@@ -439,7 +439,8 @@ export function PublishedDialog({
           if (!at) throw new Error("Scegli giorno e ora.")
           if (Date.parse(at) > Date.now() + 60_000)
             throw new Error("La data di pubblicazione non può essere nel futuro.")
-          if (approved && Date.parse(at) < Date.parse(approved))
+          // The time chosen has no seconds: right after an approval, now is a moment before it.
+          if (approved && Date.parse(at) < Date.parse(approved) - 60_000)
             throw new Error("La pubblicazione non può essere prima dell’approvazione.")
           const parsed = groups.map((group, resolutionIndex) => {
             const url = (links[groupKey(group)] ?? "").trim()

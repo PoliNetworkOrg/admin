@@ -491,9 +491,10 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
           from(["approved", "scheduled"], "Approve the promotion before marking it published")
           if (Date.parse(c.at) > Date.now() + 60_000)
             fail("BAD_REQUEST", "The publication time cannot be in the future")
-          // The approval is the last transition into `approved`: nothing was posted before it.
+          // The approval is the last transition into `approved`: nothing was posted before it, to the minute the
+          // dashboard records.
           const approvedAt = p.transitions.findLast((t) => t.kind === "transition" && t.to === "approved")?.at
-          if (approvedAt && Date.parse(c.at) < Date.parse(approvedAt))
+          if (approvedAt && Date.parse(c.at) < Date.parse(approvedAt) - 60_000)
             fail("BAD_REQUEST", "The publication can't be before the approval")
           const groups = p.resolution?.groups ?? []
           const indexes = c.links.map((link) => link.resolutionIndex).sort((a, b) => a - b)
