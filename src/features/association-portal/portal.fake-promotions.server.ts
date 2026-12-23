@@ -206,7 +206,7 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
         .filter((t) => reviewer(v) || !t.internal)
         .map(({ actorSub: _actor, ...t }) => structuredClone(t)),
       associationCourses: [...(r.published?.courses ?? [])],
-      cost: deps.credits?.cost(p, r) ?? null,
+      cost: deps.credits?.cost(p, r, [...promotions.values()]) ?? null,
       reviewer: reviewer(v),
       canEdit,
       canSubmit: canEdit && responsible,

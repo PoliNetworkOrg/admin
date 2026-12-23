@@ -196,6 +196,14 @@ export function createCreditService(deps: CreditDependencies, seed: CreditSeed) 
         r
       ).breakdown
     )
+  /** What one promotion is weighed against: the balance, and what the association's other submitted ones expect to use. */
+  const accountFor = (p: StoredPromotion, r: Record, others: readonly StoredPromotion[]) => ({
+    balance: balanceOf(r.id),
+    expected: expectedUsage(
+      others.filter((o) => o.id !== p.id && o.associationId === p.associationId && o.status === "submitted"),
+      r
+    ),
+  })
   const present = ({ associationId: _a, actorSub: _s, ...e }: StoredCreditEntry): CreditEntry => structuredClone(e)
 
   return {
@@ -337,7 +345,11 @@ export function createCreditService(deps: CreditDependencies, seed: CreditSeed) 
       const r = await deps.registry.get(input.associationId)
       if (!r || r.deletedAt) fail("NOT_FOUND", "Association not found")
       if (!r.registered) fail("BAD_REQUEST", "Only registered associations have credits")
-      if (sanctionsOf(r.id).some((s) => s.id === input.id)) return { associationId: r.id }
+      const written = sanctionsOf(r.id).find((s) => s.id === input.id)
+      if (written) {
+        if (written.reason !== input.reason) fail("CONFLICT", "This sanction was already recorded with another reason")
+        return { associationId: r.id }
+      }
       const balance = balanceOf(r.id)
       const last = lastOpened()
       for (const bucket of ["general", "bonus"] as const)
@@ -365,19 +377,20 @@ export function createCreditService(deps: CreditDependencies, seed: CreditSeed) 
 
     // What the promotions copy calls (backend#245's integration with backend#243).
 
-    /** `cost` of `get` and the lists: the estimate and the final cost, only while credits are on. */
-    cost(p: StoredPromotion, r: Record): PromotionCost | null {
+    /**
+     * `cost` of `get` and the lists: the estimate and the final cost, only while credits are on. One still to send gets
+     * only the bonus the submitted ones leave, as when it is submitted.
+     */
+    cost(p: StoredPromotion, r: Record, others: readonly StoredPromotion[]): PromotionCost | null {
       if (!rules.enabled) return null
-      return { ...estimate(p.content.targets, r), final: structuredClone(finals.get(p.id) ?? null) }
+      const bonus =
+        p.status === "draft" || p.status === "changes_requested" ? bonusLeft(accountFor(p, r, others)) : undefined
+      return { ...estimate(p.content.targets, r, bonus), final: structuredClone(finals.get(p.id) ?? null) }
     },
     /** `submit`: the priced estimate against the balance less what the other submitted requests expect to use. */
     checkSubmit(p: StoredPromotion, r: Record, others: readonly StoredPromotion[]) {
       if (!rules.enabled) return
-      const expected = expectedUsage(
-        others.filter((o) => o.id !== p.id && o.associationId === p.associationId && o.status === "submitted"),
-        r
-      )
-      const account = { balance: balanceOf(r.id), expected }
+      const account = accountFor(p, r, others)
       if (affordability(estimate(p.content.targets, r, bonusLeft(account)).breakdown, account).over)
         fail("BAD_REQUEST", "Not enough credits for this request")
     },
