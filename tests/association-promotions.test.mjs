@@ -634,8 +634,10 @@ void test("one group serving two targets keeps the link that was given; a reject
     ],
   }
   assert.equal(publishedLink(published, group).url, "https://t.me/c/1/2")
-  assert.equal(shownScheduledAt({ status: "scheduled", scheduledAt: at(1) }), at(1))
-  assert.equal(shownScheduledAt({ status: "rejected", scheduledAt: at(1) }), null)
+  // Read once: `at` reads the clock, so two calls can differ by a millisecond.
+  const scheduledAt = at(1)
+  assert.equal(shownScheduledAt({ status: "scheduled", scheduledAt }), scheduledAt)
+  assert.equal(shownScheduledAt({ status: "rejected", scheduledAt }), null)
   const transition = (to, when) => ({ kind: "transition", from: null, to, at: when })
   assert.equal(approvedAt({ transitions: [transition("submitted", "a"), transition("approved", "b")] }), "b")
   assert.equal(approvedAt({ transitions: [transition("submitted", "a")] }), null)
