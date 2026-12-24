@@ -612,6 +612,20 @@ void test("agent mode: merging erases the contacts of the association merged", a
   assert.match(destination.events.at(-1).detail, /contatti eliminati: \d+/)
 })
 
+void test("agent mode: the contacts a merge erases are counted in closed proposals too", async () => {
+  const { beta, service, load, send } = await samples(responsibleUser, "responsible")
+  const approver = { sub: "local-operator", name: "Operator", operator: true }
+  const current = withoutStale(associationContacts(await load()))
+  await send({ action: "contacts", contacts: [...current, contact({ label: "Eventi", visibility: "public" })] })
+  const draft = (await load()).requests.find((q) => q.kind === "content" && q.status === "draft")
+  await send({ action: "withdraw", requestId: draft.id })
+  // Only the withdrawn proposal has it now.
+  assert.equal(associationContacts(await load()).length, current.length)
+  await send({ action: "merge", destinationId: beta, reason: "Doppione" }, approver)
+  const { detail } = (await service.get(approver, beta)).events.at(-1)
+  assert.equal(Number(detail.match(/contatti eliminati: (\d+)/)[1]), current.length + 1)
+})
+
 void test("the audit log names the contacts and collaboration commands", () => {
   const event = (action, input) => ({ action, input })
   assert.equal(

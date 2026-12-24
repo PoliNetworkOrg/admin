@@ -317,10 +317,16 @@ function dropReplacedContacts(r: Record) {
 /** Every contact anywhere, with those an open proposal removes, in the registered profile or on the website until then. */
 const knownContacts = (r: Record): Contact[] =>
   uniqueContacts([...allContacts(r), ...r.profile.contacts, ...(r.published?.contacts ?? [])])
+/** Every profile a record keeps, closed proposals' too. */
+const storedProfiles = (r: Record) =>
+  [r.profile, r.published, ...r.requests.map((q) => q.profile)].flatMap((p) => p ?? [])
+/** As the backend: how many contacts `eraseContacts` erases, each once however many copies the record keeps. */
+const countStoredContacts = (r: Record) =>
+  uniqueContacts([...r.contacts, ...storedProfiles(r).flatMap((p) => p.contacts)]).length
 /** As the backend: a merged association never comes back, so its contacts go, closed proposals' too. */
 function eraseContacts(r: Record) {
   r.contacts = []
-  for (const p of [r.profile, r.published, ...r.requests.map((q) => q.profile)]) if (p) p.contacts = []
+  for (const p of storedProfiles(r)) p.contacts = []
   r.collaboration = { ...r.collaboration, open: false, contactId: null }
 }
 /**
@@ -862,7 +868,7 @@ export function createAssociationService(
                 "CONFLICT",
                 `An association can have at most ${MAX_REPRESENTATIVES} representatives. Remove some first.`
               )
-            const droppedContacts = knownContacts(source).length
+            const droppedContacts = countStoredContacts(source)
             retire(source, `Associazione unita a ${destination.profile.name}`, c.reason, destination.id)
             settleHandover(source, v)
             eraseContacts(source)
