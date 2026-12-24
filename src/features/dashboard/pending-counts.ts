@@ -8,7 +8,7 @@ import { getPendingGroupLinkReportsCount } from "@/features/group-link-reports/r
 import { getRoleApprovalsCount } from "@/features/people/people-approvals.functions"
 import { getProjectRequestsPendingCount } from "@/features/project-portal/project-review.functions"
 import { getDraftsInApprovalCount } from "@/features/regulations/regulations-manage.functions"
-import { getFeesToReviewCount } from "@/features/soci/soci.functions"
+import { getFeesToReviewCount, getPendingDeletionCount } from "@/features/soci/soci.functions"
 import { getModerationPendingCount } from "@/features/telegram/moderation/moderation.functions"
 import { canModerateTelegram, hasPermission, type Permission } from "@/server/permissions"
 
@@ -50,6 +50,8 @@ export function loadPendingCounts(permissions: readonly string[]): PendingCounts
     ...(can("esign:sign") && { signatures: load(getEsignPendingCount) }),
     // The transfer receipts of this fee year.
     ...(can("soci:read") && { fees: load(getFeesToReviewCount) }),
+    // Former soci whose Microsoft 365 account is still there.
+    ...(can("soci:read") && { deletion: load(getPendingDeletionCount) }),
     // Only for those who can approve them.
     ...(can("people:read", "people:write") && { approvals: load(getRoleApprovalsCount) }),
     ...(can("associations:review") && {

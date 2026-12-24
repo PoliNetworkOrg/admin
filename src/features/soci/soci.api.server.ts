@@ -8,11 +8,14 @@ import type {
   AdmitExistingInput,
   AdmitInput,
   CompleteDetailsInput,
+  DeleteAccountInput,
+  EndInput,
   FindAccountInput,
   MarkPaidInput,
   NumberInput,
   RegisterInput,
   RejectInput,
+  RestoreInput,
   ReviewInput,
   SetNumberInput,
   UpdateInput,
@@ -23,10 +26,12 @@ import type {
   AdmitResult,
   FeeFile,
   FeesList,
+  LapsePreview,
   Me,
   SetNumberResult,
   SociList,
   SocioDetail,
+  SocioRow,
   Unregistered,
 } from "./types"
 
@@ -50,6 +55,11 @@ export type SociApi = {
   register: (input: RegisterInput) => Promise<NumberInput>
   update: (input: UpdateInput) => Promise<void>
   setNumber: (input: SetNumberInput) => Promise<SetNumberResult>
+  end: (input: EndInput) => Promise<void>
+  restore: (input: RestoreInput) => Promise<void>
+  lapsePreview: () => Promise<LapsePreview>
+  pendingDeletion: () => Promise<SocioRow[]>
+  deleteAccount: (input: DeleteAccountInput) => Promise<void>
   fees: {
     list: (input: FeesListInput) => Promise<FeesList>
     /** The current fee year's totals, without its fees. */
@@ -67,9 +77,28 @@ export type SociApi = {
   }
 }
 
+/**
+ * The lifecycle procedures (PoliNetworkOrg/backend#124), which no published `@polinetwork/backend` declares yet: a
+ * backend without them answers NOT_FOUND. Drop this type, and read the shapes from the package, once it has them.
+ */
+type LifecycleClient = {
+  members: {
+    end: { mutate: (input: EndInput) => Promise<void> }
+    restore: { mutate: (input: RestoreInput) => Promise<void> }
+  }
+  lapse: { preview: { query: () => Promise<LapsePreview> } }
+  accounts: {
+    pendingDeletion: { query: () => Promise<SocioRow[]> }
+    delete: { mutate: (input: DeleteAccountInput) => Promise<void> }
+  }
+}
+
 /** The backend's `soci.*` procedures. */
 function backendSociApi(accessToken: string | null): SociApi {
-  const { members, fees, me } = createBackendClient(accessToken).soci
+  const soci = createBackendClient(accessToken).soci
+  const { members, fees, me } = soci
+  // SAFETY: the client is a proxy that calls any path; the backend's reply to these is typed by hand above.
+  const lifecycle = soci as typeof soci & LifecycleClient
 
   return {
     list: () => members.list.query(),
@@ -82,6 +111,11 @@ function backendSociApi(accessToken: string | null): SociApi {
     register: (input) => members.register.mutate(input),
     update: (input) => members.update.mutate(input),
     setNumber: (input) => members.setNumber.mutate(input),
+    end: (input) => lifecycle.members.end.mutate(input),
+    restore: (input) => lifecycle.members.restore.mutate(input),
+    lapsePreview: () => lifecycle.lapse.preview.query(),
+    pendingDeletion: () => lifecycle.accounts.pendingDeletion.query(),
+    deleteAccount: (input) => lifecycle.accounts.delete.mutate(input),
     fees: {
       list: (input) => fees.list.query(input),
       totals: () => fees.totals.query(),

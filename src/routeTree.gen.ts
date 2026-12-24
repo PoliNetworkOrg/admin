@@ -41,6 +41,7 @@ import { Route as DashboardEsignSignRouteImport } from './routes/dashboard/esign
 import { Route as DashboardPeopleIndexRouteImport } from './routes/dashboard/people/index'
 import { Route as DashboardPeoplePersonIdRouteImport } from './routes/dashboard/people/$personId'
 import { Route as DashboardPeopleAdminsRouteImport } from './routes/dashboard/people/admins'
+import { Route as DashboardPeopleDeletionRouteImport } from './routes/dashboard/people/deletion'
 import { Route as DashboardPeopleFeesRouteImport } from './routes/dashboard/people/fees'
 import { Route as DashboardPeopleLinkingRouteImport } from './routes/dashboard/people/linking'
 import { Route as DashboardProjectsIndexRouteImport } from './routes/dashboard/projects/index'
@@ -252,6 +253,11 @@ const DashboardPeoplePersonIdRoute = DashboardPeoplePersonIdRouteImport.update({
 const DashboardPeopleAdminsRoute = DashboardPeopleAdminsRouteImport.update({
   id: '/people/admins',
   path: '/people/admins',
+  getParentRoute: () => DashboardRoute,
+} as any)
+const DashboardPeopleDeletionRoute = DashboardPeopleDeletionRouteImport.update({
+  id: '/people/deletion',
+  path: '/people/deletion',
   getParentRoute: () => DashboardRoute,
 } as any)
 const DashboardPeopleFeesRoute = DashboardPeopleFeesRouteImport.update({
@@ -568,6 +574,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/esign/sign': typeof DashboardEsignSignRoute
   '/dashboard/people/$personId': typeof DashboardPeoplePersonIdRoute
   '/dashboard/people/admins': typeof DashboardPeopleAdminsRoute
+  '/dashboard/people/deletion': typeof DashboardPeopleDeletionRoute
   '/dashboard/people/fees': typeof DashboardPeopleFeesRoute
   '/dashboard/people/linking': typeof DashboardPeopleLinkingRoute
   '/dashboard/projects/new': typeof DashboardProjectsNewRoute
@@ -651,6 +658,7 @@ export interface FileRoutesByTo {
   '/dashboard/esign/sign': typeof DashboardEsignSignRoute
   '/dashboard/people/$personId': typeof DashboardPeoplePersonIdRoute
   '/dashboard/people/admins': typeof DashboardPeopleAdminsRoute
+  '/dashboard/people/deletion': typeof DashboardPeopleDeletionRoute
   '/dashboard/people/fees': typeof DashboardPeopleFeesRoute
   '/dashboard/people/linking': typeof DashboardPeopleLinkingRoute
   '/dashboard/projects/new': typeof DashboardProjectsNewRoute
@@ -736,6 +744,7 @@ export interface FileRoutesById {
   '/dashboard/esign/sign': typeof DashboardEsignSignRoute
   '/dashboard/people/$personId': typeof DashboardPeoplePersonIdRoute
   '/dashboard/people/admins': typeof DashboardPeopleAdminsRoute
+  '/dashboard/people/deletion': typeof DashboardPeopleDeletionRoute
   '/dashboard/people/fees': typeof DashboardPeopleFeesRoute
   '/dashboard/people/linking': typeof DashboardPeopleLinkingRoute
   '/dashboard/projects/new': typeof DashboardProjectsNewRoute
@@ -822,6 +831,7 @@ export interface FileRouteTypes {
     | '/dashboard/esign/sign'
     | '/dashboard/people/$personId'
     | '/dashboard/people/admins'
+    | '/dashboard/people/deletion'
     | '/dashboard/people/fees'
     | '/dashboard/people/linking'
     | '/dashboard/projects/new'
@@ -905,6 +915,7 @@ export interface FileRouteTypes {
     | '/dashboard/esign/sign'
     | '/dashboard/people/$personId'
     | '/dashboard/people/admins'
+    | '/dashboard/people/deletion'
     | '/dashboard/people/fees'
     | '/dashboard/people/linking'
     | '/dashboard/projects/new'
@@ -989,6 +1000,7 @@ export interface FileRouteTypes {
     | '/dashboard/esign/sign'
     | '/dashboard/people/$personId'
     | '/dashboard/people/admins'
+    | '/dashboard/people/deletion'
     | '/dashboard/people/fees'
     | '/dashboard/people/linking'
     | '/dashboard/projects/new'
@@ -1287,6 +1299,13 @@ declare module '@tanstack/react-router' {
       path: '/people/admins'
       fullPath: '/dashboard/people/admins'
       preLoaderRoute: typeof DashboardPeopleAdminsRouteImport
+      parentRoute: typeof DashboardRoute
+    }
+    '/dashboard/people/deletion': {
+      id: '/dashboard/people/deletion'
+      path: '/people/deletion'
+      fullPath: '/dashboard/people/deletion'
+      preLoaderRoute: typeof DashboardPeopleDeletionRouteImport
       parentRoute: typeof DashboardRoute
     }
     '/dashboard/people/fees': {
@@ -1692,6 +1711,7 @@ interface DashboardRouteChildren {
   DashboardEsignSignRoute: typeof DashboardEsignSignRoute
   DashboardPeoplePersonIdRoute: typeof DashboardPeoplePersonIdRoute
   DashboardPeopleAdminsRoute: typeof DashboardPeopleAdminsRoute
+  DashboardPeopleDeletionRoute: typeof DashboardPeopleDeletionRoute
   DashboardPeopleFeesRoute: typeof DashboardPeopleFeesRoute
   DashboardPeopleLinkingRoute: typeof DashboardPeopleLinkingRoute
   DashboardProjectsNewRoute: typeof DashboardProjectsNewRoute
@@ -1751,6 +1771,7 @@ const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardEsignSignRoute: DashboardEsignSignRoute,
   DashboardPeoplePersonIdRoute: DashboardPeoplePersonIdRoute,
   DashboardPeopleAdminsRoute: DashboardPeopleAdminsRoute,
+  DashboardPeopleDeletionRoute: DashboardPeopleDeletionRoute,
   DashboardPeopleFeesRoute: DashboardPeopleFeesRoute,
   DashboardPeopleLinkingRoute: DashboardPeopleLinkingRoute,
   DashboardProjectsNewRoute: DashboardProjectsNewRoute,

@@ -49,6 +49,20 @@ export type FeesList = Soci["fees"]["list"]
 export type FeeFile = Soci["fees"]["file"]
 /** `soci.me.get`: the signed-in account's socio record. */
 export type Me = Soci["me"]["get"]
+/**
+ * `soci.lapse.preview`: who would lapse for an unpaid fee. Declared here until `@polinetwork/backend` has the procedure
+ * (PoliNetworkOrg/backend#124).
+ */
+export type LapsePreview = {
+  enabled: boolean
+  /** Today, or 1 January during December's advance warning. */
+  evaluatedOn: string
+  members: (Pick<SocioRow, "number" | "firstName" | "lastName" | "alias" | "mailbox"> & {
+    year: number
+    endedOn: string
+  })[]
+}
+
 /** The register entry of a PoliNetwork account, as People's person page shows it. Only for viewers with `soci:read`. */
 export type AccountSocio = SociAccountSocio
 

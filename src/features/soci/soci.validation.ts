@@ -170,6 +170,28 @@ export const setNumberInputSchema = z.object({
 }) satisfies z.ZodType<Input["members"]["setNumber"]>
 export type SetNumberInput = z.output<typeof setNumberInputSchema>
 
+// Ending a membership. Not checked against `ApiInput`: `@polinetwork/backend` doesn't have these procedures yet
+// (PoliNetworkOrg/backend#124). The dialogs show these messages as they are.
+
+export const deleteAccountInputSchema = z.object({ entraObjectId: z.string().min(1).max(128) })
+export type DeleteAccountInput = z.output<typeof deleteAccountInputSchema>
+
+/** Ends membership immediately; `endedOn` is the date recorded in the Libro Soci. */
+export const endInputSchema = z.object({
+  number: memberNumberSchema,
+  endedOn: z.iso.date("Choose the end date."),
+  endReason: z.enum(["resigned", "expelled", "deceased", "other"], "Choose a reason."),
+  endNote: optional(z.string().trim().max(500)),
+})
+export type EndInput = z.output<typeof endInputSchema>
+
+/** Corrects a mistaken end while the Microsoft 365 account still exists. */
+export const restoreInputSchema = z.object({
+  number: memberNumberSchema,
+  reason: z.string().trim().min(1, "Say why the end was a mistake.").max(500),
+})
+export type RestoreInput = z.output<typeof restoreInputSchema>
+
 // Fees.
 
 export const feeYearSchema = z.number().int().min(2000).max(2100)

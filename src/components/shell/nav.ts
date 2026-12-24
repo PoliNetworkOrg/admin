@@ -149,6 +149,7 @@ export type PageMatch =
   | { kind: "people-soci" }
   | { kind: "people-socio"; number: number }
   | { kind: "people-fees" }
+  | { kind: "people-deletion" }
   | { kind: "people-admins" }
   | { kind: "people-teams" }
   | { kind: "people-team"; teamId: string }
@@ -289,6 +290,15 @@ const people: Service = {
       title: "Fees",
       icon: Receipt,
       path: "/dashboard/people/fees",
+      permission: "soci:read",
+      group: "Soci",
+      searchPlaceholder: "Search by name, number or mailbox…",
+    },
+    {
+      id: "deletion",
+      title: "Deletion pending",
+      icon: UserRound,
+      path: "/dashboard/people/deletion",
       permission: "soci:read",
       group: "Soci",
       searchPlaceholder: "Search by name, number or mailbox…",
@@ -736,6 +746,7 @@ export function matchPath(pathname: string): PageMatch {
     if (second === undefined) return { kind: "people-overview" }
     if (third === undefined) {
       if (second === "soci") return { kind: "people-soci" }
+      if (second === "deletion") return { kind: "people-deletion" }
       if (second === "fees") return { kind: "people-fees" }
       if (second === "admins") return { kind: "people-admins" }
       if (second === "teams") return { kind: "people-teams" }
@@ -845,6 +856,7 @@ export function serviceFor(match: PageMatch): Service {
     case "people-soci":
     case "people-socio":
     case "people-fees":
+    case "people-deletion":
     case "people-admins":
     case "people-teams":
     case "people-team":
@@ -940,6 +952,8 @@ export function sectionFor(match: PageMatch): Section | null {
       return section(people, "soci")
     case "people-fees":
       return section(people, "fees")
+    case "people-deletion":
+      return section(people, "deletion")
     case "people-admins":
       return section(people, "admins")
     case "people-teams":
@@ -1059,6 +1073,7 @@ export type PendingKey =
   | "moderation"
   | "signatures"
   | "fees"
+  | "deletion"
   | "approvals"
   | "events"
   | "associationRequests"
@@ -1077,6 +1092,7 @@ export const pendingItems: readonly PendingItem[] = [
   { key: "moderation", label: "Telegram reports and reviews", icon: Gavel, service: "telegram", section: "moderation" },
   { key: "signatures", label: "Documents to sign", icon: PenLine, service: "esign", section: "inbox" },
   { key: "fees", label: "Fee receipts to review", icon: Receipt, service: "people", section: "fees" },
+  { key: "deletion", label: "Accounts to delete", icon: UserRound, service: "people", section: "deletion" },
   { key: "approvals", label: "Roles to approve", icon: Link2, service: "people", section: "linking" },
   { key: "events", label: "Event proposals", icon: CalendarDays, service: "associations", section: "events" },
   {

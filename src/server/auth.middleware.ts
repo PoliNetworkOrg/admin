@@ -379,6 +379,14 @@ export const regulationsRectifyMiddleware = createMiddleware({ type: "function" 
     return next()
   })
 
+/** Permanent Microsoft 365 account deletion has its own permission. */
+export const sociDeleteMiddleware = createMiddleware({ type: "function" })
+  .middleware([adminMiddleware])
+  .server(({ next, context }) => {
+    requirePermission(context.permissions, "soci:delete")
+    return next()
+  })
+
 /**
  * The search, one kind at a time: anyone the dashboard admits, since what each account may search differs. Its function
  * applies the rule of the kind's own section before it reads anything.

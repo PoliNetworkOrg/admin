@@ -48,6 +48,7 @@ void test("People's Soci pages open with soci:read, under the Soci group", async
     ["/dashboard/people/soci", "soci"],
     ["/dashboard/people/soci/344", "soci"],
     ["/dashboard/people/fees", "fees"],
+    ["/dashboard/people/deletion", "deletion"],
   ]) {
     const match = matchPath(path)
     assert.equal(serviceFor(match).id, "people", path)
@@ -105,6 +106,21 @@ void test("eSign keeps its routes, permission gates and counts", async () => {
   // Roles waiting for approval: a count on People › Linking.
   assert.equal(sectionPending("people", "linking", counts), counts.approvals)
   assert.equal(isRailService(serviceById("account")), false)
+})
+
+void test("Soci deletion pending has a read gate and an independent pending count", async () => {
+  const { canOpenPage, matchPath, sectionPending, sectionFor } = await nav()
+  const match = matchPath("/dashboard/people/deletion")
+  assert.equal(sectionFor(match).id, "deletion")
+  assert.equal(canOpenPage(match, ["admin:access", "soci:delete"], roles), false)
+  assert.equal(canOpenPage(match, ["admin:access", "soci:read"], roles), true)
+  assert.equal(
+    await sectionPending("people", "deletion", {
+      fees: Promise.resolve(3),
+      deletion: Promise.resolve(2),
+    }),
+    2
+  )
 })
 
 void test("association applicants can open their portal without gaining internal dashboard access", async () => {
