@@ -10,6 +10,9 @@ settings and [docs/design.md](docs/design.md) for UI rules.
 - **Auth**: `/auth/login`, `/auth/callback` and POST `/auth/logout` implement OIDC with PKCE/state/nonce through
   `openid-client`. ID tokens are signature-checked. Tokens remain in the dedicated Redis server session store.
   `src/start.ts` validates the configured Origin on all state-changing requests. There is no Better Auth proxy.
+  Before the framework reads a POST server function's body, `src/start.ts` sends a caller without a session to
+  sign-in and refuses a body over its limit (`src/server/server-function-gate.ts`): 1 MiB, or the function's entry in
+  `server-function-limits.server.ts`, which every function taking `FormData` needs (test).
   The page a sign-in returns to is kept for an hour in its own sealed cookie (`returnCookie`): a sign-in that fails in
   a way a retry fixes (expired, interrupted, Auth's `login_required`) restarts once towards it, and `/login?error=`
   explains the rest with Try again towards it (a fresh attempt, which may restart once again) (`afterFailedLogin` in `src/server/oidc-login.ts`).
