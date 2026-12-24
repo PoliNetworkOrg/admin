@@ -2,6 +2,7 @@ import {
   CalendarDays,
   BookOpen,
   CircleCheck,
+  Coins,
   CircleQuestionMark,
   ClipboardList,
   Cloud,
@@ -24,6 +25,7 @@ import {
   LayoutList,
   Link2,
   LayoutDashboard,
+  Megaphone,
   Receipt,
   type LucideIcon,
   Landmark,
@@ -131,6 +133,9 @@ export type PageMatch =
   | { kind: "association-detail"; id: string }
   | { kind: "association-events" }
   | { kind: "association-event"; eventId: string }
+  | { kind: "association-promotions" }
+  | { kind: "association-promotion"; promotionId: string }
+  | { kind: "association-credits" }
   | { kind: "projects-portal" }
   | { kind: "projects-project"; projectId: number }
   | { kind: "projects-new" }
@@ -519,6 +524,20 @@ const associations: Service = {
       path: "/dashboard/associations/events",
       permission: "associations:review",
     },
+    {
+      id: "promotions",
+      title: "Promozioni",
+      icon: Megaphone,
+      path: "/dashboard/associations/promotions",
+      permission: "associations:promotions:review",
+    },
+    {
+      id: "credits",
+      title: "Crediti",
+      icon: Coins,
+      path: "/dashboard/associations/credits",
+      permission: "associations:credits:manage",
+    },
   ],
 }
 
@@ -679,6 +698,11 @@ export function matchPath(pathname: string): PageMatch {
   if (head === undefined) return { kind: "overview" }
   if (head === "associations" && second === "events" && rest.length === 0)
     return third === undefined ? { kind: "association-events" } : { kind: "association-event", eventId: third }
+  if (head === "associations" && second === "promotions" && rest.length === 0)
+    return third === undefined
+      ? { kind: "association-promotions" }
+      : { kind: "association-promotion", promotionId: third }
+  if (head === "associations" && second === "credits" && third === undefined) return { kind: "association-credits" }
   if (head === "associations" && third === undefined)
     return second ? { kind: "association-detail", id: second } : { kind: "association-portal" }
   if (head === "projects" && rest.length === 0) {
@@ -799,6 +823,9 @@ export function serviceFor(match: PageMatch): Service {
     case "association-detail":
     case "association-events":
     case "association-event":
+    case "association-promotions":
+    case "association-promotion":
+    case "association-credits":
       return associations
     case "projects-portal":
     case "projects-project":
@@ -879,11 +906,17 @@ export function sectionFor(match: PageMatch): Section | null {
   switch (match.kind) {
     case "association-portal":
     case "association-detail":
-    // Representatives open their events from their association; approvers reach them from the queue too.
+    // Representatives open their events and promotion requests from their association; approvers and reviewers reach
+    // them from their queues too.
     case "association-event":
+    case "association-promotion":
       return section(associations, "portal")
     case "association-events":
       return section(associations, "events")
+    case "association-promotions":
+      return section(associations, "promotions")
+    case "association-credits":
+      return section(associations, "credits")
     case "projects-portal":
     case "projects-project":
     case "projects-new":
@@ -989,6 +1022,7 @@ export function isDeepPage(match: PageMatch): boolean {
   return (
     match.kind === "association-detail" ||
     match.kind === "association-event" ||
+    match.kind === "association-promotion" ||
     match.kind === "projects-project" ||
     match.kind === "projects-new" ||
     match.kind === "projects-edit" ||

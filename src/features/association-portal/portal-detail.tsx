@@ -7,11 +7,14 @@ import {
   ChevronDown,
   CircleCheck,
   ClipboardList,
+  Coins,
   Globe2,
   House,
+  Mail,
+  Megaphone,
   UsersRound,
 } from "lucide-react"
-import { type ReactNode, useRef, useState } from "react"
+import { type ReactNode, useEffect, useRef, useState } from "react"
 
 import {
   buttonTones,
@@ -32,15 +35,19 @@ import {
   SelectField,
   sensitive,
   Sensitive,
+  SensitiveLink,
   useUnlessPrivate,
 } from "@/components/primitives"
 import { appToast, PageBar, PageContent } from "@/components/shell"
 import { Button } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
 
 import { EventsTab } from "./portal-calendar"
 import { accessMessage, mailtoHref, SupportContactsLine, whatsappHref } from "./portal-contacts"
+import { ContactsTab } from "./portal-contacts-tab"
+import { CreditsTab } from "./portal-credits-ui"
 import { portalSubmissionError } from "./portal-errors"
-import { eventLabel } from "./portal-events"
+import { eventDetail, eventLabel } from "./portal-events"
 import {
   cleanProfile,
   linkNumbers,
@@ -53,9 +60,13 @@ import {
   validAssociationEmail,
   withAssociationEmail,
 } from "./portal-form"
+import { handoverView } from "./portal-handover"
+import { HandoverCard, HandoverNotice, HandoverStartButton } from "./portal-handover-card"
+import { eventActions, type LoadedHome } from "./portal-home"
 import { AssociationMark } from "./portal-media"
 import { AssociationOverview } from "./portal-overview"
 import { ProfileComparison } from "./portal-profile-comparison"
+import { PromotionsTab } from "./portal-promotion-page"
 import { awaitsResponsible } from "./portal-queue"
 import { reviewPortalAssociation } from "./portal-review.functions"
 import {
@@ -78,11 +89,15 @@ import {
 import {
   commandSchema,
   isOperatorAction,
+  isReviewAction,
   saveProfileSchema,
   type Command,
   type CalendarEvent,
+  type CreditAccount,
+  type CreditRules,
   type Detail,
   type Profile,
+  type Promotion,
   type Request,
   type SupportContacts,
 } from "./portal.contract"
@@ -106,18 +121,30 @@ const directDone: Partial<Record<Action["action"], string>> = {
   confirmAccess: "Risposta registrata.",
   delete: "Associazione eliminata.",
   restore: "Associazione ripristinata.",
+  handoverStart: "Passaggio di consegne avviato.",
+  handoverConfirm: "Passo confermato.",
+  handoverComplete: "Passaggio di consegne completato.",
+  handoverCancel: "Passaggio di consegne chiuso.",
 }
 /**
  * `events`: the association's calendar events, null when the viewer can't read them (an applicant), "unavailable" when
- * they could not be loaded.
+ * they could not be loaded; `promotions`, its promotion requests, the same way. `credits`: the rules and its credit
+ * account while credits are on, null otherwise (no Crediti tab). `home`: "Da fare" across the
+ * account's associations, which Home and Eventi filter to this one.
  */
 export function PortalDetail({
   association: a,
   events,
+  promotions,
+  credits,
+  home,
   contacts,
 }: {
   association: Detail
   events: CalendarEvent[] | "unavailable" | null
+  promotions: Promotion[] | "unavailable" | null
+  credits: { rules: CreditRules; account: CreditAccount | "unavailable" } | null
+  home: LoadedHome
   contacts: SupportContacts
 }) {
   const router = useRouter()
@@ -132,7 +159,7 @@ export function PortalDetail({
   const [destination, setDestination] = useState<string | null>(null)
   const [redirectReason, setRedirectReason] = useState("")
   const review = useServerFn(reviewPortalAssociation)
-  const { tab: selectedTab, request, created } = detailRoute.useSearch()
+  const { tab: selectedTab, request, created, contact: highlightedContact } = detailRoute.useSearch()
   const navigate = detailRoute.useNavigate()
   const fullRecord = a.operator || !!a.role
   // As the backend: the profile of an association not registered yet goes to PoliNetwork with or after its registration.
@@ -141,6 +168,9 @@ export function PortalDetail({
   // Fall back from a tab the association doesn't offer (from an old link), like the nav below.
   const availableTab =
     (selectedTab === "events" && !events) ||
+    (selectedTab === "promozioni" && !promotions) ||
+    (selectedTab === "crediti" && !credits) ||
+    (selectedTab === "contacts" && !a.registered) ||
     ((selectedTab === "home" || selectedTab === "members") && !a.registered) ||
     (selectedTab === "home" && a.deletedAt)
       ? undefined
@@ -222,14 +252,18 @@ export function PortalDetail({
   const notesConflict = savedNotes !== notesBase
   const [lookingUp, setLookingUp] = useState(false)
   const [busy, setBusy] = useState(false)
-  /** `links`: the profile's link numbers in the form (`linkNumbers`), for a save that dropped empty rows. */
+  /**
+   * `links`: the profile's link numbers in the form (`linkNumbers`), for a save that dropped empty rows. `done`: the
+   * confirmation to show, in place of the action's own.
+   */
   async function run(
     action: Action,
     {
       links,
       commandId = crypto.randomUUID(),
       revision = a.revision,
-    }: { links?: number[]; commandId?: string; revision?: number } = {}
+      done,
+    }: { links?: number[]; commandId?: string; revision?: number; done?: string } = {}
   ) {
     const command = parseForm(
       commandSchema,
@@ -241,17 +275,26 @@ export function PortalDetail({
       },
       links
     )
-    if (isOperatorAction(action.action)) await review({ data: command })
-    else await change({ data: command })
+    await send(command)
     if (await reload()) {
       appToast.success(
-        action.action === "submit" || action.action === "reply" || action.action === "membership"
-          ? "Richiesta inviata a PoliNetwork."
-          : action.action === "review"
-            ? "Decisione registrata."
-            : (directDone[action.action] ?? "Modifica salvata.")
+        done ??
+          (action.action === "submit" || action.action === "reply" || action.action === "membership"
+            ? "Richiesta inviata a PoliNetwork."
+            : action.action === "review"
+              ? "Decisione registrata."
+              : (directDone[action.action] ?? "Modifica salvata."))
       )
     }
+  }
+  /**
+   * An operator action goes through `reviewPortalAssociation`, and so does an applicant action the Direttivo shares
+   * (closing a stuck handover) when the viewer isn't acting as the association's representative.
+   */
+  function send(command: Command) {
+    return isOperatorAction(command.action) || (a.operator && !a.role && isReviewAction(command.action))
+      ? review({ data: command })
+      : change({ data: command })
   }
   async function reload() {
     try {
@@ -376,6 +419,22 @@ export function PortalDetail({
               <MenuItem onClick={() => editProfile(undefined, true)}>Modifica e pubblica la scheda</MenuItem>
             )}
             {manageable && <MenuItem onClick={openAdd}>Aggiungi referente</MenuItem>}
+            {/* Whoever started it closes it from its card: a reason would be dropped. */}
+            {a.handover && handoverView(a, user.sub) !== "outgoing" && (
+              <MenuItem
+                onClick={() =>
+                  setReasonAction({
+                    title: "Chiudi il passaggio di consegne",
+                    description:
+                      "Per un passaggio fermo: si chiude senza cambiare ruoli né referenti, e chi l’ha avviato potrà avviarne uno nuovo. Il motivo resta nello storico dell’associazione.",
+                    label: "Chiudi il passaggio",
+                    action: (reason) => ({ action: "handoverCancel", reason }),
+                  })
+                }
+              >
+                Chiudi il passaggio di consegne
+              </MenuItem>
+            )}
             {a.registered && (
               <>
                 <MenuSeparator />
@@ -430,6 +489,12 @@ export function PortalDetail({
     </Menu>
   )
   const working = a.requests.find((q) => q.kind === "content" && ["draft", "changes", "submitted"].includes(q.status))
+  // A link to the proposal on Scheda pubblica (`?tab=profile&request=`, from "Da fare") opens on it, marked.
+  const proposalFocused = tab === "profile" && !!working && request === working.id
+  const proposalRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (proposalFocused) proposalRef.current?.scrollIntoView({ block: "nearest" })
+  }, [proposalFocused])
   const publishLabel = a.publishedProfile ? "Proponi modifiche" : "Prepara la scheda da pubblicare"
   // Registration and publication are two requests: once the first is sent, the second is suggested as the next step.
   // A registration PoliNetwork asked to complete has been sent too: only one never sent keeps the next step back.
@@ -443,6 +508,42 @@ export function PortalDetail({
     (a.operator ? publishable : a.canEdit && (!a.registered || a.status === "active")) &&
     (tab === "home" || tab === "requests")
   const activeMembers = a.members.filter((member) => member.active)
+  const handover = handoverView(a, user.sub)
+  /** A new invitation starts empty, `role` preset; a failed send keeps its fields, since the dialog stays open. */
+  function openInvite(nextRole: "responsible" | "collaborator", reason = "") {
+    inviteAttempt.current = null
+    setEmail("")
+    setRole(nextRole)
+    setExplanation(reason)
+    setInviting(true)
+  }
+  /**
+   * Completes the handover. Leaving ends the viewer's representation, so the page lands back on Associazioni, which
+   * reloads; staying reloads this page.
+   */
+  async function completeHandover(leave: boolean) {
+    if (!leave) return run({ action: "handoverComplete", leave }, { done: "Passaggio di consegne completato." })
+    await send(
+      parseForm(commandSchema, {
+        action: "handoverComplete",
+        leave,
+        id: a.id,
+        revision: a.revision,
+        commandId: crypto.randomUUID(),
+      })
+    )
+    try {
+      await router.navigate({ to: "/dashboard/associations" })
+      await router.invalidate({ sync: true })
+    } catch (error) {
+      console.error(error)
+      appToast.warning(
+        "Il passaggio è completato, ma la pagina non si è aggiornata. Ricaricala senza ripetere l’operazione."
+      )
+      return
+    }
+    appToast.success(`Passaggio di consegne completato: non rappresenti più ${a.name}.`)
+  }
   const responsibleCount = activeMembers.filter((member) => member.role === "responsible").length
   /** `direct`: the Direttivo changes the registry's profile and publishes it at once, without a request. */
   function editProfile(q?: Request, direct = false) {
@@ -599,6 +700,7 @@ export function PortalDetail({
           <RecordHeader
             title={a.name}
             avatar={a.registered && <AssociationMark name={a.name} logo={a.publishedProfile?.logo ?? null} />}
+            badge={a.operator && a.handover && <PortalBadge tone="warning">Passaggio in corso</PortalBadge>}
             meta={
               a.deletedAt ? "Eliminata" : a.registered ? statusLabel[a.role ?? a.status] : "Domanda di registrazione"
             }
@@ -665,7 +767,10 @@ export function PortalDetail({
               tabs={[
                 ...(a.registered && !a.deletedAt ? [{ id: "home", label: "Home", icon: House } as const] : []),
                 { id: "profile", label: "Scheda pubblica", icon: Globe2 },
+                ...(a.registered ? [{ id: "contacts", label: "Contatti", icon: Mail } as const] : []),
                 ...(events ? [{ id: "events", label: "Eventi", icon: CalendarDays } as const] : []),
+                ...(promotions ? [{ id: "promozioni", label: "Promozioni", icon: Megaphone } as const] : []),
+                ...(credits ? [{ id: "crediti", label: "Crediti", icon: Coins } as const] : []),
                 { id: "requests", label: "Richieste", icon: ClipboardList },
                 ...(a.registered ? [{ id: "members", label: "Referenti", icon: UsersRound } as const] : []),
                 { id: "activity", label: "Attività", icon: Activity },
@@ -681,7 +786,9 @@ export function PortalDetail({
               )}
             />
           )}
-          {tab === "home" && a.registered && <AssociationOverview association={a} events={events ?? []} />}
+          {tab === "home" && a.registered && (
+            <AssociationOverview association={a} events={events ?? []} promotions={promotions ?? []} home={home} />
+          )}
           {tab === "profile" && (
             <div className="space-y-5">
               <section className="space-y-4">
@@ -716,7 +823,10 @@ export function PortalDetail({
                 )}
               </section>
               {working && (
-                <section className={panelClass}>
+                <section
+                  ref={proposalRef}
+                  className={cn(panelClass, proposalFocused && "border-(--pn-accent) bg-(--pn-accent-soft)")}
+                >
                   <SectionHeading title="Proposta di aggiornamento" action={<RequestStatus request={working} />} />
                   {working.response && working.status === "changes" && (
                     <InlineAlert tone="warning">
@@ -761,12 +871,54 @@ export function PortalDetail({
               )}
             </div>
           )}
+          {tab === "contacts" && a.registered && (
+            <ContactsTab
+              association={a}
+              // As the backend: its representatives and the Direttivo, only while the association is active.
+              editable={!a.deletedAt && a.status === "active" && (a.operator || !!a.role)}
+              collaborate={!a.deletedAt && a.status === "active" && !!a.role}
+              highlight={highlightedContact}
+              onSaveContacts={(contacts, done) => run({ action: "contacts", contacts }, { done })}
+              onCollaboration={(open, contactId) =>
+                run(
+                  { action: "collaboration", open, contactId },
+                  {
+                    done:
+                      open === a.collaboration.open
+                        ? "Contatto per le collaborazioni salvato."
+                        : open
+                          ? "Associazione aperta a collaborazioni."
+                          : "Collaborazioni chiuse.",
+                  }
+                )
+              }
+            />
+          )}
           {tab === "events" && events === "unavailable" && (
             <InlineAlert tone="danger">Impossibile caricare gli eventi. Ricarica la pagina tra poco.</InlineAlert>
           )}
           {tab === "events" && events && events !== "unavailable" && (
-            <EventsTab associationId={a.id} events={events} canCreate={!!a.role && a.status === "active"} />
+            <EventsTab
+              associationId={a.id}
+              events={events}
+              actions={home === "unavailable" ? "unavailable" : eventActions(home.items, a.id)}
+              canCreate={!!a.role && a.status === "active"}
+            />
           )}
+          {tab === "promozioni" && promotions === "unavailable" && (
+            <InlineAlert tone="danger">
+              Impossibile caricare le richieste di promozione. Ricarica la pagina tra poco.
+            </InlineAlert>
+          )}
+          {tab === "promozioni" && promotions && promotions !== "unavailable" && (
+            <PromotionsTab
+              associationId={a.id}
+              promotions={promotions}
+              canCreate={!!a.role && a.status === "active"}
+              canSend={a.role === "responsible"}
+            />
+          )}
+          {tab === "crediti" && credits && <CreditsTab account={credits.account} rules={credits.rules} />}
           {tab === "requests" && (
             <div className="space-y-4">
               {focused && (
@@ -842,12 +994,12 @@ export function PortalDetail({
                                         ? "Email dell’account che ha accettato"
                                         : "Email invitata",
                                   value: accountEmail ? (
-                                    <a
+                                    <SensitiveLink
                                       className="break-all underline"
                                       href={`mailto:${encodeURIComponent(accountEmail)}`}
                                     >
                                       <Sensitive>{accountEmail}</Sensitive>
-                                    </a>
+                                    </SensitiveLink>
                                   ) : (
                                     "Non disponibile"
                                   ),
@@ -880,12 +1032,12 @@ export function PortalDetail({
                                 {
                                   key: "Recapito indicato",
                                   value: (
-                                    <a
+                                    <SensitiveLink
                                       className="break-all underline"
                                       href={`mailto:${encodeURIComponent(q.verification.email)}`}
                                     >
                                       <Sensitive>{q.verification.email}</Sensitive>
-                                    </a>
+                                    </SensitiveLink>
                                   ),
                                 },
                               ]
@@ -897,7 +1049,7 @@ export function PortalDetail({
                                   value:
                                     // The applicant writes from here too, if they closed the request before writing.
                                     q.by === user.sub && isOpenRequest(q) ? (
-                                      <a
+                                      <SensitiveLink
                                         className="break-all underline"
                                         href={
                                           q.verification.channel === "email"
@@ -912,7 +1064,7 @@ export function PortalDetail({
                                         {q.verification.channel === "email"
                                           ? sensitive`Scrivi a ${q.verification.to}`
                                           : sensitive`Scrivi su WhatsApp al ${q.verification.to}`}
-                                      </a>
+                                      </SensitiveLink>
                                     ) : q.verification.channel === "email" ? (
                                       <span className="break-all">
                                         Email a <Sensitive>{q.verification.to}</Sensitive>
@@ -928,12 +1080,12 @@ export function PortalDetail({
                                 {
                                   key: "Telefono indicato",
                                   value: (
-                                    <a
+                                    <SensitiveLink
                                       className="break-all underline"
                                       href={`tel:${q.verification.phone.replace(/[^+\d]/g, "")}`}
                                     >
                                       <Sensitive>{q.verification.phone}</Sensitive>
-                                    </a>
+                                    </SensitiveLink>
                                   ),
                                 },
                               ]
@@ -976,7 +1128,11 @@ export function PortalDetail({
                           </div>
                         )}
                       {q.profile && showProfile && compareTo && (
-                        <ProfileComparison published={compareTo} proposed={q.profile} />
+                        <ProfileComparison
+                          published={compareTo}
+                          proposed={q.profile}
+                          personal={a.operator || !!a.role}
+                        />
                       )}
                       {evidence.explanation && (
                         <div className="space-y-1.5">
@@ -1223,24 +1379,35 @@ export function PortalDetail({
                 })}
             </div>
           )}
+          {tab === "members" && handover === "outgoing" && (
+            <HandoverCard
+              association={a}
+              onInvite={() => openInvite("responsible", "Passaggio di consegne: nuovo responsabile dell’associazione.")}
+              onSaveContacts={(contacts, done) => run({ action: "contacts", contacts }, { done })}
+              onConfirm={(step) =>
+                run(
+                  { action: "handoverConfirm", contactIds: [], ...step },
+                  { done: step.step === "contacts" ? "Contatti personali confermati." : "Lavori aperti confermati." }
+                )
+              }
+              onComplete={completeHandover}
+              onCancel={() =>
+                run({ action: "handoverCancel", reason: "" }, { done: "Passaggio di consegne annullato." })
+              }
+            />
+          )}
+          {tab === "members" && (handover === "responsible" || handover === "operator") && (
+            <HandoverNotice association={a} operator={handover === "operator"} />
+          )}
           {tab === "members" && (
             <section className={panelClass}>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="font-medium">Referenti autorizzati</h2>
                 <div className="flex flex-wrap gap-2">
+                  {handover === "start" && <HandoverStartButton onStart={() => run({ action: "handoverStart" })} />}
                   {a.operator && manageable && <Button onClick={openAdd}>Aggiungi referente</Button>}
                   {a.canManage && a.registered && a.status === "active" && (
-                    <Button
-                      variant={a.operator ? "outline" : "default"}
-                      onClick={() => {
-                        // A new invitation starts empty; a failed send keeps its fields, since the dialog stays open.
-                        inviteAttempt.current = null
-                        setEmail("")
-                        setRole("collaborator")
-                        setExplanation("")
-                        setInviting(true)
-                      }}
-                    >
+                    <Button variant={a.operator ? "outline" : "default"} onClick={() => openInvite("collaborator")}>
                       Invita referente
                     </Button>
                   )}
@@ -1424,7 +1591,7 @@ export function PortalDetail({
                     </p>
                     {e.detail && (
                       <p>
-                        <Sensitive>{e.detail}</Sensitive>
+                        <Sensitive>{eventDetail(e.action, e.detail)}</Sensitive>
                       </p>
                     )}
                   </div>
@@ -1720,7 +1887,7 @@ export function PortalDetail({
           open={merging}
           onOpenChange={setMerging}
           title="Unisci a un’altra associazione"
-          description={`${a.name} viene eliminata: i suoi referenti e i suoi eventi passano all’associazione che scegli, che tiene la propria scheda. Non si può annullare.`}
+          description={`${a.name} viene eliminata: i suoi referenti e i suoi eventi passano all’associazione che scegli, che tiene la propria scheda. I suoi contatti vengono cancellati, anche dalle proposte già chiuse. Non si può annullare.`}
           noun="unione"
           locale="it"
           tone="danger"

@@ -820,15 +820,19 @@ void test("the fake follows the backend through invitations: who invites, the li
     refusal(() => service.invites.create(me, { projectId: 1, email: "one.more@example.org" })),
     "OWNER_LIMIT"
   )
-  // An owner the IT Lead removes takes their open invitations along; the others stay.
+  // When the IT Lead removes an owner the project's open invitations close, whoever sent them.
   const removal = await fixture("owner")
   const removed = removal.viewer(preview, [])
-  const theirs = removal.service.invites.create(removed, { projectId: 1, email: "secondo@example.org" })
-  const kept = removal.service.invites.create(lead, { projectId: 1, email: "altro@example.org" })
+  removal.service.invites.create(removed, { projectId: 1, email: "secondo@example.org" })
+  removal.service.invites.create(lead, { projectId: 1, email: "altro@example.org" })
   removal.service.owners.remove({ projectId: 1, sub: preview.sub })
-  const left = removal.service.invites.list(lead, 1)
-  assert.ok(left.some((invite) => invite.id === kept.id))
-  assert.ok(!left.some((invite) => invite.id === theirs.id || invite.invitedBy.sub === preview.sub))
+  assert.deepEqual(removal.service.invites.list(lead, 1), [])
+  // Whoever is still wanted is invited again the same day.
+  const again = removal.service.invites.create(lead, { projectId: 1, email: "altro@example.org" })
+  assert.deepEqual(
+    removal.service.invites.list(lead, 1).map((invite) => invite.id),
+    [again.id]
+  )
 
   // Added by the IT Lead with an invitation open: the email's link says the project is already theirs.
   const adding = await fixture("none")
@@ -990,6 +994,23 @@ void test("an expired cookie is not an expired invitation, and open invitations 
   // Whoever joins takes the place their own invitation held.
   assert.equal(placesTaken(8, open, "uno@example.org"), 9)
   assert.equal(placesTaken(8, null), 8)
+})
+
+void test("an invitation is accepted only by the account its page showed", async () => {
+  const read = (path) => readFile(new URL(`../src/${path}`, import.meta.url), "utf8")
+  const source = await read("features/project-portal/project-invitation.functions.ts")
+  const accept = source.slice(source.indexOf("export const acceptProjectInvitation ="))
+  const check = accept.indexOf(
+    'if (context.session.user.sub !== data.account) return { status: "account-changed" } as const'
+  )
+  assert.ok(check !== -1 && check < accept.indexOf("acceptInvite("))
+  const page = await read("routes/projects/invite.tsx")
+  // Another account starts from its own confirmation, never from what the previous one had filled in.
+  assert.match(page, /key=\{`\$\{data\.invite\}:\$\{data\.accountSub\}:\$\{restarts\}`\}/)
+  assert.match(page, /accountChanged=\{restarts > 0\}/)
+  assert.match(page, /answer\.status === "account-changed"\) \{\s+await onAccountChanged\(\)/)
+  assert.match(page, /\{accountChanged && [^(]+\(\s+<p role="alert">/)
+  assert.equal(page.match(/invite: handle, account: accountSub/g).length, 2)
 })
 
 void test("an invitation's failure is logged without its token", async () => {

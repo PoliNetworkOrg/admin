@@ -2,12 +2,14 @@ import type { Operation } from "../operation"
 import { acknowledgementsOperations } from "./acknowledgements"
 import { associationsOperations } from "./associations"
 import { auditOperations } from "./audit"
+import { creditsOperations } from "./credits"
 import { esignOperations } from "./esign"
 import { labelsOperations } from "./labels"
 import { microsoft365Operations } from "./microsoft365"
 import { overviewOperations } from "./overview"
 import { peopleOperations } from "./people"
 import { projectPortalOperations } from "./project-portal"
+import { promotionsOperations } from "./promotions"
 import { regulationsOperations } from "./regulations"
 import { reportsOperations } from "./reports"
 import { sociOperations } from "./soci"
@@ -27,6 +29,8 @@ export const OPERATIONS: readonly Operation[] = [
   ...websiteOperations,
   ...acknowledgementsOperations,
   ...associationsOperations,
+  ...promotionsOperations,
+  ...creditsOperations,
   ...reportsOperations,
   ...microsoft365Operations,
   ...peopleOperations,
@@ -45,6 +49,8 @@ export const MCP_EXCLUDED = {
     "People's names as suggestions for the browser's Ringraziamenti name field; people.persons.list lists People records.",
   "src/features/association-portal/portal.functions.ts#getPortal":
     "Association portal self-service: representatives, who usually have no PoliNetwork account, apply and edit in the browser.",
+  "src/features/association-portal/portal.functions.ts#getMyPortalAssociations":
+    "A slice of getPortal for the browser's My area card (the account's own associations); the MCP's associations.home.get already says what waits on the account.",
   "src/features/association-portal/portal.functions.ts#getPortalDirectory":
     "Association portal self-service: representatives, who usually have no PoliNetwork account, apply and edit in the browser.",
   "src/features/association-portal/portal.functions.ts#getPortalSupportContacts":

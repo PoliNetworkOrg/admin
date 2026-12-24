@@ -10,6 +10,7 @@ import {
   type KeyValueItem,
   sensitive,
   Sensitive,
+  SensitiveLink,
 } from "@/components/primitives"
 import { appToast } from "@/components/shell"
 import { Button } from "@/components/ui/button"
@@ -96,9 +97,9 @@ export function verificationItems(
         {
           key: "Email indicata",
           value: (
-            <a className="break-all underline" href={`mailto:${encodeURIComponent(verification.email)}`}>
+            <SensitiveLink className="break-all underline" href={`mailto:${encodeURIComponent(verification.email)}`}>
               <Sensitive>{verification.email}</Sensitive>
-            </a>
+            </SensitiveLink>
           ),
         },
       ]
@@ -107,9 +108,9 @@ export function verificationItems(
         {
           key: "Telefono indicato",
           value: (
-            <a className="break-all underline" href={`tel:${verification.phone.replace(/[^+\d]/g, "")}`}>
+            <SensitiveLink className="break-all underline" href={`tel:${verification.phone.replace(/[^+\d]/g, "")}`}>
               <Sensitive>{verification.phone}</Sensitive>
-            </a>
+            </SensitiveLink>
           ),
         },
       ]
@@ -117,7 +118,7 @@ export function verificationItems(
       const message = claimMessage(projectTitle, writeAs ?? "", kind)
       const label: ReactNode =
         writeAs !== null ? (
-          <a
+          <SensitiveLink
             className="break-all underline"
             href={
               verification.channel === "email"
@@ -129,7 +130,7 @@ export function verificationItems(
             {verification.channel === "email"
               ? sensitive`Scrivi a ${verification.to}`
               : sensitive`Scrivi su WhatsApp al ${verification.to}`}
-          </a>
+          </SensitiveLink>
         ) : verification.channel === "email" ? (
           <span className="break-all">
             Email a <Sensitive>{verification.to}</Sensitive>

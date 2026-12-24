@@ -214,6 +214,9 @@ test("dashboard server functions attach their scoped authorization middleware", 
     "src/features/association-portal/portal.functions.ts",
     "src/features/association-portal/event.functions.ts",
     "src/features/association-portal/portal-review.functions.ts",
+    "src/features/association-portal/promotion.functions.ts",
+    "src/features/association-portal/promotion-review.functions.ts",
+    "src/features/association-portal/credit.functions.ts",
     "src/features/project-portal/project-portal.functions.ts",
     "src/features/project-portal/project-invitation.functions.ts",
     "src/features/project-portal/project-review.functions.ts",
@@ -285,9 +288,15 @@ test("dashboard mutations enforce their exact write scope", async () => {
   const entries = [
     [
       "associationSelfMiddleware",
-      ["src/features/association-portal/portal.functions.ts", "src/features/association-portal/event.functions.ts"],
+      [
+        "src/features/association-portal/portal.functions.ts",
+        "src/features/association-portal/event.functions.ts",
+        "src/features/association-portal/promotion.functions.ts",
+      ],
     ],
     ["associationReviewMiddleware", ["src/features/association-portal/portal-review.functions.ts"]],
+    ["associationPromotionReviewMiddleware", ["src/features/association-portal/promotion-review.functions.ts"]],
+    ["associationCreditsManageMiddleware", ["src/features/association-portal/credit.functions.ts"]],
     // Progetti: claims and invitations for every signed-in account (owners hold no permission, and `/projects/invite`
     // is outside the dashboard: the token in its sealed cookie is the proof), decisions for the IT Lead.
     [
@@ -380,6 +389,11 @@ test("dashboard mutations enforce their exact write scope", async () => {
 
 test("dashboard mutation controls use their server's write scope", async () => {
   const scopes = {
+    "src/features/association-portal/portal-credits-page.tsx": [
+      "associations:review",
+      "associations:promotions:review",
+    ],
+    "src/features/association-portal/portal-promotion-page.tsx": "associations:promotions:review",
     "src/features/azure/members-page.tsx": "soci:read",
     "src/features/dashboard/overview-page.tsx": ["soci:read", "people:read", "associations:review"],
     "src/features/esign/requests-page.tsx": "esign:requests:manage",
@@ -484,6 +498,18 @@ test("event handlers integrate protected server-function redirects with the rout
       "reviewPortalEvent",
       "uploadPortalPoster",
       "createPoliNetworkEvent",
+    ],
+    "src/features/association-portal/portal-promotion-form.tsx": [
+      "createPortalPromotion",
+      "changePortalPromotion",
+      "uploadPromotionPoster",
+    ],
+    "src/features/association-portal/portal-promotion-page.tsx": ["changePortalPromotion", "reviewPortalPromotion"],
+    "src/features/association-portal/portal-credits-page.tsx": [
+      "saveCreditRules",
+      "openCreditPeriod",
+      "adjustCredits",
+      "sanctionCredits",
     ],
     "src/routes/associations/invite.tsx": ["acceptPortalInvitation"],
     "src/routes/projects/invite.tsx": ["acceptProjectInvitation"],

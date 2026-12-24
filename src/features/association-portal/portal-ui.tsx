@@ -25,6 +25,8 @@ import {
   FormField,
   SegmentedControl,
   SelectField,
+  Sensitive,
+  SensitiveLink,
   StatusBadge,
   type StatusTone,
   fieldControl,
@@ -35,11 +37,12 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 
+import { contactFunctionLabel, visibilityLabel, uniqueContacts } from "./portal-association-contacts"
 import { CourseFields, ProfilePlaces } from "./portal-course-fields"
 import { sameTypedName, validAssociationEmail } from "./portal-form"
 import { AssociationMark } from "./portal-media"
 import { awaitsResponsible } from "./portal-queue"
-import { LOGO_MAX_BYTES, type Profile, type Request } from "./portal.contract"
+import { type Contact, LOGO_MAX_BYTES, type Profile, type Request } from "./portal.contract"
 import { uploadPortalLogo } from "./portal.functions"
 
 export type PortalTab<T extends string> = {
@@ -112,6 +115,7 @@ export const EMPTY_PROFILE: Profile = {
   courses: [],
   crossProgramme: false,
   campuses: [],
+  contacts: [],
 }
 export const roleOptions = [
   { value: "responsible", label: "Responsabile" },
@@ -236,7 +240,7 @@ export function TextField({
   value: string
   onChange: (value: string) => void
   multiline?: boolean
-  hint?: string
+  hint?: ReactNode
   type?: string
   maxLength?: number
   /** Shown in place of the hint, with the field marked invalid. */
@@ -487,7 +491,7 @@ export function ProfilePreview({ profile, badge }: { profile: Profile | null; ba
   const description = shownLanguage === "it" ? profile.descriptionIt : profile.descriptionEn
   const hasContacts = !!profile.email || profile.links.length > 0
   const hasPlaces = profile.crossProgramme || profile.courses.length > 0 || profile.campuses.length > 0
-  const hasAside = hasContacts || hasPlaces
+  const hasAside = hasContacts || hasPlaces || profile.contacts.length > 0
   return (
     <article className="@container overflow-hidden rounded-xl border border-(--pn-line) bg-(--pn-surface)">
       <header className="flex flex-wrap items-center gap-3 border-b border-(--pn-line) bg-(--pn-muted) p-4 sm:gap-4 sm:p-5">
@@ -573,6 +577,12 @@ export function ProfilePreview({ profile, badge }: { profile: Profile | null; ba
                   </ul>
                 </section>
               )}
+              {profile.contacts.length > 0 && (
+                <section aria-label="Contatti per funzione" className="min-w-0 space-y-3">
+                  <h4 className="text-sm font-semibold">Contatti per funzione</h4>
+                  <ContactList contacts={profile.contacts} />
+                </section>
+              )}
             </div>
           )}
         </div>
@@ -581,10 +591,64 @@ export function ProfilePreview({ profile, badge }: { profile: Profile | null; ba
   )
 }
 
+/**
+ * An association's contacts, as a list of mail links with the function, and the name and phone where given: the
+ * profile's public ones, or those the directory shows the viewer (`visibility` then marks the non-public ones).
+ */
+export function ContactList({
+  contacts,
+  className,
+}: {
+  contacts: (Omit<Contact, "linkedSub" | "visibility"> & { visibility?: Contact["visibility"] })[]
+  className?: string
+}) {
+  return (
+    <ul className={cn("divide-y divide-(--pn-line) overflow-hidden rounded-lg border border-(--pn-line)", className)}>
+      {uniqueContacts(contacts).map((c) => (
+        <li key={c.id}>
+          <SensitiveLink href={`mailto:${c.email}`} className={profileLinkClass}>
+            <Mail className="size-4 shrink-0 text-(--pn-accent)" aria-hidden />
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium wrap-anywhere">
+                {c.label}
+                {c.label.toLocaleLowerCase("it") !== contactFunctionLabel[c.function].toLocaleLowerCase("it") && (
+                  <span className="font-normal text-(--pn-fg-muted)"> · {contactFunctionLabel[c.function]}</span>
+                )}
+              </span>
+              <span className="block text-xs wrap-anywhere text-(--pn-fg-muted)">
+                <Sensitive>{[c.email, c.name, c.phone].filter(Boolean).join(" · ")}</Sensitive>
+              </span>
+            </span>
+            {c.visibility && c.visibility !== "public" && (
+              <PortalBadge tone="neutral" className="shrink-0">
+                {visibilityLabel[c.visibility]}
+              </PortalBadge>
+            )}
+          </SensitiveLink>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 const profileLinkClass =
   "flex min-h-11 items-center gap-2.5 px-3 py-2 text-sm hover:bg-(--pn-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--pn-accent)"
 
 type RepresentationRole = (typeof roleOptions)[number]["value"]
+
+/** Runs a dialog's submission and says while it runs, so its fields stay as they were sent. */
+export function useSubmission() {
+  const [submitting, setSubmitting] = useState(false)
+  const submit = async (send: () => Promise<void>) => {
+    setSubmitting(true)
+    try {
+      await send()
+    } finally {
+      setSubmitting(false)
+    }
+  }
+  return [submitting, submit] as const
+}
 
 export function ReasonDialog({
   title,
@@ -595,6 +659,7 @@ export function ReasonDialog({
   initialRole,
   required = true,
   confirmName,
+  maxLength = 4000,
   onClose,
   onSubmit,
 }: {
@@ -608,6 +673,8 @@ export function ReasonDialog({
   required?: boolean
   /** For an action hard to undo: it runs only once this name is typed (`sameTypedName`). */
   confirmName?: string
+  /** The longest reason the command accepts. */
+  maxLength?: number
   onClose: () => void
   onSubmit: (reason: string, role?: RepresentationRole) => Promise<void>
 }) {
@@ -646,7 +713,9 @@ export function ReasonDialog({
             <SelectField id={roleId} value={role} options={roleOptions} onChange={setRole} disabled={submitting} />
           </FormField>
         )}
-        {required && <TextField label="Motivazione" value={reason} onChange={setReason} multiline maxLength={4000} />}
+        {required && (
+          <TextField label="Motivazione" value={reason} onChange={setReason} multiline maxLength={maxLength} />
+        )}
         {confirmName !== undefined && (
           <TextField label={`Per confermare, scrivi «${confirmName}»`} value={typed} onChange={setTyped} />
         )}

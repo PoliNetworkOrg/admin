@@ -16,11 +16,17 @@ export const SCHOOL_LABEL = {
 } satisfies Record<CatalogueCourse["school"], string>
 
 /**
- * The help under "Corsi e sedi". Only its first sentence shows for now: the second, about the course discount on
- * promotion credits (RRI reg. 4 art. 7 c. 6), shows once credits exist (PoliNetworkOrg/admin#240).
+ * The help under "Corsi e sedi". The second sentence, about the course discount on promotion credits (RRI reg. 4 art. 7
+ * c. 6), shows only while credits are on.
  */
 export const COURSES_HINT = "Facoltativo."
-export const COURSES_DISCOUNT_HINT = "Il corso indicato dà diritto alla metà prezzo sulle promozioni nei suoi gruppi."
+/** What a listed course costs in promotions, as the credit rules set it (`ownCourseMultiplierPercent`); "" at full price. */
+export function coursesDiscountHint(percent: number) {
+  if (percent >= 100) return ""
+  if (percent === 50) return "Il corso indicato dà diritto alla metà prezzo sulle promozioni nei suoi gruppi."
+  if (percent === 0) return "Le promozioni nei gruppi del corso indicato non costano crediti."
+  return `Le promozioni nei gruppi del corso indicato costano il ${percent}% del prezzo.`
+}
 
 /** A course, or a degree the filter shows once with every code it has (`courseFilterChoices`). */
 type CourseOption = CatalogueCourse & { codes?: readonly number[] }
@@ -35,6 +41,13 @@ export function regulationLabel(course: CatalogueCourse) {
 
 /** Polimi lists a degree once per regulation, with different codes: same name, level and school are one degree. */
 const degreeKey = (course: CatalogueCourse) => JSON.stringify([course.school, course.level, course.name])
+
+/** These course codes with the other codes of the same degrees; without the catalogue, only these. */
+export function degreeCodes(codes: readonly number[], courses: readonly CatalogueCourse[] = []) {
+  const listed = new Set(codes)
+  const degrees = new Set(courses.filter((course) => listed.has(course.code)).map(degreeKey))
+  return new Set([...codes, ...courses.filter((course) => degrees.has(degreeKey(course))).map((course) => course.code)])
+}
 
 /** The courses in their order, with the codes of one degree together: the current regulation's first. */
 function currentFirst<T extends CatalogueCourse>(courses: readonly T[]) {
@@ -196,16 +209,18 @@ export function courseFilterOptions(entries: readonly Placed[], catalogue: Cours
 
 /**
  * The filter without a choice no longer offered (another operator changed a profile): it would hide everything unseen.
+ * A code chosen while the catalogue was missing may be a degree's other one: it becomes the choice that lists it.
  */
 export function offeredCourseFilter(filter: CourseFilter, options: ReturnType<typeof courseFilterOptions>) {
   const { course, campus } = filter
-  const offered =
-    course === null ||
-    (course === "cross"
-      ? options.cross
-      : (options.courses?.some((choice) => choice.code === course) ?? options.codes.includes(course)))
+  const offered = () => {
+    if (course === null) return null
+    if (course === "cross") return options.cross ? course : null
+    if (options.courses) return options.courses.find((choice) => choice.codes.includes(course))?.code ?? null
+    return options.codes.includes(course) ? course : null
+  }
   return {
-    course: offered ? course : null,
+    course: offered(),
     campus: campus !== null && options.campuses.includes(campus) ? campus : null,
   } satisfies CourseFilter
 }

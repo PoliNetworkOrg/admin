@@ -15,10 +15,12 @@ import {
   RecordHeader,
   Sensitive,
   sensitive,
+  SensitiveLink,
   SectionCard,
   SectionEmpty,
   StatusBadge,
   Unset,
+  usePrivacy,
   useUnlessPrivate,
 } from "@/components/primitives"
 import { PageBar, PageContent, useCan } from "@/components/shell"
@@ -261,13 +263,14 @@ const externalLink =
 
 function MessageRow({ message }: { message: Message }) {
   const unlessPrivate = useUnlessPrivate()
+  const { privacy } = usePrivacy()
   const link = messageLink(message.chatId, message.messageId)
   return (
     <li className="flex min-w-0 flex-col gap-2">
       <div className="flex min-w-0 items-center gap-2 text-[13px]">
         <Hint label={sensitive`Chat ${message.chatId}`}>
           <a
-            href={message.group?.inviteLink ?? link}
+            href={message.group?.inviteLink ?? (privacy ? undefined : link)}
             target="_blank"
             rel="noreferrer"
             className="min-w-0 truncate font-semibold text-(--pn-fg) transition-[color] duration-120 hover:text-(--pn-accent)"
@@ -283,7 +286,7 @@ function MessageRow({ message }: { message: Message }) {
         <time dateTime={message.timestamp.toISOString()} className="text-(--pn-fg-muted) tabular-nums">
           {formatDateTime(message.timestamp)}
         </time>
-        <a
+        <SensitiveLink
           href={link}
           target="_blank"
           rel="noreferrer"
@@ -291,11 +294,11 @@ function MessageRow({ message }: { message: Message }) {
             `Open message ${message.messageId} in ${message.group?.title ?? `chat ${message.chatId}`}`,
             `Open message in ${message.group?.title ?? "chat"}`
           )}
-          className={cn(externalLink, "font-medium")}
+          className={cn(externalLink, "font-medium [&:not([href])]:text-(--pn-fg-subtle)")}
         >
           Open message
           <ExternalLink aria-hidden className="size-3 shrink-0" />
-        </a>
+        </SensitiveLink>
       </div>
     </li>
   )

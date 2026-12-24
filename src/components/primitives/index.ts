@@ -80,6 +80,7 @@ export {
   sensitive,
   sensitiveDetails,
   SensitiveDetails,
+  SensitiveLink,
   usePrivacy,
   useUnlessPrivate,
 } from "./sensitive"

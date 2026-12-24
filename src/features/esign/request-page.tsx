@@ -20,6 +20,7 @@ import {
   Spinner,
   StatusBadge,
   sensitive,
+  SensitiveLink,
   useUnlessPrivate,
 } from "@/components/primitives"
 import { appToast, PageBar, PageContent, useCan } from "@/components/shell"
@@ -930,9 +931,9 @@ function CardOutcome({
             <HiddenValues text={line.text} values={values} />
             {line.kind === "folder" &&
               (line.href ? (
-                <a className={inlineLink} href={line.href} target="_blank" rel="noreferrer">
+                <SensitiveLink className={inlineLink} href={line.href} target="_blank" rel="noreferrer">
                   <Sensitive>{line.file}</Sensitive>
-                </a>
+                </SensitiveLink>
               ) : (
                 <Sensitive>{line.file}</Sensitive>
               ))}

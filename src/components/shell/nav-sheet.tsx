@@ -87,8 +87,9 @@ export function NavSheet({ view, onViewChange, service, match, pending, onEditFa
       }}
     >
       <DialogPrimitive.Portal>
-        {/* Ends at the bottom bar's edge, so the sheet slides out from behind it. */}
-        <div className="pointer-events-none fixed inset-x-0 top-0 bottom-[calc(64px+env(safe-area-inset-bottom))] z-50 overflow-hidden text-[14px] leading-5 text-(--pn-fg) shell:bottom-0">
+        {/* Ends at the bottom bar's edge, so the sheet slides out from behind it. `clip`, not `hidden`: focus moves into
+            the sheet while it is still below the edge, and would scroll a `hidden` box to it, lifting the sheet. */}
+        <div className="pointer-events-none fixed inset-x-0 top-0 bottom-[calc(64px+env(safe-area-inset-bottom))] z-50 overflow-clip text-[14px] leading-5 text-(--pn-fg) shell:bottom-0">
           <DialogPrimitive.Backdrop className="pointer-events-auto absolute inset-0 bg-(--pn-scrim) duration-200 data-closed:animate-out data-closed:duration-150 data-closed:fade-out-0 data-open:animate-in data-open:fade-in-0 motion-reduce:animate-none shell:bg-transparent" />
           <DialogPrimitive.Popup
             ref={popup}

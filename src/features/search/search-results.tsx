@@ -137,11 +137,14 @@ function EntryRow({
   ...props
 }: RowProps & { entry: Entry; tokens: readonly string[]; pages: SearchPages }) {
   const { doc } = entry
+  const { privacy } = usePrivacy()
+  // A `?q=` holds the record's email or name, which the browser would show on hover; a press still opens the row.
+  const hidesPath = privacy && doc.path.includes("?")
   return (
     // A real link: its address shows, and the browser's menu can open or copy it. An action has none.
     <a
       {...rowProps(props)}
-      href={doc.path || undefined}
+      href={hidesPath ? undefined : doc.path || undefined}
       className={cn(rowClass, "cursor-default", doc.past && "[&>span]:opacity-70")}
     >
       <EntryIcon entry={entry} pages={pages} />
