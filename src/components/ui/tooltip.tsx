@@ -11,7 +11,7 @@ const quietFocus = new WeakSet<Element>()
 
 /**
  * Keeps `element`'s tooltip closed when it is focused next, for focus the user did not move there themselves (a
- * dismissed command palette returning focus to the rail Search button). The mark expires shortly after.
+ * dismissed search returning focus to the button that opened it). The mark expires shortly after.
  */
 export function suppressNextFocusTooltip(element: Element) {
   quietFocus.add(element)

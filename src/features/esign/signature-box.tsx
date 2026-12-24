@@ -1,6 +1,7 @@
 import { Check, X } from "lucide-react"
 import { type KeyboardEvent, type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react"
 
+import { Sensitive, useUnlessPrivate } from "@/components/primitives"
 import { cn } from "@/lib/utils"
 
 import { dropOnPage } from "./placement"
@@ -120,6 +121,8 @@ export function SignatureBox({
   problem,
   boxId,
 }: SignatureBoxProps) {
+  const unlessPrivate = useUnlessPrivate()
+  const who = unlessPrivate(label, "the signer")
   const ref = useRef<HTMLDivElement>(null)
   const detail = kind === "mark" ? (role ? `Mark · ${role}` : "Mark") : role
   const what = kind === "mark" ? "Mark" : "Signature"
@@ -287,7 +290,7 @@ export function SignatureBox({
       data-box={boxId}
       aria-invalid={problem ? true : undefined}
       aria-label={[
-        `${what} of ${label}, page ${placement.page + 1}.`,
+        `${what} of ${who}, page ${placement.page + 1}.`,
         problem,
         editable && "Drag it to any page. Arrow keys move it, Alt with arrow keys resizes it.",
       ]
@@ -349,7 +352,9 @@ export function SignatureBox({
                 <span className="text-white">{number}</span>
               </span>
             )}
-            <span className="truncate">{label}</span>
+            <span className="truncate">
+              <Sensitive>{label}</Sensitive>
+            </span>
           </span>
           {floating?.lost ? (
             <span className="truncate text-[clamp(8px,1.4cqw,12px)] leading-tight font-medium">Drop it on a page</span>
@@ -368,7 +373,7 @@ export function SignatureBox({
       {editable && onRemove && (
         <button
           type="button"
-          aria-label={`Remove this ${what.toLowerCase()} of ${label}`}
+          aria-label={`Remove this ${what.toLowerCase()} of ${who}`}
           onPointerDown={(event) => event.stopPropagation()}
           onClick={onRemove}
           className="absolute top-0.5 right-0.5 grid size-6 place-items-center rounded-full text-(--pn-fg-muted) opacity-0 transition-opacity duration-120 group-hover/box:opacity-100 group-focus-within/box:opacity-100 hover:bg-(--pn-hover) hover:text-(--pn-accent)"

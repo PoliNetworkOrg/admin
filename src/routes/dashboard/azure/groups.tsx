@@ -1,4 +1,5 @@
 import { createFileRoute, redirect } from "@tanstack/react-router"
+import { z } from "zod"
 
 import { SettingsListSkeleton } from "@/components/primitives"
 import { PageBar, PageContent } from "@/components/shell"
@@ -8,6 +9,7 @@ import { getAzureGroups } from "@/features/azure/groups.functions"
 import { hasPermission } from "@/server/permissions"
 
 export const Route = createFileRoute("/dashboard/azure/groups")({
+  validateSearch: z.object({ q: z.string().optional() }),
   beforeLoad: ({ context }) => {
     if (!hasPermission(context.permissions, "azure:groups:read")) throw redirect({ to: "/unauthorized" })
   },
@@ -38,5 +40,6 @@ function AzureGroupsPending() {
 
 function AzureGroupsRoute() {
   const { groups, members } = Route.useLoaderData()
-  return <AzureGroupsPage groups={groups} directoryMembers={members} />
+  const { q } = Route.useSearch()
+  return <AzureGroupsPage groups={groups} directoryMembers={members} initialQuery={q ?? ""} />
 }

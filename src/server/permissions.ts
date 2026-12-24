@@ -10,6 +10,9 @@ export const PERMISSIONS = [
   "tg:groups:manage",
   "tg:grants:read",
   "tg:grants:manage",
+  "tg:moderate",
+  "tg:moderate:global",
+  "tg:messages:delete",
   "wa:groups:manage",
   "groups:labels:write",
   "web:content:write",
@@ -33,6 +36,12 @@ export const PERMISSIONS = [
   "regulations:manage",
   "regulations:rectify",
   "associations:review",
+  // Promotion requests (RRI reg. 4 art. 7 c. 9): the Direttivo, or a commission it delegates to.
+  "associations:promotions:review",
+  // Promotion credits (RRI reg. 4 art. 7): the rules, the semesters, adjustments and sanctions. The Direttivo.
+  "associations:credits:manage",
+  // Deciding Progetti requests and managing owners: the IT Lead role only.
+  "projects:review",
   // Publishing a Direttivo's event before every association answered. No role grants it: only the Master Admin.
   "associations:override",
 ] as const
@@ -41,6 +50,18 @@ export type Permission = (typeof PERMISSIONS)[number]
 
 export function hasPermission(permissions: readonly string[], permission: Permission) {
   return permissions.includes(permission)
+}
+
+/** The permissions behind the buttons of the bot's moderation cards: whoever holds one of them sees the cards. */
+export const MODERATION_PERMISSIONS = [
+  "tg:moderate",
+  "tg:moderate:global",
+  "tg:messages:delete",
+  "tg:grants:manage",
+] as const satisfies readonly Permission[]
+
+export function canModerateTelegram(permissions: readonly string[]) {
+  return MODERATION_PERMISSIONS.some((permission) => hasPermission(permissions, permission))
 }
 
 /**

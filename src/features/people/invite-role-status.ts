@@ -1,4 +1,4 @@
-import type { AssignmentStatus, MyStatus } from "./people.contract"
+import type { AssignmentStatus, MyStatus } from "./types"
 
 export const inviteRoleLabel: Record<AssignmentStatus, string> = {
   pending: "Da applicare",

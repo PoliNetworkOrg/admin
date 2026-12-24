@@ -9,8 +9,11 @@ import {
   FormField,
   RadioCard,
   RadioCardGroup,
+  Sensitive,
+  sensitive,
   Spinner,
   StatusBadge,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { SearchField } from "@/components/shell"
 import { Textarea } from "@/components/ui/textarea"
@@ -20,7 +23,7 @@ import { cn } from "@/lib/utils"
 import { errorMessage, useLoaded, useRefreshAfter, useReloadAfterFailure } from "./people-hooks"
 import { linkPersonAccount, searchPeopleAccounts, unlinkPersonAccount } from "./people-link.functions"
 import { PersonAvatar } from "./people-ui"
-import { UNLINK_REASON } from "./people.contract"
+import { UNLINK_REASON } from "./people.validation"
 
 const LINK_ERROR = "Couldn't link account."
 
@@ -47,6 +50,7 @@ export function LinkAccountDialog({
   const [selected, setSelected] = useState<string | null>(null)
   const [reason, setReason] = useState("")
   const [submitted, setSubmitted] = useState(false)
+  const unlessPrivate = useUnlessPrivate()
 
   const { data: accounts, failed } = useLoaded(
     useMemo(() => (open ? () => search({ data: { query: deferredQuery } }) : null), [open, deferredQuery, search]),
@@ -79,7 +83,7 @@ export function LinkAccountDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Link account"
-      description={`Connect a sign-in account to ${person.name} (${person.id}). Their pending roles go to PoliNetwork Auth, acting as you, and they can see their record in My area.`}
+      description={sensitive`Connect a sign-in account to ${person.name} (${person.id}). Their pending roles go to PoliNetwork Auth, acting as you, and they can see their record in My area.`}
       noun="link"
       dirty={selected !== null || reason.trim() !== ""}
       submitLabel="Link account"
@@ -109,13 +113,16 @@ export function LinkAccountDialog({
                   key={account.id}
                   value={account.id}
                   lead={<PersonAvatar name={account.name} />}
-                  label={account.name}
+                  label={<Sensitive>{account.name}</Sensitive>}
                   description={
                     <span className="flex flex-col gap-0.5">
-                      <span className="font-mono [overflow-wrap:anywhere]">{account.email || account.id}</span>
+                      <span className="font-mono [overflow-wrap:anywhere]">
+                        <Sensitive>{account.email || account.id}</Sensitive>
+                      </span>
                       {account.linkedTo ? (
                         <span>
-                          Linked to {account.linkedTo.name} ({account.linkedTo.id})
+                          Linked to <Sensitive>{account.linkedTo.name}</Sensitive> (
+                          <Sensitive>{account.linkedTo.id}</Sensitive>)
                         </span>
                       ) : null}
                     </span>
@@ -128,13 +135,16 @@ export function LinkAccountDialog({
         </div>
         {chosen ? (
           <InlineAlert tone={chosen.linkedTo ? "danger" : "info"}>
-            {chosen.linkedTo
-              ? `${chosen.name} is linked to ${chosen.linkedTo.name} (${chosen.linkedTo.id}). Unlink it there first.`
-              : `Link ${chosen.email || chosen.name} to ${person.name}? ${
-                  person.roles
-                    ? `${pluralize(person.roles, "role")} go${person.roles === 1 ? "es" : ""} to PoliNetwork Auth, acting as you; Auth refuses any you can't give.`
-                    : "The record has no roles yet."
-                }`}
+            {chosen.linkedTo ? (
+              sensitive`${chosen.name} is linked to ${chosen.linkedTo.name} (${chosen.linkedTo.id}). Unlink it there first.`
+            ) : (
+              <>
+                {sensitive`Link ${chosen.email || chosen.name} to ${person.name}? `}
+                {person.roles
+                  ? `${pluralize(person.roles, "role")} go${person.roles === 1 ? "es" : ""} to PoliNetwork Auth, acting as you; Auth refuses any you can't give.`
+                  : "The record has no roles yet."}
+              </>
+            )}
           </InlineAlert>
         ) : null}
         <FormField label="Reason" htmlFor="link-reason" hint="Saved in the record's activity." error={reasonError}>
@@ -142,7 +152,10 @@ export function LinkAccountDialog({
             id="link-reason"
             value={reason}
             onChange={(event) => setReason(event.target.value)}
-            placeholder={`How you know this account belongs to ${person.firstName}`}
+            placeholder={unlessPrivate(
+              `How you know this account belongs to ${person.firstName}`,
+              "How you know this account belongs to them"
+            )}
             aria-invalid={reasonError ? true : undefined}
             aria-describedby={fieldHintId("link-reason")}
             className={cn(fieldControl, "min-h-20")}
@@ -200,8 +213,8 @@ export function UnlinkAccountDialog({
       title="Unlink account?"
       description={
         person.roles
-          ? `PoliNetwork Auth revokes ${person.name}'s roles from this account, then the account is detached. The roles stay on the record as pending, and are given again when an account is linked. If Auth refuses, nothing changes.`
-          : `The account is detached from ${person.name}'s record. The record and its history stay.`
+          ? sensitive`PoliNetwork Auth revokes ${person.name}'s roles from this account, then the account is detached. The roles stay on the record as pending, and are given again when an account is linked. If Auth refuses, nothing changes.`
+          : sensitive`The account is detached from ${person.name}'s record. The record and its history stay.`
       }
       noun="unlink"
       dirty={reason.trim() !== ""}

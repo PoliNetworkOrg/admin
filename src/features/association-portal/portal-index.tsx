@@ -6,6 +6,7 @@ import {
   CalendarDays,
   Check,
   ClipboardList,
+  Mail,
   Plus,
   Search,
   Trash2,
@@ -23,19 +24,40 @@ import {
   EmptyState,
   FilterMenu,
   FormDialog,
+  RadioCard,
+  RadioCardGroup,
   SectionHeading,
+  Sensitive,
+  SensitiveLink,
+  sensitive,
+  ToggleFilter,
 } from "@/components/primitives"
 import { appToast, PageBar, PageContent, Toolbar } from "@/components/shell"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
+import { openToCollaborations } from "./portal-association-contacts"
+import { accessMessage, mailtoHref, SupportContactsDialog, whatsappHref } from "./portal-contacts"
+import { CROSS_FILTER_LABEL, CourseFilterMenu } from "./portal-course-fields"
+import { courseFilterOptions, type CourseFilter, offeredCourseFilter, searchByNameAndPlace } from "./portal-courses"
+import { DirectoryContacts } from "./portal-directory-contacts"
 import { cleanProfile, linkNumbers, parseForm, validAssociationEmail, withAssociationEmail } from "./portal-form"
+import {
+  homeHasContent,
+  inRequestQueue,
+  type LoadedHome,
+  type RequestQueueKind,
+  type reviewFilters,
+} from "./portal-home"
+import { HomePanel } from "./portal-home-ui"
 import { AssociationMark } from "./portal-media"
+import { readyRequests } from "./portal-queue"
 import {
   AssociationEmailField,
   EMPTY_PROFILE,
   isOpenRequest,
   panelClass,
+  PortalBadge,
   ProfileNameField,
   RequestStatus,
   requestTitle,
@@ -43,7 +65,17 @@ import {
   PortalTabs,
   TextField,
 } from "./portal-ui"
-import { createSchema, type dashboardSchema, type directorySchema } from "./portal.contract"
+import {
+  accessVerificationSchema,
+  type AccessVerification,
+  type CourseCatalogue,
+  createSchema,
+  type Dashboard,
+  type DashboardRequest,
+  type Directory,
+  type DirectoryEntry,
+  type SupportContacts,
+} from "./portal.contract"
 import { createPortalAssociation, changePortalAssociation } from "./portal.functions"
 
 const indexRoute = getRouteApi("/dashboard/associations/")
@@ -52,13 +84,16 @@ const secondaryAction = `${buttonMotion} border-(--pn-line-strong) bg-(--pn-surf
 const outlineLink = cn(buttonVariants({ variant: "outline" }), secondaryAction)
 const manageLink = cn(outlineLink, "border-(--pn-hover-line) bg-(--pn-accent-soft) text-(--pn-accent)")
 const associationIcon = "size-10 shrink-0 rounded-lg bg-(--pn-accent-soft) p-2.5 text-(--pn-accent)"
-const reviewFilters = [
+const reviewFilterOptions: { value: (typeof reviewFilters)[number]; label: string }[] = [
   { value: "ready", label: "Da valutare" },
   { value: "waiting", label: "In attesa" },
   { value: "closed", label: "Archivio" },
-] as const
-
-type PortalRequest = z.infer<typeof dashboardSchema>["requests"][number]
+]
+const requestKindOptions: { value: RequestQueueKind; label: string }[] = [
+  { value: "registration", label: "Registrazioni" },
+  { value: "access", label: "Accessi e referenti" },
+  { value: "content", label: "Schede" },
+]
 
 const requestDate = new Intl.DateTimeFormat("it-IT", { dateStyle: "medium", timeZone: "Europe/Rome" })
 
@@ -68,11 +103,11 @@ function RequestTable({
   operator,
   logoOf,
 }: {
-  requests: PortalRequest[]
+  requests: DashboardRequest[]
   operator: boolean
   logoOf: (associationId: string) => string | null | undefined
 }) {
-  const columns: DataTableColumn<PortalRequest>[] = [
+  const columns: DataTableColumn<DashboardRequest>[] = [
     {
       id: "association",
       label: "Associazione",
@@ -103,7 +138,11 @@ function RequestTable({
         return (
           <span className="flex min-w-0 flex-col">
             <span className="truncate">{requestTitle(request)}</span>
-            {detail && <span className="truncate text-xs text-(--pn-fg-muted)">{detail}</span>}
+            {detail && (
+              <span className="truncate text-xs text-(--pn-fg-muted)">
+                <Sensitive>{detail}</Sensitive>
+              </span>
+            )}
           </span>
         )
       },
@@ -166,16 +205,46 @@ function AssociationOnboarding({ onSearch }: { onSearch: () => void }) {
 
 function AccessRequestDialog({
   name,
+  accountEmail,
+  canAskResponsible,
+  contacts,
   onClose,
   onSubmit,
 }: {
   name: string
+  accountEmail: string
+  canAskResponsible: boolean
+  contacts: SupportContacts
   onClose: () => void
-  onSubmit: (explanation: string) => Promise<void>
+  onSubmit: (explanation: string, verification: AccessVerification) => Promise<void>
 }) {
   const [reason, setReason] = useState("")
-  const [associationEmail, setAssociationEmail] = useState("")
+  const [choice, setChoice] = useState<string | null>(null)
+  const [email, setEmail] = useState(accountEmail)
+  const [phone, setPhone] = useState("")
   const [submitting, setSubmitting] = useState(false)
+  // The contact detail is checked when sending, then again when leaving the field, never while typing.
+  const [contactError, setContactError] = useState<string | null>(null)
+  // Writing to PoliNetwork: one choice per contact the Direttivo set.
+  const message = accessMessage(name)
+  const writeTo = [
+    ...contacts.emails.map((to) => ({ key: `write-email:${to}`, channel: "email" as const, to })),
+    ...contacts.whatsapp.map((to) => ({ key: `write-whatsapp:${to}`, channel: "whatsapp" as const, to })),
+  ]
+  const written = writeTo.find((item) => item.key === choice)
+  const verify = () =>
+    accessVerificationSchema.safeParse(
+      written
+        ? { method: "message", channel: written.channel, to: written.to }
+        : { method: choice, email: email.trim(), phone }
+    )
+  const contactProblem =
+    choice === "phone"
+      ? "Controlla il numero di telefono: da 6 a 15 cifre, con il prefisso se è estero."
+      : "Controlla l’email di contatto."
+  const recheck = () => {
+    if (contactError) setContactError(verify().success ? null : contactProblem)
+  }
   return (
     <FormDialog
       open
@@ -183,17 +252,22 @@ function AccessRequestDialog({
         if (!open) onClose()
       }}
       title={`Richiedi accesso a ${name}`}
-      description="Spiega il tuo ruolo. Se PoliNetwork approva la richiesta, potrai gestire l’associazione dalla tua area."
+      description="Indica il tuo ruolo e scegli come verificarlo. Puoi seguire la richiesta dal portale."
       noun="richiesta"
       locale="it"
-      dirty={!!reason || !!associationEmail}
+      dirty={!!reason || choice !== null}
       submitLabel="Invia richiesta"
-      canSubmit={!!reason.trim() && validAssociationEmail(associationEmail)}
+      canSubmit={!!reason.trim() && choice !== null}
       onSubmit={async () => {
-        const explanation = withAssociationEmail(reason, associationEmail)
+        const verification = verify()
+        if (!verification.success) {
+          setContactError(contactProblem)
+          return
+        }
+        setContactError(null)
         setSubmitting(true)
         try {
-          await onSubmit(explanation)
+          await onSubmit(reason.trim(), verification.data)
           onClose()
         } finally {
           setSubmitting(false)
@@ -202,40 +276,158 @@ function AccessRequestDialog({
     >
       <fieldset disabled={submitting} className="space-y-4">
         <TextField
-          label="Il tuo ruolo nell’associazione"
+          label="Che ruolo hai nell’associazione?"
+          hint="Se c’è una pagina dell’associazione che indica il tuo ruolo, inserisci il link."
           value={reason}
           onChange={setReason}
           multiline
           maxLength={4000}
         />
-        <AssociationEmailField value={associationEmail} onChange={setAssociationEmail} />
+        <RadioCardGroup
+          label="Come possiamo verificare il tuo ruolo?"
+          value={choice}
+          onValueChange={(value) => {
+            setChoice(value)
+            setContactError(null)
+          }}
+        >
+          {/* Offered only when the association has an active responsible who can be asked. */}
+          {canAskResponsible && (
+            <RadioCard
+              value="responsible"
+              label="Fatti riconoscere da un responsabile"
+              description="I responsabili vedranno nel portale il nome, il cognome e l’email del tuo account. Appena uno conferma, l’accesso si attiva."
+              end={
+                <PortalBadge tone="success" className="shrink-0 px-2.5 py-1 text-[13px] font-semibold">
+                  Consigliato
+                </PortalBadge>
+              }
+            />
+          )}
+          {writeTo.map((item) => (
+            <RadioCard
+              key={item.key}
+              value={item.key}
+              label={
+                item.channel === "email" ? sensitive`Scrivo a ${item.to}` : sensitive`Scrivo su WhatsApp al ${item.to}`
+              }
+              description={
+                item.channel === "email"
+                  ? "Ti prepariamo un’email: scrivi il tuo ruolo e come possiamo verificarlo."
+                  : "Ti prepariamo un messaggio WhatsApp: scrivi il tuo ruolo e come possiamo verificarlo."
+              }
+            />
+          ))}
+          <RadioCard
+            value="email"
+            label="Contattami via email"
+            description="Ti scriviamo all’indirizzo che indichi per verificare il tuo ruolo."
+          />
+          <RadioCard
+            value="phone"
+            label="Contattami al mio numero"
+            description="Ti scriviamo al numero che indichi per verificare il tuo ruolo."
+          />
+        </RadioCardGroup>
+        {/* Outside the radio: a link inside it would navigate without selecting the option. */}
+        {written && (
+          <p className="text-sm text-(--pn-fg-muted)">
+            La verifica parte quando PoliNetwork riceve il tuo messaggio: scrivilo dal link qui sotto. Lo trovi anche
+            nella pagina della richiesta.
+          </p>
+        )}
+        {written && (
+          <SensitiveLink
+            className="inline-block text-sm break-all underline"
+            href={
+              written.channel === "email"
+                ? mailtoHref(written.to, message.subject)
+                : whatsappHref(written.to, message.text)
+            }
+            {...(written.channel === "whatsapp" && { target: "_blank", rel: "noreferrer" })}
+          >
+            {written.channel === "email"
+              ? sensitive`Apri l’email per ${written.to}`
+              : sensitive`Apri WhatsApp per ${written.to}`}
+          </SensitiveLink>
+        )}
+        {choice === "email" && (
+          <TextField
+            label="Email di contatto"
+            type="email"
+            value={email}
+            onChange={setEmail}
+            onBlur={recheck}
+            error={contactError ?? undefined}
+            maxLength={320}
+          />
+        )}
+        {choice === "phone" && (
+          <TextField
+            label="Numero di telefono"
+            type="tel"
+            value={phone}
+            onChange={setPhone}
+            onBlur={recheck}
+            error={contactError ?? undefined}
+            maxLength={40}
+          />
+        )}
       </fieldset>
     </FormDialog>
   )
 }
 
 const deletedDate = new Intl.DateTimeFormat("it-IT", { dateStyle: "medium", timeZone: "Europe/Rome" })
+const NO_COURSE_FILTER: CourseFilter = { course: null, campus: null }
+const CROSS_FILTER = "cross"
 
 export function PortalIndex({
   portal,
   directory,
+  home,
+  contacts,
+  courses,
 }: {
-  portal: z.infer<typeof dashboardSchema>
-  directory: z.infer<typeof directorySchema>
+  portal: Dashboard
+  directory: Directory
+  /** "Da fare" and the approvers' counters; "unavailable" when they could not be read. */
+  home: LoadedHome
+  /** Politecnico's courses, for the course filter's names; null when they could not be read. */
+  courses: CourseCatalogue | null
+  /** Null when they could not be read: the page opens, but the editor does not, lest it save over them. */
+  contacts: SupportContacts | null
 }) {
   const router = useRouter()
   const { user } = useRouteContext({ from: "/dashboard" })
-  const { view: selectedView } = indexRoute.useSearch()
+  // The request queue's filters live in the URL, so the counters of "Da fare" can link to them.
+  const { view: selectedView, filter = null, kind = null, handover = false } = indexRoute.useSearch()
   const navigate = indexRoute.useNavigate()
   const view =
     portal.operator && selectedView === "directory"
       ? "registry"
       : (selectedView ?? (portal.operator ? "requests" : "registry"))
   // Null shows every request, those waiting for a decision first.
-  const [filter, setFilter] = useState<(typeof reviewFilters)[number]["value"] | null>(null)
+  const setFilter = (next: (typeof reviewFilters)[number] | null) =>
+    void navigate({ search: (search) => ({ ...search, filter: next ?? undefined }), replace: true })
+  const setKind = (next: RequestQueueKind | null) =>
+    void navigate({ search: (search) => ({ ...search, kind: next ?? undefined }), replace: true })
+  // Only the registry's associations with a handover in progress (`?handover=true`, the counter's link).
+  const setHandover = (next: boolean) =>
+    void navigate({ search: (search) => ({ ...search, handover: next || undefined }), replace: true })
   const create = useServerFn(createPortalAssociation)
   const change = useServerFn(changePortalAssociation)
   const [query, setQuery] = useState("")
+  // By the published profile's courses and campuses, applied to the list already loaded.
+  const [chosenPlaces, setPlaces] = useState(NO_COURSE_FILTER)
+  // "Solo aperte a collaborazioni": by the flag the directory carries.
+  const [collaborating, setCollaborating] = useState(false)
+  // What the lists were narrowed by: dropped whenever a tab or a counter tile opens another view or queue.
+  const resetSearch = () => {
+    setQuery("")
+    setPlaces(NO_COURSE_FILTER)
+    setCollaborating(false)
+  }
   const focusSearch = useRef(false)
   const attachDirectorySearch = useCallback((input: HTMLInputElement | null) => {
     if (input && focusSearch.current) {
@@ -250,6 +442,7 @@ export function PortalIndex({
   const canRegister = !!profile.name.trim() && !!explanation.trim() && validAssociationEmail(associationEmail)
   const [attempt, setAttempt] = useState<z.output<typeof createSchema> | null>(null)
   const [claim, setClaim] = useState<(typeof directory)[number] | null>(null)
+  const [editingContacts, setEditingContacts] = useState(false)
   // "Salva bozza" and "Invia richiesta" share one command ID: only one of them may run at a time.
   const [saving, setSaving] = useState(false)
   async function reload() {
@@ -297,7 +490,8 @@ export function PortalIndex({
   }
   function setView(next: typeof view) {
     setQuery("")
-    setFilter(null)
+    setPlaces(NO_COURSE_FILTER)
+    setCollaborating(false)
     void navigate({ search: { view: next } })
   }
   function searchDirectory() {
@@ -319,31 +513,136 @@ export function PortalIndex({
   const byId = new Map(portal.associations.map((a) => [a.id, a]))
   const nameOf = (id: string | null) => (id ? byId.get(id)?.name : undefined)
   const logoOf = (id: string) => byId.get(id)?.logo
-  const open = portal.requests.filter(isOpenRequest)
-  // A profile sent with a registration can be approved only once the association is registered: until then it waits.
-  const ready = open.filter(
-    (r) =>
-      r.status === "submitted" &&
-      (r.kind !== "membership" || r.accepted) &&
-      (r.kind !== "content" || byId.get(r.associationId)?.registered !== false)
-  )
+  // A responsible also receives the access requests they were asked to confirm; once answered, those stay on the
+  // association's page, not among their own requests.
+  const requests = portal.operator
+    ? portal.requests
+    : portal.requests.filter((r) => r.kind !== "access" || r.by === user.sub || r.canConfirmAccess)
+  const open = requests.filter(isOpenRequest)
+  const ready = readyRequests({ associations: portal.associations, requests: open })
   const waiting = open.filter((r) => !ready.includes(r))
-  const closed = portal.requests.filter((r) => !isOpenRequest(r))
-  const needsAction = open.filter((r) => r.status === "changes" || r.status === "draft")
+  const closed = requests.filter((r) => !isOpenRequest(r))
+  const needsAction = open.filter((r) => r.status === "changes" || r.status === "draft" || r.canConfirmAccess)
   const activeRequests = [...needsAction, ...open.filter((r) => !needsAction.includes(r))]
-  const buckets = { ready, waiting, closed }
+  const ofKind = (list: DashboardRequest[]) => (kind ? list.filter((r) => inRequestQueue(kind, r)) : list)
+  const buckets = { ready: ofKind(ready), waiting: ofKind(waiting), closed: ofKind(closed) }
   const requestResults = (
-    portal.operator ? (filter ? buckets[filter] : [...ready, ...waiting, ...closed]) : [...activeRequests, ...closed]
+    portal.operator
+      ? filter
+        ? buckets[filter]
+        : [...buckets.ready, ...buckets.waiting, ...buckets.closed]
+      : [...activeRequests, ...closed]
   ).filter((r) => matches(r.associationName) || matches(requestTitle(r)) || (portal.operator && matches(r.byName)))
-  // The registry search field is rendered for operators only, so only they filter it.
-  const visibleAssociations = portal.operator ? registry.filter((a) => matches(a.name)) : registry
-  const directoryResults = directory.filter((a) => matches(a.name))
+  // The registry search field is rendered for operators only, so only they filter it. Its courses and campuses are
+  // those of the published profile, which the directory carries.
+  const placesOf = new Map(directory.map((a) => [a.id, a]))
+  const placeOptions = courseFilterOptions(
+    view === "directory" ? directory : registry.flatMap((a) => placesOf.get(a.id) ?? []),
+    courses
+  )
+  const places = offeredCourseFilter(chosenPlaces, placeOptions)
+  // "Solo aperte a collaborazioni" filters as the course and campus do: a name it hides is still in the registry.
+  const searchOf = <T,>(
+    entries: readonly T[],
+    name: (entry: T) => string,
+    placed: (entry: T) => DirectoryEntry | undefined
+  ) => {
+    const search = searchByNameAndPlace(entries, (entry) => matches(name(entry)), placed, places, placeOptions.courses)
+    return collaborating
+      ? { ...search, results: search.results.filter((entry) => openToCollaborations(placed(entry))) }
+      : search
+  }
+  const registryMatches = searchOf(
+    registry,
+    (a) => a.name,
+    (a) => placesOf.get(a.id)
+  )
+  // "Solo passaggi in corso" (`?handover=true`) narrows the registry the same way.
+  const registrySearch = handover
+    ? { ...registryMatches, results: registryMatches.results.filter((a) => a.handoverOngoing) }
+    : registryMatches
+  const visibleAssociations = portal.operator ? registrySearch.results : registry
+  // A name the course, campus or collaboration filters hide is in the registry all the same: the directory says so, and
+  // does not offer to register it again.
+  const directorySearch = searchOf(
+    directory,
+    (a) => a.name,
+    (a) => a
+  )
+  const directoryResults = directorySearch.results
+  const hiddenByPlaces = (search: { byName: unknown[]; results: unknown[] }) =>
+    !!query.trim() && !search.results.length && search.byName.length > 0
+  const filtering = !!query.trim() || places.course !== null || places.campus !== null || collaborating
+  const placeFilters = (view === "directory" || (portal.operator && view === "registry")) && (
+    <>
+      {placeOptions.courses ? (
+        <CourseFilterMenu
+          courses={placeOptions.courses}
+          cross={placeOptions.cross}
+          value={places.course}
+          onChange={(course) => setPlaces((current) => ({ ...current, course }))}
+        />
+      ) : (
+        // Without the catalogue, only the courses the published profiles name, by code.
+        (placeOptions.codes.length > 0 || placeOptions.cross) && (
+          <FilterMenu<string>
+            label="Corso"
+            allLabel="Tutti i corsi"
+            value={places.course === null ? null : String(places.course)}
+            onChange={(value) =>
+              setPlaces((current) => ({
+                ...current,
+                course: value === null ? null : value === CROSS_FILTER ? CROSS_FILTER : Number(value),
+              }))
+            }
+            options={[
+              ...(placeOptions.cross ? [{ value: CROSS_FILTER, label: CROSS_FILTER_LABEL }] : []),
+              ...placeOptions.codes.map((code) => ({ value: String(code), label: `Corso ${code}` })),
+            ]}
+          />
+        )
+      )}
+      {placeOptions.campuses.length > 0 && (
+        <FilterMenu<string>
+          label="Sede"
+          allLabel="Tutte le sedi"
+          value={places.campus}
+          onChange={(campus) => setPlaces((current) => ({ ...current, campus }))}
+          options={placeOptions.campuses.map((campus) => ({ value: campus, label: campus }))}
+        />
+      )}
+      <ToggleFilter label="Solo aperte a collaborazioni" pressed={collaborating} onPressedChange={setCollaborating} />
+      {portal.operator && view === "registry" && (
+        <ToggleFilter label="Solo passaggi in corso" pressed={handover} onPressedChange={setHandover} />
+      )}
+    </>
+  )
   const onboarding = !portal.operator && !registry.length && !open.length
+  // "Da fare" on the account's own lists, once it deals with an association or has something to review: not over the
+  // directory, nor for someone who is only looking for theirs.
+  const showHome = (view === "registry" || view === "requests") && (!onboarding || homeHasContent(home))
   const showEntryPoints = view === "registry" && onboarding
-  const noMatch = <p className={muted}>Nessun risultato per «{query.trim()}».</p>
+  const hiddenMatch =
+    collaborating || (view === "registry" && handover)
+      ? sensitive`Ci sono associazioni che corrispondono a «${query.trim()}», ma non ai filtri scelti.`
+      : sensitive`Ci sono associazioni che corrispondono a «${query.trim()}», ma non al corso o alla sede scelti.`
+  const noMatch = (
+    <p className={muted}>
+      {view === "registry" && hiddenByPlaces(registrySearch)
+        ? hiddenMatch
+        : query.trim()
+          ? sensitive`Nessun risultato per «${query.trim()}».`
+          : "Nessuna associazione corrisponde ai filtri."}
+    </p>
+  )
   function registerFromDirectory() {
     const name = query.trim()
-    startRegistration(!directoryResults.length && name.length <= 200 ? name : "")
+    startRegistration(!directorySearch.byName.length && name.length <= 200 ? name : "")
+  }
+  function clearFilters() {
+    setQuery("")
+    setPlaces(NO_COURSE_FILTER)
+    setCollaborating(false)
   }
   const registerFromSearch = !portal.operator && (
     <Button
@@ -372,21 +671,20 @@ export function PortalIndex({
               { id: "registry" as const, label: "Associazioni", icon: Building2 },
               { id: "requests" as const, label: "Richieste", icon: ClipboardList, count: open.length },
             ]),
-        // The Direttivo has the whole registry and adds representatives itself: the directory is for applicants.
+        // The Direttivo has the whole registry and adds representatives itself: the directory is for applicants, and
+        // for representatives the list of the other associations, with the contacts they share with them.
         ...(showEntryPoints || portal.operator
           ? []
-          : [{ id: "directory" as const, label: "Trova la tua associazione", icon: Search }]),
+          : [
+              {
+                id: "directory" as const,
+                label: registry.length ? "Elenco associazioni" : "Trova la tua associazione",
+                icon: Search,
+              },
+            ]),
       ]}
       renderLink={(id, props) => (
-        <Link
-          to="/dashboard/associations"
-          search={{ view: id }}
-          onClick={() => {
-            setQuery("")
-            setFilter(null)
-          }}
-          {...props}
-        />
+        <Link to="/dashboard/associations" search={{ view: id }} onClick={resetSearch} {...props} />
       )}
     />
   )
@@ -397,7 +695,9 @@ export function PortalIndex({
           portal.operator
             ? "Registro e richieste"
             : view === "directory"
-              ? "Trova la tua associazione"
+              ? registry.length
+                ? "Elenco associazioni"
+                : "Trova la tua associazione"
               : view === "requests"
                 ? "Le mie richieste"
                 : "Le mie associazioni"
@@ -406,7 +706,9 @@ export function PortalIndex({
           portal.operator
             ? "Valuta registrazioni, accessi e proposte per il sito."
             : view === "directory"
-              ? "Cerca un’associazione pubblicata per richiedere l’accesso come referente."
+              ? registry.length
+                ? "Le associazioni registrate, con i contatti che condividono con te. Puoi anche richiedere l’accesso come referente."
+                : "Cerca un’associazione registrata per richiedere l’accesso come referente."
               : view === "requests"
                 ? "Segui le richieste che hai inviato e le eventuali integrazioni chieste da PoliNetwork."
                 : registry.length
@@ -421,14 +723,25 @@ export function PortalIndex({
                 <Toolbar
                   filters={
                     portal.operator && view === "requests" ? (
-                      <FilterMenu<(typeof reviewFilters)[number]["value"]>
-                        label="Stato"
-                        allLabel="Tutte"
-                        value={filter}
-                        onChange={setFilter}
-                        options={reviewFilters.map((item) => ({ ...item, count: buckets[item.value].length }))}
-                      />
-                    ) : undefined
+                      <>
+                        <FilterMenu<(typeof reviewFilters)[number]>
+                          label="Stato"
+                          allLabel="Tutte"
+                          value={filter}
+                          onChange={setFilter}
+                          options={reviewFilterOptions.map((item) => ({ ...item, count: buckets[item.value].length }))}
+                        />
+                        <FilterMenu<RequestQueueKind>
+                          label="Tipo"
+                          allLabel="Tutti i tipi"
+                          value={kind}
+                          onChange={setKind}
+                          options={requestKindOptions}
+                        />
+                      </>
+                    ) : (
+                      placeFilters || undefined
+                    )
                   }
                   search={{
                     value: query,
@@ -444,15 +757,30 @@ export function PortalIndex({
         }
         right={
           portal.operator ? (
-            <Button className={buttonMotion} onClick={() => startRegistration()}>
-              <Plus data-icon="inline-start" aria-hidden />
-              Aggiungi al registro
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                className={secondaryAction}
+                onClick={() =>
+                  contacts
+                    ? setEditingContacts(true)
+                    : appToast.error("Impossibile leggere i recapiti salvati. Ricarica la pagina e riprova.")
+                }
+              >
+                <Mail data-icon="inline-start" aria-hidden />
+                Recapiti
+              </Button>
+              <Button className={buttonMotion} onClick={() => startRegistration()}>
+                <Plus data-icon="inline-start" aria-hidden />
+                Aggiungi al registro
+              </Button>
+            </div>
           ) : undefined
         }
       />
       <PageContent width="wide">
         <div className="space-y-6">
+          {showHome && <HomePanel home={home} onNavigate={resetSearch} />}
           {view === "registry" && (
             <>
               {onboarding && <AssociationOnboarding onSearch={searchDirectory} />}
@@ -496,9 +824,15 @@ export function PortalIndex({
                               {a.published ? "Scheda pubblicata sul sito" : "Scheda non pubblicata sul sito"}
                             </p>
                             {a.unrepresented && portal.operator && <p className={muted}>Nessun responsabile attivo</p>}
+                            {a.handoverOngoing && (
+                              <PortalBadge tone="warning" className="mt-1">
+                                Passaggio in corso
+                              </PortalBadge>
+                            )}
                           </div>
                           <Chip className="ml-auto shrink-0">{statusLabel[a.role ?? a.status]}</Chip>
                         </div>
+                        {portal.operator && <DirectoryContacts entry={placesOf.get(a.id)} />}
                         <div className="flex flex-wrap items-center gap-2 border-t border-(--pn-line) pt-3">
                           <Link
                             className={manageLink}
@@ -646,6 +980,7 @@ export function PortalIndex({
                             existing && <RequestStatus request={existing} className="ml-auto shrink-0" />
                           )}
                         </div>
+                        <DirectoryContacts entry={a} />
                         <div className="flex flex-wrap items-center gap-2 border-t border-(--pn-line) pt-3">
                           {role ? (
                             <Link
@@ -681,13 +1016,37 @@ export function PortalIndex({
               ) : (
                 <EmptyState
                   icon={Search}
-                  title={query.trim() ? "Nessuna associazione corrispondente" : "Nessuna associazione pubblicata"}
+                  title={filtering ? "Nessuna associazione corrispondente" : "Nessuna associazione registrata"}
                   text={
-                    query.trim()
-                      ? `Nessun risultato per «${query.trim()}». Se l’associazione manca dal registro, puoi chiederne la registrazione a PoliNetwork.`
-                      : "Se la tua associazione manca dal registro, puoi chiederne la registrazione a PoliNetwork."
+                    hiddenByPlaces(directorySearch)
+                      ? hiddenMatch
+                      : query.trim()
+                        ? sensitive`Nessun risultato per «${query.trim()}». Se l’associazione manca dal registro, puoi chiederne la registrazione a PoliNetwork.`
+                        : filtering
+                          ? "Nessuna associazione pubblicata corrisponde ai filtri."
+                          : "Se la tua associazione manca dal registro, puoi chiederne la registrazione a PoliNetwork."
                   }
-                  action={registerFromSearch}
+                  action={
+                    hiddenByPlaces(directorySearch) ? (
+                      // Keeps the name: the associations the filters hid appear.
+                      <Button
+                        variant="outline"
+                        className={secondaryAction}
+                        onClick={() => {
+                          setPlaces(NO_COURSE_FILTER)
+                          setCollaborating(false)
+                        }}
+                      >
+                        Togli i filtri
+                      </Button>
+                    ) : filtering && !query.trim() ? (
+                      <Button variant="outline" className={secondaryAction} onClick={clearFilters}>
+                        Togli i filtri
+                      </Button>
+                    ) : (
+                      registerFromSearch
+                    )
+                  }
                 />
               )}
               {directoryResults.length > 0 && !portal.operator && (
@@ -765,8 +1124,11 @@ export function PortalIndex({
         {claim && (
           <AccessRequestDialog
             name={claim.name}
+            accountEmail={user.email ?? ""}
+            canAskResponsible={claim.canAskResponsible === true}
+            contacts={contacts ?? { emails: [], whatsapp: [] }}
             onClose={() => setClaim(null)}
-            onSubmit={async (explanation) => {
+            onSubmit={async (explanation, verification) => {
               const result = await change({
                 data: {
                   id: claim.id,
@@ -774,12 +1136,16 @@ export function PortalIndex({
                   commandId: crypto.randomUUID(),
                   action: "access",
                   explanation,
+                  verification,
                 },
               })
               await reload()
               await router.navigate({ to: "/dashboard/associations/$id", params: { id: result.id } })
             }}
           />
+        )}
+        {editingContacts && contacts && (
+          <SupportContactsDialog contacts={contacts} onClose={() => setEditingContacts(false)} />
         )}
       </PageContent>
     </>

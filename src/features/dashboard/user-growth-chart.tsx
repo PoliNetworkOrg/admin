@@ -1,4 +1,4 @@
-import { defineChart, dot, lineY } from "@tanstack/charts"
+import { areaY, defineChart, dot, lineY } from "@tanstack/charts"
 import { crosshair } from "@tanstack/charts/crosshair"
 import { scaleLinear } from "@tanstack/charts/scales/linear"
 import { tooltip } from "@tanstack/charts/tooltip"
@@ -9,12 +9,12 @@ import { formatNumber } from "@/lib/format"
 
 import { type GrowthPoint, type GrowthSeries, growthAxis } from "./user-growth"
 
-const CHART_HEIGHT = 200
+export const GROWTH_CHART_HEIGHT = 240
 
 /**
- * One 2px accent line of the running total over a light grid, month labels below and distinct counts on the left.
- * Hover or keyboard focus shows a dashed guide, the point and a tooltip with the bucket's date, total and growth.
- * Paints are CSS variables, so the chart follows the theme without being rebuilt.
+ * One 2px accent line of the running total over its tinted area and a light grid, month labels below and distinct
+ * counts on the left. Hover or keyboard focus shows a dashed guide, the point and a tooltip with the bucket's date,
+ * total and growth. Paints are CSS variables, so the chart follows the theme without being rebuilt.
  */
 export function UserGrowthChart({ series, description }: { series: GrowthSeries; description: string }) {
   const yAxis = useMemo(() => growthAxis(series.points), [series])
@@ -22,6 +22,14 @@ export function UserGrowthChart({ series, description }: { series: GrowthSeries;
     () =>
       defineChart({
         marks: [
+          areaY(series.points, {
+            id: "telegram-users-area",
+            x: "time",
+            y: "total",
+            key: "time",
+            fill: "var(--pn-accent-solid)",
+            fillOpacity: 0.09,
+          }),
           lineY(series.points, {
             id: "telegram-users",
             x: "time",
@@ -57,7 +65,12 @@ export function UserGrowthChart({ series, description }: { series: GrowthSeries;
             grid: { stroke: "var(--pn-line)", strokeOpacity: 1, strokeWidth: 1 },
             axis: {
               line: false,
-              ticks: { values: yAxis.values, size: 0, padding: 8, format: yAxis.format },
+              ticks: {
+                values: yAxis.values,
+                size: 0,
+                padding: 8,
+                format: yAxis.format,
+              },
             },
           },
         },
@@ -84,7 +97,7 @@ export function UserGrowthChart({ series, description }: { series: GrowthSeries;
     <div className="user-growth-chart font-mono text-[11px] text-(--pn-fg-muted)">
       <Chart
         definition={definition}
-        height={CHART_HEIGHT}
+        height={GROWTH_CHART_HEIGHT}
         initialWidth={640}
         ariaLabel="Telegram users over time"
         ariaDescription={description}

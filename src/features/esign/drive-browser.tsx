@@ -13,6 +13,8 @@ import {
   MenuContent,
   MenuItem,
   MenuTrigger,
+  Sensitive,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { floatingMotion, raisedSurface } from "@/components/primitives/motion"
 import { Button } from "@/components/ui/button"
@@ -24,6 +26,7 @@ import { cn } from "@/lib/utils"
 
 import { FieldError } from "./composer-fields"
 import { folderNameError, MAX_FOLDER_NAME } from "./folder-name"
+import { HiddenValues } from "./hidden-values"
 import { createEsignDriveFolder, listEsignDrive } from "./requests.functions"
 
 /** A folder in one of the shared drives: item IDs are only unique within their drive. */
@@ -76,6 +79,7 @@ export function DriveBrowser({
   footerStart,
   className,
 }: DriveBrowserProps) {
+  const unlessPrivate = useUnlessPrivate()
   const listFn = useServerFn(listEsignDrive)
   const createFn = useServerFn(createEsignDriveFolder)
   const initialDrive = drives.some((d) => d.id === initialDriveId)
@@ -228,7 +232,9 @@ export function DriveBrowser({
             ref={newFolderButton}
             label="New folder"
             ariaLabel={
-              here ? `New folder in ${here.path === "" ? (drive?.label ?? "OneDrive") : here.path}` : undefined
+              here
+                ? `New folder in ${here.path === "" ? (drive?.label ?? "OneDrive") : unlessPrivate(here.path, "this folder")}`
+                : undefined
             }
             icon={FolderPlus}
             disabled={!canCreate}
@@ -296,7 +302,9 @@ export function DriveBrowser({
                 ) : (
                   <FileText aria-hidden className="size-4 shrink-0 text-(--pn-fg-muted)" />
                 )}
-                <span className="min-w-0 flex-1 truncate">{item.name}</span>
+                <span className="min-w-0 flex-1 truncate">
+                  <Sensitive>{item.name}</Sensitive>
+                </span>
                 {item.kind === "pdf" && (
                   <span className="shrink-0 text-[12px] text-(--pn-fg-muted) tabular-nums">
                     {item.modifiedAt ? formatDate(new Date(item.modifiedAt)) : ""} {sizeLabel(item.size)}
@@ -394,7 +402,9 @@ function Breadcrumb({
                       {hidden.map((h) => (
                         <MenuItem key={h.id} onClick={() => onOpen(h.id)}>
                           <Folder aria-hidden className="size-4 shrink-0" />
-                          <span className="min-w-0 truncate">{h.name}</span>
+                          <span className="min-w-0 truncate">
+                            <Sensitive>{h.name}</Sensitive>
+                          </span>
                         </MenuItem>
                       ))}
                     </MenuContent>
@@ -407,7 +417,7 @@ function Breadcrumb({
                     {isRoot && rootIcon ? (
                       <RootGlyph label={crumb.name} />
                     ) : (
-                      <span className="truncate">{crumb.name}</span>
+                      <span className="truncate">{isRoot ? crumb.name : <Sensitive>{crumb.name}</Sensitive>}</span>
                     )}
                   </span>
                 ) : (
@@ -420,7 +430,13 @@ function Breadcrumb({
                       "max-w-40 text-(--pn-fg-muted) transition-colors duration-120 hover:bg-(--pn-hover) hover:text-(--pn-fg)"
                     )}
                   >
-                    {isRoot && rootIcon ? <House aria-hidden className="size-4" /> : crumb.name}
+                    {isRoot && rootIcon ? (
+                      <House aria-hidden className="size-4" />
+                    ) : isRoot ? (
+                      crumb.name
+                    ) : (
+                      <Sensitive>{crumb.name}</Sensitive>
+                    )}
                   </button>
                 )}
               </li>
@@ -516,7 +532,9 @@ function NewFolderRow({
       </div>
       {problem && (
         <div className="pl-6">
-          <FieldError id={errorId}>{problem}</FieldError>
+          <FieldError id={errorId}>
+            <HiddenValues text={problem} values={[name.trim()]} />
+          </FieldError>
         </div>
       )}
     </li>

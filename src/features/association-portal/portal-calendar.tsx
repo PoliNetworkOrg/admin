@@ -1,18 +1,19 @@
 import { Link, useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
-import { ArrowRight, CalendarDays, Clock3, Link2, MapPin, Plus, UsersRound } from "lucide-react"
+import { ArrowRight, CalendarDays, Clock3, Link2, MapPin, Megaphone, Plus, UsersRound } from "lucide-react"
 import { useEffect, useId, useState } from "react"
 
 import {
   buttonMotion,
+  buttonTones,
   checkboxControl,
   ConfirmDialog,
   DataTable,
-  DateField,
-  buttonTones,
+  type DataTableColumn,
   EmptyState,
   fieldControl,
   FileButton,
+  FilterMenu,
   FormDialog,
   FormField,
   InlineAlert,
@@ -21,11 +22,8 @@ import {
   RecordHeader,
   SectionHeading,
   SegmentedControl,
-  FilterMenu,
   SelectField,
-  TimeField,
-  type DataTableColumn,
-  type StatusTone,
+  Sensitive,
 } from "@/components/primitives"
 import { appToast, PageBar, PageContent, Toolbar } from "@/components/shell"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -34,14 +32,19 @@ import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
 
 import { changePortalEvent, createPortalEvent, uploadPortalPoster } from "./event.functions"
-import { formatMoment, formatMomentWithOffset, formatSpan, romeMoment, romeParts, romeTimeExists } from "./portal-dates"
+import { formatMoment, formatMomentWithOffset, formatSpan, romeParts } from "./portal-dates"
+import { eventStatusLabel, eventStatusTone } from "./portal-events"
 import { parseForm } from "./portal-form"
 import { PortalMedia } from "./portal-media"
+import { MomentFields, momentError, momentFrom } from "./portal-moment-fields"
 import { FieldChange } from "./portal-profile-comparison"
+import { PromotionDialog } from "./portal-promotion-form"
+import { promotableFor, promotionFromEvent } from "./portal-promotions"
 import { createPoliNetworkEvent, reviewPortalEvent } from "./portal-review.functions"
-import { listStatusWidth, panelClass, PortalBadge, TextField } from "./portal-ui"
+import { listStatusWidth, panelClass, PortalBadge, TextField, useSubmission } from "./portal-ui"
 import {
   type CalendarEvent,
+  credits,
   type EventCommand,
   eventCommandSchema,
   type EventContent,
@@ -56,30 +59,6 @@ import { getPortal, getPortalDirectory } from "./portal.functions"
 
 type Action = EventCommand extends infer T ? (T extends EventCommand ? Omit<T, "id" | "revision"> : never) : never
 type Association = { id: string; name: string }
-
-export const eventStatusLabel = {
-  draft: "Bozza",
-  submitted: "In revisione",
-  changes_requested: "Modifiche richieste",
-  approved: "Approvato",
-  rejected: "Respinto",
-  cancelled: "Annullato",
-} satisfies Record<EventStatus, string>
-const statusTone = {
-  draft: "neutral",
-  submitted: "brand",
-  changes_requested: "warning",
-  approved: "success",
-  rejected: "danger",
-  cancelled: "neutral",
-} satisfies Record<EventStatus, StatusTone>
-
-/**
- * A confirmation, a co-organizer added before they were asked (`legacy`) or credited by the Direttivo without asking
- * (`polinetwork`), as the backend counts them.
- */
-const consents = (decision: CalendarEvent["coOrganizers"][number]["decision"]) =>
-  decision === "confirmed" || decision === "legacy" || decision === "polinetwork"
 
 /** The Direttivo prepares and sends this event itself: PoliNetwork's own, or one an association organizes. */
 const byDirettivo = (event: CalendarEvent) => event.managedBy === "polinetwork"
@@ -110,7 +89,7 @@ const collaborationGate = (event: CalendarEvent) => {
   if (event.status !== "submitted") return null
   const invitations = invitationsOf(event)
   if (invitations.some(({ decision }) => decision === "declined")) return "declined"
-  if (invitations.some(({ decision }) => !consents(decision))) return "pending"
+  if (invitations.some(({ decision }) => !credits(decision))) return "pending"
   return null
 }
 
@@ -140,7 +119,7 @@ function WorkingStatusBadge({ event, className }: { event: CalendarEvent; classN
       </PortalBadge>
     )
   return (
-    <PortalBadge tone={statusTone[event.status]} className={className}>
+    <PortalBadge tone={eventStatusTone[event.status]} className={className}>
       {eventStatusLabel[event.status]}
     </PortalBadge>
   )
@@ -210,26 +189,6 @@ const eventFeedback = (event: CalendarEvent) =>
   event.transitions.findLast(
     (transition) => transition.kind === "transition" && transition.to === event.status && !transition.internal
   )?.note
-
-const attentionPriority = { "Rispondi all’invito": 0, "Integra evento": 1, "Apri bozza": 2 }
-
-function eventNextAction(event: CalendarEvent, associationId: string): keyof typeof attentionPriority | null {
-  if (invitationsOf(event).some((association) => association.id === associationId && association.canRespond))
-    return "Rispondi all’invito"
-  if (event.associationId !== associationId || !event.canEdit) return null
-  if (event.status === "changes_requested") return "Integra evento"
-  if (event.status === "draft") return "Apri bozza"
-  return null
-}
-
-export function eventsNeedingAttention(events: CalendarEvent[], associationId: string) {
-  return events
-    .flatMap((event) => {
-      const action = eventNextAction(event, associationId)
-      return action ? [{ event, action }] : []
-    })
-    .sort((a, b) => attentionPriority[a.action] - attentionPriority[b.action])
-}
 
 export const EMPTY_EVENT: EventContent = {
   title: "",
@@ -312,76 +271,6 @@ function CoOrganizerField({
   )
 }
 
-/** A Rome day and time, edited as two fields. `optional`: it can be removed altogether. */
-function MomentFields({
-  label,
-  timeLabel,
-  value,
-  onChange,
-  optional = false,
-}: {
-  label: string
-  timeLabel: string
-  value: { day: string; time: string }
-  onChange: (value: { day: string; time: string }) => void
-  optional?: boolean
-}) {
-  const id = useId()
-  return (
-    <div className="grid items-end gap-4 sm:grid-cols-[2fr_1fr_auto]">
-      <FormField htmlFor={`${id}-day`} label={label}>
-        <DateField
-          id={`${id}-day`}
-          value={value.day}
-          onChange={(day) => onChange({ ...value, day })}
-          locale="it"
-          pastYears={0}
-          futureYears={2}
-        />
-      </FormField>
-      <FormField htmlFor={`${id}-time`} label={timeLabel}>
-        <TimeField id={`${id}-time`} value={value.time} onChange={(time) => onChange({ ...value, time })} locale="it" />
-      </FormField>
-      {optional && (value.day || value.time) ? (
-        <Button variant="outline" onClick={() => onChange({ day: "", time: "" })}>
-          Togli
-        </Button>
-      ) : (
-        <span aria-hidden className="hidden sm:block" />
-      )}
-    </div>
-  )
-}
-
-/** A day and time entered together, or neither; never one guessed from the other, nor one that Rome skips. */
-function momentError(name: string, value: { day: string; time: string }) {
-  if (value.day && !value.time) return `Indica anche l’ora di ${name}.`
-  if (!value.day && value.time) return `Indica anche il giorno di ${name}.`
-  if (value.day && !romeTimeExists(value.day, value.time))
-    return `L’ora di ${name} non esiste in Italia quel giorno, per il passaggio all’ora legale: scegline un’altra.`
-  return null
-}
-
-/** The instant the fields name, or the stored one when they still show it: a seconds or DST detail is never lost. */
-function momentFrom(stored: string | null, value: { day: string; time: string }) {
-  const shown = romeParts(stored)
-  return stored && shown.day === value.day && shown.time === value.time ? stored : romeMoment(value.day, value.time)
-}
-
-/** Runs a dialog's submission and says while it runs, so its fields stay as they were sent. */
-function useSubmission() {
-  const [submitting, setSubmitting] = useState(false)
-  const submit = async (send: () => Promise<void>) => {
-    setSubmitting(true)
-    try {
-      await send()
-    } finally {
-      setSubmitting(false)
-    }
-  }
-  return [submitting, submit] as const
-}
-
 /**
  * Creates or edits an event's content. `approved`: saving sends it back to PoliNetwork, so the dialog says so.
  * `direttivo`: one of the Direttivo's events, which PoliNetwork publishes itself once the associations involved confirm;
@@ -432,7 +321,7 @@ function EventDialog({
   useEffect(() => {
     let live = true
     // The Direttivo may choose any association the backend accepts, registered and active, published or not; the
-    // representatives choose among those on the website.
+    // representatives choose from the backend's directory, which lists the same associations.
     const load = direttivo
       ? loadIndex().then(({ associations }) =>
           associations.filter((a) => a.registered && a.status === "active" && !a.deletedAt)
@@ -717,8 +606,24 @@ function EventDateAndPlace({ content }: { content: EventContent }) {
   )
 }
 
-function EventList({ events, associationId }: { events: CalendarEvent[]; associationId: string }) {
-  const actionable = eventsNeedingAttention(events, associationId)
+/**
+ * `actions`: the events that wait on the account, from its "Da fare" (`eventActions`), in their order: they come first,
+ * under "Da seguire", each with its action.
+ */
+function EventList({
+  events,
+  associationId,
+  actions,
+}: {
+  events: CalendarEvent[]
+  associationId: string
+  actions: ReadonlyMap<string, string>
+}) {
+  const byId = new Map(events.map((event) => [event.id, event]))
+  const actionable = [...actions].flatMap(([id, action]) => {
+    const event = byId.get(id)
+    return event ? [{ event, action }] : []
+  })
   const attentionIds = new Set(actionable.map(({ event }) => event.id))
   const otherEvents = events.filter((event) => !attentionIds.has(event.id))
   return (
@@ -730,13 +635,15 @@ function EventList({ events, associationId }: { events: CalendarEvent[]; associa
             {actionable.map(({ event, action }) => {
               const invitation = action === "Rispondi all’invito"
               const Icon = invitation ? UsersRound : CalendarDays
-              const hint = invitation
-                ? byDirettivo(event)
-                  ? "Invito da PoliNetwork"
-                  : `Invito da ${event.associationName}`
-                : event.status === "changes_requested"
-                  ? eventFeedback(event)
-                  : null
+              const hint = invitation ? (
+                byDirettivo(event) ? (
+                  "Invito da PoliNetwork"
+                ) : (
+                  `Invito da ${event.associationName}`
+                )
+              ) : event.status === "changes_requested" && eventFeedback(event) ? (
+                <Sensitive>{eventFeedback(event)}</Sensitive>
+              ) : null
               return (
                 <li key={event.id} className="flex items-start gap-3 p-3.5 sm:items-center sm:px-5">
                   <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-(--pn-accent-soft) text-(--pn-accent)">
@@ -827,14 +734,24 @@ function EventList({ events, associationId }: { events: CalendarEvent[]; associa
   )
 }
 
+/** "Da fare" could not be read: the invitations and the events to complete are among the others, unmarked. */
+const EVENT_ACTIONS_UNAVAILABLE =
+  "Non è stato possibile caricare le cose da fare: inviti a cui rispondere ed eventi da completare non sono evidenziati. Ricarica la pagina tra poco."
+
 /** The association's events, its own and those it co-organizes, in its Eventi tab. */
 export function EventsTab({
   associationId,
   events,
+  actions,
   canCreate,
 }: {
   associationId: string
   events: CalendarEvent[]
+  /**
+   * Event ID → what the account is asked to do, from "Da fare" (`eventActions`); "unavailable" when "Da fare" could not
+   * be read, so the tab says that "Da seguire" is missing instead of listing every event as if nothing waited.
+   */
+  actions: ReadonlyMap<string, string> | "unavailable"
   canCreate: boolean
 }) {
   const router = useRouter()
@@ -861,7 +778,14 @@ export function EventsTab({
           text={canCreate ? "Usa Nuovo evento per preparare la prima proposta." : undefined}
         />
       )}
-      <EventList events={events} associationId={associationId} />
+      {actions === "unavailable" && events.length > 0 && (
+        <InlineAlert tone="danger">{EVENT_ACTIONS_UNAVAILABLE}</InlineAlert>
+      )}
+      <EventList
+        events={events}
+        associationId={associationId}
+        actions={actions === "unavailable" ? new Map() : actions}
+      />
       {creating && (
         <EventDialog
           title="Nuovo evento"
@@ -961,18 +885,20 @@ function CommentDialog({
       onOpenChange={(open) => {
         if (!open) onClose()
       }}
-      title="Commenta l’evento"
+      title={direttivo && !operator ? "Proponi una modifica" : "Commenta l’evento"}
       description={
-        direttivo
-          ? "Il commento è visibile alle associazioni coinvolte, salvo le note interne. Non viene inviato per email."
-          : operator
-            ? "Il commento è visibile ai referenti dell’associazione. Arriva per email a chi ha creato l’evento e a chi l’ha inviato, salvo le note interne."
-            : "Il commento è visibile a PoliNetwork e agli altri referenti dell’associazione."
+        direttivo && !operator
+          ? "Scrivi cosa cambiare: la proposta è visibile al Direttivo e alle associazioni coinvolte, e arriva per email a chi del Direttivo ha creato e inviato l’evento."
+          : direttivo
+            ? "Il commento è visibile alle associazioni coinvolte, salvo le note interne. Non viene inviato per email."
+            : operator
+              ? "Il commento è visibile ai referenti dell’associazione. Arriva per email a chi ha creato l’evento e a chi l’ha inviato, salvo le note interne."
+              : "Il commento è visibile a PoliNetwork e agli altri referenti dell’associazione."
       }
       noun="commento"
       locale="it"
       dirty={!!note}
-      submitLabel="Aggiungi commento"
+      submitLabel={direttivo && !operator ? "Invia proposta" : "Aggiungi commento"}
       canSubmit={!!note.trim()}
       onSubmit={() => submission(() => onSubmit(note, operator && internal))}
     >
@@ -995,6 +921,7 @@ function CommentDialog({
 type Dialog =
   | { kind: "edit" }
   | { kind: "comment" }
+  | { kind: "promote"; id: string }
   | {
       kind: "note"
       title: string
@@ -1007,7 +934,17 @@ type Dialog =
     }
 
 /** One event: content, status, history, and the actions the backend's `can*` flags open to this viewer. */
-export function EventPage({ event: e }: { event: CalendarEvent }) {
+/**
+ * `own`: the active associations the viewer represents, `responsible` for those they lead; from them, the organizer
+ * and the co-organizers credited in the published version may ask PoliNetwork to promote the event.
+ */
+export function EventPage({
+  event: e,
+  own = [],
+}: {
+  event: CalendarEvent
+  own?: { id: string; name: string; responsible: boolean }[]
+}) {
   const router = useRouter()
   const change = useServerFn(changePortalEvent)
   const review = useServerFn(reviewPortalEvent)
@@ -1048,6 +985,8 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
   }
   const c = e.content
   const direttivo = byDirettivo(e)
+  const promoters = promotableFor(e, own)
+  const promotion = dialog?.kind === "promote" ? promotionFromEvent(e) : null
   const decide = e.operator && e.status === "submitted"
   const feedback = eventFeedback(e)
   const needsContent = !c.title || !c.descriptionIt || !c.descriptionEn || !c.startsAt || (!c.online && !c.venue)
@@ -1180,6 +1119,12 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
                     }
                   />
                 )}
+                {promoters.length > 0 && (
+                  <Button variant="outline" onClick={() => setDialog({ kind: "promote", id: crypto.randomUUID() })}>
+                    <Megaphone data-icon="inline-start" aria-hidden />
+                    Chiedi una promozione
+                  </Button>
+                )}
                 {e.canWithdraw && (
                   <ConfirmDialog
                     title="Ritirare l’evento?"
@@ -1254,12 +1199,18 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
                     ? "PoliNetwork ha chiesto delle modifiche. Aggiorna l’evento e invialo di nuovo."
                     : "PoliNetwork ha chiesto delle modifiche. Aggiorna l’evento: un responsabile potrà poi inviarlo di nuovo."}
               </p>
-              {feedback && <p className="mt-1 whitespace-pre-wrap">{feedback}</p>}
+              {feedback && (
+                <p className="mt-1 whitespace-pre-wrap">
+                  <Sensitive>{feedback}</Sensitive>
+                </p>
+              )}
             </InlineAlert>
           )}
           {e.status === "rejected" && !e.operator && feedback && (
             <InlineAlert tone="danger">
-              <p className="whitespace-pre-wrap">{feedback}</p>
+              <p className="whitespace-pre-wrap">
+                <Sensitive>{feedback}</Sensitive>
+              </p>
             </InlineAlert>
           )}
           {e.status === "cancelled" && (
@@ -1379,64 +1330,81 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
           )}
           {invitations
             .filter(({ canRespond }) => canRespond)
-            .map(({ id, name, organizer }) => (
-              <section
-                key={id}
-                className={cn(panelClass, "border-(--pn-hover-line) bg-(--pn-accent-soft)")}
-                aria-labelledby={`answer-${id}`}
-              >
-                <div className="space-y-1">
-                  <h2 id={`answer-${id}`} className="font-medium">
-                    {organizer
-                      ? `PoliNetwork ha preparato questo evento a nome di ${name}`
-                      : direttivo
-                        ? `PoliNetwork invita ${name} come co-organizzatrice`
-                        : `${e.associationName} invita ${name} come co-organizzatrice`}
-                  </h2>
-                  <p className="text-sm text-(--pn-fg-muted)">
-                    {organizer
-                      ? `Sul sito ${name} compare come organizzatrice solo se confermi. Controlla i dati qui sotto, poi rispondi.`
-                      : `Sul sito ${name} compare come co-organizzatrice solo se confermi. Controlla i dati qui sotto, poi rispondi.`}
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <ConfirmDialog
-                    title={organizer ? "Confermare l’evento?" : "Confermare la collaborazione?"}
-                    description={
-                      organizer
-                        ? `${name} sarà indicata sul sito come organizzatrice. L’evento va online quando tutte le associazioni coinvolte hanno confermato.`
-                        : direttivo
-                          ? `${name} sarà indicata come co-organizzatrice. L’evento va online quando tutte le associazioni coinvolte hanno confermato.`
-                          : `${name} sarà indicata come co-organizzatrice se PoliNetwork pubblica l’evento.`
-                    }
-                    confirmLabel={organizer ? "Conferma evento" : "Conferma collaborazione"}
-                    cancelLabel="Torna all’evento"
-                    tone="primary"
-                    onConfirm={() =>
-                      run(
-                        { action: "respondCollaboration", associationId: id, accept: true },
-                        organizer ? "Evento confermato." : "Collaborazione confermata."
-                      )
-                    }
-                    trigger={<Button>{organizer ? "Conferma evento" : "Conferma collaborazione"}</Button>}
-                  />
-                  <ConfirmDialog
-                    title={organizer ? "Rifiutare l’evento?" : "Rifiutare la collaborazione?"}
-                    description={
-                      direttivo
-                        ? "PoliNetwork riceverà un’email con la risposta."
-                        : `${e.associationName} riceverà un’email con la risposta.`
-                    }
-                    confirmLabel="Rifiuta invito"
-                    cancelLabel="Torna all’evento"
-                    onConfirm={() =>
-                      run({ action: "respondCollaboration", associationId: id, accept: false }, "Invito rifiutato.")
-                    }
-                    trigger={<Button variant="outline">Rifiuta invito</Button>}
-                  />
-                </div>
-              </section>
-            ))}
+            .map(({ id, name, organizer, decision }) => {
+              // Published by the Master Admin without this association's answer: it can still confirm or decline.
+              const online = decision === "polinetwork"
+              return (
+                <section
+                  key={id}
+                  className={cn(panelClass, "border-(--pn-hover-line) bg-(--pn-accent-soft)")}
+                  aria-labelledby={`answer-${id}`}
+                >
+                  <div className="space-y-1">
+                    <h2 id={`answer-${id}`} className="font-medium">
+                      {online
+                        ? `PoliNetwork ha pubblicato questo evento indicando ${name} senza la vostra risposta`
+                        : organizer
+                          ? `PoliNetwork ha preparato questo evento a nome di ${name}`
+                          : direttivo
+                            ? `PoliNetwork invita ${name} come co-organizzatrice`
+                            : `${e.associationName} invita ${name} come co-organizzatrice`}
+                    </h2>
+                    <p className="text-sm text-(--pn-fg-muted)">
+                      {online
+                        ? `Puoi confermarlo, oppure rifiutarlo: ${name} non sarà più indicata sul sito. Per chiedere una modifica usa «Proponi una modifica» nella cronologia.`
+                        : organizer
+                          ? `Sul sito ${name} compare come organizzatrice solo se confermi. Controlla i dati qui sotto, poi rispondi.`
+                          : `Sul sito ${name} compare come co-organizzatrice solo se confermi. Controlla i dati qui sotto, poi rispondi.`}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <ConfirmDialog
+                      title={organizer ? "Confermare l’evento?" : "Confermare la collaborazione?"}
+                      description={
+                        online
+                          ? `${name} resta indicata sul sito come ${organizer ? "organizzatrice" : "co-organizzatrice"}.`
+                          : organizer
+                            ? `${name} sarà indicata sul sito come organizzatrice. L’evento va online quando tutte le associazioni coinvolte hanno confermato.`
+                            : direttivo
+                              ? `${name} sarà indicata come co-organizzatrice. L’evento va online quando tutte le associazioni coinvolte hanno confermato.`
+                              : `${name} sarà indicata come co-organizzatrice se PoliNetwork pubblica l’evento.`
+                      }
+                      confirmLabel={organizer ? "Conferma evento" : "Conferma collaborazione"}
+                      cancelLabel="Torna all’evento"
+                      tone="primary"
+                      onConfirm={() =>
+                        run(
+                          { action: "respondCollaboration", associationId: id, accept: true },
+                          organizer ? "Evento confermato." : "Collaborazione confermata."
+                        )
+                      }
+                      trigger={<Button>{organizer ? "Conferma evento" : "Conferma collaborazione"}</Button>}
+                    />
+                    <ConfirmDialog
+                      title={organizer ? "Rifiutare l’evento?" : "Rifiutare la collaborazione?"}
+                      description={
+                        online
+                          ? organizer
+                            ? `L’evento resta online a nome di PoliNetwork, senza ${name}. PoliNetwork riceverà un’email con la risposta.`
+                            : `${name} non sarà più indicata sul sito. PoliNetwork riceverà un’email con la risposta.`
+                          : direttivo
+                            ? "PoliNetwork riceverà un’email con la risposta."
+                            : `${e.associationName} riceverà un’email con la risposta.`
+                      }
+                      confirmLabel={online ? "Rifiuta" : "Rifiuta invito"}
+                      cancelLabel="Torna all’evento"
+                      onConfirm={() =>
+                        run(
+                          { action: "respondCollaboration", associationId: id, accept: false },
+                          online ? "Risposta registrata." : "Invito rifiutato."
+                        )
+                      }
+                      trigger={<Button variant="outline">{online ? "Rifiuta" : "Rifiuta invito"}</Button>}
+                    />
+                  </div>
+                </section>
+              )
+            })}
           {invitations.length > 0 && (
             <section className={panelClass} aria-labelledby="event-collaboration">
               <h2 id="event-collaboration" className="font-medium">
@@ -1483,7 +1451,7 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
               <h2 className="font-medium">Cronologia e commenti</h2>
               {e.canComment && (
                 <Button variant="outline" onClick={() => setDialog({ kind: "comment" })}>
-                  Commenta
+                  {direttivo && !e.operator ? "Proponi una modifica" : "Commenta"}
                 </Button>
               )}
             </div>
@@ -1496,8 +1464,14 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
                       {formatMoment(t.at)}
                     </time>
                   </div>
-                  <p className="text-[13px] text-(--pn-fg-muted)">{t.actorName}</p>
-                  {t.note && <p className="mt-2 rounded-lg bg-(--pn-muted) p-3 whitespace-pre-wrap">{t.note}</p>}
+                  <p className="text-[13px] text-(--pn-fg-muted)">
+                    <Sensitive>{t.actorName}</Sensitive>
+                  </p>
+                  {t.note && (
+                    <p className="mt-2 rounded-lg bg-(--pn-muted) p-3 whitespace-pre-wrap">
+                      <Sensitive>{t.note}</Sensitive>
+                    </p>
+                  )}
                 </li>
               ))}
             </ol>
@@ -1609,6 +1583,20 @@ export function EventPage({ event: e }: { event: CalendarEvent }) {
             await run(action, dialog.done)
             setDialog(null)
           }}
+        />
+      )}
+      {dialog?.kind === "promote" && promotion && promoters[0] && (
+        <PromotionDialog
+          id={dialog.id}
+          title="Chiedi una promozione"
+          associationId={promoters[0].id}
+          associations={promoters}
+          eventId={e.id}
+          initial={promotion}
+          canSend={promoters[0].responsible}
+          eventStartsAt={e.published?.content.startsAt}
+          cut={promotion.cut}
+          onClose={() => setDialog(null)}
         />
       )}
       {dialog?.kind === "comment" && (
@@ -1742,7 +1730,10 @@ function EventDetails({ event: e }: { event: CalendarEvent }) {
             con <span className="text-(--pn-fg)">{names(credited)}</span>
           </>
         )}
-        {" · "}proposto da <span className="text-(--pn-fg)">{e.createdByName}</span>
+        {" · "}proposto da{" "}
+        <span className="text-(--pn-fg)">
+          <Sensitive>{e.createdByName}</Sensitive>
+        </span>
       </p>
     </section>
   )

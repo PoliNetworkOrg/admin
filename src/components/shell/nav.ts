@@ -2,6 +2,7 @@ import {
   CalendarDays,
   BookOpen,
   CircleCheck,
+  Coins,
   CircleQuestionMark,
   ClipboardList,
   Cloud,
@@ -13,6 +14,7 @@ import {
   Flag,
   FolderKanban,
   FolderTree,
+  Gavel,
   Globe,
   Handshake,
   HeartHandshake,
@@ -23,6 +25,7 @@ import {
   LayoutList,
   Link2,
   LayoutDashboard,
+  Megaphone,
   Receipt,
   type LucideIcon,
   Landmark,
@@ -31,6 +34,7 @@ import {
   MessagesSquare,
   MonitorDown,
   PenLine,
+  Rocket,
   ScrollText,
   Send,
   ShieldCheck,
@@ -46,7 +50,7 @@ import telegramLogo from "@/assets/svg/telegram.svg"
 import whatsappLogo from "@/assets/svg/whatsapp.svg"
 import { urlSegmentsToLabelPath } from "@/features/group-labels/label-tree"
 import type { FileRoutesByTo } from "@/routeTree.gen"
-import { hasPermission, type Permission } from "@/server/permissions"
+import { hasPermission, MODERATION_PERMISSIONS, type Permission } from "@/server/permissions"
 
 /** Every navigable dashboard route path, as TanStack `Link`'s `to` accepts it. */
 export type DashboardPath = Extract<keyof FileRoutesByTo, `/dashboard${string}`>
@@ -54,6 +58,7 @@ export type DashboardPath = Extract<keyof FileRoutesByTo, `/dashboard${string}`>
 export type ServiceId =
   | "overview"
   | "associations"
+  | "projects"
   | "people"
   | "telegram"
   | "whatsapp"
@@ -71,8 +76,6 @@ export type Section = {
   icon: LucideIcon
   path: DashboardPath
   searchPlaceholder?: string
-  /** The section reads `?q=` into its search, so the command palette can search it ("Find “…” in Telegram › Groups"). */
-  queryable?: boolean
   permission?: Permission
   anyPermission?: readonly Permission[]
   /**
@@ -83,8 +86,8 @@ export type Section = {
   /** Open with `people:self` alone (Account). Every other section also needs `admin:access`. */
   selfService?: boolean
   /**
-   * The panel heading this section sits under (People: Volunteers, Soci). The panel draws it above the group's first
-   * visible section; the mobile pills only keep the order. Sections of a group are listed together.
+   * The heading this section sits under (People: Volunteers, Soci). The panel and the section picker draw it above the
+   * group's first visible section. Sections of a group are listed together.
    */
   group?: string
 }
@@ -107,17 +110,20 @@ export const NO_PEOPLE_ROLES: PeopleRoles = { capoScope: null, leads: [] }
 
 /**
  * `path` is where the service lands (its first section, or its own page for Overview and Account). `logo` is the
- * branded mark that replaces `icon` wherever the service is named (rail, panel, bottom nav, palette, Overview);
- * `icon` is the monochrome glyph of services without one. `short` is the label under it in the mobile bottom nav.
+ * branded mark that replaces `icon` wherever the service is named (rail, panel, menu, search, Overview);
+ * `icon` is the monochrome glyph of services without one. `short` replaces a title too long for the rail and the menu
+ * tiles.
  */
 export type Service = {
   id: ServiceId
   title: string
-  short: string
+  short?: string
   icon: LucideIcon
   logo?: string
   path: DashboardPath
   sections: Section[]
+  /** Neighbours that belong together: the rail draws a line where it changes. */
+  group?: "community" | "channels" | "content" | "oversight"
 }
 
 export type PageMatch =
@@ -126,6 +132,15 @@ export type PageMatch =
   | { kind: "association-detail"; id: string }
   | { kind: "association-events" }
   | { kind: "association-event"; eventId: string }
+  | { kind: "association-promotions" }
+  | { kind: "association-promotion"; promotionId: string }
+  | { kind: "association-credits" }
+  | { kind: "projects-portal" }
+  | { kind: "projects-project"; projectId: number }
+  | { kind: "projects-new" }
+  | { kind: "projects-edit"; projectId: number }
+  | { kind: "projects-requests" }
+  | { kind: "projects-request"; requestId: string }
   | { kind: "account" }
   | { kind: "account-me" }
   | { kind: "people-overview" }
@@ -140,6 +155,7 @@ export type PageMatch =
   | { kind: "people-campaign"; campaignId: string }
   | { kind: "people-linking" }
   | { kind: "telegram-capo" }
+  | { kind: "telegram-moderation" }
   | { kind: "telegram-users" }
   | { kind: "telegram-user"; userId: number }
   | { kind: "telegram-groups" }
@@ -183,7 +199,6 @@ export type PageKind = PageMatch["kind"]
 const overview: Service = {
   id: "overview",
   title: "Overview",
-  short: "Overview",
   icon: LayoutDashboard,
   path: "/dashboard",
   sections: [],
@@ -191,7 +206,6 @@ const overview: Service = {
 const account: Service = {
   id: "account",
   title: "Account",
-  short: "Account",
   icon: UserRound,
   path: "/dashboard/account/me",
   sections: [
@@ -210,8 +224,8 @@ const account: Service = {
 const people: Service = {
   id: "people",
   title: "People",
-  short: "People",
   icon: UsersRound,
+  group: "community",
   path: "/dashboard/people",
   sections: [
     {
@@ -284,11 +298,19 @@ const people: Service = {
 const telegram: Service = {
   id: "telegram",
   title: "Telegram",
-  short: "Telegram",
   icon: Send,
   logo: telegramLogo,
+  group: "channels",
   path: "/dashboard/telegram/users",
   sections: [
+    {
+      id: "moderation",
+      title: "Moderation",
+      icon: Gavel,
+      path: "/dashboard/telegram/moderation",
+      // The cards need a permission behind one of their buttons, the log its own.
+      anyPermission: [...MODERATION_PERMISSIONS, "tg:audit:read"],
+    },
     {
       id: "users",
       title: "Users",
@@ -296,7 +318,6 @@ const telegram: Service = {
       path: "/dashboard/telegram/users",
       permission: "tg:users:read",
       searchPlaceholder: "Search name, username or ID…",
-      queryable: true,
     },
     {
       id: "groups",
@@ -304,7 +325,6 @@ const telegram: Service = {
       icon: MessagesSquare,
       path: "/dashboard/telegram/groups",
       searchPlaceholder: "Search by group name or tag…",
-      queryable: true,
     },
     {
       id: "grants",
@@ -321,9 +341,9 @@ const telegram: Service = {
 const whatsapp: Service = {
   id: "whatsapp",
   title: "WhatsApp",
-  short: "WhatsApp",
   icon: MessageCircle,
   logo: whatsappLogo,
+  group: "channels",
   path: "/dashboard/whatsapp/groups",
   sections: [
     {
@@ -332,7 +352,6 @@ const whatsapp: Service = {
       icon: MessagesSquare,
       path: "/dashboard/whatsapp/groups",
       searchPlaceholder: "Search by group name…",
-      queryable: true,
     },
   ],
 }
@@ -343,6 +362,7 @@ const m365: Service = {
   short: "M365",
   icon: Cloud,
   logo: azureLogo,
+  group: "channels",
   path: "/dashboard/azure/groups",
   sections: [
     {
@@ -367,8 +387,8 @@ const m365: Service = {
 const web: Service = {
   id: "web",
   title: "Web",
-  short: "Web",
   icon: Globe,
+  group: "content",
   path: "/dashboard/web/projects",
   sections: [
     { id: "projects", title: "Projects", icon: FolderKanban, path: "/dashboard/web/projects" },
@@ -407,8 +427,8 @@ const web: Service = {
 const esign: Service = {
   id: "esign",
   title: "Signatures",
-  short: "Sign",
   icon: FilePenLine,
+  group: "content",
   path: "/dashboard/esign/inbox",
   sections: [
     {
@@ -449,8 +469,9 @@ const esign: Service = {
 const regulations: Service = {
   id: "regulations",
   title: "Regolamenti",
-  short: "Regole",
+  short: "Docs",
   icon: Scale,
+  group: "content",
   path: "/dashboard/regulations",
   sections: [
     {
@@ -482,9 +503,10 @@ const regulations: Service = {
 const associations: Service = {
   id: "associations",
   title: "Associazioni",
-  short: "Associazioni",
+  short: "Assoc",
   // Not People's UsersRound: the two sit side by side in the rail.
   icon: Handshake,
+  group: "community",
   path: "/dashboard/associations",
   sections: [
     {
@@ -501,14 +523,53 @@ const associations: Service = {
       path: "/dashboard/associations/events",
       permission: "associations:review",
     },
+    {
+      id: "promotions",
+      title: "Promozioni",
+      icon: Megaphone,
+      path: "/dashboard/associations/promotions",
+      permission: "associations:promotions:review",
+    },
+    {
+      id: "credits",
+      title: "Crediti",
+      icon: Coins,
+      path: "/dashboard/associations/credits",
+      permission: "associations:credits:manage",
+    },
+  ],
+}
+
+const projects: Service = {
+  id: "projects",
+  title: "Progetti",
+  // Not Web › Projects' FolderKanban: the portal is where owners manage their own projects.
+  icon: Rocket,
+  group: "community",
+  path: "/dashboard/projects",
+  sections: [
+    {
+      id: "portal",
+      title: "Portale progetti",
+      icon: Rocket,
+      path: "/dashboard/projects",
+      selfService: true,
+    },
+    {
+      id: "requests",
+      title: "Richieste",
+      icon: Inbox,
+      path: "/dashboard/projects/requests",
+      permission: "projects:review",
+    },
   ],
 }
 
 const reports: Service = {
   id: "reports",
   title: "Reports",
-  short: "Reports",
   icon: Flag,
+  group: "oversight",
   path: "/dashboard/reports/group-links",
   sections: [
     {
@@ -533,8 +594,8 @@ const reports: Service = {
 const audit: Service = {
   id: "audit",
   title: "Audit log",
-  short: "Audit",
   icon: ScrollText,
+  group: "oversight",
   path: "/dashboard/audit-log",
   sections: [
     {
@@ -551,6 +612,7 @@ const audit: Service = {
 export const services: Service[] = [
   overview,
   associations,
+  projects,
   people,
   telegram,
   whatsapp,
@@ -566,7 +628,7 @@ export const services: Service[] = [
 /** The services that own a panel, in rail order. */
 export const panelServices: Service[] = services.filter((service) => service.sections.length > 0)
 
-/** Rail, bottom-nav and palette services: Account has sections but lives under the avatar. */
+/** Rail and menu services: Account has sections but lives under the avatar. */
 export function isRailService(service: Service) {
   return service.id !== "account" && service.sections.length > 0
 }
@@ -585,6 +647,15 @@ export function sectionVisible(section: Section, permissions: readonly string[],
     (!section.permission || hasPermission(permissions, section.permission)) &&
     (!section.anyPermission || section.anyPermission.some((permission) => hasPermission(permissions, permission)))
   )
+}
+
+/** The services the user can open, each with only the sections they can open; it lands on the first of them. */
+export function visibleServices(permissions: readonly string[], roles: PeopleRoles) {
+  return services.flatMap((service) => {
+    if (service.sections.length === 0) return hasPermission(permissions, "admin:access") ? [service] : []
+    const sections = service.sections.filter((candidate) => sectionVisible(candidate, permissions, roles))
+    return sections.length ? [{ ...service, sections, path: sections[0].path }] : []
+  })
 }
 
 /** Whether the user may open this page; the `/dashboard` route sends everything else to My area or Sign-in. */
@@ -626,8 +697,24 @@ export function matchPath(pathname: string): PageMatch {
   if (head === undefined) return { kind: "overview" }
   if (head === "associations" && second === "events" && rest.length === 0)
     return third === undefined ? { kind: "association-events" } : { kind: "association-event", eventId: third }
+  if (head === "associations" && second === "promotions" && rest.length === 0)
+    return third === undefined
+      ? { kind: "association-promotions" }
+      : { kind: "association-promotion", promotionId: third }
+  if (head === "associations" && second === "credits" && third === undefined) return { kind: "association-credits" }
   if (head === "associations" && third === undefined)
     return second ? { kind: "association-detail", id: second } : { kind: "association-portal" }
+  if (head === "projects" && rest.length === 0) {
+    if (second === undefined) return { kind: "projects-portal" }
+    if (second === "requests" && third === undefined) return { kind: "projects-requests" }
+    if (second === "requests" && third !== undefined && /^[0-9a-f-]{36}$/i.test(third))
+      return { kind: "projects-request", requestId: third }
+    if (second === "new" && third === undefined) return { kind: "projects-new" }
+    if (/^[1-9]\d{0,9}$/.test(second) && third === undefined)
+      return { kind: "projects-project", projectId: Number(second) }
+    if (/^[1-9]\d{0,9}$/.test(second) && third === "edit") return { kind: "projects-edit", projectId: Number(second) }
+    return { kind: "not-found" }
+  }
   if (head === "account" && second === undefined) return { kind: "account" }
   if (head === "account" && second === "me" && third === undefined && rest.length === 0) return { kind: "account-me" }
 
@@ -663,6 +750,7 @@ export function matchPath(pathname: string): PageMatch {
 
   if (head === "telegram") {
     if (second === "capo" && third === undefined) return { kind: "telegram-capo" }
+    if (second === "moderation" && third === undefined) return { kind: "telegram-moderation" }
     if (second === "users" && third === undefined) return { kind: "telegram-users" }
     if (second === "users" && third !== undefined && /^\d+$/.test(third)) {
       return { kind: "telegram-user", userId: Number(third) }
@@ -734,7 +822,17 @@ export function serviceFor(match: PageMatch): Service {
     case "association-detail":
     case "association-events":
     case "association-event":
+    case "association-promotions":
+    case "association-promotion":
+    case "association-credits":
       return associations
+    case "projects-portal":
+    case "projects-project":
+    case "projects-new":
+    case "projects-edit":
+    case "projects-requests":
+    case "projects-request":
+      return projects
     case "overview":
     case "not-found":
       return overview
@@ -754,6 +852,7 @@ export function serviceFor(match: PageMatch): Service {
     case "people-linking":
       return people
     case "telegram-capo":
+    case "telegram-moderation":
     case "telegram-users":
     case "telegram-user":
     case "telegram-groups":
@@ -806,11 +905,25 @@ export function sectionFor(match: PageMatch): Section | null {
   switch (match.kind) {
     case "association-portal":
     case "association-detail":
-    // Representatives open their events from their association; approvers reach them from the queue too.
+    // Representatives open their events and promotion requests from their association; approvers and reviewers reach
+    // them from their queues too.
     case "association-event":
+    case "association-promotion":
       return section(associations, "portal")
     case "association-events":
       return section(associations, "events")
+    case "association-promotions":
+      return section(associations, "promotions")
+    case "association-credits":
+      return section(associations, "credits")
+    case "projects-portal":
+    case "projects-project":
+    case "projects-new":
+    case "projects-edit":
+      return section(projects, "portal")
+    case "projects-requests":
+    case "projects-request":
+      return section(projects, "requests")
     case "overview":
     case "not-found":
       return null
@@ -838,6 +951,8 @@ export function sectionFor(match: PageMatch): Section | null {
       return section(people, "linking")
     case "telegram-capo":
       return section(telegram, "capo")
+    case "telegram-moderation":
+      return section(telegram, "moderation")
     case "telegram-users":
     case "telegram-user":
       return section(telegram, "users")
@@ -906,6 +1021,11 @@ export function isDeepPage(match: PageMatch): boolean {
   return (
     match.kind === "association-detail" ||
     match.kind === "association-event" ||
+    match.kind === "association-promotion" ||
+    match.kind === "projects-project" ||
+    match.kind === "projects-new" ||
+    match.kind === "projects-edit" ||
+    match.kind === "projects-request" ||
     match.kind === "telegram-user" ||
     match.kind === "web-category" ||
     match.kind === "web-tag" ||
@@ -933,38 +1053,84 @@ export function documentTitle(match: PageMatch): string {
   return current ? `${current.title} - ${service.title} - PoliNetwork Admin` : `${service.title} - PoliNetwork Admin`
 }
 
+export type PendingKey =
+  | "reports"
+  | "moderation"
+  | "signatures"
+  | "fees"
+  | "approvals"
+  | "events"
+  | "associationRequests"
+  | "projectRequests"
+  | "drafts"
+
+/** What waits for the user in one section. `label` names it in To do and on Overview ("Open reports"). */
+export type PendingItem = { key: PendingKey; label: string; icon: LucideIcon; service: ServiceId; section: string }
+
 /**
- * Counts that mark a service or one of its sections: open reports, documents waiting for the user's signature,
- * transfer receipts waiting for review in this fee year, and People roles waiting for approval.
+ * Everything the dashboard counts as waiting, in the order To do lists it. Each count is loaded by `loadPendingCounts`;
+ * its section, its service and To do all read it from here.
  */
-export type PendingCounts = {
-  reports: Promise<number | null>
-  signatures: Promise<number | null>
-  fees: Promise<number | null>
-  approvals: Promise<number | null>
+export const pendingItems: readonly PendingItem[] = [
+  { key: "reports", label: "Open reports", icon: Flag, service: "reports", section: "open" },
+  { key: "moderation", label: "Telegram reports and reviews", icon: Gavel, service: "telegram", section: "moderation" },
+  { key: "signatures", label: "Documents to sign", icon: PenLine, service: "esign", section: "inbox" },
+  { key: "fees", label: "Fee receipts to review", icon: Receipt, service: "people", section: "fees" },
+  { key: "approvals", label: "Roles to approve", icon: Link2, service: "people", section: "linking" },
+  { key: "events", label: "Event proposals", icon: CalendarDays, service: "associations", section: "events" },
+  {
+    key: "associationRequests",
+    label: "Association requests",
+    icon: Handshake,
+    service: "associations",
+    section: "portal",
+  },
+  { key: "projectRequests", label: "Project requests", icon: Rocket, service: "projects", section: "requests" },
+  { key: "drafts", label: "Drafts in approval", icon: Scale, service: "regulations", section: "drafts" },
+]
+
+/** The counts the user may load, streaming in. A missing one isn't theirs to see; null couldn't be loaded. */
+export type PendingCounts = Partial<Record<PendingKey, Promise<number | null>>>
+
+/** The count next to a section in the panel, the section picker and the menu, if it has one. */
+export function sectionPending(serviceId: ServiceId, sectionId: string, pending: PendingCounts) {
+  const item = pendingItems.find((candidate) => candidate.service === serviceId && candidate.section === sectionId)
+  return item && pending[item.key]
 }
 
-const NO_COUNT: Promise<number | null> = Promise.resolve(null)
+// `use()` needs the same promise on every render, so what is derived from one load is kept with it.
+const totals = new WeakMap<PendingCounts, Map<ServiceId, Promise<number>>>()
 
-/** The count behind a service's dot in the rail and bottom nav, if it has one. */
-export function servicePending(
-  id: ServiceId,
-  pending: PendingCounts
-): { count: Promise<number | null>; label: string } | null {
-  if (id === "reports") return { count: pending.reports, label: "open reports" }
-  if (id === "esign") return { count: pending.signatures, label: "documents to sign" }
-  return null
+/** Everything waiting in a service, over the sections that have a count: its dot in the rail and its tile's count. */
+export function servicePending(id: ServiceId, pending: PendingCounts): Promise<number> | undefined {
+  const known = totals.get(pending) ?? new Map<ServiceId, Promise<number>>()
+  totals.set(pending, known)
+  const cached = known.get(id)
+  if (cached) return cached
+  const counts = pendingItems.flatMap((item) => (item.service === id ? (pending[item.key] ?? []) : []))
+  if (counts.length === 0) return undefined
+  const total = Promise.all(counts).then((values) => values.reduce<number>((sum, value) => sum + (value ?? 0), 0))
+  known.set(id, total)
+  return total
 }
 
-/** The count next to a section in the panel, if it has one. */
-export function sectionPending(
-  serviceId: ServiceId,
-  sectionId: string,
-  pending: PendingCounts
-): Promise<number | null> {
-  if (serviceId === "reports" && sectionId === "open") return pending.reports
-  if (serviceId === "esign" && sectionId === "inbox") return pending.signatures
-  if (serviceId === "people" && sectionId === "fees") return pending.fees
-  if (serviceId === "people" && sectionId === "linking") return pending.approvals
-  return NO_COUNT
+/** What To do and Overview list: the items with something waiting, and whether a count couldn't be loaded. */
+export type PendingList = { items: { item: PendingItem; count: number }[]; total: number; incomplete: boolean }
+
+const lists = new WeakMap<PendingCounts, Promise<PendingList>>()
+
+export function pendingList(pending: PendingCounts): Promise<PendingList> {
+  const cached = lists.get(pending)
+  if (cached) return cached
+  const mine = pendingItems.flatMap((item) => {
+    const count = pending[item.key]
+    return count ? [count.then((value) => ({ item, count: value }))] : []
+  })
+  const list = Promise.all(mine).then((counts) => ({
+    items: counts.flatMap(({ item, count }) => (count ? [{ item, count }] : [])),
+    total: counts.reduce((sum, { count }) => sum + (count ?? 0), 0),
+    incomplete: counts.some(({ count }) => count === null),
+  }))
+  lists.set(pending, list)
+  return list
 }

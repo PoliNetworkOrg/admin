@@ -26,7 +26,7 @@ export { useEditSlot } from "./edit-slot"
 export { EmptyState } from "./empty-state"
 export { FieldCounter, isCounterVisible } from "./field-counter"
 export { FileButton, FilePickerButton } from "./file-button"
-export { FilterMenu, type FilterOption, ToggleFilter } from "./filter-menu"
+export { activeControl, FilterMenu, type FilterOption, ToggleFilter, toolbarControl } from "./filter-menu"
 export { checkboxControl, fieldControl, fieldHintId, FormField } from "./form-field"
 export { FormDialog } from "./form-dialog"
 export { GroupLabelBadges } from "./group-label-badges"
@@ -74,6 +74,16 @@ export {
   TableSkeleton,
   WorkspaceSkeleton,
 } from "./skeletons"
+export {
+  isPrivacyOn,
+  Sensitive,
+  sensitive,
+  sensitiveDetails,
+  SensitiveDetails,
+  SensitiveLink,
+  usePrivacy,
+  useUnlessPrivate,
+} from "./sensitive"
 export { Spinner } from "./spinner"
 export { StatusBadge, type StatusTone } from "./status-badge"
 export { PAGE_SIZES, TablePaginationBar, type TablePagination } from "./table-pagination"

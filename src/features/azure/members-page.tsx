@@ -10,6 +10,7 @@ import {
   InlineAlert,
   inlineLink,
   initialsOf,
+  Sensitive,
   type TableSort,
   ToggleFilter,
   Unset,
@@ -19,6 +20,7 @@ import { Count, PageBar, PageContent, Toolbar, useCan } from "@/components/shell
 import { Button } from "@/components/ui/button"
 import type { AzureMember } from "@/lib/api/types"
 import { formatLicense, pluralize } from "@/lib/format"
+import { useUrlQuery } from "@/lib/use-url-query"
 
 const DEFAULT_SORT: TableSort = { column: "employeeId", direction: "asc" }
 
@@ -59,7 +61,9 @@ const columns: DataTableColumn<AzureMember>[] = [
     mobile: "meta",
     cell: (member) =>
       member.employeeId ? (
-        <span className="font-mono text-[13px] text-(--pn-fg-muted)">#{member.employeeId}</span>
+        <span className="font-mono text-[13px] text-(--pn-fg-muted)">
+          <Sensitive>#{member.employeeId}</Sensitive>
+        </span>
       ) : (
         <Unset />
       ),
@@ -78,10 +82,12 @@ const columns: DataTableColumn<AzureMember>[] = [
           aria-hidden
           className="grid size-8 shrink-0 place-items-center rounded-full border border-(--pn-line-strong) bg-(--pn-muted) text-[11px] font-semibold text-(--pn-fg-muted)"
         >
-          {initialsOf(memberName(member), member.mail ?? "")}
+          <Sensitive>{initialsOf(memberName(member), member.mail ?? "")}</Sensitive>
         </span>
-        <Hint overflowOnly label={memberName(member)}>
-          <span className="truncate">{memberName(member)}</span>
+        <Hint overflowOnly label={<Sensitive>{memberName(member)}</Sensitive>}>
+          <span className="truncate">
+            <Sensitive>{memberName(member)}</Sensitive>
+          </span>
         </Hint>
       </span>
     ),
@@ -95,8 +101,10 @@ const columns: DataTableColumn<AzureMember>[] = [
     mobile: "full",
     cell: (member) =>
       member.mail ? (
-        <Hint overflowOnly label={member.mail}>
-          <span className="block max-w-[280px] truncate font-mono text-[13px]">{member.mail}</span>
+        <Hint overflowOnly label={<Sensitive>{member.mail}</Sensitive>}>
+          <span className="block max-w-[280px] truncate font-mono text-[13px]">
+            <Sensitive>{member.mail}</Sensitive>
+          </span>
         </Hint>
       ) : (
         <Unset />
@@ -151,13 +159,13 @@ const columns: DataTableColumn<AzureMember>[] = [
  * Microsoft 365 members: the directory with member IDs and who is in Soci, read-only. Admitting a socio and changing a
  * member number happen in People › Soci, which keeps the register and Microsoft 365 together.
  */
-export function AzureMembersPage({ members }: { members: AzureMember[] }) {
+export function AzureMembersPage({ members, initialQuery }: { members: AzureMember[]; initialQuery: string }) {
   const canSoci = useCan("soci:read")
-  const [query, setQuery] = useState("")
+  const [page, setPage] = useState(1)
+  const [query, setQuery] = useUrlQuery(initialQuery, () => setPage(1))
   const deferredQuery = useDeferredValue(query.trim().toLocaleLowerCase())
   const [membersOnly, setMembersOnly] = useState(false)
   const [sort, setSort] = useState(DEFAULT_SORT)
-  const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
   const filtered = members.filter((member) => (!membersOnly || member.isMember) && matches(member, deferredQuery))
   const sorted = filtered.toSorted((a, b) => compareMembers(a, b, sort))
