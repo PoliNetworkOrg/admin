@@ -20,10 +20,10 @@ import { ServiceGlyph } from "./service-glyph"
 export function onSectionListKeyDown(event: KeyboardEvent<HTMLElement>) {
   const forward = event.key === "ArrowDown"
   if (!forward && event.key !== "ArrowUp") return
-  // A collapsed area's pages stay mounted, but inert.
+  // A collapsed area's pages stay mounted, but inert; an item may also be hidden at this width.
   const items = Array.from(
     event.currentTarget.querySelectorAll<HTMLElement>("[data-section-item]:not([inert] [data-section-item])")
-  )
+  ).filter((item) => item.getClientRects().length > 0)
   const current = items.findIndex((item) => item === document.activeElement)
   if (current < 0) return
   event.preventDefault()
