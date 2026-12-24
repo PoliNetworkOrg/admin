@@ -159,6 +159,14 @@ async function declarationOf(name, file) {
   return null
 }
 
+/** The name `const x = name.a(...).b(...)` starts from, or null. */
+function schemaBase(node) {
+  let expression = node.initializer
+  while (expression && (ts.isCallExpression(expression) || ts.isPropertyAccessExpression(expression)))
+    expression = expression.expression
+  return expression && ts.isIdentifier(expression) && expression !== node.initializer ? expression.text : null
+}
+
 /** Each POST server function whose validator takes `FormData`, as `file#name`. */
 async function formDataServerFunctions() {
   const files = (await sourceFiles(new URL("src", root).pathname))
@@ -182,9 +190,14 @@ async function formDataServerFunctions() {
         if (!/method:\s*"POST"/.test(expression.arguments[0]?.getText() ?? "") || !validator) continue
         let text = validator.getText()
         if (ts.isIdentifier(validator)) {
-          const declared = await declarationOf(validator.text, file)
+          let declared = await declarationOf(validator.text, file)
           assert.ok(declared, `${file}: cannot find the validator ${validator.text}`)
           text = declared.node.getText()
+          // A schema derived from another one of ours (`posterFormSchema.refine(...)`): read that one too.
+          for (let base; declared && (base = schemaBase(declared.node));) {
+            declared = await declarationOf(base, declared.file)
+            if (declared) text += declared.node.getText()
+          }
         }
         if (/\bFormData\b/.test(text)) found.push(`${file}#${declaration.name.text}`)
       }

@@ -61,6 +61,7 @@ export const Route = createFileRoute("/projects/invite")({
         status: "open",
         invite: deps.invite,
         invitation,
+        accountSub: access.user.sub,
         account: access.user.email || access.user.name,
         accountEmail: access.user.email ?? "",
         contacts,
@@ -80,6 +81,14 @@ export const Route = createFileRoute("/projects/invite")({
 
 function Invitation() {
   const data = Route.useLoaderData()
+  const router = useRouter()
+  const [restarts, setRestarts] = useState(0)
+  // The page starts over for the account signed in now, which has to confirm for itself: from an empty form even when
+  // the session went back to the account the page showed.
+  async function startOver() {
+    await router.invalidate({ sync: true })
+    setRestarts((count) => count + 1)
+  }
   return (
     <main className="min-h-dvh bg-background p-6">
       <AppMark />
@@ -91,7 +100,12 @@ function Invitation() {
         ) : data.status === "expired-session" ? (
           <ExpiredSession />
         ) : (
-          <OpenInvitation key={data.invite} {...data} />
+          <OpenInvitation
+            key={`${data.invite}:${data.accountSub}:${restarts}`}
+            {...data}
+            accountChanged={restarts > 0}
+            onAccountChanged={startOver}
+          />
         )}
       </section>
     </main>
@@ -176,15 +190,23 @@ function LoadFailed() {
 function OpenInvitation({
   invite: handle,
   invitation,
+  accountSub,
   account,
   accountEmail,
   contacts: loadedContacts,
+  accountChanged,
+  onAccountChanged,
 }: {
   invite: string
   invitation: ProjectInvitation
+  accountSub: string
   account: string
   accountEmail: string
   contacts: ProjectSupportContacts
+  /** This page started over for `accountSub`, after another account's confirmation was not accepted. */
+  accountChanged: boolean
+  /** The browser is signed in with another account than `accountSub`: reads the page again for that one. */
+  onAccountChanged: () => Promise<void>
 }) {
   const accept = useServerFn(acceptProjectInvitation)
   const router = useRouter()
@@ -219,9 +241,14 @@ function OpenInvitation({
     try {
       const answer = await accept({
         data: claiming
-          ? { invite: handle, verification, ...(message.trim() && { message: message.trim() }) }
-          : { invite: handle },
+          ? { invite: handle, account: accountSub, verification, ...(message.trim() && { message: message.trim() }) }
+          : { invite: handle, account: accountSub },
       })
+      if (answer.status === "account-changed") {
+        await onAccountChanged()
+        setPending(false)
+        return
+      }
       if (answer.status === "unavailable" || answer.status === "expired-session") {
         setClosed(answer.status)
         setPending(false)
@@ -264,6 +291,13 @@ function OpenInvitation({
   if (closed) return closed === "unavailable" ? <Unavailable /> : <ExpiredSession />
   return (
     <>
+      {/* Only while there is something to confirm: not once accepted, nor for an account that owns the project already. */}
+      {accountChanged && !invitation.mine && !accepted && (
+        <p role="alert">
+          Nel frattempo hai fatto l’accesso con un altro account, quindi non abbiamo accettato l’invito. Controlla
+          l’account qui sotto e conferma di nuovo.
+        </p>
+      )}
       <div className="flex items-center gap-3">
         <ProjectMark title={invitation.title} logo={invitation.logo} className="size-12 shrink-0 rounded-(--pn-r-4)" />
         <h1 className="text-2xl font-semibold">Gestisci {invitation.title}</h1>

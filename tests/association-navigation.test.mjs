@@ -45,6 +45,7 @@ void test("an account without permissions or roles cannot open any other dashboa
   for (const [path, kind] of [
     ["/dashboard/associations/00000000-0000-4000-8000-000000000001", "association-detail"],
     ["/dashboard/associations/events/00000000-0000-4000-8000-000000000002", "association-event"],
+    ["/dashboard/associations/promotions/00000000-0000-4000-8000-000000000003", "association-promotion"],
     ["/dashboard/projects/12", "projects-project"],
     // Anyone may propose a new project; editing one is for its owners, which the backend decides.
     ["/dashboard/projects/new", "projects-new"],
@@ -55,6 +56,19 @@ void test("an account without permissions or roles cannot open any other dashboa
   }
   // The approvers' queues stay closed.
   assert.equal(canOpenPage(matchPath("/dashboard/associations/events"), [], noRoles), false)
+  assert.equal(matchPath("/dashboard/associations/promotions").kind, "association-promotions")
+  assert.equal(canOpenPage(matchPath("/dashboard/associations/promotions"), [], noRoles), false)
+  // The promotions queue is the reviewers' own: `associations:review` alone does not open it.
+  const approver = ["admin:access", "associations:review"]
+  assert.equal(canOpenPage(matchPath("/dashboard/associations/promotions"), approver, noRoles), false)
+  assert.equal(
+    canOpenPage(
+      matchPath("/dashboard/associations/promotions"),
+      ["admin:access", "associations:promotions:review"],
+      noRoles
+    ),
+    true
+  )
   assert.equal(canOpenPage(matchPath("/dashboard/projects/requests"), [], noRoles), false)
   assert.equal(
     canOpenPage(matchPath("/dashboard/projects/requests/00000000-0000-4000-8000-000000000003"), [], noRoles),
@@ -77,4 +91,15 @@ void test("only the IT Lead sees Progetti › Richieste: web:content:write decid
   // A project's ID is a number; anything else under Progetti is not a page.
   assert.equal(matchPath("/dashboard/projects/new-thing").kind, "not-found")
   assert.equal(matchPath("/dashboard/projects/12/extra").kind, "not-found")
+})
+
+void test("Associazioni › Crediti opens only for the credit managers", async () => {
+  const { canOpenPage, matchPath } = await nav()
+  const page = matchPath("/dashboard/associations/credits")
+  // Not an association id: the page has its own kind, and its own permission.
+  assert.equal(page.kind, "association-credits")
+  assert.equal(canOpenPage(page, [], noRoles), false)
+  assert.equal(canOpenPage(page, ["admin:access", "associations:review"], noRoles), false)
+  assert.equal(canOpenPage(page, ["admin:access", "associations:promotions:review"], noRoles), false)
+  assert.equal(canOpenPage(page, ["admin:access", "associations:credits:manage"], noRoles), true)
 })

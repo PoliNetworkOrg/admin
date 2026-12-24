@@ -11,6 +11,7 @@ import {
   Send,
   Tags,
 } from "lucide-react"
+import type { ReactNode } from "react"
 
 import azureLogo from "@/assets/svg/azure.svg"
 import telegramLogo from "@/assets/svg/telegram.svg"
@@ -41,23 +42,26 @@ type AccountPageProps = {
   /** PoliNetwork Auth's account page (profile, passkeys, sessions) and its `/link`, which links Telegram and comes back. */
   links: IdpLinks
   /**
-   * Progetti's Home, for «I tuoi progetti», when the account has no My area (`people:self`) to show it in: most project
-   * owners hold no permission. Null otherwise.
+   * «Le tue associazioni» (`MyAssociationsCard`), for an account without My area (`people:self`) to show it in: most
+   * representatives hold no permission. Null otherwise; the card itself renders nothing without associations.
    */
+  associations: ReactNode
+  /** Progetti's Home, for «I tuoi progetti», for the same accounts: most project owners hold no permission. */
   projects: LoadedProjectHome | null
 }
 
 /**
- * Account: «I tuoi progetti» for an account without My area, the IdP profile, the linked Telegram account, dashboard
- * permissions, AI agents, sign out.
+ * Account: «Le tue associazioni» and «I tuoi progetti» for an account without My area, the IdP profile, the linked
+ * Telegram account, dashboard permissions, AI agents, sign out.
  */
-export function AccountPage({ user, permissions, links, projects }: AccountPageProps) {
+export function AccountPage({ user, permissions, links, associations, projects }: AccountPageProps) {
   return (
     <>
       <PageBar width="settings" />
       <PageContent width="settings">
         <div className="flex flex-col gap-12">
           <div className="flex flex-col gap-6">
+            {associations}
             {projects && <MyProjectsCard home={projects} />}
             <ProfileCard user={user} accountUrl={links.accountUrl} />
             <TelegramCard

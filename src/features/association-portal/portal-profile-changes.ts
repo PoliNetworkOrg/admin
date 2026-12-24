@@ -1,3 +1,4 @@
+import { compareContacts } from "./portal-association-contacts.ts"
 import { setChange } from "./portal-courses.ts"
 import type { Profile } from "./portal.contract"
 
@@ -7,7 +8,10 @@ const profileFields = [
   ["descriptionEn", "Descrizione in inglese"],
   ["email", "Email pubblica"],
   ["logo", "Logo"],
-] as const satisfies readonly [Exclude<keyof Profile, "links" | "courses" | "crossProgramme" | "campuses">, string][]
+] as const satisfies readonly [
+  Exclude<keyof Profile, "links" | "courses" | "crossProgramme" | "campuses" | "contacts">,
+  string,
+][]
 
 type ProfileLink = Profile["links"][number]
 
@@ -62,5 +66,7 @@ export function compareProfiles(published: Profile, proposed: Profile) {
       ? null
       : { before: published.crossProgramme, after: proposed.crossProgramme }
   const campuses = setChange(published.campuses, proposed.campuses)
-  return { fields, links, courses, crossProgramme, campuses }
+  // Public contacts by `id`: added, removed, and the fields of those changed.
+  const contacts = compareContacts(published.contacts, proposed.contacts)
+  return { fields, links, courses, crossProgramme, campuses, contacts }
 }

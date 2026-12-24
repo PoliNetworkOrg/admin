@@ -50,14 +50,17 @@ type MyAreaPageProps = {
   /** From `me.access`, for the checklist's Telegram item. */
   telegramId: string | null
   links: IdpLinks
+  /** «Le tue associazioni» (`MyAssociationsCard`), which renders nothing for an account without associations. */
+  associations: ReactNode
 }
 
 /**
  * Account › My area: the setup checklist, what the signed-in person's People record says, their Socio card when their
- * Microsoft 365 account is a socio's, and «I tuoi progetti» when they own, request or review projects. A socio without a
- * People record sees only the checklist, the Socio card and their projects.
+ * Microsoft 365 account is a socio's, «Le tue associazioni» when they represent, apply for or approve associations, and
+ * «I tuoi progetti» when they own, request or review projects. A socio without a People record sees only the checklist,
+ * the Socio card, their associations and their projects.
  */
-export function MyAreaPage({ area, socio, projects, telegramId, links }: MyAreaPageProps) {
+export function MyAreaPage({ area, socio, telegramId, links, associations, projects }: MyAreaPageProps) {
   const checklist = (
     <SetupChecklist
       linkedRecord={area.state === "linked"}
@@ -69,11 +72,20 @@ export function MyAreaPage({ area, socio, projects, telegramId, links }: MyAreaP
   )
   if (area.state === "none")
     return socio === null ? (
-      <NoRecordView checklist={checklist} projects={projects} />
+      <NoRecordView checklist={checklist} associations={associations} projects={projects} />
     ) : (
-      <SocioOnlyView socio={socio} checklist={checklist} projects={projects} />
+      <SocioOnlyView socio={socio} checklist={checklist} associations={associations} projects={projects} />
     )
-  return <LinkedView area={area} socio={socio} checklist={checklist} projects={projects} links={links} />
+  return (
+    <LinkedView
+      area={area}
+      socio={socio}
+      checklist={checklist}
+      links={links}
+      associations={associations}
+      projects={projects}
+    />
+  )
 }
 
 function SocioSection({ socio }: { socio: Exclude<MySocio, null> }) {
@@ -89,10 +101,12 @@ function SocioSection({ socio }: { socio: Exclude<MySocio, null> }) {
 function SocioOnlyView({
   socio,
   checklist,
+  associations,
   projects,
 }: {
   socio: Exclude<MySocio, null>
   checklist: ReactNode
+  associations: ReactNode
   projects: LoadedProjectHome
 }) {
   return (
@@ -116,6 +130,7 @@ function SocioOnlyView({
         <div className="flex flex-col gap-6">
           {checklist}
           <SocioSection socio={socio} />
+          {associations}
           <MyProjectsCard home={projects} />
         </div>
       </PageContent>
@@ -123,13 +138,22 @@ function SocioOnlyView({
   )
 }
 
-function NoRecordView({ checklist, projects }: { checklist: ReactNode; projects: LoadedProjectHome }) {
+function NoRecordView({
+  checklist,
+  associations,
+  projects,
+}: {
+  checklist: ReactNode
+  associations: ReactNode
+  projects: LoadedProjectHome
+}) {
   return (
     <>
       <PageBar width="settings" />
       <PageContent width="settings">
         <div className="flex flex-col gap-6">
           {checklist}
+          {associations}
           <MyProjectsCard home={projects} />
           <EmptyState
             icon={UserRound}
@@ -148,12 +172,14 @@ function LinkedView({
   checklist,
   projects,
   links,
+  associations,
 }: {
   area: Linked
   socio: MySocio
   checklist: ReactNode
   projects: LoadedProjectHome
   links: IdpLinks
+  associations: ReactNode
 }) {
   const { person, contacts, roster } = area
   const roles = openAssignments(person)
@@ -244,6 +270,7 @@ function LinkedView({
         <div className="flex flex-col gap-6">
           {checklist}
           {socio === null ? null : <SocioSection socio={socio} />}
+          {associations}
           <MyProjectsCard home={projects} />
 
           <div className="grid items-start gap-4 min-[1100px]:grid-cols-2">

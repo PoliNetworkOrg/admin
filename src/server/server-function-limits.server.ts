@@ -1,6 +1,7 @@
 import { uploadPortalPoster } from "@/features/association-portal/event.functions"
 import { LOGO_MAX_BYTES, POSTER_MAX_BYTES } from "@/features/association-portal/portal.contract"
 import { uploadPortalLogo } from "@/features/association-portal/portal.functions"
+import { uploadPromotionPoster } from "@/features/association-portal/promotion.functions"
 import { addDocumentVersion } from "@/features/documents/documents.functions"
 import { MAX_DOCUMENT_FILE_BYTES } from "@/features/documents/documents.validation"
 import { MAX_PDF_BYTES, uploadEsignDocument } from "@/features/esign/requests.functions"
@@ -39,6 +40,7 @@ const BODY_LIMITS: ReadonlyArray<readonly [{ url: string }, BodyLimit]> = [
   [uploadMyReceipt, { bytes: MAX_RECEIPT_BYTES + FORM, message: "The file is larger than 10 MB." }],
   [addDocumentVersion, { bytes: MAX_DOCUMENT_FILE_BYTES + FORM, message: "Choose a PDF file no larger than 10 MB." }],
   [uploadPortalPoster, { bytes: POSTER_MAX_BYTES + FORM, message: "La locandina non può superare 5 MB" }],
+  [uploadPromotionPoster, { bytes: POSTER_MAX_BYTES + FORM, message: "La locandina non può superare 5 MB" }],
   [createGuide, { bytes: MAX_GUIDE_BYTES + FORM, message: "Choose a PDF file no larger than 2 MB." }],
   [uploadPortalLogo, { bytes: LOGO_MAX_BYTES + FORM, message: "Il logo non può superare 1 MB" }],
   [uploadProjectLogo, { bytes: MAX_PROJECT_LOGO_BYTES + FORM, message: "Il logo non può superare 1 MiB" }],

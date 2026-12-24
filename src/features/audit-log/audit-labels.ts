@@ -1,3 +1,5 @@
+import { z } from "zod"
+
 import type { StatusTone } from "@/components/primitives/status-badge"
 import type { AuditArea, AuditEvent, AuditOutcome } from "@/lib/api/types"
 
@@ -14,6 +16,8 @@ export const AREA_LABEL = {
   me: "My area",
   associationPortal: "Associations",
   associationEvents: "Association events",
+  associationPromotions: "Association promotions",
+  associationCredits: "Association credits",
 } satisfies Record<AuditArea, string>
 
 export const OUTCOME = {
@@ -88,6 +92,14 @@ const ACTIONS = new Map([
   ["associationEvents.command", "Changed association event"],
   ["associationEvents.uploadPoster", "Uploaded event poster"],
   ["associationEvents.move", "Moved event with a merge"],
+  ["associationPromotions.create", "Created promotion request"],
+  ["associationPromotions.command", "Changed promotion request"],
+  ["associationPromotions.uploadPoster", "Uploaded promotion poster"],
+  ["associationCredits.saveRules", "Saved credit rules"],
+  ["associationCredits.openPeriod", "Opened credit semester"],
+  ["associationCredits.renew", "Renewed credits with a semester"],
+  ["associationCredits.adjust", "Adjusted association credits"],
+  ["associationCredits.sanction", "Sanctioned association credits"],
   ["web.acknowledgements.projects.create", "Added Ringraziamenti project"],
   ["web.acknowledgements.projects.update", "Edited Ringraziamenti project"],
   ["web.acknowledgements.projects.reorder", "Reordered Ringraziamenti projects"],
@@ -236,6 +248,10 @@ const TARGET_TYPES = new Map([
   ["web.association", "Association"],
   ["web.association.settings", "Association portal contacts"],
   ["web.association.event", "Association event"],
+  ["web.association.promotion", "Promotion request"],
+  ["web.association.credits", "Association credits"],
+  ["web.association.creditRules", "Credit rules"],
+  ["web.association.creditPeriod", "Credit semester"],
   ["web.acknowledgementProject", "Ringraziamenti project"],
   ["web.acknowledgementProjects", "Ringraziamenti projects"],
   ["web.acknowledgementSection", "Ringraziamenti section"],
@@ -275,6 +291,45 @@ export function actionLabel(action: string) {
     .replace(/([a-z])([A-Z])/g, "$1 $2")
     .toLowerCase()
   return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+/**
+ * `associationPortal.command` records which command ran in its input's `action`: those with a name of their own.
+ * Every other command reads as the procedure ("Changed association").
+ */
+const portalCommand = z.object({ action: z.string() })
+const PORTAL_COMMANDS = new Map([
+  ["contacts", "Changed association contacts"],
+  ["collaboration", "Changed association collaborations"],
+  // The guided handover (backend#281).
+  ["handoverStart", "Started association handover"],
+  ["handoverConfirm", "Confirmed association handover step"],
+  ["handoverComplete", "Completed association handover"],
+  ["handoverCancel", "Closed association handover"],
+])
+
+/** `associationPromotions.command` likewise records its command in `action` (backend#279): each has its own name. */
+const PROMOTION_COMMANDS = new Map([
+  ["save", "Saved promotion request"],
+  ["submit", "Submitted promotion request"],
+  ["withdraw", "Withdrew promotion request"],
+  ["comment", "Commented on promotion request"],
+  ["requestChanges", "Requested changes to promotion"],
+  ["approve", "Approved promotion"],
+  ["reject", "Rejected promotion"],
+  ["schedule", "Scheduled promotion"],
+  ["markPublished", "Marked promotion published"],
+])
+const COMMANDS_BY_PROCEDURE = new Map([
+  ["associationPortal.command", PORTAL_COMMANDS],
+  ["associationPromotions.command", PROMOTION_COMMANDS],
+])
+
+/** An event's action, named by the command it ran where the procedure runs many ("Changed association contacts"). */
+export function eventActionLabel(event: Pick<AuditEvent, "action" | "input">) {
+  const commands = COMMANDS_BY_PROCEDURE.get(event.action)
+  const command = commands ? portalCommand.safeParse(event.input) : null
+  return (command?.success && commands?.get(command.data.action)) || actionLabel(event.action)
 }
 
 function isArea(value: string): value is AuditArea {

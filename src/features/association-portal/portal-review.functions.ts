@@ -11,7 +11,7 @@ import {
   eventCreateAsPoliNetworkSchema,
   eventQueueSchema,
   isEventReviewAction,
-  isOperatorAction,
+  isReviewAction,
   supportContactsSchema,
 } from "./portal.contract"
 
@@ -19,7 +19,8 @@ export const reviewPortalAssociation = createServerFn({ method: "POST" })
   .middleware([associationReviewMiddleware])
   .validator(commandSchema)
   .handler(async ({ context, data }) => {
-    if (!isOperatorAction(data.action)) throw new Error("Use the association applicant action")
+    // Operator actions, and closing a stuck handover, which the outgoing responsible may also do as an applicant.
+    if (!isReviewAction(data.action)) throw new Error("Use the association applicant action")
     try {
       return await portalApi(context).command(data)
     } catch (error) {
