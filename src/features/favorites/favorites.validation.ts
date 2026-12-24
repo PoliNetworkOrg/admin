@@ -11,3 +11,6 @@ export const setFavoriteInputSchema = z.object({
   favorite: z.boolean(),
 }) satisfies z.ZodType<ApiInput["me"]["favorites"]["set"]>
 export type SetFavoriteInput = z.output<typeof setFavoriteInputSchema>
+
+/** With the account that pressed the star: another tab may have signed in as someone else since. */
+export const setMyFavoriteInputSchema = setFavoriteInputSchema.extend({ account: z.string().min(1) })

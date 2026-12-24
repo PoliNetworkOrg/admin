@@ -64,7 +64,7 @@ export const Route = createFileRoute("/dashboard")({
   // favorites are, for the server to render the sidebar and the page's star.
   loader: async ({ context }) => {
     const pending = loadPendingCounts(context.permissions)
-    return { pending, favorites: await loadFavorites() }
+    return { pending, favorites: await loadFavorites(context.user.sub) }
   },
   staleTime: 60_000,
   // One title for every dashboard page, from the deepest match: "{Section} - {Service} - PoliNetwork Admin".

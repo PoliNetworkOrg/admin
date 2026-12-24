@@ -34,14 +34,16 @@ function rememberSidebar(favorites: boolean) {
   document.cookie = `${SIDEBAR_COOKIE}=${favorites ? "favorites" : ""}; Path=/; Max-Age=${favorites ? YEAR_SECONDS : 0}; SameSite=Lax${secure}`
 }
 
+type AccountFavorites = LoadedFavorites & { account: string }
+
 /** For the `/dashboard` loader. A failure leaves the dashboard usable, with its stars hidden. */
-export async function loadFavorites(): Promise<LoadedFavorites> {
+export async function loadFavorites(account: string): Promise<AccountFavorites> {
   const startedAt = Date.now()
   try {
-    return { ...(await getMyFavorites()), startedAt }
+    return { ...(await getMyFavorites()), startedAt, account }
   } catch (error) {
     console.error(error)
-    return { sections: null, startedAt }
+    return { sections: null, startedAt, account }
   }
 }
 
@@ -59,13 +61,22 @@ type FavoritesContextValue = {
 
 const FavoritesContext = createContext<FavoritesContextValue | null>(null)
 
-/** The account's favorite pages, from the `/dashboard` loader, and which sidebar this browser shows. */
-export function FavoritesProvider({ loaded, children }: { loaded: LoadedFavorites; children: ReactNode }) {
+type FavoritesProviderProps = { loaded: AccountFavorites; children: ReactNode }
+
+/**
+ * The account's favorite pages, from the `/dashboard` loader, and which sidebar this browser shows. Another account,
+ * signed in from another tab, starts over: it never sees or saves the changes of the one before.
+ */
+export function FavoritesProvider(props: FavoritesProviderProps) {
+  return <AccountFavoritesProvider key={props.loaded.account} {...props} />
+}
+
+function AccountFavoritesProvider({ loaded, children }: FavoritesProviderProps) {
   const router = useRouter()
   const save = useServerFn(setFavorite)
   const [store] = useState(() =>
     favoritesStore(loaded, {
-      save: (change) => save({ data: change }),
+      save: (change) => save({ data: { ...change, account: loaded.account } }),
       onFailed: ({ favorite }) =>
         appToast.error(
           favorite ? "Couldn't add the page to your favorites." : "Couldn't remove the page from your favorites."

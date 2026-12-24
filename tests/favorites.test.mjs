@@ -6,7 +6,7 @@ import { runInNewContext } from "node:vm"
 import ts from "@typescript/typescript6"
 
 import { favoritesStore } from "../src/features/favorites/favorites-store.ts"
-import { setFavoriteInputSchema } from "../src/features/favorites/favorites.validation.ts"
+import { setFavoriteInputSchema, setMyFavoriteInputSchema } from "../src/features/favorites/favorites.validation.ts"
 import * as permissions from "../src/server/permissions.ts"
 
 async function load(file, modules) {
@@ -44,6 +44,22 @@ void test("every section can be saved: its key is valid, and no two share one", 
     assert.ok(!setFavoriteInputSchema.safeParse({ section: key, favorite: true }).success, key)
   }
   assert.equal(new Set(keys).size, keys.length)
+})
+
+void test("a change names the account that made it, and is refused once the session is another's", async () => {
+  const saved = []
+  const chain = { middleware: () => chain, validator: () => chain, handler: (run) => run }
+  const { setFavorite } = await load("src/features/favorites/favorites.functions.ts", {
+    "react-start": { createServerFn: () => chain },
+    "favorites.api.server": { favoritesApi: async () => ({ set: async (change) => saved.push(change) }) },
+  })
+  const data = { section: "telegram/users", favorite: true, account: "a" }
+  assert.ok(setMyFavoriteInputSchema.safeParse(data).success)
+  assert.ok(!setMyFavoriteInputSchema.safeParse({ section: "telegram/users", favorite: true }).success)
+  await assert.rejects(setFavorite({ data, context: { user: { sub: "b" } } }), /another account/)
+  assert.equal(saved.length, 0)
+  await setFavorite({ data, context: { user: { sub: "a" } } })
+  assert.deepEqual({ ...saved[0] }, { section: "telegram/users", favorite: true })
 })
 
 void test("a favorite is named after its area and page, or the area alone when that is one page", () => {
