@@ -1,6 +1,6 @@
 import { createIsomorphicFn } from "@tanstack/react-start"
 import { getRequestHeader } from "@tanstack/react-start/server"
-import { Fragment, type ReactNode, useCallback, useSyncExternalStore } from "react"
+import { type ComponentProps, Fragment, type ReactNode, useCallback, useSyncExternalStore } from "react"
 import { z } from "zod"
 
 import { OwnWordsError } from "@/lib/errors"
@@ -129,6 +129,19 @@ export function SensitiveDetails({
   const { privacy } = usePrivacy()
   const text = textOf(children)
   return privacy ? sentenceParts(text, numbers).map(part) : text
+}
+
+/**
+ * A link whose address holds a sensitive value (`mailto:`, `tel:`, a WhatsApp or Telegram account). The browser shows a
+ * link's address on hover and focus, so in privacy mode it has none and does nothing. Its text still needs `Sensitive`.
+ */
+export function SensitiveLink({ href, className, children, ...props }: ComponentProps<"a">) {
+  const { privacy } = usePrivacy()
+  return (
+    <a {...props} href={privacy ? undefined : href} className={cn(className, privacy && "pointer-events-none")}>
+      {children}
+    </a>
+  )
 }
 
 /** A sentence with sensitive values in it, for toasts, dialogs and tooltips: `` sensitive`${name} added to ${team}.` `` */

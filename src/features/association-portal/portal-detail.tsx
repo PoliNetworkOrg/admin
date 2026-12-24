@@ -35,6 +35,7 @@ import {
   SelectField,
   sensitive,
   Sensitive,
+  SensitiveLink,
   useUnlessPrivate,
 } from "@/components/primitives"
 import { appToast, PageBar, PageContent } from "@/components/shell"
@@ -993,12 +994,12 @@ export function PortalDetail({
                                         ? "Email dell’account che ha accettato"
                                         : "Email invitata",
                                   value: accountEmail ? (
-                                    <a
+                                    <SensitiveLink
                                       className="break-all underline"
                                       href={`mailto:${encodeURIComponent(accountEmail)}`}
                                     >
                                       <Sensitive>{accountEmail}</Sensitive>
-                                    </a>
+                                    </SensitiveLink>
                                   ) : (
                                     "Non disponibile"
                                   ),
@@ -1031,12 +1032,12 @@ export function PortalDetail({
                                 {
                                   key: "Recapito indicato",
                                   value: (
-                                    <a
+                                    <SensitiveLink
                                       className="break-all underline"
                                       href={`mailto:${encodeURIComponent(q.verification.email)}`}
                                     >
                                       <Sensitive>{q.verification.email}</Sensitive>
-                                    </a>
+                                    </SensitiveLink>
                                   ),
                                 },
                               ]
@@ -1048,7 +1049,7 @@ export function PortalDetail({
                                   value:
                                     // The applicant writes from here too, if they closed the request before writing.
                                     q.by === user.sub && isOpenRequest(q) ? (
-                                      <a
+                                      <SensitiveLink
                                         className="break-all underline"
                                         href={
                                           q.verification.channel === "email"
@@ -1063,7 +1064,7 @@ export function PortalDetail({
                                         {q.verification.channel === "email"
                                           ? sensitive`Scrivi a ${q.verification.to}`
                                           : sensitive`Scrivi su WhatsApp al ${q.verification.to}`}
-                                      </a>
+                                      </SensitiveLink>
                                     ) : q.verification.channel === "email" ? (
                                       <span className="break-all">
                                         Email a <Sensitive>{q.verification.to}</Sensitive>
@@ -1079,12 +1080,12 @@ export function PortalDetail({
                                 {
                                   key: "Telefono indicato",
                                   value: (
-                                    <a
+                                    <SensitiveLink
                                       className="break-all underline"
                                       href={`tel:${q.verification.phone.replace(/[^+\d]/g, "")}`}
                                     >
                                       <Sensitive>{q.verification.phone}</Sensitive>
-                                    </a>
+                                    </SensitiveLink>
                                   ),
                                 },
                               ]

@@ -1,6 +1,6 @@
 import { useId } from "react"
 
-import { RadioCard, RadioCardGroup, sensitive } from "@/components/primitives"
+import { RadioCard, RadioCardGroup, sensitive, SensitiveLink } from "@/components/primitives"
 
 import { mailtoHref, whatsappHref } from "../association-portal/portal-contacts"
 import { TextField } from "../association-portal/portal-ui"
@@ -133,7 +133,7 @@ export function VerificationFields({
             Il messaggio da solo non basta: invia anche questa richiesta, altrimenti l’IT Lead non la trova. Dopo
             l’invio il link qui sotto resta tra le tue richieste.
           </p>
-          <a
+          <SensitiveLink
             className="inline-block text-sm break-all underline"
             href={
               written.channel === "email"
@@ -145,7 +145,7 @@ export function VerificationFields({
             {written.channel === "email"
               ? sensitive`Apri l’email per ${written.to}`
               : sensitive`Apri WhatsApp per ${written.to}`}
-          </a>
+          </SensitiveLink>
         </>
       )}
       {state.choice === "email" && (
