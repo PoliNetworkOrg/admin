@@ -120,6 +120,11 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   record needs an entry in `KINDS`, a builder in `search-docs.ts` (only what a row shows or is found by; personal
   text goes in `contact` or in a fact without `open`) and a source in `search-sources.server.ts`. Whatever
   reloads the `/dashboard` route marks the lists stale, so a change shows at the next opening.
+- **Favorites** (`src/features/favorites/`): the pages each account stars, listed by a one-level sidebar in place of
+  rail and panel. The backend keeps them per account (`me.favorites`, `favoritesSelfMiddleware`: any dashboard user, own
+  list only) as `service/section` keys from `nav.ts`, so never rename a service's or a section's `id`. The `/dashboard`
+  loader reads them (a failure hides the stars and shows Retry), `favorites-store.ts` saves each change in the
+  background, one at a time, and which sidebar shows is a cookie of the browser. A new section needs nothing else.
 - **Telegram users**: `loadTelegramUsers` (`src/features/telegram/users-cache.server.ts`) keeps the whole list in the
   server's memory for five minutes, shared by Telegram › Users, the search and the MCP, since the backend decrypts every
   user for each `tg.users.getAll`: never call that procedure directly. A kept list doesn't reach the backend's check, so

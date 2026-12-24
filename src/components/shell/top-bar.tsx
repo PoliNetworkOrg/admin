@@ -6,11 +6,13 @@ import { Hint } from "@/components/primitives/hint"
 import { Sensitive } from "@/components/primitives/sensitive"
 import { useModifierKey } from "@/components/primitives/use-modifier-key"
 import { Button } from "@/components/ui/button"
+import { PageStar } from "@/features/favorites/favorite-buttons"
+import type { Favorite } from "@/features/favorites/favorites"
 import { cn } from "@/lib/utils"
 
 import { AccountAvatar, type ShellUser } from "./account-avatar"
 import type { DashboardPath, PendingCounts, Section, Service } from "./nav"
-import { columnClass, gutter, sectionPickerVisible, widthClass } from "./page-bar"
+import { columnClass, gutter, sectionPickerVisible, starVisibility, widthClass } from "./page-bar"
 import { PageWidthToggle } from "./page-width"
 import { ServiceDot } from "./pending"
 import { PrivacyToggle } from "./privacy-toggle"
@@ -22,6 +24,7 @@ const control =
 export type TopBarProps = {
   service: Service
   section: Section | null
+  favoritePage: Favorite | null
   user: ShellUser
   accountPath: DashboardPath
   /** The user's own home is open: Home marks it, so the avatar doesn't. */
@@ -39,6 +42,7 @@ export type TopBarProps = {
 export function TopBar({
   service,
   section,
+  favoritePage,
   user,
   accountPath,
   atHome,
@@ -85,6 +89,7 @@ export function TopBar({
             <span className="truncate">{overview ? "PoliNetwork" : service.title}</span>
           </span>
         )}
+        <PageStar page={favoritePage} className={cn("size-10 max-shell:size-11", starVisibility(service).topBar)} />
 
         <button
           type="button"

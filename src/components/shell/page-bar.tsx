@@ -11,6 +11,8 @@ import { createContext, type KeyboardEvent, type ReactNode, type Ref, useContext
 import { sensitiveDetails } from "@/components/primitives/sensitive"
 import { buttonVariants } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { PageStar } from "@/features/favorites/favorite-buttons"
+import type { Favorite } from "@/features/favorites/favorites"
 import { cn } from "@/lib/utils"
 
 import type { DashboardPath, Section, Service } from "./nav"
@@ -40,6 +42,8 @@ export type ShellFrame = {
   setMain: (main: HTMLElement | null) => void
   service: Service
   section: Section | null
+  /** The open page, when it can be a favorite: a section's own page, not one under it, nor Home. */
+  favoritePage: Favorite | null
   /** Where a service's rail item leads: its last visited section this session, else its first. */
   serviceHref: (service: Service) => DashboardPath
   openSearch: () => void
@@ -126,6 +130,13 @@ export function sectionPickerVisible(service: Service) {
   return service.sections.length > 1
 }
 
+/** The page's star is in the top bar while that names the page, then next to the `h1`: each hides where the other shows. */
+export function starVisibility(service: Service) {
+  return sectionPickerVisible(service)
+    ? { topBar: "desk:hidden", pageBar: "max-desk:hidden" }
+    : { topBar: "shell:hidden", pageBar: "max-shell:hidden" }
+}
+
 /** Up to where the top bar already names the page: its `h1` is for screen readers only there. */
 function titleAbove(heading: string | undefined, service: Service, section: Section | null) {
   if (section && sectionPickerVisible(service)) return heading === section.title ? "desk" : null
@@ -162,7 +173,7 @@ export function PageBar({
   crumb,
   contextMono = false,
 }: PageBarProps) {
-  const { service, section } = useShellFrame()
+  const { service, section, favoritePage } = useShellFrame()
   const heading = title ?? section?.title
   // A service with a single section has no panel to name it: its icon heads the page instead (WhatsApp).
   const serviceTile = section !== null && !sectionPickerVisible(service)
@@ -217,7 +228,11 @@ export function PageBar({
             </span>
           ) : null}
           <div className="min-w-0">
-            <h1 className={cn(titleText, above && !titleAlone && hiddenTitle[above])}>{heading}</h1>
+            <div className="flex items-center gap-1">
+              <h1 className={cn(titleText, "min-w-0", above && !titleAlone && hiddenTitle[above])}>{heading}</h1>
+              {/* 36px in a 32px line, which keeps its height. */}
+              <PageStar page={favoritePage} className={cn("-my-0.5", starVisibility(service).pageBar)} />
+            </div>
             {description ? (
               <p className="mt-0.5 text-[14px] text-(--pn-fg-muted) tabular-nums">{sensitiveDetails(description)}</p>
             ) : null}

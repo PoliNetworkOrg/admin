@@ -1,10 +1,13 @@
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { Link } from "@tanstack/react-router"
-import { ChevronLeft, Moon, Sun, X } from "lucide-react"
-import { type ComponentProps, Suspense, use, useEffect, useRef, useState } from "react"
+import { ChevronLeft, Moon, Pencil, Sun, X } from "lucide-react"
+import { type ComponentProps, type ReactNode, Suspense, use, useEffect, useRef, useState } from "react"
 
 import { CustomScrollbar } from "@/components/primitives/custom-scrollbar"
 import { Button } from "@/components/ui/button"
+import { FavoritesToggle } from "@/features/favorites/favorite-buttons"
+import { FavoritesSheet, useFavoritePages } from "@/features/favorites/favorites-nav"
+import { useFavorites } from "@/features/favorites/favorites-provider"
 import { cn } from "@/lib/utils"
 
 import {
@@ -41,6 +44,8 @@ export type NavSheetProps = {
   service: Service
   match: PageMatch
   pending: PendingCounts
+  /** Opens the tree of pages, in place of the sheet. */
+  onEditFavorites: () => void
 }
 
 /**
@@ -48,7 +53,7 @@ export type NavSheetProps = {
  * view, pressing the same one closes it. From 760px, where only the section picker exists, it is a card under the
  * title.
  */
-export function NavSheet({ view, onViewChange, service, match, pending }: NavSheetProps) {
+export function NavSheet({ view, onViewChange, service, match, pending, onEditFavorites }: NavSheetProps) {
   // The last view stays on screen while the sheet slides out.
   const [shown, setShown] = useState<NavSheetView>(view ?? "menu")
   if (view !== null && view !== shown) setShown(view)
@@ -108,6 +113,7 @@ export function NavSheet({ view, onViewChange, service, match, pending }: NavShe
                 match={match}
                 pending={pending}
                 onClose={() => onViewChange(null)}
+                onEditFavorites={onEditFavorites}
               />
             ) : shown === "todo" ? (
               <TodoView pending={pending} onClose={() => onViewChange(null)} />
@@ -124,7 +130,7 @@ export function NavSheet({ view, onViewChange, service, match, pending }: NavShe
   )
 }
 
-function SheetHeader({ title, onBack }: { title: string; onBack?: () => void }) {
+function SheetHeader({ title, onBack, children }: { title: string; onBack?: () => void; children?: ReactNode }) {
   const back = useRef<HTMLButtonElement>(null)
   // Opening an area takes away the tile that was pressed: focus moves to the way back.
   useEffect(() => back.current?.focus(), [])
@@ -145,6 +151,7 @@ function SheetHeader({ title, onBack }: { title: string; onBack?: () => void }) 
       <DialogPrimitive.Title className="min-w-0 flex-1 truncate text-[17px] font-semibold">
         {title}
       </DialogPrimitive.Title>
+      {children}
       <DialogPrimitive.Close
         render={<Button variant="ghost" size="icon" aria-label="Close" className="size-11 text-(--pn-fg-muted)" />}
       >
@@ -221,17 +228,27 @@ export function PendingLink({
   return <Link to={to} {...props} />
 }
 
-type MenuViewProps = { match: PageMatch; pending: PendingCounts; onClose: () => void }
+type MenuViewProps = {
+  match: PageMatch
+  pending: PendingCounts
+  onClose: () => void
+  onEditFavorites: () => void
+}
 
-/** Every area as a tile. One with a single section opens it; the others show their sections in place. */
-function MenuView({ match, pending, onClose }: MenuViewProps) {
+/**
+ * Every area as a tile, or the favorites as a list: the star in the header switches between them. An area with a single
+ * section opens it; the others show their sections in place.
+ */
+function MenuView({ match, pending, onClose, onEditFavorites }: MenuViewProps) {
+  const { sidebar: showFavorites } = useFavorites()
+  const { favorites } = useFavoritePages()
   const areas = useVisibleServices().filter(isRailService)
   const [openId, setOpenId] = useState<ServiceId | null>(null)
   const { theme, toggleTheme } = useTheme()
   const open = areas.find((service) => service.id === openId)
   const current = sectionFor(match) ? serviceFor(match).id : null
 
-  if (open) {
+  if (open && !showFavorites) {
     return (
       <>
         <SheetHeader key={open.id} title={open.title} onBack={() => setOpenId(null)} />
@@ -258,35 +275,61 @@ function MenuView({ match, pending, onClose }: MenuViewProps) {
 
   return (
     <>
-      <SheetHeader title="Menu" />
-      <CustomScrollbar
-        as="nav"
-        aria-label="Areas"
-        scrollLabel="Areas"
-        className={body}
-        viewportClassName="px-3 pt-1 pb-3"
-      >
-        <div className="grid grid-cols-3 gap-2">
-          {areas.map((service) => {
-            const [only] = service.sections
-            return service.sections.length === 1 && only ? (
-              <Link
-                key={service.id}
-                to={only.path}
-                activeOptions={{ exact: true }}
-                onClick={onClose}
-                className={tile(service)}
-              >
-                {content(service)}
-              </Link>
-            ) : (
-              <button key={service.id} type="button" onClick={() => setOpenId(service.id)} className={tile(service)}>
-                {content(service)}
-              </button>
-            )
-          })}
-        </div>
-      </CustomScrollbar>
+      <SheetHeader title={showFavorites ? "Favorites" : "Menu"}>
+        {showFavorites && favorites && favorites.length > 0 ? (
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Edit favorites"
+            onClick={onEditFavorites}
+            className="size-11 text-(--pn-fg-muted)"
+          >
+            <Pencil aria-hidden strokeWidth={1.75} className="size-5" />
+          </Button>
+        ) : null}
+        <FavoritesToggle className="size-11" />
+      </SheetHeader>
+      {showFavorites ? (
+        <CustomScrollbar
+          as="nav"
+          aria-label="Favorites"
+          scrollLabel="Favorites"
+          onKeyDown={onSectionListKeyDown}
+          className={body}
+          viewportClassName={cn(bodyViewport, "flex flex-col gap-0.5")}
+        >
+          <FavoritesSheet match={match} pending={pending} onNavigate={onClose} onEdit={onEditFavorites} />
+        </CustomScrollbar>
+      ) : (
+        <CustomScrollbar
+          as="nav"
+          aria-label="Areas"
+          scrollLabel="Areas"
+          className={body}
+          viewportClassName="px-3 pt-1 pb-3"
+        >
+          <div className="grid grid-cols-3 gap-2">
+            {areas.map((service) => {
+              const [only] = service.sections
+              return service.sections.length === 1 && only ? (
+                <Link
+                  key={service.id}
+                  to={only.path}
+                  activeOptions={{ exact: true }}
+                  onClick={onClose}
+                  className={tile(service)}
+                >
+                  {content(service)}
+                </Link>
+              ) : (
+                <button key={service.id} type="button" onClick={() => setOpenId(service.id)} className={tile(service)}>
+                  {content(service)}
+                </button>
+              )
+            })}
+          </div>
+        </CustomScrollbar>
+      )}
       <footer className="shrink-0 border-t border-(--pn-line) p-3">
         <Button
           variant="outline"

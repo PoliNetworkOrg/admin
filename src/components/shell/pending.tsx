@@ -43,7 +43,16 @@ function Dot({ count: countPromise, className }: { count: Promise<number | null>
   )
 }
 
-/** The accent dot of a service with something waiting, where its count has no room. */
+/** The accent dot of what waits, where its count has no room. */
+export function PendingDot({ count, className }: { count: CountPromise; className?: string }) {
+  return count ? (
+    <Suspense fallback={null}>
+      <Dot count={count} className={className} />
+    </Suspense>
+  ) : null
+}
+
+/** The accent dot of a service with something waiting. */
 export function ServiceDot({
   service,
   pending,
@@ -53,12 +62,7 @@ export function ServiceDot({
   pending: PendingCounts
   className?: string
 }) {
-  const count = servicePending(service.id, pending)
-  return count ? (
-    <Suspense fallback={null}>
-      <Dot count={count} className={className} />
-    </Suspense>
-  ) : null
+  return <PendingDot count={servicePending(service.id, pending)} className={className} />
 }
 
 function Total({ pending }: { pending: PendingCounts }) {
