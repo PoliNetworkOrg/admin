@@ -2,7 +2,7 @@ import { useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
 import { useState } from "react"
 
-import { FormDialog, Sensitive } from "@/components/primitives"
+import { FormDialog, Sensitive, SensitiveLink } from "@/components/primitives"
 import { appToast } from "@/components/shell"
 
 import { setPortalSupportContacts } from "./portal-review.functions"
@@ -119,16 +119,16 @@ export function SupportContactsLine({
   const message = accessMessage(associationName)
   const links = [
     ...contacts.emails.map((email) => (
-      <a key={email} className="break-all underline" href={mailtoHref(email, message.subject)}>
+      <SensitiveLink key={email} className="break-all underline" href={mailtoHref(email, message.subject)}>
         <Sensitive>{email}</Sensitive>
-      </a>
+      </SensitiveLink>
     )),
     ...contacts.whatsapp.map((number) => (
       <span key={number}>
         su WhatsApp al{" "}
-        <a className="underline" href={whatsappHref(number, message.text)} target="_blank" rel="noreferrer">
+        <SensitiveLink className="underline" href={whatsappHref(number, message.text)} target="_blank" rel="noreferrer">
           <Sensitive>{number}</Sensitive>
-        </a>
+        </SensitiveLink>
       </span>
     )),
   ]

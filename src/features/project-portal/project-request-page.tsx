@@ -18,6 +18,7 @@ import {
   SectionEmpty,
   SelectField,
   Sensitive,
+  SensitiveLink,
   sensitive,
 } from "@/components/primitives"
 import { appToast, PageBar, PageContent } from "@/components/shell"
@@ -234,9 +235,12 @@ export function ProjectRequestPage({
                   {
                     key: "Email dell’account",
                     value: request.requester.email ? (
-                      <a className="break-all underline" href={`mailto:${encodeURIComponent(request.requester.email)}`}>
+                      <SensitiveLink
+                        className="break-all underline"
+                        href={`mailto:${encodeURIComponent(request.requester.email)}`}
+                      >
                         <Sensitive>{request.requester.email}</Sensitive>
-                      </a>
+                      </SensitiveLink>
                     ) : (
                       "Non disponibile"
                     ),

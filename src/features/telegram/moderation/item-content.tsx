@@ -20,6 +20,7 @@ import {
   Reveal,
   Sensitive,
   SensitiveDetails,
+  SensitiveLink,
 } from "@/components/primitives"
 import { Button } from "@/components/ui/button"
 import { formatDateTime } from "@/lib/format"
@@ -35,13 +36,18 @@ type Suspicion = ItemReview["suspicion"]
 const textLink =
   "inline-flex min-w-0 items-center gap-1 font-medium text-(--pn-accent) underline-offset-2 transition-[color] duration-120 hover:text-(--pn-accent-hover) hover:underline"
 
-/** A link to Telegram, in a new tab. */
+/** A link to a message in Telegram, in a new tab. Its address holds the chat's ID, so privacy mode turns it off. */
 export function TelegramLink({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <a href={href} target="_blank" rel="noreferrer" className={cn(textLink, "text-xs")}>
+    <SensitiveLink
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className={cn(textLink, "text-xs [&:not([href])]:text-(--pn-fg-subtle)")}
+    >
       {children}
       <ExternalLink aria-hidden className="size-3 shrink-0" />
-    </a>
+    </SensitiveLink>
   )
 }
 
