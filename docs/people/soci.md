@@ -177,8 +177,8 @@ Event emails: fee confirmed, fee rejected (with the reason). They are Italian Re
 usual sender to the PoliNetwork mailbox, and greet the alias when there is one.
 
 **Season's greetings** are sent by hand: from 24 December to 6 January, Soci › Register shows the Direttivo a **Send
-greetings** button. One email goes to the Soci group from noreply, once a season; if it fails, the page says why and
-offers to try again.
+greetings** button. One email goes to the Soci group from noreply, once a season. If it fails, the page says why and
+offers to try again until 6 January: check noreply's Sent Items first, because Microsoft may have accepted the email.
 
 ## Dashboard
 

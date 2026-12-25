@@ -29,7 +29,8 @@ export function SeasonGreetingsAlert({ greetings }: { greetings: SeasonGreetings
     try {
       const next = await load()
       if (next?.status === "sent") await refresh("The greetings were sent to the Soci group.")
-      else if (next?.status === "failed") await refresh("The greetings couldn't be sent.", "warning")
+      else if (next?.status === "failed") await refresh("The greetings may not have been sent.", "warning")
+      else if (!next) await refresh("The season is over: check that the soci got the greetings.", "warning")
     } catch (caught) {
       // The next check tries again.
       console.error(caught)
@@ -69,8 +70,13 @@ export function SeasonGreetingsAlert({ greetings }: { greetings: SeasonGreetings
       >
         {failed ? (
           <>
-            The season's greetings couldn't be sent{error ? <Sensitive>: {error}</Sensitive> : null}. Check that the
-            soci didn't get them before trying again.
+            The season's greetings may not have been sent. Check noreply's Sent Items before trying again: the email can
+            still be on its way.
+            {error ? (
+              <span className="mt-1 block">
+                <Sensitive>{error}</Sensitive>
+              </span>
+            ) : null}
           </>
         ) : (
           "The season's greetings haven't been sent to the soci yet."
@@ -84,7 +90,7 @@ export function SeasonGreetingsAlert({ greetings }: { greetings: SeasonGreetings
         title={failed ? "Send the greetings again?" : "Send the season's greetings?"}
         description={
           failed
-            ? "If the first email did arrive, every socio gets it twice. It can't be undone."
+            ? "If the first email did leave, every socio gets it twice. It can't be undone."
             : "Every socio gets PoliNetwork's holiday email from noreply@polinetwork.org within a minute. It can't be undone, and goes once a season."
         }
         confirmLabel={failed ? "Send again" : "Send to all soci"}
