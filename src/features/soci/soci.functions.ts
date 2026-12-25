@@ -29,6 +29,11 @@ export const getSocio = createServerFn({ method: "GET" })
   .validator(numberInputSchema)
   .handler(async ({ data, context }) => (await sociApi(context)).get(data))
 
+/** The season's greetings to the Soci group and whether they were sent; `null` outside 24 December to 6 January. */
+export const getSeasonGreetings = createServerFn({ method: "GET" })
+  .middleware([sociReadMiddleware])
+  .handler(async ({ context }) => (await sociApi(context)).greetings.get())
+
 /** The register without the unregistered accounts: Edit on the socio page checks codici fiscali against it. */
 export const getSociList = createServerFn({ method: "GET" })
   .middleware([sociReadMiddleware])

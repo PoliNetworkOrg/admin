@@ -202,6 +202,7 @@ const ACTIONS = new Map([
   ["soci.fees.confirm", "Confirmed fee receipt"],
   ["soci.fees.reject", "Rejected fee receipt"],
   ["soci.fees.markPaid", "Marked fee as paid"],
+  ["soci.greetings.send", "Sent season's greetings"],
   ["soci.me.uploadReceipt", "Uploaded transfer receipt"],
   ["soci.me.completeDetails", "Completed own details"],
   ["regulations.documents.create", "Created document"],
@@ -279,6 +280,7 @@ const TARGET_TYPES = new Map([
   ["people.checklist", "Setup checklist"],
   ["idp.user", "Account"],
   ["soci.member", "Socio"],
+  ["soci.greetings", "Season's greetings"],
   ["regulations.document", "Document"],
 ])
 

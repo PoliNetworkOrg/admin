@@ -197,6 +197,10 @@ export type MarkPaidInput = z.output<typeof markPaidInputSchema>
 
 export const fileInputSchema = z.object({ fileId: z.uuid() }) satisfies z.ZodType<Input["fees"]["file"]>
 
+/** `retry` sends a failed email again. */
+export const sendGreetingsInputSchema = z.object({ retry: z.boolean() }) satisfies z.ZodType<Input["greetings"]["send"]>
+export type SendGreetingsInput = z.output<typeof sendGreetingsInputSchema>
+
 // My area.
 
 export const receiptInputSchema = z.object({

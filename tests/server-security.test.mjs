@@ -540,6 +540,7 @@ test("event handlers integrate protected server-function redirects with the rout
       "setSocioNumber",
     ],
     "src/features/soci/fee-dialogs.tsx": ["confirmFee", "rejectFee", "markFeePaid"],
+    "src/features/soci/season-greetings.tsx": ["sendSeasonGreetings"],
     "src/features/soci/my-socio-dialogs.tsx": ["uploadMyReceipt", "completeMyDetails"],
     "src/features/people/person-dialog.tsx": ["createPerson", "updatePerson"],
     "src/features/people/notes-dialog.tsx": ["setPersonNote"],

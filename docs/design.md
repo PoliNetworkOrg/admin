@@ -794,7 +794,7 @@ Rules that the templates above don't imply.
 - **Soci › Register** (`docs/people/soci.md`): the Libro Soci, one record per admission. Status segments (Active /
   Ended / All) scope the table; Number leads on desktop, the name on mobile. Alerts above the table list the Soci
   group's accounts without a record (with Register) and each kind of mismatch, and a Fee filter menu narrows by this
-  year's fee. Rows open the socio page (`/dashboard/people/soci/$number`), a deep page with Edit, Change number, a
+  year's fee. From 24 December to 6 January, one more alert has Send greetings, for `soci:write`. Rows open the socio page (`/dashboard/people/soci/$number`), a deep page with Edit, Change number, a
   Volunteer roles row in the account card linking to the person page (for `people:read`) and a Fees card (one row per fee year, View receipt or Review, Mark as paid; the card's Mark as paid also opens a year
   that has no fee yet).
 - **Soci › Fees** (`docs/people/soci.md`): a queue for one fee year (the Year menu, `?year=`), receipts to review first:
