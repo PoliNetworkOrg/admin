@@ -7,10 +7,12 @@ import {
   markFeePaid,
   registerSocio,
   rejectFee,
+  sendSeasonGreetings,
   setSocioNumber,
   updateSocio,
 } from "@/features/soci/soci-write.functions"
 import {
+  getSeasonGreetings,
   getFeeFile,
   getFeesToReviewCount,
   getSociFees,
@@ -31,6 +33,7 @@ import {
   registerInputSchema,
   rejectInputSchema,
   reviewInputSchema,
+  sendGreetingsInputSchema,
   setNumberInputSchema,
   updateInputSchema,
 } from "@/features/soci/soci.validation"
@@ -123,6 +126,18 @@ export const sociOperations = [
     input: markPaidInputSchema,
     description:
       "Record a fee paid outside the dashboard (transfer or other) on a date; opens the fee year for the socio if needed.",
+  }),
+
+  read("soci.greetings.get", getSeasonGreetings, {
+    guard: "sociReadMiddleware",
+    description:
+      "Whether this holiday season's greetings email to the whole Soci group was sent (unsent, queued, sent or failed). null outside 24 December to 6 January.",
+  }),
+  destructive("soci.greetings.send", sendSeasonGreetings, {
+    guard: "sociWriteMiddleware",
+    input: sendGreetingsInputSchema,
+    description:
+      "Email the season's greetings to every socio, once a season. retry: true sends a failed email again: check first that the soci didn't get it.",
   }),
 
   // The caller's own socio record (My area).

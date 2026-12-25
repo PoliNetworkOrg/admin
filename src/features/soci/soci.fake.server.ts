@@ -8,6 +8,7 @@ import {
   type AccountSocio,
   type Fee,
   type FeeFile,
+  type SeasonGreetings,
   SELF_FIELDS,
   type SocioActivity,
   type SocioDetails,
@@ -324,6 +325,19 @@ let state: State | null = null
 const data = () => {
   state ??= build()
   return state
+}
+
+/** The season's greetings: unlike the backend's, always in season, and sent five seconds after they are queued. */
+let greetingsQueuedAt: number | null = null
+const GREETINGS_DELAY_MS = 5_000
+function fakeGreetings(): SeasonGreetings {
+  const [year, month] = today().split("-").map(Number)
+  return {
+    season: month === 12 ? year : year - 1,
+    status:
+      greetingsQueuedAt === null ? "unsent" : Date.now() - greetingsQueuedAt < GREETINGS_DELAY_MS ? "queued" : "sent",
+    error: null,
+  }
 }
 
 function currentFee(r: Stored) {
@@ -695,6 +709,17 @@ export function fakeSociApi({ socio, permissions }: { socio: string; permissions
           Object.assign(fee, { status: "paid", payment })
         }
         log(r, `Marked the ${label} fee as paid (${input.method}, ${input.paidOn})`)
+      },
+    },
+
+    greetings: {
+      async get() {
+        return fakeGreetings()
+      },
+      async send() {
+        if (greetingsQueuedAt !== null) throw new Error("This season's greetings were already sent or queued.")
+        greetingsQueuedAt = Date.now()
+        return fakeGreetings()
       },
     },
 

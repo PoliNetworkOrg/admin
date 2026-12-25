@@ -14,6 +14,7 @@ import type {
   RegisterInput,
   RejectInput,
   ReviewInput,
+  SendGreetingsInput,
   SetNumberInput,
   UpdateInput,
 } from "./soci.validation"
@@ -24,6 +25,7 @@ import type {
   FeeFile,
   FeesList,
   Me,
+  SeasonGreetings,
   SetNumberResult,
   SociList,
   SocioDetail,
@@ -59,6 +61,11 @@ export type SociApi = {
     reject: (input: RejectInput) => Promise<void>
     markPaid: (input: MarkPaidInput) => Promise<void>
   }
+  greetings: {
+    /** `null` outside the season. */
+    get: () => Promise<SeasonGreetings | null>
+    send: (input: SendGreetingsInput) => Promise<SeasonGreetings>
+  }
   me: {
     /** The signed-in account's socio record, or `null` when it isn't a socio's. */
     get: () => Promise<Me | null>
@@ -69,7 +76,7 @@ export type SociApi = {
 
 /** The backend's `soci.*` procedures. */
 function backendSociApi(accessToken: string | null): SociApi {
-  const { members, fees, me } = createBackendClient(accessToken).soci
+  const { members, fees, greetings, me } = createBackendClient(accessToken).soci
 
   return {
     list: () => members.list.query(),
@@ -89,6 +96,10 @@ function backendSociApi(accessToken: string | null): SociApi {
       confirm: (input) => fees.confirm.mutate(input),
       reject: (input) => fees.reject.mutate(input),
       markPaid: (input) => fees.markPaid.mutate(input),
+    },
+    greetings: {
+      get: () => greetings.get.query(),
+      send: (input) => greetings.send.mutate(input),
     },
     me: {
       get: async () => {

@@ -23,10 +23,11 @@ import { errorMessage, useDialog, useDialogState } from "@/features/people/peopl
 import { hidingIn, MonoChip, PersonCell, StateBadge } from "@/features/people/people-ui"
 import { pluralize } from "@/lib/format"
 
+import { SeasonGreetingsAlert } from "./season-greetings"
 import { END_REASON, FEE_STATUS, formatMemberNumber, MISMATCH, socioName, socioStatus } from "./soci-format"
 import { getSocio } from "./soci.functions"
 import { AdmitSocioDialog, EditSocioDialog, RegisterSocioDialog } from "./socio-dialogs"
-import type { FeeStatus, SociList, SocioRecord, SocioRow, Unregistered } from "./types"
+import type { FeeStatus, SeasonGreetings, SociList, SocioRecord, SocioRow, Unregistered } from "./types"
 
 type Scope = "active" | "ended" | "all"
 /** This year's fee, or `none` when no fee has been opened for the socio. */
@@ -167,9 +168,18 @@ const DEFAULT_SORT: TableSort = { column: "number", direction: "asc" }
 
 /**
  * Soci › Register: the Libro Soci, one record per admission. Alerts above the table list the Soci group's accounts
- * without a record (with Register) and the records that disagree with Soci membership.
+ * without a record (with Register) and the records that disagree with Soci membership. In the holiday season, one more
+ * sends the greetings.
  */
-export function RegisterPage({ register, unregistered }: { register: SociList; unregistered: Unregistered[] | null }) {
+export function RegisterPage({
+  register,
+  unregistered,
+  greetings,
+}: {
+  register: SociList
+  unregistered: Unregistered[] | null
+  greetings: SeasonGreetings | null
+}) {
   const canWrite = useCan("soci:write")
   const admit = useDialogState()
   const registerDialog = useDialogState()
@@ -280,6 +290,7 @@ export function RegisterPage({ register, unregistered }: { register: SociList; u
       />
       <PageContent>
         <div className="flex flex-col gap-4">
+          {canWrite && greetings ? <SeasonGreetingsAlert greetings={greetings} /> : null}
           {unregistered === null || !register.directoryAvailable ? (
             <InlineAlert tone="neutral">
               Microsoft 365 couldn't be read: the Soci group's accounts without a record, and mismatches, aren't shown.

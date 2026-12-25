@@ -47,6 +47,8 @@ export type AdmitExistingResult = Soci["members"]["admitExisting"]
 export type SetNumberResult = SociSetNumberResult
 export type FeesList = Soci["fees"]["list"]
 export type FeeFile = Soci["fees"]["file"]
+/** `soci.greetings.get` in season: whether the email to the Soci group was sent. */
+export type SeasonGreetings = NonNullable<Soci["greetings"]["get"]>
 /** `soci.me.get`: the signed-in account's socio record. */
 export type Me = Soci["me"]["get"]
 /** The register entry of a PoliNetwork account, as People's person page shows it. Only for viewers with `soci:read`. */

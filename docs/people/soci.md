@@ -129,6 +129,8 @@ Member numbers: a number is free only if no `soci_members` row has ever held it 
 | `members.update`, `members.setNumber`, `members.end`, `members.restore`             | `admin:access` + `soci:write`  |
 | `fees.list` (by year and status), `fees.file`                                       | `admin:access` + `soci:read`   |
 | `fees.confirm`, `fees.reject`, `fees.markPaid`                                      | `admin:access` + `soci:write`  |
+| `greetings.get`                                                                     | `admin:access` + `soci:read`   |
+| `greetings.send` (the holiday email to the Soci group)                              | `admin:access` + `soci:write`  |
 | `accounts.pendingDeletion`, `lapse.preview`                                         | `admin:access` + `soci:read`   |
 | `accounts.delete`                                                                   | `admin:access` + `soci:delete` |
 | `me.get`, `me.uploadReceipt`, `me.completeDetails`                                  | `people:self` + Entra identity |
@@ -173,6 +175,10 @@ Daily jobs (`src/cron.ts`, single instance; every step is idempotent):
 
 Event emails: fee confirmed, fee rejected (with the reason). They are Italian React Email templates, sent from the
 usual sender to the PoliNetwork mailbox, and greet the alias when there is one.
+
+**Season's greetings** are sent by hand: from 24 December to 6 January, Soci › Register shows the Direttivo a **Send
+greetings** button. One email goes to the Soci group from noreply, once a season. If it fails, the page says why and
+offers to try again until 6 January: check noreply's Sent Items first, because Microsoft may have accepted the email.
 
 ## Dashboard
 
