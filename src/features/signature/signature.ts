@@ -30,8 +30,10 @@ export type LogoSize = (typeof LOGO_SIZES)[number]
 export const FORMS = ["m", "f"] as const
 export type Form = (typeof FORMS)[number]
 
-/** One line under the name: "Team Lead · IT", with its reference mailbox. The detail and the mailbox are optional. */
+/** One line under the name: "Lead del team IT", with its reference mailbox. The detail and the mailbox are optional. */
 export type RoleLine = {
+  /** Who the line is while it moves: the editor keys its row on it. Never shown. */
+  id: string
   title: string
   detail: string
   /** The mailbox of the office or team, like it@polinetwork.org: where to write about this role. */
@@ -121,6 +123,8 @@ export type RolePreset = {
   askDetail?: string
   /** Shown on the template's button instead of the title, where the group already says the rest. */
   short?: string
+  /** How the detail follows the title: ", " unless set ("Responsabile Progetti"). */
+  joiner?: string
 }
 
 export type PresetGroup = { id: string; scope: Scope; label: string; description: string }
@@ -165,7 +169,7 @@ export const ROLE_PRESETS: RolePreset[] = [
   board("segretario", ["Segretario", "Segretaria"], 12),
   board("tesoriere", ["Tesoriere", "Tesoriera"], 13),
   {
-    ...board("consigliere", ["Consigliere", "Consigliera"], 14, "Consiglio Direttivo"),
+    ...board("consigliere", ["Consigliere", "Consigliera"], 14),
     short: "Consigliere/a",
   },
   ...TEAMS.flatMap((team): RolePreset[] => [
@@ -173,8 +177,8 @@ export const ROLE_PRESETS: RolePreset[] = [
       id: `lead-${team.id}`,
       scope: "polinetwork",
       group: "teams",
-      title: "Team Lead",
-      detail: team.name,
+      title: `Lead del team ${team.name}`,
+      detail: "",
       email: team.email,
       rank: 20,
       exclusive: `team-${team.id}`,
@@ -184,8 +188,8 @@ export const ROLE_PRESETS: RolePreset[] = [
       id: `member-${team.id}`,
       scope: "polinetwork",
       group: "teams",
-      title: "Membro del team",
-      detail: team.name,
+      title: `Membro del team ${team.name}`,
+      detail: "",
       email: "",
       rank: 40,
       exclusive: `team-${team.id}`,
@@ -196,21 +200,23 @@ export const ROLE_PRESETS: RolePreset[] = [
     id: "capo-admin",
     scope: "polinetwork",
     group: "groups",
-    title: "Capo Admin",
-    detail: "Gruppi Telegram",
+    title: "Capo Admin dei gruppi Telegram",
+    detail: "",
     email: "",
     rank: 30,
     exclusive: "admin",
+    short: "Capo Admin",
   },
   {
     id: "admin",
     scope: "polinetwork",
     group: "groups",
-    title: "Admin",
-    detail: "Gruppi Telegram",
+    title: "Admin dei gruppi Telegram",
+    detail: "",
     email: "",
     rank: 45,
     exclusive: "admin",
+    short: "Admin",
   },
   {
     id: "delega",
@@ -232,6 +238,7 @@ export const ROLE_PRESETS: RolePreset[] = [
     detail: "",
     email: "",
     rank: 24,
+    joiner: " ",
     askDetail: "Write what you're responsible for, like Progetti.",
   },
   {
@@ -297,6 +304,11 @@ export const ROLE_PRESETS: RolePreset[] = [
   },
 ]
 
+/** A new line's `id`. */
+export function newRoleId() {
+  return crypto.randomUUID()
+}
+
 const PRESETS = new Map(ROLE_PRESETS.map((preset) => [preset.id, preset]))
 
 export function presetById(id: string | null) {
@@ -334,6 +346,7 @@ export function togglePreset(values: SignatureValues, id: string): SignatureValu
   )
   if (kept.length >= MAX_ROLES) return values
   const line: RoleLine = {
+    id: newRoleId(),
     title: presetTitle(preset, values.form),
     detail: preset.detail,
     email: preset.email,
@@ -415,13 +428,20 @@ export const SCOPE_DETAILS = {
 export const LAYOUT_LABELS = { side: "Side", stacked: "Stacked", compact: "Compact" } satisfies Record<Layout, string>
 
 /**
- * A scope's style over the current values. The person's own details stay, and so do the lines typed by hand; the
- * role templates of another scope go. A custom logo already given is kept for a project or a personal signature.
+ * A scope's style over the current values. The person's own details stay, and so do the lines typed by hand. A line
+ * from another scope's template goes, unless the person changed it: then it stays, as a line of their own. A custom
+ * logo already given is kept for a project or a personal signature.
  */
 export function applyScope(values: SignatureValues, scope: Scope): SignatureValues {
   const fields = SCOPE_DETAILS[scope].fields
   const logo = scope !== "polinetwork" && values.logo === "custom" && values.logoUrl.trim() ? "custom" : fields.logo
-  const roles = values.roles.filter((line) => line.preset === null || presetById(line.preset)?.scope === scope)
+  const roles = values.roles.flatMap((line): RoleLine[] => {
+    const preset = presetById(line.preset)
+    if (!preset || preset.scope === scope) return [line]
+    const edited =
+      line.title !== presetTitle(preset, values.form) || line.detail !== preset.detail || line.email !== preset.email
+    return edited ? [{ ...line, preset: null }] : []
+  })
   return { ...values, ...fields, logo, roles, scope }
 }
 
@@ -713,10 +733,11 @@ function mailto(email: string) {
   return `mailto:${email.split("@").map(encodeURIComponent).join("@")}`
 }
 
+/** "Delegato, Relazioni esterne"; a preset may join its detail with a space instead ("Responsabile Progetti"). */
 function roleText(role: RoleLine) {
   const title = role.title.trim()
   const detail = role.detail.trim()
-  return title && detail ? `${title} · ${detail}` : title || detail
+  return title && detail ? `${title}${presetById(role.preset)?.joiner ?? ", "}${detail}` : title || detail
 }
 
 /**
@@ -776,9 +797,10 @@ export function allContacts(content: SignatureContent) {
 }
 
 const FONT = "Arial, Helvetica, sans-serif"
-const TEXT = "#3d4b5f"
-const MUTED = "#6b7686"
-const FAINT = "#aab4c2"
+/** Organization and contacts: quieter than the name and the roles, still dark enough to read at 12px. */
+const TEXT = "#4b5563"
+/** Pronouns and the reference mailboxes. */
+const MUTED = "#7b8494"
 
 const HTML_ESCAPES = new Map([
   ["&", "&amp;"],
@@ -799,11 +821,20 @@ function css(style: Record<string, string | number>) {
     .join(";")
 }
 
-function text(size: number, color: string, extra: Record<string, string | number> = {}) {
+/** Type sizes and their line heights: tight, so the signature stays a few lines tall. */
+const TYPE = {
+  name: { size: 16, line: 22 },
+  compactName: { size: 14, line: 20 },
+  role: { size: 13, line: 18 },
+  small: { size: 12, line: 18 },
+  eyebrow: { size: 10, line: 14 },
+} satisfies Record<string, { size: number; line: number }>
+
+function text(type: { size: number; line: number }, color: string, extra: Record<string, string | number> = {}) {
   return css({
     fontFamily: FONT,
-    fontSize: `${size}px`,
-    lineHeight: `${Math.round(size * 1.45)}px`,
+    fontSize: `${type.size}px`,
+    lineHeight: `${type.line}px`,
     msoLineHeightRule: "exactly",
     color,
     ...extra,
@@ -814,27 +845,33 @@ function span(content: string, style: string) {
   return `<span style="${style}">${content}</span>`
 }
 
-function link(contact: Contact, color: string, size = 13) {
-  return `<a href="${escapeHtml(contact.href)}" style="${text(size, color, { textDecoration: "none", whiteSpace: "nowrap" })}">${escapeHtml(contact.label)}</a>`
+function link(contact: Contact, color: string) {
+  return `<a href="${escapeHtml(contact.href)}" style="${text(TYPE.small, color, { textDecoration: "none", whiteSpace: "nowrap" })}">${escapeHtml(contact.label)}</a>`
 }
 
-/** The dot between inline items; the plain space after it is where a narrow screen breaks the line. */
-const SEPARATOR = span("&nbsp;&nbsp;·&nbsp; ", text(13, FAINT))
+/**
+ * Space between items on one line, in place of a separator glyph. The plain space at the end is where a narrow
+ * screen breaks the line.
+ */
+const GAP = "&nbsp;&nbsp;&nbsp; "
 
-function nameHtml(content: SignatureContent, size: number) {
-  const pronouns = content.pronouns
-    ? span(`&nbsp;&nbsp;${escapeHtml(content.pronouns)}`, text(12, MUTED, { fontWeight: "normal" }))
-    : ""
-  return (
-    span(escapeHtml(content.name), text(size, content.colors.name, { fontWeight: "bold", letterSpacing: "-0.2px" })) +
-    pronouns
-  )
+function inline(items: string[]) {
+  return items.join(GAP)
 }
 
+function nameHtml(content: SignatureContent, type: { size: number; line: number }) {
+  const pronouns = content.pronouns ? `&nbsp;&nbsp;${span(escapeHtml(content.pronouns), text(TYPE.small, MUTED))}` : ""
+  return span(escapeHtml(content.name), text(type, content.colors.name, { fontWeight: "bold" })) + pronouns
+}
+
+function roleLabel(role: RoleItem, accent: string) {
+  return span(escapeHtml(role.label), text(TYPE.role, accent))
+}
+
+/** A role, with its mailbox beside it in a smaller, quieter type. */
 function roleHtml(role: RoleItem, accent: string) {
-  const label = span(escapeHtml(role.label), text(13, accent, { fontWeight: "bold" }))
-  // The plain space lets the mailbox move to its own line on a narrow screen, rather than the role breaking.
-  return role.mailbox ? `${label}${span("&nbsp;&nbsp; ", text(13, MUTED))}${link(role.mailbox, MUTED, 12)}` : label
+  const label = roleLabel(role, accent)
+  return role.mailbox ? `${label}&nbsp;&nbsp; ${link(role.mailbox, MUTED)}` : label
 }
 
 function row(cell: string, paddingTop = 0) {
@@ -846,82 +883,75 @@ function table(rows: string, style = "") {
   return `<table cellpadding="0" cellspacing="0" border="0" role="presentation" style="border-collapse:collapse;${style}">${rows}</table>`
 }
 
+/** The first office above the name, in small capitals: how an office of the board reads best. */
 function eyebrowRow(content: SignatureContent) {
   if (!content.eyebrow) return ""
   return row(
     span(
       escapeHtml(content.eyebrow.label),
-      text(11, content.colors.accent, { fontWeight: "bold", letterSpacing: "1.2px", textTransform: "uppercase" })
+      text(TYPE.eyebrow, content.colors.accent, {
+        fontWeight: "bold",
+        letterSpacing: "1px",
+        textTransform: "uppercase",
+      })
     )
   )
 }
 
 /** The organization, with the eyebrow's mailbox beside it: the office above the name writes from there. */
 function organizationLine(content: SignatureContent) {
-  const parts = [
-    ...(content.organization ? [span(escapeHtml(content.organization), text(13, TEXT))] : []),
-    ...(content.eyebrow?.mailbox ? [link(content.eyebrow.mailbox, MUTED, 12)] : []),
-  ]
-  return parts.join(SEPARATOR)
+  return inline([
+    ...(content.organization ? [span(escapeHtml(content.organization), text(TYPE.role, TEXT))] : []),
+    ...(content.eyebrow?.mailbox ? [link(content.eyebrow.mailbox, MUTED)] : []),
+  ])
 }
 
-/** A short bar of the accent color: the one ornament, between who the person is and how to reach them. */
-function accentBar(color: string) {
-  return table(
-    `<tr><td width="28" height="2" bgcolor="${color}" style="width:28px;height:2px;background-color:${color};font-size:0;line-height:0;mso-line-height-rule:exactly">&nbsp;</td></tr>`
-  )
-}
-
+/** The contacts: one line when they fit, otherwise email and phone, then the links. */
 function contactLines(content: SignatureContent) {
-  return [content.direct, content.web]
-    .filter((group) => group.length > 0)
-    .map((group) => group.map((contact) => link(contact, TEXT)).join(SEPARATOR))
+  const groups = [content.direct, content.web].filter((group) => group.length > 0)
+  const lines = groups.flat().length <= 3 ? [groups.flat()] : groups
+  return lines.filter((line) => line.length > 0).map((line) => inline(line.map((contact) => link(contact, TEXT))))
 }
 
 /** The text column the side and stacked layouts share: eyebrow, name, roles, organization, contacts. */
-function details(content: SignatureContent, bar: boolean) {
+function details(content: SignatureContent) {
   const { accent } = content.colors
-  const rows: string[] = []
-  rows.push(eyebrowRow(content))
-  rows.push(row(nameHtml(content, 18), content.eyebrow ? 3 : 0))
-  content.roles.forEach((role, index) => rows.push(row(roleHtml(role, accent), index === 0 ? 3 : 1)))
+  const rows = [eyebrowRow(content), row(nameHtml(content, TYPE.name), content.eyebrow ? 2 : 0)]
+  content.roles.forEach((role, index) => rows.push(row(roleHtml(role, accent), index === 0 ? 2 : 0)))
   const organization = organizationLine(content)
-  if (organization) rows.push(row(organization, content.roles.length > 0 ? 1 : 3))
-  const contacts = contactLines(content)
-  if (contacts.length > 0) {
-    if (bar) rows.push(row(accentBar(accent), 12))
-    contacts.forEach((line, index) => rows.push(row(line, index === 0 ? 10 : 1)))
-  }
+  if (organization) rows.push(row(organization, content.roles.length > 0 ? 0 : 2))
+  contactLines(content).forEach((line, index) => rows.push(row(line, index === 0 ? 8 : 0)))
   return table(rows.join(""))
 }
 
-/** Compact: name and roles on one line, then the organization, the mailboxes and the contacts. */
+/**
+ * Compact: the name and the roles on one line, the organization and the mailboxes on the next, then every contact on
+ * one line.
+ */
 function compactDetails(content: SignatureContent) {
   const { accent } = content.colors
-  const head =
-    nameHtml(content, 15) +
-    content.roles
-      .map(
-        (role) =>
-          `${SEPARATOR}${span(escapeHtml(role.label), text(13, accent, { fontWeight: "bold", whiteSpace: "nowrap" }))}`
-      )
-      .join("")
+  const roles = content.roles.map((role) => roleLabel(role, accent)).join(span(", ", text(TYPE.role, accent)))
+  const name = nameHtml(content, TYPE.compactName)
+  const head = roles ? `${name}&nbsp;&nbsp;&nbsp; ${roles}` : name
   const mailboxes = [content.eyebrow, ...content.roles].flatMap((role) => (role?.mailbox ? [role.mailbox] : []))
-  const second = [
-    ...(content.organization ? [span(escapeHtml(content.organization), text(13, TEXT, { whiteSpace: "nowrap" }))] : []),
+  const where = inline([
+    ...(content.organization ? [span(escapeHtml(content.organization), text(TYPE.small, TEXT))] : []),
     ...mailboxes.map((contact) => link(contact, MUTED)),
-    ...allContacts(content).map((contact) => link(contact, TEXT)),
-  ]
+  ])
+  const contacts = inline(allContacts(content).map((contact) => link(contact, TEXT)))
   return table(
-    eyebrowRow(content) + row(head, content.eyebrow ? 2 : 0) + (second.length > 0 ? row(second.join(SEPARATOR), 3) : "")
+    eyebrowRow(content) +
+      row(head, content.eyebrow ? 2 : 0) +
+      (where ? row(where, 1) : "") +
+      (contacts ? row(contacts, where ? 0 : 1) : "")
   )
 }
 
 /** The logo's height in each layout at medium size, and the widest a wide logo may get. */
 const LOGO_BOX = {
-  side: { height: 72, maxWidth: 180 },
-  stacked: { height: 48, maxWidth: 240 },
-  compact: { height: 40, maxWidth: 120 },
+  side: { height: 56, maxWidth: 160 },
+  stacked: { height: 40, maxWidth: 180 },
+  compact: { height: 40, maxWidth: 100 },
 } satisfies Record<Layout, { height: number; maxWidth: number }>
 const LOGO_SCALE = { small: 0.75, medium: 1, large: 1.25 } satisfies Record<LogoSize, number>
 
@@ -941,7 +971,7 @@ export function logoDimensions(logo: Pick<LogoImage, "ratio">, layout: Layout, s
 
 /** The monogram is a little smaller than a logo: a solid square weighs more than a drawing. */
 export function monogramSize(layout: Layout, size: LogoSize) {
-  return Math.round(LOGO_BOX[layout].height * LOGO_SCALE[size] * 0.8)
+  return Math.round(LOGO_BOX[layout].height * LOGO_SCALE[size] * 0.86)
 }
 
 function logoHtml(logo: LogoImage, layout: Layout, size: LogoSize) {
@@ -956,8 +986,8 @@ function logoHtml(logo: LogoImage, layout: Layout, size: LogoSize) {
 function monogramHtml(letters: string, color: string, layout: Layout, size: LogoSize) {
   const side = monogramSize(layout, size)
   const font = Math.round(side * (letters.length > 1 ? 0.36 : 0.44))
-  const style = text(font, "#ffffff", { lineHeight: `${side}px`, fontWeight: "bold", letterSpacing: "0.5px" })
-  return `<table cellpadding="0" cellspacing="0" border="0" role="presentation" style="border-collapse:separate"><tr><td width="${side}" height="${side}" align="center" valign="middle" bgcolor="${color}" style="width:${side}px;height:${side}px;background-color:${color};border-radius:${Math.round(side * 0.22)}px;text-align:center;vertical-align:middle;${style}">${escapeHtml(letters)}</td></tr></table>`
+  const style = text({ size: font, line: side }, "#ffffff", { fontWeight: "bold", letterSpacing: "0.5px" })
+  return `<table cellpadding="0" cellspacing="0" border="0" role="presentation" style="border-collapse:separate"><tr><td width="${side}" height="${side}" align="center" valign="middle" bgcolor="${color}" style="width:${side}px;height:${side}px;background-color:${color};border-radius:${Math.round(side * 0.24)}px;text-align:center;vertical-align:middle;${style}">${escapeHtml(letters)}</td></tr></table>`
 }
 
 function markHtml(content: SignatureContent, layout: Layout) {
@@ -966,40 +996,36 @@ function markHtml(content: SignatureContent, layout: Layout) {
   return null
 }
 
+/** The logo beside the text, aligned with the name. */
+function besideMark(mark: string, column: string, gap: number) {
+  return table(
+    `<tr><td valign="top" style="padding:2px ${gap}px 0 0;vertical-align:top">${mark}</td>` +
+      `<td valign="top" style="padding:0;vertical-align:top">${column}</td></tr>`
+  )
+}
+
 /** The signature as HTML for a mail client's signature editor, or a `.htm` file for Outlook and Thunderbird. */
 export function signatureHtml(content: SignatureContent, layout: Layout) {
   const mark = markHtml(content, layout)
-  if (layout === "side") {
-    if (!mark) return details(content, false)
-    return table(
-      `<tr><td valign="top" style="padding:2px 18px 0 0;vertical-align:top">${mark}</td>` +
-        `<td valign="top" style="padding:0 0 0 18px;vertical-align:top;border-left:2px solid ${content.colors.accent}">${details(content, false)}</td></tr>`
-    )
-  }
-  if (layout === "stacked") {
-    return mark ? table(row(mark) + row(details(content, true), 14)) : details(content, true)
-  }
-  if (!mark) return compactDetails(content)
-  return table(
-    `<tr><td valign="top" style="padding:1px 12px 0 0;vertical-align:top">${mark}</td>` +
-      `<td valign="top" style="padding:0;vertical-align:top">${compactDetails(content)}</td></tr>`
-  )
+  if (layout === "side") return mark ? besideMark(mark, details(content), 16) : details(content)
+  if (layout === "stacked") return mark ? table(row(mark) + row(details(content), 12)) : details(content)
+  return mark ? besideMark(mark, compactDetails(content), 12) : compactDetails(content)
 }
 
 /** The signature for clients that only take plain text (the Gmail and Outlook mobile apps). */
 export function signatureText(content: SignatureContent) {
   const name = content.pronouns ? `${content.name} (${content.pronouns})` : content.name
-  const role = (item: RoleItem) => (item.mailbox ? `${item.label} — ${item.mailbox.label}` : item.label)
-  const contacts = allContacts(content).map((contact) =>
-    contact.kind === "email" || contact.kind === "phone" ? contact.label : contact.href
-  )
-  const organization = [content.organization, content.eyebrow?.mailbox?.label].filter(Boolean).join(" — ")
+  const role = (item: RoleItem) => (item.mailbox ? `${item.label} (${item.mailbox.label})` : item.label)
+  const organization = content.eyebrow?.mailbox
+    ? [content.organization, `(${content.eyebrow.mailbox.label})`].filter(Boolean).join(" ")
+    : content.organization
+  const contact = (item: Contact) => (item.kind === "email" || item.kind === "phone" ? item.label : item.href)
   const lines = [
     ...(content.eyebrow ? [content.eyebrow.label] : []),
     name,
     ...content.roles.map(role),
     ...(organization ? [organization] : []),
-    ...(contacts.length > 0 ? [contacts.join(" · ")] : []),
+    ...allContacts(content).map(contact),
   ]
   return lines.join("\n")
 }

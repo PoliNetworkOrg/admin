@@ -1,4 +1,6 @@
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox"
+import { Radio } from "@base-ui/react/radio"
+import { RadioGroup } from "@base-ui/react/radio-group"
 import { ArrowDown, ArrowUp, Check, Mail, Plus, X } from "lucide-react"
 import type { ReactNode } from "react"
 
@@ -39,6 +41,7 @@ import {
   PRESET_GROUPS,
   presetBlocked,
   presetById,
+  newRoleId,
   presetLabel,
   presetTitle,
   type RoleLine,
@@ -247,7 +250,7 @@ function TeamMatrix({ values, onToggle }: { values: SignatureValues; onToggle: (
                   preset={preset}
                   values={values}
                   onToggle={onToggle}
-                  ariaLabel={`${presetTitle(preset, values.form)} · ${team.name}`}
+                  ariaLabel={presetTitle(preset, values.form)}
                   compact
                 />
               ) : null
@@ -285,7 +288,7 @@ function PresetToggle({
       title={blocked ? `Up to ${MAX_ROLES} roles: remove one to add this.` : undefined}
       onClick={() => onToggle(preset)}
       className={cn(
-        "inline-flex items-center rounded-(--pn-r-full) border font-medium whitespace-nowrap transition-[background-color,border-color,color,opacity] duration-120 outline-none focus-visible:ring-2 focus-visible:ring-(--pn-focus)",
+        "tap-target inline-flex items-center rounded-(--pn-r-full) border font-medium whitespace-nowrap transition-[background-color,border-color,color,opacity] duration-120 outline-none focus-visible:ring-2 focus-visible:ring-(--pn-focus)",
         picked
           ? "border-transparent bg-(--pn-accent-solid) text-(--pn-accent-solid-fg) hover:bg-(--pn-accent-solid-hover)"
           : "border-(--pn-line-strong) bg-(--pn-surface) text-(--pn-fg) hover:bg-(--pn-hover)",
@@ -519,12 +522,15 @@ export function StyleFields(
 }
 
 const LAYOUT_DESCRIPTIONS = {
-  side: "Logo beside, a line of color between.",
-  stacked: "Logo above, a short bar before the contacts.",
-  compact: "Two lines, for replies.",
+  side: "Logo beside the text.",
+  stacked: "Logo above the text.",
+  compact: "The fewest lines, for replies.",
 } satisfies Record<Layout, string>
 
-/** The layouts as cards, each showing this very signature, scaled down. */
+/**
+ * The layouts as cards, each showing this very signature, scaled down. A radio group: Tab reaches the chosen card and
+ * the arrow keys move the choice.
+ */
 function LayoutPicker({
   value,
   previews,
@@ -535,58 +541,54 @@ function LayoutPicker({
   onChange: (layout: Layout) => void
 }) {
   return (
-    <div role="radiogroup" aria-label="Layout" className="grid gap-3 @min-[560px]:grid-cols-3">
-      {LAYOUTS.map((layout) => {
-        const selected = layout === value
-        return (
-          <button
-            key={layout}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            onClick={() => onChange(layout)}
-            className={cn(
-              "group flex flex-col overflow-hidden rounded-(--pn-r-4) border text-left transition-[border-color,box-shadow] duration-120 outline-none focus-visible:ring-2 focus-visible:ring-(--pn-focus)",
-              selected
-                ? "border-(--pn-accent) shadow-[0_0_0_1px_var(--pn-accent)]"
-                : "border-(--pn-line) hover:border-(--pn-line-strong)"
-            )}
+    <RadioGroup<Layout>
+      value={value}
+      onValueChange={onChange}
+      aria-label="Layout"
+      className="grid gap-3 @min-[560px]:grid-cols-3"
+    >
+      {LAYOUTS.map((layout) => (
+        <Radio.Root
+          key={layout}
+          value={layout}
+          className="group flex cursor-pointer flex-col overflow-hidden rounded-(--pn-r-4) border border-(--pn-line) text-left transition-[border-color,box-shadow] duration-120 outline-none hover:border-(--pn-line-strong) focus-visible:ring-2 focus-visible:ring-(--pn-focus) data-checked:border-(--pn-accent) data-checked:shadow-[0_0_0_1px_var(--pn-accent)] data-checked:hover:border-(--pn-accent)"
+        >
+          {/* The person's own name and contacts: privacy mode blurs them, as it can't reach inside the frame. */}
+          <span
+            aria-hidden
+            data-private=""
+            className="relative block h-[112px] overflow-hidden border-b border-(--pn-line) bg-white"
           >
-            <span aria-hidden className="relative block h-[112px] overflow-hidden border-b border-(--pn-line) bg-white">
-              <iframe
-                title={`${LAYOUT_LABELS[layout]} layout`}
-                tabIndex={-1}
-                // As the preview: nothing in it runs, and it renders in the page's own process.
-                sandbox="allow-same-origin"
-                srcDoc={thumbnailDocument(previews[layout])}
-                className="pointer-events-none absolute inset-0 size-full border-0"
-              />
+            <iframe
+              title={`${LAYOUT_LABELS[layout]} layout`}
+              tabIndex={-1}
+              // As the preview: nothing in it runs, and it renders in the page's own process.
+              sandbox="allow-same-origin"
+              srcDoc={thumbnailDocument(previews[layout])}
+              className="pointer-events-none absolute inset-0 size-full border-0"
+            />
+          </span>
+          <span className="flex items-start gap-2 px-3 py-2.5">
+            <span
+              aria-hidden
+              className="mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border border-(--pn-line-strong) group-data-checked:border-(--pn-accent-solid) group-data-checked:bg-(--pn-accent-solid)"
+            >
+              <span className="hidden size-1.5 rounded-full bg-(--pn-accent-solid-fg) group-data-checked:block" />
             </span>
-            <span className="flex items-start gap-2 px-3 py-2.5">
-              <span
-                aria-hidden
-                className={cn(
-                  "mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border",
-                  selected ? "border-(--pn-accent-solid) bg-(--pn-accent-solid)" : "border-(--pn-line-strong)"
-                )}
-              >
-                {selected && <span className="size-1.5 rounded-full bg-(--pn-accent-solid-fg)" />}
-              </span>
-              <span className="min-w-0">
-                <span className="block text-[13px] leading-5 font-medium">{LAYOUT_LABELS[layout]}</span>
-                <span className="block text-xs text-pretty text-(--pn-fg-muted)">{LAYOUT_DESCRIPTIONS[layout]}</span>
-              </span>
+            <span className="min-w-0">
+              <span className="block text-[13px] leading-5 font-medium">{LAYOUT_LABELS[layout]}</span>
+              <span className="block text-xs text-pretty text-(--pn-fg-muted)">{LAYOUT_DESCRIPTIONS[layout]}</span>
             </span>
-          </button>
-        )
-      })}
-    </div>
+          </span>
+        </Radio.Root>
+      ))}
+    </RadioGroup>
   )
 }
 
 /** The signature at half its size, its lines laid out as at full size: `zoom` inside the frame, not a transform. */
 function thumbnailDocument(html: string) {
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>html{zoom:0.5;overflow:hidden;background:#fff}body{margin:0;padding:20px 22px;width:max-content}</style></head><body>${html}</body></html>`
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>html{zoom:0.5;overflow:hidden;background:#fff}body{margin:0;padding:16px 20px;width:max-content}</style></head><body>${html}</body></html>`
 }
 
 const SIZE_LABELS = { small: "Small", medium: "Medium", large: "Large" } satisfies Record<LogoSize, string>
@@ -651,7 +653,7 @@ function RolesEditor({
           const askDetail = preset?.askDetail && role.detail.trim() === "" ? preset.askDetail : null
           return (
             <li
-              key={role.preset ?? `custom-${index}`}
+              key={role.id}
               className="flex flex-col gap-2 rounded-(--pn-r-3) border border-(--pn-line) bg-(--pn-sunken) p-2.5"
             >
               <div className="flex items-center justify-between gap-2">
@@ -743,7 +745,11 @@ function RolesEditor({
             variant="ghost"
             size="sm"
             className={buttonMotion}
-            onClick={() => onChange({ roles: [...values.roles, { title: "", detail: "", email: "", preset: null }] })}
+            onClick={() =>
+              onChange({
+                roles: [...values.roles, { id: newRoleId(), title: "", detail: "", email: "", preset: null }],
+              })
+            }
           >
             <Plus aria-hidden data-icon="inline-start" />
             Add a role by hand
@@ -863,7 +869,7 @@ function ColorField({
             This color is hard to read on a white message: pick a darker one.
           </span>
         ) : (
-          "Roles, the line beside the logo and the initials. The name takes a darker shade."
+          "Roles and initials. The name takes a darker shade."
         )
       }
       error={error}

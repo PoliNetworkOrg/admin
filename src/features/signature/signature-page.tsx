@@ -22,6 +22,7 @@ import {
   LOGO_SIZES,
   LOGO_SOURCES,
   MAX_ROLES,
+  newRoleId,
   presetBlocked,
   type RolePreset,
   type Scope,
@@ -48,7 +49,14 @@ import { ContactFields, type FieldRefs, InfoFields, StyleFields, TemplateLibrary
  */
 const draftKey = (accountId: string) => `pn-email-signature:v4:${accountId}`
 
-const roleSchema = z.object({ title: z.string(), detail: z.string(), email: z.string(), preset: z.string().nullable() })
+const roleSchema = z.object({
+  // Drafts saved before lines had an id get one.
+  id: z.string().default(() => newRoleId()),
+  title: z.string(),
+  detail: z.string(),
+  email: z.string(),
+  preset: z.string().nullable(),
+})
 const storedSchema = z.object({
   scope: z.enum(SCOPES),
   form: z.enum(FORMS),
@@ -70,15 +78,50 @@ const storedSchema = z.object({
   color: z.string(),
 }) satisfies z.ZodType<SignatureValues>
 
+/** The draft of the first version of this page, which had one template instead of combining roles. */
+const legacyDraftKey = (accountId: string) => `pn-email-signature:v3:${accountId}`
+
+const legacySchema = storedSchema.omit({ scope: true, form: true, roles: true }).extend({
+  template: z.string(),
+  roles: z.array(z.object({ title: z.string(), detail: z.string() })).max(MAX_ROLES),
+})
+
+/** A legacy draft in today's shape: its roles become lines written by hand, its Personal template a personal signature. */
+function fromLegacy(raw: string): SignatureValues | null {
+  const legacy = legacySchema.safeParse(JSON.parse(raw))
+  if (!legacy.success) return null
+  const { template, roles, ...rest } = legacy.data
+  return {
+    ...rest,
+    scope: template === "personal" ? "personal" : "polinetwork",
+    form: "m",
+    roles: roles.map((role) => ({ ...role, id: newRoleId(), email: "", preset: null })),
+  }
+}
+
 function readStored(accountId: string): SignatureValues | null {
   try {
     const raw = window.localStorage.getItem(draftKey(accountId))
-    if (raw === null) return null
-    const stored = storedSchema.safeParse(JSON.parse(raw))
-    return stored.success ? stored.data : null
+    if (raw !== null) {
+      const stored = storedSchema.safeParse(JSON.parse(raw))
+      return stored.success ? stored.data : null
+    }
+    const legacy = window.localStorage.getItem(legacyDraftKey(accountId))
+    return legacy === null ? null : fromLegacy(legacy)
   } catch (error) {
     console.error(error)
     return null
+  } finally {
+    // Read once, then gone: the current key holds the draft from here on, and nothing personal stays behind.
+    forgetLegacy(accountId)
+  }
+}
+
+function forgetLegacy(accountId: string) {
+  try {
+    window.localStorage.removeItem(legacyDraftKey(accountId))
+  } catch (error) {
+    console.error(error)
   }
 }
 
@@ -89,29 +132,37 @@ function store(accountId: string, values: SignatureValues | null) {
   } catch (error) {
     console.error(error)
   }
+  if (values === null) forgetLegacy(accountId)
 }
 
 type LogoState =
   | { url: null; status: "idle" }
   | { url: string; status: "loading" | "error" }
-  | { url: string; status: "ok"; ratio: number }
+  /** `preview` holds the verified bytes, for the page to show; the signature itself links the address. */
+  | { url: string; status: "ok"; ratio: number; preview: string }
 
-/** Verifies the format and measures the actual image using the same download. */
+/**
+ * Verifies the format and measures the actual image using the same download, and keeps those bytes for the preview:
+ * the page shows what it checked, never a second response. The caller revokes `preview`.
+ */
 async function measureLogo(url: string, signal: AbortSignal) {
   const response = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", signal })
   if (!response.ok || !response.url.startsWith("https:")) throw new Error("Custom logo could not be fetched over HTTPS")
   const blob = await response.blob()
   const type = logoMediaType(new Uint8Array(await blob.slice(0, 8).arrayBuffer()))
   if (!type) throw new Error("Custom logo is not a PNG or JPEG")
-  const objectUrl = URL.createObjectURL(blob.slice(0, blob.size, type))
+  const preview = URL.createObjectURL(blob.slice(0, blob.size, type))
+  let measured = false
   try {
     const image = new Image()
-    image.src = objectUrl
+    image.src = preview
     await image.decode()
     if (!image.naturalWidth || !image.naturalHeight) throw new Error("Custom logo has no measurable dimensions")
-    return image.naturalWidth / image.naturalHeight
+    measured = true
+    return { ratio: image.naturalWidth / image.naturalHeight, preview }
   } finally {
-    URL.revokeObjectURL(objectUrl)
+    // Kept only for a logo that will show; the caller logs the failure.
+    if (!measured) URL.revokeObjectURL(preview)
   }
 }
 
@@ -125,10 +176,12 @@ function useLogo(values: Pick<SignatureValues, "logo" | "logoUrl">): LogoState {
   useEffect(() => {
     if (url === null) return
     const controller = new AbortController()
+    let preview: string | null = null
     const timer = window.setTimeout(async () => {
       try {
-        const ratio = await measureLogo(url, controller.signal)
-        if (!controller.signal.aborted) setState({ status: "ok", ratio, url })
+        const measured = await measureLogo(url, controller.signal)
+        preview = measured.preview
+        if (!controller.signal.aborted) setState({ status: "ok", ...measured, url })
       } catch (error) {
         if (controller.signal.aborted) return
         console.error(error)
@@ -138,6 +191,7 @@ function useLogo(values: Pick<SignatureValues, "logo" | "logoUrl">): LogoState {
     return () => {
       window.clearTimeout(timer)
       controller.abort()
+      if (preview) URL.revokeObjectURL(preview)
     }
   }, [url])
 
@@ -176,9 +230,22 @@ export function SignaturePage({ accountId, user }: { accountId: string; user: { 
     setRestored(true)
   }, [accountId])
 
+  // A signature still as it started isn't a draft: nothing is kept, so Start over leaves nothing behind.
+  const pristine = useMemo(() => JSON.stringify(initialValues(user)), [user])
   useEffect(() => {
-    if (restored) store(accountId, values)
-  }, [accountId, restored, values])
+    if (restored) store(accountId, JSON.stringify(values) === pristine ? null : values)
+  }, [accountId, restored, values, pristine])
+
+  // Another tab of this page writes the same draft: follow it, so an older tab can't bring back what was changed or
+  // forgotten there.
+  useEffect(() => {
+    const follow = (event: StorageEvent) => {
+      if (event.key !== draftKey(accountId)) return
+      setValues(event.newValue === null ? initialValues(user) : (readStored(accountId) ?? initialValues(user)))
+    }
+    window.addEventListener("storage", follow)
+    return () => window.removeEventListener("storage", follow)
+  }, [accountId, user])
 
   const logo = useLogo(values)
   // Until a custom logo is verified, the preview shows the initials in its place; copying waits for the logo.
@@ -189,15 +256,23 @@ export function SignaturePage({ accountId, user }: { accountId: string; user: { 
         : signatureContent(values, logo.status === "ok" ? logo.ratio : undefined),
     [values, logo]
   )
+  const html = useMemo(() => signatureHtml(content, values.layout), [content, values.layout])
+  // On screen, a custom logo is the bytes the page verified, not the address loaded again.
+  const shown = useMemo(
+    () =>
+      content.logo && logo.status === "ok" && values.logo === "custom"
+        ? { ...content, logo: { ...content.logo, url: logo.preview } }
+        : content,
+    [content, logo, values.logo]
+  )
   const previews = useMemo(
     (): Record<Layout, string> => ({
-      side: signatureHtml(content, "side"),
-      stacked: signatureHtml(content, "stacked"),
-      compact: signatureHtml(content, "compact"),
+      side: signatureHtml(shown, "side"),
+      stacked: signatureHtml(shown, "stacked"),
+      compact: signatureHtml(shown, "compact"),
     }),
-    [content]
+    [shown]
   )
-  const html = previews[values.layout]
   const plain = useMemo(() => signatureText(content), [content])
 
   const change = (patch: Partial<SignatureValues>) => setValues((current) => ({ ...current, ...patch }))
@@ -357,7 +432,7 @@ export function SignaturePage({ accountId, user }: { accountId: string; user: { 
         <div className="@container">
           <div className="grid gap-5 @min-[900px]:grid-cols-[minmax(0,1fr)_340px] @min-[900px]:grid-rows-[auto_1fr] @min-[1100px]:grid-cols-[minmax(0,1fr)_380px]">
             <div className="min-w-0 @min-[900px]:col-start-1 @min-[900px]:row-start-1 @min-[900px]:[@media(min-height:900px)]:sticky @min-[900px]:[@media(min-height:900px)]:top-0 @min-[900px]:[@media(min-height:900px)]:z-10 @min-[900px]:[@media(min-height:900px)]:-mt-4 @min-[900px]:[@media(min-height:900px)]:bg-(--pn-bg) @min-[900px]:[@media(min-height:900px)]:pt-4">
-              <PreviewCard html={html} />
+              <PreviewCard html={previews[values.layout]} />
             </div>
             <div className="min-w-0 @min-[900px]:sticky @min-[900px]:top-4 @min-[900px]:col-start-2 @min-[900px]:row-span-2 @min-[900px]:row-start-1 @min-[900px]:max-h-[calc(100dvh-6rem)] @min-[900px]:self-start @min-[900px]:overflow-y-auto @min-[900px]:overscroll-contain @min-[900px]:rounded-(--pn-r-5) @min-[900px]:[scrollbar-width:thin]">
               <TemplateLibrary values={values} onScope={chooseScope} onForm={chooseForm} onToggle={toggleRole} />
@@ -433,7 +508,12 @@ function PreviewCard({ html }: { html: string }) {
       }
     >
       <div className="overflow-x-auto rounded-(--pn-r-4) border border-(--pn-line) bg-(--pn-muted) p-2">
+        {/*
+         * The person's own name and contacts: privacy mode blurs the frame, as its styles can't reach inside it. What
+         * Copy and Download take stays as it is.
+         */}
         <iframe
+          data-private=""
           ref={frame}
           title="Signature preview"
           // Same-origin lets the page measure the frame's height; with no `allow-scripts`, nothing in it runs.

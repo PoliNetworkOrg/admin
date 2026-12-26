@@ -44,7 +44,8 @@ function pick(start, ...ids) {
 }
 
 const presets = (signature) => signature.roles.map((line) => line.preset ?? line.title)
-const role = (title, detail = "", email = "") => ({ title, detail, email, preset: null })
+let lines = 0
+const role = (title, detail = "", email = "") => ({ id: `line-${++lines}`, title, detail, email, preset: null })
 
 void test("a first signature is PoliNetwork's, with the account's name and email and no role yet", () => {
   const start = initialValues(user)
@@ -116,7 +117,7 @@ void test("the form switches the templates' titles, and leaves titles changed by
   const masculine = pick(values(), "segretario", "socio")
   const titles = (signature) => signature.roles.map((line) => line.title)
   assert.deepEqual(titles(applyForm(masculine, "f")), ["Segretaria", "Socia"])
-  assert.equal(pick(applyForm(masculine, "f"), "lead-it").roles[1].title, "Team Lead")
+  assert.equal(pick(applyForm(masculine, "f"), "lead-it").roles[1].title, "Lead del team IT")
   const edited = { ...masculine, roles: [{ ...masculine.roles[0], title: "Segretario generale" }, masculine.roles[1]] }
   assert.deepEqual(titles(applyForm(edited, "f")), ["Segretario generale", "Socia"])
   assert.equal(pick(applyForm(values(), "f"), "tesoriere").roles[0].title, "Tesoriera")
@@ -143,6 +144,16 @@ void test("switching scope keeps the person's details and hand-written roles, an
   assert.equal(project.organization, "")
   assert.equal(project.logo, "monogram")
   assert.deepEqual(presets(project), ["Mentor"])
+  // A template's line the person changed stays when its scope goes, as a line of their own.
+  const edited = { ...mine, roles: [{ ...mine.roles[0], title: "Lead del team IT e Web" }, mine.roles[1]] }
+  const moved = applyScope(edited, "personal")
+  assert.deepEqual(
+    moved.roles.map((line) => [line.title, line.preset, line.id]),
+    [
+      ["Lead del team IT e Web", null, edited.roles[0].id],
+      ["Mentor", null, edited.roles[1].id],
+    ]
+  )
   const withLogo = { ...mine, logo: "custom", logoUrl: "https://example.org/logo.png" }
   assert.equal(applyScope(withLogo, "personal").logo, "custom")
 })
@@ -213,7 +224,7 @@ void test("the content lists the roles with their mailboxes, then the contacts i
   const content = signatureContent(
     values("polinetwork", {
       pronouns: "lei/sua",
-      roles: [role("Team Lead", "IT", "it@polinetwork.org"), role(""), role("Admin")],
+      roles: [role("Delegato", "Relazioni esterne", "it@polinetwork.org"), role(""), role("Admin")],
       phone: "+39 333 123 4567",
       linkedin: "maria-rossi",
       telegram: "@maria_rossi",
@@ -224,7 +235,7 @@ void test("the content lists the roles with their mailboxes, then the contacts i
   assert.deepEqual(
     content.roles.map((item) => [item.label, item.mailbox?.label ?? null]),
     [
-      ["Team Lead · IT", "it@polinetwork.org"],
+      ["Delegato, Relazioni esterne", "it@polinetwork.org"],
       ["Admin", null],
     ]
   )
@@ -281,7 +292,7 @@ void test("an office above the name keeps its mailbox beside the organization", 
   )
   assert.match(
     signatureText(content),
-    /^Segretaria\nMaria Rossi\nSocia\nPoliNetwork APS — direttivo@polinetwork\.org\n/
+    /^Segretaria\nMaria Rossi\nSocia\nPoliNetwork APS \(direttivo@polinetwork\.org\)\n/
   )
   for (const layout of LAYOUTS) {
     const html = signatureHtml({ ...content, logo: null }, layout)
@@ -347,18 +358,41 @@ void test("logo format verification uses the image bytes rather than the address
 })
 
 void test("logos keep their proportions: square at the layout's size, wide ones capped in width", () => {
-  assert.deepEqual(logoDimensions({ ratio: 1 }, "side", "medium"), { width: 72, height: 72 })
-  assert.deepEqual(logoDimensions({ ratio: 1 }, "side", "small"), { width: 54, height: 54 })
+  assert.deepEqual(logoDimensions({ ratio: 1 }, "side", "medium"), { width: 56, height: 56 })
+  assert.deepEqual(logoDimensions({ ratio: 1 }, "side", "small"), { width: 42, height: 42 })
   assert.deepEqual(logoDimensions({ ratio: 1 }, "compact", "large"), { width: 50, height: 50 })
-  assert.deepEqual(logoDimensions({ ratio: 2 }, "stacked", "medium"), { width: 96, height: 48 })
-  assert.deepEqual(logoDimensions({ ratio: 0.001 }, "side", "medium"), { width: 1, height: 72 })
-  assert.deepEqual(logoDimensions({ ratio: 6 }, "side", "medium"), { width: 180, height: 30 })
+  assert.deepEqual(logoDimensions({ ratio: 2 }, "stacked", "medium"), { width: 80, height: 40 })
+  assert.deepEqual(logoDimensions({ ratio: 0.001 }, "side", "medium"), { width: 1, height: 56 })
+  assert.deepEqual(logoDimensions({ ratio: 6 }, "side", "medium"), { width: 160, height: 27 })
 })
 
 void test("the name's color is a darker shade of the accent, and light accents are flagged", () => {
   assert.equal(nameColor(POLINETWORK_BLUE), "#092f60")
   assert.ok(contrastOnWhite(POLINETWORK_BLUE) > 4.5)
   assert.ok(contrastOnWhite("#ffeb3b") < 3)
+})
+
+void test("the design is quiet: no rules, bars or separator glyphs, and roles read as words", () => {
+  const signature = pick(values(), "vicepresidente", "lead-it", "admin")
+  const content = signatureContent({ ...signature, phone: "+39 333 123 4567", linkedin: "maria-rossi" })
+  assert.deepEqual(
+    content.roles.map((item) => item.label),
+    ["Vicepresidente", "Lead del team IT", "Admin dei gruppi Telegram"]
+  )
+  assert.equal(
+    signatureContent(pick(values(), "responsabile")).roles[0]?.label,
+    "Responsabile",
+    "an empty detail adds nothing"
+  )
+  const responsabile = pick(values(), "responsabile")
+  responsabile.roles[0].detail = "Progetti"
+  assert.equal(signatureContent(responsabile).roles[0].label, "Responsabile Progetti")
+  for (const layout of LAYOUTS) {
+    const html = signatureHtml(content, layout)
+    assert.doesNotMatch(html, /border-left|border-top|bgcolor="#1156ae"/, `${layout}: no rule or accent bar`)
+    assert.doesNotMatch(html, /·|\||•/, `${layout}: items are set apart by space, not glyphs`)
+  }
+  assert.doesNotMatch(signatureText(content), /·/)
 })
 
 void test("the HTML is email-safe in every layout and scope", () => {

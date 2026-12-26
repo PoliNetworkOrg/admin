@@ -284,7 +284,14 @@ container width, the preview, the templates and the path stack, and each stage t
 renders in a sandboxed `iframe`, so the dashboard's styles don't reach it.
 Templates that combine are toggle chips (`aria-pressed`, a check when on, filled with the accent): pressing one adds
 its line, pressing it again removes it, and past the limit it dims and says why rather than doing nothing. A choice
-between looks (layouts) shows each option drawn with the person's own content, scaled down in a sandboxed `iframe`.
+between looks (layouts) is a radio group (arrow keys move the choice) showing each option drawn with the person's own
+content, scaled down in a sandboxed `iframe`. Privacy mode can't reach inside a frame, so every frame showing personal
+data carries `data-private` and blurs.
+
+**Email signatures.** What the page produces follows the dashboard's restraint: hierarchy from size, weight and color
+alone. The name first, bold, in a dark shade of the accent; the roles in the accent; the organization, the mailboxes
+and the contacts smaller and quieter. No rules, bars or borders, and no glyph between items on a line (dots, pipes):
+space sets them apart. A few lines tall, with the logo beside the text at the height of the block.
 
 <!-- /coderabbit-ai-generated:v1 -->
 
