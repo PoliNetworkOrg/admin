@@ -220,12 +220,14 @@ const account: Service = {
       permission: "people:self",
       selfService: true,
     },
-    // Anyone in the dashboard: the signature is the person's to fill in, whatever their roles.
+    // PoliNetwork's people (admins, team members, soci), whatever their roles: the signature is theirs to fill in. An
+    // association's representative or a project owner without either signs for their own organization, not here.
     {
       id: "signature",
       title: "Email signature",
       icon: Signature,
       path: "/dashboard/account/signature",
+      anyPermission: ["admin:access", "people:self"],
       selfService: true,
     },
     { id: "security", title: "Sign-in & security", icon: KeyRound, path: "/dashboard/account", selfService: true },

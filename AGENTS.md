@@ -101,7 +101,7 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   from the backend. A secret draft (`secret`) is seen only by its creator and the members they add, permissions
   notwithstanding, and its procedure stays closed until the creator makes it visible (`drafts.reveal`, for good). Every PDF opens in `PdfDialog`. The editor connects to the collab service with a single-use ticket
   from a server function, never a token. UI copy is Italian. Details: `docs/regulations/README.md`.
-- **Email signature** (`src/features/signature/`, Account › Email signature, any dashboard user): a signature to
+- **Email signature** (`src/features/signature/`, Account › Email signature, `admin:access` or `people:self`): a signature to
   paste into Gmail, Outlook, Apple Mail or Thunderbird. Templates (Team, Admin, Direttivo, Carica, Socio, Personal) only
   fill in roles, organization, logo, layout and color; every field stays editable and nothing is checked against the
   person's roles. Personal takes the person's own logo (a public HTTPS PNG/JPG address: mail clients block uploads,
