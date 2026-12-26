@@ -5,7 +5,7 @@ dashboard does and lists every setting; [`docs/design.md`](docs/design.md) holds
 
 There are three ways to run it, with no sign-in in the first two:
 
-- **[Agent mode](#agent-mode)**: a fake administrator for UI work. People, Soci and Regolamenti serve fixtures.
+- **[Agent mode](#agent-mode)**: a fake administrator for UI work. People, Soci, Microsoft 365 › Members and Regolamenti serve fixtures.
   The dashboard can start with just `pnpm dev`. Pages that need the backend show an error without a token.
 - **[Agent mode with backend data](#agent-mode-with-backend-data)**: a token from the backend's stand-in for Auth
   supplies identity and permissions. Backend-backed pages, including Regolamenti when the account can open it,

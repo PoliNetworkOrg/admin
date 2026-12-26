@@ -78,10 +78,14 @@ void test("People's Soci pages open with soci:read, under the Soci group", async
 })
 
 void test("Microsoft 365 › Members needs azure:members:read alone", async () => {
-  const { canOpenPage, matchPath } = await nav()
-  const members = matchPath("/dashboard/azure/members")
-  assert.equal(canOpenPage(members, ["admin:access", "azure:members:read"], roles), true)
-  assert.equal(canOpenPage(members, ["admin:access", "azure:members:create"], roles), false)
+  const { canOpenPage, isDeepPage, matchPath, sectionFor } = await nav()
+  for (const path of ["/dashboard/azure/members", "/dashboard/azure/members/00000000-0000-4000-8000-000000000001"]) {
+    const match = matchPath(path)
+    assert.equal(sectionFor(match).id, "members", path)
+    assert.equal(canOpenPage(match, ["admin:access", "azure:members:read"], roles), true, path)
+    assert.equal(canOpenPage(match, ["admin:access", "azure:members:create"], roles), false, path)
+  }
+  assert.equal(isDeepPage(matchPath("/dashboard/azure/members/acc-1")), true)
 })
 
 void test("eSign keeps its routes, permission gates and counts", async () => {

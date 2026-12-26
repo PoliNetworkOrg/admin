@@ -16,6 +16,7 @@ count only once PoliNetwork Auth holds them (the record is linked and the role a
 | `soci:read`                                    | Soci › Register, Fees, socio pages                      | Read the Libro Soci, its activity, fees and uploaded receipts, and the Soci group's accounts without a record                          |
 | `soci:write`                                   | Same                                                    | Admit socio, Register existing socio, Edit, Change number, Confirm or Reject a receipt, Mark as paid                                   |
 | Socio: `people:self`, a Soci account           | My area's Socio card                                    | Upload transfer receipt, Complete your details (empty fields only)                                                                     |
+| `azure:members:read`                           | Microsoft 365 › Members, and each member's person page  | Read the directory. The person page adds the records of whoever holds `people:read` and `soci:read`, each in its own tab               |
 | `people:read` (mockup)                         | Census                                                  | None: an unconnected mockup with sample data (#138), to be rebuilt in Phase 3 (#145)                                                   |
 | Master Admin: all explicit permissions, P-0007 | All permitted sections                                  | All People mutations                                                                                                                   |
 

@@ -1,4 +1,5 @@
 import { romeDay } from "@/features/people/people-format"
+import type { AzureMember } from "@/lib/api/types"
 
 import { matchesBirthDate } from "./codice-fiscale"
 import { feeYearLabel, feeYearOf, MAX_RECEIPT_BYTES, renewalDeadline, RECEIPT_TYPES } from "./soci-fees"
@@ -434,6 +435,21 @@ export function fakeAccountSocio(entraObjectId: string): AccountSocio | null {
 /** The Microsoft 365 account of the socio who holds or held `number` (`AGENT_SOCIO`), or `null`. */
 export function fakeSocioAccount(number: string): string | null {
   return number === "none" ? null : (data().held.get(Number(number)) ?? null)
+}
+
+/** The accounts as Microsoft 365's directory lists them, with who is in the Soci group. */
+export function fakeSociAccounts(): AzureMember[] {
+  const { accounts, soci } = data()
+  return accounts.map(({ id, displayName, mail, givenName, surname, employeeId }) => ({
+    id,
+    displayName,
+    mail,
+    givenName,
+    surname,
+    employeeId,
+    isMember: soci.has(id),
+    assignedLicensesIds: soci.has(id) ? ["OFFICE_365"] : [],
+  }))
 }
 
 /**

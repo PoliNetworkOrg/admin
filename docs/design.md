@@ -224,6 +224,7 @@ renders the same `PageBar` (deep pages: with their `back`), so the title does no
 | Browser         | `wide`     | Categories root and nodes, tag page                            |
 | Tree            | `tree`     | Labels, Freshman guide                                         |
 | Record          | `record`   | Telegram user, website project                                 |
+| Person          | `record`   | A person, from People, Soci or Microsoft 365 Members           |
 | Workspace       | `record`   | New signature request (`PageContent fill`)                     |
 | Settings        | `settings` | Account                                                        |
 | Overview        | `overview` | Overview                                                       |
@@ -260,6 +261,24 @@ in session storage; search force-expands.
 then `SectionCard`s. The Telegram user puts recent messages and grants side by side from 1000px (1.55 : 1), with the
 audit log full width below; no summary tiles.
 
+**Person.** One page per person (`src/features/person/`), the same from every list they appear in, so where something is
+never depends on where it was opened. `RecordHeader`, then the identity card: how to reach them (PoliNetwork email,
+Contact email, Phone, Telegram, always in that order) over one tab per record (Volunteer, Socio, Accounts, History).
+A tab answers before it is opened: what it holds ("Capo Admin", "Active", "Microsoft 365, Telegram") and its most
+urgent state, with a dot only when that state is good, moving or wrong. Under the card, one record at a time; the list
+the page was opened from picks the first tab and Back, nothing else. Rules:
+
+- A contact is shown once, whichever record it comes from; two different ones each name their source. Pressing one
+  copies it (Telegram opens the chat).
+- "—" is a record that says there is none; "Not known" is no record that says; a contact or a tab the viewer may not
+  read is left out. A person no join finds is "No record found", never "not a volunteer" or "not a socio". A record
+  that only shares an address is a suggestion to open, never part of the page.
+- What can't be read says so where it is missing, with Try again, and turns off only the actions that need it.
+- What is settled or rarely needed is one closed line at the end of its card (`Disclosure`): past roles, earlier fee
+  years, Manage record.
+- Both rows are as many columns as cells from 860px of the card's width, two from 480px; on phones the contacts stack
+  and the tabs stay two by two, so all four show without scrolling sideways.
+
 **Workspace.** A page that fills the window instead of scrolling. `PageContent fill` makes its bottom padding the side
 gutter (24px), and `useFillHeight` sizes the workspace from its top down to it, at least 480px. From 900px of container
 width a document pane sits beside a 380px column (400px from 1040px); narrower, they stack and the page scrolls. The
@@ -290,7 +309,7 @@ backend counted, since the earlier ones are unknown, not zero. Every number come
 backend: no loader reads a list to count it.
 
 **States.** While a route loads, its `pendingComponent` renders `PageBar`, `PageContent` and the template's skeleton
-(`TableSkeleton`, `CardsSkeleton`, `RecordSkeleton`, `SettingsListSkeleton`, labelled "Loading {things}…"), so nothing
+(`TableSkeleton`, `CardsSkeleton`, `RecordSkeleton`, `PersonSkeleton`, `SettingsListSkeleton`, labelled "Loading {things}…"), so nothing
 shifts when data arrives. Empty uses `EmptyState` (page) or `SectionEmpty` (one card or slot), see §7. A failed loader
 renders the route error; pages that load parts independently (Overview, Account) show an inline warning with Retry
 instead.
@@ -782,21 +801,22 @@ Rules that the templates above don't imply.
 - **Account**: permissions are grouped by area (Dashboard, Telegram, WhatsApp, group labels, Microsoft 365, Web) with
   the service icon.
 - **People**: one record per person whether or not they have an account; Overview, Admins, Teams, Census and
-  Linking all open the same record (`/dashboard/people/$personId`). The record reads as one person: header, then
-  Account and, for `soci:read`, Socio side by side from 900px, then Roles and Past roles beside Contacts, Profile and
-  HR notes, then Activity. Overview and Admins filter by Telegram linked and, for `soci:read`, show a Socio column (the
+  Linking all open the same record (`/dashboard/people/$personId`), on the Person page (§3) with its Volunteer tab:
+  Roles and HR notes beside Profile from 1100px, alerts above. Overview and Admins filter by Telegram linked and, for `soci:read`, show a Socio column (the
   member number). Account status always shows a badge,
   Not linked included. Mobile list cards replace unlabelled column values with one line of role chips or status
   badges in the name cell. Dialogs that need fields and are destructive (End admin role, End membership, I'm leaving)
   use `FormDialog` with `tone="danger"`; plain confirmations stay `ConfirmDialog`. Delete record and Merge records are
-  also `FormDialog`s with `tone="danger"`, since each first shows the backend's dry run; they sit in a Manage record card
-  after Activity, Delete replaced by the reason when the record can't be deleted.
+  also `FormDialog`s with `tone="danger"`, since each first shows the backend's dry run; they sit in a closed Manage record card
+  at the end of the Volunteer tab, Delete replaced by the reason when the record can't be deleted.
 - **Soci › Register** (`docs/people/soci.md`): the Libro Soci, one record per admission. Status segments (Active /
   Ended / All) scope the table; Number leads on desktop, the name on mobile. Alerts above the table list the Soci
   group's accounts without a record (with Register) and each kind of mismatch, and a Fee filter menu narrows by this
-  year's fee. From 24 December to 6 January, one more alert has Send greetings, for `soci:write`. Rows open the socio page (`/dashboard/people/soci/$number`), a deep page with Edit, Change number, a
-  Volunteer roles row in the account card linking to the person page (for `people:read`) and a Fees card (one row per fee year, View receipt or Review, Mark as paid; the card's Mark as paid also opens a year
-  that has no fee yet).
+  year's fee. From 24 December to 6 January, one more alert has Send greetings, for `soci:write`. Rows open the Person page (§3, `/dashboard/people/soci/$number`) on its Socio tab: Fees (one row per fee year still open and
+  this year's, View receipt or Review, Mark as paid; the settled years are one closed line; the card's Mark as paid also
+  opens a year that has no fee yet) beside the Register entry with Change number and Edit.
+- **Microsoft 365 › Members**: rows, and a group's members when the directory lists them, open the Person page on its
+  Accounts tab.
 - **Soci › Fees** (`docs/people/soci.md`): a queue for one fee year (the Year menu, `?year=`), receipts to review first:
   segments To review / Due / Paid / Exempt with totals, and the To review count in the panel. The row's first action is
   Review for a receipt to review, an empty slot otherwise, then Mark as paid. Review is an `lg` `FormDialog` with the

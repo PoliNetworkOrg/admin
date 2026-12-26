@@ -7,7 +7,7 @@ import { getAzureMembers } from "@/features/azure/azure.functions"
 import { AzureMembersPage } from "@/features/azure/members-page"
 import { hasPermission } from "@/server/permissions"
 
-export const Route = createFileRoute("/dashboard/azure/members")({
+export const Route = createFileRoute("/dashboard/azure/members/")({
   validateSearch: z.object({ q: z.string().optional() }),
   beforeLoad: ({ context }) => {
     if (!hasPermission(context.permissions, "azure:members:read")) throw redirect({ to: "/unauthorized" })

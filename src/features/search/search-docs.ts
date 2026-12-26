@@ -148,7 +148,7 @@ export function m365AccountDocs(members: readonly AzureMember[]): SearchDoc[] {
     keys: texts(member.mail, member.employeeId),
     words: line(member.givenName, member.surname),
     facts: facts({ label: "Object ID", value: member.id, id: true }),
-    path: searchedPath("/dashboard/azure/members", member.mail ?? member.displayName ?? member.id),
+    path: `/dashboard/azure/members/${encodeURIComponent(member.id)}`,
   }))
 }
 

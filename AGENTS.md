@@ -47,17 +47,28 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   `azure:groups:read`, both read-only. Group membership is never edited from the dashboard: admitting a socio (People ›
   Soci) adds only that socio's account to Soci, new or existing, from which the IdP derives the Socio role, so adding or
   removing anyone in a group would grant or revoke IdP roles. Nothing else about users or groups can be edited from
-  Microsoft 365's pages.
+  Microsoft 365's pages. Read the directory through `listDirectory(context)` (`azure.api.server.ts`), which serves the
+  People and Soci fakes' accounts in agent mode.
+- **Person page** (`src/features/person/`): one page per person, the same from People (`/dashboard/people/$personId`),
+  Soci (`/dashboard/people/soci/$number`) and Microsoft 365 › Members (`/dashboard/azure/members/$memberId`); the
+  route only picks the first tab and Back (`PersonOrigin`). `person-view.server.ts` joins the records through the
+  PoliNetwork APS account linked in PoliNetwork Auth, never by name, each only for its permission: a facet is `found`,
+  `none` (looked up, nothing), `unmatched` (can't tell) or `failed` (its tab says so, the page stays), and absent when
+  the viewer may not read it. A record that only shares the account's address is `suggested`, a link to check by hand:
+  never merge on an address. The page's lists are `null` when unread, and what needs them turns off. `person-view.ts` is pure (contacts, tab summaries, one history) and tested in
+  `tests/person-view.test.mjs`: what the page says about a person belongs there. New information about a person goes
+  in the panel of the record it comes from (`volunteer-panel`, `socio-panel`, `accounts-panel`), never in a page of its
+  own. `getPerson` and `getSocio` stay for the MCP.
 - **People** (`src/features/people/`): every page reads and writes through `peopleApi(context)`, which calls the
   backend's `people.*` through the typed client (types in `types.ts`, inputs in `people.validation.ts`) and, in agent mode, uses the
   in-memory fake (`AGENT_PERMISSIONS`, `AGENT_PERSON` pick the viewer). A person's roles are assignments (Admin, Capo
   Admin, team member or Lead, nothing else): `pending` until the record is linked to an account, then held by
   PoliNetwork Auth, which may refuse a change; pages show each assignment's status and Auth's refusal word for word.
   A record's profile is its course (from the backend's Politecnico course list, `people.courses.list`), campus, other
-  associations and student representative seats; associations and seats need `people:read`. The person page reads as
-  one person: the linked account's `identity` from Auth (name, self-declared or not, email, Telegram, PoliNetwork APS),
-  then for `soci:read` the `socio` the backend joins through that account's PoliNetwork APS (never stored, never by
-  name), then People's sections; the socio page links back with `person` for `people:read`, and Overview and Admins add
+  associations and student representative seats; associations and seats need `people:read`. A record
+  carries the linked account's `identity` from Auth (name, self-declared or not, email, Telegram, PoliNetwork APS) and,
+  for `soci:read`, the `socio` the backend joins through that account's PoliNetwork APS (never stored, never by
+  name); a socio carries its `person` for `people:read`, and Overview and Admins add
   `socioNumber` for `soci:read` (agent mode joins the two fakes the same way, `SOCI_ACCOUNTS` in the People fixtures).
   `people:write` edits records, admins and invites, and merges duplicates (`MergeRecordsDialog`; `people:link` too when
   a link moves), `people:appoint` Capo Admins and Leads, `people:link` links and unlinks by hand, `people:delete`

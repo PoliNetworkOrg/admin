@@ -199,6 +199,10 @@ void test("a result opens the record itself, or its list on that one record", ()
     { id: "x", displayName: "Direttivo", mailAddress: "direttivo@example.org", members: [] },
   ])
   assert.equal(microsoft.path, "/dashboard/azure/groups?q=direttivo%40example.org")
+  const [account] = docs.m365AccountDocs([
+    { id: "a1", displayName: "Ada Neri", mail: "ada.neri@example.org", givenName: null, surname: null },
+  ])
+  assert.equal(account.path, "/dashboard/azure/members/a1")
 })
 
 void test("documents that aren't public are marked, for privacy mode", () => {
