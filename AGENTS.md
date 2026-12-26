@@ -101,6 +101,12 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   from the backend. A secret draft (`secret`) is seen only by its creator and the members they add, permissions
   notwithstanding, and its procedure stays closed until the creator makes it visible (`drafts.reveal`, for good). Every PDF opens in `PdfDialog`. The editor connects to the collab service with a single-use ticket
   from a server function, never a token. UI copy is Italian. Details: `docs/regulations/README.md`.
+- **Email signature** (`src/features/signature/`, Account › Email signature, `admin:access` or `people:self`): a signature to
+  paste into Gmail, Outlook, Apple Mail or Thunderbird. Templates (Team, Admin, Direttivo, Carica, Socio, Personal) only
+  fill in roles, organization, logo, layout and color; every field stays editable and nothing is checked against the
+  person's roles. Personal takes the person's own logo (a public HTTPS PNG/JPG address: mail clients block uploads,
+  `data:` URIs and SVG). Name and email start from the account; the browser remembers the rest (`localStorage`). No
+  server functions. `signature.ts` builds the email-safe HTML (tables, inline styles, sized images) and is unit-tested.
 - **Audit log** (`src/features/audit-log/`, `audit:read`): the backend's `audit.list`, every change made through it.
   `audit-labels.ts` names each recorded action and target type; a new backend mutation without a name reads from its
   path, so add its label there.
