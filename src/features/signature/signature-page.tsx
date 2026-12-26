@@ -8,16 +8,24 @@ import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 import {
-  applyTemplate,
+  applyForm,
+  applyScope,
   checkLogoUrl,
   fieldOrder,
   type FieldId,
+  type Form,
+  FORMS,
   initialValues,
+  type Layout,
   LAYOUTS,
   logoMediaType,
   LOGO_SIZES,
   LOGO_SOURCES,
   MAX_ROLES,
+  presetBlocked,
+  type RolePreset,
+  type Scope,
+  SCOPES,
   type SignatureErrors,
   type SignatureValues,
   type Stage,
@@ -28,22 +36,22 @@ import {
   signatureDocument,
   signatureHtml,
   signatureText,
-  TEMPLATE_IDS,
-  type TemplateId,
+  togglePreset,
   validate,
   webUrl,
 } from "./signature"
-import { ContactFields, type FieldRefs, InfoFields, StyleFields, TemplatePicker } from "./signature-form"
+import { ContactFields, type FieldRefs, InfoFields, StyleFields, TemplateLibrary } from "./signature-form"
 
 /**
  * The signature this browser remembers between visits, so coming back to change one detail doesn't mean filling it
  * all in again. It stays on this device; Start over forgets it.
  */
-const draftKey = (accountId: string) => `pn-email-signature:v3:${accountId}`
+const draftKey = (accountId: string) => `pn-email-signature:v4:${accountId}`
 
-const roleSchema = z.object({ title: z.string(), detail: z.string() })
+const roleSchema = z.object({ title: z.string(), detail: z.string(), email: z.string(), preset: z.string().nullable() })
 const storedSchema = z.object({
-  template: z.enum(TEMPLATE_IDS),
+  scope: z.enum(SCOPES),
+  form: z.enum(FORMS),
   layout: z.enum(LAYOUTS),
   name: z.string(),
   pronouns: z.string(),
@@ -137,9 +145,10 @@ function useLogo(values: Pick<SignatureValues, "logo" | "logoUrl">): LogoState {
 }
 
 /**
- * Account › Email signature: a signature for any mail client, from a template (Team, Admin, Direttivo, Carica, Socio,
- * or a personal one with the person's own logo). Every field is the person's to fill in; nothing is checked against
- * their roles. The name and email start from their account.
+ * Account › Email signature: a signature for any mail client, for PoliNetwork, a project or oneself, from the role
+ * templates the person picks (they combine: Presidente and Team Lead · IT, Socia and Admin), each with its reference
+ * mailbox. Every field is the person's to fill in; nothing is checked against their roles. The name and email start
+ * from their account.
  */
 export function SignaturePage({ accountId, user }: { accountId: string; user: { name: string; email: string } }) {
   const [values, setValues] = useState(() => initialValues(user))
@@ -172,14 +181,23 @@ export function SignaturePage({ accountId, user }: { accountId: string; user: { 
   }, [accountId, restored, values])
 
   const logo = useLogo(values)
+  // Until a custom logo is verified, the preview shows the initials in its place; copying waits for the logo.
   const content = useMemo(
     () =>
       values.logo === "custom" && logo.status !== "ok"
-        ? signatureContent({ ...values, logo: "none" })
+        ? signatureContent({ ...values, logo: "monogram" })
         : signatureContent(values, logo.status === "ok" ? logo.ratio : undefined),
     [values, logo]
   )
-  const html = useMemo(() => signatureHtml(content, values.layout), [content, values.layout])
+  const previews = useMemo(
+    (): Record<Layout, string> => ({
+      side: signatureHtml(content, "side"),
+      stacked: signatureHtml(content, "stacked"),
+      compact: signatureHtml(content, "compact"),
+    }),
+    [content]
+  )
+  const html = previews[values.layout]
   const plain = useMemo(() => signatureText(content), [content])
 
   const change = (patch: Partial<SignatureValues>) => setValues((current) => ({ ...current, ...patch }))
@@ -278,9 +296,24 @@ export function SignaturePage({ accountId, user }: { accountId: string; user: { 
     setTimeout(() => URL.revokeObjectURL(url), 0)
   }
 
-  const chooseTemplate = (template: TemplateId) => {
-    setValues((current) => applyTemplate(current, template))
+  const chooseScope = (scope: Scope) => {
+    if (scope === values.scope) return
+    setValues((current) => applyScope(current, scope))
     setErrors({})
+  }
+
+  const chooseForm = (form: Form) => setValues((current) => applyForm(current, form))
+
+  /** Adds or removes a role template; one whose detail is the person's to write opens it, ready to type. */
+  const toggleRole = (preset: RolePreset) => {
+    if (presetBlocked(values, preset.id)) {
+      appToast.error(`Up to ${MAX_ROLES} roles: remove one first.`)
+      return
+    }
+    const next = togglePreset(values, preset.id)
+    setValues(next)
+    const index = next.roles.findIndex((line) => line.preset === preset.id)
+    if (index !== -1 && preset.askDetail && next.roles[index]?.detail.trim() === "") showField(`role-${index}-detail`)
   }
 
   const startOver = () => {
@@ -316,18 +349,20 @@ export function SignaturePage({ accountId, user }: { accountId: string; user: { 
       />
       <PageContent>
         {/*
-         * Wide: the preview over the guided path, the template beside both. Narrow: the preview, the template, then
-         * the path. The wide layout keeps the stage height stable.
+         * Wide: the preview over the guided path, the templates beside both. The templates keep their place and scroll
+         * on their own, so the preview stays in sight while roles are picked; in a window at least 900px tall the
+         * preview also stays at the top while the path scrolls under it. Narrow: the preview, the templates, then the
+         * path. The wide layout keeps the stage height stable.
          */}
         <div className="@container">
-          <div className="grid gap-5 @min-[900px]:grid-cols-[minmax(0,1fr)_340px] @min-[1100px]:grid-cols-[minmax(0,1fr)_380px]">
-            <div className="min-w-0 @min-[900px]:col-start-1 @min-[900px]:row-start-1">
+          <div className="grid gap-5 @min-[900px]:grid-cols-[minmax(0,1fr)_340px] @min-[900px]:grid-rows-[auto_1fr] @min-[1100px]:grid-cols-[minmax(0,1fr)_380px]">
+            <div className="min-w-0 @min-[900px]:col-start-1 @min-[900px]:row-start-1 @min-[900px]:[@media(min-height:900px)]:sticky @min-[900px]:[@media(min-height:900px)]:top-0 @min-[900px]:[@media(min-height:900px)]:z-10 @min-[900px]:[@media(min-height:900px)]:-mt-4 @min-[900px]:[@media(min-height:900px)]:bg-(--pn-bg) @min-[900px]:[@media(min-height:900px)]:pt-4">
               <PreviewCard html={html} />
             </div>
-            <div className="min-w-0 @min-[900px]:col-start-2 @min-[900px]:row-span-2 @min-[900px]:row-start-1 @min-[900px]:self-start">
-              <TemplatePicker value={values.template} onTemplate={chooseTemplate} />
+            <div className="min-w-0 @min-[900px]:sticky @min-[900px]:top-4 @min-[900px]:col-start-2 @min-[900px]:row-span-2 @min-[900px]:row-start-1 @min-[900px]:max-h-[calc(100dvh-6rem)] @min-[900px]:self-start @min-[900px]:overflow-y-auto @min-[900px]:overscroll-contain @min-[900px]:rounded-(--pn-r-5) @min-[900px]:[scrollbar-width:thin]">
+              <TemplateLibrary values={values} onScope={chooseScope} onForm={chooseForm} onToggle={toggleRole} />
             </div>
-            <div className="min-w-0 @min-[900px]:col-start-1 @min-[900px]:row-start-2">
+            <div className="min-w-0 @min-[900px]:col-start-1 @min-[900px]:row-start-2 @min-[900px]:self-start">
               <GuidedPath
                 stage={stage}
                 invalid={new Set(fieldOrder(values).flatMap((field) => (errors[field] ? [stageOf(field)] : [])))}
@@ -337,7 +372,7 @@ export function SignaturePage({ accountId, user }: { accountId: string; user: { 
                 stages={{
                   you: <InfoFields {...fieldProps} />,
                   contacts: <ContactFields {...fieldProps} />,
-                  style: <StyleFields {...fieldProps} logoStatus={logo.status} />,
+                  style: <StyleFields {...fieldProps} logoStatus={logo.status} previews={previews} />,
                   install: (
                     <InstallSteps
                       onCopyHtml={() => void copyText("html", html, "HTML code copied.")}

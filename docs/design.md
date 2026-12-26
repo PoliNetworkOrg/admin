@@ -282,6 +282,9 @@ the card keeps its height as you move between stages. In a window 900px tall, lo
 with several roles and contacts) can extend the preview and require scrolling to reach Back and Next. Below 900px of
 container width, the preview, the templates and the path stack, and each stage takes only its own height. The preview
 renders in a sandboxed `iframe`, so the dashboard's styles don't reach it.
+Templates that combine are toggle chips (`aria-pressed`, a check when on, filled with the accent): pressing one adds
+its line, pressing it again removes it, and past the limit it dims and says why rather than doing nothing. A choice
+between looks (layouts) shows each option drawn with the person's own content, scaled down in a sandboxed `iframe`.
 
 <!-- /coderabbit-ai-generated:v1 -->
 
