@@ -1,4 +1,5 @@
 import { portalApi, portalEventsApi } from "@/features/association-portal/portal.api.server"
+import { listDirectory } from "@/features/azure/azure.api.server"
 import { peopleApi } from "@/features/people/people.api.server"
 import { projectPortalApi } from "@/features/project-portal/project-portal.api.server"
 import { regulationsApi } from "@/features/regulations/regulations.api.server"
@@ -50,7 +51,7 @@ async function groupsWithLabels(backend: BackendClient): Promise<GroupWithLabels
 const SOURCES = {
   people: async (context) => peopleDocs(await (await peopleApi(context)).listPeople()),
   soci: async (context) => sociDocs((await (await sociApi(context)).list()).members),
-  "m365-accounts": async ({ backend }) => m365AccountDocs(await backend.azure.members.getAll.query()),
+  "m365-accounts": async (context) => m365AccountDocs(await listDirectory(context)),
   "telegram-groups": async ({ backend }) =>
     telegramGroupDocs(...(await Promise.all([backend.tg.groups.getAll.query(), groupsWithLabels(backend)]))),
   "whatsapp-groups": async ({ backend }) =>

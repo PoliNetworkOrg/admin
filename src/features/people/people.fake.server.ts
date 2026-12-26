@@ -423,6 +423,13 @@ export function fakeVolunteerOf(entraObjectId: string): Volunteer | null {
   }
 }
 
+/** The PoliNetwork APS accounts linked to the sample sign-in accounts, for agent mode's Microsoft 365 directory. */
+export function fakeAssociationAccounts() {
+  return data().directory.flatMap(({ entraObjectId, name, email }) =>
+    entraObjectId ? [{ id: entraObjectId, name, mail: email }] : []
+  )
+}
+
 /** History that shows a record was linked to an account at some point, as the backend reads it. */
 const LINK_HISTORY = /^(Linked account|Unlinked account|Account merged in PoliNetwork Auth|Absorbed P-)|moved here$/
 const INSTEAD = "End their roles instead, or merge the record into the right one."

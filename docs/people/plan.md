@@ -27,7 +27,7 @@ src/features/people/
   census-import.server.ts     server-side checks on the uploaded Forms export
   people-format.ts            display helpers (labels, years, roles)
   people-ui.tsx, people-hooks.ts  shared People components and hooks
-  overview-page.tsx, person-page.tsx, members-page.tsx, admins-page.tsx, teams-page.tsx, census-page.tsx,
+  overview-page.tsx, members-page.tsx, admins-page.tsx, teams-page.tsx, census-page.tsx,
   import-wizard.tsx, linking-page.tsx, capo-page.tsx, my-area-page.tsx
   *-dialog.tsx, *-dialogs.tsx  person, notes, account, link, census answers, member, admin, team and My area dialogs
 src/routes/dashboard/people/  index (overview), $personId, members, admins, teams/index, teams/$teamId,
@@ -265,6 +265,11 @@ Newest last. One line per commit or session: date, what was done, what is next.
   Telegram filter and a Socio column (`soci:read`). Agent mode joins the People and Soci fakes through
   `SOCI_ACCOUNTS`. Previewed with all permissions, People without `soci:read`, and Soci without `people:read`. Next:
   My area's setup checklist (#194), on `me.get`'s `identity`.
+
+- 2026-12-25: one page per person, from every list. People, Soci › Register and Microsoft 365 › Members (which opened
+  nothing) all open `PersonPage` in `src/features/person/`, which replaces the person and socio pages: contacts and four
+  tabs that say where each record stands before they are opened (Volunteer, Socio, Accounts, History). The backend is
+  unchanged. Agent mode gains a Microsoft 365 directory from the People and Soci fakes.
 
 ### Next: local Libro Soci import preview
 

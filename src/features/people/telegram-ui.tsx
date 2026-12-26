@@ -2,7 +2,6 @@ import { Send } from "lucide-react"
 import type { ReactNode } from "react"
 
 import {
-  buttonMotion,
   IconButton,
   PlatformGlyph,
   Sensitive,
@@ -10,7 +9,6 @@ import {
   usePrivacy,
   useUnlessPrivate,
 } from "@/components/primitives"
-import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 import { telegramLabel, telegramUrl } from "./people-format"
@@ -84,23 +82,5 @@ export function OpenInTelegramButton({ name, telegram }: { name: string; telegra
       nativeButton={false}
       render={<SensitiveLink href={telegramUrl(telegram)} {...telegramLinkProps(telegram)} />}
     />
-  )
-}
-
-/** The person page's "Open in Telegram" button, disabled in privacy mode. */
-export function OpenPersonInTelegram({ telegram }: { telegram: NonNullable<Telegram> }) {
-  const { privacy } = usePrivacy()
-  return (
-    <Button
-      size="sm"
-      variant="ghost"
-      className={buttonMotion}
-      disabled={privacy}
-      nativeButton={false}
-      render={<SensitiveLink href={telegramUrl(telegram)} {...telegramLinkProps(telegram)} />}
-    >
-      <Send data-icon="inline-start" />
-      Open in Telegram
-    </Button>
   )
 }

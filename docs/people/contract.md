@@ -181,7 +181,7 @@ rows ("112 invites will be sent. 1 skipped: …"), then the real call for the ro
 row by row. Invites say how long the outbox takes and link to Linking › Invites, which shows each email's status; Make
 admin and Add to team follow `batches.get` while the results are open.
 
-**Delete record and Merge records** (#196). The person page ends with a Manage record card. With `people:write`, Merge
+**Delete record and Merge records** (#196). The person page's Volunteer tab ends with a Manage record card. With `people:write`, Merge
 with another record… opens `MergeRecordsDialog`: pick the other record (likely duplicates suggested: the same name or
 contact email, and records Auth created), choose which one stays (by default the one HR made over the one Auth created),
 then the dry run's preview side by side, then Merge records. A pair linked to different accounts, or a link that would

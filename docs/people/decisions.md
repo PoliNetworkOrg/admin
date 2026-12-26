@@ -84,7 +84,7 @@ Known prototype defects to not reproduce:
 - **Telegram comes only from the linked account** (#195, owner's decision; PoliNetworkOrg/backend#172). People shows
   the Telegram account the person linked in PoliNetwork Auth, verified by Telegram's sign-in and kept current by the
   bot; the typed username was only ever for reference and is gone, unmigrated, and no form or MCP operation asks for
-  it. Everywhere a Telegram value appears (person page's Account card, My area's record, contacts and roster, Overview
+  it. Everywhere a Telegram value appears (the person page's contacts and Accounts tab, My area's record, contacts and roster, Overview
   and Admins columns and their Open in Telegram row actions, Teams' roster, Telegram › Capo Admin) it is `@username`,
   or "ID {id}" when the account has no username, and a muted "Not linked" when there is none, never an empty cell (in My area's People to contact, which has no
   column header, "Telegram not linked"). On
@@ -93,15 +93,20 @@ Known prototype defects to not reproduce:
   association's people as one person with one PoliNetwork Auth account, which holds their volunteer roles (People),
   their socio record if any (Soci) and their verified Telegram. People and Soci share no key and the dashboard stores
   none: the backend joins them at read time, record → linked account → its PoliNetwork APS (Microsoft 365) account →
-  Libro Soci entry, never by name. The person page reads as that one person: the header (name, roles), the Account
-  card (Auth's name, "self-declared" next to it unless it comes from PoliNetwork APS, email, Telegram with Open in
-  Telegram, PoliNetwork APS linked or not, and how, when and by whom the record was linked), the Socio card for
-  `soci:read` (member number, status, admission, this year's fee, Open socio record), then People's own sections
-  (roles, contacts, profile, notes, history). A socio's page has a Volunteer roles row linking back for `people:read`,
-  and Overview and Admins add a Socio column (member number) for `soci:read`. A record whose account has no
-  PoliNetwork APS linked says the person might still be a socio, and that linking their association account would show
-  it: "no socio" from the join is never proof. Each piece needs its permission; the backend leaves out what the viewer
-  may not read, so its absence says nothing.
+  Libro Soci entry, never by name. Overview and Admins add a Socio column (member number) for `soci:read`. A record
+  whose account has no PoliNetwork APS linked says the person might still be a socio, and that linking their association
+  account would show it: "no socio" from the join is never proof. Each piece needs its permission; the backend leaves
+  out what the viewer may not read, so its absence says nothing.
+- **One page per person** (owner's decision, 25 December 2026). Someone with more than one role is in more than one
+  list, and every list opens the same page: `/dashboard/people/$personId`, `/dashboard/people/soci/$number` and
+  `/dashboard/azure/members/$memberId` render `PersonPage` (`src/features/person/`), which puts the People record, the
+  Libro Soci entry and the Microsoft 365 account side by side, one tab each, with both histories in one. The address
+  says where the page was opened from: it picks the first tab (`?tab=` keeps the one in view) and where Back leads.
+  There is no address "of the person", because nothing identifies one across the three: the joins above do, at read
+  time. A Microsoft 365 account finds its People record only through its register entry, since the backend tells
+  which Microsoft 365 account is behind a record's sign-in only there. For one that isn't a socio's, `people:link` gets
+  the record with the same address as a suggestion to open and check: an address can pass from one person to another,
+  so it is never shown as theirs. A record that can't be read fails in its own tab, never the page.
 - **My area's setup checklist** (#194, owner's decision: the choices live in the backend, per account). "Set up your
   account" opens My area, above everything else, for a linked record ("Account linked", done), a socio without a
   record and an account with neither. Telegram is done when `me.access` has a Telegram ID; PoliNetwork APS ("If you're
@@ -115,8 +120,8 @@ Known prototype defects to not reproduce:
   `checklist.doneSince`. The choices are `me.updateChecklist` (`people:self`), kept per account, so they follow the
   person across devices and survive an account merge. Sign-in & security's Link Telegram uses the same `/link`, coming
   back there.
-- People with no active role stay in Overview as muted rows; the Role filter has "No roles". Their record shows a
-  neutral alert: the record stays for history and future census campaigns.
+- People with no active role stay in Overview as muted rows; the Role filter has "No roles". Their page
+  says "No current roles", with the past ones one click away: the record stays for history and future census campaigns.
 
 ## Per page
 
@@ -124,11 +129,10 @@ Known prototype defects to not reproduce:
   Last census reads "year · answer" and falls back to the last answered year. Row actions: Send invite (only while not
   linked; linked rows keep an empty slot so icons align) and Link account (while not linked). The row itself opens the record, so no menu repeats it. Columns hide
   by priority: Capo Admin, then Last census, then Teams.
-- **Person record**: two columns from 1100px (1.55 : 1): left Profile, Admin, Teams, Census history; right Account,
-  Member, Consents, HR notes. Activity full width below. Discrepancies are warning `InlineAlert`s above the cards, each
-  with the action that fixes it. Account actions follow the state: Not linked → Send invite + Link account; Invite sent
-  → Resend invite + Link account; Linked → Unlink. Header outline action "Add role". Capo Admins and Team Leads do not
-  open full records.
+- **Person page**: the identity card over one tab per record (`docs/design.md` §3). Discrepancies are warning
+  `InlineAlert`s above the tab's cards. Account actions, in the Accounts tab, follow the state: Not linked → Send invite
+  - Link account; Invite sent → Resend invite + Link account; Linked → Unlink. "Add role" is the Roles card's action.
+    Capo Admins and Team Leads do not open full records.
 - **Member register**: status is the scope control (All / Active / Suspended / Expired / Former), fee a filter. Number
   is the first, sortable column; on mobile the name leads the card. Change member number is a confirmation with the
   field and the consequence (the Microsoft 365 account's member ID changes too). Export confirms first. HR sees no

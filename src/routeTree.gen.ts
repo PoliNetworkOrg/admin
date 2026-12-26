@@ -31,7 +31,6 @@ import { Route as DashboardAssociationsIdRouteImport } from './routes/dashboard/
 import { Route as DashboardAssociationsCreditsRouteImport } from './routes/dashboard/associations/credits'
 import { Route as DashboardAuditLogIndexRouteImport } from './routes/dashboard/audit-log/index'
 import { Route as DashboardAzureGroupsRouteImport } from './routes/dashboard/azure/groups'
-import { Route as DashboardAzureMembersRouteImport } from './routes/dashboard/azure/members'
 import { Route as DashboardEsignDrivesRouteImport } from './routes/dashboard/esign/drives'
 import { Route as DashboardEsignFilesRouteImport } from './routes/dashboard/esign/files'
 import { Route as DashboardEsignInboxRouteImport } from './routes/dashboard/esign/inbox'
@@ -67,6 +66,8 @@ import { Route as DashboardAssociationsEventsIndexRouteImport } from './routes/d
 import { Route as DashboardAssociationsEventsEventIdRouteImport } from './routes/dashboard/associations/events/$eventId'
 import { Route as DashboardAssociationsPromotionsIndexRouteImport } from './routes/dashboard/associations/promotions/index'
 import { Route as DashboardAssociationsPromotionsPromotionIdRouteImport } from './routes/dashboard/associations/promotions/$promotionId'
+import { Route as DashboardAzureMembersIndexRouteImport } from './routes/dashboard/azure/members/index'
+import { Route as DashboardAzureMembersMemberIdRouteImport } from './routes/dashboard/azure/members/$memberId'
 import { Route as DashboardEsignRequestsIndexRouteImport } from './routes/dashboard/esign/requests/index'
 import { Route as DashboardEsignRequestsRequestIdRouteImport } from './routes/dashboard/esign/requests/$requestId'
 import { Route as DashboardPeopleCensusIndexRouteImport } from './routes/dashboard/people/census/index'
@@ -203,11 +204,6 @@ const DashboardAuditLogIndexRoute = DashboardAuditLogIndexRouteImport.update({
 const DashboardAzureGroupsRoute = DashboardAzureGroupsRouteImport.update({
   id: '/azure/groups',
   path: '/azure/groups',
-  getParentRoute: () => DashboardRoute,
-} as any)
-const DashboardAzureMembersRoute = DashboardAzureMembersRouteImport.update({
-  id: '/azure/members',
-  path: '/azure/members',
   getParentRoute: () => DashboardRoute,
 } as any)
 const DashboardEsignDrivesRoute = DashboardEsignDrivesRouteImport.update({
@@ -396,6 +392,18 @@ const DashboardAssociationsPromotionsPromotionIdRoute =
     path: '/associations/promotions/$promotionId',
     getParentRoute: () => DashboardRoute,
   } as any)
+const DashboardAzureMembersIndexRoute =
+  DashboardAzureMembersIndexRouteImport.update({
+    id: '/azure/members/',
+    path: '/azure/members/',
+    getParentRoute: () => DashboardRoute,
+  } as any)
+const DashboardAzureMembersMemberIdRoute =
+  DashboardAzureMembersMemberIdRouteImport.update({
+    id: '/azure/members/$memberId',
+    path: '/azure/members/$memberId',
+    getParentRoute: () => DashboardRoute,
+  } as any)
 const DashboardEsignRequestsIndexRoute =
   DashboardEsignRequestsIndexRouteImport.update({
     id: '/esign/requests/',
@@ -565,7 +573,6 @@ export interface FileRoutesByFullPath {
   '/dashboard/associations/$id': typeof DashboardAssociationsIdRoute
   '/dashboard/associations/credits': typeof DashboardAssociationsCreditsRoute
   '/dashboard/azure/groups': typeof DashboardAzureGroupsRoute
-  '/dashboard/azure/members': typeof DashboardAzureMembersRoute
   '/dashboard/esign/drives': typeof DashboardEsignDrivesRoute
   '/dashboard/esign/files': typeof DashboardEsignFilesRoute
   '/dashboard/esign/inbox': typeof DashboardEsignInboxRoute
@@ -603,6 +610,7 @@ export interface FileRoutesByFullPath {
   '/api/esign/agent/$': typeof ApiEsignAgentSplatRoute
   '/dashboard/associations/events/$eventId': typeof DashboardAssociationsEventsEventIdRoute
   '/dashboard/associations/promotions/$promotionId': typeof DashboardAssociationsPromotionsPromotionIdRoute
+  '/dashboard/azure/members/$memberId': typeof DashboardAzureMembersMemberIdRoute
   '/dashboard/esign/requests/$requestId': typeof DashboardEsignRequestsRequestIdRoute
   '/dashboard/people/census/$campaignId': typeof DashboardPeopleCensusCampaignIdRoute
   '/dashboard/people/soci/$number': typeof DashboardPeopleSociNumberRoute
@@ -616,6 +624,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/web/tags/$tag': typeof DashboardWebTagsTagRoute
   '/dashboard/associations/events/': typeof DashboardAssociationsEventsIndexRoute
   '/dashboard/associations/promotions/': typeof DashboardAssociationsPromotionsIndexRoute
+  '/dashboard/azure/members/': typeof DashboardAzureMembersIndexRoute
   '/dashboard/esign/requests/': typeof DashboardEsignRequestsIndexRoute
   '/dashboard/people/census/': typeof DashboardPeopleCensusIndexRoute
   '/dashboard/people/soci/': typeof DashboardPeopleSociIndexRoute
@@ -649,7 +658,6 @@ export interface FileRoutesByTo {
   '/dashboard/associations/$id': typeof DashboardAssociationsIdRoute
   '/dashboard/associations/credits': typeof DashboardAssociationsCreditsRoute
   '/dashboard/azure/groups': typeof DashboardAzureGroupsRoute
-  '/dashboard/azure/members': typeof DashboardAzureMembersRoute
   '/dashboard/esign/drives': typeof DashboardEsignDrivesRoute
   '/dashboard/esign/files': typeof DashboardEsignFilesRoute
   '/dashboard/esign/inbox': typeof DashboardEsignInboxRoute
@@ -687,6 +695,7 @@ export interface FileRoutesByTo {
   '/api/esign/agent/$': typeof ApiEsignAgentSplatRoute
   '/dashboard/associations/events/$eventId': typeof DashboardAssociationsEventsEventIdRoute
   '/dashboard/associations/promotions/$promotionId': typeof DashboardAssociationsPromotionsPromotionIdRoute
+  '/dashboard/azure/members/$memberId': typeof DashboardAzureMembersMemberIdRoute
   '/dashboard/esign/requests/$requestId': typeof DashboardEsignRequestsRequestIdRoute
   '/dashboard/people/census/$campaignId': typeof DashboardPeopleCensusCampaignIdRoute
   '/dashboard/people/soci/$number': typeof DashboardPeopleSociNumberRoute
@@ -700,6 +709,7 @@ export interface FileRoutesByTo {
   '/dashboard/web/tags/$tag': typeof DashboardWebTagsTagRoute
   '/dashboard/associations/events': typeof DashboardAssociationsEventsIndexRoute
   '/dashboard/associations/promotions': typeof DashboardAssociationsPromotionsIndexRoute
+  '/dashboard/azure/members': typeof DashboardAzureMembersIndexRoute
   '/dashboard/esign/requests': typeof DashboardEsignRequestsIndexRoute
   '/dashboard/people/census': typeof DashboardPeopleCensusIndexRoute
   '/dashboard/people/soci': typeof DashboardPeopleSociIndexRoute
@@ -735,7 +745,6 @@ export interface FileRoutesById {
   '/dashboard/associations/$id': typeof DashboardAssociationsIdRoute
   '/dashboard/associations/credits': typeof DashboardAssociationsCreditsRoute
   '/dashboard/azure/groups': typeof DashboardAzureGroupsRoute
-  '/dashboard/azure/members': typeof DashboardAzureMembersRoute
   '/dashboard/esign/drives': typeof DashboardEsignDrivesRoute
   '/dashboard/esign/files': typeof DashboardEsignFilesRoute
   '/dashboard/esign/inbox': typeof DashboardEsignInboxRoute
@@ -773,6 +782,7 @@ export interface FileRoutesById {
   '/api/esign/agent/$': typeof ApiEsignAgentSplatRoute
   '/dashboard/associations/events/$eventId': typeof DashboardAssociationsEventsEventIdRoute
   '/dashboard/associations/promotions/$promotionId': typeof DashboardAssociationsPromotionsPromotionIdRoute
+  '/dashboard/azure/members/$memberId': typeof DashboardAzureMembersMemberIdRoute
   '/dashboard/esign/requests/$requestId': typeof DashboardEsignRequestsRequestIdRoute
   '/dashboard/people/census/$campaignId': typeof DashboardPeopleCensusCampaignIdRoute
   '/dashboard/people/soci/$number': typeof DashboardPeopleSociNumberRoute
@@ -786,6 +796,7 @@ export interface FileRoutesById {
   '/dashboard/web/tags/$tag': typeof DashboardWebTagsTagRoute
   '/dashboard/associations/events/': typeof DashboardAssociationsEventsIndexRoute
   '/dashboard/associations/promotions/': typeof DashboardAssociationsPromotionsIndexRoute
+  '/dashboard/azure/members/': typeof DashboardAzureMembersIndexRoute
   '/dashboard/esign/requests/': typeof DashboardEsignRequestsIndexRoute
   '/dashboard/people/census/': typeof DashboardPeopleCensusIndexRoute
   '/dashboard/people/soci/': typeof DashboardPeopleSociIndexRoute
@@ -822,7 +833,6 @@ export interface FileRouteTypes {
     | '/dashboard/associations/$id'
     | '/dashboard/associations/credits'
     | '/dashboard/azure/groups'
-    | '/dashboard/azure/members'
     | '/dashboard/esign/drives'
     | '/dashboard/esign/files'
     | '/dashboard/esign/inbox'
@@ -860,6 +870,7 @@ export interface FileRouteTypes {
     | '/api/esign/agent/$'
     | '/dashboard/associations/events/$eventId'
     | '/dashboard/associations/promotions/$promotionId'
+    | '/dashboard/azure/members/$memberId'
     | '/dashboard/esign/requests/$requestId'
     | '/dashboard/people/census/$campaignId'
     | '/dashboard/people/soci/$number'
@@ -873,6 +884,7 @@ export interface FileRouteTypes {
     | '/dashboard/web/tags/$tag'
     | '/dashboard/associations/events/'
     | '/dashboard/associations/promotions/'
+    | '/dashboard/azure/members/'
     | '/dashboard/esign/requests/'
     | '/dashboard/people/census/'
     | '/dashboard/people/soci/'
@@ -906,7 +918,6 @@ export interface FileRouteTypes {
     | '/dashboard/associations/$id'
     | '/dashboard/associations/credits'
     | '/dashboard/azure/groups'
-    | '/dashboard/azure/members'
     | '/dashboard/esign/drives'
     | '/dashboard/esign/files'
     | '/dashboard/esign/inbox'
@@ -944,6 +955,7 @@ export interface FileRouteTypes {
     | '/api/esign/agent/$'
     | '/dashboard/associations/events/$eventId'
     | '/dashboard/associations/promotions/$promotionId'
+    | '/dashboard/azure/members/$memberId'
     | '/dashboard/esign/requests/$requestId'
     | '/dashboard/people/census/$campaignId'
     | '/dashboard/people/soci/$number'
@@ -957,6 +969,7 @@ export interface FileRouteTypes {
     | '/dashboard/web/tags/$tag'
     | '/dashboard/associations/events'
     | '/dashboard/associations/promotions'
+    | '/dashboard/azure/members'
     | '/dashboard/esign/requests'
     | '/dashboard/people/census'
     | '/dashboard/people/soci'
@@ -991,7 +1004,6 @@ export interface FileRouteTypes {
     | '/dashboard/associations/$id'
     | '/dashboard/associations/credits'
     | '/dashboard/azure/groups'
-    | '/dashboard/azure/members'
     | '/dashboard/esign/drives'
     | '/dashboard/esign/files'
     | '/dashboard/esign/inbox'
@@ -1029,6 +1041,7 @@ export interface FileRouteTypes {
     | '/api/esign/agent/$'
     | '/dashboard/associations/events/$eventId'
     | '/dashboard/associations/promotions/$promotionId'
+    | '/dashboard/azure/members/$memberId'
     | '/dashboard/esign/requests/$requestId'
     | '/dashboard/people/census/$campaignId'
     | '/dashboard/people/soci/$number'
@@ -1042,6 +1055,7 @@ export interface FileRouteTypes {
     | '/dashboard/web/tags/$tag'
     | '/dashboard/associations/events/'
     | '/dashboard/associations/promotions/'
+    | '/dashboard/azure/members/'
     | '/dashboard/esign/requests/'
     | '/dashboard/people/census/'
     | '/dashboard/people/soci/'
@@ -1229,13 +1243,6 @@ declare module '@tanstack/react-router' {
       path: '/azure/groups'
       fullPath: '/dashboard/azure/groups'
       preLoaderRoute: typeof DashboardAzureGroupsRouteImport
-      parentRoute: typeof DashboardRoute
-    }
-    '/dashboard/azure/members': {
-      id: '/dashboard/azure/members'
-      path: '/azure/members'
-      fullPath: '/dashboard/azure/members'
-      preLoaderRoute: typeof DashboardAzureMembersRouteImport
       parentRoute: typeof DashboardRoute
     }
     '/dashboard/esign/drives': {
@@ -1483,6 +1490,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardAssociationsPromotionsPromotionIdRouteImport
       parentRoute: typeof DashboardRoute
     }
+    '/dashboard/azure/members/': {
+      id: '/dashboard/azure/members/'
+      path: '/azure/members'
+      fullPath: '/dashboard/azure/members/'
+      preLoaderRoute: typeof DashboardAzureMembersIndexRouteImport
+      parentRoute: typeof DashboardRoute
+    }
+    '/dashboard/azure/members/$memberId': {
+      id: '/dashboard/azure/members/$memberId'
+      path: '/azure/members/$memberId'
+      fullPath: '/dashboard/azure/members/$memberId'
+      preLoaderRoute: typeof DashboardAzureMembersMemberIdRouteImport
+      parentRoute: typeof DashboardRoute
+    }
     '/dashboard/esign/requests/': {
       id: '/dashboard/esign/requests/'
       path: '/esign/requests'
@@ -1702,7 +1723,6 @@ interface DashboardRouteChildren {
   DashboardAssociationsIdRoute: typeof DashboardAssociationsIdRoute
   DashboardAssociationsCreditsRoute: typeof DashboardAssociationsCreditsRoute
   DashboardAzureGroupsRoute: typeof DashboardAzureGroupsRoute
-  DashboardAzureMembersRoute: typeof DashboardAzureMembersRoute
   DashboardEsignDrivesRoute: typeof DashboardEsignDrivesRoute
   DashboardEsignFilesRoute: typeof DashboardEsignFilesRoute
   DashboardEsignInboxRoute: typeof DashboardEsignInboxRoute
@@ -1731,6 +1751,7 @@ interface DashboardRouteChildren {
   DashboardSwitchesIndexRoute: typeof DashboardSwitchesIndexRoute
   DashboardAssociationsEventsEventIdRoute: typeof DashboardAssociationsEventsEventIdRoute
   DashboardAssociationsPromotionsPromotionIdRoute: typeof DashboardAssociationsPromotionsPromotionIdRoute
+  DashboardAzureMembersMemberIdRoute: typeof DashboardAzureMembersMemberIdRoute
   DashboardEsignRequestsRequestIdRoute: typeof DashboardEsignRequestsRequestIdRoute
   DashboardPeopleCensusCampaignIdRoute: typeof DashboardPeopleCensusCampaignIdRoute
   DashboardPeopleSociNumberRoute: typeof DashboardPeopleSociNumberRoute
@@ -1741,6 +1762,7 @@ interface DashboardRouteChildren {
   DashboardTelegramUsersUserIdRoute: typeof DashboardTelegramUsersUserIdRoute
   DashboardAssociationsEventsIndexRoute: typeof DashboardAssociationsEventsIndexRoute
   DashboardAssociationsPromotionsIndexRoute: typeof DashboardAssociationsPromotionsIndexRoute
+  DashboardAzureMembersIndexRoute: typeof DashboardAzureMembersIndexRoute
   DashboardEsignRequestsIndexRoute: typeof DashboardEsignRequestsIndexRoute
   DashboardPeopleCensusIndexRoute: typeof DashboardPeopleCensusIndexRoute
   DashboardPeopleSociIndexRoute: typeof DashboardPeopleSociIndexRoute
@@ -1762,7 +1784,6 @@ const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardAssociationsIdRoute: DashboardAssociationsIdRoute,
   DashboardAssociationsCreditsRoute: DashboardAssociationsCreditsRoute,
   DashboardAzureGroupsRoute: DashboardAzureGroupsRoute,
-  DashboardAzureMembersRoute: DashboardAzureMembersRoute,
   DashboardEsignDrivesRoute: DashboardEsignDrivesRoute,
   DashboardEsignFilesRoute: DashboardEsignFilesRoute,
   DashboardEsignInboxRoute: DashboardEsignInboxRoute,
@@ -1793,6 +1814,7 @@ const DashboardRouteChildren: DashboardRouteChildren = {
     DashboardAssociationsEventsEventIdRoute,
   DashboardAssociationsPromotionsPromotionIdRoute:
     DashboardAssociationsPromotionsPromotionIdRoute,
+  DashboardAzureMembersMemberIdRoute: DashboardAzureMembersMemberIdRoute,
   DashboardEsignRequestsRequestIdRoute: DashboardEsignRequestsRequestIdRoute,
   DashboardPeopleCensusCampaignIdRoute: DashboardPeopleCensusCampaignIdRoute,
   DashboardPeopleSociNumberRoute: DashboardPeopleSociNumberRoute,
@@ -1806,6 +1828,7 @@ const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardAssociationsEventsIndexRoute: DashboardAssociationsEventsIndexRoute,
   DashboardAssociationsPromotionsIndexRoute:
     DashboardAssociationsPromotionsIndexRoute,
+  DashboardAzureMembersIndexRoute: DashboardAzureMembersIndexRoute,
   DashboardEsignRequestsIndexRoute: DashboardEsignRequestsIndexRoute,
   DashboardPeopleCensusIndexRoute: DashboardPeopleCensusIndexRoute,
   DashboardPeopleSociIndexRoute: DashboardPeopleSociIndexRoute,

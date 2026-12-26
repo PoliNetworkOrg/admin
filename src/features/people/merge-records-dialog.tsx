@@ -1,4 +1,4 @@
-import { useNavigate, useRouter } from "@tanstack/react-router"
+import { useMatch, useNavigate, useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
 import { ArrowRight, Combine } from "lucide-react"
 import { type ReactNode, useDeferredValue, useState } from "react"
@@ -164,6 +164,8 @@ export function MergeRecordsDialog({
   const reload = useReloadAfterFailure()
   const router = useRouter()
   const navigate = useNavigate()
+  /** The address holds the record only when the person was opened from People. */
+  const opened = useMatch({ from: "/dashboard/people/$personId", shouldThrow: false })
   const [step, setStep] = useState<Step>({ step: "pick" })
   /** The merge went out: Back would show another pair while this one completes or the page refreshes. */
   const [merging, setMerging] = useState(false)
@@ -242,8 +244,9 @@ export function MergeRecordsDialog({
     }
     const message = `${result.remove.name} (${removed}) merged into ${result.keep.name} (${kept}).`
     const hide = [result.remove.name, removed, result.keep.name, kept]
-    // This page's record may be the one that's gone: open the one that stays.
-    if (kept !== person.id) {
+    // This page's address may be the record that's gone: open the one that stays. From Soci or Microsoft 365 the address
+    // still holds, since the link moved with the merge.
+    if (removed === opened?.params.personId) {
       onOpenChange(false)
       try {
         await navigate({ to: "/dashboard/people/$personId", params: { personId: kept } })

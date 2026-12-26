@@ -1,5 +1,6 @@
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
-import { Search, X } from "lucide-react"
+import { Link } from "@tanstack/react-router"
+import { ChevronRight, Search, X } from "lucide-react"
 import { useMemo, useRef, useState } from "react"
 
 import {
@@ -20,7 +21,13 @@ import type { AzureGroup, AzureMember } from "@/lib/api/types"
 import { pluralize } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
-type Person = { id: string; name: string | null; mail: string | null }
+type Person = {
+  id: string
+  name: string | null
+  mail: string | null
+  /** In the member directory, so their page opens. */
+  listed: boolean
+}
 
 type GroupMembersDialogProps = {
   group: AzureGroup
@@ -31,7 +38,7 @@ type GroupMembersDialogProps = {
 
 /**
  * A group's members, read-only: the dashboard never changes group membership. Emails come from the member directory,
- * so they are missing without `azure:members:read`.
+ * so they are missing without `azure:members:read`, and so is the way to each member's page.
  */
 export function GroupMembersDialog({ group, directoryMembers, open, onOpenChange }: GroupMembersDialogProps) {
   const [query, setQuery] = useState("")
@@ -44,6 +51,7 @@ export function GroupMembersDialog({ group, directoryMembers, open, onOpenChange
       id: member.id,
       name: member.displayName || null,
       mail: emails.get(member.id) ?? null,
+      listed: emails.has(member.id),
     }))
     // Unnamed users go last.
     return list.toSorted((a, b) => {
@@ -119,7 +127,10 @@ export function GroupMembersDialog({ group, directoryMembers, open, onOpenChange
                   </li>
                 ) : (
                   visibleMembers.map((person) => (
-                    <li key={person.id} className="flex min-h-15 items-center gap-2.5 rounded-(--pn-r-2) px-2 py-2">
+                    <li
+                      key={person.id}
+                      className="relative flex min-h-15 items-center gap-2.5 rounded-(--pn-r-2) px-2 py-2 has-[a]:hover:bg-(--pn-hover)"
+                    >
                       <PersonLine person={person} />
                     </li>
                   ))
@@ -150,7 +161,17 @@ function PersonLine({ person }: { person: Person }) {
       </Avatar>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-[14px] leading-5 break-words text-(--pn-fg)">
-          <Sensitive>{name}</Sensitive>
+          {person.listed ? (
+            <Link
+              to="/dashboard/azure/members/$memberId"
+              params={{ memberId: person.id }}
+              className="after:absolute after:inset-0 after:rounded-(--pn-r-2)"
+            >
+              <Sensitive>{name}</Sensitive>
+            </Link>
+          ) : (
+            <Sensitive>{name}</Sensitive>
+          )}
         </span>
         {person.mail ? (
           <span className="font-mono text-xs leading-4 break-all text-(--pn-fg-muted)">
@@ -158,6 +179,9 @@ function PersonLine({ person }: { person: Person }) {
           </span>
         ) : null}
       </span>
+      {person.listed ? (
+        <ChevronRight aria-hidden strokeWidth={1.75} className="size-4 shrink-0 text-(--pn-fg-subtle)" />
+      ) : null}
     </>
   )
 }

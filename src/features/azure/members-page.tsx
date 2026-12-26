@@ -14,6 +14,7 @@ import {
   type TableSort,
   ToggleFilter,
   Unset,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { Hint } from "@/components/primitives/hint"
 import { Count, PageBar, PageContent, Toolbar, useCan } from "@/components/shell"
@@ -85,7 +86,7 @@ const columns: DataTableColumn<AzureMember>[] = [
           <Sensitive>{initialsOf(memberName(member), member.mail ?? "")}</Sensitive>
         </span>
         <Hint overflowOnly label={<Sensitive>{memberName(member)}</Sensitive>}>
-          <span className="truncate">
+          <span className="truncate font-medium">
             <Sensitive>{memberName(member)}</Sensitive>
           </span>
         </Hint>
@@ -156,11 +157,12 @@ const columns: DataTableColumn<AzureMember>[] = [
 ]
 
 /**
- * Microsoft 365 members: the directory with member IDs and who is in Soci, read-only. Admitting a socio and changing a
- * member number happen in People › Soci, which keeps the register and Microsoft 365 together.
+ * Microsoft 365 members: the directory with member IDs and who is in Soci, read-only; a row opens the person. Admitting
+ * a socio and changing a member number happen in People › Soci, which keeps the register and Microsoft 365 together.
  */
 export function AzureMembersPage({ members, initialQuery }: { members: AzureMember[]; initialQuery: string }) {
   const canSoci = useCan("soci:read")
+  const unlessPrivate = useUnlessPrivate()
   const [page, setPage] = useState(1)
   const [query, setQuery] = useUrlQuery(initialQuery, () => setPage(1))
   const deferredQuery = useDeferredValue(query.trim().toLocaleLowerCase())
@@ -221,6 +223,8 @@ export function AzureMembersPage({ members, initialQuery }: { members: AzureMemb
             columns={columns}
             rows={rows}
             getRowId={(member) => member.id}
+            rowHref={(member) => `/dashboard/azure/members/${encodeURIComponent(member.id)}`}
+            rowLabel={(member) => unlessPrivate(memberName(member), "member")}
             sort={sort}
             onSort={(next) => {
               setSort(next)

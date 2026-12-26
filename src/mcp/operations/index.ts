@@ -112,6 +112,14 @@ export const MCP_EXCLUDED = {
     "Links for the browser to PoliNetwork Auth's account and /link pages.",
   "src/features/auth/auth.functions.ts#refreshMyAccess":
     "Browser session plumbing: drops the session's cached access after a login method was linked.",
+  "src/features/person/person.functions.ts#getPersonByRecord":
+    "The browser's person page, one person's records joined in one read; people.persons.get returns the record with its socio, soci.socios.get the register entry.",
+  "src/features/person/person.functions.ts#getPersonBySocio":
+    "The browser's person page, one person's records joined in one read; soci.socios.get returns the register entry with its People record, people.persons.get that record.",
+  "src/features/person/person.functions.ts#getPersonByMember":
+    "The browser's person page, one person's records joined in one read; microsoft365.members.list returns the account, soci.socios.get and people.persons.get the rest.",
+  "src/features/person/person.functions.ts#getDirectoryAccount":
+    "One account of the directory for the browser's person page; microsoft365.members.list returns them all.",
   "src/features/people/people-self.functions.ts#updateMyChecklist":
     "My area's display choices for the browser's setup checklist; people.me.area shows the account's setup.",
   "src/features/favorites/favorites.functions.ts#getMyFavorites":

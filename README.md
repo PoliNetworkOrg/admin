@@ -8,7 +8,8 @@ adds only that new user to Soci, which gives them the Socio role.
 **People** keeps one record per volunteer (Overview, Admins, Teams, Linking), plus Telegram › Capo Admin and Account ›
 My area for volunteers themselves, and the Libro Soci (Soci › Register and Fees, and the Socio card in My area). The dashboard calls the backend's `people.*` and
 `soci.*` procedures with the types of `@polinetwork/backend` (documented in `docs/people/contract.md`); agent mode serves sample data from `people.fake.server.ts` and
-`soci.fake.server.ts`. Census is an unconnected UI mockup with static sample data, to be rebuilt in Phase 3 (#145).
+`soci.fake.server.ts`, and the Microsoft 365 directory their accounts make (`azure.fake.server.ts`). Every list opens the same page for
+the same person (`src/features/person/`), with whatever their permissions let the viewer read. Census is an unconnected UI mockup with static sample data, to be rebuilt in Phase 3 (#145).
 Permissions: `people:read` (which also opens the mockup), `people:write`, `people:appoint`, `people:link`,
 `people:delete` (deletes records that never became real), `people:self`, which alone
 admits non-admins (soci included) to My area and, by the role on their record, Capo Admin or their team, and

@@ -1,4 +1,4 @@
-import { Link, useNavigate } from "@tanstack/react-router"
+import { Link, useMatch, useNavigate } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
 import { Hash, Search, TriangleAlert } from "lucide-react"
 import { useLayoutEffect, useRef, useState } from "react"
@@ -941,13 +941,20 @@ export function ChangeNumberDialog({
   open,
   onOpenChange,
   socio,
-}: DialogProps & { socio: Pick<SocioRecord, "number" | "firstName" | "lastName" | "mailbox"> }) {
+  address,
+}: DialogProps & {
+  socio: Pick<SocioRecord, "number" | "firstName" | "lastName" | "mailbox">
+  /** Their address in Microsoft 365 now, `null` when it isn't known: the register's may have passed to somebody else. */
+  address: string | null
+}) {
   const setNumberFn = useServerFn(setSocioNumber)
   const refresh = useRefreshAfter()
   const navigate = useNavigate()
+  /** The address holds the number only when the person was opened from the register. */
+  const register = useMatch({ from: "/dashboard/people/soci/$number", shouldThrow: false })
   const [number, setNumber] = useState("")
   const [notify, setNotify] = useState(true)
-  const [email, setEmail] = useState(socio.mailbox)
+  const [email, setEmail] = useState(address ?? "")
   const [submitted, setSubmitted] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const recipient = email.trim()
@@ -972,7 +979,13 @@ export function ChangeNumberDialog({
         data: { number: socio.number, newNumber: Number(number), notifyEmail: notify ? recipient : undefined },
       })
       onOpenChange(false)
-      await navigate({ to: "/dashboard/people/soci/$number", params: { number: String(result.number) }, replace: true })
+      if (register)
+        await navigate({
+          to: "/dashboard/people/soci/$number",
+          params: { number: String(result.number) },
+          search: register.search,
+          replace: true,
+        })
       await refresh(
         result.notificationSent === false
           ? "Number changed, but the email couldn't be sent."
@@ -996,7 +1009,7 @@ export function ChangeNumberDialog({
       title="Change number"
       description={sensitive`${socioName(socio)} · now ${formatMemberNumber(socio.number)}`}
       noun="number"
-      dirty={number !== "" || !notify || email !== socio.mailbox}
+      dirty={number !== "" || !notify || email !== (address ?? "")}
       canSubmit={number !== "" && (!notify || recipient !== "")}
       submitLabel="Change number"
       onSubmit={submit}
@@ -1023,7 +1036,16 @@ export function ChangeNumberDialog({
         <span className="text-[13px] leading-5 font-medium text-(--pn-fg)">Email the socio the new number</span>
       </label>
       {notify ? (
-        <FormField label="Send the email to" htmlFor="socio-number-email" error={emailError}>
+        <FormField
+          label="Send the email to"
+          htmlFor="socio-number-email"
+          hint={
+            address === null
+              ? sensitive`The Libro Soci has ${socio.mailbox}, from their admission. Check that it's still theirs.`
+              : undefined
+          }
+          error={emailError}
+        >
           <Input
             id="socio-number-email"
             type="email"
@@ -1031,7 +1053,7 @@ export function ChangeNumberDialog({
             autoComplete="off"
             spellCheck={false}
             aria-invalid={emailError ? true : undefined}
-            aria-describedby={emailError ? fieldHintId("socio-number-email") : undefined}
+            aria-describedby={emailError || address === null ? fieldHintId("socio-number-email") : undefined}
             onChange={(event) => setEmail(event.target.value)}
             className={cn("h-9", fieldControl)}
           />

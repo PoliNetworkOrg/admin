@@ -145,6 +145,54 @@ export function RecordSkeleton({ label = "Loading…", className }: { label?: st
   )
 }
 
+/** A person's page: the 64px avatar and name, the card with its contacts and tabs, then a list beside its facts. */
+export function PersonSkeleton({ label = "Loading person…" }: { label?: string }) {
+  const card = "rounded-(--pn-r-5) border border-(--pn-line) bg-(--pn-surface)"
+  return (
+    <Pulse label={label} bodyClassName="flex flex-col gap-6">
+      <div className="flex items-center gap-4">
+        <Block className="size-16 rounded-full" />
+        <Block className="h-7 w-56" />
+      </div>
+      <div className="flex flex-col gap-4">
+        <div className={cn(card, "@container")}>
+          {["h-3 w-24", "h-3 w-16"].map((heading, row) => (
+            <div
+              key={heading}
+              className={cn(
+                "grid grid-cols-2 @min-[860px]:grid-cols-4",
+                row > 0 ? "border-t border-(--pn-line)" : "@max-[479px]:grid-cols-1"
+              )}
+            >
+              {[0, 1, 2, 3].map((cell) => (
+                <div key={cell} className={cn("flex flex-col gap-2 px-4 py-3.5", row > 0 && "h-[90px]")}>
+                  <Block className={heading} />
+                  <Block className="h-4 w-3/5" />
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+        <div className="grid items-start gap-4 desk:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+          {[3, 4].map((rows) => (
+            <div key={rows} className={card}>
+              <div className="flex h-14 items-center px-4">
+                <Block className="h-3.5 w-24" />
+              </div>
+              {Array.from({ length: rows }, (_, row) => (
+                <div key={row} className="flex h-14 items-center gap-6 px-4">
+                  <Block className="h-3 w-1/3" />
+                  <Block className="h-3 w-1/5" />
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+    </Pulse>
+  )
+}
+
 type SettingsListSkeletonProps = { rows?: number; label?: string; className?: string }
 
 /** 56px rows with icon, title and meta line, as in the Account cards. */

@@ -68,6 +68,7 @@ export { SelectField } from "./select-field"
 export {
   BarSkeleton,
   CardsSkeleton,
+  PersonSkeleton,
   RecordSkeleton,
   SettingsListSkeleton,
   SkeletonRows,

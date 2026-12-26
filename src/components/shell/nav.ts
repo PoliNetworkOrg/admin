@@ -166,6 +166,7 @@ export type PageMatch =
   | { kind: "whatsapp-groups" }
   | { kind: "m365-groups" }
   | { kind: "m365-members" }
+  | { kind: "m365-member"; memberId: string }
   | { kind: "web-projects" }
   | { kind: "web-project"; projectId: number }
   | { kind: "web-freshman" }
@@ -787,6 +788,7 @@ export function matchPath(pathname: string): PageMatch {
     if (second === "groups") return { kind: "m365-groups" }
     if (second === "members") return { kind: "m365-members" }
   }
+  if (head === "azure" && second === "members" && third !== undefined) return { kind: "m365-member", memberId: third }
 
   if (head === "web") {
     if (third === undefined) {
@@ -885,6 +887,7 @@ export function serviceFor(match: PageMatch): Service {
       return whatsapp
     case "m365-groups":
     case "m365-members":
+    case "m365-member":
       return m365
     case "web-projects":
     case "web-project":
@@ -990,6 +993,7 @@ export function sectionFor(match: PageMatch): Section | null {
     case "m365-groups":
       return section(m365, "groups")
     case "m365-members":
+    case "m365-member":
       return section(m365, "members")
     case "web-projects":
     case "web-project":
@@ -1058,6 +1062,7 @@ export function isDeepPage(match: PageMatch): boolean {
     match.kind === "web-tag" ||
     match.kind === "web-project" ||
     match.kind === "people-person" ||
+    match.kind === "m365-member" ||
     match.kind === "people-team" ||
     match.kind === "people-socio" ||
     match.kind === "people-campaign" ||
