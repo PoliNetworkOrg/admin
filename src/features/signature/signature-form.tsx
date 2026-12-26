@@ -1,5 +1,5 @@
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox"
-import { Plus, X } from "lucide-react"
+import { ArrowDown, ArrowUp, Check, Mail, Plus, X } from "lucide-react"
 import type { ReactNode } from "react"
 
 import {
@@ -13,8 +13,6 @@ import {
   fieldHintId,
   FormField,
   IconButton,
-  RadioCard,
-  RadioCardGroup,
   SectionCard,
   SegmentedControl,
 } from "@/components/primitives"
@@ -26,6 +24,8 @@ import { cn } from "@/lib/utils"
 import {
   contrastOnWhite,
   type FieldId,
+  type Form,
+  isPicked,
   LAYOUT_LABELS,
   LAYOUTS,
   type Layout,
@@ -33,14 +33,23 @@ import {
   type LogoSize,
   LOGO_SIZES,
   type LogoSource,
+  MAILBOXES,
   MAX_ROLES,
   POLINETWORK_BLUE,
+  PRESET_GROUPS,
+  presetBlocked,
+  presetById,
+  presetLabel,
+  presetTitle,
   type RoleLine,
+  type RolePreset,
+  ROLE_PRESETS,
+  type Scope,
+  SCOPE_DETAILS,
+  SCOPES,
   type SignatureErrors,
   type SignatureValues,
-  TEMPLATE_IDS,
-  TEMPLATES,
-  type TemplateId,
+  TEAMS,
 } from "./signature"
 
 /** Registers each field's input, so a failed copy can focus the first invalid one. */
@@ -118,50 +127,205 @@ function TextField({
   )
 }
 
-/** The templates, beside the path: one fills in the roles, organization, logo and style; every value stays editable. */
-export function TemplatePicker({
-  value,
-  onTemplate,
+/** The form switch, worded with the scope's own titles; a project's titles have one form only. */
+const FORM_ITEMS = {
+  polinetwork: [
+    { value: "m", label: "Segretario, Socio" },
+    { value: "f", label: "Segretaria, Socia" },
+  ],
+  personal: [
+    { value: "m", label: "Studente" },
+    { value: "f", label: "Studentessa" },
+  ],
+  project: null,
+} satisfies Record<Scope, readonly { value: Form; label: string }[] | null>
+
+/**
+ * The template library, beside the path. The scope sets the style (PoliNetwork, a project, personal); each role
+ * template adds its line, so they combine: Presidente and Team Lead · IT, Socia and Admin. Picking one again removes it.
+ */
+export function TemplateLibrary({
+  values,
+  onScope,
+  onForm,
+  onToggle,
 }: {
-  value: TemplateId
-  onTemplate: (template: TemplateId) => void
+  values: SignatureValues
+  onScope: (scope: Scope) => void
+  onForm: (form: Form) => void
+  onToggle: (preset: RolePreset) => void
 }) {
+  const groups = PRESET_GROUPS.filter((group) => group.scope === values.scope)
+  const full = values.roles.length >= MAX_ROLES
+  const formItems = FORM_ITEMS[values.scope]
   return (
     <SectionCard
-      title="Template"
-      description="Fills in the roles, the organization, the logo and the style. Your name and contacts stay when you switch."
+      title="Templates"
+      description="Pick who you sign for, then every role you hold: they combine, in order of importance."
+      padding="flush"
     >
-      <div className="@container">
-        <RadioCardGroup
-          label="Template"
-          hideLabel
-          value={value}
-          onValueChange={onTemplate}
-          className="grid @min-[480px]:grid-cols-2"
-        >
-          {TEMPLATE_IDS.map((template) => (
-            <RadioCard
-              key={template}
-              value={template}
-              label={TEMPLATES[template].label}
-              description={TEMPLATES[template].description}
+      <div className="flex flex-col gap-3 border-b border-(--pn-line) p-4">
+        <SegmentedControl
+          label="Signature for"
+          items={SCOPES.map((scope) => ({ value: scope, label: SCOPE_DETAILS[scope].label }))}
+          value={values.scope}
+          onValueChange={onScope}
+          className="w-full"
+          itemClassName="flex-1"
+        />
+        <p className="text-[13px] text-pretty text-(--pn-fg-muted)">{SCOPE_DETAILS[values.scope].description}</p>
+        {formItems && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span aria-hidden className="text-[13px] font-medium">
+              Titles
+            </span>
+            <SegmentedControl
+              label="Form of the titles"
+              items={formItems}
+              value={values.form}
+              onValueChange={onForm}
+              className="h-8 p-0.5"
+              itemClassName="h-6 px-2.5 text-xs"
             />
-          ))}
-        </RadioCardGroup>
+          </div>
+        )}
       </div>
+      <div className="flex flex-col divide-y divide-(--pn-line)">
+        {groups.map((group) => (
+          <section key={group.id} aria-labelledby={`preset-group-${group.id}`} className="flex flex-col gap-2.5 p-4">
+            <header className="min-w-0">
+              <h3 id={`preset-group-${group.id}`} className="text-[13px] leading-5 font-semibold">
+                {group.label}
+              </h3>
+              <p className="text-xs text-pretty text-(--pn-fg-muted)">{group.description}</p>
+            </header>
+            {group.id === "teams" ? (
+              <TeamMatrix values={values} onToggle={onToggle} />
+            ) : (
+              <div className="flex flex-wrap gap-1.5">
+                {ROLE_PRESETS.filter((preset) => preset.group === group.id).map((preset) => (
+                  <PresetToggle key={preset.id} preset={preset} values={values} onToggle={onToggle} />
+                ))}
+              </div>
+            )}
+          </section>
+        ))}
+      </div>
+      <footer className="flex items-center justify-between gap-3 border-t border-(--pn-line) bg-(--pn-sunken) px-4 py-2.5 text-xs text-(--pn-fg-muted)">
+        {groups.some((group) => ROLE_PRESETS.some((preset) => preset.group === group.id && preset.email)) ? (
+          <span className="flex items-center gap-1.5">
+            <Mail aria-hidden className="size-3.5" />
+            Adds the reference mailbox
+          </span>
+        ) : (
+          <span>Each adds a line under your name</span>
+        )}
+        <span aria-live="polite" className={cn("tabular-nums", full && "font-medium text-(--pn-fg)")}>
+          {values.roles.length} of {MAX_ROLES} roles
+        </span>
+      </footer>
     </SectionCard>
   )
 }
 
-/** Your info: name, pronouns, roles and organization. */
+/** Teams as a grid: a row per team with its mailbox, Lead or member. */
+function TeamMatrix({ values, onToggle }: { values: SignatureValues; onToggle: (preset: RolePreset) => void }) {
+  return (
+    <ul className="flex flex-col divide-y divide-(--pn-line) rounded-(--pn-r-3) border border-(--pn-line)">
+      {TEAMS.map((team) => (
+        <li key={team.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 py-2 pr-2 pl-3">
+          <div className="min-w-0">
+            <p className="text-[13px] leading-5 font-medium">{team.name}</p>
+            <p className="text-[11px] leading-4 break-all text-(--pn-fg-muted)">{team.email}</p>
+          </div>
+          <div className="flex gap-1.5">
+            {(["lead", "member"] as const).map((kind) => {
+              const preset = presetById(`${kind}-${team.id}`)
+              return preset ? (
+                <PresetToggle
+                  key={preset.id}
+                  preset={preset}
+                  values={values}
+                  onToggle={onToggle}
+                  ariaLabel={`${presetTitle(preset, values.form)} · ${team.name}`}
+                  compact
+                />
+              ) : null
+            })}
+          </div>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function PresetToggle({
+  preset,
+  values,
+  onToggle,
+  ariaLabel,
+  compact = false,
+}: {
+  preset: RolePreset
+  values: SignatureValues
+  onToggle: (preset: RolePreset) => void
+  ariaLabel?: string
+  /** Smaller, for the teams' grid. */
+  compact?: boolean
+}) {
+  const picked = isPicked(values, preset.id)
+  const blocked = presetBlocked(values, preset.id)
+  const Icon = picked ? Check : Plus
+  return (
+    <button
+      type="button"
+      aria-pressed={picked}
+      aria-label={ariaLabel}
+      aria-disabled={blocked || undefined}
+      title={blocked ? `Up to ${MAX_ROLES} roles: remove one to add this.` : undefined}
+      onClick={() => onToggle(preset)}
+      className={cn(
+        "inline-flex items-center rounded-(--pn-r-full) border font-medium whitespace-nowrap transition-[background-color,border-color,color,opacity] duration-120 outline-none focus-visible:ring-2 focus-visible:ring-(--pn-focus)",
+        picked
+          ? "border-transparent bg-(--pn-accent-solid) text-(--pn-accent-solid-fg) hover:bg-(--pn-accent-solid-hover)"
+          : "border-(--pn-line-strong) bg-(--pn-surface) text-(--pn-fg) hover:bg-(--pn-hover)",
+        compact ? "h-7 gap-1 px-2.5 text-xs" : "h-8 gap-1.5 px-3 text-[13px]",
+        compact && !picked && "px-3",
+        blocked && "opacity-45"
+      )}
+    >
+      {/* In the teams' grid only the check shows: the room goes to the team's mailbox. */}
+      {(!compact || picked) && <Icon aria-hidden className={cn("shrink-0", compact ? "size-3" : "size-3.5")} />}
+      {presetLabel(preset, values.form)}
+      {preset.email && preset.group !== "teams" && (
+        <Mail aria-hidden className={cn("size-3 shrink-0", picked ? "opacity-80" : "text-(--pn-fg-muted)")} />
+      )}
+    </button>
+  )
+}
+
+const ORGANIZATION_LABELS = {
+  polinetwork: { label: "Organization", placeholder: "PoliNetwork APS" },
+  project: { label: "Project name", placeholder: "Poli Orari" },
+  personal: { label: "Organization", placeholder: "Politecnico di Milano" },
+} satisfies Record<Scope, { label: string; placeholder: string }>
+
+/** You and your roles: name, pronouns, organization, then the lines the templates filled in. */
 export function InfoFields(props: FieldsProps) {
   const { values, errors, refs, onChange, onFieldBlur } = props
+  const organization = ORGANIZATION_LABELS[values.scope]
   return (
     <div className="grid gap-4 @min-[560px]:grid-cols-2">
       <TextField
         {...props}
         field="name"
-        options={{ label: "Name", placeholder: "Maria Rossi", autoComplete: "name", maxLength: LIMITS.name }}
+        options={{
+          label: "Name",
+          hint: "Always shown, first and largest.",
+          placeholder: "Maria Rossi",
+          autoComplete: "name",
+          maxLength: LIMITS.name,
+        }}
       />
       <TextField
         {...props}
@@ -175,6 +339,20 @@ export function InfoFields(props: FieldsProps) {
         }}
       />
       <div className="@min-[560px]:col-span-2">
+        <TextField
+          {...props}
+          field="organization"
+          options={{
+            label: organization.label,
+            optional: true,
+            hint: values.scope === "project" ? "Its initials make the mark until you add a logo." : undefined,
+            placeholder: organization.placeholder,
+            autoComplete: "organization",
+            maxLength: LIMITS.organization,
+          }}
+        />
+      </div>
+      <div className="@min-[560px]:col-span-2">
         <RolesEditor
           values={values}
           errors={errors}
@@ -183,20 +361,15 @@ export function InfoFields(props: FieldsProps) {
           onBlur={onFieldBlur}
         />
       </div>
-      <TextField
-        {...props}
-        field="organization"
-        options={{
-          label: "Organization",
-          optional: true,
-          placeholder: "PoliNetwork APS",
-          autoComplete: "organization",
-          maxLength: LIMITS.organization,
-        }}
-      />
     </div>
   )
 }
+
+const WEBSITE_LABELS = {
+  polinetwork: "Organization website",
+  project: "Project website",
+  personal: "Organization website",
+} satisfies Record<Scope, string>
 
 /** Contacts: each one left empty is left out. */
 export function ContactFields(props: FieldsProps) {
@@ -246,7 +419,7 @@ export function ContactFields(props: FieldsProps) {
           label: "Telegram",
           optional: true,
           hint: "Your username: people can write to you on t.me.",
-          placeholder: "@mariorossi",
+          placeholder: "@mariarossi",
         }}
       />
       <TextField
@@ -265,9 +438,9 @@ export function ContactFields(props: FieldsProps) {
         {...props}
         field="website"
         options={{
-          label: "Organization website",
+          label: WEBSITE_LABELS[props.values.scope],
           optional: true,
-          placeholder: "polinetwork.org",
+          placeholder: props.values.scope === "project" ? "orari.example.org" : "polinetwork.org",
           inputMode: "url",
           maxLength: LIMITS.url,
         }}
@@ -276,67 +449,144 @@ export function ContactFields(props: FieldsProps) {
   )
 }
 
-/** Customization: layout, logo and color. */
-export function StyleFields(props: FieldsProps & { logoStatus: "idle" | "loading" | "ok" | "error" }) {
-  const { values, errors, refs, onChange, onFieldBlur, logoStatus } = props
+const LOGO_ITEMS = [
+  { value: "polinetwork", label: "PoliNetwork" },
+  { value: "monogram", label: "Initials" },
+  { value: "custom", label: "Your own" },
+  { value: "none", label: "None" },
+] as const satisfies readonly { value: LogoSource; label: string }[]
+
+/** Look: the layout (each drawn with this signature), the logo and the color. */
+export function StyleFields(
+  props: FieldsProps & {
+    logoStatus: "idle" | "loading" | "ok" | "error"
+    /** This signature in each layout, for the layout's thumbnail. */
+    previews: Record<Layout, string>
+  }
+) {
+  const { values, errors, refs, onChange, onFieldBlur, logoStatus, previews } = props
   return (
-    <div className="grid gap-5 @min-[560px]:grid-cols-2">
-      <LabelledControl label="Layout">
-        <SegmentedControl
-          label="Layout"
-          items={LAYOUTS.map((layout) => ({ value: layout, label: LAYOUT_LABELS[layout] }))}
-          value={values.layout}
-          onValueChange={(layout: Layout) => onChange({ layout })}
-        />
-      </LabelledControl>
-      <LabelledControl label="Logo">
-        <SegmentedControl
-          label="Logo"
-          items={[
-            { value: "polinetwork", label: "PoliNetwork" },
-            { value: "custom", label: "Your own" },
-            { value: "none", label: "None" },
-          ]}
-          value={values.logo}
-          onValueChange={(logo: LogoSource) => onChange({ logo })}
-        />
-      </LabelledControl>
-      {values.logo === "custom" && (
+    <div className="flex flex-col gap-5">
+      <LayoutPicker value={values.layout} previews={previews} onChange={(layout) => onChange({ layout })} />
+      <div className="grid gap-5 @min-[560px]:grid-cols-2">
+        <LabelledControl label="Logo">
+          <div className="max-w-full overflow-x-auto">
+            <SegmentedControl
+              label="Logo"
+              items={LOGO_ITEMS}
+              value={values.logo}
+              onValueChange={(logo: LogoSource) => onChange({ logo })}
+            />
+          </div>
+        </LabelledControl>
+        {values.logo !== "none" && (
+          <LabelledControl label="Logo size">
+            <SegmentedControl
+              label="Logo size"
+              items={LOGO_SIZES.map((size) => ({ value: size, label: SIZE_LABELS[size] }))}
+              value={values.logoSize}
+              onValueChange={(logoSize: LogoSize) => onChange({ logoSize })}
+            />
+          </LabelledControl>
+        )}
+        {values.logo === "custom" && (
+          <div className="@min-[560px]:col-span-2">
+            <TextField
+              {...props}
+              field="logoUrl"
+              options={{
+                label: "Logo address",
+                hint: logoHint(logoStatus),
+                placeholder: "https://example.org/logo.png",
+                inputMode: "url",
+                maxLength: LIMITS.url,
+              }}
+            />
+          </div>
+        )}
         <div className="@min-[560px]:col-span-2">
-          <TextField
-            {...props}
-            field="logoUrl"
-            options={{
-              label: "Logo address",
-              hint: logoHint(logoStatus),
-              placeholder: "https://example.org/logo.png",
-              inputMode: "url",
-              maxLength: LIMITS.url,
-            }}
+          <ColorField
+            value={values.color}
+            error={errors.color}
+            register={registrar(refs)("color")}
+            onChange={(color) => onChange({ color })}
+            onBlur={() => onFieldBlur("color")}
           />
         </div>
-      )}
-      {values.logo !== "none" && (
-        <LabelledControl label="Logo size">
-          <SegmentedControl
-            label="Logo size"
-            items={LOGO_SIZES.map((size) => ({ value: size, label: SIZE_LABELS[size] }))}
-            value={values.logoSize}
-            onValueChange={(logoSize: LogoSize) => onChange({ logoSize })}
-          />
-        </LabelledControl>
-      )}
-      <div className="@min-[560px]:col-span-2">
-        <ColorField
-          value={values.color}
-          error={errors.color}
-          register={registrar(refs)("color")}
-          onChange={(color) => onChange({ color })}
-          onBlur={() => onFieldBlur("color")}
-        />
       </div>
     </div>
   )
+}
+
+const LAYOUT_DESCRIPTIONS = {
+  side: "Logo beside, a line of color between.",
+  stacked: "Logo above, a short bar before the contacts.",
+  compact: "Two lines, for replies.",
+} satisfies Record<Layout, string>
+
+/** The layouts as cards, each showing this very signature, scaled down. */
+function LayoutPicker({
+  value,
+  previews,
+  onChange,
+}: {
+  value: Layout
+  previews: Record<Layout, string>
+  onChange: (layout: Layout) => void
+}) {
+  return (
+    <div role="radiogroup" aria-label="Layout" className="grid gap-3 @min-[560px]:grid-cols-3">
+      {LAYOUTS.map((layout) => {
+        const selected = layout === value
+        return (
+          <button
+            key={layout}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            onClick={() => onChange(layout)}
+            className={cn(
+              "group flex flex-col overflow-hidden rounded-(--pn-r-4) border text-left transition-[border-color,box-shadow] duration-120 outline-none focus-visible:ring-2 focus-visible:ring-(--pn-focus)",
+              selected
+                ? "border-(--pn-accent) shadow-[0_0_0_1px_var(--pn-accent)]"
+                : "border-(--pn-line) hover:border-(--pn-line-strong)"
+            )}
+          >
+            <span aria-hidden className="relative block h-[112px] overflow-hidden border-b border-(--pn-line) bg-white">
+              <iframe
+                title={`${LAYOUT_LABELS[layout]} layout`}
+                tabIndex={-1}
+                // As the preview: nothing in it runs, and it renders in the page's own process.
+                sandbox="allow-same-origin"
+                srcDoc={thumbnailDocument(previews[layout])}
+                className="pointer-events-none absolute inset-0 size-full border-0"
+              />
+            </span>
+            <span className="flex items-start gap-2 px-3 py-2.5">
+              <span
+                aria-hidden
+                className={cn(
+                  "mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border",
+                  selected ? "border-(--pn-accent-solid) bg-(--pn-accent-solid)" : "border-(--pn-line-strong)"
+                )}
+              >
+                {selected && <span className="size-1.5 rounded-full bg-(--pn-accent-solid-fg)" />}
+              </span>
+              <span className="min-w-0">
+                <span className="block text-[13px] leading-5 font-medium">{LAYOUT_LABELS[layout]}</span>
+                <span className="block text-xs text-pretty text-(--pn-fg-muted)">{LAYOUT_DESCRIPTIONS[layout]}</span>
+              </span>
+            </span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** The signature at half its size, its lines laid out as at full size: `zoom` inside the frame, not a transform. */
+function thumbnailDocument(html: string) {
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>html{zoom:0.5;overflow:hidden;background:#fff}body{margin:0;padding:20px 22px;width:max-content}</style></head><body>${html}</body></html>`
 }
 
 const SIZE_LABELS = { small: "Small", medium: "Medium", large: "Large" } satisfies Record<LogoSize, string>
@@ -347,12 +597,16 @@ function logoHint(status: "idle" | "loading" | "ok" | "error"): ReactNode {
     return (
       <span className="text-(--pn-warning-fg)">
         This browser couldn’t verify a PNG or JPG at this address. The host may block verification. Try another public
-        HTTPS address or select None.
+        HTTPS address, or choose Initials.
       </span>
     )
   return "A public https:// link to a PNG or JPG, square or wide. Mail clients can’t show uploaded files or SVG."
 }
 
+/**
+ * The lines under the name, as the templates filled them in: each with its title, its detail (the team or area) and
+ * its reference mailbox, all editable, in the order they show. A role can also be written by hand.
+ */
 function RolesEditor({
   values,
   errors,
@@ -366,26 +620,73 @@ function RolesEditor({
   onChange: (patch: Partial<SignatureValues>) => void
   onBlur: (field: FieldId) => void
 }) {
-  const template = TEMPLATES[values.template]
   const setRole = (index: number, patch: Partial<RoleLine>) =>
     onChange({ roles: values.roles.map((role, at) => (at === index ? { ...role, ...patch } : role)) })
+  const move = (index: number, by: -1 | 1) => {
+    const roles = [...values.roles]
+    const [line] = roles.splice(index, 1)
+    if (line) roles.splice(index + by, 0, line)
+    onChange({ roles })
+  }
+  const scoped = ROLE_PRESETS.filter((preset) => preset.scope === values.scope)
+  const titles = [...new Set(scoped.map((preset) => presetTitle(preset, values.form)))]
+  const details = [...new Set(scoped.flatMap((preset) => (preset.detail ? [preset.detail] : [])))]
 
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className="mb-1.5 text-[13px] leading-5 font-medium">
         Roles <span className="font-normal text-(--pn-fg-muted)">(optional)</span>
       </legend>
-      {values.roles.map((role, index) => {
-        const titleId = `role-${index}-title` as const
-        const detailId = `role-${index}-detail` as const
-        return (
-          <div key={index} className="flex flex-col gap-1">
-            <div className="flex items-start gap-2">
-              <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] gap-2">
+      {values.roles.length === 0 && (
+        <p className="rounded-(--pn-r-3) border border-dashed border-(--pn-line-strong) px-3 py-3 text-[13px] text-pretty text-(--pn-fg-muted)">
+          Pick your roles from Templates, or add one by hand.
+        </p>
+      )}
+      <ol className="flex flex-col gap-2">
+        {values.roles.map((role, index) => {
+          const titleId = `role-${index}-title` as const
+          const detailId = `role-${index}-detail` as const
+          const emailId = `role-${index}-email` as const
+          const preset = presetById(role.preset)
+          const askDetail = preset?.askDetail && role.detail.trim() === "" ? preset.askDetail : null
+          return (
+            <li
+              key={role.preset ?? `custom-${index}`}
+              className="flex flex-col gap-2 rounded-(--pn-r-3) border border-(--pn-line) bg-(--pn-sunken) p-2.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-(--pn-fg-muted)">
+                  {index === 0 && values.headline ? "Above the name" : `Line ${index + 1}`}
+                  {preset ? "" : " · written by hand"}
+                </span>
+                <span className="flex items-center">
+                  <IconButton
+                    label="Move up"
+                    ariaLabel={`Move role ${index + 1} up`}
+                    icon={ArrowUp}
+                    disabled={index === 0}
+                    onClick={() => move(index, -1)}
+                  />
+                  <IconButton
+                    label="Move down"
+                    ariaLabel={`Move role ${index + 1} down`}
+                    icon={ArrowDown}
+                    disabled={index === values.roles.length - 1}
+                    onClick={() => move(index, 1)}
+                  />
+                  <IconButton
+                    label="Remove role"
+                    ariaLabel={`Remove role ${index + 1}`}
+                    icon={X}
+                    onClick={() => onChange({ roles: values.roles.filter((_, at) => at !== index) })}
+                  />
+                </span>
+              </div>
+              <div className="grid gap-2 @min-[480px]:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
                 <SuggestField
                   inputRef={register(titleId)}
                   value={role.title}
-                  items={template.titles}
+                  items={titles}
                   label={`Role ${index + 1}`}
                   placeholder="Role"
                   error={errors[titleId]}
@@ -396,27 +697,35 @@ function RolesEditor({
                 <SuggestField
                   inputRef={register(detailId)}
                   value={role.detail}
-                  items={template.details}
-                  label={`Role ${index + 1} detail, like the team`}
+                  items={details}
+                  label={`Role ${index + 1} detail, like the team or area`}
                   placeholder="Team or area"
                   error={errors[detailId]}
+                  hint={askDetail}
                   errorId={`signature-${detailId}-error`}
                   onChange={(detail) => setRole(index, { detail })}
                   onBlur={() => onBlur(detailId)}
                 />
+                <div className="@min-[480px]:col-span-2">
+                  <SuggestField
+                    inputRef={register(emailId)}
+                    value={role.email}
+                    items={MAILBOXES.map((entry) => entry.email)}
+                    label={`Role ${index + 1} reference mailbox`}
+                    placeholder="Reference mailbox, like it@polinetwork.org"
+                    error={errors[emailId]}
+                    errorId={`signature-${emailId}-error`}
+                    icon={<Mail aria-hidden className="size-3.5 text-(--pn-fg-muted)" />}
+                    inputMode="email"
+                    onChange={(email) => setRole(index, { email: email.trim() })}
+                    onBlur={() => onBlur(emailId)}
+                  />
+                </div>
               </div>
-              {values.roles.length > 1 && (
-                <IconButton
-                  label="Remove role"
-                  ariaLabel={`Remove role ${index + 1}`}
-                  icon={X}
-                  onClick={() => onChange({ roles: values.roles.filter((_, at) => at !== index) })}
-                />
-              )}
-            </div>
-          </div>
-        )
-      })}
+            </li>
+          )
+        })}
+      </ol>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <label className="flex items-start gap-2.5 text-[14px]">
           <Checkbox
@@ -424,17 +733,20 @@ function RolesEditor({
             onCheckedChange={(checked) => onChange({ headline: checked === true })}
             className={checkboxControl}
           />
-          <span>First role above the name</span>
+          <span>
+            First role above the name
+            <span className="block text-xs text-(--pn-fg-muted)">How an office of the board reads best.</span>
+          </span>
         </label>
         {values.roles.length < MAX_ROLES && (
           <Button
             variant="ghost"
             size="sm"
             className={buttonMotion}
-            onClick={() => onChange({ roles: [...values.roles, { title: "", detail: "" }] })}
+            onClick={() => onChange({ roles: [...values.roles, { title: "", detail: "", email: "", preset: null }] })}
           >
             <Plus aria-hidden data-icon="inline-start" />
-            Add a role
+            Add a role by hand
           </Button>
         )}
       </div>
@@ -442,7 +754,7 @@ function RolesEditor({
   )
 }
 
-/** Free text with the template's suggestions under it; anything typed by hand is kept as it is. */
+/** Free text with suggestions under it; anything typed by hand is kept as it is. */
 function SuggestField({
   inputRef,
   value,
@@ -450,7 +762,10 @@ function SuggestField({
   label,
   placeholder,
   error,
+  hint,
   errorId,
+  icon,
+  inputMode,
   onChange,
   onBlur,
 }: {
@@ -460,25 +775,33 @@ function SuggestField({
   label: string
   placeholder: string
   error: string | undefined
+  hint?: string | null
   errorId: string
+  icon?: ReactNode
+  inputMode?: "email" | "text"
   onChange: (value: string) => void
   onBlur: () => void
 }) {
   return (
     // No autoHighlight: Enter keeps what was typed instead of taking the first suggestion.
     <Autocomplete items={items} value={value} onValueChange={onChange} openOnInputClick>
-      <ComboboxPrimitive.Input
-        ref={inputRef}
-        render={<Input className={cn(fieldControl, "h-9")} />}
-        aria-label={label}
-        aria-invalid={Boolean(error) || undefined}
-        aria-describedby={error ? errorId : undefined}
-        placeholder={placeholder}
-        maxLength={LIMITS.role}
-        onBlur={onBlur}
-      />
+      <div className="relative">
+        {icon && <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2">{icon}</span>}
+        <ComboboxPrimitive.Input
+          ref={inputRef}
+          render={<Input className={cn(fieldControl, "h-9 bg-(--pn-surface)", icon && "pl-8")} />}
+          aria-label={label}
+          aria-invalid={Boolean(error) || undefined}
+          aria-describedby={error || hint ? errorId : undefined}
+          placeholder={placeholder}
+          inputMode={inputMode}
+          maxLength={inputMode === "email" ? LIMITS.email : LIMITS.role}
+          spellCheck={inputMode === "email" ? false : undefined}
+          onBlur={onBlur}
+        />
+      </div>
       {/* Hidden while nothing matches: a role typed by hand needs no empty list under it. */}
-      <ComboboxContent className="w-56 data-empty:hidden">
+      <ComboboxContent className="w-64 data-empty:hidden">
         <ComboboxList>
           {(item: string) => (
             <ComboboxItem key={item} value={item}>
@@ -487,10 +810,16 @@ function SuggestField({
           )}
         </ComboboxList>
       </ComboboxContent>
-      {error && (
+      {error ? (
         <p id={errorId} className="mt-1 text-xs text-(--pn-danger-fg)">
           {error}
         </p>
+      ) : (
+        hint && (
+          <p id={errorId} className="mt-1 text-xs text-(--pn-warning-fg)">
+            {hint}
+          </p>
+        )
       )}
     </Autocomplete>
   )
@@ -534,7 +863,7 @@ function ColorField({
             This color is hard to read on a white message: pick a darker one.
           </span>
         ) : (
-          "Roles, links and the side layout's line. The name takes a darker shade."
+          "Roles, the line beside the logo and the initials. The name takes a darker shade."
         )
       }
       error={error}

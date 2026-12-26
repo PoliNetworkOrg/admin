@@ -2,74 +2,149 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import {
-  applyTemplate,
+  allContacts,
+  applyForm,
+  applyScope,
   checkLogoUrl,
   contrastOnWhite,
+  initials,
   initialValues,
   LAYOUTS,
   linkedinUrl,
   logoDimensions,
   logoMediaType,
+  MAX_ROLES,
+  monogramText,
   nameColor,
   POLINETWORK_BLUE,
   POLINETWORK_LOGO,
+  PRESET_GROUPS,
+  presetBlocked,
+  ROLE_PRESETS,
+  SCOPES,
   signatureContent,
   signatureHtml,
   signatureText,
   STAGES,
   stageOf,
   telegramHandle,
-  TEMPLATE_IDS,
+  togglePreset,
   validate,
   webUrl,
 } from "../src/features/signature/signature.ts"
 
 const user = { name: "Maria Rossi", email: "maria.rossi@polinetwork.org" }
 
-function values(template = "team", extra = {}) {
-  return { ...applyTemplate(initialValues(user), template), ...extra }
+function values(scope = "polinetwork", extra = {}) {
+  return { ...applyScope(initialValues(user), scope), ...extra }
 }
 
-void test("a first signature starts from the Team template with the account's name and email", () => {
+function pick(start, ...ids) {
+  return ids.reduce((current, id) => togglePreset(current, id), start)
+}
+
+const presets = (signature) => signature.roles.map((line) => line.preset ?? line.title)
+const role = (title, detail = "", email = "") => ({ title, detail, email, preset: null })
+
+void test("a first signature is PoliNetwork's, with the account's name and email and no role yet", () => {
   const start = initialValues(user)
-  assert.equal(start.template, "team")
+  assert.equal(start.scope, "polinetwork")
   assert.equal(start.name, "Maria Rossi")
   assert.equal(start.email, "maria.rossi@polinetwork.org")
   assert.equal(start.logo, "polinetwork")
   assert.equal(start.organization, "PoliNetwork APS")
+  assert.deepEqual(start.roles, [])
   assert.deepEqual(validate(start), {})
   assert.equal(initialValues({ name: "", email: "not an email" }).email, "")
 })
 
-void test("every template is a valid starting point, and switching keeps the person's own details", () => {
-  const mine = values("team", {
+void test("every role template belongs to a group of its scope and is valid on its own", () => {
+  const groups = new Map(PRESET_GROUPS.map((group) => [group.id, group]))
+  assert.equal(new Set(ROLE_PRESETS.map((preset) => preset.id)).size, ROLE_PRESETS.length, "ids are unique")
+  for (const preset of ROLE_PRESETS) {
+    assert.equal(groups.get(preset.group)?.scope, preset.scope, `${preset.id} sits in a group of its scope`)
+    const picked = pick(values(preset.scope), preset.id)
+    assert.equal(picked.roles.length, 1, `${preset.id} adds a line`)
+    assert.deepEqual(validate(picked), {}, `${preset.id} is valid as it starts`)
+  }
+  for (const scope of SCOPES)
+    assert.ok(
+      PRESET_GROUPS.some((group) => group.scope === scope),
+      `${scope} has templates`
+    )
+})
+
+void test("the important offices carry their reference mailbox", () => {
+  const mailboxOf = (id) => pick(values(), id).roles[0].email
+  assert.equal(mailboxOf("presidente"), "direttivo@polinetwork.org")
+  assert.equal(mailboxOf("tesoriere"), "direttivo@polinetwork.org")
+  assert.equal(mailboxOf("consigliere"), "direttivo@polinetwork.org")
+  assert.equal(mailboxOf("lead-it"), "it@polinetwork.org")
+  assert.equal(mailboxOf("lead-hr"), "hr@polinetwork.org")
+  assert.equal(mailboxOf("lead-events"), "events@polinetwork.org")
+  assert.equal(mailboxOf("lead-design"), "social@polinetwork.org")
+  assert.equal(mailboxOf("member-it"), "")
+  assert.equal(mailboxOf("socio"), "")
+})
+
+void test("templates combine in order of importance, and picking one again removes it", () => {
+  const combined = pick(values(), "socio", "member-it", "presidente")
+  assert.deepEqual(presets(combined), ["presidente", "member-it", "socio"])
+  assert.deepEqual(presets(pick(combined, "member-it")), ["presidente", "socio"])
+  // A line typed by hand keeps its place among them, ranked in the middle.
+  assert.deepEqual(presets(pick({ ...values(), roles: [role("Mentor")] }, "socio", "lead-hr")), [
+    "lead-hr",
+    "Mentor",
+    "socio",
+  ])
+})
+
+void test("exclusive templates take each other's place, and a fourth role is refused", () => {
+  assert.deepEqual(presets(pick(values(), "member-it", "lead-it")), ["lead-it"])
+  assert.deepEqual(presets(pick(values(), "consigliere", "vicepresidente")), ["vicepresidente"])
+  assert.deepEqual(presets(pick(values(), "admin", "capo-admin")), ["capo-admin"])
+  const full = pick(values(), "presidente", "lead-it", "socio")
+  assert.equal(full.roles.length, MAX_ROLES)
+  assert.equal(presetBlocked(full, "admin"), true)
+  assert.equal(pick(full, "admin"), full)
+  // Swapping within a set still works when full.
+  assert.equal(presetBlocked(full, "member-it"), false)
+  assert.deepEqual(presets(pick(full, "member-it")), ["presidente", "member-it", "socio"])
+})
+
+void test("the form switches the templates' titles, and leaves titles changed by hand", () => {
+  const masculine = pick(values(), "segretario", "socio")
+  const titles = (signature) => signature.roles.map((line) => line.title)
+  assert.deepEqual(titles(applyForm(masculine, "f")), ["Segretaria", "Socia"])
+  assert.equal(pick(applyForm(masculine, "f"), "lead-it").roles[1].title, "Team Lead")
+  const edited = { ...masculine, roles: [{ ...masculine.roles[0], title: "Segretario generale" }, masculine.roles[1]] }
+  assert.deepEqual(titles(applyForm(edited, "f")), ["Segretario generale", "Socia"])
+  assert.equal(pick(applyForm(values(), "f"), "tesoriere").roles[0].title, "Tesoriera")
+})
+
+void test("switching scope keeps the person's details and hand-written roles, and drops other templates", () => {
+  const mine = {
+    ...values(),
     pronouns: "lei/sua",
     phone: "+39 333 123 4567",
     linkedin: "maria-rossi",
-    personalLink: "mariarossi.dev",
-    logoUrl: "https://example.org/logo.png",
-  })
-  for (const template of TEMPLATE_IDS) {
-    const next = applyTemplate(mine, template)
-    assert.equal(next.template, template)
-    for (const field of ["name", "pronouns", "email", "phone", "linkedin", "personalLink", "logoUrl"]) {
-      assert.equal(next[field], mine[field], `${template} keeps ${field}`)
-    }
-    assert.deepEqual(validate(next), {}, `${template} is valid as it starts`)
+    roles: [...pick(values(), "lead-it").roles, role("Mentor")],
   }
-  const carica = applyTemplate(mine, "carica")
-  assert.equal(carica.headline, true)
-  assert.equal(carica.roles[0].title, "Presidente")
-  const personal = applyTemplate(mine, "personal")
-  assert.equal(personal.logo, "custom")
-  assert.equal(personal.organization, "")
-  assert.equal(personal.website, "")
-})
-
-void test("a template's roles are copied, so editing them doesn't change the template", () => {
-  const first = values("admin")
-  first.roles[0].title = "Capo Admin"
-  assert.equal(values("admin").roles[0].title, "Admin")
+  for (const scope of SCOPES) {
+    const next = applyScope(mine, scope)
+    for (const field of ["name", "pronouns", "email", "phone", "linkedin"]) assert.equal(next[field], mine[field])
+    assert.ok(
+      next.roles.some((line) => line.title === "Mentor"),
+      `${scope} keeps the hand-written role`
+    )
+    assert.deepEqual(validate(next), {}, `${scope} is valid as it starts`)
+  }
+  const project = applyScope(mine, "project")
+  assert.equal(project.organization, "")
+  assert.equal(project.logo, "monogram")
+  assert.deepEqual(presets(project), ["Mentor"])
+  const withLogo = { ...mine, logo: "custom", logoUrl: "https://example.org/logo.png" }
+  assert.equal(applyScope(withLogo, "personal").logo, "custom")
 })
 
 void test("checks name each invalid field and accept empty optional ones", () => {
@@ -82,9 +157,10 @@ void test("checks name each invalid field and accept empty optional ones", () =>
       telegram: "@ab",
       personalLink: "javascript:alert(1)",
       website: "not a url",
+      logo: "custom",
       logoUrl: "http://example.org/logo.png",
       color: "blue",
-      roles: [{ title: "x".repeat(61), detail: "" }],
+      roles: [role("x".repeat(61), "", "it@")],
     })
   )
   assert.deepEqual(Object.keys(errors).sort(), [
@@ -95,39 +171,26 @@ void test("checks name each invalid field and accept empty optional ones", () =>
     "name",
     "personalLink",
     "phone",
+    "role-0-email",
     "role-0-title",
     "telegram",
     "website",
   ])
-  assert.match(validate(values("personal", { logoUrl: "https://example.org/logo.svg" })).logoUrl, /SVG/)
-  assert.match(validate(values("personal", { logoUrl: "" })).logoUrl, /No logo/)
-  assert.deepEqual(validate(values("personal", { logo: "none", roles: [{ title: "", detail: "" }] })), {})
+  const custom = (logoUrl) => validate(values("personal", { logo: "custom", logoUrl })).logoUrl
+  assert.match(custom("https://example.org/logo.svg"), /SVG/)
+  assert.match(custom(""), /Initials/)
+  assert.deepEqual(validate(values("personal", { logo: "none", roles: [role("")] })), {})
 })
 
-void test("every field belongs to a stage of the guided path, in the order the path asks for them", () => {
-  const fields = Object.keys(
-    validate(
-      values("personal", {
-        name: "",
-        email: "x",
-        phone: "1",
-        linkedin: "https://example.org",
-        telegram: "@a",
-        personalLink: "x",
-        website: "x",
-        logoUrl: "",
-        color: "x",
-        roles: [{ title: "x".repeat(61), detail: "" }],
-      })
-    )
-  )
+void test("every field belongs to a stage of the guided path", () => {
   assert.equal(stageOf("name"), "you")
   assert.equal(stageOf("role-0-title"), "you")
+  assert.equal(stageOf("role-2-email"), "you")
   assert.equal(stageOf("organization"), "you")
   assert.equal(stageOf("telegram"), "contacts")
   assert.equal(stageOf("logoUrl"), "style")
-  const order = fields.map((field) => STAGES.indexOf(stageOf(field)))
-  assert.ok(order.every((stage) => stage >= 0 && stage < STAGES.indexOf("install")))
+  for (const field of ["name", "email", "website", "color", "role-1-detail"])
+    assert.ok(STAGES.indexOf(stageOf(field)) < STAGES.indexOf("install"))
 })
 
 void test("links are normalized from what people paste", () => {
@@ -146,15 +209,11 @@ void test("links are normalized from what people paste", () => {
   assert.equal(webUrl("localhost"), null)
 })
 
-void test("the content lists the filled-in lines and contacts in order", () => {
+void test("the content lists the roles with their mailboxes, then the contacts in order", () => {
   const content = signatureContent(
-    values("team", {
+    values("polinetwork", {
       pronouns: "lei/sua",
-      roles: [
-        { title: "Team Lead", detail: "IT" },
-        { title: "", detail: "" },
-        { title: "Admin", detail: "" },
-      ],
+      roles: [role("Team Lead", "IT", "it@polinetwork.org"), role(""), role("Admin")],
       phone: "+39 333 123 4567",
       linkedin: "maria-rossi",
       telegram: "@maria_rossi",
@@ -162,13 +221,36 @@ void test("the content lists the filled-in lines and contacts in order", () => {
     })
   )
   assert.equal(content.eyebrow, null)
-  assert.deepEqual(content.roles, ["Team Lead · IT", "Admin"])
   assert.deepEqual(
-    content.contacts.map((contact) => contact.label),
+    content.roles.map((item) => [item.label, item.mailbox?.label ?? null]),
+    [
+      ["Team Lead · IT", "it@polinetwork.org"],
+      ["Admin", null],
+    ]
+  )
+  assert.deepEqual(
+    allContacts(content).map((contact) => contact.label),
     ["maria.rossi@polinetwork.org", "+39 333 123 4567", "LinkedIn", "@maria_rossi", "mariarossi.dev", "polinetwork.org"]
   )
-  assert.equal(content.contacts[1].href, "tel:+393331234567")
+  assert.equal(content.direct[1].href, "tel:+393331234567")
   assert.equal(content.logo, POLINETWORK_LOGO)
+})
+
+void test("a mailbox shows once, and not when it's the person's own address", () => {
+  const content = signatureContent(
+    values("polinetwork", {
+      email: "IT@polinetwork.org",
+      roles: [
+        role("Presidente", "", "direttivo@polinetwork.org"),
+        role("Consigliere", "", "direttivo@polinetwork.org"),
+        role("Team Lead", "IT", "it@polinetwork.org"),
+      ],
+    })
+  )
+  assert.deepEqual(
+    content.roles.map((item) => item.mailbox?.label ?? null),
+    ["direttivo@polinetwork.org", null, null]
+  )
 })
 
 void test("mailto encodes URI delimiters without changing the visible address", () => {
@@ -176,8 +258,8 @@ void test("mailto encodes URI delimiters without changing the visible address", 
     ["maria?team@example.org", "maria%3Fteam@example.org"],
     ["maria.rossi@example.org", "maria.rossi@example.org"],
   ]) {
-    const content = signatureContent(values("team", { email }))
-    assert.deepEqual(content.contacts[0], { kind: "email", label: email, href: `mailto:${address}` })
+    const content = signatureContent(values("polinetwork", { email }))
+    assert.deepEqual(content.direct[0], { kind: "email", label: email, href: `mailto:${address}` })
   }
 })
 
@@ -189,32 +271,53 @@ void test("plain text shows complete web destinations while HTML keeps shorter l
   assert.match(signatureHtml(content, "compact"), />example\.org\/team<\/a>/)
 })
 
-void test("the Carica template puts the office above the name", () => {
-  const content = signatureContent(
-    values("carica", {
-      roles: [
-        { title: "Segretaria", detail: "" },
-        { title: "Socia", detail: "" },
-      ],
-    })
+void test("an office above the name keeps its mailbox beside the organization", () => {
+  const content = signatureContent({ ...pick(applyForm(values(), "f"), "segretario", "socio"), headline: true })
+  assert.equal(content.eyebrow.label, "Segretaria")
+  assert.equal(content.eyebrow.mailbox.label, "direttivo@polinetwork.org")
+  assert.deepEqual(
+    content.roles.map((item) => item.label),
+    ["Socia"]
   )
-  assert.equal(content.eyebrow, "Segretaria")
-  assert.deepEqual(content.roles, ["Socia"])
-  assert.match(signatureText(content), /^Segretaria\nMaria Rossi\nSocia\nPoliNetwork APS\n/)
-  const compact = signatureHtml({ ...content, logo: null }, "compact")
-  assert.match(compact, /Segretaria<\/span><\/td><\/tr><tr><td[^>]*><span[^>]*>Maria Rossi/)
-  assert.match(compact, /Maria Rossi.*Socia/)
-  assert.equal(compact.match(/Segretaria/g).length, 1)
+  assert.match(
+    signatureText(content),
+    /^Segretaria\nMaria Rossi\nSocia\nPoliNetwork APS — direttivo@polinetwork\.org\n/
+  )
+  for (const layout of LAYOUTS) {
+    const html = signatureHtml({ ...content, logo: null }, layout)
+    assert.equal(html.match(/Segretaria/g).length, 1, `${layout}: the office shows once`)
+    assert.equal(html.match(/direttivo@polinetwork\.org</g).length, 1, `${layout}: so does its mailbox`)
+    assert.ok(html.indexOf("Segretaria") < html.indexOf("Maria Rossi"), `${layout}: above the name`)
+  }
 })
 
-void test("a personal signature uses its own logo and color, and leaves out what's empty", () => {
-  const personal = values("personal", {
+void test("initials make the mark of a project or a person without a logo", () => {
+  assert.equal(initials("Maria Rossi"), "MR")
+  assert.equal(initials("maria de' rossi"), "MR")
+  assert.equal(initials("Orari"), "O")
+  assert.equal(initials("  "), "")
+  assert.equal(monogramText({ scope: "project", organization: "Poli Orari", name: "Maria Rossi" }), "PO")
+  assert.equal(monogramText({ scope: "personal", organization: "Poli Orari", name: "Maria Rossi" }), "MR")
+  const personal = signatureContent(values("personal", { color: "#334155" }))
+  assert.equal(personal.monogram, "MR")
+  assert.equal(personal.logo, null)
+  for (const layout of LAYOUTS) {
+    const html = signatureHtml(personal, layout)
+    assert.match(html, /bgcolor="#334155"[^>]*>MR<\/td>/, `${layout}: the initials on the accent`)
+    assert.doesNotMatch(html, /<img/)
+  }
+})
+
+void test("a project signature uses its own name, logo and color, and leaves out what's empty", () => {
+  const project = values("project", {
+    organization: "Poli Orari",
+    logo: "custom",
     logoUrl: "https://cdn.example.org/brand/logo.png",
     color: "#0F766E",
-    roles: [{ title: "Freelance designer", detail: "" }],
+    roles: [role("Founder")],
   })
-  const content = signatureContent(personal, 3)
-  assert.equal(content.organization, null)
+  const content = signatureContent(project, 3)
+  assert.equal(content.organization, "Poli Orari")
   assert.deepEqual(content.colors, { accent: "#0f766e", name: nameColor("#0f766e") })
   assert.equal(content.logo.url, "https://cdn.example.org/brand/logo.png")
   assert.equal(content.logo.ratio, 3)
@@ -224,11 +327,11 @@ void test("a personal signature uses its own logo and color, and leaves out what
     assert.doesNotMatch(html, /PoliNetwork/)
     assert.match(html, /#0f766e/)
   }
-  assert.equal(signatureText(content), "Maria Rossi\nFreelance designer\nmaria.rossi@polinetwork.org")
+  assert.equal(signatureText(content), "Maria Rossi\nFounder\nPoli Orari\nmaria.rossi@polinetwork.org")
   // An invalid custom logo, or none, leaves the image out rather than a broken one.
   for (const logo of [{ logo: "none" }, { logoUrl: "http://insecure.example.org/logo.png" }]) {
     for (const layout of LAYOUTS)
-      assert.doesNotMatch(signatureHtml(signatureContent({ ...personal, ...logo }), layout), /<img/)
+      assert.doesNotMatch(signatureHtml(signatureContent({ ...project, ...logo }), layout), /<img/)
   }
 })
 
@@ -246,7 +349,7 @@ void test("logo format verification uses the image bytes rather than the address
 void test("logos keep their proportions: square at the layout's size, wide ones capped in width", () => {
   assert.deepEqual(logoDimensions({ ratio: 1 }, "side", "medium"), { width: 72, height: 72 })
   assert.deepEqual(logoDimensions({ ratio: 1 }, "side", "small"), { width: 54, height: 54 })
-  assert.deepEqual(logoDimensions({ ratio: 1 }, "compact", "large"), { width: 45, height: 45 })
+  assert.deepEqual(logoDimensions({ ratio: 1 }, "compact", "large"), { width: 50, height: 50 })
   assert.deepEqual(logoDimensions({ ratio: 2 }, "stacked", "medium"), { width: 96, height: 48 })
   assert.deepEqual(logoDimensions({ ratio: 0.001 }, "side", "medium"), { width: 1, height: 72 })
   assert.deepEqual(logoDimensions({ ratio: 6 }, "side", "medium"), { width: 180, height: 30 })
@@ -258,31 +361,35 @@ void test("the name's color is a darker shade of the accent, and light accents a
   assert.ok(contrastOnWhite("#ffeb3b") < 3)
 })
 
-void test("the HTML is email-safe in every layout", () => {
-  const content = signatureContent(
-    values("carica", {
-      name: 'Maria "<b>Rossi</b>" & co',
-      pronouns: "lei/sua",
-      phone: "+39 333 123 4567",
-      linkedin: "maria-rossi",
-      telegram: "maria_rossi",
-      personalLink: "mariarossi.dev/?a=1&b=2",
-    })
-  )
-  for (const layout of LAYOUTS) {
-    const html = signatureHtml(content, layout)
-    assert.doesNotMatch(html, /<(?:style|script|div|svg|link)\b/i, `${layout}: tables and spans only`)
-    assert.doesNotMatch(html, /\bclass=|data:|display:\s*flex|var\(/i, `${layout}: inline styles, no data URIs`)
-    assert.doesNotMatch(html, /<b>Rossi/, `${layout}: escapes what people type`)
-    assert.match(html, /Maria &quot;&lt;b&gt;Rossi&lt;\/b&gt;&quot; &amp; co/)
-    assert.match(html, /href="https:\/\/mariarossi\.dev\/\?a=1&amp;b=2"/)
-    assert.match(html, /mso-line-height-rule:exactly/)
-    // Every image has its size in attributes, which Outlook needs.
-    for (const image of html.match(/<img [^>]+>/g) ?? []) {
-      assert.match(image, /width="\d+" height="\d+"/)
-      assert.match(image, /src="https:\/\//)
+void test("the HTML is email-safe in every layout and scope", () => {
+  for (const scope of SCOPES) {
+    const content = signatureContent(
+      values(scope, {
+        name: 'Maria "<b>Rossi</b>" & co',
+        pronouns: "lei/sua",
+        phone: "+39 333 123 4567",
+        linkedin: "maria-rossi",
+        telegram: "maria_rossi",
+        personalLink: "mariarossi.dev/?a=1&b=2",
+        headline: true,
+        roles: [role("Presidente", "", "direttivo@polinetwork.org"), role("Team <Lead>", "IT", "it@polinetwork.org")],
+      })
+    )
+    for (const layout of LAYOUTS) {
+      const html = signatureHtml(content, layout)
+      const where = `${scope} ${layout}`
+      assert.doesNotMatch(html, /<(?:style|script|div|svg|link)\b/i, `${where}: tables and spans only`)
+      assert.doesNotMatch(html, /\bclass=|data:|display:\s*flex|var\(/i, `${where}: inline styles, no data URIs`)
+      assert.doesNotMatch(html, /<b>Rossi|<Lead>/, `${where}: escapes what people type`)
+      assert.match(html, /Maria &quot;&lt;b&gt;Rossi&lt;\/b&gt;&quot; &amp; co/)
+      assert.match(html, /href="https:\/\/mariarossi\.dev\/\?a=1&amp;b=2"/)
+      assert.match(html, /href="mailto:it@polinetwork\.org"/, `${where}: the role's mailbox is a link`)
+      assert.match(html, /mso-line-height-rule:exactly/)
+      for (const image of html.match(/<img [^>]+>/g) ?? []) {
+        assert.match(image, /width="\d+" height="\d+"/)
+        assert.match(image, /src="https:\/\//)
+      }
+      for (const [, href] of html.matchAll(/href="([^"]+)"/g)) assert.match(href, /^(?:https:|http:|mailto:|tel:)/)
     }
-    // Every link is a web, mail or phone link.
-    for (const [, href] of html.matchAll(/href="([^"]+)"/g)) assert.match(href, /^(?:https:|http:|mailto:|tel:)/)
   }
 })
