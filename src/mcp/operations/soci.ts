@@ -7,9 +7,20 @@ import {
   markFeePaid,
   registerSocio,
   rejectFee,
+  sendSeasonGreetings,
   setSocioNumber,
   updateSocio,
 } from "@/features/soci/soci-write.functions"
+import {
+  getSeasonGreetings,
+  getFeeFile,
+  getFeesToReviewCount,
+  getSociFees,
+  getSociList,
+  getSociRegister,
+  getSocio,
+  sociFeesInput,
+} from "@/features/soci/soci.functions"
 import {
   admitExistingInputSchema,
   admitInputSchema,
@@ -22,18 +33,10 @@ import {
   registerInputSchema,
   rejectInputSchema,
   reviewInputSchema,
+  sendGreetingsInputSchema,
   setNumberInputSchema,
   updateInputSchema,
-} from "@/features/soci/soci.contract"
-import {
-  getFeeFile,
-  getFeesToReviewCount,
-  getSociFees,
-  getSociList,
-  getSociRegister,
-  getSocio,
-  sociFeesInput,
-} from "@/features/soci/soci.functions"
+} from "@/features/soci/soci.validation"
 
 import { destructive, read, write } from "../operation"
 
@@ -51,7 +54,8 @@ export const sociOperations = [
   read("soci.socios.get", getSocio, {
     guard: "sociReadMiddleware",
     input: numberInputSchema,
-    description: "One socio by member number: bookkeeping details, account, admission and end, fees.",
+    description:
+      "One socio by member number: bookkeeping details, account, admission and end, fees. With people:read, person is the People record linked to the socio's account (ID, name, current roles; null when none), joined through their PoliNetwork APS account.",
   }),
   destructive("soci.socios.admit", admitSocio, {
     guard: "sociWriteMiddleware",
@@ -122,6 +126,18 @@ export const sociOperations = [
     input: markPaidInputSchema,
     description:
       "Record a fee paid outside the dashboard (transfer or other) on a date; opens the fee year for the socio if needed.",
+  }),
+
+  read("soci.greetings.get", getSeasonGreetings, {
+    guard: "sociReadMiddleware",
+    description:
+      "Whether this holiday season's greetings email to the whole Soci group was sent (unsent, queued, sent or failed). null outside 24 December to 6 January.",
+  }),
+  destructive("soci.greetings.send", sendSeasonGreetings, {
+    guard: "sociWriteMiddleware",
+    input: sendGreetingsInputSchema,
+    description:
+      "Email the season's greetings to every socio, once a season. retry: true sends a failed email again: check first that the soci didn't get it.",
   }),
 
   // The caller's own socio record (My area).

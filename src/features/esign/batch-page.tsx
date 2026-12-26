@@ -3,7 +3,16 @@ import { useServerFn } from "@tanstack/react-start"
 import { ArrowRight, Check, ExternalLink, FileSignature, Plus, X } from "lucide-react"
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react"
 
-import { buttonMotion, EmptyState, IconButton, InlineAlert, inlineLink } from "@/components/primitives"
+import {
+  buttonMotion,
+  EmptyState,
+  IconButton,
+  InlineAlert,
+  inlineLink,
+  Sensitive,
+  sensitive,
+  useUnlessPrivate,
+} from "@/components/primitives"
 import { appToast, PageBar, PageContent } from "@/components/shell"
 import { Button } from "@/components/ui/button"
 import type { EsignPdfInfo, EsignRequestDetail } from "@/lib/api/types"
@@ -11,7 +20,8 @@ import { cn } from "@/lib/utils"
 
 import { computerOnly, EsignActionCard } from "./action-card"
 import { getEsignDocumentContent } from "./esign.functions"
-import { PdfViewer, usePdfBytes } from "./pdf-viewer"
+import { type PdfFocus, PdfViewer, usePdfBytes } from "./pdf-viewer"
+import { boxProblem, placesProblem, readingOrder } from "./placement"
 import { type Place, pagesShort, placeAt, placesLeft } from "./places"
 import { MoveBoxButton, PlacingCancel, placingStatus } from "./placing"
 import { PHONE_NOTE } from "./request-card"
@@ -19,6 +29,7 @@ import { SignTrigger } from "./sign-with-cie"
 import { SignatureBox } from "./signature-box"
 import { useKnownBrowser, useSigningDevice } from "./signing-device"
 import { useHostedSignWithCie } from "./signing-host"
+import { SpotNav, useSpotNav } from "./spot-nav"
 import { useReloadWhile } from "./use-reload-while"
 
 type Item = Pick<EsignRequestDetail, "request" | "currentDocumentId" | "signingNow"> & { pdf: EsignPdfInfo | null }
@@ -43,6 +54,7 @@ export function EsignBatchPage({
 }) {
   const router = useRouter()
   const navigate = useNavigate()
+  const unlessPrivate = useUnlessPrivate()
   const device = useSigningDevice()
   const knownBrowser = useKnownBrowser()
   const contentFn = useServerFn(getEsignDocumentContent)
@@ -193,13 +205,25 @@ export function EsignBatchPage({
         ? `Check the blue ${boxes}, then sign with CIE.`
         : `All checked. One PIN signs all ${included.length}.`
 
+  // A box dragged where the backend would refuse it, in any document to sign, keeps signing off until it's fixed.
+  const misplaced = included.find((item) => {
+    const boxes = moved.get(item.request.id)
+    return boxes !== undefined && item.pdf !== null && placesProblem(boxes, item.pdf.pages.length) !== null
+  })
+  const placeLock = misplaced ? sensitive`Move your box in ${misplaced.request.title} back onto a page.` : null
+
   const primary =
     included.length === 0 ? null : unchecked.length > 0 ? (
       <Button className={cn(buttonMotion, "h-10 w-full")} onClick={() => open(unchecked[0].request.id)}>
         Next document <ArrowRight aria-hidden />
       </Button>
     ) : (
-      <SignTrigger signing={signing} className="w-full">
+      <SignTrigger
+        signing={signing}
+        className="w-full"
+        disabled={placeLock !== null}
+        describedBy={placeLock ? lockId : undefined}
+      >
         {included.length === 1 ? "Sign with CIE" : `Sign ${included.length} documents`}
       </SignTrigger>
     )
@@ -238,11 +262,17 @@ export function EsignBatchPage({
                         {index + 1}
                       </span>
                     )}
-                    <span className={cn("truncate", skipped && "line-through")}>{item.request.title}</span>
+                    <span className={cn("truncate", skipped && "line-through")}>
+                      <Sensitive>{item.request.title}</Sensitive>
+                    </span>
                   </button>
                   {items.length > 1 && (
                     <IconButton
-                      label={skipped ? `Sign ${item.request.title} too` : `Leave ${item.request.title} out`}
+                      label={
+                        skipped
+                          ? `Sign ${unlessPrivate(item.request.title, "this document")} too`
+                          : `Leave ${unlessPrivate(item.request.title, "this document")} out`
+                      }
                       icon={skipped ? Plus : X}
                       className="size-8"
                       onClick={() => toggle(id)}
@@ -260,7 +290,7 @@ export function EsignBatchPage({
           <div className="grid gap-4 @min-[896px]:grid-cols-[minmax(0,1fr)_360px] @min-[896px]:grid-rows-[auto_1fr]">
             <div className="min-w-0 @min-[896px]:col-start-2 @min-[896px]:row-start-1">
               <EsignActionCard
-                title={active.request.title}
+                title={<Sensitive>{active.request.title}</Sensitive>}
                 titleAction={
                   // A new tab: the review progress and the moved boxes live only in this page.
                   <IconButton
@@ -285,13 +315,22 @@ export function EsignBatchPage({
                 muted={signs && !out && !lockedBy && <ReadyLine known={knownBrowser} />}
                 lock={
                   signs && !out && lockedBy
-                    ? `${lockedBy.name} is signing this right now. Wait, or leave it out.`
-                    : null
+                    ? sensitive`${lockedBy.name} is signing this right now. Wait, or leave it out.`
+                    : signs
+                      ? placeLock
+                      : null
                 }
                 lockId={lockId}
                 primary={signs && primary}
                 primarySigns
-                after={signs && more > 0 && `${more} more ${more === 1 ? "is" : "are"} waiting after these.`}
+                after={
+                  signs &&
+                  more > 0 && (
+                    <>
+                      {more} more {more === 1 ? "is" : "are"} waiting after these.
+                    </>
+                  )
+                }
                 device={device}
               >
                 {signs && out && (
@@ -404,10 +443,26 @@ function DocumentViewer({
 
   const mine = request.signers.find((s) => s.sub === me && s.status === "pending")
   // Once per document (it remounts for each): following the box as it moves would scroll it away from the pointer.
-  const [focus] = useState(() => {
+  const [focus, setFocus] = useState<PdfFocus | null>(() => {
     const first = mine ? placesLeft(places, mine.signaturesDone)[0] : undefined
     return first ? { page: first.page, y: first.y + first.height / 2 } : null
   })
+  const pageCount = item.pdf?.pages.length ?? 0
+  // The viewer's boxes still to sign, in reading order, for "Spot 2 of 5".
+  const spotNav = useSpotNav(
+    mine
+      ? readingOrder(
+          placesLeft(
+            places.map((place, at) => ({ ...place, at })),
+            mine.signaturesDone
+          )
+        ).map((p) => ({
+          ...p,
+          id: `${mine.id}-${p.at}`,
+        }))
+      : [],
+    setFocus
+  )
   if (error) return <InlineAlert>{error}</InlineAlert>
   return (
     <PdfViewer
@@ -418,7 +473,12 @@ function DocumentViewer({
       onPageClick={placing !== null ? onPlace : undefined}
       status={placing !== null ? placingStatus(places, placing) : null}
       statusAction={placing !== null && <PlacingCancel onCancel={onCancelPlacing} />}
-      toolbarStart={toolbarStart}
+      toolbarStart={
+        <>
+          <SpotNav nav={spotNav} />
+          {toolbarStart}
+        </>
+      }
       overlay={(page) =>
         request.signers.flatMap((signer, index) => {
           if (signer.status !== "pending") return []
@@ -432,6 +492,9 @@ function DocumentViewer({
             .map((place) => (
               <SignatureBox
                 key={`${signer.id}-${place.at}`}
+                boxId={`${signer.id}-${place.at}`}
+                problem={isMine && editable && pageCount > 0 ? boxProblem(place, pageCount) : null}
+                highlighted={spotNav.flashing === `${signer.id}-${place.at}`}
                 placement={place}
                 label={signer.name}
                 role={signer.role}

@@ -99,7 +99,7 @@ export function ProjectResourceDialog({
       finalFocus={finalFocus}
       title={resource ? "Edit link" : "Add link"}
       description={resource ? undefined : "It's added at the end of the project's links on the website."}
-      noun="the link"
+      noun="link"
       dirty={dirty}
       submitLabel={resource ? "Save changes" : "Add link"}
       canSubmit={resource === null || dirty}
@@ -127,6 +127,7 @@ export function ProjectResourceDialog({
       >
         <Input
           id={id("url")}
+          data-privacy-visible=""
           type="url"
           inputMode="url"
           value={url}
@@ -152,6 +153,7 @@ export function ProjectResourceDialog({
       >
         <Input
           id={id("labelIt")}
+          data-privacy-visible=""
           value={labelIt}
           maxLength={PROJECT_RESOURCE_LABEL_MAX_LENGTH}
           placeholder="Per esempio ARM64"
@@ -174,6 +176,7 @@ export function ProjectResourceDialog({
       >
         <Input
           id={id("labelEn")}
+          data-privacy-visible=""
           value={labelEn}
           maxLength={PROJECT_RESOURCE_LABEL_MAX_LENGTH}
           placeholder="For example ARM64"

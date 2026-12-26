@@ -16,7 +16,7 @@ import { Input } from "@/components/ui/input"
 import { FreshmanIconPicker } from "./freshman-icon"
 import { updateFreshmanCard } from "./freshman.functions"
 import { updateFreshmanCardInput } from "./freshman.validation"
-import { englishOf, type FreshmanCard, type FreshmanCardErrors, type FreshmanCardInput } from "./types"
+import { type FreshmanCard, type FreshmanCardErrors, type FreshmanCardInput } from "./types"
 
 const FIELDS = ["title", "description", "titleEn", "descriptionEn", "href", "icon"] as const
 
@@ -43,7 +43,8 @@ export function FreshmanCardDialog({
   const initial: Required<FreshmanCardInput> = {
     title: card.title,
     description: card.description,
-    ...englishOf(card),
+    titleEn: card.titleEn,
+    descriptionEn: card.descriptionEn,
     href: card.href,
     icon: card.icon,
   }
@@ -95,6 +96,7 @@ export function FreshmanCardDialog({
               <InlineEditInput
                 bare
                 id={`${fieldPrefix}-${title}`}
+                data-privacy-visible=""
                 label={`${name} title`}
                 lang={lang}
                 value={values[title]}
@@ -108,6 +110,7 @@ export function FreshmanCardDialog({
               <InlineEditTextarea
                 bare
                 id={`${fieldPrefix}-${description}`}
+                data-privacy-visible=""
                 label={`${name} description`}
                 lang={lang}
                 value={values[description]}
@@ -129,6 +132,7 @@ export function FreshmanCardDialog({
       >
         <Input
           id={`${fieldPrefix}-href`}
+          data-privacy-visible=""
           value={values.href}
           maxLength={2048}
           aria-invalid={!!errors.href}

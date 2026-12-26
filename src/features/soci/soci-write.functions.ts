@@ -11,9 +11,10 @@ import {
   registerInputSchema,
   rejectInputSchema,
   reviewInputSchema,
+  sendGreetingsInputSchema,
   setNumberInputSchema,
   updateInputSchema,
-} from "./soci.contract"
+} from "./soci.validation"
 
 /**
  * A new Microsoft 365 account in Soci (licences, `employeeId`, welcome email), then its record. The backend deletes the
@@ -79,3 +80,9 @@ export const markFeePaid = createServerFn({ method: "POST" })
   .middleware([sociWriteMiddleware])
   .validator(markPaidInputSchema)
   .handler(async ({ data, context }) => (await sociApi(context)).fees.markPaid(data))
+
+/** The season's greetings, from noreply to the whole Soci group. The backend sends them once a season. */
+export const sendSeasonGreetings = createServerFn({ method: "POST" })
+  .middleware([sociWriteMiddleware])
+  .validator(sendGreetingsInputSchema)
+  .handler(async ({ data, context }) => (await sociApi(context)).greetings.send(data))

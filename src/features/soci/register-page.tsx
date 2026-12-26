@@ -12,23 +12,26 @@ import {
   InlineAlert,
   Unset,
   SegmentedControl,
+  Sensitive,
   type TableSort,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { appToast, Count, PageBar, PageContent, Toolbar, useCan } from "@/components/shell"
 import { Button } from "@/components/ui/button"
 import { formatDay } from "@/features/people/people-format"
 import { errorMessage, useDialog, useDialogState } from "@/features/people/people-hooks"
-import { MonoChip, PersonCell, StateBadge } from "@/features/people/people-ui"
+import { hidingIn, MonoChip, PersonCell, StateBadge } from "@/features/people/people-ui"
 import { pluralize } from "@/lib/format"
 
+import { SeasonGreetingsAlert } from "./season-greetings"
 import { END_REASON, FEE_STATUS, formatMemberNumber, MISMATCH, socioName, socioStatus } from "./soci-format"
-import type { FEE_STATUSES, SociList, SocioRecord, SocioRow, Unregistered } from "./soci.contract"
 import { getSocio } from "./soci.functions"
 import { AdmitSocioDialog, EditSocioDialog, RegisterSocioDialog } from "./socio-dialogs"
+import type { FeeStatus, SeasonGreetings, SociList, SocioRecord, SocioRow, Unregistered } from "./types"
 
 type Scope = "active" | "ended" | "all"
 /** This year's fee, or `none` when no fee has been opened for the socio. */
-type FeeFilter = (typeof FEE_STATUSES)[number] | "none"
+type FeeFilter = FeeStatus | "none"
 
 const FEE_FILTERS = ["due", "uploaded", "paid", "exempt", "none"] as const satisfies readonly FeeFilter[]
 
@@ -64,7 +67,11 @@ const columns: DataTableColumn<SocioRow>[] = [
     sortable: true,
     width: 96,
     mobile: "hidden",
-    cell: (socio) => <MonoChip>{formatMemberNumber(socio.number)}</MonoChip>,
+    cell: (socio) => (
+      <MonoChip>
+        <Sensitive>{formatMemberNumber(socio.number)}</Sensitive>
+      </MonoChip>
+    ),
   },
   {
     id: "name",
@@ -78,7 +85,9 @@ const columns: DataTableColumn<SocioRow>[] = [
         <PersonCell name={socioName(socio)} secondary={socio.alias} muted={!!socio.endedOn} />
         {/* Mobile cards: the number and status on one line. */}
         <span className="mt-2 hidden flex-wrap items-center gap-1.5 pl-11 max-shell:flex">
-          <MonoChip>{formatMemberNumber(socio.number)}</MonoChip>
+          <MonoChip>
+            <Sensitive>{formatMemberNumber(socio.number)}</Sensitive>
+          </MonoChip>
           <StateBadge state={socioStatus(socio)} />
           {socio.mismatch ? <StateBadge state={{ label: "Mismatch", tone: "warning" }} /> : null}
           {socio.fee ? (
@@ -96,7 +105,11 @@ const columns: DataTableColumn<SocioRow>[] = [
     width: 232,
     priority: 3,
     mobile: "hidden",
-    cell: (socio) => <span className="block truncate font-mono text-[13px]">{socio.mailbox}</span>,
+    cell: (socio) => (
+      <span className="block truncate font-mono text-[13px]">
+        <Sensitive>{socio.mailbox}</Sensitive>
+      </span>
+    ),
   },
   {
     id: "admitted",
@@ -124,7 +137,7 @@ const columns: DataTableColumn<SocioRow>[] = [
     cell: (socio) =>
       socio.codiceFiscale ? (
         <span className="block truncate font-mono text-[11px] tracking-tight text-(--pn-fg-muted)">
-          {socio.codiceFiscale}
+          <Sensitive>{socio.codiceFiscale}</Sensitive>
         </span>
       ) : (
         <Unset />
@@ -155,14 +168,24 @@ const DEFAULT_SORT: TableSort = { column: "number", direction: "asc" }
 
 /**
  * Soci › Register: the Libro Soci, one record per admission. Alerts above the table list the Soci group's accounts
- * without a record (with Register) and the records that disagree with Soci membership.
+ * without a record (with Register) and the records that disagree with Soci membership. In the holiday season, one more
+ * sends the greetings.
  */
-export function RegisterPage({ register, unregistered }: { register: SociList; unregistered: Unregistered[] | null }) {
+export function RegisterPage({
+  register,
+  unregistered,
+  greetings,
+}: {
+  register: SociList
+  unregistered: Unregistered[] | null
+  greetings: SeasonGreetings | null
+}) {
   const canWrite = useCan("soci:write")
   const admit = useDialogState()
   const registerDialog = useDialogState()
   const edit = useDialog<SocioRecord>()
   const loadSocio = useServerFn(getSocio)
+  const unlessPrivate = useUnlessPrivate()
   /** The row whose record is loading for Edit. */
   const [loadingEdit, setLoadingEdit] = useState<number | null>(null)
   const [scope, setScope] = useState<Scope>("active")
@@ -184,8 +207,9 @@ export function RegisterPage({ register, unregistered }: { register: SociList; u
   const rows = sorted.slice((page - 1) * pageSize, page * pageSize)
   const notInSoci = members.filter((socio) => socio.mismatch === "not_in_soci")
   const stillInSoci = members.filter((socio) => socio.mismatch === "still_in_soci")
-  const list = (soci: SocioRow[]) =>
-    soci.map((socio) => `${formatMemberNumber(socio.number)} ${socioName(socio)}`).join(", ")
+  const list = (soci: SocioRow[]) => (
+    <Sensitive>{soci.map((socio) => `${formatMemberNumber(socio.number)} ${socioName(socio)}`).join(", ")}</Sensitive>
+  )
 
   // The row carries only part of the record: Edit loads the rest first.
   async function editSocio(socio: SocioRow) {
@@ -194,7 +218,12 @@ export function RegisterPage({ register, unregistered }: { register: SociList; u
       edit.show(await loadSocio({ data: { number: socio.number } }))
     } catch (caught) {
       console.error(caught)
-      appToast.error(errorMessage(caught, `Couldn't load ${socioName(socio)}. Try again.`))
+      appToast.error(
+        hidingIn(errorMessage(caught, `Couldn't load ${socioName(socio)}. Try again.`), [
+          socioName(socio),
+          String(socio.number),
+        ])
+      )
     } finally {
       setLoadingEdit(null)
     }
@@ -261,6 +290,7 @@ export function RegisterPage({ register, unregistered }: { register: SociList; u
       />
       <PageContent>
         <div className="flex flex-col gap-4">
+          {canWrite && greetings ? <SeasonGreetingsAlert greetings={greetings} /> : null}
           {unregistered === null || !register.directoryAvailable ? (
             <InlineAlert tone="neutral">
               Microsoft 365 couldn't be read: the Soci group's accounts without a record, and mismatches, aren't shown.
@@ -278,7 +308,8 @@ export function RegisterPage({ register, unregistered }: { register: SociList; u
               }
             >
               {pluralize(unregistered.length, "socio")} in Microsoft 365 {unregistered.length === 1 ? "has" : "have"} no
-              record: {unregistered.map((account) => account.displayName ?? account.mail).join(", ")}.
+              record:{" "}
+              <Sensitive>{unregistered.map((account) => account.displayName ?? account.mail).join(", ")}</Sensitive>.
             </InlineAlert>
           ) : null}
           {notInSoci.length ? (
@@ -297,13 +328,13 @@ export function RegisterPage({ register, unregistered }: { register: SociList; u
             rows={rows}
             getRowId={(socio) => socio.number}
             rowHref={(socio) => `/dashboard/people/soci/${socio.number}`}
-            rowLabel={(socio) => `${formatMemberNumber(socio.number)} ${socioName(socio)}`}
+            rowLabel={(socio) => unlessPrivate(`${formatMemberNumber(socio.number)} ${socioName(socio)}`, "socio")}
             actions={
               canWrite
                 ? (socio) => (
                     <IconButton
                       label="Edit"
-                      ariaLabel={`Edit ${socioName(socio)}`}
+                      ariaLabel={unlessPrivate(`Edit ${socioName(socio)}`, "Edit socio")}
                       icon={Pencil}
                       pending={loadingEdit === socio.number}
                       disabled={loadingEdit !== null}

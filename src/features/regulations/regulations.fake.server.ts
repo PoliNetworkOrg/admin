@@ -3,9 +3,23 @@ import { randomBytes } from "node:crypto"
 import { diffWords } from "diff"
 import * as Y from "yjs"
 
+import { env } from "@/env"
+import { agentPermissions } from "@/server/permissions"
+
 import { allowedPath } from "./editor/draft-files"
 import { type FileNode, parseDocument, plainTitle } from "./latex-structure"
 import type { RegulationsApi, RegulationsViewer } from "./regulations.api.server"
+import { type DevCollab, devCollab } from "./regulations.dev-collab.server"
+import {
+  CONSULTAZIONE_SAMPLES,
+  ENTRY_FILE,
+  FAKE_USERS,
+  GENERALE_SAMPLE,
+  PUBLISHED_FILES,
+  skeletonFiles,
+  UPLOAD_SAMPLES,
+  USING_SAMPLE,
+} from "./regulations.fixtures.server"
 import type {
   ArticleChange,
   Assignment,
@@ -36,19 +50,8 @@ import type {
   UserMatch,
   ValidationIssue,
   VersionSummary,
-} from "./regulations.contract"
-import { FINAL_STATES } from "./regulations.contract"
-import { type DevCollab, devCollab } from "./regulations.dev-collab.server"
-import {
-  CONSULTAZIONE_SAMPLES,
-  ENTRY_FILE,
-  FAKE_USERS,
-  GENERALE_SAMPLE,
-  PUBLISHED_FILES,
-  skeletonFiles,
-  UPLOAD_SAMPLES,
-  USING_SAMPLE,
-} from "./regulations.fixtures.server"
+} from "./regulations.types"
+import { FINAL_STATES } from "./regulations.types"
 
 /**
  * Agent mode's stand-in for the backend's `regulations.*` procedures, following the rules the backend states: Direttivo
@@ -226,7 +229,12 @@ function buildStore(): Store {
     entry: ENTRY_FILE,
   }
   const versionBase: DraftBase = { kind: "version", id: latest.id, label: latest.label }
-  const agent = { id: AGENT_ID, name: "Preview Agent", email: "agent@polinetwork.org" }
+  const permissions = agentPermissions(env.AGENT_PERMISSIONS)
+  const sampleParticipant =
+    env.AGENT_REGULATIONS_ASSIGNMENTS ||
+    (permissions.includes("admin:access") && permissions.includes("regulations:read"))
+      ? { id: AGENT_ID, name: "Preview Agent", email: "agent@polinetwork.org" }
+      : segretario
   const assign = (who: UserMatch, role: DraftRole, by = direttivo): Assignment => ({
     user: who,
     role,
@@ -272,7 +280,11 @@ function buildStore(): Store {
           "\\articolo[id=a5dele]{Deleghe}\nIl Segretario può delegare la rettifica a un Socio, dandone notizia al Consiglio Direttivo.\n\n\\articolo[id=a4rett]{Correzioni}"
         )
     ),
-    assignments: [assign(user("u-socio-1"), "editor"), assign(user("u-socio-2"), "commenter"), assign(agent, "editor")],
+    assignments: [
+      assign(user("u-socio-1"), "editor"),
+      assign(user("u-socio-2"), "commenter"),
+      assign(sampleParticipant, "editor"),
+    ],
     seedComments: [
       {
         file: "regolamenti/fondamentale.tex",
@@ -299,7 +311,7 @@ function buildStore(): Store {
       "regolamenti/fondamentale.tex",
       (text) => text.replace("entro \\textbf{trenta giorni}", "entro \\textbf{venti giorni lavorativi}")
     ),
-    assignments: [assign(user("u-socio-3"), "editor", presidente), assign(agent, "commenter", presidente)],
+    assignments: [assign(user("u-socio-3"), "editor", presidente), assign(sampleParticipant, "commenter", presidente)],
   })
   const emanated = draft({
     id: emanatedDraftId,
@@ -319,19 +331,22 @@ function buildStore(): Store {
     diff: { generation: 1, requestedAt: Date.parse("2026-03-10T10:00:00.000Z"), by: null },
     emanation: { startedAt: Date.parse("2026-03-13T09:10:00.000Z"), startedBy: segretario, delegaId: null },
   })
-  // Secret: the agent's, shared with one Socio, and the Presidente's, which nobody else sees.
+  // One secret draft is shared with a Socio. The Presidente's secret draft has no other members.
   const riservata = draft({
     id: "quote-riservata",
     title: "Quote associative: proposta riservata",
     secret: true,
-    createdBy: agent,
+    createdBy: sampleParticipant,
     createdAt: daysAgo(3),
     updatedAt: daysAgo(2),
     stateChangedAt: daysAgo(3),
     files: edit(PUBLISHED_FILES, "regolamenti/fondamentale.tex", (text) =>
       text.replace("entro \\textbf{trenta giorni}", "entro \\textbf{sessanta giorni}")
     ),
-    assignments: [assign(agent, "editor", agent), assign(user("u-socio-1"), "commenter", agent)],
+    assignments: [
+      assign(sampleParticipant, "editor", sampleParticipant),
+      assign(user("u-socio-1"), "commenter", sampleParticipant),
+    ],
   })
   const presidenza = draft({
     id: "presidenza-segreta",
@@ -687,7 +702,7 @@ function collab(): Promise<DevCollab> {
 function seedComments(draft: StoredDraft, document: Y.Doc) {
   for (const seed of draft.seedComments.splice(0)) {
     const text = document.getMap<Y.Text>("files").get(seed.file)
-    const index = text?.toString().indexOf(seed.quote) ?? -1
+    const index = text?.toJSON().indexOf(seed.quote) ?? -1
     if (!text || index < 0) continue
     const encode = (at: number, assoc: number) =>
       Buffer.from(Y.encodeRelativePosition(Y.createRelativePositionFromTypeIndex(text, at, assoc))).toString("base64")
@@ -1437,6 +1452,11 @@ function api(viewer: RegulationsViewer): RegulationsApi {
         })
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
     },
+    async countDrafts() {
+      const drafts = await this.listDrafts({ includeClosed: false })
+      const inState = (state: StateKey) => drafts.filter((draft) => draft.state === state).length
+      return { bozza: inState("bozza"), in_approvazione: inState("in_approvazione"), approvata: inState("approvata") }
+    },
     async getDraft({ draftId }) {
       const { draft, role } = visible(draftId)
       const emanationStatus = !draft.emanation
@@ -1614,7 +1634,7 @@ function api(viewer: RegulationsViewer): RegulationsApi {
     },
     async listSnapshots({ draftId }) {
       return visible(draftId)
-        .draft.snapshots.map(({ files, ...snapshot }) => (void files, snapshot))
+        .draft.snapshots.map(({ files: _files, ...snapshot }) => snapshot)
         .reverse()
     },
     async getSnapshot({ snapshotId }) {
@@ -1750,7 +1770,7 @@ function api(viewer: RegulationsViewer): RegulationsApi {
     },
     async getEmanation({ draftId }) {
       const { draft } = visible(draftId)
-      if (!draft.emanation) return null
+      if (!draft.emanation) return refuse("Emanazione non avviata.")
       const steps = emanationSteps(draft)
       const done = isFinal(draft.state)
       return {

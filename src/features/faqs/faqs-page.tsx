@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button"
 import type { FAQItem, FAQs } from "@/lib/api/types"
 import { errorHasCode } from "@/lib/errors"
 import { formatNumber, pluralize } from "@/lib/format"
+import { useScrollToLinked } from "@/lib/use-url-query"
 import { cn } from "@/lib/utils"
 
 import { droppedOrder, inOrder } from "../documents/documents-page"
@@ -54,8 +55,11 @@ function matches(faq: FAQItem, query: string) {
 
 type CategoryDialogState = { key: number; category: FaqCategory | null }
 
-/** FAQs: one category at a time, an accordion of IT/EN questions edited inline. */
-export function FAQsPage({ categories: loaded }: { categories: FAQs }) {
+/**
+ * FAQs: one category at a time, an accordion of IT/EN questions edited inline. `linkedId` is the question a link names
+ * (`?faq=`): the page opens on it.
+ */
+export function FAQsPage({ categories: loaded, linkedId }: { categories: FAQs; linkedId: number | null }) {
   const router = useRouter()
   const addFAQFn = useServerFn(addFAQ)
   const editFAQFn = useServerFn(editFAQ)
@@ -85,13 +89,25 @@ export function FAQsPage({ categories: loaded }: { categories: FAQs }) {
     })),
     optimistic.get("categories")
   )
-  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const linkedCategory = loaded.find((item) => item.faqs.some((faq) => faq.faqId === linkedId))
+  const [syncedLink, setSyncedLink] = useState(linkedId)
+  const [selectedId, setSelectedId] = useState(linkedCategory?.categoryId ?? null)
   const [query, setQuery] = useState("")
   const deferredQuery = useDeferredValue(query.trim())
-  const [openIds, setOpenIds] = useState<number[]>([])
+  const [openIds, setOpenIds] = useState<number[]>(linkedId === null ? [] : [linkedId])
   const [saving, setSaving] = useState(false)
   const edit = useEditSlot<number>("FAQ", saving)
   const editDirty = useRef(false)
+  // Another link to this page, while it is open: an edit in progress keeps its place.
+  if (linkedId !== syncedLink) {
+    setSyncedLink(linkedId)
+    if (linkedId !== null && linkedCategory && edit.editingId === null) {
+      setSelectedId(linkedCategory.categoryId)
+      setOpenIds([linkedId])
+      setQuery("")
+    }
+  }
+  useScrollToLinked(linkedId === null ? null : `faq-${linkedId}`)
   const [categoryDialog, setCategoryDialog] = useState<CategoryDialogState>({ key: 0, category: null })
   const [categoryDialogOpen, setCategoryDialogOpen] = useState(false)
   const [deleteCategoryOpen, setDeleteCategoryOpen] = useState(false)

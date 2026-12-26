@@ -10,9 +10,11 @@ import {
   IconButton,
   RowActions,
   SegmentedControl,
+  Sensitive,
   StatusBadge,
   Unset,
   useOpenGeneration,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { Count, PageBar, PageContent, Toolbar, useCan } from "@/components/shell"
 import { Button } from "@/components/ui/button"
@@ -29,10 +31,12 @@ import {
   personName,
   waitingForAuth,
 } from "./people-format"
-import { PersonCell, TruncatedChip } from "./people-ui"
-import type { Invite, PersonRow, RecentLink } from "./people.contract"
+import { InviteMailStatus, PersonCell, TruncatedChip } from "./people-ui"
+import { RoleReviewDialog, RoleReviewRows } from "./role-review"
+import type { AssignmentIssue, Invite, PersonRow, RecentLink } from "./types"
 
-type Tab = "unlinked" | "invites" | "recent"
+export const LINKING_TABS = ["unlinked", "invites", "recent", "approvals"] as const
+type Tab = (typeof LINKING_TABS)[number]
 type Target = { id: string; name: string; firstName: string; roles: number }
 
 /** The roles a record would get once linked. */
@@ -63,14 +67,28 @@ export function LinkingPage({
   people,
   invites,
   recent,
+  approvals,
+  initialTab = "unlinked",
 }: {
   people: PersonRow[]
   invites: Invite[]
   recent: RecentLink[]
+  /** Null when the list couldn't be loaded: the rest of the page still works. */
+  approvals: AssignmentIssue[] | null
+  /** `?tab=`, e.g. Invites from a bulk send's results. */
+  initialTab?: Tab
 }) {
   const canWrite = useCan("people:write")
   const canLink = useCan("people:link")
-  const [tab, setTab] = useState<Tab>("unlinked")
+  const unlessPrivate = useUnlessPrivate()
+  const [tab, setTab] = useState<Tab>(initialTab)
+  const [review, setReview] = useState<{ approvals: AssignmentIssue[] | null } | null>(null)
+  const [reviewOpen, setReviewOpen] = useState(false)
+  const reviewKey = useOpenGeneration(reviewOpen)
+  function showReview(approvals: AssignmentIssue[] | null) {
+    setReview({ approvals })
+    setReviewOpen(true)
+  }
   const [query, setQuery] = useState("")
   const deferredQuery = useDeferredValue(query.trim().toLocaleLowerCase())
   const [accountAction, setAccountAction] = useState<AccountAction | null>(null)
@@ -99,13 +117,23 @@ export function LinkingPage({
   const recentRows = recent.filter((link) =>
     matches(deferredQuery, [link.person.name, link.email, link.sub, link.person.id])
   )
+  const approvalRows = (approvals ?? []).filter(({ person, assignment }) =>
+    matches(deferredQuery, [person.name, person.id, assignmentLabel(assignment)])
+  )
   const totals = {
+    approvals: approvals?.length,
     unlinked: people.filter((person) => person.account.status === "none").length,
     invites: invites.length,
     recent: recent.length,
   }
-  const shown = { unlinked: unlinked.length, invites: inviteRows.length, recent: recentRows.length }
+  const shown = {
+    approvals: approvalRows.length,
+    unlinked: unlinked.length,
+    invites: inviteRows.length,
+    recent: recentRows.length,
+  }
   const nouns = {
+    approvals: ["role", "roles"],
     unlinked: ["record", "records"],
     invites: ["invite", "invites"],
     recent: ["link", "links"],
@@ -126,7 +154,7 @@ export function LinkingPage({
     canLink && person ? (
       <IconButton
         label="Link account"
-        ariaLabel={`Link an account to ${name}`}
+        ariaLabel={unlessPrivate(`Link an account to ${name}`, "Link an account to the person")}
         icon={Link2}
         onClick={() => openLink(person)}
       />
@@ -139,7 +167,13 @@ export function LinkingPage({
       fill: true,
       minWidth: 220,
       mobile: "main",
-      cell: (person) => <PersonCell name={personName(person)} secondary={person.contactEmail ?? "No contact email"} />,
+      cell: (person) => (
+        <PersonCell
+          name={personName(person)}
+          secondary={person.contactEmail ?? "No contact email"}
+          secondaryPublic={!person.contactEmail}
+        />
+      ),
     },
     {
       id: "roles",
@@ -176,9 +210,19 @@ export function LinkingPage({
       cell: (invite) => (
         <span className="flex min-w-0 flex-col">
           <span className="whitespace-nowrap">{formatDay(invite.sentOn)}</span>
-          <span className="truncate text-xs text-(--pn-fg-muted)">by {actorName(invite.sentBy, people)}</span>
+          <span className="truncate text-xs text-(--pn-fg-muted)">
+            by <Sensitive>{actorName(invite.sentBy, people)}</Sensitive>
+          </span>
         </span>
       ),
+    },
+    {
+      id: "mail",
+      label: "Email",
+      width: 184,
+      priority: 2,
+      mobile: "meta",
+      cell: (invite) => <InviteMailStatus mail={invite.mail} />,
     },
     {
       id: "expires",
@@ -186,7 +230,7 @@ export function LinkingPage({
       width: 168,
       mobile: "meta",
       cell: (invite) =>
-        isExpired(invite.expiresOn) ? (
+        invite.status === "expired" || isExpired(invite.expiresOn) ? (
           <StatusBadge tone="danger">Expired {formatDay(invite.expiresOn)}</StatusBadge>
         ) : (
           <span className="whitespace-nowrap">{formatDay(invite.expiresOn)}</span>
@@ -209,8 +253,8 @@ export function LinkingPage({
       width: 248,
       mobile: "full",
       cell: (link) => (
-        <span className="block truncate font-mono text-[13px]" title={link.sub}>
-          {link.email ?? link.sub}
+        <span className="block truncate font-mono text-[13px]" title={unlessPrivate(link.sub, "Account")}>
+          <Sensitive>{link.email ?? link.sub}</Sensitive>
         </span>
       ),
     },
@@ -231,7 +275,13 @@ export function LinkingPage({
         <span className="flex min-w-0 flex-col">
           <span className="whitespace-nowrap">{formatDay(link.linkedOn)}</span>
           <span className="truncate text-xs text-(--pn-fg-muted)">
-            {link.linkedBy ? `by ${actorName(link.linkedBy, people)}` : "by an unknown account"}
+            {link.linkedBy ? (
+              <>
+                by <Sensitive>{actorName(link.linkedBy, people)}</Sensitive>
+              </>
+            ) : (
+              "by an unknown account"
+            )}
           </span>
         </span>
       ),
@@ -255,6 +305,18 @@ export function LinkingPage({
     <>
       <PageBar
         description="Link records to sign-in accounts: by an email invite, accepted with any account, or by hand."
+        right={
+          canWrite ? (
+            <>
+              <Button variant="outline" onClick={() => showReview(null)}>
+                Check pending roles
+              </Button>
+              {tab === "approvals" && approvalRows.length > 0 ? (
+                <Button onClick={() => showReview(approvalRows)}>Approve as me</Button>
+              ) : null}
+            </>
+          ) : undefined
+        }
         left={
           <Toolbar
             search={{ value: query, onChange: setQuery, placeholder: "Search by name, email or ID…" }}
@@ -265,6 +327,7 @@ export function LinkingPage({
                   { value: "unlinked", label: "Not linked", count: totals.unlinked },
                   { value: "invites", label: "Invites", count: totals.invites },
                   { value: "recent", label: "Recently linked", count: totals.recent },
+                  { value: "approvals", label: "Needs approval", count: totals.approvals },
                 ]}
                 value={tab}
                 onValueChange={setTab}
@@ -272,20 +335,38 @@ export function LinkingPage({
             }
             count={
               deferredQuery ? (
-                <Count value={shown[tab]} total={totals[tab]} noun={nouns[tab][0]} plural={nouns[tab][1]} />
+                <Count value={shown[tab]} total={totals[tab] ?? 0} noun={nouns[tab][0]} plural={nouns[tab][1]} />
               ) : undefined
             }
           />
         }
       />
       <PageContent>
-        {tab === "unlinked" ? (
+        {tab === "approvals" ? (
+          approvals === null ? (
+            <EmptyState
+              icon={UserRoundCheck}
+              title="Couldn't load the roles waiting for approval"
+              text="Reload the page to try again. The other tabs still work."
+            />
+          ) : approvalRows.length ? (
+            <RoleReviewRows issues={approvalRows} people={people} />
+          ) : deferredQuery ? (
+            emptyMatch
+          ) : (
+            <EmptyState
+              icon={UserRoundCheck}
+              title="No roles waiting for approval"
+              text="Roles that need HR’s approval appear here."
+            />
+          )
+        ) : tab === "unlinked" ? (
           <DataTable
             label="Records without an account"
             columns={unlinkedColumns}
             rows={unlinked}
             getRowId={(person) => person.id}
-            rowLabel={personName}
+            rowLabel={(person) => unlessPrivate(personName(person), "person")}
             rowHref={(person) => `/dashboard/people/${person.id}`}
             actions={
               canWrite || canLink
@@ -294,7 +375,7 @@ export function LinkingPage({
                       {canWrite && person.contactEmail ? (
                         <IconButton
                           label="Send invite"
-                          ariaLabel={`Send invite to ${personName(person)}`}
+                          ariaLabel={unlessPrivate(`Send invite to ${personName(person)}`, "Send invite to the person")}
                           icon={Mail}
                           onClick={() => openInvite("invite", person.id, personName(person), person.contactEmail ?? "")}
                         />
@@ -325,7 +406,7 @@ export function LinkingPage({
             columns={inviteColumns}
             rows={inviteRows}
             getRowId={(invite) => invite.personId}
-            rowLabel={(invite) => invite.name}
+            rowLabel={(invite) => unlessPrivate(invite.name, "person")}
             rowHref={(invite) => `/dashboard/people/${invite.personId}`}
             actions={
               canWrite || canLink
@@ -335,13 +416,13 @@ export function LinkingPage({
                         <>
                           <IconButton
                             label="Resend invite"
-                            ariaLabel={`Resend invite to ${invite.name}`}
+                            ariaLabel={unlessPrivate(`Resend invite to ${invite.name}`, "Resend invite to the person")}
                             icon={RefreshCw}
                             onClick={() => openInvite("resend", invite.personId, invite.name, invite.email)}
                           />
                           <IconButton
                             label="Revoke invite"
-                            ariaLabel={`Revoke invite to ${invite.name}`}
+                            ariaLabel={unlessPrivate(`Revoke invite to ${invite.name}`, "Revoke invite to the person")}
                             icon={X}
                             tone="danger"
                             onClick={() => openInvite("revoke", invite.personId, invite.name, invite.email)}
@@ -360,8 +441,8 @@ export function LinkingPage({
               ) : (
                 <EmptyState
                   icon={Mail}
-                  title="No open invites"
-                  text="Invites appear here until they're accepted, revoked or replaced."
+                  title="No invites"
+                  text="Invites appear here until they're accepted, revoked or replaced, expired ones too."
                 />
               )
             }
@@ -372,7 +453,7 @@ export function LinkingPage({
             columns={recentColumns}
             rows={recentRows}
             getRowId={(link) => `${link.person.id}-${link.sub}`}
-            rowLabel={(link) => link.person.name}
+            rowLabel={(link) => unlessPrivate(link.person.name, "person")}
             rowHref={(link) => `/dashboard/people/${link.person.id}`}
             actions={
               canLink
@@ -383,7 +464,10 @@ export function LinkingPage({
                         {person && !waitingForAuth(person) ? (
                           <IconButton
                             label="Unlink"
-                            ariaLabel={`Unlink the account of ${link.person.name}`}
+                            ariaLabel={unlessPrivate(
+                              `Unlink the account of ${link.person.name}`,
+                              "Unlink the person's account"
+                            )}
                             icon={Unlink}
                             tone="danger"
                             onClick={() => {
@@ -414,6 +498,15 @@ export function LinkingPage({
           />
         )}
       </PageContent>
+      {canWrite && review ? (
+        <RoleReviewDialog
+          key={reviewKey}
+          open={reviewOpen}
+          onOpenChange={setReviewOpen}
+          approvals={review.approvals}
+          people={people}
+        />
+      ) : null}
       {canWrite ? (
         <AccountActionDialog action={accountAction} open={accountOpen} onOpenChange={setAccountOpen} />
       ) : null}

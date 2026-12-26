@@ -7,14 +7,16 @@ import { todayIso } from "./people-format"
 import { peopleApi } from "./people.api.server"
 import {
   assignAdminInputSchema,
+  assignAdminsInputSchema,
   capoRefInputSchema,
+  createPeopleInputSchema,
   endAssignmentInputSchema,
-  type NewPersonResult,
+  mergePersonsInputSchema,
   newPersonInputSchema,
   setNoteInputSchema,
-  TEAMS,
   updatePersonInputSchema,
-} from "./people.contract"
+} from "./people.validation"
+import { type NewPersonResult, TEAMS } from "./types"
 
 /**
  * Creates the record, then starts each role it was given, from today in Europe/Rome (the backend's calendar for start
@@ -52,6 +54,25 @@ export const createPerson = createServerFn({ method: "POST" })
     return { id, refused }
   })
 
+/**
+ * Add people: creates each record on its own (`people.persons.createMany`). A row that looks like an existing record or
+ * an earlier row is skipped as `possible_duplicate` unless `allowDuplicates` lists its index; `dryRun` only checks.
+ */
+export const createPeople = createServerFn({ method: "POST" })
+  .middleware([peopleWriteMiddleware])
+  .validator(createPeopleInputSchema)
+  .handler(async ({ data, context }) => (await peopleApi(context)).createPeople(data))
+
+/**
+ * Merges two records of the same person (`people.persons.merge`): `removeId`'s assignments, note, history and link move
+ * to `keepId`, its fields fill `keepId`'s gaps, and `removeId` is gone. Moving a link also needs `people:link`, which
+ * the backend checks. `dryRun` returns the same preview and changes nothing.
+ */
+export const mergePersons = createServerFn({ method: "POST" })
+  .middleware([peopleWriteMiddleware])
+  .validator(mergePersonsInputSchema)
+  .handler(async ({ data, context }) => (await peopleApi(context)).mergePersons(data))
+
 export const updatePerson = createServerFn({ method: "POST" })
   .middleware([peopleWriteMiddleware])
   .validator(updatePersonInputSchema)
@@ -67,6 +88,15 @@ export const assignAdmin = createServerFn({ method: "POST" })
   .middleware([peopleWriteMiddleware])
   .validator(assignAdminInputSchema)
   .handler(async ({ data, context }) => (await peopleApi(context)).assignAdmin(data))
+
+/**
+ * Makes each person an admin on their own (`people.admins.assignMany`); `dryRun` only checks. `batchId` follows the
+ * changes sent to PoliNetwork Auth for linked records.
+ */
+export const assignAdmins = createServerFn({ method: "POST" })
+  .middleware([peopleWriteMiddleware])
+  .validator(assignAdminsInputSchema)
+  .handler(async ({ data, context }) => (await peopleApi(context)).assignAdmins(data))
 
 export const endAdminRole = createServerFn({ method: "POST" })
   .middleware([peopleWriteMiddleware])

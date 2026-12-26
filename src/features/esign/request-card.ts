@@ -113,17 +113,21 @@ function deliveryLines(detail: CardDetail): DeliveryLine[] {
   const pending = isDelivering(request)
   const lines: DeliveryLine[] = []
   if (request.output) {
-    const drive = detail.config.drives.find((d) => d.id === request.output?.driveId)?.label ?? "OneDrive"
+    const drive =
+      request.outputDriveLabel ??
+      detail.config.drives.find((d) => d.id === request.output?.driveId)?.label ??
+      "OneDrive"
     // Recorded right after the upload, before the delivery itself is saved.
     const uploaded = events.findLast((e) => e.type === "uploaded")
     const saving = pending && !delivery?.driveItem && !uploaded
     const name = delivery?.driveItem?.name ?? uploaded?.data.name ?? request.output.fileName
+    const deleted = Boolean(delivery?.fileDeleted)
     lines.push({
       kind: "folder",
       pending: saving,
-      text: `${saving ? "Saving" : "Saved"} to ${drive}: `,
+      text: deleted ? `Deleted from ${drive}: ` : `${saving ? "Saving" : "Saved"} to ${drive}: `,
       file: request.output.folderPath ? `${request.output.folderPath}/${name}` : name,
-      href: delivery?.driveItem?.webUrl ?? null,
+      href: deleted ? null : (delivery?.driveItem?.webUrl ?? null),
     })
   }
   if (request.email?.to.length) {

@@ -1,20 +1,33 @@
-import type { ApiOutput } from "@/lib/api/types"
+import type { ApiInput, ApiOutput } from "@/lib/api/types"
 
-export type Acknowledgements = ApiOutput["web"]["acknowledgements"]["getAll"]
-/** A role group of the website section, with its people in display order. */
-export type AcknowledgementGroup = Acknowledgements["website"][number]
-/** A credited person: a name and an optional detail (their role, or the project they worked on). */
-export type Acknowledgement = Acknowledgements["projects"][number]
-export type AcknowledgementIconName = AcknowledgementGroup["icon"]
+import { everyMember } from "../../lib/api/every-member.ts"
 
-/** The group's English title, empty until translated. Read loosely, as the published SDK predates it. */
-export function titleEnOf(group: AcknowledgementGroup & { titleEn?: string }) {
-  return group.titleEn ?? ""
-}
+type Acknowledgements = ApiOutput["web"]["acknowledgements"]
 
-/** The person's English detail, empty when none. Read loosely, as the published SDK predates it. */
-export function detailEnOf(entry: Acknowledgement & { detailEn?: string | null }) {
-  return entry.detailEn ?? ""
-}
-/** Where a person is listed: a role group of the website section, or the flat projects list. */
-export type AcknowledgementList = { section: "website"; groupId: number } | { section: "projects" }
+/** `web.acknowledgements.list`: every project of the website's Ringraziamenti page, in display order. */
+export type AcknowledgementsPageData = Acknowledgements["list"]
+/** `credits` are the people listed directly under the project, outside its sections. */
+export type Project = AcknowledgementsPageData["projects"][number]
+export type Section = Project["sections"][number]
+/** A credited person: the name the website shows, as typed in, and the optional tag under it. */
+export type Credit = Project["credits"][number]
+export type AcknowledgementIconName = ApiInput["web"]["acknowledgements"]["sections"]["create"]["icon"]
+
+/** The backend's icons for a section, in the picker's order; `acknowledgement-icon.tsx` draws each one. */
+export const ACKNOWLEDGEMENT_ICONS = everyMember<AcknowledgementIconName>()([
+  "settings",
+  "palette",
+  "code",
+  "smile",
+  "users",
+  "megaphone",
+  "server",
+  "shield",
+  "book",
+  "camera",
+  "heart",
+  "star",
+])
+
+/** Where a person is listed: a section of a project, or directly under it (`sectionId` null). */
+export type CreditList = { projectId: number; sectionId: number | null }

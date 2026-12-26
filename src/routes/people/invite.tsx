@@ -4,7 +4,7 @@ import { z } from "zod"
 import { getSessionState } from "@/features/auth/auth.functions"
 import { InviteLandingPage } from "@/features/people/invite-landing-page"
 import { checkPeopleInvite, getPeopleInviteOutcome } from "@/features/people/people-invite-landing.functions"
-import { inviteTokenSchema } from "@/features/people/people.contract"
+import { inviteTokenSchema } from "@/features/people/people.validation"
 import { signInRedirect } from "@/lib/sign-in"
 
 /**
@@ -20,7 +20,14 @@ export const Route = createFileRoute("/people/invite")({
   },
   loaderDeps: ({ search }) => ({ token: search.token, linked: search.linked ?? false }),
   loader: async ({ deps }) => {
-    if (deps.linked) return { step: "linked", outcome: await getPeopleInviteOutcome() } as const
+    if (deps.linked) {
+      // The outcome page reloads this every few seconds: a failed check shows as unavailable, not as the error page
+      const outcome = await getPeopleInviteOutcome().catch((error) => {
+        console.error(error)
+        return null
+      })
+      return { step: "linked", outcome } as const
+    }
     const token = inviteTokenSchema.safeParse(deps.token)
     if (!token.success) return { step: "malformed" } as const
     return {
@@ -29,7 +36,7 @@ export const Route = createFileRoute("/people/invite")({
       check: await checkPeopleInvite({ data: { token: token.data } }),
     } as const
   },
-  head: () => ({ meta: [{ title: "Link your account - PoliNetwork Admin" }] }),
+  head: () => ({ meta: [{ title: "Collega il tuo account - PoliNetwork Admin" }] }),
   component: InviteRoute,
 })
 

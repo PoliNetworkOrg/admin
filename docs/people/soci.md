@@ -129,9 +129,15 @@ Member numbers: a number is free only if no `soci_members` row has ever held it 
 | `members.update`, `members.setNumber`, `members.end`, `members.restore`             | `admin:access` + `soci:write`  |
 | `fees.list` (by year and status), `fees.file`                                       | `admin:access` + `soci:read`   |
 | `fees.confirm`, `fees.reject`, `fees.markPaid`                                      | `admin:access` + `soci:write`  |
+| `greetings.get`                                                                     | `admin:access` + `soci:read`   |
+| `greetings.send` (the holiday email to the Soci group)                              | `admin:access` + `soci:write`  |
 | `accounts.pendingDeletion`, `lapse.preview`                                         | `admin:access` + `soci:read`   |
 | `accounts.delete`                                                                   | `admin:access` + `soci:delete` |
 | `me.get`, `me.uploadReceipt`, `me.completeDetails`                                  | `people:self` + Entra identity |
+
+The dashboard calls them through the typed backend client (`soci.api.server.ts`), with the shapes the published
+`@polinetwork/backend` package declares (`src/features/soci/types.ts`). `soci.validation.ts` validates the inputs of the
+dashboard's own server functions and forms, each checked against the backend's input type at compile time.
 
 `me.*` finds the socio by the signed-in account's Microsoft 365 object ID, which Auth adds to the access snapshot
 (auth issue). Without it, `me.get` answers "not a socio". `me.completeDetails` only fills fields that are still empty;
@@ -170,6 +176,10 @@ Daily jobs (`src/cron.ts`, single instance; every step is idempotent):
 Event emails: fee confirmed, fee rejected (with the reason). They are Italian React Email templates, sent from the
 usual sender to the PoliNetwork mailbox, and greet the alias when there is one.
 
+**Season's greetings** are sent by hand: from 24 December to 6 January, Soci › Register shows the Direttivo a **Send
+greetings** button. One email goes to the Soci group from noreply, once a season. If it fails, the page says why and
+offers to try again until 6 January: check noreply's Sent Items first, because Microsoft may have accepted the email.
+
 ## Dashboard
 
 People's panel, in two groups (a new optional `group` on `Section`; the panel draws the group title, the mobile pills
@@ -188,8 +198,8 @@ Pages:
     - "n soci in Microsoft 365 have no record", with Register.
     - Mismatches: a record that is active while its account is not in Soci, or ended while it still is.
     - With automatic lapse on, from 1 December: "n soci will lapse on 1 January".
-- **Socio page** (`/dashboard/people/soci/$number`): bookkeeping data, account, fee history with the uploaded files,
-  activity. Actions: Edit, Change number, Mark as paid, End status (danger, reason and date), Restore.
+- **Socio page** (`/dashboard/people/soci/$number`): bookkeeping data, account (with a Volunteer roles row linking to
+  the People record found through it, for `people:read`, #193), fee history with the uploaded files, activity. Actions: Edit, Change number, Mark as paid, End status (danger, reason and date), Restore.
 - **Admit socio** (lg dialog), in four parts:
   - Account: **New account**, today's Microsoft 365 create form (name, address format, member number, welcome email
     address; the number starts at the register's `nextNumber`), or **Existing account**, for someone who already has a PoliNetwork account: Find by address, then the

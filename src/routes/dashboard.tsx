@@ -3,20 +3,22 @@ import { createFileRoute, redirect } from "@tanstack/react-router"
 import { RouteNotFound } from "@/components/route-error"
 import { canOpenPage, DashboardShell, documentTitle, matchPath, NO_PEOPLE_ROLES } from "@/components/shell"
 import { getDashboardAccess } from "@/features/auth/auth.functions"
-import { getEsignPendingCount } from "@/features/esign/esign.functions"
+import { PendingCountsProvider, useLivePending } from "@/features/dashboard/live-pending"
+import { loadPendingCounts } from "@/features/dashboard/pending-counts"
 import { EsignSigningHost } from "@/features/esign/signing-host"
-import { getPendingGroupLinkReports } from "@/features/group-link-reports/reports.functions"
+import { FavoritesProvider, loadFavorites } from "@/features/favorites/favorites-provider"
+import { LiveProvider } from "@/features/live/live-provider"
 import { getMyPeopleRoles } from "@/features/people/people.functions"
 import { getMyRegulations } from "@/features/regulations/regulations.functions"
-import { getFeesToReviewCount } from "@/features/soci/soci.functions"
 import { signInRedirect } from "@/lib/sign-in"
 import { hasPermission } from "@/server/permissions"
 
 export const Route = createFileRoute("/dashboard")({
-  // Signed in, then `admin:access` or `people:self` from `me.access` (RFC v3 §11.3), or a Regolamenti draft assignment
-  // or delega. The permissions, the roles from the person's People record and their way into Regolamenti go into the
-  // route context for `useCan` and the navigation; pages the user can't open send them to their own area. The
-  // backend enforces every call regardless.
+  // Every signed-in account with a fresh `me.access` can open Associazioni and Progetti; every other area needs its own
+  // permission (`admin:access`, `people:self`, `regulations:read` or a draft assignment or delega). The permissions,
+  // the roles from the person's People record and their way into Regolamenti go into the route context for `useCan`
+  // and the navigation; pages the user can't open send them to their own area. The backend enforces every call
+  // regardless.
   beforeLoad: async ({ location }) => {
     // Invites sent before the landing page moved out of the dashboard link here; the gate would turn away someone
     // whose roles aren't applied yet.
@@ -53,48 +55,17 @@ export const Route = createFileRoute("/dashboard")({
             ? "/dashboard"
             : regulations
               ? "/dashboard/regulations/drafts"
-              : "/unauthorized",
+              : "/dashboard/associations",
       })
     }
     return { user: access.user, permissions: access.permissions, peopleRoles }
   },
-  // Not awaited: the panel counts stream in. It is decoration, so a failed load hides it; the Reports page reports
-  // the error. `router.invalidate()` (e.g. after resolving a report) refreshes it. Reading reports needs the same
-  // permission as managing them.
-  loader: ({ context }) => ({
-    pending: {
-      reports: hasPermission(context.permissions, "web:reports:manage")
-        ? getPendingGroupLinkReports().then(
-            (reports) => reports.length,
-            (error) => {
-              console.error(error)
-              return null
-            }
-          )
-        : Promise.resolve(null),
-      // Documents waiting for the user's signature: a dot on Signatures and a count on To sign.
-      signatures: hasPermission(context.permissions, "esign:sign")
-        ? getEsignPendingCount().then(
-            (count) => count,
-            (error) => {
-              console.error(error)
-              return null
-            }
-          )
-        : Promise.resolve(null),
-      // Transfer receipts waiting for review this fee year: a count on Soci › Fees, like Reports › Open.
-      fees:
-        hasPermission(context.permissions, "admin:access") && hasPermission(context.permissions, "soci:read")
-          ? getFeesToReviewCount().then(
-              (count) => count,
-              (error) => {
-                console.error(error)
-                return null
-              }
-            )
-          : Promise.resolve(null),
-    },
-  }),
+  // The counts aren't awaited: they stream in. `router.invalidate()` (e.g. after resolving a report) refreshes them. The
+  // favorites are, for the server to render the sidebar and the page's star.
+  loader: async ({ context }) => {
+    const pending = loadPendingCounts(context.permissions)
+    return { pending, favorites: await loadFavorites(context.user.sub) }
+  },
   staleTime: 60_000,
   // One title for every dashboard page, from the deepest match: "{Section} - {Service} - PoliNetwork Admin".
   head: ({ matches }) => ({ meta: [{ title: documentTitle(matchPath(matches.at(-1)?.pathname ?? "/dashboard")) }] }),
@@ -105,12 +76,26 @@ export const Route = createFileRoute("/dashboard")({
 })
 
 function DashboardLayout() {
-  const { user } = Route.useRouteContext()
-  const { pending } = Route.useLoaderData()
+  const permissions = Route.useRouteContext({ select: (context) => context.permissions })
   // A signature from New request or a batch keeps its dialog while the page it lands on loads.
   return (
     <EsignSigningHost>
-      <DashboardShell user={user} pending={pending} />
+      <LiveProvider enabled={hasPermission(permissions, "admin:access")}>
+        <LiveShell />
+      </LiveProvider>
     </EsignSigningHost>
+  )
+}
+
+function LiveShell() {
+  const { user } = Route.useRouteContext()
+  const pending = useLivePending(Route.useLoaderData({ select: (data) => data.pending }))
+  const favorites = Route.useLoaderData({ select: (data) => data.favorites })
+  return (
+    <PendingCountsProvider value={pending}>
+      <FavoritesProvider loaded={favorites}>
+        <DashboardShell user={user} pending={pending} />
+      </FavoritesProvider>
+    </PendingCountsProvider>
   )
 }

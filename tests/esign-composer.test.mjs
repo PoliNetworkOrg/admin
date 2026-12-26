@@ -7,8 +7,12 @@ import {
   invalidRecipient,
   parseRecipients,
   prefillDraft,
+  queuePrimary,
   savedToText,
   signsFirst,
+  fitBatch,
+  sortPdfs,
+  withoutDroppedSpots,
 } from "../src/features/esign/composer.ts"
 
 void test("the creator alone signs with CIE in the click that creates the request", () => {
@@ -116,4 +120,81 @@ void test("a declined request names who declined and why; other requests have no
   const noReason = declined.signers.map((s) => ({ ...s, declineReason: null }))
   assert.equal(declinedLine({ status: "declined", signers: noReason }), "Mario Rossi declined.")
   assert.equal(declinedLine({ ...declined, status: "cancelled" }), null)
+})
+
+const MB = 1024 * 1024
+const file = (name, size = MB) => ({ name, size })
+
+void test("PDFs chosen together are sorted as a folder lists them, and the others are named", () => {
+  const { pdfs, skipped } = sortPdfs(
+    [
+      file("Verbale 10.pdf"),
+      file("note.docx"),
+      file("Verbale 2.PDF"),
+      file("scan.pdf", 40 * MB),
+      file("Verbale 1.pdf"),
+    ],
+    30 * MB
+  )
+  assert.deepEqual(
+    pdfs.map((f) => f.name),
+    ["Verbale 1.pdf", "Verbale 2.PDF", "Verbale 10.pdf"]
+  )
+  assert.equal(skipped, "Skipped note.docx: not a PDF. Skipped scan.pdf: larger than 30 MB.")
+  assert.equal(sortPdfs([file("a.txt"), file("b.png")], 30 * MB).skipped, "Skipped a.txt, b.png: not PDFs.")
+  assert.equal(sortPdfs([file("a.pdf"), file("b.pdf")], 30 * MB).skipped, null)
+})
+
+void test("a single file keeps the plain messages", () => {
+  assert.equal(sortPdfs([file("a.docx")], 30 * MB).skipped, "Choose a PDF file.")
+  assert.equal(sortPdfs([file("a.pdf", 31 * MB)], 30 * MB).skipped, "The PDF is larger than 30 MB.")
+  assert.deepEqual(sortPdfs([file("a.pdf")], 30 * MB), { pdfs: [file("a.pdf")], skipped: null })
+})
+
+void test("before the last document the primary creates the request and opens the next one", () => {
+  assert.deepEqual(queuePrimary("send", { more: 2, toSign: 0 }), { action: "next", label: "Send and next", signs: 0 })
+  // The creator's own signature waits for the last document.
+  assert.deepEqual(queuePrimary("sign", { more: 1, toSign: 3 }), {
+    action: "next",
+    label: "Confirm and next",
+    signs: 0,
+  })
+  assert.equal(queuePrimary("signAndSend", { more: 1, toSign: 0 }).label, "Confirm and next")
+})
+
+void test("the last document signs the earlier requests that wait for the creator, with one PIN", () => {
+  assert.deepEqual(queuePrimary("sign", { more: 0, toSign: 2 }), { action: "sign", label: "Sign 3 with CIE", signs: 3 })
+  assert.deepEqual(queuePrimary("send", { more: 0, toSign: 2 }), {
+    action: "sign",
+    label: "Send and sign 2 with CIE",
+    signs: 2,
+  })
+  // Nothing earlier to sign: the single document's primary.
+  assert.deepEqual(queuePrimary("send", { more: 0, toSign: 0 }), { action: "send", label: "Send request", signs: 0 })
+  assert.equal(queuePrimary("sign", { more: 0, toSign: 0 }).label, "Sign with CIE")
+  assert.equal(queuePrimary("signAndSend", { more: 0, toSign: 0 }).label, "Sign and send")
+})
+
+void test("the next document leaves out the empty spots removed by hand, but not the filled ones", () => {
+  const spot = (key) => ({ id: key, key, role: key, places: [] })
+  const rows = [
+    { id: "spot:p", spot: spot("presidente"), person: { sub: "paolo", name: "Paolo" }, role: "Presidente", places: [] },
+    { id: "spot:s", spot: spot("segretario"), person: null, role: "Segretario", places: [] },
+    { id: "spot:t", spot: spot("tesoriere"), person: null, role: "Tesoriere", places: [] },
+    { id: "person:anna", spot: null, person: { sub: "anna", name: "Anna" }, role: "", places: [] },
+  ]
+  assert.deepEqual(
+    withoutDroppedSpots(rows, new Set(["segretario", "presidente"])).map((r) => r.id),
+    ["spot:p", "spot:t", "person:anna"]
+  )
+})
+
+test("a batch holds at most one signature's worth of documents, naming the ones left out", () => {
+  const files = ["b.pdf", "c.pdf", "d.pdf"].map((name) => ({ name }))
+  assert.deepEqual(fitBatch(files, 5, 10), { kept: files, left: null })
+  assert.deepEqual(fitBatch(files, 1, 10), {
+    kept: [files[0]],
+    left: "Only 10 documents at a time: left out c.pdf, d.pdf.",
+  })
+  assert.deepEqual(fitBatch(files, -2, 10).kept, [])
 })

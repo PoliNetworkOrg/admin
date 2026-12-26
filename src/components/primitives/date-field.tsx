@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils"
 import { fieldControl } from "./form-field"
 import { buttonMotion, floatingMotion, raisedSurface } from "./motion"
 import { SelectField } from "./select-field"
+import { Sensitive } from "./sensitive"
 
 const MONTHS = {
   en: [
@@ -70,6 +71,7 @@ export function DateField({
   futureYears = 1,
   placeholder,
   locale = "en",
+  className,
 }: {
   id: string
   value: string
@@ -82,6 +84,8 @@ export function DateField({
   placeholder?: string
   /** Month and weekday names, the day format and the picker's own words in Italian (Regolamenti). */
   locale?: "en" | "it"
+  /** On the trigger, e.g. the 40px toolbar size. */
+  className?: string
 }) {
   const copy = COPY[locale]
   const months = MONTHS[locale].map((label, index) => ({ value: String(index), label }))
@@ -115,17 +119,17 @@ export function DateField({
             disabled={disabled}
             aria-invalid={invalid || undefined}
             aria-describedby={describedBy}
-            className={cn(buttonMotion, fieldControl, "w-full justify-start gap-2 px-3 font-normal")}
+            className={cn(buttonMotion, fieldControl, "w-full justify-start gap-2 px-3 font-normal", className)}
           />
         }
       >
         <CalendarIcon aria-hidden className="text-(--pn-fg-muted)" />
         <span className={cn("tabular-nums", !selected && "text-(--pn-fg-subtle)")}>
-          {selected
-            ? locale === "it"
-              ? italianDay(selected)
-              : formatDate(selected, "local")
-            : (placeholder ?? copy.choose)}
+          {selected ? (
+            <Sensitive>{locale === "it" ? italianDay(selected) : formatDate(selected, "local")}</Sensitive>
+          ) : (
+            (placeholder ?? copy.choose)
+          )}
         </span>
       </PopoverTrigger>
       <PopoverContent

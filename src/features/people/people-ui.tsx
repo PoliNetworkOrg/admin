@@ -20,47 +20,83 @@ import {
   MenuItem,
   MenuSeparator,
   MenuTrigger,
+  type DataTableColumn,
+  Sensitive,
+  SensitiveDetails,
   StatusBadge,
   type StatusTone,
+  Unset,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { Hint } from "@/components/primitives/hint"
 import { Input } from "@/components/ui/input"
+import { formatMemberNumber } from "@/features/soci/soci-format"
 import { cn } from "@/lib/utils"
 
 import { assignmentState, courseDetail } from "./people-format"
-import { type Assignment, type Course, SCHOOLS } from "./people.contract"
+import { type Assignment, type Course, type InviteMail, type PersonRow, SCHOOLS } from "./types"
+
+/**
+ * `text` with every occurrence of `values` through `Sensitive`: a message built as a string that names someone
+ * (`` hidingIn(`${name} is an admin.`, [name]) ``). Where two values start together, the longer one is hidden whole.
+ */
+export function hidingIn(text: string, values: readonly (string | null | undefined)[]): ReactNode {
+  const parts: ReactNode[] = []
+  let rest = text
+  for (;;) {
+    const [hit] = values
+      .flatMap((value) => (value ? [{ value, at: rest.indexOf(value) }] : []))
+      .filter((candidate) => candidate.at >= 0)
+      .toSorted((first, second) => first.at - second.at || second.value.length - first.value.length)
+    if (!hit) break
+    parts.push(rest.slice(0, hit.at), <Sensitive key={parts.length}>{hit.value}</Sensitive>)
+    rest = rest.slice(hit.at + hit.value.length)
+  }
+  return parts.length ? (
+    <>
+      {parts}
+      {rest}
+    </>
+  ) : (
+    text
+  )
+}
 
 /** 32px initials avatar, name and an optional 12px secondary line; muted when the person has no roles left. */
 export function PersonCell({
   name,
   secondary,
   secondaryMono = false,
+  secondaryPublic = false,
   muted = false,
   suffix,
 }: {
   name: string
   secondary?: string | null
   secondaryMono?: boolean
+  /** The secondary line is no one's data (a course, a scope): privacy mode leaves it readable. */
+  secondaryPublic?: boolean
   muted?: boolean
   /** Muted text after the name, such as "(you)"; it never reaches the avatar's initials. */
   suffix?: string
 }) {
+  const shownSecondary = secondaryPublic ? secondary : <Sensitive>{secondary}</Sensitive>
   return (
     <span className="flex min-w-0 items-center gap-3">
       <PersonAvatar name={name} muted={muted} />
       <span className="flex min-w-0 flex-col">
-        <Hint overflowOnly label={name}>
+        <Hint overflowOnly label={<Sensitive>{name}</Sensitive>}>
           <span className={cn("truncate font-medium", muted && "text-(--pn-fg-muted)")}>
-            {name}
+            <Sensitive>{name}</Sensitive>
             {suffix ? <span className="font-normal text-(--pn-fg-muted)"> {suffix}</span> : null}
           </span>
         </Hint>
         {secondary ? (
-          <Hint overflowOnly label={secondary}>
+          <Hint overflowOnly label={shownSecondary}>
             <span
               className={cn("truncate text-xs text-(--pn-fg-muted)", secondaryMono && "font-mono tracking-[-0.01em]")}
             >
-              {secondary}
+              {shownSecondary}
             </span>
           </Hint>
         ) : null}
@@ -94,7 +130,7 @@ export function PersonAvatar({
         muted && "opacity-60"
       )}
     >
-      {initialsOf(name)}
+      <Sensitive>{initialsOf(name)}</Sensitive>
     </span>
   )
 }
@@ -122,7 +158,11 @@ export function AssignmentBadge({
 /** Auth's refusal, word for word. */
 export function RefusalText({ refusal }: { refusal: string | null }) {
   if (!refusal) return null
-  return <span className="text-[13px] text-(--pn-danger-fg) [overflow-wrap:anywhere]">{refusal}</span>
+  return (
+    <span className="text-[13px] text-(--pn-danger-fg) [overflow-wrap:anywhere]">
+      <SensitiveDetails>{refusal}</SensitiveDetails>
+    </span>
+  )
 }
 
 /** Identifiers (account IDs, person IDs) as a mono chip. */
@@ -161,7 +201,15 @@ export function ActionMenu({
   const [only] = available
   if (!only) return keepSlot ? <span aria-hidden className="size-9 shrink-0 max-shell:hidden" /> : null
   if (available.length === 1) {
-    return <IconButton label={only.label} ariaLabel={only.ariaLabel} icon={only.icon} onClick={only.onClick} />
+    return (
+      <IconButton
+        label={only.label}
+        ariaLabel={only.ariaLabel}
+        icon={only.icon}
+        tone={only.destructive ? "danger" : undefined}
+        onClick={only.onClick}
+      />
+    )
   }
   const item = (action: MenuAction) => (
     <MenuItem key={action.label} variant={action.destructive ? "destructive" : undefined} onClick={action.onClick}>
@@ -222,8 +270,12 @@ export function PersonPicker({
         <ComboboxList>
           {(item: PersonOption) => (
             <ComboboxItem key={item.id} value={item}>
-              <span className="min-w-0 flex-1 truncate">{item.name}</span>
-              <span className="shrink-0 font-mono text-xs text-(--pn-fg-muted)">{item.id}</span>
+              <span className="min-w-0 flex-1 truncate">
+                <Sensitive>{item.name}</Sensitive>
+              </span>
+              <span className="shrink-0 font-mono text-xs text-(--pn-fg-muted)">
+                <Sensitive>{item.id}</Sensitive>
+              </span>
             </ComboboxItem>
           )}
         </ComboboxList>
@@ -450,12 +502,13 @@ export function ChoiceChips<T extends string>({
   )
 }
 
-/** A chip that truncates inside a fixed-width column; the full text is its tooltip. */
-export function TruncatedChip({ label }: { label: string }) {
+/** A chip that truncates inside a fixed-width column; the full text is its tooltip. `sensitive` for a name. */
+export function TruncatedChip({ label, sensitive = false }: { label: string; sensitive?: boolean }) {
+  const shown = sensitive ? <Sensitive>{label}</Sensitive> : label
   return (
-    <Hint overflowOnly label={label}>
+    <Hint overflowOnly label={shown}>
       <Chip className="max-w-full min-w-0 shrink">
-        <span className="truncate">{label}</span>
+        <span className="truncate">{shown}</span>
       </Chip>
     </Hint>
   )
@@ -505,4 +558,55 @@ export function RowIcon({ icon: Icon }: { icon: LucideIcon }) {
 
 export function SubHeading({ children }: { children: ReactNode }) {
   return <li className="px-4 pt-3 pb-1 text-xs font-medium text-(--pn-fg-muted)">{children}</li>
+}
+
+const MAIL_STATE = {
+  pending: { label: "Queued", tone: "neutral" },
+  sending: { label: "Sending", tone: "brand" },
+  sent: { label: "Sent", tone: "success" },
+  failed: { label: "Failed", tone: "danger" },
+} as const
+
+/**
+ * Where the invite's email stands (PoliNetworkOrg/backend#169): queued (or waiting to be tried again after a transient
+ * failure, which `error` says), sending, accepted by Microsoft Graph, or failed for good with Graph's error. A failed
+ * one is sent again with Resend, after correcting the contact email if needed.
+ */
+export function InviteMailStatus({ mail }: { mail: InviteMail }) {
+  const unlessPrivate = useUnlessPrivate()
+  const state =
+    mail.status === "pending" && mail.error ? { label: "Retrying", tone: "warning" as const } : MAIL_STATE[mail.status]
+  return (
+    <span className="flex min-w-0 flex-col items-start gap-0.5">
+      <StatusBadge tone={state.tone}>{state.label}</StatusBadge>
+      {mail.error ? (
+        // Table cells don't wrap: the error does, within the cell, two lines at most.
+        <span
+          className="line-clamp-2 w-full text-xs whitespace-normal text-(--pn-fg-muted) [overflow-wrap:anywhere]"
+          title={unlessPrivate(mail.error, "Email error")}
+        >
+          <SensitiveDetails>{mail.error}</SensitiveDetails>
+        </span>
+      ) : null}
+    </span>
+  )
+}
+
+/**
+ * The member number of the socio found through the record's linked account, for viewers with `soci:read` when the
+ * backend could read the register (`hasSocioNumbers`). Empty when there is none.
+ */
+export function socioColumn<T>(person: (row: T) => PersonRow, priority: number): DataTableColumn<T> {
+  return {
+    id: "socio",
+    label: "Socio",
+    width: 96,
+    priority,
+    mobile: "hidden",
+    mono: true,
+    cell: (row) => {
+      const number = person(row).socioNumber
+      return number ? <Sensitive>{formatMemberNumber(number)}</Sensitive> : <Unset />
+    },
+  }
 }

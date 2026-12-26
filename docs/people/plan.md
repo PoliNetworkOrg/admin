@@ -11,9 +11,10 @@ prototype for structure and copy only (see decisions: it has visual errors; buil
 
 ```
 src/features/people/
-  people.contract.ts          zod schemas + types from contract.md, team fields, labels
+  types.ts                    the backend types the pages use, team fields, labels
+  people.validation.ts        the server functions' input schemas
   people.fixtures.server.ts   seeded in-memory data (port of buildData() in the prototype)
-  people.api.server.ts        peopleApi(context): the agent-mode fake, else the backend's people.* procedures, parsed
+  people.api.server.ts        peopleApi(context): the agent-mode fake, else the backend's people.* procedures
   people.fake.server.ts       agent-mode implementation of every procedure, with the backend's access rules
   people.functions.ts         read server functions (GET) per page
   people-write.functions.ts   person, admin, linking and account mutations (POST)
@@ -35,9 +36,9 @@ src/routes/dashboard/telegram/capo.tsx
 src/routes/dashboard/account/  me.tsx (My area), index.tsx (Sign-in & security)
 ```
 
-- The backend client type has no `people` router, so `people.api.server.ts` calls the procedures through an untyped
-  client (`createUntypedBackendClient`) and parses every response with the contract's schemas. Nothing else talks to
-  the backend's `people.*` procedures.
+- `people.api.server.ts` calls the procedures through the typed backend client, whose types come from
+  `@polinetwork/backend` (#224; until then it used an untyped client and a hand copy of the contract). Nothing else
+  talks to the backend's `people.*` procedures.
 - Agent mode: `loadAccess` keeps returning every permission. Add a development-only `AGENT_PERMISSIONS` env (comma
   list) and `AGENT_PERSON` (person ID for My area) so restricted views can be previewed; document both in README.
 - Access: `loadAccess` returns `authorized` when the user has `admin:access` **or** `people:self`. The route context
@@ -251,6 +252,19 @@ Newest last. One line per commit or session: date, what was done, what is next.
   Edit person, the person page's Profile card, Overview's Campus and School filters and course search, and Admins'
   course line and Campus column show them; MCP gains both reads. A Representative filter needs record data rows don't
   carry, so it waits for Phase 3's census (#145), which keeps these fields up to date.
+- 2026-12-06: bulk actions (#190), on PoliNetworkOrg/backend#167 and #169. Overview and Admins select rows (or all
+  matching the filters) for Send, Resend and Revoke invites, Make admin and Add to team, each confirmed by the
+  backend's dry run and answered row by row; Add people takes pasted rows or a CSV, with duplicates highlighted and
+  optional admin roles and invites. Linking › Invites and the person page show each invite email's status and expired
+  invites. The MCP gains `people.persons.createMany`, `people.admins.assignMany`, `people.teams.addMembers`,
+  `people.invites.sendMany`, `people.invites.revokeMany` and `people.batches.get`. Next: the pilot invites of #189.
+- 2026-12-06: one person page (#193), on PoliNetworkOrg/backend#173 and #172. The person page reads as one person:
+  the Account card shows Auth's name ("self-declared" unless it comes from PoliNetwork APS), email, Telegram with Open
+  in Telegram and whether PoliNetwork APS is linked; the Socio card (`soci:read`) the socio found through that account,
+  or why none was found. The socio page links back (Volunteer roles, `people:read`); Overview and Admins gain a
+  Telegram filter and a Socio column (`soci:read`). Agent mode joins the People and Soci fakes through
+  `SOCI_ACCOUNTS`. Previewed with all permissions, People without `soci:read`, and Soci without `people:read`. Next:
+  My area's setup checklist (#194), on `me.get`'s `identity`.
 
 ### Next: local Libro Soci import preview
 

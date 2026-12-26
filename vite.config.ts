@@ -6,6 +6,8 @@ import viteReact from "@vitejs/plugin-react"
 import { nitro } from "nitro/vite"
 import { defineConfig, lazyPlugins } from "vite-plus"
 
+import { malformedAssociationPath } from "./src/server/association-path"
+
 export default defineConfig({
   fmt: {
     ignorePatterns: [
@@ -53,14 +55,34 @@ export default defineConfig({
       "anti-slop/require-safety-comment-for-type-assertion": "error",
       "vite-plus/prefer-vite-plus-imports": "error",
     },
+    // `node:test` runs every `test()` it is given; the promise it returns needs no handling.
+    overrides: [{ files: ["tests/**"], rules: { "typescript/no-floating-promises": "off" } }],
     options: { typeAware: true, typeCheck: true },
   },
   resolve: { tsconfigPaths: true },
   plugins: lazyPlugins(() => [
+    {
+      name: "association-path",
+      enforce: "pre",
+      // Vite's Nitro dispatch decodes the path before reaching Nitro runtime plugins.
+      configureServer(server) {
+        server.middlewares.use((request, response, next) => {
+          if (!malformedAssociationPath(request.url?.split("?", 1)[0] ?? "")) return next()
+          response.statusCode = 404
+          response.end("Page not found")
+        })
+      },
+    },
     tailwindcss(),
     // `src/start.ts` checks the Origin of every state-changing request against the configured dashboard origin.
     tanstackStart({ serverFns: { disableCsrfMiddlewareWarning: true } }),
-    nitro(),
+    nitro({
+      // The live updates (`src/features/live/`), on their own path only.
+      features: { websocket: true },
+      plugins: ["malformed-association-path", "websocket-upgrades.plugin"].map((name) =>
+        fileURLToPath(new URL(`./src/server/${name}.ts`, import.meta.url))
+      ),
+    }),
     viteReact(),
   ]),
   server: { host: "0.0.0.0", port: Number(process.env.PORT) || 3001 },

@@ -48,7 +48,7 @@ async function cookieKey(secret: string, info: string) {
 }
 
 /** AES-256-GCM, so the cookie can be neither read nor altered by the browser. */
-async function seal(value: LoginState | ReturnState, secret: string, info: string) {
+async function seal<T extends { expiresAt: number }>(value: T, secret: string, info: string) {
   const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES))
   const sealed = await crypto.subtle.encrypt(
     { name: "AES-GCM", iv },
@@ -110,6 +110,30 @@ export function sealReturnState(returnState: ReturnState, secret: string) {
 
 export function openReturnState(value: string | undefined, secret: string, now: number) {
   return open(value, secret, RETURN_STATE_INFO, returnStateSchema, now)
+}
+
+const invitationStateSchema = z.object({ token: z.string().min(32).max(128), expiresAt: z.number() })
+type InvitationState = z.infer<typeof invitationStateSchema>
+/** Whose invitation a cookie holds: each is sealed for its own purpose, so neither landing page opens the other's. */
+export type InvitationPurpose = "association-invite" | "project-invite"
+
+export function sealInvitationState(
+  state: InvitationState,
+  invite: string,
+  secret: string,
+  purpose: InvitationPurpose = "association-invite"
+) {
+  return seal(state, secret, `pn-admin/${purpose}/v1/${invite}`)
+}
+
+export function openInvitationState(
+  value: string | undefined,
+  invite: string,
+  secret: string,
+  now: number,
+  purpose: InvitationPurpose = "association-invite"
+) {
+  return open(value, secret, `pn-admin/${purpose}/v1/${invite}`, invitationStateSchema, now)
 }
 
 /**

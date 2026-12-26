@@ -1,10 +1,20 @@
 import { Minus, Plus, ScanLine } from "lucide-react"
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask, TextLayer } from "pdfjs-dist"
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url"
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import {
+  type ReactNode,
+  type Ref,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import { z } from "zod"
 
-import { IconButton, InlineAlert } from "@/components/primitives"
+import { IconButton, InlineAlert, usePrivacy, useUnlessPrivate } from "@/components/primitives"
 import { cn } from "@/lib/utils"
 
 import type { TextAnchor } from "./places"
@@ -14,6 +24,15 @@ export type PageSize = { width: number; height: number }
 
 /** A page and a fraction of its height; with `ifHidden`, only brought into view when `y ± height / 2` isn't. */
 export type PdfFocus = { page: number; y: number; height?: number; ifHidden?: boolean }
+
+/**
+ * What the viewer shows: the page in its middle, and the band of that page on screen (fractions of its height).
+ * `browsed`: the user has scrolled the pages themselves (wheel, touch, keys, scrollbar) since the document came.
+ */
+export type PdfView = { page: number; top: number; bottom: number; browsed: boolean }
+
+/** Read from outside, e.g. to put a new box on the page the user is looking at. */
+export type PdfViewerHandle = { view: () => PdfView | null }
 
 type PdfViewerProps = {
   /**
@@ -54,8 +73,11 @@ type PdfViewerProps = {
   fill?: boolean
   /** The viewer's own words (page counter, zoom, errors) in Italian, for the Italian Regolamenti pages. */
   locale?: "en" | "it"
+  /** A published public document: its pages stay readable in privacy mode. */
+  publicDocument?: boolean
   /** Extra classes on the frame, e.g. `min-h-0` in a dialog that must fit short windows. */
   className?: string
+  handleRef?: Ref<PdfViewerHandle>
 }
 
 const COPY = {
@@ -69,6 +91,7 @@ const COPY = {
     fit: "Fit width",
     pages: "PDF pages",
     goTo: (n: number) => `Go to page ${n}`,
+    link: "Link",
   },
   it: {
     page: (n: number) => `Pagina ${n}`,
@@ -80,6 +103,7 @@ const COPY = {
     fit: "Adatta alla larghezza",
     pages: "Pagine del PDF",
     goTo: (n: number) => `Vai alla pagina ${n}`,
+    link: "Collegamento",
   },
 } as const
 
@@ -123,7 +147,9 @@ export function PdfViewer({
   onPainted,
   fill = true,
   locale = "en",
+  publicDocument = false,
   className,
+  handleRef,
 }: PdfViewerProps) {
   const copy = COPY[locale]
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -235,6 +261,25 @@ export function PdfViewer({
     centerOn(container, focus.page, focus.y)
   }, [focus, laidOut])
 
+  /** The user scrolled the pages themselves since the document came; programmatic scrolls don't count. */
+  const browsed = useRef(false)
+  useEffect(() => {
+    browsed.current = false
+  }, [data])
+  useImperativeHandle(
+    handleRef,
+    () => ({
+      view: () => {
+        const container = scrollRef.current
+        return container ? { ...shownBand(container), browsed: browsed.current } : null
+      },
+    }),
+    []
+  )
+  const markBrowsed = () => {
+    browsed.current = true
+  }
+
   /** Follows a link inside the document: its destination goes to the top of the viewer. */
   const navigate = useCallback((page: number, y: number) => {
     const container = scrollRef.current
@@ -301,7 +346,17 @@ export function PdfViewer({
         className="min-h-0 flex-1 overflow-auto bg-(--pn-sunken) focus-visible:outline-offset-[-2px]"
         data-pdf-scroll
         onScroll={(event) => {
-          reading.current = middleOf(event.currentTarget)
+          const point = middleOf(event.currentTarget)
+          reading.current = point
+          // The page in the middle of the viewer, whatever its zoom: a page taller than the viewer counts too.
+          if (point) setCurrentPage(point.page)
+        }}
+        onWheel={markBrowsed}
+        onTouchMove={markBrowsed}
+        onKeyDown={markBrowsed}
+        onPointerDown={(event) => {
+          // The scrollbar: a press on the region itself, not on a page.
+          if (event.target === event.currentTarget) markBrowsed()
         }}
       >
         {error ? (
@@ -321,12 +376,13 @@ export function PdfViewer({
                   doc={doc}
                   root={scrollRef}
                   cursor={cursor}
-                  onVisible={setCurrentPage}
                   onPainted={painted}
                   onClick={onPageClick}
                   onNavigate={navigate}
                   label={copy.page(index + 1)}
                   goToLabel={copy.goTo}
+                  linkLabel={copy.link}
+                  publicDocument={publicDocument}
                 >
                   {overlay?.(index)}
                 </PdfPage>
@@ -369,6 +425,18 @@ function inView(container: HTMLElement, page: number, y: number, height: number)
   return top >= view.top && bottom <= view.top + container.clientHeight
 }
 
+/** The page in the middle of the viewer and the band of it on screen, in fractions of its height. */
+function shownBand(container: HTMLElement): Omit<PdfView, "browsed"> {
+  const point = middleOf(container)
+  const element = point && container.querySelector<HTMLElement>(`[data-page="${point.page}"]`)
+  if (!point || !element) return { page: 0, top: 0, bottom: 1 }
+  const box = element.getBoundingClientRect()
+  const view = container.getBoundingClientRect()
+  const top = (view.top - box.top) / box.height
+  const bottom = (view.top + container.clientHeight - box.top) / box.height
+  return { page: point.page, top: Math.max(top, 0), bottom: Math.min(bottom, 1) }
+}
+
 /** The point of a page in the middle of the viewer, the inverse of `centerOn`. */
 function middleOf(container: HTMLElement) {
   const middle = container.getBoundingClientRect().top + container.clientHeight / 2
@@ -388,7 +456,6 @@ type PdfPageProps = {
   doc: Doc | null
   root: React.RefObject<HTMLDivElement | null>
   cursor: "default" | "crosshair"
-  onVisible: (index: number) => void
   onPainted: (index: number, doc: Doc) => void
   onClick?: (page: number, x: number, y: number) => void
   /** A link inside the document was followed, to a page and a fraction of its height. */
@@ -397,6 +464,9 @@ type PdfPageProps = {
   label: string
   /** A link's accessible name, from the page it leads to (1-based). */
   goToLabel: (page: number) => string
+  /** A web link's tooltip in privacy mode, in place of its address. */
+  linkLabel: string
+  publicDocument: boolean
   children?: ReactNode
 }
 
@@ -413,14 +483,18 @@ function PdfPage({
   doc,
   root,
   cursor,
-  onVisible,
   onPainted,
   onClick,
   onNavigate,
   label,
   goToLabel,
+  linkLabel,
+  publicDocument,
   children,
 }: PdfPageProps) {
+  const unlessPrivate = useUnlessPrivate()
+  const { privacy } = usePrivacy()
+  const hidden = publicDocument ? undefined : ""
   const wrapperRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const textRef = useRef<HTMLDivElement>(null)
@@ -438,19 +512,9 @@ function PdfPage({
       root: root.current,
       rootMargin: "800px 0px",
     })
-    const visibleObserver = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) onVisible(index)
-      },
-      { root: root.current, threshold: 0.5 }
-    )
     nearObserver.observe(element)
-    visibleObserver.observe(element)
-    return () => {
-      nearObserver.disconnect()
-      visibleObserver.disconnect()
-    }
-  }, [index, onVisible, root])
+    return () => nearObserver.disconnect()
+  }, [root])
 
   /** The page size whose drawing the canvas holds: another size would show the old drawing stretched. */
   const drawn = useRef<string | null>(null)
@@ -584,12 +648,13 @@ function PdfPage({
         ref={canvasRef}
         aria-label={label}
         role="img"
+        data-private={hidden}
         className={cn(
           "absolute inset-0 size-full transition-opacity duration-150",
           rendered ? "opacity-100" : "opacity-0"
         )}
       />
-      <div ref={textRef} className="pn-text-layer" />
+      <div ref={textRef} data-private={hidden} className="pn-text-layer" />
       <div className="pn-link-layer pointer-events-none absolute inset-0">
         {links.map((link, at) => {
           const box = {
@@ -602,10 +667,10 @@ function PdfPage({
             <a
               // biome-ignore lint/suspicious/noArrayIndexKey: links are positional
               key={at}
-              href={link.url}
+              href={privacy && !publicDocument ? undefined : link.url}
               target="_blank"
               rel="noopener noreferrer"
-              title={link.url}
+              title={publicDocument ? link.url : unlessPrivate(link.url, linkLabel)}
               className="pointer-events-auto absolute rounded-[2px] hover:bg-(--pn-brand-500)/12"
               style={box}
             />

@@ -8,19 +8,25 @@ import {
   esignHomeInput,
   esignJobIdsInput,
   esignRequestIdInput,
+  esignSignedFilesInput,
   getEsignBatch,
   getEsignDocumentContent,
   getEsignHome,
   getEsignJobStatus,
   getEsignPendingCount,
   getEsignRequest,
+  getEsignSignedFiles,
+  getEsignSignedPdf,
   startEsignSignature,
   startEsignSignatureInput,
 } from "@/features/esign/esign.functions"
 import {
   cancelEsignRequest,
+  createEsignDriveFolder,
+  createEsignDriveFolderInput,
   createEsignRequest,
   createEsignRequestInput,
+  deleteEsignFile,
   deleteEsignRequest,
   esignComposerInput,
   esignDriveFolderInput,
@@ -29,6 +35,7 @@ import {
   getEsignComposer,
   importEsignDriveDocument,
   listEsignDrive,
+  locateEsignFile,
   retryEsignDelivery,
   uploadEsignDocument,
 } from "@/features/esign/requests.functions"
@@ -102,7 +109,13 @@ export const esignOperations = [
     guard: "esignRequestsManageMiddleware",
     input: esignDriveFolderInput,
     description:
-      "List a OneDrive folder (the drive's root without folderId): its subfolders and PDFs. driveId from esign.composer.get's config.drives.",
+      "List a OneDrive folder (the drive's root without folderId): its subfolders and PDFs, and the folders above it (ancestors, from the root). driveId from esign.composer.get's config.drives.",
+  }),
+  write("esign.drives.createFolder", createEsignDriveFolder, {
+    guard: "esignRequestsManageMiddleware",
+    input: createEsignDriveFolderInput,
+    description:
+      "Create a folder named `name` in a OneDrive folder (parentId: a folder's id from esign.drives.browse), e.g. to save a signed PDF in; fails when the name is taken there. Returns the new folder's id.",
   }),
   write("esign.documents.upload", uploadEsignDocument, {
     guard: "esignRequestsManageMiddleware",
@@ -141,6 +154,30 @@ export const esignOperations = [
     input: esignManagedRequestInput,
     description:
       "Deliver a completed request's signed PDF again after a failed delivery: saves it to its OneDrive folder and emails its recipients.",
+  }),
+  read("esign.files.list", getEsignSignedFiles, {
+    guard: "esignReadMiddleware",
+    input: esignSignedFilesInput,
+    description:
+      "Signed files: the completed requests the caller created or signs (mine) or, for managers, all they can see (all), with output (drive, folder path, file name), outputDriveLabel, delivery (status, saved driveItem, emailedTo, fileDeleted) and completedAt.",
+  }),
+  read("esign.files.content", getEsignSignedPdf, {
+    guard: "esignReadMiddleware",
+    input: esignRequestIdInput,
+    description:
+      "A request's current PDF, the signed one once completed, as { fileName, base64 } (id from esign.files.list).",
+  }),
+  read("esign.files.locate", locateEsignFile, {
+    guard: "esignRequestsManageMiddleware",
+    input: esignManagedRequestInput,
+    description:
+      "Where a completed request's signed PDF is now in its OneDrive or SharePoint drive: found (file and folder web addresses, folder path), missing (moved out of the shared folder or deleted there) or deleted (from the dashboard). Managers allowed on the drive.",
+  }),
+  destructive("esign.files.delete", deleteEsignFile, {
+    guard: "esignRequestsManageMiddleware",
+    input: esignManagedRequestInput,
+    description:
+      "Delete a completed request's signed PDF from its OneDrive or SharePoint drive: it moves to the drive's recycle bin, where it can be restored. The request and the dashboard's copy stay (esign.requests.delete removes them).",
   }),
   read("esign.drives.access", getEsignDriveAccess, {
     guard: "esignDrivesManageMiddleware",

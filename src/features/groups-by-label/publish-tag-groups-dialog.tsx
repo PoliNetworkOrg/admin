@@ -39,9 +39,17 @@ export function PublishTagGroupsDialog({ tag, rows }: PublishTagGroupsDialogProp
   const groups = pluralize(batch.length, "group")
   const hidden = batch.filter((row) => row.hide).length
   const state =
-    hidden > 0
-      ? `${hidden} of the ${groups} tagged ${tagName} ${hidden === 1 ? "is" : "are"} still hidden and will become visible on the site.`
-      : `All ${groups} tagged ${tagName} currently appear visible. Publishing makes them visible again before clearing the tag.`
+    hidden > 0 ? (
+      <>
+        {hidden} of the {groups} tagged {tagName} {hidden === 1 ? "is" : "are"} still hidden and will become visible on
+        the site.
+      </>
+    ) : (
+      <>
+        All {groups} tagged {tagName} currently appear visible. Publishing makes them visible again before clearing the
+        tag.
+      </>
+    )
 
   // Unhide first, then untag: if the untag fails the group is visible but still carries the tag, so it stays listed
   // here and a retry finishes the job. Already-visible rows are unhidden too: that is how a half-finished run is
@@ -89,7 +97,12 @@ export function PublishTagGroupsDialog({ tag, rows }: PublishTagGroupsDialogProp
         onOpenChange={setOpen}
         tone="primary"
         title={`Publish ${tagName}?`}
-        description={`${state} The ${tagName} tag is then removed from all of them. Their categories and attributes are left untouched.`}
+        description={
+          <>
+            {state} The {tagName} tag is then removed from all of them. Their categories and attributes are left
+            untouched.
+          </>
+        }
         confirmLabel={`Publish ${groups}`}
         onConfirm={publish}
       />

@@ -8,8 +8,8 @@ import { dirname, join, normalize } from "node:path"
 import { Server } from "@hocuspocus/server"
 import * as Y from "yjs"
 
-import type { CompileStatus, Files } from "./regulations.contract"
 import { FAKE_CLASS, FAKE_FONTS_DIR, FAKE_GENERALE_CLASS } from "./regulations.fixtures.server"
+import type { CompileStatus, Files } from "./regulations.types"
 
 /**
  * Agent mode's stand-ins for the collab service and the compile worker, inside the dev server: a Hocuspocus server
@@ -72,7 +72,7 @@ export function devCollab(hooks: DevCollabHooks): Promise<DevCollab> {
 
 export function filesOf(document: Y.Doc): Files {
   const files = document.getMap<Y.Text>("files")
-  return Object.fromEntries([...files.entries()].map(([path, text]) => [path, text.toString()]))
+  return Object.fromEntries([...files.entries()].map(([path, text]) => [path, text.toJSON()]))
 }
 
 export function hashFiles(files: Files) {
@@ -217,11 +217,11 @@ async function start(hooks: DevCollabHooks): Promise<DevCollab> {
       try {
         await connection.transact((document) => {
           const files = document.getMap<Y.Text>("files")
-          for (const path of [...files.keys()]) if (!(path in next)) files.delete(path)
+          for (const path of Array.from(files.keys())) if (!(path in next)) files.delete(path)
           for (const [path, text] of Object.entries(next)) {
             const current = files.get(path)
             if (!current) files.set(path, new Y.Text(text))
-            else if (current.toString() !== text) {
+            else if (current.toJSON() !== text) {
               current.delete(0, current.length)
               current.insert(0, text)
             }

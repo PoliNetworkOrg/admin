@@ -3,16 +3,18 @@ import { romeDay } from "@/features/people/people-format"
 import { matchesBirthDate } from "./codice-fiscale"
 import { feeYearLabel, feeYearOf, MAX_RECEIPT_BYTES, renewalDeadline, RECEIPT_TYPES } from "./soci-fees"
 import type { SociApi } from "./soci.api.server"
+import { samplePdf, samplePng } from "./soci.samples.server"
 import {
+  type AccountSocio,
   type Fee,
   type FeeFile,
+  type SeasonGreetings,
   SELF_FIELDS,
   type SocioActivity,
   type SocioDetails,
   type SocioRecord,
   type SocioRow,
-} from "./soci.contract"
-import { samplePdf, samplePng } from "./soci.samples.server"
+} from "./types"
 
 /**
  * Agent mode's stand-in for the backend's `soci.members.*` procedures. State lives for the dev server's lifetime, so
@@ -325,6 +327,19 @@ const data = () => {
   return state
 }
 
+/** The season's greetings: unlike the backend's, always in season, and sent five seconds after they are queued. */
+let greetingsQueuedAt: number | null = null
+const GREETINGS_DELAY_MS = 5_000
+function fakeGreetings(): SeasonGreetings {
+  const [year, month] = today().split("-").map(Number)
+  return {
+    season: month === 12 ? year : year - 1,
+    status:
+      greetingsQueuedAt === null ? "unsent" : Date.now() - greetingsQueuedAt < GREETINGS_DELAY_MS ? "queued" : "sent",
+    error: null,
+  }
+}
+
 function currentFee(r: Stored) {
   return r.fees.find((fee) => fee.year === feeYearOf(today())) ?? null
 }
@@ -398,8 +413,34 @@ const SELF_LABELS = {
   phone: "phone",
 } satisfies Record<(typeof SELF_FIELDS)[number], string>
 
-/** `socio`: the member number My area shows (`AGENT_SOCIO`), or `none`. */
-export function fakeSociApi({ socio }: { socio: string }): SociApi {
+/**
+ * The register entry of a Microsoft 365 account, as People's fake joins it to a record through the account's linked
+ * PoliNetwork APS (the backend's `SociService.byAccounts`); `null` when it has none.
+ */
+export function fakeAccountSocio(entraObjectId: string): AccountSocio | null {
+  const r = data().records.find((candidate) => candidate.entraObjectId === entraObjectId)
+  if (!r) return null
+  const fee = currentFee(r)
+  return {
+    number: r.number,
+    status: r.endedOn ? "ended" : "active",
+    endReason: r.endReason,
+    admittedOn: r.admittedOn,
+    endedOn: r.endedOn,
+    currentFee: fee ? { year: fee.year, label: fee.label, status: fee.status } : null,
+  }
+}
+
+/** The Microsoft 365 account of the socio who holds or held `number` (`AGENT_SOCIO`), or `null`. */
+export function fakeSocioAccount(number: string): string | null {
+  return number === "none" ? null : (data().held.get(Number(number)) ?? null)
+}
+
+/**
+ * `socio`: the member number My area shows (`AGENT_SOCIO`), or `none`. `permissions`: the viewer's, for the People
+ * record a socio's page shows only with `people:read`.
+ */
+export function fakeSociApi({ socio, permissions }: { socio: string; permissions: readonly string[] }): SociApi {
   const mine = () => {
     const s = data()
     // By the account that held the number, so the socio stays the same after Change number.
@@ -414,6 +455,9 @@ export function fakeSociApi({ socio }: { socio: string }): SociApi {
   }
 
   return {
+    async countActive() {
+      return data().records.filter((r) => r.endedOn === null).length
+    },
     async list() {
       const s = data()
       return {
@@ -427,13 +471,17 @@ export function fakeSociApi({ socio }: { socio: string }): SociApi {
       const s = data()
       const r = find(s, number)
       const acc = s.accounts.find((a) => a.id === r.entraObjectId)
-      return {
+      const detail = {
         ...r,
         ...row(s, r),
         accountNumber: acc?.employeeId ?? null,
         activity: [...r.activity],
         fees: feesOf(r),
       }
+      if (!permissions.includes("people:read")) return detail
+      // Joined at read time through the account, as the backend does: imported here, since People's fake imports this one.
+      const { fakeVolunteerOf } = await import("@/features/people/people.fake.server")
+      return { ...detail, person: fakeVolunteerOf(r.entraObjectId) }
     },
 
     async unregistered() {
@@ -614,6 +662,10 @@ export function fakeSociApi({ socio }: { socio: string }): SociApi {
         return { year, label: feeYearLabel(year), totals, fees: rows.toSorted((a, b) => a.number - b.number) }
       },
 
+      async totals() {
+        const { fees: _, ...totals } = await this.list({})
+        return totals
+      },
       async file({ fileId }) {
         const file = data().files.get(fileId)
         if (!file) throw new Error("There is no such file.")
@@ -657,6 +709,17 @@ export function fakeSociApi({ socio }: { socio: string }): SociApi {
           Object.assign(fee, { status: "paid", payment })
         }
         log(r, `Marked the ${label} fee as paid (${input.method}, ${input.paidOn})`)
+      },
+    },
+
+    greetings: {
+      async get() {
+        return fakeGreetings()
+      },
+      async send() {
+        if (greetingsQueuedAt !== null) throw new Error("This season's greetings were already sent or queued.")
+        greetingsQueuedAt = Date.now()
+        return fakeGreetings()
       },
     },
 

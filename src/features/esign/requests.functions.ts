@@ -4,7 +4,7 @@ import { z } from "zod"
 import { esignRequestsManageMiddleware } from "@/server/auth.middleware"
 import type { BackendClient } from "@/server/backend.server"
 
-const MAX_PDF_BYTES = 30 * 1024 * 1024
+export const MAX_PDF_BYTES = 30 * 1024 * 1024
 
 const placement = z.object({
   page: z.number().int().min(0),
@@ -56,6 +56,18 @@ export const listEsignDrive = createServerFn()
   .middleware([esignRequestsManageMiddleware])
   .validator(esignDriveFolderInput)
   .handler(({ data, context }) => context.backend.esign.drive.list.query(data))
+
+export const createEsignDriveFolderInput = z.object({
+  driveId: z.string().min(1),
+  parentId: z.string().min(1),
+  name: z.string().trim().min(1).max(250),
+})
+
+/** A new folder in a drive folder, to save a signed PDF in; a name already taken there fails. */
+export const createEsignDriveFolder = createServerFn({ method: "POST" })
+  .middleware([esignRequestsManageMiddleware])
+  .validator(createEsignDriveFolderInput)
+  .handler(({ data, context }) => context.backend.esign.drive.createFolder.mutate(data))
 
 function parseUpload(data: FormData) {
   const file = data.get("file")
@@ -129,3 +141,18 @@ export const retryEsignDelivery = createServerFn({ method: "POST" })
   .middleware([esignRequestsManageMiddleware])
   .validator(esignManagedRequestInput)
   .handler(({ data, context }) => context.backend.esign.requests.retryDelivery.mutate(data))
+
+/**
+ * Where a completed request's signed PDF is now in OneDrive or SharePoint (it keeps its id when moved or renamed),
+ * with the web addresses of the file and its folder; "deleted" or "missing" when it isn't there any more.
+ */
+export const locateEsignFile = createServerFn()
+  .middleware([esignRequestsManageMiddleware])
+  .validator(esignManagedRequestInput)
+  .handler(({ data, context }) => context.backend.esign.requests.locateFile.query(data))
+
+/** Deletes a completed request's signed PDF from its drive, to the recycle bin; the request stays. */
+export const deleteEsignFile = createServerFn({ method: "POST" })
+  .middleware([esignRequestsManageMiddleware])
+  .validator(esignManagedRequestInput)
+  .handler(({ data, context }) => context.backend.esign.requests.deleteFile.mutate(data))

@@ -5,6 +5,9 @@ import test from "node:test"
 // Run the agent-mode People API under Node, resolving the same extensionless source imports as Vite.
 registerHooks({
   resolve(specifier, context, nextResolve) {
+    if (specifier.startsWith("@/")) {
+      return nextResolve(new URL(`../src/${specifier.slice(2)}.ts`, import.meta.url).href, context)
+    }
     if (specifier.startsWith(".") && !/\.[cm]?[jt]s$/.test(specifier)) {
       return nextResolve(new URL(`${specifier}.ts`, context.parentURL).href, context)
     }
@@ -14,7 +17,7 @@ registerHooks({
 
 const { fakePeopleApi } = await import("../src/features/people/people.fake.server.ts")
 const { createPersonInputSchema, newPersonInputSchema, updatePersonInputSchema } =
-  await import("../src/features/people/people.contract.ts")
+  await import("../src/features/people/people.validation.ts")
 
 const ALL = ["people:read", "people:write", "people:appoint", "people:link", "people:self"]
 const hr = fakePeopleApi({ permissions: ALL, personId: "P-0002" })
@@ -23,7 +26,6 @@ const base = {
   lastName: "Test",
   contactEmail: "",
   phone: "",
-  telegramUsername: "",
 }
 
 void test("courses.list returns every course, sorted by school, level and name, with an inactive one", async () => {

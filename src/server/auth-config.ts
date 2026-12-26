@@ -35,6 +35,8 @@ export type AuthConfig = {
   issuer: string
   /** The IdP's account page, where users link Telegram and manage passkeys. */
   accountUrl: string
+  /** The IdP's `/link`: sends a signed-in person to link one login method and back to `return_to`. */
+  linkUrl: string
   clientId: string
   clientAuthentication: ClientAuthentication
   /** `resource` (RFC 8707) of every authorization and token request: the backend's audience. */
@@ -112,6 +114,7 @@ export function resolveAuthConfig(source: Record<string, string | undefined>, no
     internalIdpUrl: env.IDP_INTERNAL_URL,
     issuer: new URL("/api/auth", env.IDP_URL).href,
     accountUrl: new URL("/", env.IDP_URL).href,
+    linkUrl: new URL("/link", env.IDP_URL).href,
     clientId: env.OIDC_CLIENT_ID,
     clientAuthentication: clientAuthentication(env.OIDC_CLIENT_PRIVATE_JWK, env.OIDC_CLIENT_SECRET),
     backendResource: env.BACKEND_RESOURCE,

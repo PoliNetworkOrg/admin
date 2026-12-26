@@ -10,6 +10,9 @@ export const PERMISSIONS = [
   "tg:groups:manage",
   "tg:grants:read",
   "tg:grants:manage",
+  "tg:moderate",
+  "tg:moderate:global",
+  "tg:messages:delete",
   "wa:groups:manage",
   "groups:labels:write",
   "web:content:write",
@@ -21,21 +24,44 @@ export const PERMISSIONS = [
   "people:write",
   "people:appoint",
   "people:link",
+  "people:delete",
   "soci:read",
   "soci:write",
   "esign:sign",
   "esign:requests:manage",
   "esign:drives:manage",
+  "audit:read",
   "regulations:read",
   "regulations:write",
   "regulations:manage",
   "regulations:rectify",
+  "associations:review",
+  // Promotion requests (RRI reg. 4 art. 7 c. 9): the Direttivo, or a commission it delegates to.
+  "associations:promotions:review",
+  // Promotion credits (RRI reg. 4 art. 7): the rules, the semesters, adjustments and sanctions. The Direttivo.
+  "associations:credits:manage",
+  // Deciding Progetti requests and managing owners: the IT Lead role only.
+  "projects:review",
+  // Publishing a Direttivo's event before every association answered. No role grants it: only the Master Admin.
+  "associations:override",
 ] as const
 
 export type Permission = (typeof PERMISSIONS)[number]
 
 export function hasPermission(permissions: readonly string[], permission: Permission) {
   return permissions.includes(permission)
+}
+
+/** The permissions behind the buttons of the bot's moderation cards: whoever holds one of them sees the cards. */
+export const MODERATION_PERMISSIONS = [
+  "tg:moderate",
+  "tg:moderate:global",
+  "tg:messages:delete",
+  "tg:grants:manage",
+] as const satisfies readonly Permission[]
+
+export function canModerateTelegram(permissions: readonly string[]) {
+  return MODERATION_PERMISSIONS.some((permission) => hasPermission(permissions, permission))
 }
 
 /**
@@ -47,12 +73,15 @@ export function canEnterDashboard(permissions: readonly string[]) {
   return hasPermission(permissions, "admin:access") || hasPermission(permissions, "people:self")
 }
 
+/** Permissions no role grants, held only by the Master Admin: agent mode leaves them out unless they are listed. */
+const MASTER_ADMIN_ONLY: readonly Permission[] = ["associations:override"]
+
 /**
- * Agent mode's permissions: every one, or the comma-separated `AGENT_PERMISSIONS` (development only) to preview a
- * restricted role. Unknown names are dropped.
+ * Agent mode's permissions: every one a role can grant, or the comma-separated `AGENT_PERMISSIONS` (development only)
+ * to preview a restricted role, or the Master Admin's bypasses by listing them. Unknown names are dropped.
  */
 export function agentPermissions(list: string | undefined): Permission[] {
-  if (!list) return [...PERMISSIONS]
+  if (!list) return PERMISSIONS.filter((permission) => !MASTER_ADMIN_ONLY.includes(permission))
   const requested = list.split(",").map((permission) => permission.trim())
   return PERMISSIONS.filter((permission) => requested.includes(permission))
 }

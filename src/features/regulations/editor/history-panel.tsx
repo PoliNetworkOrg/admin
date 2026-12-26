@@ -10,6 +10,7 @@ import {
   FormField,
   IconButton,
   InlineAlert,
+  Sensitive,
   Spinner,
 } from "@/components/primitives"
 import { appToast } from "@/components/shell"
@@ -20,8 +21,8 @@ import { cn } from "@/lib/utils"
 import { createSnapshot, restoreSnapshot } from "../regulations-editor.functions"
 import { formatDayTime } from "../regulations-format"
 import { failureMessage } from "../regulations-hooks"
-import type { Files, Snapshot } from "../regulations.contract"
 import { getSnapshot, getSnapshots } from "../regulations.functions"
+import type { Files, Snapshot } from "../regulations.types"
 
 /**
  * The draft's history, Google-Docs style: automatic snapshots while people work and at every state change, named
@@ -44,6 +45,11 @@ export function snapshotTitle(snapshot: Snapshot) {
     case "merge":
       return snapshot.name ?? "Prima di un'unione"
   }
+}
+
+/** `snapshotTitle`: a name someone gave a version is hidden in privacy mode. */
+function SnapshotTitle({ snapshot }: { snapshot: Snapshot }) {
+  return snapshot.kind === "named" && snapshot.name ? <Sensitive>{snapshot.name}</Sensitive> : snapshotTitle(snapshot)
 }
 
 export function HistoryPanel({
@@ -135,11 +141,16 @@ export function HistoryPanel({
                   )}
                 >
                   <span className={cn("text-[14px]", snapshot.kind === "named" && "font-medium")}>
-                    {snapshotTitle(snapshot)}
+                    <SnapshotTitle snapshot={snapshot} />
                   </span>
                   <span className="text-[12px] text-(--pn-fg-muted) tabular-nums">
                     {formatDayTime(snapshot.createdAt)}
-                    {snapshot.createdBy ? ` · ${snapshot.createdBy.name}` : ""}
+                    {snapshot.createdBy ? (
+                      <>
+                        {" · "}
+                        <Sensitive>{snapshot.createdBy.name}</Sensitive>
+                      </>
+                    ) : null}
                   </span>
                 </button>
               </li>
@@ -153,6 +164,7 @@ export function HistoryPanel({
         title="Salva versione"
         description="Una versione con nome resta nella cronologia, per confrontarla o ripristinarla."
         noun="versione"
+        locale="it"
         dirty={name.trim() !== ""}
         submitLabel="Salva versione"
         canSubmit={name.trim() !== ""}
@@ -291,7 +303,9 @@ export function SnapshotCompare({
       <header className="flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b border-(--pn-line) py-1.5 pr-1 pl-3">
         <History aria-hidden className="size-4 text-(--pn-fg-muted)" />
         <h2 className="min-w-0 flex-1 truncate text-[14px]">
-          <span className="font-semibold">{snapshotTitle(snapshot)}</span>
+          <span className="font-semibold">
+            <SnapshotTitle snapshot={snapshot} />
+          </span>
           <span className="text-(--pn-fg-muted)"> · {formatDayTime(snapshot.createdAt)} → testo attuale</span>
         </h2>
         {canRestore ? (
@@ -350,7 +364,7 @@ export function SnapshotCompare({
                         <td className="w-10 px-2 text-right text-(--pn-fg-subtle) tabular-nums select-none">
                           {row.after ?? ""}
                         </td>
-                        <td className="px-2 break-words whitespace-pre-wrap">
+                        <td data-private="" className="px-2 break-words whitespace-pre-wrap">
                           <span aria-hidden className="mr-2 text-(--pn-fg-muted) select-none">
                             {row.kind === "added" ? "+" : row.kind === "removed" ? "−" : " "}
                           </span>
