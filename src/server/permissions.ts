@@ -44,6 +44,8 @@ export const PERMISSIONS = [
   "projects:review",
   // Publishing a Direttivo's event before every association answered. No role grants it: only the Master Admin.
   "associations:override",
+  // Turning the backend's features on and off. No role grants it: only the Master Admin.
+  "switches:manage",
 ] as const
 
 export type Permission = (typeof PERMISSIONS)[number]
@@ -74,11 +76,11 @@ export function canEnterDashboard(permissions: readonly string[]) {
 }
 
 /** Permissions no role grants, held only by the Master Admin: agent mode leaves them out unless they are listed. */
-const MASTER_ADMIN_ONLY: readonly Permission[] = ["associations:override"]
+const MASTER_ADMIN_ONLY: readonly Permission[] = ["associations:override", "switches:manage"]
 
 /**
  * Agent mode's permissions: every one a role can grant, or the comma-separated `AGENT_PERMISSIONS` (development only)
- * to preview a restricted role, or the Master Admin's bypasses by listing them. Unknown names are dropped.
+ * to preview a restricted role, or what only the Master Admin may do by listing it. Unknown names are dropped.
  */
 export function agentPermissions(list: string | undefined): Permission[] {
   if (!list) return PERMISSIONS.filter((permission) => !MASTER_ADMIN_ONLY.includes(permission))

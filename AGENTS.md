@@ -104,6 +104,14 @@ settings and [docs/design.md](docs/design.md) for UI rules.
 - **Audit log** (`src/features/audit-log/`, `audit:read`): the backend's `audit.list`, every change made through it.
   `audit-labels.ts` names each recorded action and target type; a new backend mutation without a name reads from its
   path, so add its label there.
+- **Switches** (`src/features/switches/`, `/dashboard/switches`): the backend's switches (`switches.*`, declared in its
+  code), through `switchesApi(context)`, which calls the typed client and serves `switches.fake.server.ts` in agent
+  mode. `audit:read` opens the page; `switches:manage`, which no role grants (only the Master Admin, so agent mode
+  leaves it out unless `AGENT_PERMISSIONS` lists it), changes a switch (`switchesManageMiddleware` asks for both). Every
+  change goes through `SwitchDialog` with a reason; turning on one that deletes data also needs the backend's count
+  (`previewSwitch`) and the switch's name typed. A `CONFLICT` reloads the list and is never retried. The MCP only reads
+  them (`switches.list`): never give it `setSwitch` or `previewSwitch` (test). No card on Overview: the backend has no
+  procedure that counts them.
 - **MCP** (`src/mcp/`, `docs/mcp.md`): `POST /api/mcp` serves the dashboard's server functions to AI agents as the
   caller (bearer access token plus the MCP client's ID token), each operation in `src/mcp/operations/<area>.ts` behind
   its own middleware. `src/mcp/client/` is the downloadable stdio bridge (`pnpm mcp:build`): Node only, nothing from

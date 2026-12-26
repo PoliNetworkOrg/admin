@@ -127,13 +127,15 @@ test("agent mode is limited to development", () => {
   assert.equal(isAgentModeEnabled("development", false), false)
 })
 
-test("agent mode leaves out the Master Admin's bypass unless it is listed", () => {
+test("agent mode leaves out what only the Master Admin may do unless it is listed", () => {
   assert.equal(agentPermissions(undefined).includes("associations:override"), false)
   assert.equal(agentPermissions(undefined).includes("associations:review"), true)
   assert.deepEqual(agentPermissions("admin:access, associations:override, unknown"), [
     "admin:access",
     "associations:override",
   ])
+  assert.equal(agentPermissions(undefined).includes("switches:manage"), false)
+  assert.deepEqual(agentPermissions("switches:manage"), ["switches:manage"])
 })
 
 test("only the sign agent's ticket proxy skips the Origin check", async () => {
@@ -222,6 +224,7 @@ test("dashboard server functions attach their scoped authorization middleware", 
     "src/features/project-portal/project-review.functions.ts",
     "src/features/dashboard/overview.functions.ts",
     "src/features/audit-log/audit-log.functions.ts",
+    "src/features/switches/switches.functions.ts",
     "src/features/azure/azure.functions.ts",
     "src/features/azure/groups.functions.ts",
     "src/features/esign/esign.functions.ts",
@@ -357,6 +360,7 @@ test("dashboard mutations enforce their exact write scope", async () => {
     ],
     ["regulationsWriteMiddleware", ["src/features/regulations/regulations-write.functions.ts"]],
     ["regulationsManageMiddleware", ["src/features/regulations/regulations-manage.functions.ts"]],
+    ["switchesManageMiddleware", ["src/features/switches/switches.functions.ts"]],
     ["regulationsRectifyMiddleware", ["src/features/regulations/regulations-rectify.functions.ts"]],
   ].map(([expectedMiddleware, files]) => ({ expectedMiddleware, files }))
 
@@ -448,6 +452,7 @@ test("dashboard mutation controls use their server's write scope", async () => {
     "src/features/regulations/drafts-page.tsx": "regulations:write",
     "src/features/regulations/deleghe-page.tsx": "regulations:rectify",
     "src/features/audit-log/event-dialog.tsx": ["tg:users:read", "people:read", "soci:read"],
+    "src/features/switches/switches-page.tsx": "switches:manage",
     "src/features/project-portal/project-portal-detail.tsx": "projects:review",
     "src/features/project-portal/project-requests-page.tsx": "projects:review",
   }
@@ -541,6 +546,7 @@ test("event handlers integrate protected server-function redirects with the rout
     ],
     "src/features/soci/fee-dialogs.tsx": ["confirmFee", "rejectFee", "markFeePaid"],
     "src/features/soci/season-greetings.tsx": ["sendSeasonGreetings"],
+    "src/features/switches/switch-dialog.tsx": ["setSwitch"],
     "src/features/soci/my-socio-dialogs.tsx": ["uploadMyReceipt", "completeMyDetails"],
     "src/features/people/person-dialog.tsx": ["createPerson", "updatePerson"],
     "src/features/people/notes-dialog.tsx": ["setPersonNote"],

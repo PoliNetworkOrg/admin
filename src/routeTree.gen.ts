@@ -49,6 +49,7 @@ import { Route as DashboardRegulationsIndexRouteImport } from './routes/dashboar
 import { Route as DashboardRegulationsDelegheRouteImport } from './routes/dashboard/regulations/deleghe'
 import { Route as DashboardReportsGroupLinksRouteImport } from './routes/dashboard/reports/group-links'
 import { Route as DashboardReportsResolvedRouteImport } from './routes/dashboard/reports/resolved'
+import { Route as DashboardSwitchesIndexRouteImport } from './routes/dashboard/switches/index'
 import { Route as DashboardTelegramCapoRouteImport } from './routes/dashboard/telegram/capo'
 import { Route as DashboardTelegramGrantsRouteImport } from './routes/dashboard/telegram/grants'
 import { Route as DashboardTelegramGroupsRouteImport } from './routes/dashboard/telegram/groups'
@@ -298,6 +299,11 @@ const DashboardReportsResolvedRoute =
     path: '/reports/resolved',
     getParentRoute: () => DashboardRoute,
   } as any)
+const DashboardSwitchesIndexRoute = DashboardSwitchesIndexRouteImport.update({
+  id: '/switches/',
+  path: '/switches/',
+  getParentRoute: () => DashboardRoute,
+} as any)
 const DashboardTelegramCapoRoute = DashboardTelegramCapoRouteImport.update({
   id: '/telegram/capo',
   path: '/telegram/capo',
@@ -593,6 +599,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/people/': typeof DashboardPeopleIndexRoute
   '/dashboard/projects/': typeof DashboardProjectsIndexRoute
   '/dashboard/regulations/': typeof DashboardRegulationsIndexRoute
+  '/dashboard/switches/': typeof DashboardSwitchesIndexRoute
   '/api/esign/agent/$': typeof ApiEsignAgentSplatRoute
   '/dashboard/associations/events/$eventId': typeof DashboardAssociationsEventsEventIdRoute
   '/dashboard/associations/promotions/$promotionId': typeof DashboardAssociationsPromotionsPromotionIdRoute
@@ -676,6 +683,7 @@ export interface FileRoutesByTo {
   '/dashboard/people': typeof DashboardPeopleIndexRoute
   '/dashboard/projects': typeof DashboardProjectsIndexRoute
   '/dashboard/regulations': typeof DashboardRegulationsIndexRoute
+  '/dashboard/switches': typeof DashboardSwitchesIndexRoute
   '/api/esign/agent/$': typeof ApiEsignAgentSplatRoute
   '/dashboard/associations/events/$eventId': typeof DashboardAssociationsEventsEventIdRoute
   '/dashboard/associations/promotions/$promotionId': typeof DashboardAssociationsPromotionsPromotionIdRoute
@@ -761,6 +769,7 @@ export interface FileRoutesById {
   '/dashboard/people/': typeof DashboardPeopleIndexRoute
   '/dashboard/projects/': typeof DashboardProjectsIndexRoute
   '/dashboard/regulations/': typeof DashboardRegulationsIndexRoute
+  '/dashboard/switches/': typeof DashboardSwitchesIndexRoute
   '/api/esign/agent/$': typeof ApiEsignAgentSplatRoute
   '/dashboard/associations/events/$eventId': typeof DashboardAssociationsEventsEventIdRoute
   '/dashboard/associations/promotions/$promotionId': typeof DashboardAssociationsPromotionsPromotionIdRoute
@@ -847,6 +856,7 @@ export interface FileRouteTypes {
     | '/dashboard/people/'
     | '/dashboard/projects/'
     | '/dashboard/regulations/'
+    | '/dashboard/switches/'
     | '/api/esign/agent/$'
     | '/dashboard/associations/events/$eventId'
     | '/dashboard/associations/promotions/$promotionId'
@@ -930,6 +940,7 @@ export interface FileRouteTypes {
     | '/dashboard/people'
     | '/dashboard/projects'
     | '/dashboard/regulations'
+    | '/dashboard/switches'
     | '/api/esign/agent/$'
     | '/dashboard/associations/events/$eventId'
     | '/dashboard/associations/promotions/$promotionId'
@@ -1014,6 +1025,7 @@ export interface FileRouteTypes {
     | '/dashboard/people/'
     | '/dashboard/projects/'
     | '/dashboard/regulations/'
+    | '/dashboard/switches/'
     | '/api/esign/agent/$'
     | '/dashboard/associations/events/$eventId'
     | '/dashboard/associations/promotions/$promotionId'
@@ -1343,6 +1355,13 @@ declare module '@tanstack/react-router' {
       path: '/reports/resolved'
       fullPath: '/dashboard/reports/resolved'
       preLoaderRoute: typeof DashboardReportsResolvedRouteImport
+      parentRoute: typeof DashboardRoute
+    }
+    '/dashboard/switches/': {
+      id: '/dashboard/switches/'
+      path: '/switches'
+      fullPath: '/dashboard/switches/'
+      preLoaderRoute: typeof DashboardSwitchesIndexRouteImport
       parentRoute: typeof DashboardRoute
     }
     '/dashboard/telegram/capo': {
@@ -1709,6 +1728,7 @@ interface DashboardRouteChildren {
   DashboardPeopleIndexRoute: typeof DashboardPeopleIndexRoute
   DashboardProjectsIndexRoute: typeof DashboardProjectsIndexRoute
   DashboardRegulationsIndexRoute: typeof DashboardRegulationsIndexRoute
+  DashboardSwitchesIndexRoute: typeof DashboardSwitchesIndexRoute
   DashboardAssociationsEventsEventIdRoute: typeof DashboardAssociationsEventsEventIdRoute
   DashboardAssociationsPromotionsPromotionIdRoute: typeof DashboardAssociationsPromotionsPromotionIdRoute
   DashboardEsignRequestsRequestIdRoute: typeof DashboardEsignRequestsRequestIdRoute
@@ -1768,6 +1788,7 @@ const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardPeopleIndexRoute: DashboardPeopleIndexRoute,
   DashboardProjectsIndexRoute: DashboardProjectsIndexRoute,
   DashboardRegulationsIndexRoute: DashboardRegulationsIndexRoute,
+  DashboardSwitchesIndexRoute: DashboardSwitchesIndexRoute,
   DashboardAssociationsEventsEventIdRoute:
     DashboardAssociationsEventsEventIdRoute,
   DashboardAssociationsPromotionsPromotionIdRoute:

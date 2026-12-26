@@ -18,6 +18,7 @@ export const AREA_LABEL = {
   associationEvents: "Association events",
   associationPromotions: "Association promotions",
   associationCredits: "Association credits",
+  switches: "Switches",
 } satisfies Record<AuditArea, string>
 
 export const OUTCOME = {
@@ -203,6 +204,7 @@ const ACTIONS = new Map([
   ["soci.fees.reject", "Rejected fee receipt"],
   ["soci.fees.markPaid", "Marked fee as paid"],
   ["soci.greetings.send", "Sent season's greetings"],
+  ["switches.set", "Changed switch"],
   ["soci.me.uploadReceipt", "Uploaded transfer receipt"],
   ["soci.me.completeDetails", "Completed own details"],
   ["regulations.documents.create", "Created document"],
@@ -282,6 +284,7 @@ const TARGET_TYPES = new Map([
   ["soci.member", "Socio"],
   ["soci.greetings", "Season's greetings"],
   ["regulations.document", "Document"],
+  ["switches.switch", "Switch"],
 ])
 
 /** "Edited FAQ"; an action without a name reads from its path ("web.faqs.pinFaq": "Pin faq"). */

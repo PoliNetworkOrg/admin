@@ -189,6 +189,39 @@ test("MCP operations name their server function's middleware and an HTTP-compati
   }
 })
 
+void test("no MCP operation changes a switch: turning production features on or off is a person's decision", async () => {
+  const { functions, registered, excluded } = await registry()
+  const file = "src/features/switches/switches.functions.ts"
+  const switches = registered.filter((operation) => operation.serverFunction?.startsWith(`${file}#`))
+  assert.deepEqual(
+    switches.map(({ name, kind, serverFunction, guard }) => ({ name, kind, serverFunction, guard })),
+    [
+      {
+        name: "switches.list",
+        kind: "read",
+        serverFunction: `${file}#getSwitches`,
+        guard: "auditReadMiddleware",
+      },
+    ]
+  )
+  for (const [key, fn] of functions) {
+    if (fn.file === file && key !== `${file}#getSwitches`)
+      assert.ok(excluded.includes(key), `${key} must stay excluded`)
+  }
+  // Nor by another way: no file of the MCP names the function, its middleware or the backend's procedure.
+  for (const path of await sourceFiles("src/mcp", /\.tsx?$/)) {
+    const sourceFile = await parse(path)
+    const visit = (node) => {
+      if (ts.isIdentifier(node))
+        assert.doesNotMatch(node.text, /^(?:setSwitch|previewSwitch|switchesApi|switchesManageMiddleware)$/, path)
+      if (ts.isPropertyAccessExpression(node))
+        assert.doesNotMatch(node.getText(sourceFile), /\bswitches\.(?:set|preview)$/, path)
+      ts.forEachChild(node, visit)
+    }
+    visit(sourceFile)
+  }
+})
+
 test("the MCP endpoint reads no cookie and is the only other Origin-check exemption", async () => {
   const { isCsrfExemptPath } = await import("../src/server/csrf.ts")
   assert.equal(isCsrfExemptPath("/api/mcp"), true)
