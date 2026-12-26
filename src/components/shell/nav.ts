@@ -39,6 +39,7 @@ import {
   Send,
   ShieldCheck,
   Tags,
+  ToggleRight,
   UserCog,
   UserRound,
   Users,
@@ -68,6 +69,7 @@ export type ServiceId =
   | "regulations"
   | "reports"
   | "audit"
+  | "switches"
   | "account"
 
 export type Section = {
@@ -193,6 +195,7 @@ export type PageMatch =
   | { kind: "reports-open" }
   | { kind: "reports-closed" }
   | { kind: "audit-log" }
+  | { kind: "switches" }
   | { kind: "not-found" }
 
 export type PageKind = PageMatch["kind"]
@@ -609,6 +612,23 @@ const audit: Service = {
   ],
 }
 
+const switches: Service = {
+  id: "switches",
+  title: "Switches",
+  icon: ToggleRight,
+  group: "oversight",
+  path: "/dashboard/switches",
+  sections: [
+    {
+      id: "switches",
+      title: "Switches",
+      icon: ToggleRight,
+      path: "/dashboard/switches",
+      permission: "audit:read",
+    },
+  ],
+}
+
 /** Rail order: Overview, services with sections, then Account. */
 export const services: Service[] = [
   overview,
@@ -623,6 +643,7 @@ export const services: Service[] = [
   regulations,
   reports,
   audit,
+  switches,
   account,
 ]
 
@@ -813,6 +834,7 @@ export function matchPath(pathname: string): PageMatch {
   }
 
   if (head === "audit-log" && second === undefined) return { kind: "audit-log" }
+  if (head === "switches" && second === undefined) return { kind: "switches" }
 
   return { kind: "not-found" }
 }
@@ -898,6 +920,8 @@ export function serviceFor(match: PageMatch): Service {
       return reports
     case "audit-log":
       return audit
+    case "switches":
+      return switches
   }
 }
 
@@ -1014,6 +1038,8 @@ export function sectionFor(match: PageMatch): Section | null {
       return section(reports, "closed")
     case "audit-log":
       return section(audit, "audit-log")
+    case "switches":
+      return section(switches, "switches")
   }
 }
 

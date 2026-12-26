@@ -13,6 +13,7 @@ import { promotionsOperations } from "./promotions"
 import { regulationsOperations } from "./regulations"
 import { reportsOperations } from "./reports"
 import { sociOperations } from "./soci"
+import { switchesOperations } from "./switches"
 import { telegramOperations } from "./telegram"
 import { websiteOperations } from "./website"
 import { whatsappOperations } from "./whatsapp"
@@ -39,6 +40,7 @@ export const OPERATIONS: readonly Operation[] = [
   ...regulationsOperations,
   ...projectPortalOperations,
   ...auditOperations,
+  ...switchesOperations,
 ]
 
 /** Server functions the MCP deliberately leaves out (`file#export`), each with the reason. */
@@ -99,6 +101,10 @@ export const MCP_EXCLUDED = {
     "Accepting an invitation needs the browser's sealed cookie from the email's link, and makes the signed-in account an owner or opens a claim: the invited person's own step, in the browser.",
   "src/features/project-portal/project-review.functions.ts#addProjectOwner":
     "Adding an owner gives an account the project at once, on the IT Lead's own check of who uses the address: a person's decision, made in the dashboard.",
+  "src/features/switches/switches.functions.ts#setSwitch":
+    "Turning production features on or off is a person's decision, made in the dashboard. Agents only read the switches.",
+  "src/features/switches/switches.functions.ts#previewSwitch":
+    "The count a person reads before turning on a switch that deletes data: turning production features on or off is a person's decision, made in the dashboard.",
   "src/features/auth/auth.functions.ts#getSessionState": "Browser session plumbing; whoami describes the MCP caller.",
   "src/features/auth/auth.functions.ts#getDashboardAccess":
     "Browser session plumbing; whoami describes the MCP caller.",
