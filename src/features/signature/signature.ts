@@ -82,6 +82,21 @@ export const POLINETWORK_LOGO = {
 /** `--pn-brand-600`, the dashboard's PoliNetwork blue. Mail clients take no CSS variables. */
 export const POLINETWORK_BLUE = "#1156ae"
 
+/** Colors that read well on a white message, each with its own set of icons; the first is PoliNetwork's. */
+export const SIGNATURE_COLORS = [
+  { hex: POLINETWORK_BLUE, label: "PoliNetwork blue" },
+  { hex: "#0a2953", label: "Navy" },
+  { hex: "#334155", label: "Slate" },
+  { hex: "#0f766e", label: "Teal" },
+  { hex: "#047857", label: "Green" },
+  { hex: "#6d28d9", label: "Purple" },
+  { hex: "#be123c", label: "Red" },
+  { hex: "#c2410c", label: "Orange" },
+] as const
+
+/** The icons beside any other color: the gray of the contacts, which goes with all of them. */
+export const ICON_GRAY = "#4b5563"
+
 /** PoliNetwork's shared mailboxes, offered as a role's reference mailbox. */
 export const MAILBOXES = [
   { email: "direttivo@polinetwork.org", label: "Consiglio Direttivo" },

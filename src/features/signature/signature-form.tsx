@@ -50,6 +50,7 @@ import {
   type Scope,
   SCOPE_DETAILS,
   SCOPES,
+  SIGNATURE_COLORS,
   type SignatureErrors,
   type SignatureValues,
   TEAMS,
@@ -831,18 +832,6 @@ function SuggestField({
   )
 }
 
-/** Colors that read well on a white message; the first is PoliNetwork's. */
-const COLORS = [
-  { hex: POLINETWORK_BLUE, label: "PoliNetwork blue" },
-  { hex: "#0a2953", label: "Navy" },
-  { hex: "#334155", label: "Slate" },
-  { hex: "#0f766e", label: "Teal" },
-  { hex: "#047857", label: "Green" },
-  { hex: "#6d28d9", label: "Purple" },
-  { hex: "#be123c", label: "Red" },
-  { hex: "#c2410c", label: "Orange" },
-]
-
 function ColorField({
   value,
   error,
@@ -876,7 +865,7 @@ function ColorField({
     >
       <div className="flex flex-wrap items-center gap-2">
         <div role="group" aria-label="Suggested colors" className="flex flex-wrap gap-1">
-          {COLORS.map((color) => {
+          {SIGNATURE_COLORS.map((color) => {
             const selected = color.hex.toLowerCase() === value.toLowerCase()
             return (
               <button
