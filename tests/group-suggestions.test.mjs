@@ -22,8 +22,16 @@ const { fakeGroupSuggestionsApi, resetFakeSuggestions } =
 const { decisionInput, linkExamInput, suggestionListInput } =
   await import("../src/features/group-suggestions/group-suggestions.validation.ts")
 const { CONFIDENCES, SOURCES, SUGGESTION_KINDS } = await import("../src/features/group-suggestions/types.ts")
-const { decideInChunks, filterSuggestions, groupSuggestions, outcomeSummary, SECTIONS, sectionOf } =
-  await import("../src/features/group-suggestions/suggestion-format.ts")
+const {
+  acceptedAny,
+  decideInChunks,
+  filterSuggestions,
+  groupSuggestions,
+  outcomeSummary,
+  SECTIONS,
+  sectionOf,
+  suggestionsByGroup,
+} = await import("../src/features/group-suggestions/suggestion-format.ts")
 const { chosenTrack, examSections, examTotals, filterSections, placementText } =
   await import("../src/features/group-suggestions/exam-format.ts")
 
@@ -189,6 +197,31 @@ void test("a long selection goes in several calls, and a lost answer stops witho
   assert.deepEqual(lost.unknown, ids.slice(10, 20))
   assert.deepEqual(lost.unsent, ids.slice(20))
   assert.equal(outcomeSummary("reject", lost), "9 suggestions rejected. 1 failed. No answer for 10. 5 not sent.")
+})
+
+void test("a group with two suggestions for the same label gets it once, and both are settled", () => {
+  const group = { platform: "tg", groupId: 1 }
+  const rows = [
+    { id: 1, group },
+    { id: 2, group },
+    { id: 3, group: { platform: "wa", groupId: 1 } },
+    { id: 4, group: null },
+  ]
+  const byGroup = suggestionsByGroup(rows)
+  assert.deepEqual(
+    [...byGroup].map(([key, items]) => [key, items.map(({ id }) => id)]),
+    [
+      ["tg:1", [1, 2]],
+      ["wa:1", [3]],
+    ]
+  )
+  const done = { id: 1, status: "done", reason: null }
+  const refused = { id: 2, status: "failed", reason: "already_decided" }
+  const outcome = (...answers) => ({ rows: answers, unknown: [], unsent: [] })
+  assert.deepEqual(acceptedAny([1, 2], outcome(done, refused)), { done: true, reason: null })
+  assert.deepEqual(acceptedAny([2], outcome(done, refused)), { done: false, reason: "already_decided" })
+  // One refused and one without an answer: it may have gone through.
+  assert.deepEqual(acceptedAny([1, 2], outcome(refused)), { done: false, reason: null })
 })
 
 void test("inputs refuse an empty, repeated or oversized selection, and a malformed exam code", () => {

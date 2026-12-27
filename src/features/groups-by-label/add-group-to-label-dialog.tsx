@@ -23,8 +23,9 @@ import { focusFieldSoon, useResetOnOpen } from "@/features/group-labels/label-na
 import { formatLabelBreadcrumb } from "@/features/group-labels/label-tree"
 import type { GroupLabel } from "@/features/group-labels/types"
 import { getSuggestions } from "@/features/group-suggestions/group-suggestions.functions"
+import { suggestionsByGroup } from "@/features/group-suggestions/suggestion-format"
 import { useLabelGroupsCall } from "@/features/group-suggestions/use-label-groups-call"
-import { type PickedGroup, GroupPicker, pickedKey, suggestionsByGroup } from "@/features/groups/group-picker"
+import { type PickedGroup, GroupPicker, pickedKey } from "@/features/groups/group-picker"
 import { useLoaded } from "@/features/people/people-hooks"
 import { createWhatsappGroup } from "@/features/whatsapp/groups.functions"
 import { isValidWhatsappInviteLink, WHATSAPP_INVITE_LINK_MAX } from "@/features/whatsapp/whatsapp.validation"
@@ -107,8 +108,14 @@ export function AddGroupToLabelDialog({
   const breadcrumb = formatLabelBreadcrumb(path)
   const pickable = groups.filter((group) => !group.labels.includes(path))
   const loadSuggestions = useServerFn(getSuggestions)
+  // Bumped after a failed submit: somebody may have decided one of the suggestions meanwhile.
+  const [suggestionsRead, setSuggestionsRead] = useState(0)
   const suggested = useLoaded(
-    useMemo(() => (open ? () => loadSuggestions({ data: suggestionsFor(path) }) : null), [open, loadSuggestions, path])
+    useMemo(
+      () => (open ? () => loadSuggestions({ data: suggestionsFor(path) }) : null),
+      // oxlint-disable-next-line react-hooks/exhaustive-deps -- `suggestionsRead` asks for a new read.
+      [open, loadSuggestions, path, suggestionsRead]
+    )
   )
   const pickableKeys = new Set(pickable.map(pickedKey))
   const suggestedCount = [...suggestionsByGroup(suggested.data ?? []).keys()].filter((key) =>
@@ -167,6 +174,7 @@ export function AddGroupToLabelDialog({
     if (failed.length > 0) {
       // Some groups may already be labeled: refresh so the page shows what was saved, and keep only the rest.
       setSelected(failed.map(({ group }) => group))
+      setSuggestionsRead((current) => current + 1)
       await router.invalidate({ sync: true })
       const names = failed.map(({ group, reason }) => (reason ? `${group.title} (${reason})` : group.title)).join(", ")
       throw new Error(

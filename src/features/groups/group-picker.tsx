@@ -15,7 +15,8 @@ import { CustomScrollbar } from "@/components/primitives/custom-scrollbar"
 import { Hint } from "@/components/primitives/hint"
 import { Input } from "@/components/ui/input"
 import { ConfidenceMark } from "@/features/group-suggestions/confidence-mark"
-import type { Suggestion } from "@/features/group-suggestions/types"
+import { suggestionsByGroup } from "@/features/group-suggestions/suggestion-format"
+import { groupKey, type Suggestion } from "@/features/group-suggestions/types"
 import { normalizeGroupQuery } from "@/features/groups-by-label/label-groups"
 import type { GroupWithLabels } from "@/lib/api/types"
 import { pluralize } from "@/lib/format"
@@ -30,23 +31,8 @@ const platformName = { tg: "Telegram", wa: "WhatsApp" } satisfies Record<GroupTy
 const PLATFORMS = ["tg", "wa"] as const satisfies readonly GroupType[]
 const NO_TAGS: ReadonlyMap<number, string> = new Map()
 
-export function pickedKey(group: Pick<PickedGroup, "type" | "id">) {
-  return `${group.type}:${group.id}`
-}
-
-/** The group a suggestion is about, as the picker selects it. */
-function suggestedGroup({ group }: Suggestion): PickedGroup | null {
-  return group && { type: group.platform, id: group.groupId, title: group.title }
-}
-
-/** The pending suggestion of each group, by `pickedKey`: accepting it is what labels or links that group. */
-export function suggestionsByGroup(suggestions: readonly Suggestion[]) {
-  return new Map(
-    suggestions.flatMap((suggestion) => {
-      const group = suggestedGroup(suggestion)
-      return group ? [[pickedKey(group), suggestion] as const] : []
-    })
-  )
+export function pickedKey({ type, id }: Pick<PickedGroup, "type" | "id">) {
+  return groupKey({ platform: type, groupId: id })
 }
 
 type GroupPickerProps = {
@@ -78,9 +64,9 @@ export function GroupPicker({ searchId, groups, tags = NO_TAGS, selected, onTogg
   const known = new Map(groups?.map((group) => [pickedKey(group), group]))
   // A suggestion about a group that already has the label, or that left the list, has nothing to offer here.
   const byGroup = suggestionsByGroup(suggested?.suggestions ?? [])
-  const first = [...byGroup].flatMap(([key, suggestion]) => {
+  const first = [...byGroup].flatMap(([key, [suggestion]]) => {
     const group = known.get(key)
-    return group && matches(group) ? [{ group, suggestion }] : []
+    return group && suggestion && matches(group) ? [{ group, suggestion }] : []
   })
   const rest = (groups ?? []).filter(
     (group) => group.type === platform && !byGroup.has(pickedKey(group)) && matches(group)

@@ -443,7 +443,11 @@ function RunButton() {
         return
       }
       await router.invalidate({ sync: true })
-      const found = `${pluralize(pending.exam, "exam link")} and ${pluralize(pending.labelCourse, "course")} to review`
+      // Every kind the backend counts, also one it adds later.
+      const found = `${pluralize(
+        Object.values(pending).reduce((sum, count) => sum + count, 0),
+        "new suggestion"
+      )} to review`
       appToast.success(
         accepted
           ? `Search finished: ${found}, ${pluralize(accepted, "exact exam link")} added.`

@@ -2,13 +2,14 @@ import { labelDisplayName, labelKind } from "@/components/primitives/label-name"
 import { pluralize } from "@/lib/format"
 
 import { DECISION_MAX } from "./group-suggestions.validation"
-import type {
-  DecisionReason,
-  DecisionRow,
-  Suggestion,
-  SuggestionConfidence,
-  SuggestionKind,
-  SuggestionSource,
+import {
+  type DecisionReason,
+  type DecisionRow,
+  groupKey,
+  type Suggestion,
+  type SuggestionConfidence,
+  type SuggestionKind,
+  type SuggestionSource,
 } from "./types"
 
 /** How the page groups suggestions: the backend's kinds, with labels split by what they say about a group. */
@@ -198,6 +199,29 @@ export async function decideInChunks(
     onProgress(start + chunk.length)
   }
   return { rows, unknown: [], unsent: [] }
+}
+
+/** The suggestions about each group, by `groupKey`: a group can have several, such as two reasons for the same label. */
+export function suggestionsByGroup(suggestions: readonly Suggestion[]) {
+  const byGroup = new Map<string, Suggestion[]>()
+  for (const suggestion of suggestions) {
+    if (!suggestion.group) continue
+    const key = groupKey(suggestion.group)
+    const rows = byGroup.get(key)
+    if (rows) rows.push(suggestion)
+    else byGroup.set(key, [suggestion])
+  }
+  return byGroup
+}
+
+/**
+ * How accepting any of `ids`, which all propose the same thing, ended: `done` once one of them went through, else the
+ * reason of a refused one, `null` when no answer says.
+ */
+export function acceptedAny(ids: readonly number[], { rows }: DecisionOutcome) {
+  const answers = rows.filter(({ id }) => ids.includes(id))
+  if (answers.some(({ status }) => status !== "failed")) return { done: true, reason: null }
+  return { done: false, reason: answers.length === ids.length ? (answers[0]?.reason ?? null) : null }
 }
 
 export type Decision = "accept" | "reject"
