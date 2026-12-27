@@ -63,6 +63,7 @@ const roleSchema = z.object({
   detail: z.string(),
   email: z.string(),
   preset: z.string().nullable(),
+  joiner: z.string().optional(),
 })
 const storedSchema = z.object({
   scope: z.enum(SCOPES),
@@ -115,22 +116,12 @@ function readStored(accountId: string): SignatureValues | null {
       const stored = storedSchema.safeParse(JSON.parse(raw))
       return stored.success ? stored.data : null
     }
+    // The old draft goes once the new key holds it (`store`), so a failed write loses nothing.
     const legacy = window.localStorage.getItem(legacyDraftKey(accountId))
     return legacy === null ? null : fromLegacy(legacy)
   } catch (error) {
     console.error(error)
     return null
-  } finally {
-    // Read once, then gone: the current key holds the draft from here on, and nothing personal stays behind.
-    forgetLegacy(accountId)
-  }
-}
-
-function forgetLegacy(accountId: string) {
-  try {
-    window.localStorage.removeItem(legacyDraftKey(accountId))
-  } catch (error) {
-    console.error(error)
   }
 }
 
@@ -138,10 +129,15 @@ function store(accountId: string, values: SignatureValues | null) {
   try {
     if (values === null) window.localStorage.removeItem(draftKey(accountId))
     else window.localStorage.setItem(draftKey(accountId), JSON.stringify(values))
+    window.localStorage.removeItem(legacyDraftKey(accountId))
   } catch (error) {
     console.error(error)
   }
-  if (values === null) forgetLegacy(accountId)
+}
+
+/** Values as one string whatever order their keys came in, to tell whether two signatures are the same. */
+function canonical(values: SignatureValues) {
+  return JSON.stringify(storedSchema.parse(values))
 }
 
 type LogoState =
@@ -189,8 +185,13 @@ function useLogo(values: Pick<SignatureValues, "logo" | "logoUrl">): LogoState {
     const timer = window.setTimeout(async () => {
       try {
         const measured = await measureLogo(url, controller.signal)
+        if (controller.signal.aborted) {
+          // The cleanup already ran, without this address to revoke.
+          URL.revokeObjectURL(measured.preview)
+          return
+        }
         preview = measured.preview
-        if (!controller.signal.aborted) setState({ status: "ok", ...measured, url })
+        setState({ status: "ok", ...measured, url })
       } catch (error) {
         if (controller.signal.aborted) return
         console.error(error)
@@ -245,9 +246,9 @@ export function SignaturePage({ accountId, user }: { accountId: string; user: { 
   }, [accountId])
 
   // A signature still as it started isn't a draft: nothing is kept, so Start over leaves nothing behind.
-  const pristine = useMemo(() => JSON.stringify(initialValues(user)), [user])
+  const pristine = useMemo(() => canonical(initialValues(user)), [user])
   useEffect(() => {
-    if (restored) store(accountId, JSON.stringify(values) === pristine ? null : values)
+    if (restored) store(accountId, canonical(values) === pristine ? null : values)
   }, [accountId, restored, values, pristine])
 
   // Another tab of this page writes the same draft: follow it, so an older tab can't bring back what was changed or
@@ -255,7 +256,8 @@ export function SignaturePage({ accountId, user }: { accountId: string; user: { 
   useEffect(() => {
     const follow = (event: StorageEvent) => {
       if (event.key !== draftKey(accountId)) return
-      setValues(event.newValue === null ? initialValues(user) : (readStored(accountId) ?? initialValues(user)))
+      // What is stored now, not what the event says: this tab may have saved since.
+      setValues(readStored(accountId) ?? initialValues(user))
     }
     window.addEventListener("storage", follow)
     return () => window.removeEventListener("storage", follow)

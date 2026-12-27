@@ -158,6 +158,10 @@ void test("switching scope keeps the person's details and hand-written roles, an
       ["Mentor", null, edited.roles[1].id],
     ]
   )
+  const responsabile = pick(values(), "responsabile")
+  responsabile.roles[0].detail = "Progetti"
+  const kept = JSON.parse(JSON.stringify(applyScope(responsabile, "personal")))
+  assert.equal(signatureContent(kept).roles[0].label, "Responsabile Progetti", "it still reads the same")
   const withLogo = { ...mine, logo: "custom", logoUrl: "https://example.org/logo.png" }
   assert.equal(applyScope(withLogo, "personal").logo, "custom")
 })

@@ -40,6 +40,8 @@ export type RoleLine = {
   email: string
   /** The role template the line came from, so picking it again removes it; `null` for a line typed by hand. */
   preset: string | null
+  /** How the detail follows the title, kept from a template the line no longer belongs to. */
+  joiner?: string
 }
 
 /** Everything a signature is made of. Every field is the person's to change; a template only fills them in. */
@@ -471,7 +473,7 @@ export function applyScope(values: SignatureValues, scope: Scope): SignatureValu
     if (!preset || preset.scope === scope) return [line]
     const edited =
       line.title !== presetTitle(preset, values.form) || line.detail !== preset.detail || line.email !== preset.email
-    return edited ? [{ ...line, preset: null }] : []
+    return edited ? [{ ...line, preset: null, joiner: preset.joiner }] : []
   })
   return { ...values, ...fields, logo, roles, scope }
 }
@@ -774,7 +776,9 @@ function isGitHub(href: string) {
 export function roleText(role: RoleLine) {
   const title = role.title.trim()
   const detail = role.detail.trim()
-  return title && detail ? `${title}${presetById(role.preset)?.joiner ?? ", "}${detail}` : title || detail
+  return title && detail
+    ? `${title}${role.joiner ?? presetById(role.preset)?.joiner ?? ", "}${detail}`
+    : title || detail
 }
 
 /**
