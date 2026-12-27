@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { existsSync } from "node:fs"
 import test from "node:test"
 
 import {
@@ -7,6 +8,8 @@ import {
   applyScope,
   checkLogoUrl,
   contrastOnWhite,
+  ICON_GRAY,
+  iconUrl,
   initials,
   initialValues,
   LAYOUTS,
@@ -22,6 +25,7 @@ import {
   presetBlocked,
   ROLE_PRESETS,
   SCOPES,
+  SIGNATURE_COLORS,
   signatureContent,
   signatureHtml,
   signatureText,
@@ -309,7 +313,7 @@ void test("initials make the mark of a project or a person without a logo", () =
   assert.equal(initials("  "), "")
   assert.equal(monogramText({ scope: "project", organization: "Poli Orari", name: "Maria Rossi" }), "PO")
   assert.equal(monogramText({ scope: "personal", organization: "Poli Orari", name: "Maria Rossi" }), "MR")
-  const personal = signatureContent(values("personal", { color: "#334155" }))
+  const personal = signatureContent(values("personal", { color: "#334155", icons: false }))
   assert.equal(personal.monogram, "MR")
   assert.equal(personal.logo, null)
   for (const layout of LAYOUTS) {
@@ -323,6 +327,7 @@ void test("a project signature uses its own name, logo and color, and leaves out
   const project = values("project", {
     organization: "Poli Orari",
     logo: "custom",
+    icons: false,
     logoUrl: "https://cdn.example.org/brand/logo.png",
     color: "#0F766E",
     roles: [role("Founder")],
@@ -358,11 +363,11 @@ void test("logo format verification uses the image bytes rather than the address
 })
 
 void test("logos keep their proportions: square at the layout's size, wide ones capped in width", () => {
-  assert.deepEqual(logoDimensions({ ratio: 1 }, "side", "medium"), { width: 56, height: 56 })
-  assert.deepEqual(logoDimensions({ ratio: 1 }, "side", "small"), { width: 42, height: 42 })
+  assert.deepEqual(logoDimensions({ ratio: 1 }, "side", "medium"), { width: 64, height: 64 })
+  assert.deepEqual(logoDimensions({ ratio: 1 }, "side", "small"), { width: 48, height: 48 })
   assert.deepEqual(logoDimensions({ ratio: 1 }, "compact", "large"), { width: 50, height: 50 })
-  assert.deepEqual(logoDimensions({ ratio: 2 }, "stacked", "medium"), { width: 80, height: 40 })
-  assert.deepEqual(logoDimensions({ ratio: 0.001 }, "side", "medium"), { width: 1, height: 56 })
+  assert.deepEqual(logoDimensions({ ratio: 2 }, "stacked", "medium"), { width: 88, height: 44 })
+  assert.deepEqual(logoDimensions({ ratio: 0.001 }, "side", "medium"), { width: 1, height: 64 })
   assert.deepEqual(logoDimensions({ ratio: 6 }, "side", "medium"), { width: 160, height: 27 })
 })
 
@@ -426,4 +431,55 @@ void test("the HTML is email-safe in every layout and scope", () => {
       for (const [, href] of html.matchAll(/href="([^"]+)"/g)) assert.match(href, /^(?:https:|http:|mailto:|tel:)/)
     }
   }
+})
+
+void test("contacts carry an icon, and networks show as badges that name themselves", () => {
+  const start = values("polinetwork", {
+    phone: "+39 333 123 4567",
+    linkedin: "maria-rossi",
+    telegram: "@maria_rossi",
+    personalLink: "github.com/mariarossi",
+  })
+  const content = signatureContent(start)
+  for (const layout of LAYOUTS) {
+    const html = signatureHtml(content, layout)
+    for (const icon of ["mail", "phone", "web", "linkedin", "telegram", "github"])
+      assert.equal(html.split(iconUrl(icon, POLINETWORK_BLUE)).length, 2, `${layout}: ${icon} shows once`)
+    for (const name of ["LinkedIn", "Telegram", "GitHub"])
+      assert.ok(html.includes(`alt="${name}"`), `${layout}: ${name} reads without its image`)
+    // An icon never ends a line without its text.
+    assert.match(html, /white-space:nowrap"><img [^>]+mail\.png[^>]+>&nbsp;&nbsp;<a /)
+    // Outlook crops an image taller than its line's exact height; a badge in a cell of its own is `display:block`.
+    for (const image of html.match(/<img [^>]*vertical-align[^>]*>/g)) assert.ok(/height="(\d+)"/.exec(image)[1] <= 18)
+
+    const text = signatureHtml(signatureContent({ ...start, icons: false, logo: "none" }), layout)
+    assert.doesNotMatch(text, /<img/, `${layout}: text only has no images`)
+    for (const label of ["LinkedIn", "@maria_rossi", "github.com/mariarossi"]) assert.ok(text.includes(`>${label}</a>`))
+  }
+})
+
+void test("every suggested color has its icons, and any other color takes the gray ones", () => {
+  const file = (url) => new URL(`../${url.split("/").slice(6).join("/")}`, import.meta.url)
+  for (const color of [...SIGNATURE_COLORS.map((entry) => entry.hex), ICON_GRAY])
+    for (const icon of ["mail", "phone", "web", "linkedin", "telegram", "github"]) {
+      const url = iconUrl(icon, color)
+      assert.ok(url.includes(`/${color.slice(1)}/`))
+      assert.match(url, /^https:\/\/raw\.githubusercontent\.com\/PoliNetworkOrg\/admin\/[0-9a-f]{40}\//)
+      assert.ok(existsSync(file(url)), url)
+    }
+  assert.equal(iconUrl("mail", "#123456"), iconUrl("mail", ICON_GRAY))
+})
+
+void test("the fullest signature fits Gmail's 10,000 characters", () => {
+  const full = {
+    ...pick(values(), "vicepresidente", "lead-events", "member-design"),
+    pronouns: "lei/sua",
+    phone: "+39 333 123 4567",
+    linkedin: "maria-rossi",
+    telegram: "@maria_rossi",
+    personalLink: "github.com/mariarossi",
+  }
+  for (const headline of [false, true])
+    for (const layout of LAYOUTS)
+      assert.ok(signatureHtml(signatureContent({ ...full, headline }), layout).length < 10_000, layout)
 })

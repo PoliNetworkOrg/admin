@@ -65,7 +65,9 @@ export type SignatureValues = {
   /** The custom logo's address, used when `logo` is `custom`. */
   logoUrl: string
   logoSize: LogoSize
-  /** The accent color, `#rrggbb`: roles, the rule and the monogram. The name takes a darker shade of it. */
+  /** An icon beside each contact, and LinkedIn, Telegram and GitHub as badges; without them, every contact is text. */
+  icons: boolean
+  /** The accent color, `#rrggbb`: roles, icons and the monogram. The name takes a darker shade of it. */
   color: string
 }
 
@@ -96,6 +98,20 @@ export const SIGNATURE_COLORS = [
 
 /** The icons beside any other color: the gray of the contacts, which goes with all of them. */
 export const ICON_GRAY = "#4b5563"
+
+/**
+ * The commit of this repository the icons are linked at (scripts/build-signature-icons.mjs draws them). A fixed one:
+ * a signature stays in people's mail for years, and must keep showing what it was made with.
+ */
+const ICONS_COMMIT = "6d6dd0a4440cb25b31cb20cde73c618766d333f6"
+
+type IconName = "mail" | "phone" | "web" | "linkedin" | "telegram" | "github"
+
+/** An icon's address in the accent's set, or in gray for a color without one. */
+export function iconUrl(name: IconName, accent: string) {
+  const color = SIGNATURE_COLORS.some((entry) => entry.hex === accent) ? accent : ICON_GRAY
+  return `https://raw.githubusercontent.com/PoliNetworkOrg/admin/${ICONS_COMMIT}/src/features/signature/icons/${color.slice(1)}/${name}.png`
+}
 
 /** PoliNetwork's shared mailboxes, offered as a role's reference mailbox. */
 export const MAILBOXES = [
@@ -475,6 +491,7 @@ export function initialValues(user: { name: string; email: string }): SignatureV
     telegram: "",
     personalLink: "",
     logoUrl: "",
+    icons: true,
   }
 }
 
@@ -705,7 +722,7 @@ export function monogramText(values: Pick<SignatureValues, "scope" | "organizati
 export type LogoImage = { url: string; alt: string; ratio: number }
 
 export type Contact = {
-  kind: "email" | "phone" | "linkedin" | "telegram" | "link" | "mailbox"
+  kind: "email" | "phone" | "linkedin" | "telegram" | "github" | "link" | "mailbox"
   label: string
   href: string
 }
@@ -728,6 +745,7 @@ export type SignatureContent = {
   /** Initials in a square of the accent color, when there is no logo image. */
   monogram: string | null
   logoSize: LogoSize
+  icons: boolean
   colors: { accent: string; name: string }
 }
 
@@ -748,8 +766,12 @@ function mailto(email: string) {
   return `mailto:${email.split("@").map(encodeURIComponent).join("@")}`
 }
 
+function isGitHub(href: string) {
+  return new URL(href).hostname.replace(/^www\./, "") === "github.com"
+}
+
 /** "Delegato, Relazioni esterne"; a preset may join its detail with a space instead ("Responsabile Progetti"). */
-function roleText(role: RoleLine) {
+export function roleText(role: RoleLine) {
   const title = role.title.trim()
   const detail = role.detail.trim()
   return title && detail ? `${title}${presetById(role.preset)?.joiner ?? ", "}${detail}` : title || detail
@@ -785,7 +807,8 @@ export function signatureContent(values: SignatureValues, logoRatio = 1): Signat
   if (telegram) web.push({ kind: "telegram", label: telegram.label, href: telegram.url })
   for (const value of [values.personalLink, values.website]) {
     const href = webUrl(value)
-    if (href && !web.some((contact) => contact.href === href)) web.push({ kind: "link", label: linkLabel(href), href })
+    if (href && !web.some((contact) => contact.href === href))
+      web.push({ kind: isGitHub(href) ? "github" : "link", label: linkLabel(href), href })
   }
 
   const pronouns = values.pronouns.trim()
@@ -802,6 +825,7 @@ export function signatureContent(values: SignatureValues, logoRatio = 1): Signat
     logo: logoFor(values, logoRatio),
     monogram,
     logoSize: values.logoSize,
+    icons: values.icons,
     colors: { accent, name: nameColor(accent) },
   }
 }
@@ -838,8 +862,8 @@ function css(style: Record<string, string | number>) {
 
 /** Type sizes and their line heights: tight, so the signature stays a few lines tall. */
 const TYPE = {
-  name: { size: 16, line: 22 },
-  compactName: { size: 14, line: 20 },
+  name: { size: 18, line: 24 },
+  compactName: { size: 15, line: 20 },
   role: { size: 13, line: 18 },
   small: { size: 12, line: 18 },
   eyebrow: { size: 10, line: 14 },
@@ -921,21 +945,93 @@ function organizationLine(content: SignatureContent) {
   ])
 }
 
-/** The contacts: one line when they fit, otherwise email and phone, then the links. */
-function contactLines(content: SignatureContent) {
-  const groups = [content.direct, content.web].filter((group) => group.length > 0)
-  const lines = groups.flat().length <= 3 ? [groups.flat()] : groups
-  return lines.filter((line) => line.length > 0).map((line) => inline(line.map((contact) => link(contact, TEXT))))
+/** The networks shown as badges when the signature has icons, with the words for a client that blocks images. */
+const BADGES = new Map<Contact["kind"], { icon: IconName; alt: string }>([
+  ["linkedin", { icon: "linkedin", alt: "LinkedIn" }],
+  ["telegram", { icon: "telegram", alt: "Telegram" }],
+  ["github", { icon: "github", alt: "GitHub" }],
+])
+
+const GLYPHS = new Map<Contact["kind"], IconName>([
+  ["email", "mail"],
+  ["phone", "phone"],
+  ["link", "web"],
+])
+
+/** Badges show at 20px, 18px in a line of text; glyphs at 14px. Never taller than the line, or Outlook crops them. */
+const BADGE = { size: 20, inline: 18, gap: 6 }
+const GLYPH = 14
+
+function iconHtml(name: IconName, accent: string, size: number, alt: string, display: string) {
+  return `<img src="${iconUrl(name, accent)}" width="${size}" height="${size}" alt="${alt}" style="${display};width:${size}px;height:${size}px;border:0">`
+}
+
+/** A contact with its icon before it. The icon says nothing the text doesn't, so its `alt` is empty. */
+function contactHtml(contact: Contact, content: SignatureContent) {
+  const label = link(contact, TEXT)
+  const glyph = content.icons ? GLYPHS.get(contact.kind) : undefined
+  if (!glyph) return label
+  // One unbreakable run: on a narrow screen the icon moves to the next line with its text.
+  const icon = iconHtml(glyph, content.colors.accent, GLYPH, "", "vertical-align:middle")
+  return span(`${icon}&nbsp;&nbsp;${label}`, "white-space:nowrap")
+}
+
+function badgeLink(contact: Contact, content: SignatureContent, size: number, display: string) {
+  const badge = BADGES.get(contact.kind)
+  if (!badge) return ""
+  const image = iconHtml(badge.icon, content.colors.accent, size, badge.alt, display)
+  return `<a href="${escapeHtml(contact.href)}" title="${badge.alt}" style="${text(TYPE.eyebrow, content.colors.accent, { textDecoration: "none" })}">${image}</a>`
+}
+
+/** The contacts that read as text, and the networks that show as a badge. Without icons, everything is text. */
+function splitContacts(content: SignatureContent) {
+  const badged = (contact: Contact) => content.icons && BADGES.has(contact.kind)
+  return {
+    direct: content.direct,
+    web: content.web.filter((contact) => !badged(contact)),
+    badges: content.web.filter(badged),
+  }
+}
+
+/** The badges in a row, as table cells: every client keeps their spacing. `null` when there are none. */
+function badgesHtml(content: SignatureContent) {
+  const { badges } = splitContacts(content)
+  if (badges.length === 0) return null
+  const cells = badges.map((contact, index) => {
+    const padding = index === 0 ? "padding:0" : `padding:0 0 0 ${BADGE.gap}px`
+    return `<td style="${padding}">${badgeLink(contact, content, BADGE.size, "display:block")}</td>`
+  })
+  return table(`<tr>${cells.join("")}</tr>`)
+}
+
+/** The badges at the end of a line of text. */
+function inlineBadges(content: SignatureContent) {
+  const { badges } = splitContacts(content)
+  const links = badges.map((contact) => badgeLink(contact, content, BADGE.inline, "vertical-align:middle"))
+  return links.length > 0 ? [span(links.join("&nbsp;&nbsp;"), "white-space:nowrap")] : []
+}
+
+/** The contacts: one line when they fit, otherwise email and phone, then the links; the badges close the last line. */
+function contactLines(content: SignatureContent, badges: string[]) {
+  const { direct, web } = splitContacts(content)
+  const groups = direct.length + web.length <= 3 ? [[...direct, ...web]] : [direct, web]
+  return groups
+    .map((group, index) => [
+      ...group.map((contact) => contactHtml(contact, content)),
+      ...(index === groups.length - 1 ? badges : []),
+    ])
+    .filter((line) => line.length > 0)
+    .map(inline)
 }
 
 /** The text column the side and stacked layouts share: eyebrow, name, roles, organization, contacts. */
-function details(content: SignatureContent) {
+function details(content: SignatureContent, badges = inlineBadges(content)) {
   const { accent } = content.colors
   const rows = [eyebrowRow(content), row(nameHtml(content, TYPE.name), content.eyebrow ? 2 : 0)]
   content.roles.forEach((role, index) => rows.push(row(roleHtml(role, accent), index === 0 ? 2 : 0)))
   const organization = organizationLine(content)
   if (organization) rows.push(row(organization, content.roles.length > 0 ? 0 : 2))
-  contactLines(content).forEach((line, index) => rows.push(row(line, index === 0 ? 8 : 0)))
+  contactLines(content, badges).forEach((line, index) => rows.push(row(line, index === 0 ? 10 : 2)))
   return table(rows.join(""))
 }
 
@@ -953,19 +1049,23 @@ function compactDetails(content: SignatureContent) {
     ...(content.organization ? [span(escapeHtml(content.organization), text(TYPE.small, TEXT))] : []),
     ...mailboxes.map((contact) => link(contact, MUTED)),
   ])
-  const contacts = inline(allContacts(content).map((contact) => link(contact, TEXT)))
+  const { direct, web } = splitContacts(content)
+  const contacts = inline([
+    ...[...direct, ...web].map((contact) => contactHtml(contact, content)),
+    ...inlineBadges(content),
+  ])
   return table(
     eyebrowRow(content) +
       row(head, content.eyebrow ? 2 : 0) +
       (where ? row(where, 1) : "") +
-      (contacts ? row(contacts, where ? 0 : 1) : "")
+      (contacts ? row(contacts, 4) : "")
   )
 }
 
 /** The logo's height in each layout at medium size, and the widest a wide logo may get. */
 const LOGO_BOX = {
-  side: { height: 56, maxWidth: 160 },
-  stacked: { height: 40, maxWidth: 180 },
+  side: { height: 64, maxWidth: 160 },
+  stacked: { height: 44, maxWidth: 180 },
   compact: { height: 40, maxWidth: 100 },
 } satisfies Record<Layout, { height: number; maxWidth: number }>
 const LOGO_SCALE = { small: 0.75, medium: 1, large: 1.25 } satisfies Record<LogoSize, number>
@@ -989,9 +1089,10 @@ export function monogramSize(layout: Layout, size: LogoSize) {
   return Math.round(LOGO_BOX[layout].height * LOGO_SCALE[size] * 0.86)
 }
 
+/** The type is for the `alt`, where images are blocked. */
 function logoHtml(logo: LogoImage, layout: Layout, size: LogoSize) {
   const { width, height } = logoDimensions(logo, layout, size)
-  return `<img src="${escapeHtml(logo.url)}" width="${width}" height="${height}" alt="${escapeHtml(logo.alt)}" style="display:block;width:${width}px;height:${height}px;border:0;outline:none;text-decoration:none">`
+  return `<img src="${escapeHtml(logo.url)}" width="${width}" height="${height}" alt="${escapeHtml(logo.alt)}" style="display:block;width:${width}px;height:${height}px;border:0;outline:none;text-decoration:none;${text(TYPE.small, TEXT)}">`
 }
 
 /**
@@ -1011,6 +1112,11 @@ function markHtml(content: SignatureContent, layout: Layout) {
   return null
 }
 
+/** A row whose content sits in the middle; `align` is what Outlook centers a nested table with. */
+function centered(cell: string, paddingTop = 0) {
+  return `<tr><td align="center" style="padding:${paddingTop}px 0 0 0;text-align:center"><table align="center" cellpadding="0" cellspacing="0" border="0" role="presentation" style="border-collapse:collapse;margin:0 auto"><tr><td style="padding:0">${cell}</td></tr></table></td></tr>`
+}
+
 /** The logo beside the text, aligned with the name. */
 function besideMark(mark: string, column: string, gap: number) {
   return table(
@@ -1022,7 +1128,12 @@ function besideMark(mark: string, column: string, gap: number) {
 /** The signature as HTML for a mail client's signature editor, or a `.htm` file for Outlook and Thunderbird. */
 export function signatureHtml(content: SignatureContent, layout: Layout) {
   const mark = markHtml(content, layout)
-  if (layout === "side") return mark ? besideMark(mark, details(content), 16) : details(content)
+  if (layout === "side") {
+    if (!mark) return details(content)
+    // The badges sit under the logo: the room is there, and the signature stays as short.
+    const badges = badgesHtml(content)
+    return besideMark(badges ? table(centered(mark) + centered(badges, 10)) : mark, details(content, []), 18)
+  }
   if (layout === "stacked") return mark ? table(row(mark) + row(details(content), 12)) : details(content)
   return mark ? besideMark(mark, compactDetails(content), 12) : compactDetails(content)
 }

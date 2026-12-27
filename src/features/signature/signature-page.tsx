@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Copy, Download, FileText, RotateCcw } from "lucide-react"
+import { ArrowLeft, ArrowRight, Code, Copy, Download, FileText, Monitor, RotateCcw, Smartphone } from "lucide-react"
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 import { z } from "zod"
 
@@ -41,7 +41,14 @@ import {
   validate,
   webUrl,
 } from "./signature"
-import { ContactFields, type FieldRefs, InfoFields, StyleFields, TemplateLibrary } from "./signature-form"
+import {
+  ContactFields,
+  type FieldRefs,
+  InfoFields,
+  SignatureFrame,
+  StyleFields,
+  TemplateLibrary,
+} from "./signature-form"
 
 /**
  * The signature this browser remembers between visits, so coming back to change one detail doesn't mean filling it
@@ -75,6 +82,8 @@ const storedSchema = z.object({
   logo: z.enum(LOGO_SOURCES),
   logoUrl: z.string(),
   logoSize: z.enum(LOGO_SIZES),
+  // Drafts saved before the icons get them.
+  icons: z.boolean().default(true),
   color: z.string(),
 }) satisfies z.ZodType<SignatureValues>
 
@@ -217,9 +226,14 @@ export function SignaturePage({ accountId, user }: { accountId: string; user: { 
     if (focusRequest) refs.current.get(focusRequest.field)?.focus()
   }, [focusRequest])
 
-  /** Opens the stage an invalid field is in and focuses it. */
-  const showField = (field: FieldId) => {
+  // The role line open for editing, one at a time.
+  const [openRole, setOpenRole] = useState<string | null>(null)
+
+  /** Opens the stage a field is in, and its role's line, and focuses it. */
+  const showField = (field: FieldId, roles = values.roles) => {
     setStage(stageOf(field))
+    const line = /^role-(\d+)-/.exec(field)?.[1]
+    if (line) setOpenRole(roles[Number(line)]?.id ?? null)
     setFocusRequest({ field })
   }
 
@@ -388,7 +402,8 @@ export function SignaturePage({ accountId, user }: { accountId: string; user: { 
     const next = togglePreset(values, preset.id)
     setValues(next)
     const index = next.roles.findIndex((line) => line.preset === preset.id)
-    if (index !== -1 && preset.askDetail && next.roles[index]?.detail.trim() === "") showField(`role-${index}-detail`)
+    if (index !== -1 && preset.askDetail && next.roles[index]?.detail.trim() === "")
+      showField(`role-${index}-detail`, next.roles)
   }
 
   const startOver = () => {
@@ -445,7 +460,7 @@ export function SignaturePage({ accountId, user }: { accountId: string; user: { 
                 onNext={goNext}
                 onCopy={() => void copySignature()}
                 stages={{
-                  you: <InfoFields {...fieldProps} />,
+                  you: <InfoFields {...fieldProps} openRole={openRole} onOpenRole={setOpenRole} />,
                   contacts: <ContactFields {...fieldProps} />,
                   style: <StyleFields {...fieldProps} logoStatus={logo.status} previews={previews} />,
                   install: (
@@ -466,37 +481,26 @@ export function SignaturePage({ accountId, user }: { accountId: string; user: { 
 }
 
 const PREVIEW_WIDTHS = [
-  { value: "desktop", label: "Desktop" },
-  { value: "phone", label: "Phone" },
+  { value: "desktop", label: "Desktop", icon: <Monitor aria-hidden /> },
+  { value: "phone", label: "Phone", icon: <Smartphone aria-hidden /> },
 ] as const
 type PreviewWidth = (typeof PREVIEW_WIDTHS)[number]["value"]
 
+/** The end of a message above the signature, so its size and weight read against real text. */
+const MESSAGE = `<p style="margin:0 0 20px;font:14px/21px Arial,Helvetica,sans-serif;color:#1f2937">Ci vediamo giovedì alle 18, a presto!</p>`
+
 /**
- * The signature as a mail client shows it: in a frame of its own, so none of the dashboard's styles reach it, on the
- * white of a message. Phone narrows the frame to 360px.
+ * The signature as a mail client shows it, at the end of a message, on the white of one. Phone narrows the frame to
+ * 360px.
  */
 function PreviewCard({ html }: { html: string }) {
   const [width, setWidth] = useState<PreviewWidth>("desktop")
-  const [height, setHeight] = useState(180)
-  const frame = useRef<HTMLIFrameElement>(null)
-
-  const measure = () => {
-    // The body, not the root: the root is never shorter than the frame, so the frame would only ever grow.
-    const body = frame.current?.contentDocument?.body
-    if (body) setHeight(Math.ceil(body.getBoundingClientRect().height))
-  }
-
-  useEffect(() => {
-    const body = frame.current?.contentDocument?.body
-    if (!body) return
-    const observer = new ResizeObserver(measure)
-    observer.observe(body)
-    return () => observer.disconnect()
-  })
+  const [height, setHeight] = useState(240)
 
   return (
     <SectionCard
       title="Preview"
+      padding="flush"
       action={
         <SegmentedControl
           className="max-shell:hidden"
@@ -507,32 +511,35 @@ function PreviewCard({ html }: { html: string }) {
         />
       }
     >
-      <div className="overflow-x-auto rounded-(--pn-r-4) border border-(--pn-line) bg-(--pn-muted) p-2">
-        {/*
-         * The person's own name and contacts: privacy mode blurs the frame, as its styles can't reach inside it. What
-         * Copy and Download take stays as it is.
-         */}
-        <iframe
-          data-private=""
-          ref={frame}
-          title="Signature preview"
-          // Same-origin lets the page measure the frame's height; with no `allow-scripts`, nothing in it runs.
-          sandbox="allow-same-origin allow-popups"
-          srcDoc={previewDocument(html)}
-          onLoad={measure}
-          style={{ height }}
+      <div className="overflow-x-auto bg-(--pn-muted) p-4">
+        <div
           className={cn(
-            "block rounded-(--pn-r-2) border-0 transition-[width] duration-200 ease-(--pn-ease-move)",
+            "overflow-hidden rounded-(--pn-r-4) border border-(--pn-line) bg-white shadow-[0_1px_2px_oklch(0.22_0.024_250/0.06),0_8px_24px_-12px_oklch(0.22_0.024_250/0.18)] transition-[width] duration-200 ease-(--pn-ease-move)",
             width === "phone" ? "mx-auto w-[360px] max-w-full" : "w-full"
           )}
-        />
+        >
+          {/*
+           * The person's own name and contacts: privacy mode blurs the frame, as its styles can't reach inside it.
+           * What Copy and Download take stays as it is.
+           */}
+          <div data-private="">
+            <SignatureFrame
+              title="Signature preview"
+              html={MESSAGE + html}
+              css="body{padding:20px}"
+              // The body, not the root: the root is never shorter than the frame, so the frame would only ever grow.
+              onRender={(frame) => {
+                const body = frame.contentDocument?.body
+                if (body) setHeight(Math.ceil(body.getBoundingClientRect().height))
+              }}
+              style={{ height }}
+              className="block w-full border-0"
+            />
+          </div>
+        </div>
       </div>
     </SectionCard>
   )
-}
-
-function previewDocument(html: string) {
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><base target="_blank"><style>html,body{margin:0;background:#fff}body{padding:16px}</style></head><body>${html}</body></html>`
 }
 
 const CLIENTS = [
@@ -728,14 +735,27 @@ function InstallSteps({
       <div className="max-w-full overflow-x-auto">
         <SegmentedControl label="Mail client" items={CLIENTS} value={client} onValueChange={setClient} />
       </div>
-      <ol className="flex list-decimal flex-col gap-2 pl-5 text-[14px] text-pretty text-(--pn-fg-muted) marker:text-(--pn-fg-muted) [&_b]:font-medium [&_b]:text-(--pn-fg)">
+      <ol className="flex flex-col gap-3">
         {STEPS[client].map((step, index) => (
-          <li key={index}>{step}</li>
+          <li key={index} className="flex items-start gap-3 text-[14px] leading-6">
+            <span
+              aria-hidden
+              className="grid size-6 shrink-0 place-items-center rounded-full bg-(--pn-accent-soft) text-xs font-semibold text-(--pn-accent) tabular-nums"
+            >
+              {index + 1}
+            </span>
+            <span className="min-w-0 text-pretty text-(--pn-fg-muted) [&_b]:font-medium [&_b]:text-(--pn-fg)">
+              {step}
+            </span>
+          </li>
         ))}
       </ol>
+      <p className="text-[13px] text-pretty text-(--pn-fg-muted)">
+        The logo and the icons load from the web. Where a mail client blocks images, the text and every link still work.
+      </p>
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" size="sm" className={buttonMotion} onClick={onCopyHtml}>
-          <Copy aria-hidden data-icon="inline-start" />
+          <Code aria-hidden data-icon="inline-start" />
           Copy HTML code
         </Button>
         <Button variant="outline" size="sm" className={buttonMotion} onClick={onCopyText}>

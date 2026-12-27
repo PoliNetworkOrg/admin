@@ -17,10 +17,9 @@ import { ICON_GRAY, SIGNATURE_COLORS } from "../src/features/signature/signature
 const chrome = process.env.CHROME
 if (!chrome) throw new Error("Set CHROME to a Chrome or Chromium executable.")
 
-const line = (shapes) => (color) =>
-  `<g fill="none" stroke="${color}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">${shapes}</g>`
-const badge = (shape) => (color) =>
-  `<circle cx="12" cy="12" r="12" fill="${color}"/><g fill="#ffffff">${shape}</g>`
+const line = (outline) => (color) =>
+  `<g fill="none" stroke="${color}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">${outline}</g>`
+const badge = (mark) => (color) => `<circle cx="12" cy="12" r="12" fill="${color}"/><g fill="#ffffff">${mark}</g>`
 
 /** Glyphs from Lucide (mail, phone, globe) and the networks' own marks, all on a 24 unit grid. */
 const ICONS = {
@@ -91,7 +90,13 @@ try {
   writeFileSync(join(work, "page.html"), page)
   const dom = execFileSync(
     chrome,
-    ["--headless", `--user-data-dir=${work}/profile`, "--virtual-time-budget=5000", "--dump-dom", `file://${work}/page.html`],
+    [
+      "--headless",
+      `--user-data-dir=${work}/profile`,
+      "--virtual-time-budget=5000",
+      "--dump-dom",
+      `file://${work}/page.html`,
+    ],
     { encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "ignore"] }
   )
   const icons = [...dom.matchAll(/<p>([^,<]+),data:image\/png;base64,([^<]+)<\/p>/g)]

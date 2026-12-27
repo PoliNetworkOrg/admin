@@ -1,8 +1,28 @@
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox"
 import { Radio } from "@base-ui/react/radio"
 import { RadioGroup } from "@base-ui/react/radio-group"
-import { ArrowDown, ArrowUp, Check, Mail, Plus, X } from "lucide-react"
-import type { ReactNode } from "react"
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  Globe,
+  Handshake,
+  Landmark,
+  Link2,
+  Linkedin,
+  type LucideIcon,
+  Mail,
+  MessagesSquare,
+  Pencil,
+  Phone,
+  Plus,
+  Rocket,
+  Send,
+  UserRound,
+  Users,
+  X,
+} from "lucide-react"
+import { type ReactNode, useEffect, useRef } from "react"
 
 import {
   Autocomplete,
@@ -44,6 +64,7 @@ import {
   newRoleId,
   presetLabel,
   presetTitle,
+  roleText,
   type RoleLine,
   type RolePreset,
   ROLE_PRESETS,
@@ -92,6 +113,8 @@ type TextFieldOptions = {
   inputMode?: "tel" | "url" | "text" | "email"
   autoComplete?: string
   maxLength?: number
+  /** Inside the field, before the text: the same icon the signature shows. */
+  icon?: LucideIcon
 }
 
 function registrar(refs: FieldRefs) {
@@ -110,26 +133,50 @@ function TextField({
   onFieldBlur,
 }: FieldsProps & { field: TextFieldId; options: TextFieldOptions }) {
   const id = `signature-${field}`
+  const Icon = options.icon
   return (
     <FormField label={options.label} htmlFor={id} optional={options.optional} hint={options.hint} error={errors[field]}>
-      <Input
-        ref={registrar(refs)(field)}
-        id={id}
-        value={values[field]}
-        onChange={(event) => onChange({ [field]: event.target.value })}
-        onBlur={() => onFieldBlur(field)}
-        aria-invalid={errors[field] ? true : undefined}
-        aria-describedby={fieldHintId(id)}
-        className={fieldControl}
-        placeholder={options.placeholder}
-        type={options.type}
-        inputMode={options.inputMode}
-        autoComplete={options.autoComplete ?? "off"}
-        maxLength={options.maxLength}
-      />
+      <div className="relative">
+        {Icon && (
+          <Icon
+            aria-hidden
+            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-(--pn-fg-muted)"
+          />
+        )}
+        <Input
+          ref={registrar(refs)(field)}
+          id={id}
+          value={values[field]}
+          onChange={(event) => onChange({ [field]: event.target.value })}
+          onBlur={() => onFieldBlur(field)}
+          aria-invalid={errors[field] ? true : undefined}
+          aria-describedby={fieldHintId(id)}
+          className={cn(fieldControl, Icon && "pl-9")}
+          placeholder={options.placeholder}
+          type={options.type}
+          inputMode={options.inputMode}
+          autoComplete={options.autoComplete ?? "off"}
+          maxLength={options.maxLength}
+        />
+      </div>
     </FormField>
   )
 }
+
+const SCOPE_ICONS = {
+  polinetwork: <Users aria-hidden />,
+  project: <Rocket aria-hidden />,
+  personal: <UserRound aria-hidden />,
+} satisfies Record<Scope, ReactNode>
+
+const GROUP_ICONS = new Map<string, LucideIcon>([
+  ["direttivo", Landmark],
+  ["teams", Users],
+  ["groups", MessagesSquare],
+  ["association", Handshake],
+  ["project", Rocket],
+  ["personal", UserRound],
+])
 
 /** The form switch, worded with the scope's own titles; a project's titles have one form only. */
 const FORM_ITEMS = {
@@ -171,11 +218,11 @@ export function TemplateLibrary({
       <div className="flex flex-col gap-3 border-b border-(--pn-line) p-4">
         <SegmentedControl
           label="Signature for"
-          items={SCOPES.map((scope) => ({ value: scope, label: SCOPE_DETAILS[scope].label }))}
+          items={SCOPES.map((scope) => ({ value: scope, label: SCOPE_DETAILS[scope].label, icon: SCOPE_ICONS[scope] }))}
           value={values.scope}
           onValueChange={onScope}
           className="w-full"
-          itemClassName="flex-1"
+          itemClassName="flex-auto px-2.5"
         />
         <p className="text-[13px] text-pretty text-(--pn-fg-muted)">{SCOPE_DETAILS[values.scope].description}</p>
         {formItems && (
@@ -196,12 +243,15 @@ export function TemplateLibrary({
       </div>
       <div className="flex flex-col divide-y divide-(--pn-line)">
         {groups.map((group) => (
-          <section key={group.id} aria-labelledby={`preset-group-${group.id}`} className="flex flex-col gap-2.5 p-4">
-            <header className="min-w-0">
-              <h3 id={`preset-group-${group.id}`} className="text-[13px] leading-5 font-semibold">
-                {group.label}
-              </h3>
-              <p className="text-xs text-pretty text-(--pn-fg-muted)">{group.description}</p>
+          <section key={group.id} aria-labelledby={`preset-group-${group.id}`} className="flex flex-col gap-3 p-4">
+            <header className="flex min-w-0 items-start gap-2.5">
+              <GroupIcon id={group.id} />
+              <div className="min-w-0">
+                <h3 id={`preset-group-${group.id}`} className="text-[13px] leading-5 font-semibold">
+                  {group.label}
+                </h3>
+                <p className="text-xs text-pretty text-(--pn-fg-muted)">{group.description}</p>
+              </div>
             </header>
             {group.id === "teams" ? (
               <TeamMatrix values={values} onToggle={onToggle} />
@@ -219,7 +269,7 @@ export function TemplateLibrary({
         {groups.some((group) => ROLE_PRESETS.some((preset) => preset.group === group.id && preset.email)) ? (
           <span className="flex items-center gap-1.5">
             <Mail aria-hidden className="size-3.5" />
-            Adds the reference mailbox
+            Offices and leads add their mailbox
           </span>
         ) : (
           <span>Each adds a line under your name</span>
@@ -229,6 +279,19 @@ export function TemplateLibrary({
         </span>
       </footer>
     </SectionCard>
+  )
+}
+
+function GroupIcon({ id }: { id: string }) {
+  const Icon = GROUP_ICONS.get(id)
+  if (!Icon) return null
+  return (
+    <span
+      aria-hidden
+      className="grid size-9 shrink-0 place-items-center rounded-(--pn-r-3) bg-(--pn-accent-soft) text-(--pn-accent)"
+    >
+      <Icon className="size-4" />
+    </span>
   )
 }
 
@@ -301,9 +364,6 @@ function PresetToggle({
       {/* In the teams' grid only the check shows: the room goes to the team's mailbox. */}
       {(!compact || picked) && <Icon aria-hidden className={cn("shrink-0", compact ? "size-3" : "size-3.5")} />}
       {presetLabel(preset, values.form)}
-      {preset.email && preset.group !== "teams" && (
-        <Mail aria-hidden className={cn("size-3 shrink-0", picked ? "opacity-80" : "text-(--pn-fg-muted)")} />
-      )}
     </button>
   )
 }
@@ -315,7 +375,13 @@ const ORGANIZATION_LABELS = {
 } satisfies Record<Scope, { label: string; placeholder: string }>
 
 /** You and your roles: name, pronouns, organization, then the lines the templates filled in. */
-export function InfoFields(props: FieldsProps) {
+export function InfoFields(
+  props: FieldsProps & {
+    /** The role line open for editing; the others show as they read. */
+    openRole: string | null
+    onOpenRole: (id: string | null) => void
+  }
+) {
   const { values, errors, refs, onChange, onFieldBlur } = props
   const organization = ORGANIZATION_LABELS[values.scope]
   return (
@@ -363,6 +429,8 @@ export function InfoFields(props: FieldsProps) {
           register={registrar(refs)}
           onChange={onChange}
           onBlur={onFieldBlur}
+          open={props.openRole}
+          onOpen={props.onOpenRole}
         />
       </div>
     </div>
@@ -384,6 +452,7 @@ export function ContactFields(props: FieldsProps) {
         field="email"
         options={{
           label: "Email",
+          icon: Mail,
           optional: true,
           placeholder: "maria.rossi@polinetwork.org",
           type: "email",
@@ -396,6 +465,7 @@ export function ContactFields(props: FieldsProps) {
         field="phone"
         options={{
           label: "Phone",
+          icon: Phone,
           optional: true,
           hint: "With the country code, for readers abroad.",
           placeholder: "+39 333 123 4567",
@@ -410,6 +480,7 @@ export function ContactFields(props: FieldsProps) {
         field="linkedin"
         options={{
           label: "LinkedIn",
+          icon: Linkedin,
           optional: true,
           hint: "Your profile link or handle.",
           placeholder: "linkedin.com/in/…",
@@ -421,6 +492,7 @@ export function ContactFields(props: FieldsProps) {
         field="telegram"
         options={{
           label: "Telegram",
+          icon: Send,
           optional: true,
           hint: "Your username: people can write to you on t.me.",
           placeholder: "@mariarossi",
@@ -431,8 +503,9 @@ export function ContactFields(props: FieldsProps) {
         field="personalLink"
         options={{
           label: "Personal link",
+          icon: Link2,
           optional: true,
-          hint: "A website, portfolio or GitHub profile.",
+          hint: "A website or portfolio. A GitHub link gets its own icon.",
           placeholder: "mariarossi.dev",
           inputMode: "url",
           maxLength: LIMITS.url,
@@ -443,6 +516,7 @@ export function ContactFields(props: FieldsProps) {
         field="website"
         options={{
           label: WEBSITE_LABELS[props.values.scope],
+          icon: Globe,
           optional: true,
           placeholder: props.values.scope === "project" ? "orari.example.org" : "polinetwork.org",
           inputMode: "url",
@@ -459,6 +533,12 @@ const LOGO_ITEMS = [
   { value: "custom", label: "Your own" },
   { value: "none", label: "None" },
 ] as const satisfies readonly { value: LogoSource; label: string }[]
+
+const CONTACT_ITEMS = [
+  { value: "icons", label: "With icons" },
+  { value: "text", label: "Text only" },
+] as const
+type ContactStyle = (typeof CONTACT_ITEMS)[number]["value"]
 
 /** Look: the layout (each drawn with this signature), the logo and the color. */
 export function StyleFields(
@@ -508,7 +588,15 @@ export function StyleFields(
             />
           </div>
         )}
-        <div className="@min-[560px]:col-span-2">
+        <LabelledControl label="Contacts">
+          <SegmentedControl
+            label="Contacts"
+            items={CONTACT_ITEMS}
+            value={values.icons ? "icons" : "text"}
+            onValueChange={(style: ContactStyle) => onChange({ icons: style === "icons" })}
+          />
+        </LabelledControl>
+        <div>
           <ColorField
             value={values.color}
             error={errors.color}
@@ -560,12 +648,12 @@ function LayoutPicker({
             data-private=""
             className="relative block h-[112px] overflow-hidden border-b border-(--pn-line) bg-white"
           >
-            <iframe
+            <SignatureFrame
               title={`${LAYOUT_LABELS[layout]} layout`}
+              html={previews[layout]}
+              css="html{overflow:hidden}body{margin:0;padding:16px 20px;width:max-content}"
               tabIndex={-1}
-              // As the preview: nothing in it runs, and it renders in the page's own process.
-              sandbox="allow-same-origin"
-              srcDoc={thumbnailDocument(previews[layout])}
+              onRender={fitThumbnail}
               className="pointer-events-none absolute inset-0 size-full border-0"
             />
           </span>
@@ -587,9 +675,84 @@ function LayoutPicker({
   )
 }
 
-/** The signature at half its size, its lines laid out as at full size: `zoom` inside the frame, not a transform. */
-function thumbnailDocument(html: string) {
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>html{zoom:0.5;overflow:hidden;background:#fff}body{margin:0;padding:16px 20px;width:max-content}</style></head><body>${html}</body></html>`
+/**
+ * Scales a thumbnail to its card: half size, or less for a signature wider than that. Its lines stay laid out as at
+ * full size: `zoom` inside the frame, not a transform. It sits in the middle of the height.
+ */
+function fitThumbnail(frame: HTMLIFrameElement) {
+  const page = frame.contentDocument
+  if (!page?.body || frame.clientWidth === 0) return
+  page.documentElement.style.zoom = "1"
+  const { width, height } = page.body.getBoundingClientRect()
+  const zoom = Math.min(0.55, frame.clientWidth / width, frame.clientHeight / height)
+  page.documentElement.style.zoom = String(zoom)
+  page.body.style.marginTop = `${Math.max(0, (frame.clientHeight / zoom - height) / 2)}px`
+}
+
+/**
+ * A signature in a frame of its own, on the white of a message, so none of the dashboard's styles reach it. The frame
+ * loads once and its content is replaced as it changes: loading it again at every keystroke would flash the images.
+ */
+export function SignatureFrame({
+  title,
+  html,
+  css,
+  tabIndex,
+  style,
+  className,
+  onRender,
+}: {
+  title: string
+  html: string
+  css: string
+  tabIndex?: number
+  style?: { height: number }
+  className?: string
+  /** After each change of the content or of the frame's size, to measure it. */
+  onRender: (frame: HTMLIFrameElement) => void
+}) {
+  const ref = useRef<HTMLIFrameElement>(null)
+  const latest = useRef({ html, onRender })
+  const filled = useRef<{ body: HTMLElement; html: string } | null>(null)
+
+  const render = () => {
+    const frame = ref.current
+    const body = frame?.contentDocument?.body
+    if (!frame || !body) return
+    if (filled.current?.body !== body || filled.current.html !== latest.current.html) {
+      // The page's own markup, with everything typed in it escaped, in a frame that runs no scripts.
+      body.innerHTML = latest.current.html
+      filled.current = { body, html: latest.current.html }
+    }
+    latest.current.onRender(frame)
+  }
+
+  useEffect(() => {
+    latest.current = { html, onRender }
+    render()
+  })
+
+  useEffect(() => {
+    const frame = ref.current
+    if (!frame) return
+    const observer = new ResizeObserver(render)
+    observer.observe(frame)
+    return () => observer.disconnect()
+  }, [])
+
+  return (
+    <iframe
+      ref={ref}
+      title={title}
+      tabIndex={tabIndex}
+      // Same-origin lets the page fill and measure the frame; with no `allow-scripts`, nothing in it runs.
+      sandbox="allow-same-origin allow-popups"
+      srcDoc={`<!DOCTYPE html><html><head><meta charset="utf-8"><base target="_blank"><style>html,body{margin:0;background:#fff}${css}</style></head><body></body></html>`}
+      onLoad={render}
+      style={style}
+      className={className}
+    />
+  )
 }
 
 const SIZE_LABELS = { small: "Small", medium: "Medium", large: "Large" } satisfies Record<LogoSize, string>
@@ -608,7 +771,8 @@ function logoHint(status: "idle" | "loading" | "ok" | "error"): ReactNode {
 
 /**
  * The lines under the name, as the templates filled them in: each with its title, its detail (the team or area) and
- * its reference mailbox, all editable, in the order they show. A role can also be written by hand.
+ * its reference mailbox, in the order they show. A line reads as it will in the signature and opens to be edited, one
+ * at a time; one with a field to fix stays open. A role can also be written by hand.
  */
 function RolesEditor({
   values,
@@ -616,13 +780,22 @@ function RolesEditor({
   register,
   onChange,
   onBlur,
+  open,
+  onOpen,
 }: {
   values: SignatureValues
   errors: SignatureErrors
   register: (field: FieldId) => (element: HTMLInputElement | null) => void
   onChange: (patch: Partial<SignatureValues>) => void
   onBlur: (field: FieldId) => void
+  open: string | null
+  onOpen: (id: string | null) => void
 }) {
+  const addByHand = () => {
+    const line: RoleLine = { id: newRoleId(), title: "", detail: "", email: "", preset: null }
+    onChange({ roles: [...values.roles, line] })
+    onOpen(line.id)
+  }
   const setRole = (index: number, patch: Partial<RoleLine>) =>
     onChange({ roles: values.roles.map((role, at) => (at === index ? { ...role, ...patch } : role)) })
   const move = (index: number, by: -1 | 1) => {
@@ -652,31 +825,48 @@ function RolesEditor({
           const emailId = `role-${index}-email` as const
           const preset = presetById(role.preset)
           const askDetail = preset?.askDetail && role.detail.trim() === "" ? preset.askDetail : null
+          const label = roleText(role)
+          const expanded = open === role.id || Boolean(errors[titleId] || errors[detailId] || errors[emailId])
+          const place = index === 0 && values.headline ? "Above the name" : null
           return (
-            <li
-              key={role.id}
-              className="flex flex-col gap-2 rounded-(--pn-r-3) border border-(--pn-line) bg-(--pn-sunken) p-2.5"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-(--pn-fg-muted)">
-                  {index === 0 && values.headline ? "Above the name" : `Line ${index + 1}`}
-                  {preset ? "" : " · written by hand"}
-                </span>
-                <span className="flex items-center">
+            <li key={role.id} className="overflow-hidden rounded-(--pn-r-3) border border-(--pn-line)">
+              <div className="flex items-center gap-1 py-1.5 pr-1.5 pl-3">
+                <div className="min-w-0 flex-1">
+                  <p className={cn("truncate text-[14px] leading-5 font-medium", !label && "text-(--pn-fg-muted)")}>
+                    {label || "New role"}
+                  </p>
+                  {(role.email || place) && (
+                    <p className="truncate text-xs text-(--pn-fg-muted)">
+                      {[place, role.email].filter(Boolean).join(", ")}
+                    </p>
+                  )}
+                </div>
+                <span className="flex shrink-0 items-center">
                   <IconButton
-                    label="Move up"
-                    ariaLabel={`Move role ${index + 1} up`}
-                    icon={ArrowUp}
-                    disabled={index === 0}
-                    onClick={() => move(index, -1)}
+                    label={expanded ? "Done" : "Edit role"}
+                    ariaLabel={`Edit role ${index + 1}`}
+                    icon={expanded ? Check : Pencil}
+                    aria-expanded={expanded}
+                    onClick={() => onOpen(expanded ? null : role.id)}
                   />
-                  <IconButton
-                    label="Move down"
-                    ariaLabel={`Move role ${index + 1} down`}
-                    icon={ArrowDown}
-                    disabled={index === values.roles.length - 1}
-                    onClick={() => move(index, 1)}
-                  />
+                  {values.roles.length > 1 && (
+                    <>
+                      <IconButton
+                        label="Move up"
+                        ariaLabel={`Move role ${index + 1} up`}
+                        icon={ArrowUp}
+                        disabled={index === 0}
+                        onClick={() => move(index, -1)}
+                      />
+                      <IconButton
+                        label="Move down"
+                        ariaLabel={`Move role ${index + 1} down`}
+                        icon={ArrowDown}
+                        disabled={index === values.roles.length - 1}
+                        onClick={() => move(index, 1)}
+                      />
+                    </>
+                  )}
                   <IconButton
                     label="Remove role"
                     ariaLabel={`Remove role ${index + 1}`}
@@ -685,46 +875,48 @@ function RolesEditor({
                   />
                 </span>
               </div>
-              <div className="grid gap-2 @min-[480px]:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-                <SuggestField
-                  inputRef={register(titleId)}
-                  value={role.title}
-                  items={titles}
-                  label={`Role ${index + 1}`}
-                  placeholder="Role"
-                  error={errors[titleId]}
-                  errorId={`signature-${titleId}-error`}
-                  onChange={(title) => setRole(index, { title })}
-                  onBlur={() => onBlur(titleId)}
-                />
-                <SuggestField
-                  inputRef={register(detailId)}
-                  value={role.detail}
-                  items={details}
-                  label={`Role ${index + 1} detail, like the team or area`}
-                  placeholder="Team or area"
-                  error={errors[detailId]}
-                  hint={askDetail}
-                  errorId={`signature-${detailId}-error`}
-                  onChange={(detail) => setRole(index, { detail })}
-                  onBlur={() => onBlur(detailId)}
-                />
-                <div className="@min-[480px]:col-span-2">
+              {expanded && (
+                <div className="grid gap-2 border-t border-(--pn-line) bg-(--pn-sunken) p-3 @min-[480px]:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
                   <SuggestField
-                    inputRef={register(emailId)}
-                    value={role.email}
-                    items={MAILBOXES.map((entry) => entry.email)}
-                    label={`Role ${index + 1} reference mailbox`}
-                    placeholder="Reference mailbox, like it@polinetwork.org"
-                    error={errors[emailId]}
-                    errorId={`signature-${emailId}-error`}
-                    icon={<Mail aria-hidden className="size-3.5 text-(--pn-fg-muted)" />}
-                    inputMode="email"
-                    onChange={(email) => setRole(index, { email: email.trim() })}
-                    onBlur={() => onBlur(emailId)}
+                    inputRef={register(titleId)}
+                    value={role.title}
+                    items={titles}
+                    label={`Role ${index + 1}`}
+                    placeholder="Role"
+                    error={errors[titleId]}
+                    errorId={`signature-${titleId}-error`}
+                    onChange={(title) => setRole(index, { title })}
+                    onBlur={() => onBlur(titleId)}
                   />
+                  <SuggestField
+                    inputRef={register(detailId)}
+                    value={role.detail}
+                    items={details}
+                    label={`Role ${index + 1} detail, like the team or area`}
+                    placeholder="Team or area"
+                    error={errors[detailId]}
+                    hint={askDetail}
+                    errorId={`signature-${detailId}-error`}
+                    onChange={(detail) => setRole(index, { detail })}
+                    onBlur={() => onBlur(detailId)}
+                  />
+                  <div className="@min-[480px]:col-span-2">
+                    <SuggestField
+                      inputRef={register(emailId)}
+                      value={role.email}
+                      items={MAILBOXES.map((entry) => entry.email)}
+                      label={`Role ${index + 1} reference mailbox`}
+                      placeholder="Reference mailbox, like it@polinetwork.org"
+                      error={errors[emailId]}
+                      errorId={`signature-${emailId}-error`}
+                      icon={<Mail aria-hidden className="size-3.5 text-(--pn-fg-muted)" />}
+                      inputMode="email"
+                      onChange={(email) => setRole(index, { email: email.trim() })}
+                      onBlur={() => onBlur(emailId)}
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
             </li>
           )
         })}
@@ -742,16 +934,7 @@ function RolesEditor({
           </span>
         </label>
         {values.roles.length < MAX_ROLES && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className={buttonMotion}
-            onClick={() =>
-              onChange({
-                roles: [...values.roles, { id: newRoleId(), title: "", detail: "", email: "", preset: null }],
-              })
-            }
-          >
+          <Button variant="ghost" size="sm" className={buttonMotion} onClick={addByHand}>
             <Plus aria-hidden data-icon="inline-start" />
             Add a role by hand
           </Button>
@@ -858,7 +1041,7 @@ function ColorField({
             This color is hard to read on a white message: pick a darker one.
           </span>
         ) : (
-          "Roles and initials. The name takes a darker shade."
+          "Roles, icons and initials. The name takes a darker shade. With a color of your own, icons are gray."
         )
       }
       error={error}
