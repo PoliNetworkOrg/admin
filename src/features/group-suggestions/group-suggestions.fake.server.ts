@@ -244,6 +244,14 @@ const PLACES = new Map<number, Places>([
   [542, { years: [["095911", "097683"]], electives: [], shared: [] }],
 ])
 
+const FIVE_CFU = new Set(["085887", "095911", "097683", "099901"])
+/** What a course's table says about an exam, the same in the queue and in Course exams. */
+const taughtAs = (courseCode: number, examCode: string) => ({
+  cfu: FIVE_CFU.has(examCode) ? 5 : 10,
+  campus: courseCode === 514 ? "BV" : "MI",
+  languages: [courseCode === 542 ? "en" : "it"],
+})
+
 /** Where a suggested exam is taught, from the same places; the older regulation counts as the newer one's course. */
 function suggestedExam(code: string | undefined): SuggestedExam | null {
   const entry = EXAMS.find(({ examCode }) => examCode === code)
@@ -256,14 +264,15 @@ function suggestedExam(code: string | undefined): SuggestedExam | null {
     ...entry,
     courses: listing.map(([courseCode, { years }]) => {
       const course = suggestedCourse(courseCode)
+      const { cfu, campus, languages } = taughtAs(courseCode, entry.examCode)
       return {
         courseCode,
         name: course?.name ?? null,
         level: course?.level ?? null,
         studyYears: years.flatMap((codes, index) => (codes.includes(entry.examCode) ? [index + 1] : [])),
-        cfu: [10],
-        campuses: [courseCode === 514 ? "BV" : "MI"],
-        languages: [courseCode === 542 ? "en" : "it"],
+        cfu: [cfu],
+        campuses: [campus],
+        languages,
       }
     }),
     sharedTables: [...PLACES.values()].some(({ shared }) => shared.includes(entry.examCode)) ? ["ALTRI"] : [],
@@ -319,12 +328,10 @@ export function resetFakeSuggestions() {
 
 const refuseWith = (code: string, message: string) => Object.assign(new Error(message), { data: { code } })
 
-const placement = (examCode: string, index: number): ExamPlacement => ({
+const placement = (courseCode: number, examCode: string, index: number): ExamPlacement => ({
   examCode,
-  cfu: index % 2 ? 5 : 10,
+  ...taughtAs(courseCode, examCode),
   period: index % 2 ? "S2" : "S1",
-  campus: "MI",
-  languages: ["it"],
   type: "M",
   optional: false,
 })
@@ -333,15 +340,17 @@ function courseExams(courseCode: number): CourseExams | null {
   const places = PLACES.get(courseCode)
   if (!places) return null
   const electiveGroups: ElectiveGroup[] = [
-    ...(places.electives.length ? [electiveGroup(1, "TABINF", false, places.electives)] : []),
-    ...(places.shared.length ? [electiveGroup(2, "ALTRI", true, places.shared)] : []),
+    ...(places.electives.length ? [electiveGroup(courseCode, 1, "TABINF", false, places.electives)] : []),
+    ...(places.shared.length ? [electiveGroup(courseCode, 2, "ALTRI", true, places.shared)] : []),
   ]
   const main: CourseTrack = {
     trackCode: courseCode === 531 ? "IT1" : "***",
     name: courseCode === 531 ? "Ingegneria Informatica e Comunicazioni" : "Non diversificato",
     sameAs: null,
     years: places.years.flatMap((codes, index) =>
-      codes.length ? [{ studyYear: index + 1, exams: codes.map(placement) }] : []
+      codes.length
+        ? [{ studyYear: index + 1, exams: codes.map((code, order) => placement(courseCode, code, order)) }]
+        : []
     ),
     electives: electiveGroups.map(({ groupId }) => ({ groupId, studyYears: [3] })),
   }
@@ -393,8 +402,15 @@ function courseExams(courseCode: number): CourseExams | null {
   }
 }
 
-function electiveGroup(groupId: number, groupCode: string, crossProgramme: boolean, codes: string[]): ElectiveGroup {
-  return { groupId, groupCode, crossProgramme, externalProvider: false, exams: codes.map(placement) }
+function electiveGroup(
+  courseCode: number,
+  groupId: number,
+  groupCode: string,
+  crossProgramme: boolean,
+  codes: string[]
+): ElectiveGroup {
+  const exams = codes.map((code, index) => placement(courseCode, code, index))
+  return { groupId, groupCode, crossProgramme, externalProvider: false, exams }
 }
 
 /** Whether a suggestion is about this course: its crosswalk, its edition of an exam, or an exam its tracks list. */

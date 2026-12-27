@@ -171,6 +171,22 @@ void test("an exam says which courses list it, and how", async () => {
   assert.ok(aerospace.every((item) => item.exam.courses.some(({ courseCode }) => courseCode === 514)))
 })
 
+void test("agent mode says the same about an exam in the queue and in Course exams", async () => {
+  const exams = (await pending()).flatMap(({ exam }) => exam ?? [])
+  assert.ok(exams.length > 0)
+  for (const { examCode, courses } of exams) {
+    for (const { courseCode, cfu, campuses, languages } of courses) {
+      const { tracks, electiveGroups } = await api.courseExams({ courseCode })
+      const placements = [...tracks.flatMap(({ years }) => years), ...electiveGroups]
+        .flatMap((section) => section.exams)
+        .filter((placement) => placement.examCode === examCode)
+      assert.ok(placements.length > 0, `${examCode} in ${courseCode}`)
+      for (const placement of placements)
+        assert.deepEqual([[placement.cfu], [placement.campus], placement.languages], [cfu, campuses, languages])
+    }
+  }
+})
+
 void test("the search finds a suggestion by group, exam name, exam code and label", async () => {
   const items = await pending()
   const search = (query) => filterSuggestions(items, { ...everything, query }).length
