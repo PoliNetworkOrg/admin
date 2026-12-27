@@ -63,8 +63,8 @@ importers:
         specifier: ^1.2.5
         version: 1.2.5
       '@polinetwork/backend':
-        specifier: ^15.11.0
-        version: 15.11.0(@trpc/server@11.36.14(typescript@7.0.2))(socket.io-client@4.8.4)(zod@4.3.5)
+        specifier: ^15.14.0
+        version: 15.14.0(@trpc/server@11.36.14(typescript@7.0.2))(socket.io-client@4.8.4)(zod@4.3.5)
       '@socket.io/devalue-parser':
         specifier: ^0.1.0
         version: 0.1.0
@@ -1167,8 +1167,8 @@ packages:
     resolution: {integrity: sha512-YT6htikBOBQ00XDxZpRZLZ0anEDo7h9s4+YvjRU0/Ng/cLd0D6SZQ3tsms4g/GDer/z8UKlegC5iptEfyRXJcw==}
     engines: {node: ^12.22.0 || ^14.17.0 || >=16.0.0}
 
-  '@polinetwork/backend@15.11.0':
-    resolution: {integrity: sha512-Wzv4D6B8ezgk8NiD5Qs5aw0BzIszpsD73EJR6igU5ipnaB8FDgcGa45y5xQGHn+WZ9NH2HwNdojb6ZLHVgw2Ow==}
+  '@polinetwork/backend@15.14.0':
+    resolution: {integrity: sha512-lvLOglC8U/33qb9aNwL6TUYEwBY9ZQ3BmjFaZ0nqWwQf5DRgJ/xX77rNZphJezeWlIJjY75ducOnC4eqRHONrw==}
     peerDependencies:
       '@polinetwork/auth-kit': ^1.3.0
       '@trpc/server': ^11.36.14
@@ -5468,7 +5468,7 @@ snapshots:
 
   '@oxlint/plugins@1.94.0': {}
 
-  '@polinetwork/backend@15.11.0(@trpc/server@11.36.14(typescript@7.0.2))(socket.io-client@4.8.4)(zod@4.3.5)':
+  '@polinetwork/backend@15.14.0(@trpc/server@11.36.14(typescript@7.0.2))(socket.io-client@4.8.4)(zod@4.3.5)':
     dependencies:
       '@trpc/server': 11.36.14(typescript@7.0.2)
       zod: 4.3.5

@@ -5,7 +5,9 @@ import { DECISION_MAX } from "./group-suggestions.validation"
 import {
   type DecisionReason,
   type DecisionRow,
+  type ExamCourse,
   groupKey,
+  type SuggestedExam,
   type Suggestion,
   type SuggestionConfidence,
   type SuggestionKind,
@@ -56,8 +58,43 @@ export function sectionOf(suggestion: Pick<Suggestion, "kind" | "label">): Secti
 }
 
 /** The course as text; the catalogue may no longer have a name for its code. */
-export function courseName(course: NonNullable<Suggestion["course"]>) {
+export function courseName(course: Pick<ExamCourse, "courseCode" | "name">) {
   return course.name ?? `Course ${course.courseCode}`
+}
+
+const LEVEL = {
+  bachelor: "Bachelor’s",
+  master: "Master’s",
+  "single-cycle": "Single-cycle",
+} satisfies Record<NonNullable<ExamCourse["level"]>, string>
+const LANGUAGES = new Map(
+  Object.entries({ it: "Italian", en: "English", es: "Spanish", de: "German", no: "Norwegian" })
+)
+/** "10", "5 or 10", "BV, MI or PC". */
+const anyOf = (values: readonly (string | number)[]) =>
+  new Intl.ListFormat("en", { type: "disjunction", style: "long" }).format(values.map(String)).replace(/, or /, " or ")
+const distinct = <T>(values: readonly T[]) => [...new Set(values)]
+
+/** "Master’s, year 1", "Bachelor’s, elective": how a course lists an exam. */
+export function examPlaceText({ level, studyYears }: Pick<ExamCourse, "level" | "studyYears">) {
+  const place = studyYears.length ? `year ${anyOf(studyYears)}` : "elective"
+  return level ? `${LEVEL[level]}, ${place}` : place
+}
+
+/** "10 CFU · BV or MI · In Italian": what every course of the exam says about it. */
+export function examFactsText({ courses }: Pick<SuggestedExam, "courses">) {
+  const values = <T extends string | number>(of: (course: ExamCourse) => readonly T[]) =>
+    distinct(courses.flatMap(of)).toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+  const cfu = values((course) => course.cfu)
+  const campuses = values((course) => course.campuses)
+  const languages = values((course) => course.languages).map((code) => LANGUAGES.get(code) ?? code)
+  return [
+    cfu.length ? `${anyOf(cfu)} CFU` : null,
+    campuses.length ? anyOf(campuses) : null,
+    languages.length ? `In ${anyOf(languages)}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ")
 }
 
 /** What the suggestion is about: the group, or for a crosswalk the label. */
@@ -102,6 +139,8 @@ function searchText(suggestion: Suggestion) {
     exam?.examCode,
     exam?.nameEn,
     course?.courseCode,
+    ...(exam?.courses.map(({ name }) => name) ?? []),
+    ...(exam?.sharedTables ?? []),
     reason,
   ]
     .filter(Boolean)

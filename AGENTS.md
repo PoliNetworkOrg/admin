@@ -108,7 +108,8 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   decides: `SUGGESTION_PERMISSIONS` open the queue (`groupSuggestionsReviewMiddleware`), the backend lists only the kinds
   the account may accept and checks each row. One call decides up to `DECISION_MAX` ids and answers row by row:
   `decideInChunks` sends a longer selection one call at a time, stops at a lost answer and never sends an id twice, and the
-  dialogs name every row that failed with its reason. Labelling a group that has a pending suggestion goes through `accept`
+  dialogs name every row that failed with its reason. An exam's row says which courses list it (`ExamProgrammes`, from the
+  backend's `exam.courses`), since many exams share a name; the search finds them by course too. Labelling a group that has a pending suggestion goes through `accept`
   (`useLabelGroupsCall`), since `tagGroup` leaves the suggestion in the queue; `linkExam` and `unlinkExam` settle theirs.
   Course exams shows `exams.byCourse` by track (one with `sameAs` shows the other's exams; an exam can have several
   placements in a section), and a group for another course's edition doesn't count as this course's. A group's own exams are
