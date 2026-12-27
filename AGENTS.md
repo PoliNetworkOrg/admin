@@ -17,7 +17,7 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   a way a retry fixes (expired, interrupted, Auth's `login_required`) restarts once towards it, and `/login?error=`
   explains the rest with Try again towards it (a fresh attempt, which may restart once again) (`afterFailedLogin` in `src/server/oidc-login.ts`).
 - **Server functions** attach `adminMiddleware` for reads, and their exact permission middleware for mutations:
-  grants, Telegram groups, WhatsApp groups, labels, website content, reports, People (write, appoint, link, delete, team), and
+  grants, Telegram groups, WhatsApp groups, labels, group suggestions, website content, reports, People (write, appoint, link, delete, team), and
   Soci (`soci:write`: admit, register, edit, change number), and Regolamenti (`regulations:write`, `:manage`,
   `:rectify`). Soci reads use `sociReadMiddleware` (`soci:read`).
   The backend independently checks every procedure. `context.backend` forwards a bearer token, never cookies.
@@ -101,6 +101,18 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   from the backend. A secret draft (`secret`) is seen only by its creator and the members they add, permissions
   notwithstanding, and its procedure stays closed until the creator makes it visible (`drafts.reveal`, for good). Every PDF opens in `PdfDialog`. The editor connects to the collab service with a single-use ticket
   from a server function, never a token. UI copy is Italian. Details: `docs/regulations/README.md`.
+- **Group suggestions and exam links** (`src/features/group-suggestions/`, Web › Suggestions and Course exams): through
+  `groupSuggestionsApi(context)`, which calls the backend's `groups.suggestions.*` and `groups.exams.*` through the typed
+  client and serves `group-suggestions.fake.server.ts` in agent mode (`AGENT_BACKEND_TOKEN` calls the backend instead, so
+  decisions change its data). The backend's matchers and AI propose, a person
+  decides: `SUGGESTION_PERMISSIONS` open the queue (`groupSuggestionsReviewMiddleware`), the backend lists only the kinds
+  the account may accept and checks each row. One call decides up to `DECISION_MAX` ids and answers row by row:
+  `decideInChunks` sends a longer selection one call at a time, stops at a lost answer and never sends an id twice, and the
+  dialogs name every row that failed with its reason. Labelling a group that has a pending suggestion goes through `accept`
+  (`useLabelGroupsCall`), since `tagGroup` leaves the suggestion in the queue; `linkExam` and `unlinkExam` settle theirs.
+  Course exams shows `exams.byCourse` by track (one with `sameAs` shows the other's exams; an exam can have several
+  placements in a section), and a group for another course's edition doesn't count as this course's. A group's own exams are
+  edited in "Edit labels". `GroupPicker` (`src/features/groups/`) is the one picker of groups in dialogs.
 - **Audit log** (`src/features/audit-log/`, `audit:read`): the backend's `audit.list`, every change made through it.
   `audit-labels.ts` names each recorded action and target type; a new backend mutation without a name reads from its
   path, so add its label there.

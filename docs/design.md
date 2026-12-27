@@ -215,18 +215,18 @@ applied before the first paint, and header and content animate their shared edge
 pointer meanwhile, so the controls that slide under it don't light up or open tooltips. Every route's `pendingComponent`
 renders the same `PageBar` (deep pages: with their `back`), so the title does not move when data arrives.
 
-| Template        | `width`    | Used by                                                        |
-| --------------- | ---------- | -------------------------------------------------------------- |
-| List            | `wide`     | Telegram users, groups, grants; WhatsApp groups; Members; FAQs |
-| Queue           | `wide`     | Reports › Open, Reports › Closed; Telegram moderation          |
-| Card collection | `wide`     | Projects, Associations                                         |
-| Grouped         | `wide`     | Microsoft 365 groups                                           |
-| Browser         | `wide`     | Categories root and nodes, tag page                            |
-| Tree            | `tree`     | Labels, Freshman guide                                         |
-| Record          | `record`   | Telegram user, website project                                 |
-| Workspace       | `record`   | New signature request (`PageContent fill`)                     |
-| Settings        | `settings` | Account                                                        |
-| Overview        | `overview` | Overview                                                       |
+| Template        | `width`    | Used by                                                            |
+| --------------- | ---------- | ------------------------------------------------------------------ |
+| List            | `wide`     | Telegram users, groups, grants; WhatsApp groups; Members; FAQs     |
+| Queue           | `wide`     | Reports › Open, Reports › Closed; Telegram moderation; Suggestions |
+| Card collection | `wide`     | Projects, Associations                                             |
+| Grouped         | `wide`     | Microsoft 365 groups; Course exams                                 |
+| Browser         | `wide`     | Categories root and nodes, tag page                                |
+| Tree            | `tree`     | Labels, Freshman guide                                             |
+| Record          | `record`   | Telegram user, website project                                     |
+| Workspace       | `record`   | New signature request (`PageContent fill`)                         |
+| Settings        | `settings` | Account                                                            |
+| Overview        | `overview` | Overview                                                           |
 
 **List.** A `DataTable` with search and filters in the toolbar. One row height (52px), no dense mode. Columns declare a
 priority; from 760px the lowest hide first when the table surface narrows, never the first or the actions column.
@@ -243,6 +243,10 @@ write access the primary action and mutation controls disappear (read-only actio
 
 **Queue.** A list whose rows are worked off: segmented filter with totals, row click opens the reported group or
 category, and closing a report (Resolve, Not an issue) removes the row optimistically; Update link asks for the link first.
+A queue of hundreds (Suggestions) is worked from the keyboard: the rows' checkboxes are one tab stop, `↑/↓` move, `Shift`
+extends the selection, `Space` selects, and a letter per action (`A`, `R`) decides the focused row and moves to the next;
+the legend above the list hides on coarse pointers. Rows are grouped by what they change, and a decision on the selection asks
+first, shows its progress and then names the rows that failed.
 
 **Card collection.** Cards edited in place (`InlineEditCard`, §5). New items start as a draft card on top. Cards in a
 row share their height so footers line up.

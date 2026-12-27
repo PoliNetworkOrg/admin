@@ -5,12 +5,13 @@ import {
 } from "@/features/association-portal/portal-review.functions"
 import { getEsignPendingCount } from "@/features/esign/esign.functions"
 import { getPendingGroupLinkReportsCount } from "@/features/group-link-reports/reports.functions"
+import { getSuggestionsPendingCount } from "@/features/group-suggestions/group-suggestions.functions"
 import { getRoleApprovalsCount } from "@/features/people/people-approvals.functions"
 import { getProjectRequestsPendingCount } from "@/features/project-portal/project-review.functions"
 import { getDraftsInApprovalCount } from "@/features/regulations/regulations-manage.functions"
 import { getFeesToReviewCount } from "@/features/soci/soci.functions"
 import { getModerationPendingCount } from "@/features/telegram/moderation/moderation.functions"
-import { canModerateTelegram, hasPermission, type Permission } from "@/server/permissions"
+import { canModerateTelegram, canReviewSuggestions, hasPermission, type Permission } from "@/server/permissions"
 
 async function load(count: () => Promise<number>) {
   try {
@@ -58,5 +59,7 @@ export function loadPendingCounts(permissions: readonly string[]): PendingCounts
     }),
     ...(can("projects:review") && { projectRequests: load(getProjectRequestsPendingCount) }),
     ...(can("regulations:manage") && { drafts: load(getDraftsInApprovalCount) }),
+    // Only the ones they can decide.
+    ...(can() && canReviewSuggestions(permissions) && { groupSuggestions: load(getSuggestionsPendingCount) }),
   }
 }

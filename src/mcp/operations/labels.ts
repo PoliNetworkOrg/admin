@@ -18,6 +18,27 @@ import {
   groupLabelIdentifierInput,
   renameGroupLabelInput,
 } from "@/features/group-labels/group-labels.validation"
+import {
+  getCourseExams,
+  getExamCourses,
+  getGroupExams,
+  linkExam,
+  unlinkExam,
+} from "@/features/group-suggestions/exam-links.functions"
+import {
+  acceptSuggestions,
+  getSuggestions,
+  rejectSuggestions,
+  runSuggestions,
+} from "@/features/group-suggestions/group-suggestions.functions"
+import {
+  courseExamsInput,
+  decisionInput,
+  groupExamsInput,
+  linkExamInput,
+  suggestionListInput,
+  unlinkExamInput,
+} from "@/features/group-suggestions/group-suggestions.validation"
 
 import { destructive, read, write } from "../operation"
 
@@ -77,5 +98,54 @@ export const labelsOperations = [
     input: groupLabelIdentifierInput,
     description:
       "Delete one label: it is removed from every group that uses it, and deleting a category may remove the labels nested under it too. Can't be undone.",
+  }),
+  read("labels.suggestions.list", getSuggestions, {
+    guard: "adminMiddleware",
+    input: suggestionListInput,
+    description:
+      'Suggestions about groups that the account may decide, pending unless status says otherwise, each with its confidence, source (matcher or llm) and reason. Kinds: "exam" (link the group to an exam), "label" (give it a label), "label_course" (a label stands for a Politecnico course), "hide" (take it off the website), "no_reco" (never recommend it). Narrow with courseCode, label or group. After an accept or reject whose answer was lost, read status "accepted" or "rejected" for its group to see how each id ended.',
+  }),
+  write("labels.suggestions.accept", acceptSuggestions, {
+    guard: "groupSuggestionsReviewMiddleware",
+    input: decisionInput,
+    description:
+      "Apply suggestions by id: links the exam, adds the label or hides the group at once. Each id is decided on its own; the answer has one row per id, with the reason of those that failed. Accept only the ids the user named.",
+  }),
+  destructive("labels.suggestions.reject", rejectSuggestions, {
+    guard: "groupSuggestionsReviewMiddleware",
+    input: decisionInput,
+    description:
+      "Turn suggestions down by id, for good: they are never proposed again. The answer has one row per id, with the reason of those that failed.",
+  }),
+  write("labels.suggestions.run", runSuggestions, {
+    guard: "labelsWriteMiddleware",
+    description:
+      'Look for new suggestions now instead of at the nightly run. "busy" means a search is already running. Exact exam links may be added directly ("accepted").',
+  }),
+  read("labels.exams.courses", getExamCourses, {
+    guard: "adminMiddleware",
+    description: "Politecnico's courses with their codes, for labels.exams.byCourse.",
+  }),
+  read("labels.exams.byCourse", getCourseExams, {
+    guard: "adminMiddleware",
+    input: courseExamsInput,
+    description:
+      "One course's exams by track, study year and group of electives, each with the groups linked to it (an exam without one has an empty list). Null when the catalogue has no study plan for the course.",
+  }),
+  read("labels.exams.forGroup", getGroupExams, {
+    guard: "adminMiddleware",
+    input: groupExamsInput,
+    description: "The exams one group is linked to.",
+  }),
+  write("labels.exams.link", linkExam, {
+    guard: "labelsWriteMiddleware",
+    input: linkExamInput,
+    description:
+      "Link a group to an exam by its six-digit code, or change which course's edition the link is for. A pending suggestion of the same link is accepted.",
+  }),
+  destructive("labels.exams.unlink", unlinkExam, {
+    guard: "labelsWriteMiddleware",
+    input: unlinkExamInput,
+    description: "Unlink a group from an exam, in every course; the matchers don't propose the link again.",
   }),
 ]

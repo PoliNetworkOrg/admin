@@ -15,6 +15,7 @@ import {
   FolderKanban,
   FolderTree,
   Gavel,
+  GraduationCap,
   Globe,
   Handshake,
   HeartHandshake,
@@ -23,6 +24,7 @@ import {
   Inbox,
   KeyRound,
   LayoutList,
+  Lightbulb,
   Link2,
   LayoutDashboard,
   Megaphone,
@@ -51,7 +53,7 @@ import telegramLogo from "@/assets/svg/telegram.svg"
 import whatsappLogo from "@/assets/svg/whatsapp.svg"
 import { urlSegmentsToLabelPath } from "@/features/group-labels/label-tree"
 import type { FileRoutesByTo } from "@/routeTree.gen"
-import { hasPermission, MODERATION_PERMISSIONS, type Permission } from "@/server/permissions"
+import { hasPermission, MODERATION_PERMISSIONS, type Permission, SUGGESTION_PERMISSIONS } from "@/server/permissions"
 
 /** Every navigable dashboard route path, as TanStack `Link`'s `to` accepts it. */
 export type DashboardPath = Extract<keyof FileRoutesByTo, `/dashboard${string}`>
@@ -176,6 +178,8 @@ export type PageMatch =
   | { kind: "web-categories" }
   | { kind: "web-category"; path: string }
   | { kind: "web-tag"; tag: string }
+  | { kind: "web-suggestions" }
+  | { kind: "web-exams" }
   | { kind: "esign-inbox" }
   | { kind: "esign-requests" }
   | { kind: "esign-files" }
@@ -424,6 +428,21 @@ const web: Service = {
       icon: FolderTree,
       path: "/dashboard/web/groups-by-label",
       searchPlaceholder: "Search by group name or tag…",
+    },
+    {
+      id: "exams",
+      title: "Course exams",
+      icon: GraduationCap,
+      path: "/dashboard/web/exams",
+      searchPlaceholder: "Search exam, code or group…",
+    },
+    {
+      id: "suggestions",
+      title: "Suggestions",
+      icon: Lightbulb,
+      path: "/dashboard/web/group-suggestions",
+      anyPermission: SUGGESTION_PERMISSIONS,
+      searchPlaceholder: "Search group, exam or label…",
     },
   ],
 }
@@ -799,6 +818,8 @@ export function matchPath(pathname: string): PageMatch {
       if (second === "acknowledgements") return { kind: "web-acknowledgements" }
       if (second === "group-labels") return { kind: "web-labels" }
       if (second === "groups-by-label") return { kind: "web-categories" }
+      if (second === "exams") return { kind: "web-exams" }
+      if (second === "group-suggestions") return { kind: "web-suggestions" }
     }
     if (second === "tags" && third !== undefined) return { kind: "web-tag", tag: third }
     if (second === "projects" && third !== undefined && /^[1-9]\d*$/.test(third)) {
@@ -896,6 +917,8 @@ export function serviceFor(match: PageMatch): Service {
     case "web-categories":
     case "web-category":
     case "web-tag":
+    case "web-exams":
+    case "web-suggestions":
       return web
     case "esign-inbox":
     case "esign-requests":
@@ -1008,6 +1031,10 @@ export function sectionFor(match: PageMatch): Section | null {
     case "web-categories":
     case "web-category":
       return section(web, "categories")
+    case "web-exams":
+      return section(web, "exams")
+    case "web-suggestions":
+      return section(web, "suggestions")
     case "esign-inbox":
     case "esign-sign":
       return section(esign, "inbox")
@@ -1090,6 +1117,7 @@ export type PendingKey =
   | "associationRequests"
   | "projectRequests"
   | "drafts"
+  | "groupSuggestions"
 
 /** What waits for the user in one section. `label` names it in To do and on Overview ("Open reports"). */
 export type PendingItem = { key: PendingKey; label: string; icon: LucideIcon; service: ServiceId; section: string }
@@ -1114,6 +1142,7 @@ export const pendingItems: readonly PendingItem[] = [
   },
   { key: "projectRequests", label: "Project requests", icon: Rocket, service: "projects", section: "requests" },
   { key: "drafts", label: "Drafts in approval", icon: Scale, service: "regulations", section: "drafts" },
+  { key: "groupSuggestions", label: "Group suggestions", icon: Lightbulb, service: "web", section: "suggestions" },
 ]
 
 /** The counts the user may load, streaming in. A missing one isn't theirs to see; null couldn't be loaded. */

@@ -63,8 +63,8 @@ importers:
         specifier: ^1.2.5
         version: 1.2.5
       '@polinetwork/backend':
-        specifier: ^15.9.0
-        version: 15.9.0(@trpc/server@11.36.14(typescript@7.0.2))(socket.io-client@4.8.4)(zod@4.3.5)
+        specifier: ^15.11.0
+        version: 15.11.0(@trpc/server@11.36.14(typescript@7.0.2))(socket.io-client@4.8.4)(zod@4.3.5)
       '@socket.io/devalue-parser':
         specifier: ^0.1.0
         version: 0.1.0
@@ -341,6 +341,10 @@ packages:
     resolution: {integrity: sha512-iY5lvqFhfgMXp4o4zWads4NvQZXizBxzCoADPOgFMcMwk1XefAdBJbc9i1y94aflY57lokjOjRTa3AOOW9R7BQ==}
     engines: {node: '>=6.9.0'}
 
+  '@babel/helper-string-parser@7.29.20':
+    resolution: {integrity: sha512-sPRQqeKNPZPktD7DhGmytVyH0Ay2SSAMww5db18ElaHSYjeQAJU6sDteBQSNRK9lJyOMPReVD5AzsFDAE2vhew==}
+    engines: {node: '>=6.9.0'}
+
   '@babel/helper-string-parser@7.29.7':
     resolution: {integrity: sha512-Pb5ijPrZ89GDH8223L4UP8i6QApWxs04RbPQJTeWDV0/keR2E36MeKnyr6LYmUUvqRRI+Iv87SuF1W6ErINzYw==}
     engines: {node: '>=6.9.0'}
@@ -351,6 +355,10 @@ packages:
 
   '@babel/helper-validator-identifier@7.29.17':
     resolution: {integrity: sha512-AG+olLB+teKhkQ2WYJeaZqJwNLjtWTz1waQIP/tEYITzVzpdHLP7IXx2c/bH2JTsNCgvWlkqdCv91xcb8lul8Q==}
+    engines: {node: '>=6.9.0'}
+
+  '@babel/helper-validator-identifier@7.29.20':
+    resolution: {integrity: sha512-k1kpe/n+l8pQW3pgxjRZQbnesfk1DSQpVV7pQ98VEe0EtK4LD79cFg576z6epzA/5WsKv5Gm866TD2tkH2+kvA==}
     engines: {node: '>=6.9.0'}
 
   '@babel/helper-validator-identifier@7.29.7':
@@ -460,6 +468,10 @@ packages:
 
   '@babel/types@7.29.18':
     resolution: {integrity: sha512-mE7CnaDw8d6YZeACu9N6OVAI/XJ0G4QmWGBfQ0jC+1UOvZheAwPeygLhDZ1sCce9lR4q/NuCfa4r6Jqs86Mgcg==}
+    engines: {node: '>=6.9.0'}
+
+  '@babel/types@7.29.20':
+    resolution: {integrity: sha512-Ba/6lOf3owPUZdMZL2e28M8VRCJ9MTC8Kni0sIdTAneihvp+frPRIuVDBMktmpx2Wpk74ZH7OYQ+SZq+KN58Kg==}
     engines: {node: '>=6.9.0'}
 
   '@babel/types@7.29.7':
@@ -806,8 +818,8 @@ packages:
       '@cfworker/json-schema':
         optional: true
 
-  '@mongodb-js/saslprep@1.6.3':
-    resolution: {integrity: sha512-aHGFvT95c82CoQ7hb6qXpz8Hcc5PJb3ZtQ+P01QDBbyQday0mjcrJPeNJOHCgWe0pGX0zKmKP+1mWi/I/BCX9Q==}
+  '@mongodb-js/saslprep@1.6.7':
+    resolution: {integrity: sha512-yImKTTk4NWb4y8fUMg7tIQ6IZ3my4IFv3WatQzvW6wniBrMcD5kyfPzM8xo00aZsFYLFPTb3vLrTVKJEGf9B3w==}
 
   '@napi-rs/canvas-android-arm64@1.0.11':
     resolution: {integrity: sha512-dtJS4FQEfH9OwSYLtMrEnj7T8DzBbJc/97LI/OkiWOYpW/iW5t6R/gcxVrUXS8l45gCVpwMufgucRe/pe0ISqA==}
@@ -1155,8 +1167,8 @@ packages:
     resolution: {integrity: sha512-YT6htikBOBQ00XDxZpRZLZ0anEDo7h9s4+YvjRU0/Ng/cLd0D6SZQ3tsms4g/GDer/z8UKlegC5iptEfyRXJcw==}
     engines: {node: ^12.22.0 || ^14.17.0 || >=16.0.0}
 
-  '@polinetwork/backend@15.9.0':
-    resolution: {integrity: sha512-81QDvrfZ2us1WT8BVw2EaXaQdk/8LogxkWknEjWhlSYR81QvOPXf8kCvDgBkgcjO0zmurw36cp/iVfQem6Efug==}
+  '@polinetwork/backend@15.11.0':
+    resolution: {integrity: sha512-Wzv4D6B8ezgk8NiD5Qs5aw0BzIszpsD73EJR6igU5ipnaB8FDgcGa45y5xQGHn+WZ9NH2HwNdojb6ZLHVgw2Ow==}
     peerDependencies:
       '@polinetwork/auth-kit': ^1.3.0
       '@trpc/server': ^11.36.14
@@ -2386,8 +2398,8 @@ packages:
     engines: {node: ^6 || ^7 || ^8 || ^9 || ^10 || ^11 || ^12 || >=13.7}
     hasBin: true
 
-  bson@7.3.4:
-    resolution: {integrity: sha512-eb33j2Ha6xgygjJ8bhI3sYaI9cLAbSaopZLRJQ5/rxk32XyBSoVVcbeHIzVGJx1SyQpyyoElkoEZgQrg+RVVoA==}
+  bson@7.4.0:
+    resolution: {integrity: sha512-zFNJ0eg6BmjzPzZRrwJzh67B9BIRQglcfD9TLJen6hazs2OCBo8xzpRXhcAVhJF/L+7zUlyTgceVBszLqwiHOg==}
     engines: {node: '>=20.19.0'}
 
   bundle-name@4.1.0:
@@ -4739,11 +4751,17 @@ snapshots:
 
   '@babel/helper-string-parser@7.29.17': {}
 
+  '@babel/helper-string-parser@7.29.20':
+    optional: true
+
   '@babel/helper-string-parser@7.29.7': {}
 
   '@babel/helper-validator-identifier@7.28.5': {}
 
   '@babel/helper-validator-identifier@7.29.17': {}
+
+  '@babel/helper-validator-identifier@7.29.20':
+    optional: true
 
   '@babel/helper-validator-identifier@7.29.7': {}
 
@@ -4885,6 +4903,12 @@ snapshots:
     dependencies:
       '@babel/helper-string-parser': 7.29.17
       '@babel/helper-validator-identifier': 7.29.17
+
+  '@babel/types@7.29.20':
+    dependencies:
+      '@babel/helper-string-parser': 7.29.20
+      '@babel/helper-validator-identifier': 7.29.20
+    optional: true
 
   '@babel/types@7.29.7':
     dependencies:
@@ -5233,7 +5257,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@mongodb-js/saslprep@1.6.3':
+  '@mongodb-js/saslprep@1.6.7':
     dependencies:
       sparse-bitfield: 3.0.3
     optional: true
@@ -5444,7 +5468,7 @@ snapshots:
 
   '@oxlint/plugins@1.94.0': {}
 
-  '@polinetwork/backend@15.9.0(@trpc/server@11.36.14(typescript@7.0.2))(socket.io-client@4.8.4)(zod@4.3.5)':
+  '@polinetwork/backend@15.11.0(@trpc/server@11.36.14(typescript@7.0.2))(socket.io-client@4.8.4)(zod@4.3.5)':
     dependencies:
       '@trpc/server': 11.36.14(typescript@7.0.2)
       zod: 4.3.5
@@ -6430,7 +6454,7 @@ snapshots:
 
   babel-plugin-react-compiler@1.0.0:
     dependencies:
-      '@babel/types': 7.29.18
+      '@babel/types': 7.29.20
     optional: true
 
   balanced-match@4.0.4: {}
@@ -6467,7 +6491,7 @@ snapshots:
       node-releases: 2.0.37
       update-browserslist-db: 1.2.3(browserslist@4.28.2)
 
-  bson@7.3.4:
+  bson@7.4.0:
     optional: true
 
   bundle-name@4.1.0:
@@ -7383,8 +7407,8 @@ snapshots:
 
   mongodb@7.1.0:
     dependencies:
-      '@mongodb-js/saslprep': 1.6.3
-      bson: 7.3.4
+      '@mongodb-js/saslprep': 1.6.7
+      bson: 7.4.0
       mongodb-connection-string-url: 7.0.3
     optional: true
 

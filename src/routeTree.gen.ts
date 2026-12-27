@@ -57,9 +57,11 @@ import { Route as DashboardTelegramModerationRouteImport } from './routes/dashbo
 import { Route as DashboardWebAcknowledgementsRouteImport } from './routes/dashboard/web/acknowledgements'
 import { Route as DashboardWebAssociationsRouteImport } from './routes/dashboard/web/associations'
 import { Route as DashboardWebDocumentsRouteImport } from './routes/dashboard/web/documents'
+import { Route as DashboardWebExamsRouteImport } from './routes/dashboard/web/exams'
 import { Route as DashboardWebFaqsRouteImport } from './routes/dashboard/web/faqs'
 import { Route as DashboardWebFreshmanRouteImport } from './routes/dashboard/web/freshman'
 import { Route as DashboardWebGroupLabelsRouteImport } from './routes/dashboard/web/group-labels'
+import { Route as DashboardWebGroupSuggestionsRouteImport } from './routes/dashboard/web/group-suggestions'
 import { Route as DashboardWebGuidesRouteImport } from './routes/dashboard/web/guides'
 import { Route as DashboardWhatsappGroupsRouteImport } from './routes/dashboard/whatsapp/groups'
 import { Route as ApiEsignAgentSplatRouteImport } from './routes/api/esign/agent/$'
@@ -342,6 +344,11 @@ const DashboardWebDocumentsRoute = DashboardWebDocumentsRouteImport.update({
   path: '/documents',
   getParentRoute: () => DashboardWebRoute,
 } as any)
+const DashboardWebExamsRoute = DashboardWebExamsRouteImport.update({
+  id: '/exams',
+  path: '/exams',
+  getParentRoute: () => DashboardWebRoute,
+} as any)
 const DashboardWebFaqsRoute = DashboardWebFaqsRouteImport.update({
   id: '/faqs',
   path: '/faqs',
@@ -357,6 +364,12 @@ const DashboardWebGroupLabelsRoute = DashboardWebGroupLabelsRouteImport.update({
   path: '/group-labels',
   getParentRoute: () => DashboardWebRoute,
 } as any)
+const DashboardWebGroupSuggestionsRoute =
+  DashboardWebGroupSuggestionsRouteImport.update({
+    id: '/group-suggestions',
+    path: '/group-suggestions',
+    getParentRoute: () => DashboardWebRoute,
+  } as any)
 const DashboardWebGuidesRoute = DashboardWebGuidesRouteImport.update({
   id: '/guides',
   path: '/guides',
@@ -587,9 +600,11 @@ export interface FileRoutesByFullPath {
   '/dashboard/web/acknowledgements': typeof DashboardWebAcknowledgementsRoute
   '/dashboard/web/associations': typeof DashboardWebAssociationsRoute
   '/dashboard/web/documents': typeof DashboardWebDocumentsRoute
+  '/dashboard/web/exams': typeof DashboardWebExamsRoute
   '/dashboard/web/faqs': typeof DashboardWebFaqsRoute
   '/dashboard/web/freshman': typeof DashboardWebFreshmanRoute
   '/dashboard/web/group-labels': typeof DashboardWebGroupLabelsRoute
+  '/dashboard/web/group-suggestions': typeof DashboardWebGroupSuggestionsRoute
   '/dashboard/web/guides': typeof DashboardWebGuidesRoute
   '/dashboard/whatsapp/groups': typeof DashboardWhatsappGroupsRoute
   '/api/mcp/': typeof ApiMcpIndexRoute
@@ -671,9 +686,11 @@ export interface FileRoutesByTo {
   '/dashboard/web/acknowledgements': typeof DashboardWebAcknowledgementsRoute
   '/dashboard/web/associations': typeof DashboardWebAssociationsRoute
   '/dashboard/web/documents': typeof DashboardWebDocumentsRoute
+  '/dashboard/web/exams': typeof DashboardWebExamsRoute
   '/dashboard/web/faqs': typeof DashboardWebFaqsRoute
   '/dashboard/web/freshman': typeof DashboardWebFreshmanRoute
   '/dashboard/web/group-labels': typeof DashboardWebGroupLabelsRoute
+  '/dashboard/web/group-suggestions': typeof DashboardWebGroupSuggestionsRoute
   '/dashboard/web/guides': typeof DashboardWebGuidesRoute
   '/dashboard/whatsapp/groups': typeof DashboardWhatsappGroupsRoute
   '/api/mcp': typeof ApiMcpIndexRoute
@@ -757,9 +774,11 @@ export interface FileRoutesById {
   '/dashboard/web/acknowledgements': typeof DashboardWebAcknowledgementsRoute
   '/dashboard/web/associations': typeof DashboardWebAssociationsRoute
   '/dashboard/web/documents': typeof DashboardWebDocumentsRoute
+  '/dashboard/web/exams': typeof DashboardWebExamsRoute
   '/dashboard/web/faqs': typeof DashboardWebFaqsRoute
   '/dashboard/web/freshman': typeof DashboardWebFreshmanRoute
   '/dashboard/web/group-labels': typeof DashboardWebGroupLabelsRoute
+  '/dashboard/web/group-suggestions': typeof DashboardWebGroupSuggestionsRoute
   '/dashboard/web/guides': typeof DashboardWebGuidesRoute
   '/dashboard/whatsapp/groups': typeof DashboardWhatsappGroupsRoute
   '/api/mcp/': typeof ApiMcpIndexRoute
@@ -844,9 +863,11 @@ export interface FileRouteTypes {
     | '/dashboard/web/acknowledgements'
     | '/dashboard/web/associations'
     | '/dashboard/web/documents'
+    | '/dashboard/web/exams'
     | '/dashboard/web/faqs'
     | '/dashboard/web/freshman'
     | '/dashboard/web/group-labels'
+    | '/dashboard/web/group-suggestions'
     | '/dashboard/web/guides'
     | '/dashboard/whatsapp/groups'
     | '/api/mcp/'
@@ -928,9 +949,11 @@ export interface FileRouteTypes {
     | '/dashboard/web/acknowledgements'
     | '/dashboard/web/associations'
     | '/dashboard/web/documents'
+    | '/dashboard/web/exams'
     | '/dashboard/web/faqs'
     | '/dashboard/web/freshman'
     | '/dashboard/web/group-labels'
+    | '/dashboard/web/group-suggestions'
     | '/dashboard/web/guides'
     | '/dashboard/whatsapp/groups'
     | '/api/mcp'
@@ -1013,9 +1036,11 @@ export interface FileRouteTypes {
     | '/dashboard/web/acknowledgements'
     | '/dashboard/web/associations'
     | '/dashboard/web/documents'
+    | '/dashboard/web/exams'
     | '/dashboard/web/faqs'
     | '/dashboard/web/freshman'
     | '/dashboard/web/group-labels'
+    | '/dashboard/web/group-suggestions'
     | '/dashboard/web/guides'
     | '/dashboard/whatsapp/groups'
     | '/api/mcp/'
@@ -1413,6 +1438,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardWebDocumentsRouteImport
       parentRoute: typeof DashboardWebRoute
     }
+    '/dashboard/web/exams': {
+      id: '/dashboard/web/exams'
+      path: '/exams'
+      fullPath: '/dashboard/web/exams'
+      preLoaderRoute: typeof DashboardWebExamsRouteImport
+      parentRoute: typeof DashboardWebRoute
+    }
     '/dashboard/web/faqs': {
       id: '/dashboard/web/faqs'
       path: '/faqs'
@@ -1432,6 +1464,13 @@ declare module '@tanstack/react-router' {
       path: '/group-labels'
       fullPath: '/dashboard/web/group-labels'
       preLoaderRoute: typeof DashboardWebGroupLabelsRouteImport
+      parentRoute: typeof DashboardWebRoute
+    }
+    '/dashboard/web/group-suggestions': {
+      id: '/dashboard/web/group-suggestions'
+      path: '/group-suggestions'
+      fullPath: '/dashboard/web/group-suggestions'
+      preLoaderRoute: typeof DashboardWebGroupSuggestionsRouteImport
       parentRoute: typeof DashboardWebRoute
     }
     '/dashboard/web/guides': {
@@ -1665,9 +1704,11 @@ interface DashboardWebRouteChildren {
   DashboardWebAcknowledgementsRoute: typeof DashboardWebAcknowledgementsRoute
   DashboardWebAssociationsRoute: typeof DashboardWebAssociationsRoute
   DashboardWebDocumentsRoute: typeof DashboardWebDocumentsRoute
+  DashboardWebExamsRoute: typeof DashboardWebExamsRoute
   DashboardWebFaqsRoute: typeof DashboardWebFaqsRoute
   DashboardWebFreshmanRoute: typeof DashboardWebFreshmanRoute
   DashboardWebGroupLabelsRoute: typeof DashboardWebGroupLabelsRoute
+  DashboardWebGroupSuggestionsRoute: typeof DashboardWebGroupSuggestionsRoute
   DashboardWebGuidesRoute: typeof DashboardWebGuidesRoute
   DashboardWebGroupsByLabelSplatRoute: typeof DashboardWebGroupsByLabelSplatRoute
   DashboardWebProjectsProjectIdRoute: typeof DashboardWebProjectsProjectIdRoute
@@ -1680,9 +1721,11 @@ const DashboardWebRouteChildren: DashboardWebRouteChildren = {
   DashboardWebAcknowledgementsRoute: DashboardWebAcknowledgementsRoute,
   DashboardWebAssociationsRoute: DashboardWebAssociationsRoute,
   DashboardWebDocumentsRoute: DashboardWebDocumentsRoute,
+  DashboardWebExamsRoute: DashboardWebExamsRoute,
   DashboardWebFaqsRoute: DashboardWebFaqsRoute,
   DashboardWebFreshmanRoute: DashboardWebFreshmanRoute,
   DashboardWebGroupLabelsRoute: DashboardWebGroupLabelsRoute,
+  DashboardWebGroupSuggestionsRoute: DashboardWebGroupSuggestionsRoute,
   DashboardWebGuidesRoute: DashboardWebGuidesRoute,
   DashboardWebGroupsByLabelSplatRoute: DashboardWebGroupsByLabelSplatRoute,
   DashboardWebProjectsProjectIdRoute: DashboardWebProjectsProjectIdRoute,
