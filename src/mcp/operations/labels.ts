@@ -103,7 +103,7 @@ export const labelsOperations = [
     guard: "adminMiddleware",
     input: suggestionListInput,
     description:
-      'Pending suggestions about groups that the account may decide, each with its confidence, source (matcher or llm) and reason. Kinds: "exam" (link the group to an exam), "label" (give it a label), "label_course" (a label stands for a Politecnico course), "hide" (take it off the website), "no_reco" (never recommend it). Narrow with courseCode, label or group.',
+      'Suggestions about groups that the account may decide, pending unless status says otherwise, each with its confidence, source (matcher or llm) and reason. Kinds: "exam" (link the group to an exam), "label" (give it a label), "label_course" (a label stands for a Politecnico course), "hide" (take it off the website), "no_reco" (never recommend it). Narrow with courseCode, label or group. After an accept or reject whose answer was lost, read status "accepted" or "rejected" for its group to see how each id ended.',
   }),
   write("labels.suggestions.accept", acceptSuggestions, {
     guard: "groupSuggestionsReviewMiddleware",

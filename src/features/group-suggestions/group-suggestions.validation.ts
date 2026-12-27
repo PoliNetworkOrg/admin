@@ -2,7 +2,7 @@ import { z } from "zod"
 
 import type { ApiInput } from "@/lib/api/types"
 
-import { SUGGESTION_KINDS } from "./types"
+import { SUGGESTION_KINDS, SUGGESTION_STATUSES } from "./types"
 
 type Groups = ApiInput["groups"]
 
@@ -15,6 +15,7 @@ const groupId = z.number().int()
 const courseCode = z.number().int().positive()
 
 export const suggestionListInput = z.object({
+  status: z.enum(SUGGESTION_STATUSES).optional().describe("Pending when left out"),
   courseCode: courseCode.optional(),
   kinds: z.array(z.enum(SUGGESTION_KINDS)).min(1).optional(),
   group: z.object({ platform, groupId }).optional(),

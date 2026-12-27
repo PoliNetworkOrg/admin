@@ -619,7 +619,7 @@ test("event handlers integrate protected server-function redirects with the rout
     "src/features/faqs/faq-category-dialog.tsx": ["addFAQCategory", "editFAQCategory"],
     "src/features/group-labels/add-category-dialog.tsx": ["createGroupLabel"],
     "src/features/group-labels/add-tag-dialog.tsx": ["createGroupLabel", "createReleaseLabel"],
-    "src/features/group-labels/group-labels-dialog.tsx": ["tagGroup", "untagGroup", "linkExam", "unlinkExam"],
+    "src/features/group-labels/group-labels-dialog.tsx": ["untagGroup", "linkExam", "unlinkExam"],
     "src/features/group-labels/group-labels-page.tsx": ["editGroupLabel", "deleteGroupLabel"],
     "src/features/group-labels/rename-label-dialog.tsx": ["renameGroupLabel"],
     "src/features/group-suggestions/bulk-decision-dialog.tsx": ["acceptSuggestions", "rejectSuggestions"],

@@ -203,7 +203,7 @@ function CourseExamsView({ course, exams, trackCode, picker, onTrack }: CourseEx
           key={`link-${linking.key}`}
           open={linking.open}
           onOpenChange={linking.onOpenChange}
-          exam={linking.target.exam}
+          exam={exams.exams.find(({ examCode }) => examCode === linking.target?.exam.examCode) ?? linking.target.exam}
           course={course}
         />
       )}

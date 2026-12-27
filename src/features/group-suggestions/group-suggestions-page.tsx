@@ -6,6 +6,7 @@ import { type KeyboardEvent, useDeferredValue, useRef, useState } from "react"
 import {
   buttonMotion,
   checkboxControl,
+  ConfirmDialog,
   EmptyState,
   FilterMenu,
   Kbd,
@@ -457,8 +458,19 @@ function RunButton() {
   }
 
   return (
-    <LoadingButton icon={Sparkles} variant="outline" size="default" pending={running} onClick={start}>
-      Find suggestions
-    </LoadingButton>
+    <ConfirmDialog
+      tone="primary"
+      icon={Sparkles}
+      title="Find suggestions now?"
+      description="Compares every group with the exams of every course, whatever the filters. Exact matches may be linked at once, without a review; the others are added to this list."
+      confirmLabel="Find suggestions"
+      // The search goes on behind the page, with the button as its progress.
+      onConfirm={async () => void start()}
+      trigger={
+        <LoadingButton icon={Sparkles} variant="outline" size="default" pending={running}>
+          Find suggestions
+        </LoadingButton>
+      }
+    />
   )
 }

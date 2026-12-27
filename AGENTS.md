@@ -103,7 +103,8 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   from a server function, never a token. UI copy is Italian. Details: `docs/regulations/README.md`.
 - **Group suggestions and exam links** (`src/features/group-suggestions/`, Web › Suggestions and Course exams): through
   `groupSuggestionsApi(context)`, which calls the backend's `groups.suggestions.*` and `groups.exams.*` through the typed
-  client and serves `group-suggestions.fake.server.ts` in agent mode. The backend's matchers and AI propose, a person
+  client and serves `group-suggestions.fake.server.ts` in agent mode (`AGENT_BACKEND_TOKEN` calls the backend instead, so
+  decisions change its data). The backend's matchers and AI propose, a person
   decides: `SUGGESTION_PERMISSIONS` open the queue (`groupSuggestionsReviewMiddleware`), the backend lists only the kinds
   the account may accept and checks each row. One call decides up to `DECISION_MAX` ids and answers row by row:
   `decideInChunks` sends a longer selection one call at a time, stops at a lost answer and never sends an id twice, and the

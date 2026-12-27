@@ -116,12 +116,12 @@ export async function groupSuggestionsApi(context: SuggestionsContext): Promise<
 
 const PAGE = 500
 
-/** Every pending suggestion the caller may decide, following the backend's pages. */
+/** Every suggestion the caller may decide, or may have decided with another `status`, following the backend's pages. */
 export async function everySuggestion(api: Pick<GroupSuggestionsApi, "list">, filters: SuggestionFilters) {
   const items: SuggestionPage["items"] = []
   let cursor: number | undefined
   do {
-    const page = await api.list({ ...filters, status: "pending", cursor, limit: PAGE })
+    const page = await api.list({ ...filters, status: filters.status ?? "pending", cursor, limit: PAGE })
     items.push(...page.items)
     cursor = page.nextCursor ?? undefined
   } while (cursor !== undefined)

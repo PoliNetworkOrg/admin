@@ -162,6 +162,7 @@ export function AddGroupToLabelDialog({
       console.error(cause)
       throw new Error(errorMessage(cause, "Couldn't label the groups. Check your permissions and try again."))
     }
+    // Without the suggestions, which the picker says it couldn't load, the groups are labeled directly.
     const failed = await labelGroups(submitted, path, suggested.data ?? [])
     if (failed.length > 0) {
       // Some groups may already be labeled: refresh so the page shows what was saved, and keep only the rest.
@@ -215,6 +216,8 @@ export function AddGroupToLabelDialog({
     )
 
   const newReady = title.trim() !== "" && link.trim() !== ""
+  // A group with a pending suggestion is labeled by accepting it, so the choice waits to know which ones have one.
+  const existingReady = selected.length > 0 && (suggested.data !== null || suggested.failed)
 
   return (
     <FormDialog
@@ -232,7 +235,7 @@ export function AddGroupToLabelDialog({
             ? `Add ${selected.length} groups`
             : "Add group"
       }
-      canSubmit={step === "new" ? newReady : step === "existing" && selected.length > 0}
+      canSubmit={step === "new" ? newReady : step === "existing" && existingReady}
       onSubmit={async () => {
         setSubmitting(true)
         try {

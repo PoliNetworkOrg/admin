@@ -15,6 +15,7 @@ import { type CatalogueCourse, type CourseExam, groupKey } from "./types"
 type LinkGroupsDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** As the page has it now, not as it was when the dialog opened: its groups say which links went through. */
   exam: CourseExam
   course: CatalogueCourse
 }
@@ -28,6 +29,7 @@ export function LinkGroupsDialog({ open, onOpenChange, exam, course }: LinkGroup
   const ids = { search: useId(), only: useId() }
   const [selected, setSelected] = useState<PickedGroup[]>([])
   const [onlyCourse, setOnlyCourse] = useState(false)
+  const [linking, setLinking] = useState(false)
 
   const groups = useLoaded(useMemo(() => (open ? () => loadGroups() : null), [open, loadGroups]))
   const suggested = useLoaded(
@@ -45,6 +47,10 @@ export function LinkGroupsDialog({ open, onOpenChange, exam, course }: LinkGroup
   const linked = new Set(exam.groups.map(groupKey))
   const pickable = groups.data?.filter(({ type, id }) => !linked.has(groupKey({ platform: type, groupId: id }))) ?? null
 
+  // A lost answer may hide a link that was made, and somebody may have made it meanwhile, for another course's edition
+  // too: a group that is linked by now leaves the selection, so trying again doesn't replace its link.
+  const chosen = selected.filter((group) => !linked.has(groupKey({ platform: group.type, groupId: group.id })))
+
   function toggle(group: PickedGroup) {
     const key = pickedKey(group)
     setSelected((current) =>
@@ -58,20 +64,23 @@ export function LinkGroupsDialog({ open, onOpenChange, exam, course }: LinkGroup
     const { examCode } = exam
     const courseCode = onlyCourse ? course.code : null
     const results = await Promise.allSettled(
-      selected.map(({ type, id }) => link({ data: { platform: type, groupId: id, examCode, courseCode } }))
+      chosen.map(({ type, id }) => link({ data: { platform: type, groupId: id, examCode, courseCode } }))
     )
-    const failed = selected.filter((_, index) => results[index]?.status === "rejected")
-    await router.invalidate({ sync: true })
+    const failed = chosen.filter((_, index) => results[index]?.status === "rejected")
     if (failed.length > 0) {
       console.error(results)
       setSelected(failed)
-      throw new Error(`Couldn't link ${failed.map(({ title }) => title).join(", ")}. Try again.`)
+      await router.invalidate({ sync: true })
+      throw new Error(
+        `Couldn't confirm the link of ${failed.map(({ title }) => title).join(", ")}. A group that is still selected isn't linked yet: try again.`
+      )
     }
-    const [only] = selected
+    await router.invalidate({ sync: true })
+    const [only] = chosen
     appToast.success(
-      selected.length === 1 && only
+      chosen.length === 1 && only
         ? `${only.title} linked to ${exam.nameIt}.`
-        : `${selected.length} groups linked to ${exam.nameIt}.`
+        : `${chosen.length} groups linked to ${exam.nameIt}.`
     )
     onOpenChange(false)
   }
@@ -84,32 +93,47 @@ export function LinkGroupsDialog({ open, onOpenChange, exam, course }: LinkGroup
       title="Link groups"
       description={`Choose the groups about ${exam.nameIt} (${exam.examCode}).`}
       noun="selection"
-      dirty={selected.length > 0}
-      canSubmit={selected.length > 0}
-      submitLabel={selected.length > 1 ? `Link ${selected.length} groups` : "Link group"}
+      dirty={chosen.length > 0}
+      canSubmit={chosen.length > 0}
+      submitLabel={chosen.length > 1 ? `Link ${chosen.length} groups` : "Link group"}
       submitOnEnter={false}
-      onSubmit={submit}
+      onSubmit={async () => {
+        setLinking(true)
+        try {
+          await submit()
+        } finally {
+          setLinking(false)
+        }
+      }}
     >
-      {groups.failed ? (
-        <InlineAlert>Couldn't load the groups. Close this dialog and try again.</InlineAlert>
-      ) : (
-        <GroupPicker
-          searchId={ids.search}
-          groups={pickable}
-          selected={selected}
-          onToggle={toggle}
-          suggested={{ suggestions: suggested.data, failed: suggested.failed }}
-        />
-      )}
-      <label htmlFor={ids.only} className="flex cursor-pointer items-start gap-3">
-        <Checkbox id={ids.only} checked={onlyCourse} onCheckedChange={setOnlyCourse} className={checkboxControl} />
-        <span className="flex flex-col gap-0.5">
-          <span className="text-[13px] leading-5 font-medium text-(--pn-fg)">Only for {course.name}</span>
-          <span className="text-xs text-(--pn-fg-muted)">
-            For a group about this course's edition of an exam other courses have too.
+      <fieldset disabled={linking} className="contents">
+        {groups.failed ? (
+          <InlineAlert>Couldn't load the groups. Close this dialog and try again.</InlineAlert>
+        ) : (
+          <GroupPicker
+            searchId={ids.search}
+            groups={pickable}
+            selected={chosen}
+            onToggle={toggle}
+            suggested={{ suggestions: suggested.data, failed: suggested.failed }}
+          />
+        )}
+        <label htmlFor={ids.only} className="flex cursor-pointer items-start gap-3">
+          <Checkbox
+            id={ids.only}
+            checked={onlyCourse}
+            onCheckedChange={setOnlyCourse}
+            disabled={linking}
+            className={checkboxControl}
+          />
+          <span className="flex flex-col gap-0.5">
+            <span className="text-[13px] leading-5 font-medium text-(--pn-fg)">Only for {course.name}</span>
+            <span className="text-xs text-(--pn-fg-muted)">
+              For a group about this course's edition of an exam other courses have too.
+            </span>
           </span>
-        </span>
-      </label>
+        </label>
+      </fieldset>
     </FormDialog>
   )
 }

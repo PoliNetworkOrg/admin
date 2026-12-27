@@ -19,7 +19,7 @@ registerHooks({
 
 const { fakeGroupSuggestionsApi, resetFakeSuggestions } =
   await import("../src/features/group-suggestions/group-suggestions.fake.server.ts")
-const { decisionInput, linkExamInput } =
+const { decisionInput, linkExamInput, suggestionListInput } =
   await import("../src/features/group-suggestions/group-suggestions.validation.ts")
 const { CONFIDENCES, SOURCES, SUGGESTION_KINDS } = await import("../src/features/group-suggestions/types.ts")
 const { decideInChunks, filterSuggestions, groupSuggestions, outcomeSummary, SECTIONS, sectionOf } =
@@ -89,6 +89,17 @@ void test("a bulk decision answers every row, and says which failed and why", as
   assert.deepEqual(await api.reject({ ids: [exam.id] }), [{ id: exam.id, status: "failed", reason: "already_decided" }])
   const left = (await pending()).map((item) => item.id)
   assert.ok(!left.includes(exam.id) && left.includes(deleted.id))
+})
+
+void test("decided suggestions can be read by status, to learn how a call with no answer ended", async () => {
+  const [first, second] = (await pending()).filter(({ kind }) => kind === "exam")
+  await api.accept({ ids: [first.id] })
+  await api.reject({ ids: [second.id] })
+  const ids = async (filters) => (await api.list({ ...filters, limit: 500 })).items.map(({ id }) => id)
+  assert.deepEqual(await ids({ status: "accepted", group: first.group }), [first.id])
+  assert.ok((await ids({ status: "rejected" })).includes(second.id))
+  assert.ok(!(await ids({})).some((id) => id === first.id || id === second.id))
+  assert.ok(!suggestionListInput.safeParse({ status: "unchanged" }).success)
 })
 
 void test("linking by hand settles the suggestion, unlinking turns it down", async () => {

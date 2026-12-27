@@ -9,6 +9,7 @@ export type Suggestion = SuggestionPage["items"][number]
 export type SuggestionKind = Suggestion["kind"]
 export type SuggestionConfidence = Suggestion["confidence"]
 export type SuggestionSource = Suggestion["source"]
+export type SuggestionStatus = Suggestion["status"]
 export type SuggestedCourse = NonNullable<Suggestion["course"]>
 export type SuggestionFilters = Omit<ApiInput["groups"]["suggestions"]["list"], "cursor" | "limit">
 /** How one row of an accept or a reject ended. */
@@ -31,6 +32,7 @@ export type GroupRef = { platform: Platform; groupId: number }
 export type PickableGroup = { type: Platform; id: number; title: string }
 
 export const SUGGESTION_KINDS = everyMember<SuggestionKind>()(["exam", "label_course", "label", "hide", "no_reco"])
+export const SUGGESTION_STATUSES = everyMember<SuggestionStatus>()(["pending", "accepted", "rejected"])
 export const CONFIDENCES = everyMember<SuggestionConfidence>()(["exact", "high", "medium", "low"])
 export const SOURCES = everyMember<SuggestionSource>()(["matcher", "llm"])
 
