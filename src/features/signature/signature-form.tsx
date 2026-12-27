@@ -505,7 +505,7 @@ export function ContactFields(props: FieldsProps) {
           label: "Personal link",
           icon: Link2,
           optional: true,
-          hint: "A website or portfolio. A GitHub link gets its own icon.",
+          hint: "A website, portfolio or GitHub profile.",
           placeholder: "mariarossi.dev",
           inputMode: "url",
           maxLength: LIMITS.url,
@@ -1041,7 +1041,7 @@ function ColorField({
             This color is hard to read on a white message: pick a darker one.
           </span>
         ) : (
-          "Roles, icons and initials. The name takes a darker shade. With a color of your own, icons are gray."
+          "Your main role and the initials. The name takes a darker shade."
         )
       }
       error={error}

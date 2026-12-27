@@ -8,7 +8,6 @@ import {
   applyScope,
   checkLogoUrl,
   contrastOnWhite,
-  ICON_GRAY,
   iconUrl,
   initials,
   initialValues,
@@ -25,7 +24,6 @@ import {
   presetBlocked,
   ROLE_PRESETS,
   SCOPES,
-  SIGNATURE_COLORS,
   signatureContent,
   signatureHtml,
   signatureText,
@@ -249,7 +247,7 @@ void test("the content lists the roles with their mailboxes, then the contacts i
   )
   assert.deepEqual(
     allContacts(content).map((contact) => contact.label),
-    ["maria.rossi@polinetwork.org", "+39 333 123 4567", "LinkedIn", "@maria_rossi", "mariarossi.dev", "polinetwork.org"]
+    ["maria.rossi@polinetwork.org", "+39 333 123 4567", "polinetwork.org", "mariarossi.dev", "LinkedIn", "@maria_rossi"]
   )
   assert.equal(content.direct[1].href, "tel:+393331234567")
   assert.equal(content.logo, POLINETWORK_LOGO)
@@ -367,11 +365,11 @@ void test("logo format verification uses the image bytes rather than the address
 })
 
 void test("logos keep their proportions: square at the layout's size, wide ones capped in width", () => {
-  assert.deepEqual(logoDimensions({ ratio: 1 }, "side", "medium"), { width: 64, height: 64 })
-  assert.deepEqual(logoDimensions({ ratio: 1 }, "side", "small"), { width: 48, height: 48 })
+  assert.deepEqual(logoDimensions({ ratio: 1 }, "side", "medium"), { width: 72, height: 72 })
+  assert.deepEqual(logoDimensions({ ratio: 1 }, "side", "small"), { width: 54, height: 54 })
   assert.deepEqual(logoDimensions({ ratio: 1 }, "compact", "large"), { width: 50, height: 50 })
   assert.deepEqual(logoDimensions({ ratio: 2 }, "stacked", "medium"), { width: 88, height: 44 })
-  assert.deepEqual(logoDimensions({ ratio: 0.001 }, "side", "medium"), { width: 1, height: 64 })
+  assert.deepEqual(logoDimensions({ ratio: 0.001 }, "side", "medium"), { width: 1, height: 72 })
   assert.deepEqual(logoDimensions({ ratio: 6 }, "side", "medium"), { width: 160, height: 27 })
 })
 
@@ -437,41 +435,54 @@ void test("the HTML is email-safe in every layout and scope", () => {
   }
 })
 
-void test("contacts carry an icon, and networks show as badges that name themselves", () => {
-  const start = values("polinetwork", {
-    phone: "+39 333 123 4567",
-    linkedin: "maria-rossi",
-    telegram: "@maria_rossi",
-    personalLink: "github.com/mariarossi",
-  })
-  const content = signatureContent(start)
+void test("every contact, social or not, has the same quiet icon and its words", () => {
+  const start = pick(
+    values("polinetwork", {
+      phone: "+39 333 123 4567",
+      linkedin: "maria-rossi",
+      telegram: "@maria_rossi",
+      personalLink: "github.com/mariarossi",
+    }),
+    "lead-it"
+  )
+  const labels = [
+    "maria.rossi@polinetwork.org",
+    "+39 333 123 4567",
+    "polinetwork.org",
+    "GitHub",
+    "LinkedIn",
+    "@maria_rossi",
+  ]
   for (const layout of LAYOUTS) {
-    const html = signatureHtml(content, layout)
-    for (const icon of ["mail", "phone", "web", "linkedin", "telegram", "github"])
-      assert.equal(html.split(iconUrl(icon, POLINETWORK_BLUE)).length, 2, `${layout}: ${icon} shows once`)
-    for (const name of ["LinkedIn", "Telegram", "GitHub"])
-      assert.ok(html.includes(`alt="${name}"`), `${layout}: ${name} reads without its image`)
-    // An icon never ends a line without its text.
-    assert.match(html, /white-space:nowrap"><img [^>]+mail\.png[^>]+>&nbsp;&nbsp;<a /)
-    // Outlook crops an image taller than its line's exact height; a badge in a cell of its own is `display:block`.
-    for (const image of html.match(/<img [^>]*vertical-align[^>]*>/g)) assert.ok(/height="(\d+)"/.exec(image)[1] <= 18)
-
+    const html = signatureHtml(signatureContent(start), layout)
+    const icons = ["mail", "phone", "web", "github", "linkedin", "telegram"]
+    icons.forEach((icon, index) => {
+      assert.ok(existsSync(new URL(`../src/features/signature/icons/${icon}.png`, import.meta.url)))
+      assert.match(iconUrl(icon), /^https:\/\/raw\.githubusercontent\.com\/PoliNetworkOrg\/admin\/[0-9a-f]{40}\//)
+      // The icon and its words are one run, so a line never ends on an icon.
+      const run = html.split(`white-space:nowrap"><img src="${iconUrl(icon)}"`)
+      assert.equal(run.length, 2, `${layout}: ${icon} shows once`)
+      assert.equal(/^[^>]*>&nbsp;&nbsp;<a [^>]*>([^<]*)</.exec(run[1])?.[1], labels[index], `${layout}: ${icon}`)
+      assert.match(run[1], /^ width="14" height="14" alt=""/)
+    })
+    // Hierarchy: the accent is the main role's alone, and the contacts come last.
+    assert.equal(html.split(`color:${POLINETWORK_BLUE}`).length, 2, `${layout}: one thing in the accent`)
+    assert.ok(html.indexOf("Lead del team IT") < html.indexOf(iconUrl("mail")), `${layout}: contacts last`)
     const text = signatureHtml(signatureContent({ ...start, icons: false, logo: "none" }), layout)
     assert.doesNotMatch(text, /<img/, `${layout}: text only has no images`)
-    for (const label of ["LinkedIn", "@maria_rossi", "github.com/mariarossi"]) assert.ok(text.includes(`>${label}</a>`))
+    for (const label of labels) assert.ok(text.includes(`>${label}</a>`))
   }
 })
 
-void test("every suggested color has its icons, and any other color takes the gray ones", () => {
-  const file = (url) => new URL(`../${url.split("/").slice(6).join("/")}`, import.meta.url)
-  for (const color of [...SIGNATURE_COLORS.map((entry) => entry.hex), ICON_GRAY])
-    for (const icon of ["mail", "phone", "web", "linkedin", "telegram", "github"]) {
-      const url = iconUrl(icon, color)
-      assert.ok(url.includes(`/${color.slice(1)}/`))
-      assert.match(url, /^https:\/\/raw\.githubusercontent\.com\/PoliNetworkOrg\/admin\/[0-9a-f]{40}\//)
-      assert.ok(existsSync(file(url)), url)
-    }
-  assert.equal(iconUrl("mail", "#123456"), iconUrl("mail", ICON_GRAY))
+void test("only the first role stands out", () => {
+  const several = pick(values(), "vicepresidente", "lead-it", "admin")
+  const bold = (html) =>
+    [...html.matchAll(/<span style="[^"]*font-weight:bold[^"]*">([^<]*)</g)].map((found) => found[1])
+  for (const layout of LAYOUTS) {
+    assert.deepEqual(bold(signatureHtml(signatureContent(several), layout)), ["Maria Rossi", "Vicepresidente"])
+    const headline = signatureHtml(signatureContent({ ...several, headline: true }), layout)
+    assert.deepEqual(bold(headline), ["Vicepresidente", "Maria Rossi"], `${layout}: the one above the name`)
+  }
 })
 
 void test("the fullest signature fits Gmail's 10,000 characters", () => {

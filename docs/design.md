@@ -290,11 +290,11 @@ content, scaled down in a sandboxed `iframe`. Privacy mode can't reach inside a 
 data carries `data-private` and blurs.
 
 **Email signatures.** What the page produces follows the dashboard's restraint: hierarchy from size, weight and color
-alone. The name first, bold, in a dark shade of the accent; the roles in the accent; the organization, the mailboxes
-and the contacts smaller and quieter. Each contact has a small line icon in the accent, and LinkedIn, Telegram and
-GitHub are round badges (under the logo in Side, closing the contacts' line otherwise). The icons are PNGs drawn by
-`scripts/build-signature-icons.mjs` and linked at a fixed commit: mail clients show no SVG, and Outlook rounds no
-corners. No rules, bars or borders, and no glyph between items on a line (dots, pipes):
+alone. Color says who the person is, gray how to reach them. In order: the name, bold, largest, in a dark shade of the
+accent; the main role, bold, the one line in the accent; the other roles and the organization in plain gray; then,
+after a gap, the contacts, smaller, email and phone on one line, website and networks on the next. Every contact looks
+the same, networks included: a 14px line icon in the quietest gray, then its words; no badges, no brand colors. The
+icons are PNGs drawn by `scripts/build-signature-icons.mjs` and linked at a fixed commit: mail clients show no SVG. No rules, bars or borders, and no glyph between items on a line (dots, pipes):
 space sets them apart. A few lines tall, with the logo beside the text at the height of the block.
 
 <!-- /coderabbit-ai-generated:v1 -->
