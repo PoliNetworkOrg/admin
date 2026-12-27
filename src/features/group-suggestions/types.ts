@@ -11,6 +11,9 @@ export type SuggestionConfidence = Suggestion["confidence"]
 export type SuggestionSource = Suggestion["source"]
 export type SuggestionStatus = Suggestion["status"]
 export type SuggestedCourse = NonNullable<Suggestion["course"]>
+export type SuggestedExam = NonNullable<Suggestion["exam"]>
+/** A course that lists a suggested exam: what tells it apart from the others of the same name. */
+export type ExamCourse = SuggestedExam["courses"][number]
 export type SuggestionFilters = Omit<ApiInput["groups"]["suggestions"]["list"], "cursor" | "limit">
 /** How one row of an accept or a reject ended. */
 export type DecisionRow = Suggestions["acceptMany"][number]

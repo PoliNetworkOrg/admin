@@ -25,6 +25,8 @@ const { CONFIDENCES, SOURCES, SUGGESTION_KINDS } = await import("../src/features
 const {
   acceptedAny,
   decideInChunks,
+  examFactsText,
+  examPlaceText,
   filterSuggestions,
   groupSuggestions,
   outcomeSummary,
@@ -143,6 +145,30 @@ void test("suggestions are grouped by what they change, the surest first", async
       id
     )
   }
+})
+
+void test("an exam says which courses list it, and how", async () => {
+  const { exam } = await find("Analisi Matematica 1 (nuovo gruppo)", "exam")
+  assert.deepEqual(
+    exam.courses.map(({ courseCode, studyYears }) => [courseCode, studyYears]),
+    [
+      [531, [1]],
+      [514, [1]],
+      [507, [1]],
+    ]
+  )
+  assert.equal(examFactsText(exam), "10 CFU · BV or MI · In Italian")
+  assert.equal(examPlaceText({ level: "bachelor", studyYears: [1] }), "Bachelor’s, year 1")
+  assert.equal(examPlaceText({ level: "master", studyYears: [] }), "Master’s, elective")
+  assert.equal(examPlaceText({ level: null, studyYears: [1, 2, 3] }), "year 1, 2 or 3")
+  const course = { cfu: [5, 10], campuses: [], languages: ["en", "xx"] }
+  assert.equal(examFactsText({ courses: [course, { ...course, cfu: [10] }] }), "5 or 10 CFU · In English or xx")
+  assert.equal(examFactsText({ courses: [] }), "")
+
+  const items = await pending()
+  const aerospace = filterSuggestions(items, { ...everything, query: "ingegneria aerospaziale", section: "exam" })
+  assert.ok(aerospace.some((item) => item.exam.examCode === "054321"))
+  assert.ok(aerospace.every((item) => item.exam.courses.some(({ courseCode }) => courseCode === 514)))
 })
 
 void test("the search finds a suggestion by group, exam name, exam code and label", async () => {

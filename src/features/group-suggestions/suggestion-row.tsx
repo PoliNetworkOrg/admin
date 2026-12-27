@@ -15,6 +15,7 @@ import { isHttpUrl } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 import { ConfidenceMark } from "./confidence-mark"
+import { ExamProgrammes } from "./exam-programmes"
 import { courseName, type Decision, proposalOf, SOURCE, subjectOf, suggestionName } from "./suggestion-format"
 import type { Suggestion } from "./types"
 
@@ -93,6 +94,7 @@ export function SuggestionRow({
             </Chip>
           )}
         </p>
+        {exam && <ExamProgrammes exam={exam} tabIndex={tabIndex} />}
         <p className="text-[13px] leading-5 text-pretty text-(--pn-fg-muted) [overflow-wrap:anywhere]">
           <SensitiveDetails>{reason}</SensitiveDetails>
         </p>
