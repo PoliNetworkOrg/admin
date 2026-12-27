@@ -646,12 +646,12 @@ function LayoutPicker({
           <span
             aria-hidden
             data-private=""
-            className="relative block h-[112px] overflow-hidden border-b border-(--pn-line) bg-white"
+            className="relative block h-32 overflow-hidden border-b border-(--pn-line) bg-white"
           >
             <SignatureFrame
               title={`${LAYOUT_LABELS[layout]} layout`}
               html={previews[layout]}
-              css="html{overflow:hidden}body{margin:0;padding:16px 20px;width:max-content}"
+              css="html{overflow:hidden}body{padding:16px 20px;width:max-content;transform-origin:0 0}"
               tabIndex={-1}
               onRender={fitThumbnail}
               className="pointer-events-none absolute inset-0 size-full border-0"
@@ -676,17 +676,15 @@ function LayoutPicker({
 }
 
 /**
- * Scales a thumbnail to its card: half size, or less for a signature wider than that. Its lines stay laid out as at
- * full size: `zoom` inside the frame, not a transform. It sits in the middle of the height.
+ * Scales a thumbnail to its card, at most to 0.55, in the middle of its height. A transform rather than `zoom`, which
+ * rounds every line's height and would cut the last one.
  */
 function fitThumbnail(frame: HTMLIFrameElement) {
-  const page = frame.contentDocument
-  if (!page?.body || frame.clientWidth === 0) return
-  page.documentElement.style.zoom = "1"
-  const { width, height } = page.body.getBoundingClientRect()
-  const zoom = Math.min(0.55, frame.clientWidth / width, frame.clientHeight / height)
-  page.documentElement.style.zoom = String(zoom)
-  page.body.style.marginTop = `${Math.max(0, (frame.clientHeight / zoom - height) / 2)}px`
+  const body = frame.contentDocument?.body
+  if (!body || frame.clientWidth === 0) return
+  const { offsetWidth: width, offsetHeight: height } = body
+  const scale = Math.min(0.55, frame.clientWidth / width, frame.clientHeight / height)
+  body.style.transform = `translateY(${Math.max(0, (frame.clientHeight - height * scale) / 2)}px) scale(${scale})`
 }
 
 /**

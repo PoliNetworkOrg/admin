@@ -102,7 +102,7 @@ export const SIGNATURE_COLORS = [
  * The commit of this repository the icons are linked at (scripts/build-signature-icons.mjs draws them). A fixed one:
  * a signature stays in people's mail for years, and must keep showing what it was made with.
  */
-const ICONS_COMMIT = "6d6dd0a4440cb25b31cb20cde73c618766d333f6"
+const ICONS_COMMIT = "98ade67927476dc0f485d783fb86b1710fe7d195"
 
 type IconName = "mail" | "phone" | "web" | "linkedin" | "telegram" | "github"
 
@@ -870,7 +870,9 @@ const TYPE = {
   eyebrow: { size: 10, line: 14 },
 } satisfies Record<string, { size: number; line: number }>
 
-function text(type: { size: number; line: number }, color: string, extra: Record<string, string | number> = {}) {
+type LineType = { size: number; line: number }
+
+function text(type: LineType, color: string, extra: Record<string, string | number> = {}) {
   return css({
     fontFamily: FONT,
     fontSize: `${type.size}px`,
@@ -893,7 +895,9 @@ function link(contact: Contact, color: string) {
  * Space between items on one line, in place of a separator glyph. The plain space at the end is where a narrow
  * screen breaks the line.
  */
-const GAP = "&nbsp;&nbsp;&nbsp; "
+const GAP = "&nbsp;&nbsp;&nbsp;&nbsp; "
+/** A mailbox stands closer to the role or organization it belongs to. */
+const MAILBOX_GAP = "&nbsp;&nbsp; "
 
 function inline(items: string[]) {
   return items.join(GAP)
@@ -914,12 +918,17 @@ function roleLabel(role: RoleItem, content: SignatureContent) {
 /** A role, with its mailbox beside it in a smaller, quieter type. */
 function roleHtml(role: RoleItem, content: SignatureContent) {
   const label = roleLabel(role, content)
-  return role.mailbox ? `${label}&nbsp;&nbsp; ${link(role.mailbox, MUTED)}` : label
+  return role.mailbox ? `${label}${MAILBOX_GAP}${link(role.mailbox, MUTED)}` : label
 }
 
-function row(cell: string, paddingTop = 0) {
-  const padding = paddingTop ? `padding:${paddingTop}px 0 0 0;` : "padding:0;"
-  return `<tr><td style="${padding}">${cell}</td></tr>`
+/**
+ * A row. A line of text gives its `type`, which the cell carries too: the spaces between items belong to the cell, and
+ * would otherwise be as wide as the client's own font makes them. A row holding an image or a table gives none, or
+ * Outlook would cut it to the line's height.
+ */
+function row(cell: string, paddingTop = 0, type?: LineType) {
+  const padding = paddingTop ? `padding:${paddingTop}px 0 0 0` : "padding:0"
+  return `<tr><td style="${type ? `${padding};${text(type, TEXT)}` : padding}">${cell}</td></tr>`
 }
 
 function table(rows: string, style = "") {
@@ -937,16 +946,18 @@ function eyebrowRow(content: SignatureContent) {
         letterSpacing: "1px",
         textTransform: "uppercase",
       })
-    )
+    ),
+    0,
+    TYPE.eyebrow
   )
 }
 
 /** The organization, with the eyebrow's mailbox beside it: the office above the name writes from there. */
 function organizationLine(content: SignatureContent) {
-  return inline([
+  return [
     ...(content.organization ? [span(escapeHtml(content.organization), text(TYPE.role, TEXT))] : []),
     ...(content.eyebrow?.mailbox ? [link(content.eyebrow.mailbox, MUTED)] : []),
-  ])
+  ].join(MAILBOX_GAP)
 }
 
 const ICONS = new Map<Contact["kind"], IconName>([
@@ -963,14 +974,15 @@ const ICON = 14
 
 /**
  * A contact with its icon before it. The icon says nothing the text doesn't, so its `alt` is empty. The two are one
- * unbreakable run: on a narrow screen the icon moves to the next line with its text.
+ * unbreakable run: on a narrow screen the icon moves to the next line with its text. `nobr` says so to the clients that
+ * ignore `white-space` (Outlook on Windows, Samsung Email, Gmail's apps with other accounts).
  */
 function contactHtml(contact: Contact, content: SignatureContent) {
   const label = link(contact, TEXT)
   const icon = content.icons ? ICONS.get(contact.kind) : undefined
   if (!icon) return label
   const image = `<img src="${iconUrl(icon)}" width="${ICON}" height="${ICON}" alt="" style="vertical-align:middle;width:${ICON}px;height:${ICON}px;border:0">`
-  return span(`${image}&nbsp;&nbsp;${label}`, "white-space:nowrap")
+  return `<nobr style="white-space:nowrap">${image}&nbsp;&nbsp;${label}</nobr>`
 }
 
 /**
@@ -992,11 +1004,11 @@ function organizationGap(content: SignatureContent) {
 
 /** The text column the side and stacked layouts share: eyebrow, name, roles, organization, contacts. */
 function details(content: SignatureContent) {
-  const rows = [eyebrowRow(content), row(nameHtml(content, TYPE.name), content.eyebrow ? 2 : 0)]
-  content.roles.forEach((role, index) => rows.push(row(roleHtml(role, content), index === 0 ? 2 : 0)))
+  const rows = [eyebrowRow(content), row(nameHtml(content, TYPE.name), content.eyebrow ? 2 : 0, TYPE.name)]
+  content.roles.forEach((role, index) => rows.push(row(roleHtml(role, content), index === 0 ? 2 : 0, TYPE.role)))
   const organization = organizationLine(content)
-  if (organization) rows.push(row(organization, organizationGap(content)))
-  contactLines(content).forEach((line, index) => rows.push(row(line, index === 0 ? 12 : 2)))
+  if (organization) rows.push(row(organization, organizationGap(content), TYPE.role))
+  contactLines(content).forEach((line, index) => rows.push(row(line, index === 0 ? 12 : 2, TYPE.small)))
   return table(rows.join(""))
 }
 
@@ -1016,9 +1028,9 @@ function compactDetails(content: SignatureContent) {
   const contacts = inline(allContacts(content).map((contact) => contactHtml(contact, content)))
   return table(
     eyebrowRow(content) +
-      row(head, content.eyebrow ? 2 : 0) +
-      (where ? row(where, 1) : "") +
-      (contacts ? row(contacts, 4) : "")
+      row(head, content.eyebrow ? 2 : 0, TYPE.compactName) +
+      (where ? row(where, 1, TYPE.small) : "") +
+      (contacts ? row(contacts, 4, TYPE.small) : "")
   )
 }
 
@@ -1063,7 +1075,7 @@ function monogramHtml(letters: string, color: string, layout: Layout, size: Logo
   const side = monogramSize(layout, size)
   const font = Math.round(side * (letters.length > 1 ? 0.36 : 0.44))
   const style = text({ size: font, line: side }, "#ffffff", { fontWeight: "bold", letterSpacing: "0.5px" })
-  return `<table cellpadding="0" cellspacing="0" border="0" role="presentation" style="border-collapse:separate"><tr><td width="${side}" height="${side}" align="center" valign="middle" bgcolor="${color}" style="width:${side}px;height:${side}px;background-color:${color};border-radius:${Math.round(side * 0.24)}px;text-align:center;vertical-align:middle;${style}">${escapeHtml(letters)}</td></tr></table>`
+  return `<table cellpadding="0" cellspacing="0" border="0" role="presentation" style="border-collapse:separate"><tr><td width="${side}" height="${side}" align="center" valign="middle" bgcolor="${color}" style="width:${side}px;min-width:${side}px;height:${side}px;background-color:${color};border-radius:${Math.round(side * 0.24)}px;text-align:center;vertical-align:middle;${style}">${escapeHtml(letters)}</td></tr></table>`
 }
 
 function markHtml(content: SignatureContent, layout: Layout) {
@@ -1072,11 +1084,11 @@ function markHtml(content: SignatureContent, layout: Layout) {
   return null
 }
 
-/** The logo beside the text, aligned with the name. */
+/** The logo beside the text. Both cells have one top padding: Outlook on Windows gives a row's cells the largest. */
 function besideMark(mark: string, column: string, gap: number) {
   return table(
     `<tr><td valign="top" style="padding:2px ${gap}px 0 0;vertical-align:top">${mark}</td>` +
-      `<td valign="top" style="padding:0;vertical-align:top">${column}</td></tr>`
+      `<td valign="top" style="padding:2px 0 0 0;vertical-align:top">${column}</td></tr>`
   )
 }
 

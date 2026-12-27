@@ -474,6 +474,17 @@ void test("every contact, social or not, has the same quiet icon and its words",
   }
 })
 
+void test("every line sets its cell's font, so the spaces between items don't follow the client's", () => {
+  const signature = { ...pick(values(), "vicepresidente", "lead-it"), headline: true, phone: "+39 333 123 4567" }
+  for (const layout of LAYOUTS) {
+    const html = signatureHtml(signatureContent(signature), layout)
+    for (const [, style, first] of html.matchAll(/<td style="([^"]*)">(<\w+)/g)) {
+      const line = first !== "<img" && first !== "<table"
+      assert.equal(style.includes("font-size:"), line, `${layout}: ${style}`)
+    }
+  }
+})
+
 void test("only the first role stands out", () => {
   const several = pick(values(), "vicepresidente", "lead-it", "admin")
   const bold = (html) =>
