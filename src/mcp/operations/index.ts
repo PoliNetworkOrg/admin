@@ -47,6 +47,10 @@ export const OPERATIONS: readonly Operation[] = [
 export const MCP_EXCLUDED = {
   "src/features/telegram/moderation/moderation.functions.ts#getModerationOpenCounts":
     "The counts on the browser's Moderation tabs; telegram.moderation.open returns them with the cards.",
+  "src/features/group-suggestions/group-suggestions.functions.ts#getSuggestionsPendingCount":
+    "The navigation's counter; labels.suggestions.list returns the suggestions themselves.",
+  "src/features/group-suggestions/exam-links.functions.ts#getLinkableGroups":
+    "Titles for the browser's group picker; labels.groups.list lists every group with its labels.",
   "src/features/acknowledgements/acknowledgements.functions.ts#getAcknowledgementPeople":
     "People's names as suggestions for the browser's Ringraziamenti name field; people.persons.list lists People records.",
   "src/features/association-portal/portal.functions.ts#getPortal":

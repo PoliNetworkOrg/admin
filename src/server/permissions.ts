@@ -67,6 +67,20 @@ export function canModerateTelegram(permissions: readonly string[]) {
 }
 
 /**
+ * The permissions behind the suggestions about groups (labels and exam links, hiding on each platform): whoever holds
+ * one of them reviews the ones it covers.
+ */
+export const SUGGESTION_PERMISSIONS = [
+  "groups:labels:write",
+  "tg:groups:manage",
+  "wa:groups:manage",
+] as const satisfies readonly Permission[]
+
+export function canReviewSuggestions(permissions: readonly string[]) {
+  return SUGGESTION_PERMISSIONS.some((permission) => hasPermission(permissions, permission))
+}
+
+/**
  * Whether these permissions open the dashboard: `admin:access` for the full dashboard, or `people:self` alone for the
  * restricted view (My area, plus Capo Admin or a team page when the person's record gives them that role). Without
  * either, a draft assignment or a delega to rectify still opens Regolamenti (`loadAccess` asks the backend).

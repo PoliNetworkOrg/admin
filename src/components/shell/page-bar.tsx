@@ -415,8 +415,8 @@ export function Toolbar({ lead, search, filters, count }: ToolbarProps) {
       className={cn(
         "flex w-full min-w-0 flex-wrap items-center gap-2.5 max-shell:gap-2",
         // Below 760px a segmented control takes the rest of its row (basis 0, so it never wraps alone), its segments
-        // share that width, and it scrolls sideways rather than overflow.
-        "max-shell:[&_[role=group]]:max-w-full max-shell:[&_[role=group]]:min-w-0 max-shell:[&_[role=group]]:flex-1 max-shell:[&_[role=group]]:basis-0 max-shell:[&_[role=group]]:overflow-x-auto max-shell:[&_[role=group]]:[scrollbar-width:none] max-shell:[&_[role=group]>*]:flex-[1_0_auto] max-shell:[&_[role=group]>*]:gap-1 max-shell:[&_[role=group]>*]:px-2"
+        // share that width, and it scrolls sideways rather than overflow. A combobox's field has the same role and keeps its own layout.
+        "max-shell:[&_[role=group]:not([data-slot^=input-group])]:max-w-full max-shell:[&_[role=group]:not([data-slot^=input-group])]:min-w-0 max-shell:[&_[role=group]:not([data-slot^=input-group])]:flex-1 max-shell:[&_[role=group]:not([data-slot^=input-group])]:basis-0 max-shell:[&_[role=group]:not([data-slot^=input-group])]:overflow-x-auto max-shell:[&_[role=group]:not([data-slot^=input-group])]:[scrollbar-width:none] max-shell:[&_[role=group]:not([data-slot^=input-group])>*]:flex-[1_0_auto] max-shell:[&_[role=group]:not([data-slot^=input-group])>*]:gap-1 max-shell:[&_[role=group]:not([data-slot^=input-group])>*]:px-2"
       )}
     >
       {lead}
