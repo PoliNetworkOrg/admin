@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils"
 import { fieldControl } from "./form-field"
 import { buttonMotion, floatingMotion, raisedSurface } from "./motion"
 import { SelectField } from "./select-field"
+import { Sensitive } from "./sensitive"
 
 const MONTHS = {
   en: [
@@ -124,11 +125,11 @@ export function DateField({
       >
         <CalendarIcon aria-hidden className="text-(--pn-fg-muted)" />
         <span className={cn("tabular-nums", !selected && "text-(--pn-fg-subtle)")}>
-          {selected
-            ? locale === "it"
-              ? italianDay(selected)
-              : formatDate(selected, "local")
-            : (placeholder ?? copy.choose)}
+          {selected ? (
+            <Sensitive>{locale === "it" ? italianDay(selected) : formatDate(selected, "local")}</Sensitive>
+          ) : (
+            (placeholder ?? copy.choose)
+          )}
         </span>
       </PopoverTrigger>
       <PopoverContent

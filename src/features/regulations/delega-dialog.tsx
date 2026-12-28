@@ -10,6 +10,7 @@ import {
   RadioCard,
   RadioCardGroup,
   SelectField,
+  Sensitive,
   Spinner,
 } from "@/components/primitives"
 import { SearchField } from "@/components/shell"
@@ -19,8 +20,8 @@ import { cn } from "@/lib/utils"
 import { todayInRome } from "./regulations-format"
 import { failureMessage, useLoaded, useRefreshAfter } from "./regulations-hooks"
 import { createDelega } from "./regulations-rectify.functions"
-import type { DocumentInfo } from "./regulations.contract"
 import { searchRegulationUsers } from "./regulations.functions"
+import type { DocumentInfo } from "./regulations.types"
 
 const ALL = "__all__"
 
@@ -121,8 +122,14 @@ export function DelegaDialog({
                 <RadioCard
                   key={user.id}
                   value={user.id}
-                  label={user.name}
-                  description={user.email ? <span className="font-mono">{user.email}</span> : undefined}
+                  label={<Sensitive>{user.name}</Sensitive>}
+                  description={
+                    user.email ? (
+                      <span className="font-mono">
+                        <Sensitive>{user.email}</Sensitive>
+                      </span>
+                    ) : undefined
+                  }
                 />
               ))}
             </RadioCardGroup>

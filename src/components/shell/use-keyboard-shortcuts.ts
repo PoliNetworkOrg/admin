@@ -11,22 +11,22 @@ function isTypingTarget(target: EventTarget | null) {
   )
 }
 
-/** One instance, in the shell: ⌘K / Ctrl+K toggles the palette, `/` focuses the page search. */
-export function useKeyboardShortcuts(onTogglePalette: () => void) {
+/** One instance, in the shell: ⌘K / Ctrl+K toggles the search, `/` focuses the page search. */
+export function useKeyboardShortcuts(onToggleSearch: () => void) {
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.defaultPrevented || event.isComposing) return
 
-      if (document.querySelector('[role="dialog"]:not([data-command-palette]), [role="alertdialog"]')) return
+      if (document.querySelector('[role="dialog"]:not([data-search-overlay]), [role="alertdialog"]')) return
 
       if (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey) {
         event.preventDefault()
-        onTogglePalette()
+        onToggleSearch()
         return
       }
 
       if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return
-      if (isTypingTarget(event.target) || document.querySelector("[data-command-palette]")) return
+      if (isTypingTarget(event.target) || document.querySelector("[data-search-overlay]")) return
       const search = document.querySelector<HTMLInputElement>(PAGE_SEARCH_SELECTOR)
       if (!search) return
       event.preventDefault()
@@ -36,5 +36,5 @@ export function useKeyboardShortcuts(onTogglePalette: () => void) {
 
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
-  }, [onTogglePalette])
+  }, [onToggleSearch])
 }

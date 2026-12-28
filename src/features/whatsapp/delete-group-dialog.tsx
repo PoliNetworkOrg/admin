@@ -35,7 +35,7 @@ export function DeleteWhatsappGroupDialog({
       })
     }
     await onDeleted()
-    appToast.success(`${group.title} deleted.`)
+    appToast.success(<>{group.title} deleted.</>)
   }
 
   return (

@@ -9,9 +9,8 @@ import { hasPermission } from "@/server/permissions"
 export const getTelegramUsers = createServerFn()
   .middleware([adminMiddleware])
   .handler(async ({ context }) => {
-    const result = await context.backend.tg.users.getAll.query()
-    if (result.error) throw new Error(result.error)
-    return result.users ?? []
+    const { loadTelegramUsers } = await import("./users-cache.server")
+    return [...(await loadTelegramUsers(context)).users]
   })
 
 export const telegramUserLookupInput = z.discriminatedUnion("by", [

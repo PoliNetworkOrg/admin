@@ -40,7 +40,7 @@ export function LeaveGroupDialog({ open, onOpenChange, group, onLeft, finalFocus
     if (result.error === "NOT_FOUND") {
       appToast.warning("The bot left the group, but its database record was already missing.")
     } else {
-      appToast.success(`Left ${group.title}.`)
+      appToast.success(<>Left {group.title}.</>)
     }
   }
 

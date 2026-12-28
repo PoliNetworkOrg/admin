@@ -1,178 +1,222 @@
 import { z } from "zod"
 
-const text = z.string().trim().max(20000)
-const reason = z.string().trim().min(1).max(4000)
-export const httpUrl = z
-  .url()
-  .max(2048)
-  .refine((s) => /^https?:\/\//i.test(s), "Usa un link HTTP o HTTPS")
+import type { ApiInput, ApiOutput } from "@/lib/api/types"
+
+import { everyMember } from "../../lib/api/every-member.ts"
+
+/*
+ * The backend's `associationPortal` and `associationEvents` routers (`@polinetwork/backend`): the responses are typed by
+ * the client, so only what the dashboard itself checks is written here. The input schemas validate every server
+ * function's input before it reaches the backend, and the action lists decide which server function may send which
+ * command; each one is checked against `AppRouter` at compile time, so a change to the backend's inputs fails
+ * compilation here.
+ */
+
+type PortalOutput = ApiOutput["associationPortal"]
+type PortalInput = ApiInput["associationPortal"]
+type EventsOutput = ApiOutput["associationEvents"]
+type EventsInput = ApiInput["associationEvents"]
+
+export type Dashboard = PortalOutput["list"]
+/**
+ * An association in the dashboard's list. `deletedAt`: deleted by the Direttivo, so only approvers still see it, and may
+ * restore it; `mergedInto`: the association it was merged into, for one deleted that way.
+ */
+export type Summary = Dashboard["associations"][number]
+/** A request in the dashboard's list, with its association. */
+export type DashboardRequest = Dashboard["requests"][number]
+export type Directory = PortalOutput["directory"]
+export type DirectoryEntry = Directory[number]
+/**
+ * Politecnico's courses, as the profile editor offers them: those still offered (`active`) and those no longer offered
+ * that a profile the viewer can see lists, which stay on it but cannot be chosen again. The campuses are those of the
+ * courses still offered.
+ */
+export type CourseCatalogue = PortalOutput["courses"]
+/**
+ * A Politecnico course. `regulation`, as in People: "96/23" for the current courses, "270" for the older ones, kept until
+ * their students finish. A profile refers to the degree: codes with the same name, level and school are one degree.
+ */
+export type CatalogueCourse = CourseCatalogue["courses"][number]
+/** Where applicants can write to PoliNetwork, set by the Direttivo: none until set. */
+export type SupportContacts = PortalOutput["supportContacts"]
+export type Detail = PortalOutput["get"]
+export type Profile = Detail["profile"]
+export type Request = Detail["requests"][number]
+export type AccessVerification = NonNullable<Request["verification"]>
+export type RequesterIdentity = NonNullable<Request["requesterIdentity"]>
+export type Member = Detail["members"][number]
+/** An entry of the association's history. */
+export type Event = Detail["events"][number]
+export type Invitation = PortalOutput["invitation"]
+export type Role = Member["role"]
+export type LinkPlatform = Profile["links"][number]["platform"]
+/**
+ * An association's contact by function, with a visibility. Not to be confused with Recapiti (`supportContactsSchema`),
+ * PoliNetwork's own contacts for applicants. The backend adds `stale` where it lists them: its linked representative
+ * stopped representing the association.
+ */
+export type Contact = Omit<Detail["contacts"][number], "stale">
+/** A contact in the profile: the public ones, published with it. */
+export type PublicContact = Profile["contacts"][number]
+export type ContactFunction = Contact["function"]
+/**
+ * `public`: on the website, in the profile, reviewed with it. `associations`: also the representatives of every active
+ * association, in the portal directory. `polinetwork`: only the association's own representatives and the Direttivo.
+ */
+export type ContactVisibility = Contact["visibility"]
+/** Whether the association is open to collaborations, and the contact other associations write to (any visibility). */
+export type Collaboration = Detail["collaboration"]
+/**
+ * The guided handover (backend#281): an outgoing responsible hands the association over in three steps, a successor, the
+ * personal contacts reviewed and the open work checked. It never changes a representation by itself. `outgoingSub`: the
+ * responsible who started it, the only one who confirms, completes or cancels it (besides the Direttivo).
+ */
+export type Handover = NonNullable<Detail["handover"]>
+/** For the outgoing responsible only, computed on read. */
+export type HandoverChecklist = NonNullable<Detail["handoverChecklist"]>
+/** The steps `handoverConfirm` records. */
+export type HandoverStep = Extract<PortalInput["command"], { action: "handoverConfirm" }>["step"]
+export const handoverSteps = everyMember<HandoverStep>()(["contacts", "openItems"])
+/**
+ * What needs the account's attention across every association they deal with ("Da fare"), computed from current state on
+ * every call, sorted by urgency, then `at`, then name. `counters` only for approvers, each only with the permission
+ * that reviews its queue: a counter that is absent has no tile.
+ */
+export type Home = PortalOutput["home"]
+export type HomeItem = Home["items"][number]
+export type HomeItemKind = HomeItem["kind"]
+/** "action": someone waits on this account. "todo": unfinished work. "info": no action needed. */
+export type HomeUrgency = HomeItem["urgency"]
+export type HomeCounters = NonNullable<Home["counters"]>
+
+const storedText = (schema: z.ZodType<string, string>) =>
+  schema.refine(
+    (value) => !value.includes("\u0000") && !/[\uD800-\uDFFF]/u.test(value),
+    "Il testo contiene un carattere non valido"
+  )
+const text = storedText(z.string().trim().max(20000))
+const reason = storedText(z.string().trim().min(1).max(4000))
+export const httpUrl = storedText(z.url().max(2048)).refine((s) => /^https?:\/\//i.test(s), "Usa un link HTTP o HTTPS")
+export const LINK_PLATFORMS = everyMember<LinkPlatform>()([
+  "website",
+  "facebook",
+  "instagram",
+  "tiktok",
+  "x",
+  "youtube",
+  "telegram",
+  "linkedin",
+  "spotify",
+  "twitch",
+  "other",
+])
 export const linkSchema = z.object({
-  platform: z.enum([
-    "website",
-    "facebook",
-    "instagram",
-    "tiktok",
-    "x",
-    "youtube",
-    "telegram",
-    "linkedin",
-    "spotify",
-    "twitch",
-    "other",
-  ]),
-  label: z.string().trim().min(1).max(100),
+  platform: z.enum(LINK_PLATFORMS),
+  label: storedText(z.string().trim().min(1).max(100)),
   url: httpUrl,
 })
-/** A catalogue key: `didattica.<school>.<level>.<course>` for a programme (as in the group labels), a word for a campus. */
-export const catalogueSlug = z
-  .string()
-  .trim()
-  .min(1)
-  .max(160)
-  .regex(/^[a-z0-9-]+(\.[a-z0-9-]+)*$/, "Use lowercase letters, digits, dashes and dots")
-export const catalogueKind = z.enum(["programme", "campus"])
-export const catalogueEntrySchema = z.object({
-  kind: catalogueKind,
-  slug: catalogueSlug,
-  nameIt: z.string().trim().min(1).max(200),
-  nameEn: z.string().trim().min(1).max(200),
-  active: z.boolean(),
-})
-export const contactFunction = z.enum(["presidency", "events", "collaborations", "communications", "other"])
-/** `public`: on the website after review; `associations`: other active associations' representatives; `polinetwork`: the association itself and operators. */
-export const contactVisibility = z.enum(["public", "associations", "polinetwork"])
+export const MAX_PROFILE_COURSES = 20
+export const MAX_PROFILE_CAMPUSES = 6
+export const contactFunction = z.enum(
+  everyMember<ContactFunction>()(["presidency", "events", "collaborations", "communication", "other"])
+)
+export const contactVisibility = z.enum(everyMember<ContactVisibility>()(["public", "associations", "polinetwork"]))
 export const contactSchema = z.object({
+  /** Chosen by the client, stable across edits. */
   id: z.uuid(),
   function: contactFunction,
-  label: z.string().trim().min(1).max(100),
+  label: storedText(z.string().trim().min(1).max(80)),
   email: z.email().max(320),
-  // Personal data: optional, and shown with a privacy notice when entered.
-  name: z.string().trim().max(120).default(""),
-  phone: z
-    .string()
-    .trim()
-    .max(40)
-    .regex(/^[+0-9 ()./-]*$/, "Use digits, spaces and + ( ) . / -")
-    .default(""),
+  // Personal data, optional: never in the history or the audit.
+  name: storedText(z.string().trim().max(120)).default(""),
+  /** Free text: digits, spaces, + ( ) -, which the contact dialog checks. */
+  phone: storedText(z.string().trim().max(32)).default(""),
   visibility: contactVisibility,
-  // The representative a personal contact refers to; flagged for update once they lose access.
-  holderSub: z.string().max(200).nullable().default(null),
-})
-export const publicContactSchema = contactSchema.extend({ visibility: z.literal("public") })
+  /** The representative the contact refers to: an active one when saved, flagged `stale` once they stop representing. */
+  linkedSub: z.string().min(1).max(200).nullable().default(null),
+}) satisfies z.ZodType<Contact>
+export const publicContactSchema = contactSchema.extend({
+  visibility: z.literal("public"),
+}) satisfies z.ZodType<PublicContact>
+export const MAX_PUBLIC_CONTACTS = 10
+export const MAX_OTHER_CONTACTS = 20
 export const profileSchema = z.object({
-  name: z.string().trim().min(1).max(200),
-  acronym: z.string().trim().max(50),
+  name: storedText(z.string().trim().min(1).max(200)),
+  acronym: storedText(z.string().trim().max(50)),
   descriptionIt: text,
   descriptionEn: text,
   logo: httpUrl.nullable(),
   email: z.union([z.literal(""), z.email().max(320)]),
   links: z.array(linkSchema).max(30),
-  // Added after the first release: absent on older records and responses, hence the defaults.
-  programmes: z.array(catalogueSlug).max(40).default([]),
-  campuses: z.array(catalogueSlug).max(20).default([]),
+  // Courses and campuses: defaults, for a form or a tab that leaves them out.
+  /** Polimi course codes (`polimi_courses.code`), at most 20, no duplicates. Empty when `crossProgramme`. */
+  courses: z
+    .array(z.number().int().positive())
+    .max(MAX_PROFILE_COURSES)
+    .refine((values) => new Set(values).size === values.length, "List each course once")
+    .default([]),
+  /** True when the association refers to every course: `courses` must then be empty. */
   crossProgramme: z.boolean().default(false),
-  contacts: z.array(publicContactSchema).max(20).default([]),
+  /** Campus names exactly as in `polimi_courses.campuses`, at most 6, no duplicates. */
+  campuses: z
+    .array(z.string().min(1).max(64))
+    .max(MAX_PROFILE_CAMPUSES)
+    .refine((values) => new Set(values).size === values.length, "List each campus once")
+    .default([]),
+  /** Public contacts, at most 10. */
+  contacts: z.array(publicContactSchema).max(MAX_PUBLIC_CONTACTS).default([]),
 })
-export const requestStatus = z.enum(["draft", "submitted", "changes", "approved", "rejected", "withdrawn"])
-export const roleSchema = z.enum(["responsible", "collaborator"])
-export const memberSchema = z.object({ sub: z.string(), name: z.string(), role: roleSchema, active: z.boolean() })
-export const requestSchema = z.object({
-  id: z.uuid(),
-  redirectId: z.uuid().nullable().default(null),
-  kind: z.enum(["registration", "access", "membership", "content"]),
-  status: requestStatus,
-  by: z.string(),
-  byName: z.string(),
-  explanation: z.string(),
-  response: z.string(),
-  profile: profileSchema.nullable(),
-  targetSub: z.string().nullable(),
-  targetName: z.string().nullable(),
-  targetEmail: z.string().default(""),
-  role: roleSchema,
-  email: z.string(),
-  remove: z.boolean(),
-  accepted: z.boolean(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
-  decidedBy: z.string().nullable(),
+export const roleSchema = z.enum(everyMember<Role>()(["responsible", "collaborator"]))
+/**
+ * A profile as `save` and `publish` send it. A dashboard tab opened before courses, or contacts, existed leaves
+ * them out: they reach the backend left out, which keeps the association's current ones. An empty list clears them.
+ */
+export const profileInputSchema = profileSchema.extend({
+  courses: profileSchema.shape.courses.removeDefault().optional(),
+  crossProgramme: profileSchema.shape.crossProgramme.removeDefault().optional(),
+  campuses: profileSchema.shape.campuses.removeDefault().optional(),
+  contacts: profileSchema.shape.contacts.removeDefault().optional(),
 })
-export const eventSchema = z.object({
-  requestId: z.uuid().optional(),
-  id: z.uuid(),
-  at: z.string(),
-  actor: z.string(),
-  action: z.string(),
-  detail: z.string(),
-})
-/** A guided change of responsible, opened by the outgoing one. Absent when none is in progress. */
-export const handoverSchema = z.object({
-  id: z.uuid(),
-  startedAt: z.string(),
-  startedBy: z.string(),
-  startedByName: z.string(),
-  /** Another active responsible exists, so the outgoing one can complete it. */
-  successorReady: z.boolean(),
-  /** Contacts with personal data or linked to the outgoing responsible, not yet confirmed. */
-  contactsToReview: z.array(z.uuid()),
-  confirmedContacts: z.array(z.uuid()),
-})
-export const summarySchema = z.object({
-  id: z.uuid(),
-  name: z.string(),
-  status: z.enum(["pending", "active", "suspended", "archived"]),
-  registered: z.boolean(),
-  published: z.boolean(),
-  role: roleSchema.nullable(),
-  pending: z.number(),
-  unrepresented: z.boolean(),
-  /** A handover is in progress (shown to representatives and operators). */
-  handover: z.boolean().default(false),
-})
-export const detailSchema = summarySchema.extend({
-  revision: z.number().int(),
-  profile: profileSchema,
-  publishedProfile: profileSchema.nullable(),
-  /** Non-public contacts; empty for anyone who is not a representative or an operator. */
-  contacts: z.array(contactSchema).default([]),
-  /** Contacts (public or not) whose linked representative no longer has access. */
-  staleContacts: z.array(z.uuid()).default([]),
-  collaboration: z
-    .object({ open: z.boolean(), contactId: z.uuid().nullable() })
-    .default({ open: false, contactId: null }),
-  handoverState: handoverSchema.nullable().default(null),
-  members: z.array(memberSchema),
-  requests: z.array(requestSchema),
-  events: z.array(eventSchema),
-  notes: z.string().nullable(),
-  canEdit: z.boolean(),
-  canSubmit: z.boolean(),
-  canManage: z.boolean(),
-  operator: z.boolean(),
-})
-export const dashboardSchema = z.object({
-  operator: z.boolean(),
-  associations: z.array(summarySchema),
-  requests: z.array(requestSchema.extend({ associationId: z.uuid(), associationName: z.string() })),
-})
-export const directoryEntrySchema = z.object({
-  id: z.uuid(),
-  name: z.string(),
-  revision: z.number(),
-  acronym: z.string().default(""),
-  programmes: z.array(catalogueSlug).default([]),
-  campuses: z.array(catalogueSlug).default([]),
-  crossProgramme: z.boolean().default(false),
-  /** Only the contacts the viewer may see: public ones for everyone, `associations` for other active associations. */
-  contacts: z.array(contactSchema).default([]),
-  /** Open to collaborations, with the dedicated contact when the viewer may see it. */
-  collaboration: z
-    .object({ open: z.boolean(), contactId: z.uuid().nullable() })
-    .default({ open: false, contactId: null }),
-})
-export const directorySchema = z.array(directoryEntrySchema)
-export const catalogueSchema = z.array(catalogueEntrySchema)
-export const refSchema = z.object({ id: z.uuid() })
+const digitCount = (value: string) => value.replace(/\D/g, "").length
+/** An international number WhatsApp can open (`wa.me/<digits>`): a leading +, then digits and spaces. */
+export const whatsappNumberSchema = z
+  .string()
+  .trim()
+  .max(40)
+  .regex(/^\+[0-9 ]+$/)
+  .refine((value) => digitCount(value) >= 8 && digitCount(value) <= 15)
+/** Where applicants can write to PoliNetwork, set by the Direttivo: none until set. */
+export const supportContactsSchema = z.object({
+  emails: z
+    .array(z.email().max(320))
+    .max(5)
+    .refine((values) => new Set(values.map((value) => value.toLowerCase())).size === values.length),
+  whatsapp: z
+    .array(whatsappNumberSchema)
+    .max(5)
+    .refine((values) => new Set(values.map((value) => value.replace(/\D/g, ""))).size === values.length),
+}) satisfies z.ZodType<PortalInput["setSupportContacts"]>
+export const accessVerificationSchema = z.discriminatedUnion("method", [
+  z.object({ method: z.literal("responsible") }),
+  z.object({ method: z.literal("email"), email: z.email().max(320) }),
+  z.object({
+    method: z.literal("phone"),
+    phone: z
+      .string()
+      .trim()
+      .max(40)
+      .regex(/^\+?[0-9(). -]+$/)
+      .refine((value) => {
+        const digits = digitCount(value)
+        return digits >= 6 && digits <= 15
+      }),
+  }),
+  // The applicant writes to one of PoliNetwork's support contacts, as they were when the request was sent.
+  z.object({ method: z.literal("message"), channel: z.enum(["email", "whatsapp"]), to: z.string().trim().max(320) }),
+])
+const commandUuid = z.uuid().transform((id) => id.toLowerCase())
+export const refSchema = z.object({ id: commandUuid }) satisfies z.ZodType<PortalInput["get"]>
 /** The logo upload: the association's id and a PNG or JPEG of at most 1 MiB. */
 export const LOGO_MAX_BYTES = 1024 * 1024
 export const logoFormSchema = z.instanceof(FormData).transform((form, ctx) => {
@@ -186,6 +230,10 @@ export const logoFormSchema = z.instanceof(FormData).transform((form, ctx) => {
     ctx.addIssue({ code: "custom", message: "Il logo deve essere un PNG o un JPEG" })
     return z.NEVER
   }
+  if (file.size === 0) {
+    ctx.addIssue({ code: "custom", message: "Il file del logo è vuoto" })
+    return z.NEVER
+  }
   if (file.size > LOGO_MAX_BYTES) {
     ctx.addIssue({ code: "custom", message: "Il logo non può superare 1 MB" })
     return z.NEVER
@@ -193,34 +241,47 @@ export const logoFormSchema = z.instanceof(FormData).transform((form, ctx) => {
   return form
 })
 /** The type declared by the browser must agree with the file signature. */
-export async function assertLogoBytes(form: FormData) {
+async function assertImageBytes(form: FormData, message: string) {
   const file = form.get("file")
   if (!(file instanceof File)) throw new Error("Richiesta di caricamento non valida")
   const signature = new Uint8Array(await file.slice(0, 8).arrayBuffer())
   const png = [137, 80, 78, 71, 13, 10, 26, 10].every((byte, index) => signature[index] === byte)
   const jpeg = signature[0] === 255 && signature[1] === 216 && signature[2] === 255
-  if (!(file.type === "image/png" ? png : file.type === "image/jpeg" && jpeg))
-    throw new Error("Il logo deve essere un PNG o un JPEG")
+  if (!(file.type === "image/png" ? png : file.type === "image/jpeg" && jpeg)) throw new Error(message)
 }
+export const assertLogoBytes = (form: FormData) => assertImageBytes(form, "Il logo deve essere un PNG o un JPEG")
+export const assertPosterBytes = (form: FormData) => assertImageBytes(form, "La locandina deve essere un PNG o un JPEG")
 export const createSchema = z.object({
   profile: profileSchema,
   explanation: reason,
   submit: z.boolean(),
-  commandId: z.uuid(),
+  commandId: commandUuid,
+}) satisfies z.ZodType<PortalInput["create"]>
+const base = { id: commandUuid, revision: z.number().int().nonnegative(), commandId: commandUuid }
+export const saveProfileSchema = z.object({
+  ...base,
+  action: z.literal("save"),
+  requestId: commandUuid.nullable(),
+  profile: profileInputSchema,
+  explanation: text,
 })
-const base = { id: z.uuid(), revision: z.number().int().nonnegative(), commandId: z.uuid() }
 export const commandSchema = z.discriminatedUnion("action", [
+  saveProfileSchema,
+  z.object({ ...base, action: z.literal("submit"), requestId: commandUuid }),
+  z.object({ ...base, action: z.literal("reply"), requestId: commandUuid, explanation: reason }),
+  z.object({ ...base, action: z.literal("withdraw"), requestId: commandUuid }),
   z.object({
     ...base,
-    action: z.literal("save"),
-    requestId: z.uuid().nullable(),
-    profile: profileSchema,
-    explanation: text,
+    action: z.literal("access"),
+    explanation: reason,
+    verification: accessVerificationSchema.optional(),
   }),
-  z.object({ ...base, action: z.literal("submit"), requestId: z.uuid() }),
-  z.object({ ...base, action: z.literal("reply"), requestId: z.uuid(), explanation: reason }),
-  z.object({ ...base, action: z.literal("withdraw"), requestId: z.uuid() }),
-  z.object({ ...base, action: z.literal("access"), explanation: reason }),
+  z.object({
+    ...base,
+    action: z.literal("confirmAccess"),
+    requestId: commandUuid,
+    decision: z.enum(["confirm", "decline"]),
+  }),
   z.object({ ...base, action: z.literal("invite"), email: z.email().max(320), role: roleSchema, explanation: reason }),
   z.object({
     ...base,
@@ -230,12 +291,13 @@ export const commandSchema = z.discriminatedUnion("action", [
     remove: z.boolean(),
     explanation: reason,
   }),
-  z.object({ ...base, action: z.literal("redirect"), requestId: z.uuid(), destinationId: z.uuid(), reason }),
+  z.object({ ...base, action: z.literal("redirect"), requestId: commandUuid, destinationId: commandUuid, reason }),
   z.object({
     ...base,
     action: z.literal("review"),
-    requestId: z.uuid(),
+    requestId: commandUuid,
     decision: z.enum(["approve", "changes", "reject"]),
+    role: roleSchema.optional(),
     reason,
   }),
   z.object({
@@ -247,46 +309,265 @@ export const commandSchema = z.discriminatedUnion("action", [
   }),
   z.object({ ...base, action: z.literal("unpublish"), reason }),
   z.object({ ...base, action: z.literal("note"), note: text }),
-  // Non-public contacts are saved at once; public ones go into the working profile, which the responsible submits.
-  z.object({ ...base, action: z.literal("contacts"), contacts: z.array(contactSchema).max(40) }),
-  z.object({ ...base, action: z.literal("collaboration"), open: z.boolean(), contactId: z.uuid().nullable() }),
-  // Handover: the outgoing responsible opens it, confirms the personal contacts, and completes it (optionally leaving).
-  z.object({ ...base, action: z.literal("handoverStart") }),
-  z.object({ ...base, action: z.literal("handoverConfirm"), contactIds: z.array(z.uuid()).max(60) }),
-  z.object({ ...base, action: z.literal("handoverComplete"), leave: z.boolean() }),
-  z.object({ ...base, action: z.literal("handoverCancel") }),
   z.object({ ...base, action: z.literal("leave"), reason }),
+  /**
+   * Replaces the association's contacts: non-public ones are saved at once, public ones go into the working profile
+   * (creating the profile draft if there is none), to be published once that proposal is approved.
+   */
+  z.object({
+    ...base,
+    action: z.literal("contacts"),
+    contacts: z.array(contactSchema).max(MAX_PUBLIC_CONTACTS + MAX_OTHER_CONTACTS),
+  }),
+  /** Open or closed to collaborations, and the contact to write to: saved at once. */
+  z.object({ ...base, action: z.literal("collaboration"), open: z.boolean(), contactId: commandUuid.nullable() }),
   z.object({ ...base, action: z.literal("revoke"), sub: z.string().min(1).max(200), reason }),
-])
+  // The Direttivo's direct changes, without a request to approve.
+  /** Saves and publishes the profile at once. */
+  z.object({ ...base, action: z.literal("publish"), profile: profileInputSchema, note: text }),
+  /** Changes an active representative's role. */
+  z.object({ ...base, action: z.literal("role"), sub: z.string().min(1).max(200), role: roleSchema, reason }),
+  /** Adds the account that uses `email` as a representative at once, without an invitation to accept. */
+  z.object({ ...base, action: z.literal("add"), email: z.email().max(320), role: roleSchema, reason }),
+  /** Merges this association into `destinationId`: representatives and calendar events move there, this one is deleted. */
+  z.object({ ...base, action: z.literal("merge"), destinationId: commandUuid, reason }),
+  /** Deletes the association, keeping its record and history; its events are hidden with it. */
+  z.object({ ...base, action: z.literal("delete"), reason }),
+  /** Brings a deleted association back, archived. */
+  z.object({ ...base, action: z.literal("restore"), reason }),
+  // The handover (backend#281): an active responsible starts it; only they confirm its steps and complete it.
+  z.object({ ...base, action: z.literal("handoverStart") }),
+  /** `contacts` sends the personal contacts it showed, which must all still be current; `openItems` records the review. */
+  z.object({
+    ...base,
+    action: z.literal("handoverConfirm"),
+    step: z.enum(handoverSteps),
+    contactIds: z
+      .array(commandUuid)
+      // A proposal's contacts, those only the website still shows, and the non-public ones.
+      .max(2 * MAX_PUBLIC_CONTACTS + MAX_OTHER_CONTACTS)
+      .default([]),
+  }),
+  /** Needs another active responsible and both steps; `leave` then runs the `leave` path in the same change. */
+  z.object({ ...base, action: z.literal("handoverComplete"), leave: z.boolean() }),
+  /** By the outgoing responsible, or by an operator with a reason (through `reviewPortalAssociation`). */
+  z.object({
+    ...base,
+    action: z.literal("handoverCancel"),
+    reason: storedText(z.string().trim().max(4000)).default(""),
+  }),
+]) satisfies z.ZodType<PortalInput["command"]>
 /** Commands only approvers may send (`associations:review`); every other action is an applicant action. */
-export const operatorActions = ["redirect", "review", "status", "unpublish", "note", "revoke"] as const
+export const operatorActions = [
+  "redirect",
+  "review",
+  "status",
+  "unpublish",
+  "note",
+  "revoke",
+  "publish",
+  "role",
+  "add",
+  "merge",
+  "delete",
+  "restore",
+] as const satisfies readonly Command["action"][]
 export const applicantActions = [
   "save",
   "submit",
   "reply",
   "withdraw",
   "access",
+  "confirmAccess",
   "invite",
   "membership",
   "leave",
+  // The backend lets operators send these too: they go through the same function.
   "contacts",
   "collaboration",
   "handoverStart",
   "handoverConfirm",
   "handoverComplete",
   "handoverCancel",
-] as const
-type Uncovered = Exclude<Command["action"], (typeof operatorActions)[number] | (typeof applicantActions)[number]>
-// Compile error if `commandSchema` gains an action that is in neither list.
+] as const satisfies readonly Command["action"][]
+/**
+ * Applicant actions an operator sends too, through `reviewPortalAssociation` (`associations:review`): closing a stuck
+ * handover, with a reason.
+ */
+export const sharedReviewActions = ["handoverCancel"] as const satisfies readonly Command["action"][]
+type Uncovered = Exclude<
+  PortalInput["command"]["action"],
+  (typeof operatorActions)[number] | (typeof applicantActions)[number]
+>
+// Compile error if the backend gains a command that is in neither list, or that `commandSchema` lacks.
 export const actionsCovered: [Uncovered] extends [never] ? true : never = true
 const operatorSet = new Set<string>(operatorActions)
 const applicantSet = new Set<string>(applicantActions)
 export const isOperatorAction = (action: string) => operatorSet.has(action)
 export const isApplicantAction = (action: string) => applicantSet.has(action)
-/** A promotion or event poster: the association's id and a PNG or JPEG of at most 5 MiB. */
+const reviewSet = new Set<string>([...operatorActions, ...sharedReviewActions])
+/** What `reviewPortalAssociation` accepts: the operator actions, and the applicant actions operators share. */
+export const isReviewAction = (action: string) => reviewSet.has(action)
+export const invitationFlowSchema = z.object({ invite: z.uuid() })
+export const inviteSchema = z.object({ token: z.string().min(32).max(128) }) satisfies z.ZodType<
+  PortalInput["invitation"]
+>
+
+// Calendar events (`associationEvents`). An association proposes them; they reach the website only once PoliNetwork
+// approves them.
+/**
+ * An event as the viewer sees it. `associationId` is null for PoliNetwork's own event, which `associationName` then names
+ * "PoliNetwork". `organizerConsent`: for an event the Direttivo prepared for an association, that association's answer,
+ * which publication always needs. `published`: the version on the website's calendar, as PoliNetwork last approved it,
+ * with the co-organizers credited there; it stays online while a change is prepared and reviewed. `coOrganizer`: the
+ * viewer represents an invited association only, and reads the event once it has been sent. `canPublish`: the Direttivo
+ * may put its own event online at once, asking and emailing no one.
+ */
+export type CalendarEvent = EventsOutput["get"]
+export type EventStatus = CalendarEvent["status"]
+/** Who prepares and sends an event: the association's representatives, or PoliNetwork's Direttivo. */
+export type EventManager = CalendarEvent["managedBy"]
+export type EventContent = CalendarEvent["content"]
+/**
+ * A status change, or a comment that leaves the status as it is. `deleted` records who deleted the event and why.
+ * `collaboration` is a co-organizer's answer to its invitation; `restored` is PoliNetwork refusing a change to a
+ * published event, whose approved version comes back.
+ */
+export type EventTransition = CalendarEvent["transitions"][number]
+/**
+ * A co-organizer's answer for the current submission. `legacy`: added before co-organizers were asked, so it counts as
+ * confirmed until the event is sent to PoliNetwork again. `polinetwork`: the Direttivo published its own event without
+ * waiting for this association, which is credited all the same.
+ */
+export type EventCollaborationDecision = NonNullable<CalendarEvent["coOrganizers"][number]["decision"]>
+/**
+ * The answers that credit an association on the website, as the backend counts them: a confirmation, a co-organizer
+ * added before they were asked (`legacy`) or credited by the Direttivo without asking (`polinetwork`). The backend
+ * exposes only the answers, so a new one must be placed here.
+ */
+const creditingDecisions = {
+  confirmed: true,
+  legacy: true,
+  polinetwork: true,
+  declined: false,
+} satisfies Record<EventCollaborationDecision, boolean>
+export const credits = (decision: EventCollaborationDecision | null | undefined) =>
+  !!decision && creditingDecisions[decision]
+
+export const EVENT_STATUSES = everyMember<EventStatus>()([
+  "draft",
+  "submitted",
+  "changes_requested",
+  "approved",
+  "rejected",
+  "cancelled",
+])
+export const eventStatus = z.enum(EVENT_STATUSES)
+/** At most milliseconds, as the backend stores them. */
+const eventTime = z.iso
+  .datetime({ offset: true })
+  .refine((s) => !/\.\d{4,}/.test(s), "Give the time to the millisecond at most")
+export const eventContentSchema = z.object({
+  title: storedText(z.string().trim().max(200)),
+  descriptionIt: storedText(z.string().trim().max(5000)),
+  descriptionEn: storedText(z.string().trim().max(5000)),
+  startsAt: eventTime.nullable(),
+  endsAt: eventTime.nullable(),
+  online: z.boolean(),
+  /** Where it takes place, as the association writes it (a room, an address). */
+  venue: storedText(z.string().trim().max(300)),
+  link: z.union([z.literal(""), httpUrl]),
+  poster: httpUrl.nullable(),
+  /** Other registered associations invited to co-organize the event. */
+  coOrganizerIds: z.array(commandUuid).max(10),
+}) satisfies z.ZodType<EventContent>
+export const eventListSchema = z.object({ associationId: commandUuid }) satisfies z.ZodType<EventsInput["list"]>
+export const eventQueueSchema = z.object({ status: eventStatus.optional() }) satisfies z.ZodType<EventsInput["queue"]>
+/** The client picks the event's ID, so a retried creation finds the event it already made. */
+export const eventCreateSchema = z.object({
+  id: commandUuid,
+  associationId: commandUuid,
+  content: eventContentSchema,
+}) satisfies z.ZodType<EventsInput["create"]>
+/** The Direttivo's own event: organized by PoliNetwork (`associationId: null`) or by an active association. */
+export const eventCreateAsPoliNetworkSchema = z.object({
+  id: commandUuid,
+  associationId: commandUuid.nullable(),
+  content: eventContentSchema,
+}) satisfies z.ZodType<EventsInput["createAsPoliNetwork"]>
+const eventBase = { id: commandUuid, revision: z.number().int().nonnegative() }
+const note = storedText(z.string().trim().max(4000))
+export const eventCommandSchema = z.discriminatedUnion("action", [
+  z.object({ ...eventBase, action: z.literal("save"), content: eventContentSchema }),
+  z.object({ ...eventBase, action: z.literal("submit") }),
+  z.object({ ...eventBase, action: z.literal("withdraw") }),
+  /** The Direttivo's own event, published at once without asking or emailing anyone (`canPublish`). */
+  z.object({ ...eventBase, action: z.literal("publish") }),
+  z.object({
+    ...eventBase,
+    action: z.literal("respondCollaboration"),
+    associationId: commandUuid,
+    accept: z.boolean(),
+  }),
+  z.object({ ...eventBase, action: z.literal("changes"), note: reason }),
+  z.object({
+    ...eventBase,
+    action: z.literal("approve"),
+    note,
+    /**
+     * Publish although some co-organizers have not confirmed: they are then not credited on the website. A precaution
+     * for PoliNetwork, which must explain it in the note.
+     */
+    overrideConsent: z.boolean().optional(),
+  }),
+  z.object({ ...eventBase, action: z.literal("reject"), note: reason }),
+  z.object({ ...eventBase, action: z.literal("cancel"), note }),
+  z.object({ ...eventBase, action: z.literal("delete"), note }),
+  z.object({ ...eventBase, action: z.literal("comment"), note: reason, internal: z.boolean() }),
+]) satisfies z.ZodType<EventsInput["command"]>
+/**
+ * Event commands only approvers send (`reviewPortalEvent`). Cancel, delete and comment are open to both sides: an
+ * operator sends them through the review function too, the only one that may carry an internal note.
+ */
+export const eventOperatorActions = [
+  "changes",
+  "approve",
+  "reject",
+  "publish",
+] as const satisfies readonly EventAction[]
+export const eventRepresentativeActions = [
+  "save",
+  "submit",
+  "withdraw",
+  "respondCollaboration",
+] as const satisfies readonly EventAction[]
+export const eventSharedActions = ["cancel", "delete", "comment"] as const satisfies readonly EventAction[]
+type EventAction = EventCommand["action"]
+type UncoveredEvent = Exclude<
+  EventsInput["command"]["action"],
+  | (typeof eventOperatorActions)[number]
+  | (typeof eventRepresentativeActions)[number]
+  | (typeof eventSharedActions)[number]
+>
+// Compile error if the backend gains an event command that is in no list, or that `eventCommandSchema` lacks.
+export const eventActionsCovered: [UncoveredEvent] extends [never] ? true : never = true
+const eventOperatorSet = new Set<string>(eventOperatorActions)
+const eventRepresentativeSet = new Set<string>([...eventRepresentativeActions, ...eventSharedActions])
+export const isEventOperatorAction = (action: string) => eventOperatorSet.has(action)
+const eventReviewSet = new Set<string>([...eventOperatorActions, ...eventSharedActions])
+/** What an approver may send through `reviewPortalEvent`: decisions and the shared commands, never a representative's. */
+export const isEventReviewAction = (action: string) => eventReviewSet.has(action)
+/** What a representative may send through `changePortalEvent`: never a decision, never an internal note. */
+export const isEventRepresentativeCommand = (command: { action: string; internal?: boolean }) =>
+  eventRepresentativeSet.has(command.action) && command.internal !== true
+/** The poster upload: the association's id and a PNG or JPEG of at most 5 MiB. */
 export const POSTER_MAX_BYTES = 5 * 1024 * 1024
 export const posterFormSchema = z.instanceof(FormData).transform((form, ctx) => {
-  const id = z.uuid().safeParse(form.get("id"))
+  // Without an association: a poster for one of the Direttivo's events, which the backend allows only to approvers.
+  const id = z
+    .uuid()
+    .nullable()
+    .safeParse(form.get("associationId") || null)
   const file = form.get("file")
   if (!id.success || !(file instanceof File)) {
     ctx.addIssue({ code: "custom", message: "Richiesta di caricamento non valida" })
@@ -296,37 +577,154 @@ export const posterFormSchema = z.instanceof(FormData).transform((form, ctx) => 
     ctx.addIssue({ code: "custom", message: "La locandina deve essere un PNG o un JPEG" })
     return z.NEVER
   }
+  if (file.size === 0) {
+    ctx.addIssue({ code: "custom", message: "Il file della locandina è vuoto" })
+    return z.NEVER
+  }
   if (file.size > POSTER_MAX_BYTES) {
     ctx.addIssue({ code: "custom", message: "La locandina non può superare 5 MB" })
     return z.NEVER
   }
   return form
 })
-/** Promotion commands only operators send (`reviewPortalPromotion`); representatives send the others. */
-export const promotionOperatorActions = ["changes", "approve", "reject", "schedule", "publish"] as const
-export const promotionApplicantActions = ["save", "submit", "withdraw", "comment"] as const
-type UncoveredPromotion = Exclude<
-  PromotionCommand["action"],
-  (typeof promotionOperatorActions)[number] | (typeof promotionApplicantActions)[number]
+export type ProfileInput = z.infer<typeof profileInputSchema>
+export type Command = z.infer<typeof commandSchema>
+export type EventCommand = z.infer<typeof eventCommandSchema>
+
+// Promotion credits (backend#280, the backend's `associationCredits` router): RRI reg. 4 art. 7 c. 4–7 and 10. Every
+// amount is an integer in hundredths of a credit (0.25 = 25). Off until the Direttivo turns them on.
+type CreditsOutput = ApiOutput["associationCredits"]
+type CreditsInput = ApiInput["associationCredits"]
+export type CreditRules = CreditsOutput["rules"]
+export type CreditAccount = CreditsOutput["account"]
+export type CreditEntry = CreditAccount["entries"][number]
+export type CreditBucket = CreditEntry["bucket"]
+export type CreditEntryKind = CreditEntry["kind"]
+export type CreditOverview = CreditsOutput["overview"]
+export type CreditOpenPeriodResult = CreditsOutput["openPeriod"]
+/** The general credits, and the bonus spendable only in the small courses the rules list (c. 7). */
+export const creditBuckets = everyMember<CreditBucket>()(["general", "bonus"])
+export const creditBucket = z.enum(creditBuckets)
+export const creditEntryKinds = everyMember<CreditEntryKind>()([
+  "grant",
+  "bonus",
+  "expiry",
+  "debit",
+  "reversal",
+  "adjustment",
+  "sanction",
+])
+/** The most any amount in the rules or an adjustment may be: 1000 credits. */
+export const CREDIT_MAX = 100_000
+const creditAmount = z.number().int().min(0).max(CREDIT_MAX)
+const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+/** A semester's first day in Europe/Rome, the same every year: never 29 February. */
+export const semesterStartSchema = z
+  .object({ month: z.number().int().min(1).max(12), day: z.number().int().min(1).max(31) })
+  .refine((s) => s.day <= DAYS_IN_MONTH[s.month - 1], "Choose a day every year has")
+/** The target kinds with a fixed cost (c. 5); "other" is priced by the reviewer at approval. */
+export const creditCostKinds = everyMember<keyof CreditRules["costs"]>()([
+  "levelGeneral",
+  "courseAll",
+  "examGroup",
+  "courseBroadcast",
+  "poliassociazioni",
+])
+export const creditRulesSchema = z.object({
+  enabled: z.boolean(),
+  /** What every registered association gets each semester (c. 4): it doesn't accumulate. */
+  semesterGrant: creditAmount,
+  semesterStarts: z
+    .array(semesterStartSchema)
+    .min(1)
+    .max(4)
+    .refine(
+      (starts) => new Set(starts.map((s) => `${s.month}-${s.day}`)).size === starts.length,
+      "Semester starts must be different"
+    ),
+  costs: z.object({
+    levelGeneral: creditAmount,
+    courseAll: creditAmount,
+    examGroup: creditAmount,
+    courseBroadcast: creditAmount,
+    poliassociazioni: creditAmount,
+  }),
+  /** The cost in a course the association lists, as a percentage (c. 6). */
+  ownCourseMultiplierPercent: z.number().int().min(0).max(100),
+  /** Associations of small courses (c. 7): this much more a semester, spendable only in those courses. */
+  bonus: z.object({
+    amount: creditAmount,
+    courseCodes: z
+      .array(z.number().int())
+      .max(500)
+      .refine((codes) => new Set(codes).size === codes.length, "List each course once"),
+  }),
+  /** The grants a sanction skips (c. 10). */
+  sanctionSemesters: z.number().int().min(0).max(10),
+}) satisfies z.ZodType<CreditRules>
+/** `from`: the rules the change was made on, refused when they are no longer the ones in force. */
+export const creditSaveRulesSchema = z.object({
+  rules: creditRulesSchema,
+  from: creditRulesSchema,
+}) satisfies z.ZodType<CreditsInput["saveRules"]>
+/** A semester, named by its first day: `2027-02-01`. */
+export const creditPeriod = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+export const creditAccountInputSchema = z.object({ associationId: commandUuid }) satisfies z.ZodType<
+  CreditsInput["account"]
 >
-export const promotionActionsCovered: [UncoveredPromotion] extends [never] ? true : never = true
-const promotionOperatorSet = new Set<string>(promotionOperatorActions)
-export const isPromotionOperatorAction = (action: string) => promotionOperatorSet.has(action)
-/** Event decisions only operators send (`reviewPortalEvent`); representatives send the others. */
-export const eventOperatorActions = ["changes", "approve", "reject"] as const
-export const eventApplicantActions = ["save", "submit", "withdraw", "comment"] as const
-type UncoveredEvent = Exclude<
-  CalendarEventCommand["action"],
-  (typeof eventOperatorActions)[number] | (typeof eventApplicantActions)[number]
+export const creditOpenPeriodSchema = z.object({ period: creditPeriod, dryRun: z.boolean() }) satisfies z.ZodType<
+  CreditsInput["openPeriod"]
 >
-export const eventActionsCovered: [UncoveredEvent] extends [never] ? true : never = true
-const eventOperatorSet = new Set<string>(eventOperatorActions)
-export const isEventOperatorAction = (action: string) => eventOperatorSet.has(action)
-export const inviteSchema = z.object({ token: z.string().min(32).max(128) })
-export const invitationSchema = z.object({ associationName: z.string(), role: roleSchema, expiresAt: z.string() })
-// Promotion requests. Channels follow the RRI (art. 4.7): the PoliAssociazioni channel, a course's broadcast channel,
-// one exam or cohort group, a general group of a level, every group of a course, or another case PoliNetwork evaluates.
-export const promotionStatus = z.enum([
+/** The longest reason of an adjustment or a sanction. */
+export const CREDIT_REASON_MAX = 1000
+const creditReason = storedText(z.string().trim().min(1).max(CREDIT_REASON_MAX))
+/** `id`, chosen by the client, names the adjustment or the sanction: sent again, it is recorded once. */
+export const creditAdjustSchema = z.object({
+  id: commandUuid,
+  associationId: commandUuid,
+  bucket: creditBucket,
+  amount: z
+    .number()
+    .int()
+    .min(-CREDIT_MAX)
+    .max(CREDIT_MAX)
+    .refine((amount) => amount !== 0, "Give an amount"),
+  reason: creditReason,
+}) satisfies z.ZodType<CreditsInput["adjust"]>
+export const creditSanctionInputSchema = z.object({
+  id: commandUuid,
+  associationId: commandUuid,
+  reason: creditReason,
+}) satisfies z.ZodType<CreditsInput["sanction"]>
+
+// Promotion requests (the backend's `associationPromotions` router): RRI reg. 4 art. 7. An association asks
+// PoliNetwork to post a message in its channels and groups; a reviewer (`associations:promotions:review`) confirms the
+// Telegram groups, schedules it and marks it published once posted by hand.
+type PromotionsOutput = ApiOutput["associationPromotions"]
+type PromotionsInput = ApiInput["associationPromotions"]
+/** `transitions`: internal notes only for reviewers, and the lists leave the history out. */
+export type Promotion = PromotionsOutput["get"]
+export type PromotionStatus = Promotion["status"]
+export type PromotionContent = Promotion["content"]
+export type PromotionTarget = PromotionContent["targets"][number]
+export type PromotionTargetKind = PromotionTarget["kind"]
+export type PromotionLevel = Extract<PromotionTarget, { kind: "levelGeneral" }>["level"]
+/**
+ * A confirmed destination: for a group target, a Telegram group the bot knows; for a channel, a name; for "other", the
+ * Telegram group if it is one (the 15-day rule then applies), otherwise a name.
+ */
+export type PromotionGroupChoice = NonNullable<Promotion["resolution"]>["groups"][number]
+export type PromotionTransition = Promotion["transitions"][number]
+/** With credits on (backend#280): the estimate, and the final cost once approved. */
+export type PromotionCost = NonNullable<Promotion["cost"]>
+export type CreditBreakdown = PromotionCost["breakdown"][number]
+/** `at`: when the other promotion is (or was) posted there. `nextFreeAt`: the first free time from the requested one. */
+export type PromotionConflict = PromotionsOutput["checkGroups"]["conflicts"][number]
+export type PromotionGroup = PromotionsOutput["searchGroups"][number]
+export type PromotionExam = PromotionsOutput["searchExams"][number]
+export type PromotionCommand = z.infer<typeof promotionCommandSchema>
+export type PromotionQueueFilter = z.infer<typeof promotionQueueSchema>
+export const promotionStatuses = everyMember<PromotionStatus>()([
   "draft",
   "submitted",
   "changes_requested",
@@ -336,329 +734,161 @@ export const promotionStatus = z.enum([
   "rejected",
   "withdrawn",
 ])
-export const promotionChannel = z.enum([
+export const promotionStatus = z.enum(promotionStatuses)
+/** Telegram's limits: a message, or the caption of a photo (a promotion with a poster). */
+export const PROMOTION_TEXT_MAX = 4096
+export const PROMOTION_CAPTION_MAX = 1024
+export const PROMOTION_TITLE_MAX = 120
+/** `PROMOTION_MIN_NOTICE_DAYS` in the backend: at submission, the desired date is at least this far ahead. */
+export const PROMOTION_MIN_NOTICE_DAYS = 3
+/** RRI c. 8: two promotions in the same Telegram group at least this far apart, whichever association sent them. */
+export const PROMOTION_GROUP_GAP_DAYS = 15
+export const MAX_PROMOTION_TARGETS = 10
+export const promotionLevels = everyMember<PromotionLevel>()(["bachelor", "master", "single-cycle", "bachelor-master"])
+/** The channel types of c. 5, in the order the form offers them. */
+export const promotionTargetKinds = everyMember<PromotionTargetKind>()([
   "poliassociazioni",
-  "course_broadcast",
-  "exam_group",
-  "level_group",
-  "course_groups",
+  "courseBroadcast",
+  "courseAll",
+  "levelGeneral",
+  "examGroup",
   "other",
 ])
-/** Channels aimed at one degree programme's groups. */
-export const programmeChannels: readonly z.infer<typeof promotionChannel>[] = [
-  "course_broadcast",
-  "exam_group",
-  "course_groups",
-]
-const isoDate = z.iso.date()
-export const promotionChannelRequestSchema = z.object({
-  channel: promotionChannel,
-  programme: catalogueSlug.nullable().default(null),
-  // Which exam or cohort group, which level, or what the "other" case is.
-  note: z.string().trim().max(300).default(""),
-})
-export const promotionContentSchema = z.object({
-  title: z.string().trim().max(200),
-  text: z.string().trim().max(5000),
-  link: z.union([z.literal(""), httpUrl]),
-  poster: httpUrl.nullable(),
-  channels: z.array(promotionChannelRequestSchema).max(12),
-  audience: z.object({
-    everyone: z.boolean(),
-    programmes: z.array(catalogueSlug).max(40),
-    campuses: z.array(catalogueSlug).max(20),
+/**
+ * The target kinds that always name a Telegram group. The 15-day rule covers their groups, and the one confirmed for an
+ * "other", if any; never channels.
+ */
+export const PROMOTION_GROUP_KINDS = [
+  "courseAll",
+  "levelGeneral",
+  "examGroup",
+] as const satisfies readonly PromotionTargetKind[]
+export const promotionTargetSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("poliassociazioni") }),
+  z.object({ kind: z.literal("courseBroadcast"), courseCode: z.number().int() }),
+  z.object({ kind: z.literal("courseAll"), courseCode: z.number().int() }),
+  z.object({ kind: z.literal("levelGeneral"), level: z.enum(promotionLevels) }),
+  /** An exam's code in `polimi_exams` (six digits), optionally narrowed to one course's tracks. */
+  z.object({
+    kind: z.literal("examGroup"),
+    examCode: z.string().regex(/^[0-9]{6}$/),
+    courseCode: z.number().int().nullable(),
   }),
-  desiredDate: isoDate.nullable(),
-  deadline: isoDate.nullable(),
-  /** The calendar event this request promotes, if it was created from one. */
-  eventId: z.uuid().nullable().default(null),
-})
-export const promotionTransitionSchema = z.object({
-  id: z.uuid(),
-  kind: z.enum(["transition", "comment"]),
-  from: promotionStatus.nullable(),
-  to: promotionStatus.nullable(),
-  at: z.string(),
-  actorName: z.string(),
-  note: z.string(),
-  /** Operator-only notes; never sent to representatives. */
-  internal: z.boolean(),
-})
-export const promotionSchema = z.object({
-  id: z.uuid(),
-  associationId: z.uuid(),
-  associationName: z.string(),
-  status: promotionStatus,
-  revision: z.number().int(),
-  content: promotionContentSchema,
-  createdByName: z.string(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
-  scheduledAt: z.string().nullable(),
-  scheduledChannel: promotionChannel.nullable(),
-  scheduledDetail: z.string(),
-  publishedUrl: z.string().nullable(),
-  publishedAt: z.string().nullable(),
-  transitions: z.array(promotionTransitionSchema),
-  canEdit: z.boolean(),
-  canSubmit: z.boolean(),
-  canWithdraw: z.boolean(),
-  operator: z.boolean(),
-})
-export const promotionListSchema = z.array(promotionSchema)
+  z.object({ kind: z.literal("other"), description: storedText(z.string().trim().min(1).max(300)) }),
+]) satisfies z.ZodType<PromotionTarget>
+const promotionInstant = z.iso
+  .datetime({ offset: true })
+  .refine((s) => !/\.\d{4,}/.test(s), "Give the time to the millisecond at most")
+export const promotionContentSchema = z
+  .object({
+    title: storedText(z.string().trim().min(1).max(PROMOTION_TITLE_MAX)),
+    /** The message as posted. */
+    text: storedText(z.string().trim().min(1).max(PROMOTION_TEXT_MAX)),
+    link: httpUrl.nullable(),
+    /** Only a poster uploaded through the portal, or the poster of the event the promotion comes from. */
+    poster: httpUrl.nullable(),
+    targets: z.array(promotionTargetSchema).min(1).max(MAX_PROMOTION_TARGETS),
+    desiredAt: promotionInstant,
+    deadlineAt: promotionInstant.nullable(),
+    noteForReviewers: storedText(z.string().trim().max(1000)).default(""),
+  })
+  .refine((c) => c.poster === null || c.text.length <= PROMOTION_CAPTION_MAX, {
+    message: "A message with a poster is at most 1024 characters",
+    path: ["text"],
+  }) satisfies z.ZodType<PromotionContent>
+export const promotionGroupChoiceSchema = z.object({
+  targetIndex: z.number().int().nonnegative(),
+  telegramId: z.number().int().nullable(),
+  title: storedText(z.string().trim().min(1).max(200)),
+}) satisfies z.ZodType<PromotionGroupChoice>
+export const promotionListInputSchema = z.object({ associationId: commandUuid }) satisfies z.ZodType<
+  PromotionsInput["list"]
+>
+/** The reviewers' queue: every association, optionally one status and a range of desired dates. */
 export const promotionQueueSchema = z.object({
   status: promotionStatus.optional(),
-  /** Desired or scheduled date, inclusive. */
-  from: isoDate.optional(),
-  to: isoDate.optional(),
-})
+  from: promotionInstant.optional(),
+  to: promotionInstant.optional(),
+}) satisfies z.ZodType<PromotionsInput["queue"]>
+/** The client picks the ID when the form opens, so a retried creation finds the promotion it already made. */
 export const promotionCreateSchema = z.object({
-  associationId: z.uuid(),
+  id: commandUuid,
+  associationId: commandUuid,
   content: promotionContentSchema,
-  commandId: z.uuid(),
-})
-const promotionBase = { id: z.uuid(), revision: z.number().int().nonnegative(), commandId: z.uuid() }
+  eventId: commandUuid.optional(),
+}) satisfies z.ZodType<PromotionsInput["create"]>
+const promotionBase = { id: commandUuid, revision: z.number().int().nonnegative() }
 export const promotionCommandSchema = z.discriminatedUnion("action", [
   z.object({ ...promotionBase, action: z.literal("save"), content: promotionContentSchema }),
   z.object({ ...promotionBase, action: z.literal("submit") }),
-  z.object({ ...promotionBase, action: z.literal("withdraw"), note: text }),
-  z.object({ ...promotionBase, action: z.literal("comment"), note: reason, internal: z.boolean() }),
-  z.object({ ...promotionBase, action: z.literal("changes"), note: reason }),
+  z.object({ ...promotionBase, action: z.literal("withdraw") }),
+  z.object({ ...promotionBase, action: z.literal("comment"), body: reason, internal: z.boolean().default(false) }),
+  z.object({ ...promotionBase, action: z.literal("requestChanges"), reason }),
   z.object({
     ...promotionBase,
     action: z.literal("approve"),
-    note: text,
-    /** With credits on: the cost PoliNetwork sets when a channel has none fixed (hundredths). */
-    cost: z.number().int().min(0).max(100_000).nullable().default(null),
+    groups: z.array(promotionGroupChoiceSchema).min(1).max(100),
+    /** With credits on (backend#280): the reviewer's price for every "other" target, in hundredths. */
+    otherPrices: z
+      .array(z.object({ targetIndex: z.number().int().nonnegative(), amount: z.number().int().min(0).max(100_000) }))
+      .max(MAX_PROMOTION_TARGETS)
+      .default([]),
   }),
-  z.object({ ...promotionBase, action: z.literal("reject"), note: reason }),
+  z.object({ ...promotionBase, action: z.literal("reject"), reason }),
+  z.object({ ...promotionBase, action: z.literal("schedule"), at: promotionInstant }),
   z.object({
     ...promotionBase,
-    action: z.literal("schedule"),
-    scheduledAt: z.iso.datetime({ offset: true }),
-    channel: promotionChannel,
-    detail: z.string().trim().max(300),
-    note: text,
+    action: z.literal("markPublished"),
+    at: promotionInstant,
+    links: z.array(z.object({ resolutionIndex: z.number().int().nonnegative(), url: httpUrl.nullable() })).max(100),
   }),
-  z.object({ ...promotionBase, action: z.literal("publish"), url: httpUrl, note: text }),
-])
-export type PromotionContent = z.infer<typeof promotionContentSchema>
-export type PromotionCommand = z.infer<typeof promotionCommandSchema>
-export type PromotionStatus = z.infer<typeof promotionStatus>
-export type PromotionTransition = z.infer<typeof promotionTransitionSchema>
-// Events for the shared calendar: public only after an operator approves them.
-export const eventStatus = z.enum(["draft", "submitted", "changes_requested", "approved", "rejected", "withdrawn"])
-export const calendarEventContentSchema = z.object({
-  title: z.string().trim().max(200),
-  descriptionIt: z.string().trim().max(5000),
-  descriptionEn: z.string().trim().max(5000),
-  startsAt: z.iso.datetime({ offset: true }).nullable(),
-  endsAt: z.iso.datetime({ offset: true }).nullable(),
-  online: z.boolean(),
-  venue: z.string().trim().max(300),
-  campus: catalogueSlug.nullable(),
-  link: z.union([z.literal(""), httpUrl]),
-  poster: httpUrl.nullable(),
-})
-export const calendarEventSchema = z.object({
-  id: z.uuid(),
-  associationId: z.uuid(),
-  associationName: z.string(),
-  status: eventStatus,
-  revision: z.number().int(),
-  content: calendarEventContentSchema,
-  createdByName: z.string(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
-  transitions: z.array(promotionTransitionSchema.extend({ from: eventStatus.nullable(), to: eventStatus.nullable() })),
-  canEdit: z.boolean(),
-  canSubmit: z.boolean(),
-  canWithdraw: z.boolean(),
-  operator: z.boolean(),
-})
-export const calendarEventListSchema = z.array(calendarEventSchema)
-export const calendarEventQueueSchema = z.object({
-  status: eventStatus.optional(),
-  from: isoDate.optional(),
-  to: isoDate.optional(),
-})
-export const calendarEventCreateSchema = z.object({
-  associationId: z.uuid(),
-  content: calendarEventContentSchema,
-  commandId: z.uuid(),
-})
-export const calendarEventCommandSchema = z.discriminatedUnion("action", [
-  z.object({ ...promotionBase, action: z.literal("save"), content: calendarEventContentSchema }),
-  z.object({ ...promotionBase, action: z.literal("submit") }),
-  z.object({ ...promotionBase, action: z.literal("withdraw"), note: text }),
-  z.object({ ...promotionBase, action: z.literal("comment"), note: reason, internal: z.boolean() }),
-  z.object({ ...promotionBase, action: z.literal("changes"), note: reason }),
-  z.object({ ...promotionBase, action: z.literal("approve"), note: text }),
-  z.object({ ...promotionBase, action: z.literal("reject"), note: reason }),
-])
-/** Whether the association is open to collaborations, and which of its contacts to write to. */
-export const collaborationSchema = z.object({ open: z.boolean(), contactId: z.uuid().nullable() })
-export type CalendarEventContent = z.infer<typeof calendarEventContentSchema>
-export type CalendarEventCommand = z.infer<typeof calendarEventCommandSchema>
-export type EventStatus = z.infer<typeof eventStatus>
-export type Collaboration = z.infer<typeof collaborationSchema>
-
-// Credits (RRI art. 4.7). Amounts are hundredths of a credit, so the rules' 0.5 and 0.25 stay integers.
-export const creditEntryKind = z.enum(["credit", "debit", "reversal", "adjustment"])
-export const creditConfigSchema = z.object({
-  /** Off until PoliNetwork turns it on: no debits, nothing shown to representatives. */
-  enabled: z.boolean(),
-  /** Credits granted each semester (RRI: 3, i.e. 300). */
-  semesterGrant: z.number().int().min(0).max(100_000),
-  /** Cost of one send on each channel; null where PoliNetwork evaluates each case (RRI: "other"). */
-  costs: z.object({
-    poliassociazioni: z.number().int().min(0).max(100_000).nullable(),
-    course_broadcast: z.number().int().min(0).max(100_000).nullable(),
-    exam_group: z.number().int().min(0).max(100_000).nullable(),
-    level_group: z.number().int().min(0).max(100_000).nullable(),
-    course_groups: z.number().int().min(0).max(100_000).nullable(),
-    other: z.number().int().min(0).max(100_000).nullable(),
-  }),
-  /** Percentage of the cost charged when the association lists the channel's programme (RRI: 50). */
-  ownProgrammePercent: z.number().int().min(0).max(100),
-  allowNegative: z.boolean(),
-  /** Days between two messages in the same group (RRI: 15); operators are warned, not blocked. */
-  cooldownDays: z.number().int().min(0).max(365),
-})
-/** The rules in RRI art. 4.7, seeded by the migration; operators can change them. */
-export const RRI_CREDIT_RULES: z.infer<typeof creditConfigSchema> = {
-  enabled: false,
-  semesterGrant: 300,
-  costs: {
-    poliassociazioni: 0,
-    course_broadcast: 100,
-    exam_group: 50,
-    level_group: 200,
-    course_groups: 300,
-    other: null,
-  },
-  ownProgrammePercent: 50,
-  allowNegative: false,
-  cooldownDays: 15,
-}
-export const creditEntrySchema = z.object({
-  id: z.uuid(),
-  kind: creditEntryKind,
-  amount: z.number().int(),
-  reason: z.string(),
-  authorName: z.string(),
-  promotionId: z.uuid().nullable(),
-  reversesId: z.uuid().nullable(),
-  period: z.string().nullable(),
-  createdAt: z.string(),
-})
-export const creditAccountSchema = z.object({
-  canManage: z.boolean().default(false),
-  enabled: z.boolean(),
-  balance: z.number().int(),
-  /** Estimated cost of the requests waiting for PoliNetwork's decision. */
-  expected: z.number().int(),
-  entries: z.array(creditEntrySchema),
-  config: creditConfigSchema,
-  /** The association's programmes, which make their course channels cheaper. */
-  programmes: z.array(catalogueSlug),
-})
-export const creditOperationSchema = z.object({
-  associationId: z.uuid(),
-  kind: z.enum(["credit", "adjustment"]),
-  amount: z
-    .number()
-    .int()
-    .min(-100_000)
-    .max(100_000)
-    .refine((n) => n !== 0, "Use a non-zero amount"),
-  reason: reason,
-  commandId: z.uuid(),
-})
-export const creditSemesterSchema = z.object({
-  /** e.g. "2026-27 S1"; one grant per association and period. */
-  period: z.string().trim().min(1).max(40),
-  amount: z.number().int().min(1).max(100_000),
-  /** RRI: credits do not accumulate, so unused ones expire when the new semester's arrive. */
-  resetUnused: z.boolean(),
-  reason: reason,
-})
-export type CreditConfig = z.infer<typeof creditConfigSchema>
-export type CreditEntry = z.infer<typeof creditEntrySchema>
-
-/**
- * The estimated cost of a request: the sum over its channels, with the own-programme reduction. `unknown` is true when
- * a channel has no fixed cost (PoliNetwork sets it on approval).
- */
-export function estimateCost(
-  channels: { channel: keyof CreditConfig["costs"]; programme: string | null }[],
-  programmes: string[],
-  config: CreditConfig
-) {
-  let total = 0
-  let unknown = false
-  for (const c of channels) {
-    const cost = config.costs[c.channel]
-    if (cost === null) {
-      unknown = true
-      continue
-    }
-    const own = !!c.programme && programmes.includes(c.programme)
-    total += own ? Math.round((cost * config.ownProgrammePercent) / 100) : cost
-  }
-  return { total, unknown }
-}
-
-// The portal home: what needs the viewer's attention, computed on the server. `kind` is open (a newer backend may add
-// kinds the admin renders generically); `homeActionKinds` lists the ones this version produces.
-export const homeActionKinds = [
-  "request_changes",
-  "profile_changes",
-  "profile_draft",
-  "contacts_to_publish",
-  "stale_contacts",
-  "profile_unpublished",
-  "promotion_changes",
-  "promotion_to_submit",
-  "promotion_draft",
-  "promotion_scheduled",
-  "promotion_published",
-  "event_changes",
-  "event_to_submit",
-  "event_draft",
-  "handover_open",
-] as const
-export const homeSchema = z.object({
-  operator: z.boolean(),
-  actions: z.array(
-    z.object({
-      kind: z.string(),
-      associationId: z.uuid(),
-      associationName: z.string(),
-      /** The request, promotion or event the action is about. */
-      targetId: z.string().nullable(),
-      /** Its title, or the labels of the contacts to update. */
-      title: z.string(),
-      at: z.string().nullable(),
-      urgent: z.boolean(),
-    })
-  ),
-  /** Operators only: items waiting in each queue. */
-  counters: z
-    .object({
-      profiles: z.number().int(),
-      access: z.number().int(),
-      promotions: z.number().int(),
-      events: z.number().int(),
-      handovers: z.number().int(),
-    })
-    .nullable(),
-})
-export type Profile = z.infer<typeof profileSchema>
-export type Request = z.infer<typeof requestSchema>
-export type Detail = z.infer<typeof detailSchema>
-export type Command = z.infer<typeof commandSchema>
-export type Member = z.infer<typeof memberSchema>
-export type Event = z.infer<typeof eventSchema>
-export type Contact = z.infer<typeof contactSchema>
-export type CatalogueEntry = z.infer<typeof catalogueEntrySchema>
+]) satisfies z.ZodType<PromotionsInput["command"]>
+/** Commands a representative sends (`changePortalPromotion`); a comment from them is never internal. */
+export const representativePromotionActions = [
+  "save",
+  "submit",
+  "withdraw",
+  "comment",
+] as const satisfies readonly PromotionAction[]
+/** Commands a reviewer sends (`reviewPortalPromotion`), the only ones that may carry an internal note. */
+export const reviewerPromotionActions = [
+  "comment",
+  "requestChanges",
+  "approve",
+  "reject",
+  "schedule",
+  "markPublished",
+] as const satisfies readonly PromotionAction[]
+type PromotionAction = PromotionCommand["action"]
+type UncoveredPromotion = Exclude<
+  PromotionAction,
+  (typeof representativePromotionActions)[number] | (typeof reviewerPromotionActions)[number]
+>
+// Compile error if `promotionCommandSchema` gains an action that is in neither list.
+export const promotionActionsCovered: [UncoveredPromotion] extends [never] ? true : never = true
+const representativePromotionSet = new Set<string>(representativePromotionActions)
+const reviewerPromotionSet = new Set<string>(reviewerPromotionActions)
+/** What a representative may send: never a decision, never an internal note. */
+export const isRepresentativePromotionCommand = (command: { action: string; internal?: boolean }) =>
+  representativePromotionSet.has(command.action) && command.internal !== true
+export const isReviewerPromotionAction = (action: string) => reviewerPromotionSet.has(action)
+/** Before approving or scheduling: the conflicts the 15-day rule would refuse, changing nothing. */
+export const promotionCheckGroupsSchema = z.object({
+  promotionId: commandUuid,
+  groups: z.array(promotionGroupChoiceSchema).max(100),
+  at: promotionInstant,
+}) satisfies z.ZodType<PromotionsInput["checkGroups"]>
+export const promotionGroupSearchSchema = z.object({
+  query: storedText(z.string().trim().min(2).max(100)),
+}) satisfies z.ZodType<PromotionsInput["searchGroups"]>
+export const promotionExamSearchSchema = z.object({
+  query: storedText(z.string().trim().min(2).max(100)),
+  courseCode: z.number().int().optional(),
+}) satisfies z.ZodType<PromotionsInput["searchExams"]>
+/** The poster upload's string fields, for the MCP, which sends them with the file as FormData. */
+export const promotionPosterFieldsSchema = z.object({ associationId: z.uuid() })
+/** The poster upload for a promotion: as an event's, always for an association. */
+export const promotionPosterFormSchema = posterFormSchema.refine(
+  (form) => !!form.get("associationId"),
+  "Richiesta di caricamento non valida"
+)

@@ -116,7 +116,11 @@ export function useGroupActions(labels: GroupLabel[], groups: GroupWithLabels[])
         return
       }
       await refresh("The visibility was updated, but the latest group data could not be refreshed.")
-      appToast.success(`${group.title} is now ${hide ? "hidden" : "visible"}.`)
+      appToast.success(
+        <>
+          {group.title} is now {hide ? "hidden" : "visible"}.
+        </>
+      )
       setOverride(key, null)
     } finally {
       inFlight.current = false
@@ -188,6 +192,8 @@ export function useGroupActions(labels: GroupLabel[], groups: GroupWithLabels[])
     isHidden,
     isToggling: (group: GroupWithLabels) => toggling === groupKey(group),
     toggleVisibility,
+    /** A dialog is open or a visibility is being saved. */
+    busy: open || toggling !== null,
     show,
     dialogs,
     surfaceRef: focus.surfaceRef,

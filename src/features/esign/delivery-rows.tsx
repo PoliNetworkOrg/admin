@@ -1,7 +1,7 @@
 import { ChevronDown, FolderUp, Mail } from "lucide-react"
 import { type ReactNode, type RefObject, useEffect, useId, useRef } from "react"
 
-import { buttonMotion, FormField, fieldControl, fieldHintId, Reveal } from "@/components/primitives"
+import { buttonMotion, FormField, fieldControl, fieldHintId, Reveal, Sensitive } from "@/components/primitives"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils"
 import { savedToText } from "./composer"
 import { FieldError } from "./composer-fields"
 import { DriveBrowser, type DriveFolder } from "./drive-browser"
+import { HiddenValues } from "./hidden-values"
 
 /** How long `Reveal` takes to open a row. */
 export const REVEAL_MS = 200
@@ -151,7 +152,10 @@ function SaveRow({
         {!saveToDrive ? (
           <span className="text-(--pn-fg-muted)">Kept in the dashboard only</span>
         ) : folder ? (
-          savedToText(driveLabel(folder.driveId), folder.path, fileName.trim())
+          <HiddenValues
+            text={savedToText(driveLabel(folder.driveId), folder.path, fileName.trim())}
+            values={[folder.path ? `${folder.path}/${fileName.trim()}` : fileName.trim()]}
+          />
         ) : (
           "Choose where to save the signed PDF"
         )}
@@ -230,7 +234,9 @@ function EmailRow({
     <div>
       <SummaryRow icon={Mail} open={emailOpen} panelId={panelId} onToggle={onToggle}>
         {recipients.length > 0 ? (
-          `Will be emailed to ${recipients.join(", ")}`
+          <>
+            Will be emailed to <Sensitive>{recipients.join(", ")}</Sensitive>
+          </>
         ) : (
           <span className="text-(--pn-fg-muted)">No email</span>
         )}

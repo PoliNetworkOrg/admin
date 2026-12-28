@@ -14,7 +14,7 @@ import {
 } from "react"
 import { z } from "zod"
 
-import { IconButton, InlineAlert } from "@/components/primitives"
+import { IconButton, InlineAlert, usePrivacy, useUnlessPrivate } from "@/components/primitives"
 import { cn } from "@/lib/utils"
 
 import type { TextAnchor } from "./places"
@@ -73,6 +73,8 @@ type PdfViewerProps = {
   fill?: boolean
   /** The viewer's own words (page counter, zoom, errors) in Italian, for the Italian Regolamenti pages. */
   locale?: "en" | "it"
+  /** A published public document: its pages stay readable in privacy mode. */
+  publicDocument?: boolean
   /** Extra classes on the frame, e.g. `min-h-0` in a dialog that must fit short windows. */
   className?: string
   handleRef?: Ref<PdfViewerHandle>
@@ -89,6 +91,7 @@ const COPY = {
     fit: "Fit width",
     pages: "PDF pages",
     goTo: (n: number) => `Go to page ${n}`,
+    link: "Link",
   },
   it: {
     page: (n: number) => `Pagina ${n}`,
@@ -100,6 +103,7 @@ const COPY = {
     fit: "Adatta alla larghezza",
     pages: "Pagine del PDF",
     goTo: (n: number) => `Vai alla pagina ${n}`,
+    link: "Collegamento",
   },
 } as const
 
@@ -143,6 +147,7 @@ export function PdfViewer({
   onPainted,
   fill = true,
   locale = "en",
+  publicDocument = false,
   className,
   handleRef,
 }: PdfViewerProps) {
@@ -376,6 +381,8 @@ export function PdfViewer({
                   onNavigate={navigate}
                   label={copy.page(index + 1)}
                   goToLabel={copy.goTo}
+                  linkLabel={copy.link}
+                  publicDocument={publicDocument}
                 >
                   {overlay?.(index)}
                 </PdfPage>
@@ -457,6 +464,9 @@ type PdfPageProps = {
   label: string
   /** A link's accessible name, from the page it leads to (1-based). */
   goToLabel: (page: number) => string
+  /** A web link's tooltip in privacy mode, in place of its address. */
+  linkLabel: string
+  publicDocument: boolean
   children?: ReactNode
 }
 
@@ -478,8 +488,13 @@ function PdfPage({
   onNavigate,
   label,
   goToLabel,
+  linkLabel,
+  publicDocument,
   children,
 }: PdfPageProps) {
+  const unlessPrivate = useUnlessPrivate()
+  const { privacy } = usePrivacy()
+  const hidden = publicDocument ? undefined : ""
   const wrapperRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const textRef = useRef<HTMLDivElement>(null)
@@ -633,12 +648,13 @@ function PdfPage({
         ref={canvasRef}
         aria-label={label}
         role="img"
+        data-private={hidden}
         className={cn(
           "absolute inset-0 size-full transition-opacity duration-150",
           rendered ? "opacity-100" : "opacity-0"
         )}
       />
-      <div ref={textRef} className="pn-text-layer" />
+      <div ref={textRef} data-private={hidden} className="pn-text-layer" />
       <div className="pn-link-layer pointer-events-none absolute inset-0">
         {links.map((link, at) => {
           const box = {
@@ -651,10 +667,10 @@ function PdfPage({
             <a
               // biome-ignore lint/suspicious/noArrayIndexKey: links are positional
               key={at}
-              href={link.url}
+              href={privacy && !publicDocument ? undefined : link.url}
               target="_blank"
               rel="noopener noreferrer"
-              title={link.url}
+              title={publicDocument ? link.url : unlessPrivate(link.url, linkLabel)}
               className="pointer-events-auto absolute rounded-[2px] hover:bg-(--pn-brand-500)/12"
               style={box}
             />

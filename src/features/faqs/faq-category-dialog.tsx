@@ -148,6 +148,7 @@ export function FaqCategoryDialog({ open, onOpenChange, category, onSaved }: Faq
           <TranslationPanel lang="it" editing>
             <InlineEditInput
               bare
+              data-privacy-visible=""
               id={itId}
               label="Title (Italian)"
               value={titleIt}
@@ -163,6 +164,7 @@ export function FaqCategoryDialog({ open, onOpenChange, category, onSaved }: Faq
           <TranslationPanel lang="en" editing>
             <InlineEditInput
               bare
+              data-privacy-visible=""
               id={enId}
               label="Title (English)"
               value={titleEn}

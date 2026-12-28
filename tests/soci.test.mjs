@@ -9,7 +9,7 @@ import {
   codiceFiscaleSchema,
   registerInputSchema,
   updateInputSchema,
-} from "../src/features/soci/soci.contract.ts"
+} from "../src/features/soci/soci.validation.ts"
 
 const details = {
   firstName: "Mario",

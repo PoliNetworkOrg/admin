@@ -175,7 +175,7 @@ export function CodeEditor({
     },
   }))
 
-  return <div ref={host} className={cn("h-full min-h-0 overflow-hidden", className)} data-mode={mode} />
+  return <div ref={host} className={cn("h-full min-h-0 overflow-hidden", className)} data-mode={mode} data-private="" />
 }
 
 /**

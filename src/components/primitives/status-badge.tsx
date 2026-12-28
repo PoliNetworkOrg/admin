@@ -12,10 +12,14 @@ const tones = {
   danger: { badge: "bg-(--pn-danger-bg) text-(--pn-danger-fg)", dot: "bg-(--pn-danger-solid)" },
 } satisfies Record<StatusTone, { badge: string; dot: string }>
 
-type StatusBadgeProps = React.ComponentProps<"span"> & { tone: StatusTone }
+type StatusBadgeProps = React.ComponentProps<"span"> & {
+  tone: StatusTone
+  /** False drops the leading dot, for badges that already read as a status by their place (a status column). */
+  dot?: boolean
+}
 
 /** States only (Active, Pending, Draft…). Categorical values use `Chip`. */
-export function StatusBadge({ tone, className, children, ...props }: StatusBadgeProps) {
+export function StatusBadge({ tone, dot = true, className, children, ...props }: StatusBadgeProps) {
   return (
     <span
       className={cn(
@@ -25,7 +29,7 @@ export function StatusBadge({ tone, className, children, ...props }: StatusBadge
       )}
       {...props}
     >
-      <span aria-hidden className={cn("size-1.5 rounded-full", tones[tone].dot)} />
+      {dot && <span aria-hidden className={cn("size-1.5 rounded-full", tones[tone].dot)} />}
       {children}
     </span>
   )

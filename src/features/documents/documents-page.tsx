@@ -35,6 +35,7 @@ import { appToast, PageBar, PageContent, useCan } from "@/components/shell"
 import { Accordion, AccordionItem } from "@/components/ui/accordion"
 import { Button } from "@/components/ui/button"
 import { formatDate, formatNumber, pluralize } from "@/lib/format"
+import { useScrollToLinked } from "@/lib/use-url-query"
 import { cn } from "@/lib/utils"
 
 import { DropSettle } from "../projects/projects-page"
@@ -86,8 +87,17 @@ type DocumentDialogState = { key: number; open: boolean; document: WebDocument |
 type VersionDialogState = { key: number; open: boolean; document: WebDocument | null }
 type DeletingVersion = { document: WebDocument; version: DocumentVersion }
 
-/** Website documents: categories beside their documents, each document with its dated PDF versions. */
-export function DocumentsPage({ categories: loaded }: { categories: DocumentCategory[] }) {
+/**
+ * Website documents: categories beside their documents, each document with its dated PDF versions. `linkedId` is the
+ * document a link names (`?document=`): the page opens on it.
+ */
+export function DocumentsPage({
+  categories: loaded,
+  linkedId,
+}: {
+  categories: DocumentCategory[]
+  linkedId: number | null
+}) {
   const router = useRouter()
   const canWrite = useCan("web:content:write")
   const deleteCategoryFn = useServerFn(deleteDocumentCategory)
@@ -110,10 +120,21 @@ export function DocumentsPage({ categories: loaded }: { categories: DocumentCate
   )
   const unlisted = loaded.filter(isUnlisted)
   const categories = [...listed, ...unlisted]
-  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const linkedCategory = loaded.find((item) => item.documents.some((document) => document.id === linkedId))
+  const [syncedLink, setSyncedLink] = useState(linkedId)
+  const [selectedId, setSelectedId] = useState(linkedCategory?.id ?? null)
   const category = categories.find((item) => item.id === selectedId) ?? categories[0] ?? null
   const documents = category ? inOrder(category.documents, optimistic.get(category.id)) : []
-  const [openIds, setOpenIds] = useState<number[]>([])
+  const [openIds, setOpenIds] = useState<number[]>(linkedId === null ? [] : [linkedId])
+  // Another link to this page, while it is open.
+  if (linkedId !== syncedLink) {
+    setSyncedLink(linkedId)
+    if (linkedId !== null && linkedCategory) {
+      setSelectedId(linkedCategory.id)
+      setOpenIds([linkedId])
+    }
+  }
+  useScrollToLinked(linkedId === null ? null : `document-${linkedId}`)
   const documentFocus = useFocusAfterRemoval<HTMLDivElement>("[data-slot=accordion-item]")
 
   const [categoryDialog, setCategoryDialog] = useState<CategoryDialogState>({ key: 0, open: false, category: null })
@@ -465,9 +486,14 @@ export function DocumentsPage({ categories: loaded }: { categories: DocumentCate
         onOpenChange={setDeleteCategoryOpen}
         title="Delete category?"
         description={
-          category && category.documents.length > 0
-            ? `${category.title} still has ${pluralize(category.documents.length, "document")}: move or delete them first, since only an empty category can be deleted.`
-            : `${category?.title ?? "This category"} is removed from the website. This cannot be undone.`
+          category && category.documents.length > 0 ? (
+            <>
+              {category.title} still has {pluralize(category.documents.length, "document")}: move or delete them first,
+              since only an empty category can be deleted.
+            </>
+          ) : (
+            `${category?.title ?? "This category"} is removed from the website. This cannot be undone.`
+          )
         }
         confirmLabel="Delete category"
         onConfirm={async () => {
@@ -490,11 +516,23 @@ export function DocumentsPage({ categories: loaded }: { categories: DocumentCate
         title="Delete document?"
         finalFocus={documentFocus.target}
         description={
-          deletingDocument
-            ? deletingDocument.versions.length === 0
-              ? `${deletingDocument.title} is deleted. It has no versions, so it isn't on the website. This cannot be undone.`
-              : `${deletingDocument.title} and ${deletingDocument.versions.length === 1 ? "its only version" : `all ${pluralize(deletingDocument.versions.length, "version")}`} are deleted with their PDFs, and its link on the website stops working. This cannot be undone.`
-            : ""
+          deletingDocument ? (
+            deletingDocument.versions.length === 0 ? (
+              `${deletingDocument.title} is deleted. It has no versions, so it isn't on the website. This cannot be undone.`
+            ) : (
+              <>
+                {deletingDocument.title} and{" "}
+                {deletingDocument.versions.length === 1 ? (
+                  "its only version"
+                ) : (
+                  <>all {pluralize(deletingDocument.versions.length, "version")}</>
+                )}{" "}
+                are deleted with their PDFs, and its link on the website stops working. This cannot be undone.
+              </>
+            )
+          ) : (
+            ""
+          )
         }
         confirmLabel="Delete document"
         onConfirm={async () => {
@@ -777,6 +815,7 @@ function DocumentRowView({
   return (
     <AccordionItem
       ref={sortableRefs?.itemRef}
+      id={`document-${document.id}`}
       value={document.id}
       className={cn(
         "relative border-(--pn-line) bg-(--pn-surface) transition-[background-color] duration-120 pointer-fine:has-[>h3:hover]:bg-(--pn-hover)",
@@ -789,7 +828,7 @@ function DocumentRowView({
             ref={sortableRefs.handleRef}
             type="button"
             aria-label={`Reorder ${document.title}`}
-            className="-my-2 -mr-2 -ml-4 flex size-8 shrink-0 cursor-grab items-center justify-center rounded-(--pn-r-2) text-(--pn-fg-subtle) select-none hover:text-(--pn-fg-muted) active:cursor-grabbing"
+            className="tap-target -my-2 -mr-2 -ml-4 flex size-8 shrink-0 cursor-grab items-center justify-center rounded-(--pn-r-2) text-(--pn-fg-subtle) select-none hover:text-(--pn-fg-muted) active:cursor-grabbing"
           >
             <GripVertical aria-hidden className="size-4" />
           </button>

@@ -23,7 +23,11 @@ import {
   useLabelsByPath,
 } from "@/features/groups/group-row-actions"
 import { compareText, sortRows } from "@/features/groups/labels-filter-popover"
+import { useLiveReload } from "@/features/live/live-provider"
+import type { LiveTopic } from "@/features/live/live.types"
 import type { GroupWithLabels, TgGroup } from "@/lib/api/types"
+
+const LIVE: readonly LiveTopic[] = ["tg.groups"]
 
 type CombinedRow = GroupWithLabels & { tag: string | null }
 
@@ -49,6 +53,7 @@ export function CombinedGroupsTable({ rows, empty, canWrite, labels, tgGroups, s
   const canAct = canWrite || canTelegram || canWhatsapp
   const labelsByPath = useLabelsByPath(labels)
   const groupActions = useGroupActions(labels, rows)
+  useLiveReload(LIVE, groupActions.busy)
   const [sort, setSort] = useState<TableSort>({ column: "title", direction: "asc" })
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(PAGE_SIZES[0])

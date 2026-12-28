@@ -5,7 +5,8 @@ import { FileButton, FormDialog, FormField } from "@/components/primitives"
 
 import { failureMessage, useRefreshAfter } from "./regulations-hooks"
 import { uploadRegulationVersion } from "./regulations-manage.functions"
-import { type DocumentInfo, MAX_UPLOAD_BYTES } from "./regulations.contract"
+import { DocumentTitle } from "./regulations-ui"
+import { type DocumentInfo, MAX_UPLOAD_BYTES } from "./regulations.types"
 
 /** "Carica nuova versione" of an uploaded document (`regulations:manage`): the PDF becomes the version in force. */
 export function UploadVersionDialog({
@@ -57,7 +58,12 @@ export function UploadVersionDialog({
       onOpenChange={onOpenChange}
       locale="it"
       title="Carica nuova versione"
-      description={`Il PDF diventa la versione in vigore di «${document.title}»; le precedenti restano nell'elenco.`}
+      description={
+        <>
+          Il PDF diventa la versione in vigore di «<DocumentTitle document={document} />
+          »; le precedenti restano nell'elenco.
+        </>
+      }
       noun="la versione"
       dirty={file !== null}
       submitLabel="Carica versione"

@@ -16,7 +16,8 @@ registerHooks({
   },
 })
 
-const contract = await import("../src/features/people/people.contract.ts")
+const contract = await import("../src/features/people/people.validation.ts")
+const { PEOPLE_REASONS } = await import("../src/features/people/types.ts")
 const format = await import("../src/features/people/people-format.ts")
 const { peopleReasonOf } = await import("../src/features/people/people-reasons.ts")
 const { PERMISSIONS } = await import("../src/server/permissions.ts")
@@ -37,7 +38,7 @@ async function refusal(promise) {
 
 void test("people:delete is a permission, and the inputs follow the backend's contract", () => {
   assert.ok(PERMISSIONS.includes("people:delete"))
-  const { deletePersonInputSchema, mergePersonsInputSchema, personDetailSchema } = contract
+  const { deletePersonInputSchema, mergePersonsInputSchema } = contract
   assert.deepEqual(deletePersonInputSchema.parse({ personId: "P-0041" }), { personId: "P-0041", dryRun: false })
   assert.equal(deletePersonInputSchema.safeParse({ personId: "someone" }).success, false)
   assert.deepEqual(mergePersonsInputSchema.parse({ keepId: "P-0042", removeId: "P-0027", dryRun: true }), {
@@ -46,19 +47,13 @@ void test("people:delete is a permission, and the inputs follow the backend's co
     dryRun: true,
   })
   assert.equal(mergePersonsInputSchema.safeParse({ keepId: "P-0042", removeId: "P-0042" }).success, false)
-  // persons.get says whether the record may be deleted.
-  assert.equal(
-    personDetailSchema.shape.deletion.safeParse({ allowed: true, reason: null, message: null }).success,
-    true
-  )
   for (const reason of ["record_was_linked", "role_was_sent", "mail_sending", "records_both_linked"])
-    assert.ok(contract.PEOPLE_REASONS.includes(reason), reason)
+    assert.ok(PEOPLE_REASONS.includes(reason), reason)
 })
 
 void test("persons.get offers Delete only for a record that never became real", async () => {
   const test = await hr.getPerson("P-0041")
   assert.deepEqual(test.deletion, { allowed: true, reason: null, message: null })
-  contract.personDetailSchema.parse(test)
 
   const linked = await hr.getPerson("P-0021")
   assert.equal(linked.deletion.allowed, false)
@@ -87,7 +82,6 @@ void test("Delete record: a dry run deletes nothing, then the record goes with i
     invitesRevoked: 1,
   })
   assert.equal((await hr.getPerson("P-0041")).id, "P-0041")
-  contract.deletedPersonSchema.parse(preview)
 
   assert.deepEqual(await hr.deletePerson({ personId: "P-0041", dryRun: false }), preview)
   await assert.rejects(hr.getPerson("P-0041"), /no longer exists/)
@@ -118,7 +112,6 @@ void test("Merge records: the automatic record folds into HR's, with its link an
 
   const input = { keepId: "P-0042", removeId: "P-0027" }
   const preview = await hr.mergePersons({ ...input, dryRun: true })
-  contract.mergeResultSchema.parse(preview)
   assert.equal((await hr.getPerson("P-0027")).id, "P-0027", "a dry run changes nothing")
   assert.equal(preview.link, "moved")
   assert.equal(preview.noteAppended, false)

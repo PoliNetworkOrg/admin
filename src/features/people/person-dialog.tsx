@@ -12,6 +12,7 @@ import { CAMPUS_LABEL, courseDetail } from "./people-format"
 import { errorMessage, useLoaded, useRefreshAfter } from "./people-hooks"
 import { CoursePicker, TagInput } from "./people-ui"
 import { createPerson, updatePerson } from "./people-write.functions"
+import { getAssociationSuggestions, getCourses } from "./people.functions"
 import {
   CAMPUS_IDS,
   type CampusId,
@@ -26,8 +27,7 @@ import {
   type TeamId,
   type TeamRole,
   type TeamSummary,
-} from "./people.contract"
-import { getAssociationSuggestions, getCourses } from "./people.functions"
+} from "./types"
 
 const SAVE_ERROR = "Couldn't save the person. Check the values and try again."
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/

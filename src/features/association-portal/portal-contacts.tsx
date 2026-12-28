@@ -1,354 +1,148 @@
-import { Pencil, Trash2 } from "lucide-react"
+import { useRouter } from "@tanstack/react-router"
+import { useServerFn } from "@tanstack/react-start"
 import { useState } from "react"
 
-import {
-  checkboxControl,
-  Chip,
-  ConfirmDialog,
-  FormDialog,
-  FormField,
-  IconButton,
-  InlineAlert,
-  RadioCard,
-  RadioCardGroup,
-  SelectField,
-} from "@/components/primitives"
+import { FormDialog, Sensitive, SensitiveLink } from "@/components/primitives"
 import { appToast } from "@/components/shell"
-import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
 
-import { parseForm } from "./portal-form"
-import { contactFunctionLabel, panelClass, TextField, visibilityDescription, visibilityLabel } from "./portal-ui"
-import { contactSchema, type Contact, type Detail } from "./portal.contract"
+import { setPortalSupportContacts } from "./portal-review.functions"
+import { TextField } from "./portal-ui"
+import { type SupportContacts, supportContactsSchema } from "./portal.contract"
 
-const functions: Contact["function"][] = ["presidency", "events", "collaborations", "communications", "other"]
-const functionOptions = functions.map((value) => ({ value, label: contactFunctionLabel[value] }))
-const visibilities: Contact["visibility"][] = ["public", "associations", "polinetwork"]
+/** Opens a WhatsApp chat with the number, the message already typed. */
+export const whatsappHref = (number: string, text: string) =>
+  `https://wa.me/${number.replace(/\D/g, "")}?text=${encodeURIComponent(text)}`
+export const mailtoHref = (email: string, subject: string, body?: string) =>
+  `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}${body ? `&body=${encodeURIComponent(body)}` : ""}`
 
-/** Shown whenever a name or a phone number is entered: both are personal data about a real person. */
-export function PrivacyNotice() {
-  return (
-    <InlineAlert tone="info">
-      Nome e telefono sono dati personali: inseriscili solo se la persona è d’accordo e tienili aggiornati. Collega il
-      contatto al referente a cui si riferisce: se perde l’accesso, il contatto viene segnalato per l’aggiornamento.
-      Informativa:{" "}
-      <a href="https://polinetwork.org/privacy" target="_blank" rel="noreferrer" className="underline">
-        polinetwork.org/privacy
-      </a>
-      .
-    </InlineAlert>
-  )
-}
+/** What an applicant writes to PoliNetwork about an access request. */
+export const accessMessage = (associationName: string) => ({
+  subject: `Richiesta di accesso a ${associationName}`,
+  text: `Ciao PoliNetwork, ho chiesto di diventare referente di ${associationName}.`,
+})
 
-/**
- * Contacts by function. Non-public ones are saved at once; public ones become part of the profile proposal, which the
- * responsible submits to PoliNetwork like any other change to the public profile.
- */
-export function ContactsPanel({
-  association: a,
-  onSave,
-  onCollaboration,
-}: {
-  association: Detail
-  onSave: (contacts: Contact[]) => Promise<void>
-  onCollaboration: (open: boolean, contactId: string | null) => Promise<void>
-}) {
-  const working = a.requests.find((q) => q.kind === "content" && ["draft", "changes", "submitted"].includes(q.status))
-  const shown = (working?.profile ?? a.profile).contacts
-  const all: Contact[] = [...shown, ...a.contacts]
-  const publishedIds = new Set((a.publishedProfile?.contacts ?? []).map((c) => JSON.stringify(c)))
-  const unpublished = shown.filter((c) => !publishedIds.has(JSON.stringify(c)))
-  const removedFromSite = (a.publishedProfile?.contacts ?? []).some((c) => !shown.some((s) => s.id === c.id))
-  const stale = all.filter((c) => a.staleContacts.includes(c.id))
-  const [editing, setEditing] = useState<Contact | null>(null)
-  const [removing, setRemoving] = useState<Contact | null>(null)
-  const memberName = (sub: string | null) => a.members.find((m) => m.sub === sub)?.name
-  const blocked = working?.status === "submitted"
-  return (
-    <section className={panelClass}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-medium">Contatti</h2>
-        {a.canEdit && a.registered && (
-          <Button
-            onClick={() =>
-              setEditing({
-                id: crypto.randomUUID(),
-                function: "presidency",
-                label: "",
-                email: "",
-                name: "",
-                phone: "",
-                visibility: "associations",
-                holderSub: null,
-              })
-            }
-          >
-            Aggiungi contatto
-          </Button>
-        )}
-      </div>
-      <p className="text-sm text-(--pn-fg-muted)">
-        I contatti pubblici passano dalla revisione di PoliNetwork; gli altri si salvano subito e restano nello storico.
-      </p>
-      {stale.length > 0 && (
-        <InlineAlert tone="warning">
-          Da aggiornare: {stale.map((c) => c.label).join(", ")}. Il referente collegato non ha più accesso
-          all’associazione.
-        </InlineAlert>
-      )}
-      {(unpublished.length > 0 || removedFromSite) && (
-        <InlineAlert tone="info">
-          {working?.status === "submitted"
-            ? "I contatti pubblici modificati sono nella proposta in revisione da PoliNetwork."
-            : a.canSubmit
-              ? "I contatti pubblici modificati sono nella proposta di scheda: inviala a PoliNetwork dalla sezione Richieste."
-              : "I contatti pubblici modificati sono nella proposta di scheda: un responsabile deve inviarla a PoliNetwork."}
-        </InlineAlert>
-      )}
-      {blocked && a.canEdit && (
-        <p className="text-sm text-(--pn-fg-muted)">
-          Mentre la proposta di scheda è in revisione puoi modificare solo i contatti non pubblici.
-        </p>
-      )}
-      {all.length === 0 && <p className="text-sm text-(--pn-fg-muted)">Non ci sono contatti.</p>}
-      <ul className="divide-y divide-(--pn-line)">
-        {all.map((c) => (
-          <li key={c.id} className="flex flex-wrap items-start justify-between gap-3 py-3">
-            <div className="min-w-0 space-y-1">
-              <p className="font-medium">{c.label}</p>
-              <p className="flex flex-wrap gap-1.5">
-                <Chip>{contactFunctionLabel[c.function]}</Chip>
-                <Chip>{visibilityLabel[c.visibility]}</Chip>
-              </p>
-              <p className="text-sm break-all">{c.email}</p>
-              {(c.name || c.phone) && (
-                <p className="text-sm text-(--pn-fg-muted)">{[c.name, c.phone].filter(Boolean).join(" · ")}</p>
-              )}
-              {c.holderSub && (
-                <p className="text-[13px] text-(--pn-fg-muted)">
-                  Riferito a {memberName(c.holderSub) ?? "un ex referente"}
-                </p>
-              )}
-            </div>
-            {a.canEdit && !(blocked && c.visibility === "public") && (
-              <div className="flex gap-0.5">
-                <IconButton
-                  icon={Pencil}
-                  label="Modifica contatto"
-                  ariaLabel={`Modifica ${c.label}`}
-                  onClick={() => setEditing(c)}
-                />
-                <IconButton
-                  icon={Trash2}
-                  tone="danger"
-                  label="Rimuovi contatto"
-                  ariaLabel={`Rimuovi ${c.label}`}
-                  onClick={() => setRemoving(c)}
-                />
-              </div>
-            )}
-          </li>
-        ))}
-      </ul>
-      <CollaborationCard association={a} contacts={all} onSave={onCollaboration} />
-      {editing && (
-        <ContactDialog
-          key={editing.id}
-          contact={editing}
-          isNew={!all.some((c) => c.id === editing.id)}
-          association={a}
-          publicLocked={blocked}
-          onClose={() => setEditing(null)}
-          onSave={async (next) => {
-            const exists = all.some((c) => c.id === next.id)
-            await onSave(exists ? all.map((c) => (c.id === next.id ? next : c)) : [...all, next])
-            setEditing(null)
-          }}
-        />
-      )}
-      <ConfirmDialog
-        open={!!removing}
-        onOpenChange={(open) => {
-          if (!open) setRemoving(null)
-        }}
-        title="Rimuovere il contatto?"
-        description={
-          removing?.visibility === "public"
-            ? "Il contatto resta sul sito finché PoliNetwork non approva la nuova scheda."
-            : "Il contatto non sarà più visibile. La rimozione resta nello storico."
-        }
-        confirmLabel="Rimuovi contatto"
-        cancelLabel="Annulla"
-        onConfirm={async () => {
-          if (!removing) return
-          await onSave(all.filter((c) => c.id !== removing.id))
-          setRemoving(null)
-        }}
-      />
-    </section>
-  )
-}
+const lines = (value: string) =>
+  value
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
 
-function ContactDialog({
-  contact,
-  isNew,
-  association: a,
-  publicLocked,
-  onClose,
-  onSave,
-}: {
-  contact: Contact
-  isNew: boolean
-  association: Detail
-  publicLocked: boolean
-  onClose: () => void
-  onSave: (contact: Contact) => Promise<void>
-}) {
-  const [value, setValue] = useState(contact)
-  const set = <K extends keyof Contact>(key: K, next: Contact[K]) => setValue({ ...value, [key]: next })
-  const holders = [
-    { value: "", label: "Nessuno" },
-    ...a.members.filter((m) => m.active).map((m) => ({ value: m.sub, label: m.name })),
-  ]
+/** The Direttivo's editor of the contacts applicants see: one per line, empty for none. */
+export function SupportContactsDialog({ contacts, onClose }: { contacts: SupportContacts; onClose: () => void }) {
+  const router = useRouter()
+  const save = useServerFn(setPortalSupportContacts)
+  const [emails, setEmails] = useState(contacts.emails.join("\n"))
+  const [whatsapp, setWhatsapp] = useState(contacts.whatsapp.join("\n"))
+  const [saving, setSaving] = useState(false)
+  // Checked when saving, then again when leaving a field that was wrong, never while typing.
+  const [errors, setErrors] = useState<{ emails?: string; whatsapp?: string }>({})
+  const check = () => ({
+    emails: supportContactsSchema.shape.emails.safeParse(lines(emails)).success
+      ? undefined
+      : "Email valide, al massimo 5, senza ripetizioni.",
+    whatsapp: supportContactsSchema.shape.whatsapp.safeParse(lines(whatsapp)).success
+      ? undefined
+      : "Al massimo 5 numeri, senza ripetizioni, ciascuno con il prefisso internazionale (+39…).",
+  })
+  const recheck = (field: "emails" | "whatsapp") => {
+    if (errors[field]) setErrors((current) => ({ ...current, [field]: check()[field] }))
+  }
+  const dirty = emails !== contacts.emails.join("\n") || whatsapp !== contacts.whatsapp.join("\n")
   return (
     <FormDialog
       open
       onOpenChange={(open) => {
         if (!open) onClose()
       }}
-      title={isNew ? "Aggiungi contatto" : "Modifica contatto"}
-      description="Indica a chi scrivere per ciascuna funzione dell’associazione."
-      noun="contatto"
+      title="Recapiti per le associazioni"
+      description="Chi chiede di diventare referente può scegliere di scriverci a uno di questi recapiti. Compaiono anche come contatti per l’assistenza."
+      noun="recapiti"
       locale="it"
-      dirty={JSON.stringify(value) !== JSON.stringify(contact)}
-      submitLabel={value.visibility === "public" ? "Aggiungi alla proposta" : "Salva contatto"}
-      canSubmit={!!value.label.trim() && !!value.email.trim()}
-      onSubmit={() => onSave(parseForm(contactSchema, value))}
+      dirty={dirty}
+      submitLabel="Salva"
+      canSubmit={dirty}
+      onSubmit={async () => {
+        const found = check()
+        setErrors(found)
+        if (found.emails || found.whatsapp) return
+        setSaving(true)
+        try {
+          await save({ data: { emails: lines(emails), whatsapp: lines(whatsapp) } })
+        } finally {
+          setSaving(false)
+        }
+        try {
+          await router.invalidate({ sync: true })
+          appToast.success("Recapiti salvati")
+        } catch (error) {
+          console.error(error)
+          appToast.warning("Salvato. Non è stato possibile aggiornare la pagina: ricaricala.")
+        }
+        onClose()
+      }}
     >
-      <FormField htmlFor="contact-function" label="Funzione">
-        <SelectField
-          id="contact-function"
-          value={value.function}
-          options={functionOptions}
-          onChange={(fn) => set("function", fn)}
-        />
-      </FormField>
-      <TextField
-        label="Etichetta"
-        value={value.label}
-        onChange={(label) => set("label", label)}
-        maxLength={100}
-        hint="Ad esempio “Ufficio eventi” o “Presidenza”."
-      />
-      <TextField
-        label="Email"
-        type="email"
-        value={value.email}
-        onChange={(email) => set("email", email)}
-        maxLength={320}
-      />
-      <div className="grid gap-4 sm:grid-cols-2">
+      {/* Locked while saving: an edit made meanwhile would be lost when the dialog closes. */}
+      <fieldset disabled={saving} className="space-y-4">
         <TextField
-          label="Nome (facoltativo)"
-          value={value.name}
-          onChange={(name) => set("name", name)}
-          maxLength={120}
+          label="Email"
+          hint="Una per riga."
+          value={emails}
+          onChange={setEmails}
+          onBlur={() => recheck("emails")}
+          error={errors.emails}
+          multiline
+          maxLength={2000}
         />
         <TextField
-          label="Telefono (facoltativo)"
-          type="tel"
-          value={value.phone}
-          onChange={(phone) => set("phone", phone)}
-          maxLength={40}
+          label="Numeri WhatsApp"
+          hint="Uno per riga, con il prefisso internazionale, per esempio +39 300 000 0000."
+          value={whatsapp}
+          onChange={setWhatsapp}
+          onBlur={() => recheck("whatsapp")}
+          error={errors.whatsapp}
+          multiline
+          maxLength={300}
         />
-      </div>
-      {(value.name.trim() || value.phone.trim()) && <PrivacyNotice />}
-      <FormField htmlFor="contact-holder" label="Referente a cui si riferisce (facoltativo)">
-        <SelectField
-          id="contact-holder"
-          value={value.holderSub ?? ""}
-          options={holders}
-          onChange={(sub) => set("holderSub", sub || null)}
-        />
-      </FormField>
-      <RadioCardGroup label="Visibilità" value={value.visibility} onValueChange={(v) => set("visibility", v)}>
-        {visibilities
-          .filter((v) => !(publicLocked && v === "public" && contact.visibility !== "public"))
-          .map((v) => (
-            <RadioCard key={v} value={v} label={visibilityLabel[v]} description={visibilityDescription[v]} />
-          ))}
-      </RadioCardGroup>
+      </fieldset>
     </FormDialog>
   )
 }
 
-/** Open to collaborations, and which contact other associations should write to. Shown in the portal directory only. */
-function CollaborationCard({
-  association: a,
+/** "Per assistenza scrivi a …": every contact, as a link that opens the email or the chat. Nothing if there are none. */
+export function SupportContactsLine({
   contacts,
-  onSave,
+  associationName,
 }: {
-  association: Detail
-  contacts: Contact[]
-  onSave: (open: boolean, contactId: string | null) => Promise<void>
+  contacts: SupportContacts
+  associationName: string
 }) {
-  const [open, setOpen] = useState(a.collaboration.open)
-  const [contactId, setContactId] = useState(a.collaboration.contactId ?? "")
-  const [saving, setSaving] = useState(false)
-  const dirty = open !== a.collaboration.open || (contactId || null) !== a.collaboration.contactId
+  const message = accessMessage(associationName)
+  const links = [
+    ...contacts.emails.map((email) => (
+      <SensitiveLink key={email} className="break-all underline" href={mailtoHref(email, message.subject)}>
+        <Sensitive>{email}</Sensitive>
+      </SensitiveLink>
+    )),
+    ...contacts.whatsapp.map((number) => (
+      <span key={number}>
+        su WhatsApp al{" "}
+        <SensitiveLink className="underline" href={whatsappHref(number, message.text)} target="_blank" rel="noreferrer">
+          <Sensitive>{number}</Sensitive>
+        </SensitiveLink>
+      </span>
+    )),
+  ]
+  if (!links.length) return null
   return (
-    <div className="space-y-3 border-t border-(--pn-line) pt-4">
-      <h3 className="text-sm font-medium">Collaborazioni</h3>
-      <label className="flex items-start gap-2.5 text-[14px]">
-        <Checkbox
-          checked={open}
-          disabled={!a.canEdit}
-          onCheckedChange={(checked) => setOpen(checked === true)}
-          className={checkboxControl}
-        />
-        <span className="flex flex-col gap-0.5">
-          <span className="font-medium">Aperta a collaborazioni con altre associazioni</span>
-          <span className="text-[13px] text-(--pn-fg-muted)">
-            Compare nell’elenco delle associazioni del portale, non sul sito.
-          </span>
+    <p className="text-sm text-(--pn-fg-muted)">
+      Per assistenza scrivi a{" "}
+      {links.map((link, index) => (
+        <span key={link.key}>
+          {index > 0 && (index === links.length - 1 ? " o " : ", ")}
+          {link}
         </span>
-      </label>
-      {open && a.canEdit && (
-        <FormField
-          htmlFor="collaboration-contact"
-          label="Contatto dedicato (facoltativo)"
-          hint="Le altre associazioni lo vedono solo se la sua visibilità lo permette."
-        >
-          <SelectField
-            id="collaboration-contact"
-            value={contactId}
-            options={[
-              { value: "", label: "Nessuno" },
-              ...contacts.map((c) => ({ value: c.id, label: `${c.label} · ${c.email}` })),
-            ]}
-            onChange={setContactId}
-          />
-        </FormField>
-      )}
-      {a.canEdit && (
-        <Button
-          variant="outline"
-          disabled={!dirty || saving}
-          onClick={async () => {
-            setSaving(true)
-            try {
-              await onSave(open, open ? contactId || null : null)
-            } catch (error) {
-              console.error(error)
-              appToast.error(error instanceof Error ? error.message : "Non è stato possibile salvare.")
-            } finally {
-              setSaving(false)
-            }
-          }}
-        >
-          Salva collaborazioni
-        </Button>
-      )}
-    </div>
+      ))}{" "}
+      e indica il nome dell’associazione.
+    </p>
   )
 }

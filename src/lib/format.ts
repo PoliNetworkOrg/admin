@@ -13,6 +13,11 @@ export const SHORT_MONTHS = [
   "Dec",
 ] as const
 
+/** "2026-12" as "Dec". */
+export function shortMonth(month: string): string {
+  return SHORT_MONTHS[Number(month.slice(5, 7)) - 1] ?? month
+}
+
 const dateOptions = { day: "numeric", month: "numeric", year: "numeric", timeZone: "Europe/Rome" } as const
 const dateFormat = new Intl.DateTimeFormat("en-GB", dateOptions)
 const dateTimeFormat = new Intl.DateTimeFormat("en-GB", {
@@ -77,7 +82,8 @@ export function formatNumber(value: number): string {
   return numberFormat.format(value)
 }
 
-function pluralNoun(count: number, noun: string): string {
+/** The noun as it goes with a count: "group" for 1, "groups" for 0. */
+export function pluralNoun(count: number, noun: string): string {
   if (pluralRules.select(count) === "one") return noun
   const irregular = IRREGULAR_PLURALS.get(noun)
   if (irregular) return irregular
@@ -93,6 +99,13 @@ export function pluralize(count: number, noun: string): string {
 
 export function hostOf(url: string): string {
   return URL.canParse(url) ? new URL(url).host.replace(/^www\./, "") : url
+}
+
+/** Whether a stored address is safe as an `href`: a web page, never `javascript:` or another scheme. */
+export function isHttpUrl(value: string): boolean {
+  if (!URL.canParse(value)) return false
+  const { protocol } = new URL(value)
+  return protocol === "http:" || protocol === "https:"
 }
 
 const LICENSE_ACRONYMS = new Set(["BI", "AAD", "EMS", "SKU"])

@@ -14,6 +14,7 @@ export function RadioCardGroup<T extends string>({
   value,
   onValueChange,
   invalid = false,
+  disabled = false,
   describedBy,
   className,
   children,
@@ -23,6 +24,8 @@ export function RadioCardGroup<T extends string>({
   value: T | null
   onValueChange: (value: T) => void
   invalid?: boolean
+  /** Needed inside a disabled fieldset too: the radios are not native, so it does not reach them. */
+  disabled?: boolean
   describedBy?: string
   className?: string
   children: ReactNode
@@ -38,6 +41,7 @@ export function RadioCardGroup<T extends string>({
         onValueChange={(next) => {
           if (next !== null) onValueChange(next)
         }}
+        disabled={disabled}
         aria-labelledby={labelId}
         aria-invalid={invalid || undefined}
         aria-describedby={describedBy}

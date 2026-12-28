@@ -11,6 +11,8 @@ import {
   RecordHeader,
   SectionCard,
   SectionEmpty,
+  Sensitive,
+  SensitiveDetails,
   Unset,
 } from "@/components/primitives"
 import { PageBar, PageContent, useCan } from "@/components/shell"
@@ -18,7 +20,7 @@ import { Button } from "@/components/ui/button"
 import { actorName, formatDay, sortedRoleLabels, todayIso } from "@/features/people/people-format"
 import { useDialog, useDialogState } from "@/features/people/people-hooks"
 import { PersonAvatar, Row, RowIcon, Rows, StateBadge } from "@/features/people/people-ui"
-import type { PersonRow } from "@/features/people/people.contract"
+import type { PersonRow } from "@/features/people/types"
 import { formatDateTime } from "@/lib/format"
 
 import { MarkPaidDialog, payableYears, ReceiptDialog, ReviewFeeDialog } from "./fee-dialogs"
@@ -32,14 +34,19 @@ import {
   socioName,
   socioStatus,
 } from "./soci-format"
-import type { Fee, SocioRow } from "./soci.contract"
-import type { SocioDetail } from "./socio-detail"
 import { ChangeNumberDialog, EditSocioDialog } from "./socio-dialogs"
+import type { Fee, SocioDetail, SocioRow } from "./types"
 
 const BACK = { label: "the register", link: { to: "/dashboard/people/soci" } } as const
 
 const value = (text: string | null, mono = false) =>
-  text ? <span className={mono ? "font-mono" : undefined}>{text}</span> : <Unset />
+  text ? (
+    <span className={mono ? "font-mono" : undefined}>
+      <Sensitive>{text}</Sensitive>
+    </span>
+  ) : (
+    <Unset />
+  )
 
 /**
  * The People record linked to the socio's account, for viewers with `people:read` (the backend sends `person` only to
@@ -67,7 +74,7 @@ function volunteerItem(socio: SocioDetail): KeyValueItem[] {
             params={{ personId: person.id }}
             className="text-(--pn-accent) hover:underline"
           >
-            {person.name}
+            <Sensitive>{person.name}</Sensitive>
           </Link>
           {roles.length ? (
             <span className="flex flex-wrap gap-1.5">
@@ -118,16 +125,23 @@ export function SocioPage({
   const numberDiffers = socio.accountNumber !== null && socio.accountNumber !== String(socio.number)
 
   const details: KeyValueItem[] = [
-    { key: "Legal name", value: name },
+    { key: "Legal name", value: <Sensitive>{name}</Sensitive> },
     { key: "Alias", value: value(socio.alias) },
     { key: "Codice fiscale", value: value(socio.codiceFiscale, true) },
-    { key: "Birth date", value: socio.birthDate ? formatDay(socio.birthDate) : <Unset /> },
+    { key: "Birth date", value: socio.birthDate ? <Sensitive>{formatDay(socio.birthDate)}</Sensitive> : <Unset /> },
     { key: "Birth place", value: value(socio.birthPlace) },
     { key: "Residence", value: value(socio.residence) },
     { key: "Phone", value: value(socio.phone) },
   ]
   const admission: KeyValueItem[] = [
-    { key: "Member number", value: <span className="font-mono">{formatMemberNumber(socio.number)}</span> },
+    {
+      key: "Member number",
+      value: (
+        <span className="font-mono">
+          <Sensitive>{formatMemberNumber(socio.number)}</Sensitive>
+        </span>
+      ),
+    },
     { key: "Admitted on", value: formatDay(socio.admittedOn) },
     ...(socio.endedOn
       ? [
@@ -138,8 +152,15 @@ export function SocioPage({
       : []),
   ]
   const account: KeyValueItem[] = [
-    { key: "Mailbox", value: <span className="font-mono break-all">{socio.mailbox}</span> },
-    { key: "Display name", value: socio.displayName },
+    {
+      key: "Mailbox",
+      value: (
+        <span className="font-mono break-all">
+          <Sensitive>{socio.mailbox}</Sensitive>
+        </span>
+      ),
+    },
+    { key: "Display name", value: <Sensitive>{socio.displayName}</Sensitive> },
     { key: "Account", value: <StateBadge state={ACCOUNT_STATE[socio.accountState]} /> },
     ...(deleted
       ? [{ key: "Deleted on", value: socio.accountDeletedOn ? formatDay(socio.accountDeletedOn) : <Unset /> }]
@@ -151,22 +172,36 @@ export function SocioPage({
           { key: "Number in Microsoft 365", value: value(socio.accountNumber, true) },
         ]),
     ...volunteerItem(socio),
-    { key: "Object ID", value: <span className="font-mono text-xs break-all">{socio.entraObjectId}</span> },
+    {
+      key: "Object ID",
+      value: (
+        <span className="font-mono text-xs break-all">
+          <Sensitive>{socio.entraObjectId}</Sensitive>
+        </span>
+      ),
+    },
   ]
 
   return (
     <>
-      <PageBar width="record" back={BACK} crumb="Soci" context={name} />
+      <PageBar width="record" back={BACK} crumb="Soci" context={<Sensitive>{name}</Sensitive>} />
       <PageContent width="record">
         <div className="flex flex-col gap-6">
           <RecordHeader
-            title={name}
+            title={<Sensitive>{name}</Sensitive>}
             avatar={<PersonAvatar name={name} size={64} muted={!!socio.endedOn} />}
             badge={<StateBadge state={socioStatus(socio)} />}
             meta={
               <>
-                <span className="font-mono">{formatMemberNumber(socio.number)}</span>
-                {socio.alias ? <> · goes by {socio.alias}</> : null}
+                <span className="font-mono">
+                  <Sensitive>{formatMemberNumber(socio.number)}</Sensitive>
+                </span>
+                {socio.alias ? (
+                  <>
+                    {" "}
+                    · goes by <Sensitive>{socio.alias}</Sensitive>
+                  </>
+                ) : null}
               </>
             }
             actions={
@@ -199,8 +234,9 @@ export function SocioPage({
               ) : null}
               {numberDiffers ? (
                 <InlineAlert tone="warning">
-                  Microsoft 365 has number {socio.accountNumber} on the account, not {formatMemberNumber(socio.number)}.
-                  Correct it in Microsoft 365, or use Change number to give both a new number.
+                  Microsoft 365 has number <Sensitive>{socio.accountNumber}</Sensitive> on the account, not{" "}
+                  <Sensitive>{formatMemberNumber(socio.number)}</Sensitive>. Correct it in Microsoft 365, or use Change
+                  number to give both a new number.
                 </InlineAlert>
               ) : null}
               {missing.length && !socio.endedOn ? (
@@ -297,7 +333,10 @@ export function SocioPage({
                       lead={<PersonAvatar name={actor} size={24} />}
                       title={
                         <span className="font-normal [overflow-wrap:anywhere]">
-                          <span className="font-medium">{actor}</span> {entry.text}
+                          <span className="font-medium">
+                            <Sensitive>{actor}</Sensitive>
+                          </span>{" "}
+                          <SensitiveDetails numbers>{entry.text}</SensitiveDetails>
                         </span>
                       }
                       meta={formatDateTime(new Date(entry.at))}

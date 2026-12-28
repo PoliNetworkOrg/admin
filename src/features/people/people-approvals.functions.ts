@@ -3,12 +3,17 @@ import { createServerFn } from "@tanstack/react-start"
 import { peopleReadMiddleware, peopleWriteMiddleware } from "@/server/auth.middleware"
 
 import { peopleApi } from "./people.api.server"
-import { assignmentsInputSchema } from "./people.contract"
+import { assignmentsInputSchema } from "./people.validation"
 
 /** Roles waiting for approval: their assigner couldn't give them when the record was linked. */
 export const getRoleApprovals = createServerFn({ method: "GET" })
   .middleware([peopleReadMiddleware])
   .handler(async ({ context }) => (await peopleApi(context)).listApprovals())
+
+/** How many roles wait for approval, for the navigation. */
+export const getRoleApprovalsCount = createServerFn({ method: "GET" })
+  .middleware([peopleReadMiddleware])
+  .handler(async ({ context }) => (await peopleApi(context)).countApprovals())
 
 /** Pending roles on records not linked yet whose assigner couldn't give them now, to fix before invites go out. */
 export const checkPendingRoles = createServerFn({ method: "GET" })

@@ -7,6 +7,11 @@ export const getPendingGroupLinkReports = createServerFn()
   .middleware([adminMiddleware])
   .handler(({ context }) => context.backend.web.reports.list.query({ statuses: ["pending"] }))
 
+/** How many reports are open, for the navigation. */
+export const getPendingGroupLinkReportsCount = createServerFn()
+  .middleware([adminMiddleware])
+  .handler(async ({ context }) => (await context.backend.web.reports.pendingCount.query()).count)
+
 export const getResolvedGroupLinkReports = createServerFn()
   .middleware([adminMiddleware])
   .handler(({ context }) => context.backend.web.reports.list.query({ statuses: ["resolved", "dismissed"] }))

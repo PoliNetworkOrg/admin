@@ -13,7 +13,7 @@ import {
   completeDetailsInputSchema,
   markPaidInputSchema,
   receiptInputSchema,
-} from "../src/features/soci/soci.contract.ts"
+} from "../src/features/soci/soci.validation.ts"
 
 void test("a fee year runs from 1 September to 31 August and is renewed by 31 December", () => {
   assert.equal(feeYearOf("2026-08-31"), 2025)

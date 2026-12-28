@@ -15,14 +15,16 @@ import {
 } from "@/components/primitives"
 import { PageBar, PageContent } from "@/components/shell"
 import { Button } from "@/components/ui/button"
+import { HiddenValues } from "@/features/esign/hidden-values"
 
 import { DiffArticle } from "./diff-article"
 import { PdfDialog, usePdfDialog } from "./pdf-dialog"
 import { formatDayTime } from "./regulations-format"
 import { failureMessage, useRefreshAfter } from "./regulations-hooks"
 import { regenerateDiff } from "./regulations-manage.functions"
-import type { Diff, Draft } from "./regulations.contract"
+import { DraftTitle } from "./regulations-ui"
 import { getDiff, getDiffPdf } from "./regulations.functions"
+import type { Diff, Draft } from "./regulations.types"
 
 const BACK = { label: "bozze", link: { to: "/dashboard/regulations/drafts" } } as const
 const POLL_MS = 2000
@@ -66,8 +68,13 @@ export function DiffPage({ draft, diff: loaded }: { draft: Draft; diff: Diff }) 
 
   function viewPdf() {
     viewer.show({
-      title: `Differenze · ${draft.title}`,
+      title: (
+        <>
+          Differenze · <DraftTitle draft={draft} />
+        </>
+      ),
       description: "Il PDF che ricevono i Soci con la notifica.",
+      publicDocument: diff.locked,
       load: () => fetchPdf({ data: { draftId: draft.id } }),
       failure: "Non è stato possibile aprire il PDF delle differenze. Riprova.",
     })
@@ -101,7 +108,7 @@ export function DiffPage({ draft, diff: loaded }: { draft: Draft; diff: Diff }) 
       <PageBar
         back={BACK}
         crumb="Bozze"
-        context={draft.title}
+        context={<DraftTitle draft={draft} />}
         right={
           diff.status === "ready" ? (
             <>
@@ -130,8 +137,14 @@ export function DiffPage({ draft, diff: loaded }: { draft: Draft; diff: Diff }) 
             </div>
             <p className="text-[14px] text-(--pn-fg-muted)">
               Da <span className="font-medium text-(--pn-fg)">{diff.baseLabel}</span> a{" "}
-              <span className="font-medium text-(--pn-fg)">{draft.title}</span>
-              {meta ? <span className="block text-[13px]">{meta}</span> : null}
+              <span className="font-medium text-(--pn-fg)">
+                <DraftTitle draft={draft} />
+              </span>
+              {meta ? (
+                <span className="block text-[13px]">
+                  <HiddenValues text={meta} values={[diff.generatedBy?.name]} />
+                </span>
+              ) : null}
             </p>
           </header>
 
@@ -169,7 +182,12 @@ export function DiffPage({ draft, diff: loaded }: { draft: Draft; diff: Diff }) 
                     {diff.categories.map((category) => (
                       <section key={category.title} className="flex flex-col gap-1.5 py-3 first:pt-0 last:pb-0">
                         <h2 className="text-[15px] font-semibold text-(--pn-fg)">{category.title}</h2>
-                        <p className="text-[14px] text-pretty text-(--pn-fg)">{category.summary}</p>
+                        <p
+                          data-private={diff.locked ? undefined : ""}
+                          className="text-[14px] text-pretty text-(--pn-fg)"
+                        >
+                          {category.summary}
+                        </p>
                         {category.articleIds.length ? (
                           <p className="flex flex-wrap gap-x-3 gap-y-1 text-[13px]">
                             {category.articleIds.map((id) => {
@@ -191,7 +209,10 @@ export function DiffPage({ draft, diff: loaded }: { draft: Draft; diff: Diff }) 
                     {diff.otherChanges.length ? (
                       <section className="flex flex-col gap-1.5 py-3 first:pt-0 last:pb-0">
                         <h2 className="text-[15px] font-semibold text-(--pn-fg)">Altre modifiche</h2>
-                        <ul className="list-disc pl-5 text-[14px] text-(--pn-fg)">
+                        <ul
+                          data-private={diff.locked ? undefined : ""}
+                          className="list-disc pl-5 text-[14px] text-(--pn-fg)"
+                        >
                           {diff.otherChanges.map((change) => (
                             <li key={change}>{change}</li>
                           ))}
@@ -206,7 +227,7 @@ export function DiffPage({ draft, diff: loaded }: { draft: Draft; diff: Diff }) 
                 <section className="flex flex-col gap-3" aria-labelledby="diff-articles">
                   <SectionHeading id="diff-articles" title="Articoli modificati" count={diff.articles.length} />
                   {diff.articles.map((article) => (
-                    <DiffArticle key={article.id} article={article} />
+                    <DiffArticle key={article.id} article={article} hidden={!diff.locked} />
                   ))}
                 </section>
               ) : null}

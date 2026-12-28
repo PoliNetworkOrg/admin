@@ -5,21 +5,23 @@ import { useOpenGeneration } from "@/components/primitives"
 import { appToast } from "@/components/shell"
 import { errorMessage as backendMessage } from "@/lib/errors"
 
+import { hidingIn } from "./people-ui"
+
 /**
  * After a successful mutation: reload every loader, then confirm. A failed reload is not a failed mutation, so it
- * warns instead of offering to repeat it.
+ * warns instead of offering to repeat it. `hide` lists the names and other values in `message` that privacy mode hides.
  */
 export function useRefreshAfter() {
   const router = useRouter()
-  return async (message: string, tone: "success" | "warning" = "success") => {
+  return async (message: string, tone: "success" | "warning" = "success", hide: readonly string[] = []) => {
     try {
       await router.invalidate({ sync: true })
     } catch (caught) {
       console.error(caught)
-      appToast.warning(`${message.replace(/\.$/, "")}, but the page couldn't refresh.`)
+      appToast.warning(hidingIn(`${message.replace(/\.$/, "")}, but the page couldn't refresh.`, hide))
       return
     }
-    appToast[tone](message)
+    appToast[tone](hidingIn(message, hide))
   }
 }
 

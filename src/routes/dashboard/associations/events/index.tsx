@@ -1,21 +1,24 @@
 import { createFileRoute } from "@tanstack/react-router"
+import { z } from "zod"
 
 import { TableSkeleton } from "@/components/primitives"
 import { PageBar, PageContent } from "@/components/shell"
 import { EventQueue } from "@/features/association-portal/portal-calendar"
 import { getPortalEventQueue } from "@/features/association-portal/portal-review.functions"
-import { calendarEventQueueSchema } from "@/features/association-portal/portal.contract"
+import { eventStatus } from "@/features/association-portal/portal.contract"
+
+// By default the queue lists every status, what waits for a decision first.
+const statusFilter = z.union([eventStatus, z.literal("all")])
 
 export const Route = createFileRoute("/dashboard/associations/events/")({
-  // By default the queue opens on what waits for a decision.
-  validateSearch: (search) => {
-    const parsed = calendarEventQueueSchema.safeParse(search)
-    return parsed.success ? parsed.data : {}
+  validateSearch: (search): { status?: z.infer<typeof statusFilter> } => {
+    const status = statusFilter.safeParse(search.status)
+    return status.success ? { status: status.data } : {}
   },
-  loaderDeps: ({ search }) => search,
+  loaderDeps: ({ search }) => ({ status: search.status ?? "all" }),
   loader: async ({ deps }) => ({
-    filter: deps,
-    events: await getPortalEventQueue({ data: deps }),
+    status: deps.status,
+    events: await getPortalEventQueue({ data: deps.status === "all" ? {} : { status: deps.status } }),
   }),
   pendingComponent: () => (
     <>
@@ -28,6 +31,6 @@ export const Route = createFileRoute("/dashboard/associations/events/")({
   component: Page,
 })
 function Page() {
-  const { filter, events } = Route.useLoaderData()
-  return <EventQueue events={events} filter={filter} />
+  const { status, events } = Route.useLoaderData()
+  return <EventQueue events={events} status={status} />
 }

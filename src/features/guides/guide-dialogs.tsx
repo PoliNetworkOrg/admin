@@ -103,6 +103,7 @@ export function PublishEditionDialog({
       <FormField label="Version" htmlFor={versionId} error={shown.version}>
         <Input
           id={versionId}
+          data-privacy-visible=""
           value={version}
           inputMode="decimal"
           autoComplete="off"

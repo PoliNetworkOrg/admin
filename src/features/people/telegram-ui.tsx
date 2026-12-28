@@ -1,14 +1,23 @@
 import { Send } from "lucide-react"
 import type { ReactNode } from "react"
 
-import { IconButton, PlatformGlyph } from "@/components/primitives"
+import {
+  buttonMotion,
+  IconButton,
+  PlatformGlyph,
+  Sensitive,
+  SensitiveLink,
+  usePrivacy,
+  useUnlessPrivate,
+} from "@/components/primitives"
+import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 import { telegramLabel, telegramUrl } from "./people-format"
-import type { Telegram } from "./people.contract"
+import type { Telegram } from "./types"
 
 /** Opens Telegram: a new tab for `t.me`, the app itself for a `tg://` link. */
-export function telegramLinkProps(telegram: NonNullable<Telegram>) {
+function telegramLinkProps(telegram: NonNullable<Telegram>) {
   return telegram.username ? { target: "_blank", rel: "noreferrer" } : {}
 }
 
@@ -38,34 +47,60 @@ export function TelegramAccount({
   const className = cn(
     "inline-flex min-w-0 items-center gap-1.5 font-mono",
     size === "cell" && "text-[13px]",
-    link && "hover:text-(--pn-accent)"
+    link && "tap-target hover:text-(--pn-accent)"
   )
   const content = (
     <>
       <PlatformGlyph platform="tg" className="size-3.5 shrink-0" />
-      <span className={size === "cell" ? "truncate" : "[overflow-wrap:anywhere]"}>{telegramLabel(telegram)}</span>
+      <span className={size === "cell" ? "truncate" : "[overflow-wrap:anywhere]"}>
+        <Sensitive>{telegramLabel(telegram)}</Sensitive>
+      </span>
     </>
   )
   return link ? (
-    <a href={telegramUrl(telegram)} {...telegramLinkProps(telegram)} className={className}>
+    <SensitiveLink href={telegramUrl(telegram)} {...telegramLinkProps(telegram)} className={className}>
       {content}
-    </a>
+    </SensitiveLink>
   ) : (
     <span className={className}>{content}</span>
   )
 }
 
-/** The "Open in Telegram" row action; an empty slot keeps the row's other actions aligned when nothing is linked. */
+/**
+ * The "Open in Telegram" row action, disabled in privacy mode; an empty slot keeps the row's other actions aligned when
+ * nothing is linked.
+ */
 export function OpenInTelegramButton({ name, telegram }: { name: string; telegram: Telegram }) {
+  const unlessPrivate = useUnlessPrivate()
+  const { privacy } = usePrivacy()
   if (!telegram) return <span aria-hidden className="size-9 max-shell:hidden" />
   return (
     <IconButton
       label="Open in Telegram"
-      ariaLabel={`Open ${name} in Telegram`}
+      ariaLabel={unlessPrivate(`Open ${name} in Telegram`, "Open person in Telegram")}
       icon={Send}
       iconNode={<PlatformGlyph platform="tg" className="size-4" />}
+      disabled={privacy}
       nativeButton={false}
-      render={<a href={telegramUrl(telegram)} {...telegramLinkProps(telegram)} />}
+      render={<SensitiveLink href={telegramUrl(telegram)} {...telegramLinkProps(telegram)} />}
     />
+  )
+}
+
+/** The person page's "Open in Telegram" button, disabled in privacy mode. */
+export function OpenPersonInTelegram({ telegram }: { telegram: NonNullable<Telegram> }) {
+  const { privacy } = usePrivacy()
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      className={buttonMotion}
+      disabled={privacy}
+      nativeButton={false}
+      render={<SensitiveLink href={telegramUrl(telegram)} {...telegramLinkProps(telegram)} />}
+    >
+      <Send data-icon="inline-start" />
+      Open in Telegram
+    </Button>
   )
 }

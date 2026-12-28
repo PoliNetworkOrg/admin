@@ -2,7 +2,7 @@ import { type Extension, StateEffect, StateField } from "@codemirror/state"
 import { Decoration, type DecorationSet, EditorView } from "@codemirror/view"
 import * as Y from "yjs"
 
-import type { CommentThread } from "../regulations.contract"
+import type { CommentThread } from "../regulations.types"
 
 /**
  * Comment threads anchored to ranges of a file's `Y.Text` (Yjs relative positions, as the backend stores them), drawn

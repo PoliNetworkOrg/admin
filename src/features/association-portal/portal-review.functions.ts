@@ -1,64 +1,98 @@
 import { createServerFn } from "@tanstack/react-start"
 
-import { associationCreditsManageMiddleware, associationReviewMiddleware } from "@/server/auth.middleware"
+import { associationReviewMiddleware } from "@/server/auth.middleware"
 
-import { portalApi } from "./portal.api.server"
+import { PORTAL_COMMAND_FALLBACK, portalSubmissionError } from "./portal-errors"
+import { readyRequests } from "./portal-queue"
+import { portalApi, portalEventsApi } from "./portal.api.server"
 import {
-  calendarEventCommandSchema,
-  calendarEventQueueSchema,
-  catalogueEntrySchema,
   commandSchema,
-  creditConfigSchema,
-  creditOperationSchema,
-  creditSemesterSchema,
-  promotionCommandSchema,
-  promotionQueueSchema,
+  eventCommandSchema,
+  eventCreateAsPoliNetworkSchema,
+  eventQueueSchema,
+  isEventReviewAction,
+  isReviewAction,
+  supportContactsSchema,
 } from "./portal.contract"
 
 export const reviewPortalAssociation = createServerFn({ method: "POST" })
   .middleware([associationReviewMiddleware])
   .validator(commandSchema)
-  .handler(async ({ context, data }) => (await portalApi(context)).command(data))
+  .handler(async ({ context, data }) => {
+    // Operator actions, and closing a stuck handover, which the outgoing responsible may also do as an applicant.
+    if (!isReviewAction(data.action)) throw new Error("Use the association applicant action")
+    try {
+      return await portalApi(context).command(data)
+    } catch (error) {
+      console.error(error)
+      throw new Error(portalSubmissionError(error instanceof Error ? error.message : "", PORTAL_COMMAND_FALLBACK))
+    }
+  })
 
-/** Adds, renames or retires a programme or campus: approvers only (`admin:access` + `associations:review`). */
-export const savePortalCatalogue = createServerFn({ method: "POST" })
-  .middleware([associationReviewMiddleware])
-  .validator(catalogueEntrySchema)
-  .handler(async ({ context, data }) => (await portalApi(context)).saveCatalogue(data))
-
-/** Operators' promotion queue across associations, filtered by status and date. */
-export const getPortalPromotionQueue = createServerFn()
-  .middleware([associationReviewMiddleware])
-  .validator(promotionQueueSchema)
-  .handler(async ({ context, data }) => (await portalApi(context)).promotions.queue(data))
-export const reviewPortalPromotion = createServerFn({ method: "POST" })
-  .middleware([associationReviewMiddleware])
-  .validator(promotionCommandSchema)
-  .handler(async ({ context, data }) => (await portalApi(context)).promotions.command(data))
-
-/** Operators' event queue across associations, filtered by status and date. */
+/** Every association's events, optionally in one status, for approvers. */
 export const getPortalEventQueue = createServerFn()
   .middleware([associationReviewMiddleware])
-  .validator(calendarEventQueueSchema)
-  .handler(async ({ context, data }) => (await portalApi(context)).events.queue(data))
+  .validator(eventQueueSchema)
+  .handler(({ context, data }) => portalEventsApi(context).queue(data))
+/** What waits for PoliNetwork's decision, for the navigation's counters. */
+export const getPortalRequestsPendingCount = createServerFn()
+  .middleware([associationReviewMiddleware])
+  .handler(async ({ context }) => readyRequests(await portalApi(context).list()).length)
+export const getPortalEventsPendingCount = createServerFn()
+  .middleware([associationReviewMiddleware])
+  .handler(async ({ context }) => (await portalEventsApi(context).queue({ status: "submitted" })).length)
+/** An approver's command on an event: decisions, and cancel, delete or comment (internal notes only here). */
 export const reviewPortalEvent = createServerFn({ method: "POST" })
   .middleware([associationReviewMiddleware])
-  .validator(calendarEventCommandSchema)
-  .handler(async ({ context, data }) => (await portalApi(context)).events.command(data))
+  .validator(eventCommandSchema)
+  .handler(async ({ context, data }) => {
+    // An allow-list, as for representatives: an action added to the contract needs a decision before it passes here.
+    if (!isEventReviewAction(data.action)) throw new Error("Use the association representative action")
+    try {
+      return await portalEventsApi(context).command(data)
+    } catch (error) {
+      console.error(error)
+      throw new Error(
+        portalSubmissionError(
+          error instanceof Error ? error.message : "",
+          "Impossibile aggiornare l’evento. Ricarica la pagina e riprova."
+        )
+      )
+    }
+  })
 
-/** Credit rules, grants and adjustments (RRI art. 4.7). */
-export const getCreditConfig = createServerFn()
-  .middleware([associationCreditsManageMiddleware])
-  .handler(async ({ context }) => (await portalApi(context)).credits.config())
-export const saveCreditConfig = createServerFn({ method: "POST" })
-  .middleware([associationCreditsManageMiddleware])
-  .validator(creditConfigSchema)
-  .handler(async ({ context, data }) => (await portalApi(context)).credits.saveConfig(data))
-export const operateCredits = createServerFn({ method: "POST" })
-  .middleware([associationCreditsManageMiddleware])
-  .validator(creditOperationSchema)
-  .handler(async ({ context, data }) => (await portalApi(context)).credits.operate(data))
-export const grantSemesterCredits = createServerFn({ method: "POST" })
-  .middleware([associationCreditsManageMiddleware])
-  .validator(creditSemesterSchema)
-  .handler(async ({ context, data }) => (await portalApi(context)).credits.semester(data))
+/** The Direttivo's own event, organized by PoliNetwork or by an association. The browser picks the ID, as for drafts. */
+export const createPoliNetworkEvent = createServerFn({ method: "POST" })
+  .middleware([associationReviewMiddleware])
+  .validator(eventCreateAsPoliNetworkSchema)
+  .handler(async ({ context, data }) => {
+    try {
+      return await portalEventsApi(context).createAsPoliNetwork(data)
+    } catch (error) {
+      console.error(error)
+      throw new Error(
+        portalSubmissionError(
+          error instanceof Error ? error.message : "",
+          "Impossibile confermare il salvataggio. Riprova la stessa operazione."
+        )
+      )
+    }
+  })
+
+/** PoliNetwork's support contacts that applicants see and can write to. */
+export const setPortalSupportContacts = createServerFn({ method: "POST" })
+  .middleware([associationReviewMiddleware])
+  .validator(supportContactsSchema)
+  .handler(async ({ context, data }) => {
+    try {
+      return await portalApi(context).setSupportContacts(data)
+    } catch (error) {
+      console.error(error)
+      throw new Error(
+        portalSubmissionError(
+          error instanceof Error ? error.message : "",
+          "Impossibile salvare i recapiti. Ricarica la pagina e riprova."
+        )
+      )
+    }
+  })

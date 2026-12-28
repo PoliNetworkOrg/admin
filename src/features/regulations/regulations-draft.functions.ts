@@ -8,7 +8,7 @@ import {
   draftKindSchema,
   draftRefInputSchema,
   renameDraftInputSchema,
-} from "./regulations.contract"
+} from "./regulations.validation"
 
 /**
  * Regolamenti writes the backend authorizes per draft: assignments (editor, commenter) and deleghe are backend data,

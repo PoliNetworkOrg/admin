@@ -15,6 +15,7 @@ import {
   SegmentedControl,
   type TableSort,
   Unset,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { Count, PageBar, PageContent, Toolbar } from "@/components/shell"
 import { Button } from "@/components/ui/button"
@@ -201,7 +202,7 @@ const columns: DataTableColumn<MockCampaignRow>[] = [
     fill: true,
     minWidth: 220,
     mobile: "main",
-    cell: (row) => <PersonCell name={row.name} secondary={row.course} />,
+    cell: (row) => <PersonCell name={row.name} secondary={row.course} secondaryPublic />,
   },
   {
     id: "roles",
@@ -271,6 +272,7 @@ export function CampaignPage({ detail }: { detail: { campaign: MockCampaign; peo
   const [sort, setSort] = useState(DEFAULT_SORT)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
+  const unlessPrivate = useUnlessPrivate()
 
   const inSegment = all.filter(SEGMENT_TEST[segment])
   const filtered = inSegment.filter(
@@ -429,7 +431,7 @@ export function CampaignPage({ detail }: { detail: { campaign: MockCampaign; peo
             columns={columns}
             rows={rows}
             getRowId={(row) => row.id}
-            rowLabel={(row) => row.name}
+            rowLabel={(row) => unlessPrivate(row.name, "person")}
             sort={sort}
             onSort={(next) => {
               setSort(next)
@@ -441,12 +443,17 @@ export function CampaignPage({ detail }: { detail: { campaign: MockCampaign; peo
                 {row.answer ? (
                   <IconButton
                     label="View answers"
-                    ariaLabel={`View the answers of ${row.name}`}
+                    ariaLabel={unlessPrivate(`View the answers of ${row.name}`, "View the answers")}
                     icon={FileText}
                     disabled
                   />
                 ) : isOpen ? (
-                  <IconButton label="Send reminder" ariaLabel={`Send reminder to ${row.name}`} icon={Bell} disabled />
+                  <IconButton
+                    label="Send reminder"
+                    ariaLabel={unlessPrivate(`Send reminder to ${row.name}`, "Send reminder")}
+                    icon={Bell}
+                    disabled
+                  />
                 ) : (
                   <span aria-hidden className="size-9 shrink-0" />
                 )}

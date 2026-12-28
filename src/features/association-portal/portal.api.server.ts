@@ -1,139 +1,119 @@
-import { z } from "zod"
-
 import { env } from "@/env"
-import { createUntypedBackendClient } from "@/server/backend.server"
+import type { ApiInput, ApiOutput } from "@/lib/api/types"
+import { createBackendClient } from "@/server/backend.server"
 import { agentPermissions } from "@/server/permissions"
 
-import { inItalian } from "./portal-errors"
-import * as C from "./portal.contract"
+import { fakePortalApi, fakePortalCreditsApi, fakePortalEventsApi, fakePortalPromotionsApi } from "./portal.fake.server"
 
 type Context = {
-  agentMode?: boolean
-  session: { accessToken: string | null; user?: { sub: string; name: string; email: string } }
+  session: { accessToken: string | null; user: { sub: string; name: string; email: string } }
+  agentMode: boolean
 }
-type PortalApi = ReturnType<typeof backendPortalApi>
 
-function backendPortalApi(accessToken: string | null) {
-  const backend = createUntypedBackendClient(accessToken)
-  // The backend's English error sentences reach the page in Italian.
-  const client = {
-    query: (...args: Parameters<typeof backend.query>) => inItalian(() => backend.query(...args)),
-    mutation: (...args: Parameters<typeof backend.mutation>) => inItalian(() => backend.mutation(...args)),
-  }
+type Procedures<Input, Output> = {
+  [P in keyof Input & keyof Output]: Input[P] extends void
+    ? () => Promise<Output[P]>
+    : (input: Input[P]) => Promise<Output[P]>
+}
+/** The backend's `associationPortal` router, one method per procedure; the agent-mode fake implements the same. */
+export type PortalApi = Omit<
+  Procedures<ApiInput["associationPortal"], ApiOutput["associationPortal"]>,
+  // Unused by the dashboard.
+  "lookup" | "delivery" | "mergePreview"
+>
+/** The backend's `associationPromotions` router. */
+export type PortalPromotionsApi = Procedures<ApiInput["associationPromotions"], ApiOutput["associationPromotions"]>
+/** The backend's `associationEvents` router. */
+export type PortalEventsApi = Procedures<ApiInput["associationEvents"], ApiOutput["associationEvents"]>
+
+export function portalApi(context: Context): PortalApi {
+  if (context.agentMode && !env.AGENT_BACKEND_TOKEN)
+    return fakePortalApi(context.session.user, agentPermissions(env.AGENT_PERMISSIONS), env.AGENT_ASSOCIATION_ROLE)
+  const portal = createBackendClient(context.session.accessToken).associationPortal
   return {
-    uploadLogo: async (input: FormData) =>
-      z.object({ url: C.httpUrl }).parse(await client.mutation("associationPortal.uploadLogo", input)),
-    list: async () => C.dashboardSchema.parse(await client.query("associationPortal.list")),
-    home: async () => C.homeSchema.parse(await client.query("associationPortal.home")),
-    directory: async () => C.directorySchema.parse(await client.query("associationPortal.directory")),
-    catalogue: async () => C.catalogueSchema.parse(await client.query("associationPortal.catalogue")),
-    saveCatalogue: async (input: C.CatalogueEntry) =>
-      z.object({ ok: z.literal(true) }).parse(await client.mutation("associationPortal.saveCatalogue", input)),
-    get: async (input: z.infer<typeof C.refSchema>) =>
-      C.detailSchema.parse(await client.query("associationPortal.get", input)),
-    create: async (input: z.infer<typeof C.createSchema>) =>
-      C.refSchema.parse(await client.mutation("associationPortal.create", input)),
-    command: async (input: C.Command) => C.refSchema.parse(await client.mutation("associationPortal.command", input)),
-    invitation: async (input: z.infer<typeof C.inviteSchema>) =>
-      C.invitationSchema.parse(await client.query("associationPortal.invitation", input)),
-    accept: async (input: z.infer<typeof C.inviteSchema>) =>
-      C.refSchema.parse(await client.mutation("associationPortal.accept", input)),
-    uploadPoster: async (input: FormData) =>
-      z.object({ url: C.httpUrl }).parse(await client.mutation("associationPortal.uploadPoster", input)),
-    promotions: {
-      list: async (input: z.infer<typeof C.refSchema>) =>
-        C.promotionListSchema.parse(await client.query("associationPortal.promotions.list", input)),
-      get: async (input: z.infer<typeof C.refSchema>) =>
-        C.promotionSchema.parse(await client.query("associationPortal.promotions.get", input)),
-      queue: async (input: z.infer<typeof C.promotionQueueSchema>) =>
-        C.promotionListSchema.parse(await client.query("associationPortal.promotions.queue", input)),
-      create: async (input: z.infer<typeof C.promotionCreateSchema>) =>
-        C.refSchema.parse(await client.mutation("associationPortal.promotions.create", input)),
-      command: async (input: C.PromotionCommand) =>
-        C.refSchema.parse(await client.mutation("associationPortal.promotions.command", input)),
-    },
-    events: {
-      list: async (input: z.infer<typeof C.refSchema>) =>
-        C.calendarEventListSchema.parse(await client.query("associationPortal.events.list", input)),
-      get: async (input: z.infer<typeof C.refSchema>) =>
-        C.calendarEventSchema.parse(await client.query("associationPortal.events.get", input)),
-      queue: async (input: z.infer<typeof C.calendarEventQueueSchema>) =>
-        C.calendarEventListSchema.parse(await client.query("associationPortal.events.queue", input)),
-      create: async (input: z.infer<typeof C.calendarEventCreateSchema>) =>
-        C.refSchema.parse(await client.mutation("associationPortal.events.create", input)),
-      command: async (input: C.CalendarEventCommand) =>
-        C.refSchema.parse(await client.mutation("associationPortal.events.command", input)),
-    },
-    credits: {
-      account: async (input: z.infer<typeof C.refSchema>) =>
-        C.creditAccountSchema.parse(await client.query("associationPortal.credits.account", input)),
-      config: async () => C.creditConfigSchema.parse(await client.query("associationPortal.credits.config")),
-      saveConfig: async (input: C.CreditConfig) =>
-        z.object({ ok: z.literal(true) }).parse(await client.mutation("associationPortal.credits.saveConfig", input)),
-      operate: async (input: z.infer<typeof C.creditOperationSchema>) =>
-        C.refSchema.parse(await client.mutation("associationPortal.credits.operate", input)),
-      semester: async (input: z.infer<typeof C.creditSemesterSchema>) =>
-        z
-          .object({ granted: z.number().int() })
-          .parse(await client.mutation("associationPortal.credits.semester", input)),
-    },
+    uploadLogo: (input) => portal.uploadLogo.mutate(input),
+    list: () => portal.list.query(),
+    directory: () => portal.directory.query(),
+    count: () => portal.count.query(),
+    home: () => portal.home.query(),
+    courses: () => portal.courses.query(),
+    get: (input) => portal.get.query(input),
+    create: (input) => portal.create.mutate(input),
+    command: (input) => portal.command.mutate(input),
+    invitation: (input) => portal.invitation.query(input),
+    accept: (input) => portal.accept.mutate(input),
+    supportContacts: () => portal.supportContacts.query(),
+    setSupportContacts: (input) => portal.setSupportContacts.mutate(input),
   }
 }
 
-/** Agent mode without a backend token: the sample registry, parsed through the same contract as the backend's replies. */
-async function fakePortalApi(user: { sub: string; name: string; email: string }): Promise<PortalApi> {
-  const { fakePortalApi: fake } = await import("./portal.fake.server")
-  const { viewer, service, promotions, home, events, credits } = fake(
-    user,
-    env.AGENT_ASSOCIATION_ROLE,
-    agentPermissions(env.AGENT_PERMISSIONS)
-  )
+/** The backend's `associationEvents` router: calendar events of the associations the viewer represents or approves. */
+export function portalEventsApi(context: Context): PortalEventsApi {
+  if (context.agentMode && !env.AGENT_BACKEND_TOKEN)
+    return fakePortalEventsApi(
+      context.session.user,
+      agentPermissions(env.AGENT_PERMISSIONS),
+      env.AGENT_ASSOCIATION_ROLE
+    )
+  const events = createBackendClient(context.session.accessToken).associationEvents
   return {
-    // No Blob storage in agent mode: an upload sets the dashboard's own icon as the logo.
-    uploadLogo: async () => ({ url: `http://localhost:${process.env.PORT ?? "3000"}/favicon.ico` }),
-    list: async () => C.dashboardSchema.parse(await inItalian(() => service.list(viewer))),
-    home: async () => C.homeSchema.parse(await inItalian(() => home.home(viewer))),
-    directory: async () => C.directorySchema.parse(await inItalian(() => service.directory(viewer))),
-    catalogue: async () => C.catalogueSchema.parse(await inItalian(() => service.catalogue(viewer))),
-    saveCatalogue: async (input) => {
-      await inItalian(() => service.saveCatalogue(viewer, input))
-      return { ok: true as const }
-    },
-    get: async (input) => C.detailSchema.parse(await inItalian(() => service.get(viewer, input.id))),
-    create: async (input) => C.refSchema.parse(await inItalian(() => service.create(viewer, input))),
-    command: async (input) => C.refSchema.parse(await inItalian(() => service.command(viewer, input))),
-    invitation: async (input) => C.invitationSchema.parse(await inItalian(() => service.invitation(input.token))),
-    accept: async (input) => C.refSchema.parse(await inItalian(() => service.accept(viewer, input.token))),
-    uploadPoster: async () => ({ url: `http://localhost:${process.env.PORT ?? "3000"}/favicon.ico` }),
-    promotions: {
-      list: async (input) => C.promotionListSchema.parse(await inItalian(() => promotions.list(viewer, input.id))),
-      get: async (input) => C.promotionSchema.parse(await inItalian(() => promotions.get(viewer, input.id))),
-      queue: async (input) => C.promotionListSchema.parse(await inItalian(() => promotions.queue(viewer, input))),
-      create: async (input) => C.refSchema.parse(await inItalian(() => promotions.create(viewer, input))),
-      command: async (input) => C.refSchema.parse(await inItalian(() => promotions.command(viewer, input))),
-    },
-    events: {
-      list: async (input) => C.calendarEventListSchema.parse(await inItalian(() => events.list(viewer, input.id))),
-      get: async (input) => C.calendarEventSchema.parse(await inItalian(() => events.get(viewer, input.id))),
-      queue: async (input) => C.calendarEventListSchema.parse(await inItalian(() => events.queue(viewer, input))),
-      create: async (input) => C.refSchema.parse(await inItalian(() => events.create(viewer, input))),
-      command: async (input) => C.refSchema.parse(await inItalian(() => events.command(viewer, input))),
-    },
-    credits: {
-      account: async (input) => C.creditAccountSchema.parse(await inItalian(() => credits.account(viewer, input.id))),
-      config: async () => C.creditConfigSchema.parse(await inItalian(() => credits.config(viewer))),
-      saveConfig: async (input) => {
-        await inItalian(() => credits.saveConfig(viewer, input))
-        return { ok: true as const }
-      },
-      operate: async (input) => C.refSchema.parse(await inItalian(() => credits.operate(viewer, input))),
-      semester: async (input) => await inItalian(() => credits.semester(viewer, input)),
-    },
+    list: (input) => events.list.query(input),
+    queue: (input) => events.queue.query(input),
+    approvedByMonth: (input) => events.approvedByMonth.query(input),
+    get: (input) => events.get.query(input),
+    create: (input) => events.create.mutate(input),
+    createAsPoliNetwork: (input) => events.createAsPoliNetwork.mutate(input),
+    command: (input) => events.command.mutate(input),
+    uploadPoster: (input) => events.uploadPoster.mutate(input),
   }
 }
 
-/** The portal API for this request: the sample registry in agent mode, the backend otherwise. */
-export async function portalApi(context: Context): Promise<PortalApi> {
-  if (context.agentMode && !env.AGENT_BACKEND_TOKEN && context.session.user) return fakePortalApi(context.session.user)
-  return backendPortalApi(context.session.accessToken)
+/**
+ * The backend's `associationPromotions` router (backend#279): promotion requests of the associations the viewer
+ * represents, and the reviewers' queue, groups and checks.
+ */
+export function portalPromotionsApi(context: Context): PortalPromotionsApi {
+  if (context.agentMode && !env.AGENT_BACKEND_TOKEN)
+    return fakePortalPromotionsApi(
+      context.session.user,
+      agentPermissions(env.AGENT_PERMISSIONS),
+      env.AGENT_ASSOCIATION_ROLE
+    )
+  const promotions = createBackendClient(context.session.accessToken).associationPromotions
+  return {
+    list: (input) => promotions.list.query(input),
+    get: (input) => promotions.get.query(input),
+    queue: (input) => promotions.queue.query(input),
+    create: (input) => promotions.create.mutate(input),
+    command: (input) => promotions.command.mutate(input),
+    checkGroups: (input) => promotions.checkGroups.query(input),
+    searchGroups: (input) => promotions.searchGroups.query(input),
+    searchExams: (input) => promotions.searchExams.query(input),
+    uploadPoster: (input) => promotions.uploadPoster.mutate(input),
+  }
+}
+
+export type PortalCreditsApi = Procedures<ApiInput["associationCredits"], ApiOutput["associationCredits"]>
+
+/**
+ * The backend's `associationCredits` router (backend#280): the credit rules, an association's account, and the credit
+ * managers' overview, semesters, adjustments and sanctions.
+ */
+export function portalCreditsApi(context: Context): PortalCreditsApi {
+  if (context.agentMode && !env.AGENT_BACKEND_TOKEN)
+    return fakePortalCreditsApi(
+      context.session.user,
+      agentPermissions(env.AGENT_PERMISSIONS),
+      env.AGENT_ASSOCIATION_ROLE
+    )
+  const credits = createBackendClient(context.session.accessToken).associationCredits
+  return {
+    rules: () => credits.rules.query(),
+    account: (input) => credits.account.query(input),
+    overview: () => credits.overview.query(),
+    saveRules: (input) => credits.saveRules.mutate(input),
+    openPeriod: (input) => credits.openPeriod.mutate(input),
+    adjust: (input) => credits.adjust.mutate(input),
+    sanction: (input) => credits.sanction.mutate(input),
+  }
 }

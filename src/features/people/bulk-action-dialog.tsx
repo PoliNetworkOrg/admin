@@ -28,8 +28,8 @@ import { errorMessage, useLoaded } from "./people-hooks"
 import { revokePersonInvites, sendPersonInvites } from "./people-invites.functions"
 import { addTeamMembers, getTeams } from "./people-teams.functions"
 import { assignAdmins } from "./people-write.functions"
+import { BULK_MAX } from "./people.validation"
 import {
-  BULK_MAX,
   type CapoSummary,
   type PersonBulkRow,
   type PersonRow,
@@ -37,7 +37,7 @@ import {
   type TeamId,
   type TeamRole,
   type TeamSummary,
-} from "./people.contract"
+} from "./types"
 
 const NONE = "none"
 
@@ -308,7 +308,7 @@ export function BulkActionDialog({
       return (
         <>
           <p className="text-[14px]">
-            {ready.length ? copy.will(ready.length) : "Nothing to do for this selection."} {summary(rows, "preview")}
+            {`${ready.length ? copy.will(ready.length) : "Nothing to do for this selection."} ${summary(rows, "preview")}`}
           </p>
           <ResultRows rows={resultRows(rows)} mode="preview" />
         </>
