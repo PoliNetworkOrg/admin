@@ -114,14 +114,26 @@ export function openReturnState(value: string | undefined, secret: string, now: 
 
 const invitationStateSchema = z.object({ token: z.string().min(32).max(128), expiresAt: z.number() })
 type InvitationState = z.infer<typeof invitationStateSchema>
-const INVITATION_STATE_INFO = "pn-admin/association-invite/v1"
+/** Whose invitation a cookie holds: each is sealed for its own purpose, so neither landing page opens the other's. */
+export type InvitationPurpose = "association-invite" | "project-invite"
 
-export function sealInvitationState(state: InvitationState, invite: string, secret: string) {
-  return seal(state, secret, `${INVITATION_STATE_INFO}/${invite}`)
+export function sealInvitationState(
+  state: InvitationState,
+  invite: string,
+  secret: string,
+  purpose: InvitationPurpose = "association-invite"
+) {
+  return seal(state, secret, `pn-admin/${purpose}/v1/${invite}`)
 }
 
-export function openInvitationState(value: string | undefined, invite: string, secret: string, now: number) {
-  return open(value, secret, `${INVITATION_STATE_INFO}/${invite}`, invitationStateSchema, now)
+export function openInvitationState(
+  value: string | undefined,
+  invite: string,
+  secret: string,
+  now: number,
+  purpose: InvitationPurpose = "association-invite"
+) {
+  return open(value, secret, `pn-admin/${purpose}/v1/${invite}`, invitationStateSchema, now)
 }
 
 /**

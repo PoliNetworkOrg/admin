@@ -25,8 +25,10 @@ import {
   InlineAlert,
   Kbd,
   LoadingButton,
+  Sensitive,
   useFocusAfterRemoval,
   useModifierKey,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { appToast, PageBar, PageContent } from "@/components/shell"
 import { Button } from "@/components/ui/button"
@@ -55,6 +57,7 @@ import { DeliveryRows, REVEAL_MS, type SaveView } from "./delivery-rows"
 import { DocumentDialogBody, DocumentPanes, useFileDrop } from "./document-picker"
 import type { DriveFolder } from "./drive-browser"
 import { getEsignDocumentContent } from "./esign.functions"
+import { HiddenValues } from "./hidden-values"
 import { expectLanding } from "./landing"
 import {
   extractTextAnchors,
@@ -179,6 +182,7 @@ export function NewEsignRequestPage({
 }) {
   const navigate = useNavigate()
   const router = useRouter()
+  const unlessPrivate = useUnlessPrivate()
   const uploadFn = useServerFn(uploadEsignDocument)
   const importFn = useServerFn(importEsignDriveDocument)
   const contentFn = useServerFn(getEsignDocumentContent)
@@ -202,9 +206,13 @@ export function NewEsignRequestPage({
   const [busyItem, setBusyItem] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
   /** `retry`: the next of several documents couldn't be opened, and can be tried again. */
-  const [docError, setDocError] = useState<{ from: "drive" | "upload"; message: string; retry?: boolean } | null>(
-    sourceError ? { from: "drive", message: sourceError } : null
-  )
+  /** `names`: the files the message names, hidden in privacy mode. */
+  const [docError, setDocError] = useState<{
+    from: "drive" | "upload"
+    message: string
+    retry?: boolean
+    names?: string[]
+  } | null>(sourceError ? { from: "drive", message: sourceError } : null)
   /** The earlier request's PDF is being opened: the workspace shows its pages as blank sheets meanwhile. */
   const [opening, setOpening] = useState(source !== null)
   /** The document that is the earlier request's own copy, because its OneDrive file couldn't be opened. */
@@ -461,12 +469,13 @@ export function NewEsignRequestPage({
     setDocError(null)
     const { pdfs, skipped } = sortPdfs(files, config.maxPdfBytes)
     const [first, ...rest] = pdfs
-    if (!first) return setDocError({ from: "upload", message: skipped ?? "Choose a PDF file." })
+    const names = files.map((file) => file.name)
+    if (!first) return setDocError({ from: "upload", message: skipped ?? "Choose a PDF file.", names })
     // The first replaces the document on screen, the rest join the queue while they fit.
     const { kept, left } = fitBatch(rest, MAX_DOCUMENTS - 1 - done.length - queue.length, MAX_DOCUMENTS)
     // The document goes on, so the skipped files are named where they can be read.
     const why = [skipped, left].filter(Boolean).join(" ")
-    if (why) appToast.error(why)
+    if (why) appToast.error(<HiddenValues text={why} values={names} />)
     if (kept.length > 0) {
       setQueue((current) => [...current, ...kept.map((file) => ({ key: ++queueKey.current, file }))])
       // Documents waiting are work to lose, even before the first opens.
@@ -484,7 +493,7 @@ export function NewEsignRequestPage({
       if (kept.length === 0) return setDocError({ from: "upload", message })
       // Among several, the first goes back to the head of the line, so Try again opens it and the others follow.
       setQueue((current) => [{ key: ++queueKey.current, file: first }, ...current])
-      setDocError({ from: "upload", message: `Couldn't upload ${first.name}. ${message}`, retry: true })
+      setDocError({ from: "upload", message: `Couldn't upload ${first.name}. ${message}`, retry: true, names })
     } finally {
       setUploading(false)
       setOpeningName(null)
@@ -530,7 +539,12 @@ export function NewEsignRequestPage({
       // The document stays first in line, so Try again opens it; the requests already created stay created.
       setQueue((current) => [item, ...current])
       const why = error instanceof Error ? ` ${error.message}` : ""
-      setDocError({ from: "upload", message: `Couldn't upload ${item.file.name}.${why}`, retry: true })
+      setDocError({
+        from: "upload",
+        message: `Couldn't upload ${item.file.name}.${why}`,
+        retry: true,
+        names: [item.file.name],
+      })
     } finally {
       setOpeningName(null)
     }
@@ -1120,7 +1134,7 @@ export function NewEsignRequestPage({
         )
       }
     >
-      {docError.message}
+      <HiddenValues text={docError.message} values={docError.names ?? []} />
     </InlineAlert>
   )
   /** The workspace shows from the start for a request started from another one, its PDF still opening. */
@@ -1197,7 +1211,7 @@ export function NewEsignRequestPage({
                         ? opening
                           ? "Opening the PDF…"
                           : null
-                        : `Click the new spot for ${placingName}.`
+                        : unlessPrivate(`Click the new spot for ${placingName}.`, "Click the new spot.")
                     }
                     statusAction={placing !== null && <PlacingCancel onCancel={() => setPlacing(null)} />}
                     toolbarStart={
@@ -1293,7 +1307,14 @@ export function NewEsignRequestPage({
                         onBlur={() => revalidate("title")}
                       />
                       {shown.title && <FieldError id={ids.titleError}>{shown.title}</FieldError>}
-                      {declined && <p className="text-[13px]/5 text-pretty text-(--pn-fg-muted)">{declined}</p>}
+                      {declined && source && (
+                        <p className="text-[13px]/5 text-pretty text-(--pn-fg-muted)">
+                          <HiddenValues
+                            text={declined}
+                            values={source.request.signers.flatMap((s) => [s.name, s.declineReason?.trim()])}
+                          />
+                        </p>
+                      )}
                       {source && (
                         <div aria-live="polite">
                           {warning && (
@@ -1318,7 +1339,8 @@ export function NewEsignRequestPage({
                       )}
                       {staged && staged.pdf.signatures.length > 0 && (
                         <p className="text-[13px] text-(--pn-fg-muted)">
-                          Already signed by {staged.pdf.signatures.map((s) => s.signerName).join(", ")}
+                          Already signed by{" "}
+                          <Sensitive>{staged.pdf.signatures.map((s) => s.signerName).join(", ")}</Sensitive>
                         </p>
                       )}
                     </div>
@@ -1489,7 +1511,7 @@ export function NewEsignRequestPage({
                         className="flex items-start gap-1.5 text-[13px]/5 text-pretty text-(--pn-danger-fg)"
                       >
                         <TriangleAlert aria-hidden className="mt-[3px] size-3.5 shrink-0" />
-                        {placementBlock}
+                        <HiddenValues text={placementBlock} values={[firstPlaceProblem?.person?.name]} />
                       </p>
                     )}
                     {createdRequest && (
@@ -1651,6 +1673,7 @@ function DocumentStrip({
   const number = (n: number) => (
     <span className="grid size-4 shrink-0 place-items-center text-[11px] text-(--pn-fg-muted) tabular-nums">{n}</span>
   )
+  const unlessPrivate = useUnlessPrivate()
   const currentName = current ? baseName(current) : opening ? "Opening…" : "Choose a PDF"
   // A document left out takes its button away: the focus moves to the next one's, or the strip.
   const focus = useFocusAfterRemoval<HTMLElement>("li")
@@ -1675,7 +1698,9 @@ function DocumentStrip({
               )}
             >
               <Check aria-label="Created" className="size-4 shrink-0 text-(--pn-accent)" />
-              <span className="truncate">{d.title}</span>
+              <span className="truncate">
+                <Sensitive>{d.title}</Sensitive>
+              </span>
             </Link>
           </li>
         ))}
@@ -1685,11 +1710,11 @@ function DocumentStrip({
         >
           <span className={label}>
             {number(done.length + 1)}
-            <span className="truncate">{currentName}</span>
+            <span className="truncate">{current ? <Sensitive>{currentName}</Sensitive> : currentName}</span>
           </span>
           {queue.length > 0 && (
             <IconButton
-              label={current ? `Skip ${baseName(current)}` : "Skip this document"}
+              label={current ? `Skip ${unlessPrivate(baseName(current), "this document")}` : "Skip this document"}
               icon={X}
               disabled={busy}
               onClick={onSkip}
@@ -1700,10 +1725,12 @@ function DocumentStrip({
           <li key={item.key} className={cn(chip, "border-(--pn-line) bg-(--pn-surface) pl-1")}>
             <span className={label}>
               {number(done.length + 2 + index)}
-              <span className="truncate">{baseName(item.file.name)}</span>
+              <span className="truncate">
+                <Sensitive>{baseName(item.file.name)}</Sensitive>
+              </span>
             </span>
             <IconButton
-              label={`Leave ${baseName(item.file.name)} out`}
+              label={`Leave ${unlessPrivate(baseName(item.file.name), "this document")} out`}
               icon={X}
               disabled={busy}
               onClick={(event) => {

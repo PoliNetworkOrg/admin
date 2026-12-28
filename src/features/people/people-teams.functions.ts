@@ -14,7 +14,7 @@ import {
   endTeamInputSchema,
   teamCandidatesInputSchema,
   teamFieldsInputSchema,
-} from "./people.contract"
+} from "./people.validation"
 
 /** Every team with `people:read`; a Team Lead gets only the teams they lead. */
 export const getTeams = createServerFn({ method: "GET" })

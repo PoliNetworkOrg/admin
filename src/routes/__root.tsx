@@ -1,5 +1,6 @@
 import { createRootRoute, HeadContent, Scripts } from "@tanstack/react-router"
 
+import { isPrivacyOn } from "../components/primitives/sensitive"
 import { Toaster } from "../components/ui/sonner"
 
 import appCss from "../styles.css?url"
@@ -19,7 +20,8 @@ export const Route = createRootRoute({
 
 function RootDocument({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    // Privacy mode comes from a cookie, so the first HTML is already covered: no script, no flash of real values.
+    <html lang="en" data-privacy={isPrivacyOn() ? "on" : undefined} suppressHydrationWarning>
       <head>
         <meta name="darkreader-lock" />
         <script

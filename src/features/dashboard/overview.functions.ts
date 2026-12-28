@@ -3,9 +3,9 @@ import { TRPCClientError } from "@trpc/client"
 import { z } from "zod"
 
 import { adminMiddleware } from "@/server/auth.middleware"
-import type { BackendClient } from "@/server/backend.server"
 import { hasPermission } from "@/server/permissions"
 
+import { OVERVIEW_AREAS, type OverviewAreaResult } from "./overview-areas"
 import type { OverviewCounts } from "./overview-page"
 import type { UserCreationDay } from "./user-growth"
 
@@ -27,27 +27,6 @@ export type TelegramUserHistory =
   | { status: "ok"; days: UserCreationDay[]; today: string }
   | { status: "forbidden" | "unavailable" | "error" }
 
-const creationDaysSchema = z.array(
-  z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), count: z.number().int().nonnegative() })
-)
-
-const creationHistorySchema = z.union([
-  creationDaysSchema.transform((days) => ({ days, error: null })),
-  z.object({
-    days: creationDaysSchema,
-    error: z.null(),
-  }),
-  z.object({ error: z.string(), days: z.null().optional() }),
-])
-
-/**
- * Calls `tg.users.getCreationHistory` and parses its output here, as an older backend answered with the bare array. A
- * backend without the procedure answers NOT_FOUND.
- */
-async function creationHistory(backend: BackendClient) {
-  return creationHistorySchema.parse(await backend.tg.users.getCreationHistory.query())
-}
-
 /** Today in Europe/Rome as "YYYY-MM-DD", the same calendar the backend groups by. */
 function romeToday() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome" }).format(new Date())
@@ -58,10 +37,9 @@ export const getTelegramUserHistory = createServerFn()
   .middleware([adminMiddleware])
   .handler(async ({ context }): Promise<TelegramUserHistory> => {
     if (!hasPermission(context.permissions, "tg:users:read")) return { status: "forbidden" }
+    const { loadCreationHistory } = await import("./user-history.server")
     try {
-      const result = await creationHistory(context.backend)
-      if (result.error !== null) throw new Error(result.error)
-      return { status: "ok", days: result.days, today: romeToday() }
+      return { status: "ok", days: await loadCreationHistory(context.backend), today: romeToday() }
     } catch (error) {
       // NOT_FOUND: a backend that predates the procedure. UNAUTHORIZED: agent mode (development) has no token. Either
       // way the Overview shows the total without the chart.
@@ -71,6 +49,23 @@ export const getTelegramUserHistory = createServerFn()
       ) {
         return { status: "unavailable" }
       }
+      console.error(error)
+      return { status: "error" }
+    }
+  })
+
+export const overviewAreaInput = z.object({ area: z.enum(OVERVIEW_AREAS) })
+
+/** One area's numbers for its Overview card, aggregated on the server: no names, only totals and dates. */
+export const getOverviewArea = createServerFn()
+  .middleware([adminMiddleware])
+  .validator(overviewAreaInput)
+  .handler(async ({ context, data }): Promise<OverviewAreaResult> => {
+    const { loadOverviewArea } = await import("./overview-areas.server")
+    try {
+      const summary = await loadOverviewArea(data.area, context)
+      return summary ? { status: "ok", summary } : { status: "forbidden" }
+    } catch (error) {
       console.error(error)
       return { status: "error" }
     }

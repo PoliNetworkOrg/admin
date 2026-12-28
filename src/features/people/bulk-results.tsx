@@ -3,13 +3,13 @@ import { useServerFn } from "@tanstack/react-start"
 import { CircleCheck, CircleMinus, CircleX, Clock, type LucideIcon } from "lucide-react"
 import { type ReactNode, useEffect, useState } from "react"
 
-import { inlineLink, StatusBadge, type StatusTone } from "@/components/primitives"
+import { inlineLink, Sensitive, SensitiveDetails, StatusBadge, type StatusTone } from "@/components/primitives"
 import { appToast } from "@/components/shell"
 import { cn } from "@/lib/utils"
 
 import { sendingTimeText } from "./people-bulk"
 import { getRoleBatch } from "./people-teams.functions"
-import type { BatchRow, BulkStatus } from "./people.contract"
+import type { BatchRow, BulkStatus } from "./types"
 
 /** One row of a bulk preview or result, as the dialogs show it. */
 export type ResultRow = {
@@ -84,14 +84,16 @@ export function ResultRows({ rows, mode }: { rows: readonly ResultRow[]; mode: "
                     target="_blank"
                     className={inlineLink}
                   >
-                    {row.name}
+                    <Sensitive>{row.name}</Sensitive>
                   </Link>
                 ) : (
-                  row.name
+                  <Sensitive>{row.name}</Sensitive>
                 )}
                 <StatusBadge tone={badge.tone}>{badge.label}</StatusBadge>
               </span>
-              <span className="text-[13px] text-(--pn-fg-muted) [overflow-wrap:anywhere]">{row.message}</span>
+              <span className="text-[13px] text-(--pn-fg-muted) [overflow-wrap:anywhere]">
+                <SensitiveDetails>{row.message}</SensitiveDetails>
+              </span>
               {row.detail}
             </span>
             {row.end ? <span className="shrink-0">{row.end}</span> : null}

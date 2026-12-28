@@ -3,6 +3,7 @@ import { createServerFn } from "@tanstack/react-start"
 import { associationReviewMiddleware } from "@/server/auth.middleware"
 
 import { PORTAL_COMMAND_FALLBACK, portalSubmissionError } from "./portal-errors"
+import { readyRequests } from "./portal-queue"
 import { portalApi, portalEventsApi } from "./portal.api.server"
 import {
   commandSchema,
@@ -10,7 +11,7 @@ import {
   eventCreateAsPoliNetworkSchema,
   eventQueueSchema,
   isEventReviewAction,
-  isOperatorAction,
+  isReviewAction,
   supportContactsSchema,
 } from "./portal.contract"
 
@@ -18,7 +19,8 @@ export const reviewPortalAssociation = createServerFn({ method: "POST" })
   .middleware([associationReviewMiddleware])
   .validator(commandSchema)
   .handler(async ({ context, data }) => {
-    if (!isOperatorAction(data.action)) throw new Error("Use the association applicant action")
+    // Operator actions, and closing a stuck handover, which the outgoing responsible may also do as an applicant.
+    if (!isReviewAction(data.action)) throw new Error("Use the association applicant action")
     try {
       return await portalApi(context).command(data)
     } catch (error) {
@@ -32,6 +34,13 @@ export const getPortalEventQueue = createServerFn()
   .middleware([associationReviewMiddleware])
   .validator(eventQueueSchema)
   .handler(({ context, data }) => portalEventsApi(context).queue(data))
+/** What waits for PoliNetwork's decision, for the navigation's counters. */
+export const getPortalRequestsPendingCount = createServerFn()
+  .middleware([associationReviewMiddleware])
+  .handler(async ({ context }) => readyRequests(await portalApi(context).list()).length)
+export const getPortalEventsPendingCount = createServerFn()
+  .middleware([associationReviewMiddleware])
+  .handler(async ({ context }) => (await portalEventsApi(context).queue({ status: "submitted" })).length)
 /** An approver's command on an event: decisions, and cancel, delete or comment (internal notes only here). */
 export const reviewPortalEvent = createServerFn({ method: "POST" })
   .middleware([associationReviewMiddleware])

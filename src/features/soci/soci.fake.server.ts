@@ -3,17 +3,18 @@ import { romeDay } from "@/features/people/people-format"
 import { matchesBirthDate } from "./codice-fiscale"
 import { feeYearLabel, feeYearOf, MAX_RECEIPT_BYTES, renewalDeadline, RECEIPT_TYPES } from "./soci-fees"
 import type { SociApi } from "./soci.api.server"
+import { samplePdf, samplePng } from "./soci.samples.server"
 import {
   type AccountSocio,
   type Fee,
   type FeeFile,
+  type SeasonGreetings,
   SELF_FIELDS,
   type SocioActivity,
   type SocioDetails,
   type SocioRecord,
   type SocioRow,
-} from "./soci.contract"
-import { samplePdf, samplePng } from "./soci.samples.server"
+} from "./types"
 
 /**
  * Agent mode's stand-in for the backend's `soci.members.*` procedures. State lives for the dev server's lifetime, so
@@ -326,6 +327,19 @@ const data = () => {
   return state
 }
 
+/** The season's greetings: unlike the backend's, always in season, and sent five seconds after they are queued. */
+let greetingsQueuedAt: number | null = null
+const GREETINGS_DELAY_MS = 5_000
+function fakeGreetings(): SeasonGreetings {
+  const [year, month] = today().split("-").map(Number)
+  return {
+    season: month === 12 ? year : year - 1,
+    status:
+      greetingsQueuedAt === null ? "unsent" : Date.now() - greetingsQueuedAt < GREETINGS_DELAY_MS ? "queued" : "sent",
+    error: null,
+  }
+}
+
 function currentFee(r: Stored) {
   return r.fees.find((fee) => fee.year === feeYearOf(today())) ?? null
 }
@@ -441,6 +455,9 @@ export function fakeSociApi({ socio, permissions }: { socio: string; permissions
   }
 
   return {
+    async countActive() {
+      return data().records.filter((r) => r.endedOn === null).length
+    },
     async list() {
       const s = data()
       return {
@@ -645,6 +662,10 @@ export function fakeSociApi({ socio, permissions }: { socio: string; permissions
         return { year, label: feeYearLabel(year), totals, fees: rows.toSorted((a, b) => a.number - b.number) }
       },
 
+      async totals() {
+        const { fees: _, ...totals } = await this.list({})
+        return totals
+      },
       async file({ fileId }) {
         const file = data().files.get(fileId)
         if (!file) throw new Error("There is no such file.")
@@ -688,6 +709,17 @@ export function fakeSociApi({ socio, permissions }: { socio: string; permissions
           Object.assign(fee, { status: "paid", payment })
         }
         log(r, `Marked the ${label} fee as paid (${input.method}, ${input.paidOn})`)
+      },
+    },
+
+    greetings: {
+      async get() {
+        return fakeGreetings()
+      },
+      async send() {
+        if (greetingsQueuedAt !== null) throw new Error("This season's greetings were already sent or queued.")
+        greetingsQueuedAt = Date.now()
+        return fakeGreetings()
       },
     },
 

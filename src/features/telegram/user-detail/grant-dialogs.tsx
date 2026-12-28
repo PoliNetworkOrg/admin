@@ -2,7 +2,7 @@ import { useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
 import { ShieldX } from "lucide-react"
 
-import { ConfirmDialog } from "@/components/primitives"
+import { ConfirmDialog, sensitive } from "@/components/primitives"
 import { appToast } from "@/components/shell"
 import { failWith, refreshAfterMutation } from "@/components/telegram/telegram-user"
 import { interruptTelegramGrant } from "@/features/telegram/grants.functions"
@@ -35,7 +35,7 @@ export function InterruptGrantDialog({ open, onOpenChange, userId, userName }: I
       throw new Error(grantMutationError(result.error))
     }
     await refreshAfterMutation(router, "The grant was ended, but the latest user data could not be refreshed.")
-    appToast.success(`Grant ended for ${userName}.`)
+    appToast.success(sensitive`Grant ended for ${userName}.`)
   }
 
   return (
@@ -44,7 +44,7 @@ export function InterruptGrantDialog({ open, onOpenChange, userId, userName }: I
       open={open}
       onOpenChange={onOpenChange}
       title="End grant?"
-      description={`${userName} will immediately return to the normal automatic moderation rules.`}
+      description={sensitive`${userName} will immediately return to the normal automatic moderation rules.`}
       confirmLabel="End grant"
       onConfirm={interrupt}
     />

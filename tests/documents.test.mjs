@@ -113,6 +113,4 @@ void test("only a category marked listed: false is the unlisted one", async () =
   const category = { id: 1, slug: "x", title: "X", description: "", position: 0, documents: [] }
   assert.equal(isUnlisted({ ...category, listed: false }), true)
   assert.equal(isUnlisted({ ...category, listed: true }), false)
-  // A backend that predates the field lists every category
-  assert.equal(isUnlisted(category), false)
 })

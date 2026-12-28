@@ -6,7 +6,7 @@ import { sociReadMiddleware } from "@/server/auth.middleware"
 
 import { feeYearsSince } from "./soci-fees"
 import { sociApi } from "./soci.api.server"
-import { feeYearSchema, fileInputSchema, numberInputSchema } from "./soci.contract"
+import { feeYearSchema, fileInputSchema, numberInputSchema } from "./soci.validation"
 
 /** Soci › Register: every record, with mismatches against the Soci group, and the group's accounts without one. */
 export const getSociRegister = createServerFn({ method: "GET" })
@@ -28,6 +28,11 @@ export const getSocio = createServerFn({ method: "GET" })
   .middleware([sociReadMiddleware])
   .validator(numberInputSchema)
   .handler(async ({ data, context }) => (await sociApi(context)).get(data))
+
+/** The season's greetings to the Soci group and whether they were sent; `null` outside 24 December to 6 January. */
+export const getSeasonGreetings = createServerFn({ method: "GET" })
+  .middleware([sociReadMiddleware])
+  .handler(async ({ context }) => (await sociApi(context)).greetings.get())
 
 /** The register without the unregistered accounts: Edit on the socio page checks codici fiscali against it. */
 export const getSociList = createServerFn({ method: "GET" })
@@ -60,4 +65,4 @@ export const getFeeFile = createServerFn({ method: "GET" })
 /** The receipts waiting for review this fee year: the count next to Soci › Fees in the panel. */
 export const getFeesToReviewCount = createServerFn({ method: "GET" })
   .middleware([sociReadMiddleware])
-  .handler(async ({ context }) => (await (await sociApi(context)).fees.list({ status: "uploaded" })).totals.uploaded)
+  .handler(async ({ context }) => (await (await sociApi(context)).fees.totals()).totals.uploaded)

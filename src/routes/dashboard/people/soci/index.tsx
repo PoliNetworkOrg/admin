@@ -3,10 +3,20 @@ import { createFileRoute } from "@tanstack/react-router"
 import { TableSkeleton } from "@/components/primitives"
 import { PageBar, PageContent } from "@/components/shell"
 import { RegisterPage } from "@/features/soci/register-page"
-import { getSociRegister } from "@/features/soci/soci.functions"
+import { getSeasonGreetings, getSociRegister } from "@/features/soci/soci.functions"
 
 export const Route = createFileRoute("/dashboard/people/soci/")({
-  loader: () => getSociRegister(),
+  loader: async () => {
+    const [register, greetings] = await Promise.all([
+      getSociRegister(),
+      // The register still opens without them.
+      getSeasonGreetings().catch((error) => {
+        console.error(error)
+        return null
+      }),
+    ])
+    return { ...register, greetings }
+  },
   pendingComponent: () => (
     <>
       <PageBar />
@@ -19,6 +29,6 @@ export const Route = createFileRoute("/dashboard/people/soci/")({
 })
 
 function RegisterRoute() {
-  const { register, unregistered } = Route.useLoaderData()
-  return <RegisterPage register={register} unregistered={unregistered} />
+  const { register, unregistered, greetings } = Route.useLoaderData()
+  return <RegisterPage register={register} unregistered={unregistered} greetings={greetings} />
 }

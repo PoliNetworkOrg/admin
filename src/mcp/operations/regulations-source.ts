@@ -13,8 +13,9 @@ import {
   isPlainPath,
 } from "@/features/regulations/editor/draft-files"
 import { createComment, issueCollabTicket } from "@/features/regulations/regulations-editor.functions"
-import { type CollabTicket, draftIdSchema } from "@/features/regulations/regulations.contract"
 import { getDraftFiles } from "@/features/regulations/regulations.functions"
+import type { CollabTicket } from "@/features/regulations/regulations.types"
+import { draftIdSchema } from "@/features/regulations/regulations.validation"
 
 import type { Operation } from "../operation"
 

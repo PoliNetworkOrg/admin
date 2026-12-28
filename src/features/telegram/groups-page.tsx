@@ -32,8 +32,12 @@ import {
   useGroupListState,
 } from "@/features/groups/labels-filter-popover"
 import { matchesVisibility, type VisibilityFilter, visibilityItems } from "@/features/groups/visibility"
+import { useLiveReload } from "@/features/live/live-provider"
+import type { LiveTopic } from "@/features/live/live.types"
 import type { GroupWithLabels, TgGroup } from "@/lib/api/types"
 import { pluralize } from "@/lib/format"
+
+const LIVE: readonly LiveTopic[] = ["tg.groups"]
 
 type TelegramGroupRow = GroupWithLabels & { tag: string | null }
 
@@ -87,13 +91,15 @@ export function TelegramGroupsPage({
     }))
   }, [groups, groupsWithLabels])
   const groupActions = useGroupActions(labels, all)
+  useLiveReload(LIVE, groupActions.busy)
 
   const { deferredQuery, filter, sort } = list
   const matching = useMemo(() => {
     const query = deferredQuery.replace(/^@/, "")
     const filtered = all.filter(
       (group) =>
-        [group.title, group.tag].join(" ").toLocaleLowerCase().includes(query) &&
+        // A whole ID is that one group: how the search opens it.
+        (String(group.id) === query || [group.title, group.tag].join(" ").toLocaleLowerCase().includes(query)) &&
         matchesVisibility(group.hide, visibility) &&
         matchesLabelFilter(group.labels, filter)
     )

@@ -63,7 +63,7 @@ export function useGroupListState({ defaultSort, urlQuery, visibility, onVisibil
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(PAGE_SIZES[0])
 
-  // A later navigation to the same page with another `?q=` (command palette, reports) replaces the search.
+  // A later navigation to the same page with another `?q=` (the search, reports) replaces the search.
   if (urlQuery !== syncedQuery) {
     setSyncedQuery(urlQuery)
     setQueryValue(urlQuery)

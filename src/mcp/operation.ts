@@ -1,6 +1,6 @@
 import type { z } from "zod"
 
-import { hasPermission, type Permission } from "@/server/permissions"
+import { canModerateTelegram, canReviewSuggestions, hasPermission, type Permission } from "@/server/permissions"
 
 /**
  * Who may see an operation: the same rule as the middleware of the server function it runs, for an account the
@@ -15,6 +15,10 @@ const adminWith =
 
 export const GUARDS = {
   dashboardUserMiddleware: () => true,
+  // Any signed-in account: the association portal's self-service reads. The backend scopes what each one returns.
+  associationSelfMiddleware: () => true,
+  associationPromotionReviewMiddleware: adminWith("associations:promotions:review"),
+  associationCreditsManageMiddleware: adminWith("associations:credits:manage"),
   adminMiddleware: admin,
   peopleSelfMiddleware: (permissions: readonly string[]) => hasPermission(permissions, "people:self"),
   peopleReadMiddleware: adminWith("people:read"),
@@ -36,8 +40,13 @@ export const GUARDS = {
   auditReadMiddleware: adminWith("audit:read"),
   grantsWriteMiddleware: adminWith("tg:grants:manage"),
   telegramGroupsWriteMiddleware: adminWith("tg:groups:manage"),
+  telegramModerationManageMiddleware: (permissions: readonly string[]) =>
+    admin(permissions) && canModerateTelegram(permissions),
+  telegramModerationLogReadMiddleware: adminWith("tg:audit:read"),
   whatsappGroupsWriteMiddleware: adminWith("wa:groups:manage"),
   labelsWriteMiddleware: adminWith("groups:labels:write"),
+  groupSuggestionsReviewMiddleware: (permissions: readonly string[]) =>
+    admin(permissions) && canReviewSuggestions(permissions),
   webContentWriteMiddleware: adminWith("web:content:write"),
   reportsManageMiddleware: adminWith("web:reports:manage"),
   azureMembersReadMiddleware: adminWith("azure:members:read"),
@@ -51,6 +60,8 @@ export const GUARDS = {
   regulationsWriteMiddleware: adminWith("regulations:write"),
   regulationsManageMiddleware: adminWith("regulations:manage"),
   regulationsRectifyMiddleware: adminWith("regulations:rectify"),
+  projectSelfMiddleware: () => true,
+  projectReviewMiddleware: adminWith("projects:review"),
 } satisfies Record<string, (permissions: readonly string[]) => boolean>
 
 export type Guard = keyof typeof GUARDS

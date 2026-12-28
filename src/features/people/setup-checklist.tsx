@@ -10,8 +10,9 @@ import { type IdpLinks, linkMethodUrl } from "@/lib/idp-links"
 
 import { updateMyChecklist } from "./people-self.functions"
 import { Row, Rows } from "./people-ui"
-import type { MyChecklist, MyIdentity, UpdateMyChecklistInput } from "./people.contract"
+import type { UpdateMyChecklistInput } from "./people.validation"
 import { checklistState } from "./setup-checklist-state"
+import type { MyChecklist, MyIdentity } from "./types"
 
 /** My area: where PoliNetwork Auth sends the person back after linking. */
 export const MY_AREA_PATH = "/dashboard/account/me"

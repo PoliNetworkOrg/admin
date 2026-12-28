@@ -13,6 +13,9 @@ import {
   fieldHintId,
   InlineAlert,
   SelectField,
+  Sensitive,
+  SensitiveDetails,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { appToast } from "@/components/shell"
 import { Button } from "@/components/ui/button"
@@ -38,8 +41,8 @@ import { todayIso } from "./people-format"
 import { errorMessage } from "./people-hooks"
 import { sendPersonInvites } from "./people-invites.functions"
 import { assignAdmins, createPeople } from "./people-write.functions"
-import type { PersonBulkRow, SentInvites } from "./people.contract"
 import { getCourses } from "./people.functions"
+import type { PersonBulkRow, SentInvites } from "./types"
 
 const SKIP = "skip"
 
@@ -103,6 +106,7 @@ export function AddPeopleDialog({ open, onOpenChange }: { open: boolean; onOpenC
   const loadCourses = useServerFn(getCourses)
   const [step, setStep] = useState<Step>({ step: "rows" })
   const [text, setText] = useState("")
+  const unlessPrivate = useUnlessPrivate()
   const [table, setTable] = useState<string[][]>([])
   const [header, setHeader] = useState(false)
   const [mapping, setMapping] = useState<ColumnMapping>([])
@@ -344,7 +348,7 @@ export function AddPeopleDialog({ open, onOpenChange }: { open: boolean; onOpenC
           end: (
             <label className="flex min-h-9 cursor-pointer items-center gap-2 text-[13px] font-medium">
               <Checkbox
-                aria-label={`Add ${row.name} anyway`}
+                aria-label={unlessPrivate(`Add ${row.name} anyway`, "Add this person anyway")}
                 checked={anyway}
                 onCheckedChange={(checked) =>
                   setAllowed((current) => {
@@ -437,7 +441,13 @@ export function AddPeopleDialog({ open, onOpenChange }: { open: boolean; onOpenC
                         {header && table[0]?.[column] ? table[0][column] : `Column ${column + 1}`}
                       </span>
                       <span className="truncate text-xs text-(--pn-fg-muted)">
-                        {samples.length ? `e.g. ${samples.join(", ")}` : "Empty"}
+                        {samples.length ? (
+                          <>
+                            e.g. <Sensitive>{samples.join(", ")}</Sensitive>
+                          </>
+                        ) : (
+                          "Empty"
+                        )}
                       </span>
                     </label>
                     <SelectField<ColumnChoice>
@@ -541,7 +551,7 @@ export function AddPeopleDialog({ open, onOpenChange }: { open: boolean; onOpenC
             </p>
             {results.problems.map((text) => (
               <InlineAlert key={text} tone="warning">
-                {text}
+                <SensitiveDetails>{text}</SensitiveDetails>
               </InlineAlert>
             ))}
             {results.invites ? (

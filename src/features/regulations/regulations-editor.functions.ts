@@ -10,7 +10,7 @@ import {
   draftRefInputSchema,
   replyCommentInputSchema,
   snapshotRefInputSchema,
-} from "./regulations.contract"
+} from "./regulations.validation"
 
 /**
  * The editor's writes: the collab ticket, comments and snapshots. Commenters and editors are per-draft assignments the

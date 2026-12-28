@@ -28,6 +28,7 @@ import { IconButton } from "./icon-button"
 import { InlineAlert } from "./inline-alert"
 import { LoadingButton } from "./loading-button"
 import { dialogMotion, scrimClasses } from "./motion"
+import { sensitiveDetails, sensitiveRefusal } from "./sensitive"
 
 const sizes = {
   md: "max-w-[480px]",
@@ -41,9 +42,10 @@ type FormDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   size?: keyof typeof sizes
-  title: string
+  /** Its numbers and emails are hidden in privacy mode; mark a name with `Sensitive`. */
+  title: ReactNode
   description?: ReactNode
-  /** Names the record in "Your edits to this {noun} will be lost." */
+  /** Names the record in "Your edits to this {noun} will be lost."; the Italian sentence names nothing. */
   noun: string
   /** Values differ from the initial ones; closing then asks to discard. */
   dirty: boolean
@@ -92,7 +94,8 @@ const COPY = {
     cancel: "Annulla",
     close: "Chiudi",
     discardTitle: "Scartare le modifiche?",
-    discardText: (noun: string) => `Le modifiche a ${noun} andranno perse.`,
+    // No noun: it would need its own article and preposition (al file, alla bozza, ai recapiti).
+    discardText: () => "Le modifiche non salvate andranno perse.",
     discard: "Scarta",
     keepEditing: "Continua a modificare",
   },
@@ -190,7 +193,7 @@ export function FormDialog({
               </span>
             )}
             <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <DialogTitle className={dialogTitleText}>{title}</DialogTitle>
+              <DialogTitle className={dialogTitleText}>{sensitiveDetails(title)}</DialogTitle>
               {description && <DialogDescription className={dialogDescriptionText}>{description}</DialogDescription>}
             </div>
             <IconButton label={COPY[locale].close} icon={X} onClick={requestClose} className="absolute top-3 right-3" />
@@ -214,7 +217,7 @@ export function FormDialog({
             {(shownError || notice) && (
               <div className="flex shrink-0 flex-col gap-2 px-5.5 pb-4">
                 {notice}
-                {shownError && <InlineAlert>{shownError}</InlineAlert>}
+                {shownError && <InlineAlert>{sensitiveRefusal(shownError)}</InlineAlert>}
               </div>
             )}
             {footer ?? (
@@ -231,7 +234,7 @@ export function FormDialog({
                     pending={pending}
                     disabled={!canSubmit}
                   >
-                    {submitLabel}
+                    {sensitiveDetails(submitLabel)}
                   </LoadingButton>
                 )}
               </div>

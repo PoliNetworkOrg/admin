@@ -1,7 +1,7 @@
 import { z } from "zod"
 
 import { errorHasCode } from "../../lib/errors.ts"
-import { ACKNOWLEDGEMENT_ICONS } from "./acknowledgements.contract.ts"
+import { ACKNOWLEDGEMENT_ICONS } from "./types.ts"
 
 export const ACKNOWLEDGEMENT_NAME_MAX_LENGTH = 80
 export const ACKNOWLEDGEMENT_URL_MAX_LENGTH = 500

@@ -76,7 +76,13 @@ export default defineConfig({
     tailwindcss(),
     // `src/start.ts` checks the Origin of every state-changing request against the configured dashboard origin.
     tanstackStart({ serverFns: { disableCsrfMiddlewareWarning: true } }),
-    nitro({ plugins: [fileURLToPath(new URL("./src/server/malformed-association-path.ts", import.meta.url))] }),
+    nitro({
+      // The live updates (`src/features/live/`), on their own path only.
+      features: { websocket: true },
+      plugins: ["malformed-association-path", "websocket-upgrades.plugin"].map((name) =>
+        fileURLToPath(new URL(`./src/server/${name}.ts`, import.meta.url))
+      ),
+    }),
     viteReact(),
   ]),
   server: { host: "0.0.0.0", port: Number(process.env.PORT) || 3001 },

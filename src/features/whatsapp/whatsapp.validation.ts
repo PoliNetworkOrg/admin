@@ -17,6 +17,16 @@ export function isValidWhatsappInviteLink(value: string): boolean {
   )
 }
 
+/** Whether two links carry the same invite code, whatever their query or trailing slash. */
+export function isSameWhatsappInvite(a: string, b: string): boolean {
+  const [first, second] = [a, b].map((link) => {
+    if (!URL.canParse(link)) return link
+    const { hostname, pathname } = new URL(link)
+    return `${hostname}${pathname.replace(/\/$/, "")}`
+  })
+  return first === second
+}
+
 export const whatsappInviteLink = z
   .string()
   .trim()

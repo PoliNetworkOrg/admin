@@ -19,7 +19,7 @@ test("an area the installed backend types don't list reads as its name", () => {
 
 test("every area the audit log filters by has a label", () => {
   const source = readFileSync(new URL("../src/features/audit-log/audit-log.functions.ts", import.meta.url), "utf8")
-  const list = source.match(/export const AUDIT_AREAS = \[([^\]]*)\]/)
+  const list = source.match(/export const AUDIT_AREAS = everyMember<[^(]*>\(\)\(\[([^\]]*)\]\)/)
   assert.ok(list, "AUDIT_AREAS not found")
   const areas = [...list[1].matchAll(/"([^"]+)"/g)].map((match) => match[1])
   assert.ok(areas.includes("associationPortal") && areas.includes("associationEvents"))

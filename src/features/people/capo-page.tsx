@@ -10,6 +10,7 @@ import {
   SectionHeading,
   type TableSort,
   Unset,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { Count, PageBar, PageContent, Toolbar } from "@/components/shell"
 import { Button } from "@/components/ui/button"
@@ -17,8 +18,8 @@ import { pluralize } from "@/lib/format"
 
 import { currentAdmin, formatDay, personName, telegramSearchText } from "./people-format"
 import { AssignmentBadge, PersonCell } from "./people-ui"
-import type { CapoArea, PersonRow } from "./people.contract"
 import { OpenInTelegramButton, TelegramAccount } from "./telegram-ui"
+import type { CapoArea, PersonRow } from "./types"
 
 const DEFAULT_SORT: TableSort = { column: "name", direction: "asc" }
 
@@ -76,6 +77,7 @@ export function CapoPage({ area }: { area: CapoArea }) {
   const [sort, setSort] = useState(DEFAULT_SORT)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
+  const unlessPrivate = useUnlessPrivate()
 
   const filtered = area.admins.filter(
     (person) =>
@@ -119,7 +121,7 @@ export function CapoPage({ area }: { area: CapoArea }) {
             columns={columns}
             rows={rows}
             getRowId={(person) => person.id}
-            rowLabel={personName}
+            rowLabel={(person) => unlessPrivate(personName(person), "admin")}
             sort={sort}
             onSort={(next) => {
               setSort(next)

@@ -4,18 +4,22 @@ import { appToast } from "@/components/shell/toast"
 import { copyText } from "@/lib/clipboard"
 import { cn } from "@/lib/utils"
 
+import { Sensitive, useUnlessPrivate } from "./sensitive"
+
 type CopyableTextProps = {
   /** The exact text copied, e.g. the tag without its "@". */
   value: string
   /** What is copied, for the accessible name ("Copy Telegram ID …") and toast ("Telegram ID copied."). */
   what: string
-  /** Shown text; defaults to `value`. */
+  /** Shown text; defaults to `value`, which privacy mode hides. Mark sensitive values in it with `Sensitive`. */
   children?: ReactNode
   className?: string
 }
 
 /** Inline text that copies `value` on click, with no visual chrome (no underline or tooltip): just the pointer and a toast. */
 export function CopyableText({ value, what, children, className }: CopyableTextProps) {
+  const unlessPrivate = useUnlessPrivate()
+
   async function copy() {
     try {
       await copyText(value)
@@ -29,7 +33,7 @@ export function CopyableText({ value, what, children, className }: CopyableTextP
   return (
     <button
       type="button"
-      aria-label={`Copy ${what} ${value}`}
+      aria-label={unlessPrivate(`Copy ${what} ${value}`, `Copy ${what}`)}
       onClick={() => void copy()}
       className={cn(
         // The ::after pad gives touch a 36px target without making the line taller in stacked cards.
@@ -37,7 +41,7 @@ export function CopyableText({ value, what, children, className }: CopyableTextP
         className
       )}
     >
-      <span className="block truncate">{children ?? value}</span>
+      <span className="block truncate">{children ?? <Sensitive>{value}</Sensitive>}</span>
     </button>
   )
 }

@@ -19,13 +19,15 @@ import { floatingMotion, raisedSurface } from "./motion"
 type ComboboxInputProps = ComboboxPrimitive.Input.Props & {
   /** What the list holds, plural ("roles", "groups"): the trigger reads "Show {listLabel}". */
   listLabel: string
+  /** The trigger's whole accessible name, for copy that is not English ("Mostra corsi"); defaults to "Show {listLabel}". */
+  triggerLabel?: string
 }
 
 /**
  * Combobox input: 36px field with a chevron trigger named after the list. The field draws the input's focus ring and
  * anchors the list; the chevron is out of the Tab order, since the arrow keys open the list too.
  */
-export function ComboboxInput({ listLabel, disabled = false, className, ...props }: ComboboxInputProps) {
+export function ComboboxInput({ listLabel, triggerLabel, disabled = false, className, ...props }: ComboboxInputProps) {
   return (
     <ComboboxPrimitive.InputGroup
       render={
@@ -46,7 +48,7 @@ export function ComboboxInput({ listLabel, disabled = false, className, ...props
           render={<ComboboxPrimitive.Trigger />}
           disabled={disabled}
           tabIndex={-1}
-          aria-label={`Show ${listLabel}`}
+          aria-label={triggerLabel ?? `Show ${listLabel}`}
           className="data-pressed:bg-transparent"
         >
           <ChevronDown aria-hidden className="pointer-events-none size-4 text-(--pn-fg-muted)" />

@@ -88,9 +88,14 @@ export function RenameLabelDialog({ open, onOpenChange, path, labels, onRenamed 
       onOpenChange={onOpenChange}
       title={`Rename ${kind}`}
       description={
-        nestedCount > 0
-          ? `Renames ${breadcrumb} and the ${pluralize(nestedCount, "label")} nested under it, keeping their colors, descriptions, and tagged groups.`
-          : `Renaming ${breadcrumb} keeps its color, description, and any groups already tagged with it.`
+        nestedCount > 0 ? (
+          <>
+            Renames {breadcrumb} and the {pluralize(nestedCount, "label")} nested under it, keeping their colors,
+            descriptions, and tagged groups.
+          </>
+        ) : (
+          `Renaming ${breadcrumb} keeps its color, description, and any groups already tagged with it.`
+        )
       }
       noun={kind}
       dirty={changed}

@@ -34,32 +34,28 @@ const originCheckMiddleware = createMiddleware().server(async ({ request, next }
     setResponseHeader("Referrer-Policy", "no-referrer")
     setResponseHeader("Cache-Control", "private, no-store")
   }
+  // An invitation to manage a project, likewise: the email's `?token=` becomes a handle and a sealed cookie at once.
+  if (/^\/projects\/invite\/?$/.test(pathname)) {
+    if (request.method === "GET" && url.searchParams.has("token")) {
+      const { stageProjectInvitation } = await import("@/features/project-portal/project-invitation.server")
+      return stageProjectInvitation(url.searchParams.get("token"))
+    }
+    const { setResponseHeader } = await import("@tanstack/react-start/server")
+    setResponseHeader("Referrer-Policy", "no-referrer")
+    setResponseHeader("Cache-Control", "private, no-store")
+  }
+  // Every server function call that sends a body: signed in, then within its size, before the framework reads it.
   if (request.method === "POST" && pathname.startsWith(process.env.TSS_SERVER_FN_BASE || "/_serverFn/")) {
-    const { uploadPortalLogo } = await import("@/features/association-portal/portal.functions")
-    const uploadPath = new URL(uploadPortalLogo.url, url).pathname
-    if (pathname === uploadPath || pathname.startsWith(`${uploadPath}/`)) {
-      const [{ LOGO_MAX_BYTES }, { withinRequestSize }] = await Promise.all([
-        import("@/features/association-portal/portal.contract"),
-        import("@/server/request-size"),
-      ])
-      // Leave room for multipart headers and the association id.
-      if (!(await withinRequestSize(request, LOGO_MAX_BYTES + 16 * 1024)))
-        return new Response("Il logo non può superare 1 MB", { status: 413 })
-    }
-    // The poster, likewise: the framework buffers the whole body before the validator can refuse it.
-    const { uploadPortalPoster } = await import("@/features/association-portal/event.functions")
-    const posterPath = new URL(uploadPortalPoster.url, url).pathname
-    if (pathname === posterPath || pathname.startsWith(`${posterPath}/`)) {
-      const [{ POSTER_MAX_BYTES }, { withinRequestSize }] = await Promise.all([
-        import("@/features/association-portal/portal.contract"),
-        import("@/server/request-size"),
-      ])
-      if (!(await withinRequestSize(request, POSTER_MAX_BYTES + 16 * 1024)))
-        return new Response("La locandina non può superare 5 MB", { status: 413 })
-    }
+    const [{ readRequestSession }, { gateServerFunctionPost }, { serverFunctionBodyLimit }] = await Promise.all([
+      import("@/server/auth.server"),
+      import("@/server/server-function-gate"),
+      import("@/server/server-function-limits.server"),
+    ])
+    return (await gateServerFunctionPost(request, readRequestSession, serverFunctionBodyLimit(pathname))) ?? next()
   }
   // The router renders thrown loader errors with status 500. Check session availability before it starts so Redis
-  // or an expired-token IdP outage produces the required HTTP 503 for SSR and server-function requests alike.
+  // or an expired-token IdP outage produces the required HTTP 503 for SSR and GET server functions alike (POST ones
+  // get it from the gate above).
   const cookie = request.headers.get("cookie") ?? ""
   if (
     !new URL(request.url).pathname.startsWith("/auth/") &&

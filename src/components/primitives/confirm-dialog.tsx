@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils"
 import { InlineAlert } from "./inline-alert"
 import { LoadingButton } from "./loading-button"
 import { buttonMotion, dialogMotion, scrimClasses } from "./motion"
+import { failureText, sensitiveDetails } from "./sensitive"
 
 /**
  * Centered 14px-radius panel; below 760px a bottom sheet (full width, rounded top, sliding up). A nested dialog dims
@@ -40,28 +41,59 @@ export const FALLBACK_ERROR = "Something went wrong. Try again."
 export const dangerTile =
   "grid size-10 shrink-0 place-items-center rounded-(--pn-r-4) border border-[color-mix(in_oklab,var(--pn-danger-fg)_30%,transparent)] bg-(--pn-danger-bg) text-(--pn-danger-fg)"
 
+type ConfirmTone = "danger" | "primary" | "alarm"
+
+const TILE = {
+  danger: dangerTile,
+  primary:
+    "grid size-10 shrink-0 place-items-center rounded-(--pn-r-4) border border-(--pn-line) bg-(--pn-muted) text-(--pn-fg)",
+  alarm: "grid size-10 shrink-0 place-items-center rounded-(--pn-r-4) border border-white/30 bg-white/15 text-white",
+} satisfies Record<ConfirmTone, string>
+
+/** `alarm`, over the red panel: white outlines, and a white button with red text. */
+const ALARM = {
+  panel: "[--pn-focus:var(--pn-ban-all-fg)] bg-(--pn-ban-all-bg) text-(--pn-ban-all-fg)",
+  description: "text-(--pn-ban-all-fg)",
+  footer: "border-white/25",
+  cancel: "border-white/50 bg-transparent text-white hover:border-white hover:bg-white/15 hover:text-white",
+  confirm: "bg-white text-(--pn-ban-all-bg) hover:bg-white/90 hover:text-(--pn-ban-all-bg-hover)",
+}
+
+const WIDTH = { md: "max-w-[460px]", lg: "max-w-[640px]" }
+
 type ConfirmDialogProps = {
   /** Omit with `trigger` to let the dialog manage its own open state. */
   open?: boolean
   onOpenChange?: (open: boolean) => void
   /** "{Verb} {object}?" */
-  title: string
+  /** Its numbers and emails are hidden in privacy mode; mark a name with `Sensitive`. */
+  title: ReactNode
   /** One sentence stating the consequence. */
   description: ReactNode
+  /** What the user checks before confirming, under the description: a link in full. */
+  children?: ReactNode
+  /** `lg` (640px) when `children` needs the width. */
+  size?: keyof typeof WIDTH
   confirmLabel: string
   cancelLabel?: string
-  tone?: "danger" | "primary"
-  /** May throw; the message is shown inside the dialog and it stays open. */
+  /** `alarm` turns the panel red: only for what reaches every group at once. */
+  tone?: ConfirmTone
+  /**
+   * May throw; the message is shown inside the dialog and it stays open. Privacy mode hides it, as it may name someone,
+   * unless it is an `OwnWordsError`.
+   */
   onConfirm: () => Promise<void>
   trigger?: ReactElement
   /** Element to focus on close, e.g. `useFocusAfterRemoval().target` when confirming removes the trigger's row. */
   finalFocus?: () => HTMLElement | null
   /** The tile before the title; destructive confirmations default to a warning sign. */
   icon?: LucideIcon
+  /** The tile's colors, when the action has its own instead of the tone's. */
+  iconClassName?: string
 }
 
 /**
- * 460px confirmation (a bottom sheet below 760px): an icon tile, "{Verb} {object}?" and its consequence; focus on
+ * 460px confirmation (640px with `size="lg"`; a bottom sheet below 760px): an icon tile, "{Verb} {object}?" and its consequence; focus on
  * Cancel, spinner while confirming, closes on success, inline error on failure.
  */
 export function ConfirmDialog({
@@ -69,6 +101,8 @@ export function ConfirmDialog({
   onOpenChange,
   title,
   description,
+  children,
+  size = "md",
   confirmLabel,
   cancelLabel = "Cancel",
   tone = "danger",
@@ -76,11 +110,13 @@ export function ConfirmDialog({
   trigger,
   finalFocus,
   icon,
+  iconClassName,
 }: ConfirmDialogProps) {
-  const Icon = icon ?? (tone === "danger" ? TriangleAlert : null)
+  const alarm = tone === "alarm" ? ALARM : null
+  const Icon = icon ?? (tone === "primary" ? null : TriangleAlert)
   const [ownOpen, setOwnOpen] = useState(false)
   const [pending, setPending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<ReactNode>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
   const isOpen = open ?? ownOpen
 
@@ -97,7 +133,7 @@ export function ConfirmDialog({
       commitOpen(false)
     } catch (caught) {
       console.error(caught)
-      setError(caught instanceof Error ? caught.message : FALLBACK_ERROR)
+      setError(failureText(caught, FALLBACK_ERROR))
     } finally {
       setPending(false)
     }
@@ -119,29 +155,25 @@ export function ConfirmDialog({
         <AlertDialogPrimitive.Popup
           initialFocus={cancelRef}
           finalFocus={finalFocus ? () => finalFocus() ?? true : undefined}
-          className={cn(dialogPanel, dialogMotion, "max-w-[460px]")}
+          className={cn(dialogPanel, dialogMotion, WIDTH[size], alarm?.panel)}
         >
           <CustomScrollbar className="min-h-0 flex-1" viewportClassName="flex items-start gap-3.5 px-5.5 pt-5 pb-5">
             {Icon ? (
-              <span
-                aria-hidden
-                className={
-                  tone === "danger"
-                    ? dangerTile
-                    : "grid size-10 shrink-0 place-items-center rounded-(--pn-r-4) border border-(--pn-line) bg-(--pn-muted) text-(--pn-fg)"
-                }
-              >
+              <span aria-hidden className={cn(TILE[tone], iconClassName)}>
                 <Icon strokeWidth={1.75} className="size-4.5" />
               </span>
             ) : null}
             <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <AlertDialogTitle className={dialogTitleText}>{title}</AlertDialogTitle>
-              <AlertDialogDescription className={dialogDescriptionText}>{description}</AlertDialogDescription>
+              <AlertDialogTitle className={dialogTitleText}>{sensitiveDetails(title)}</AlertDialogTitle>
+              <AlertDialogDescription className={cn(dialogDescriptionText, alarm?.description)}>
+                {description}
+              </AlertDialogDescription>
+              {children}
               {error && <InlineAlert className="mt-3">{error}</InlineAlert>}
             </div>
           </CustomScrollbar>
-          <div className={dialogFooter}>
-            <AlertDialogCancel ref={cancelRef} disabled={pending} className={dialogFooterButton}>
+          <div className={cn(dialogFooter, alarm?.footer)}>
+            <AlertDialogCancel ref={cancelRef} disabled={pending} className={cn(dialogFooterButton, alarm?.cancel)}>
               {cancelLabel}
             </AlertDialogCancel>
             <LoadingButton
@@ -149,8 +181,9 @@ export function ConfirmDialog({
               tone={tone === "danger" ? "dangerSolid" : "default"}
               pending={pending}
               onClick={confirm}
+              className={alarm?.confirm}
             >
-              {confirmLabel}
+              {sensitiveDetails(confirmLabel)}
             </LoadingButton>
           </div>
         </AlertDialogPrimitive.Popup>

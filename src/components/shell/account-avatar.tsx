@@ -1,6 +1,6 @@
 import { useState } from "react"
 
-import { initialsOf } from "@/components/primitives"
+import { initialsOf, Sensitive } from "@/components/primitives"
 import { cn } from "@/lib/utils"
 
 /** The signed-in admin as the shell shows them: rail avatar, sheet row, tooltip. */
@@ -44,13 +44,14 @@ export function AccountAvatar({ user, className }: { user: ShellUser; className?
         className
       )}
     >
-      {!loaded && initialsOf(user.name, user.email)}
+      {!loaded && <Sensitive>{initialsOf(user.name, user.email)}</Sensitive>}
       {/* Hidden until decoded, so a slow or broken picture never shows the browser's broken-image icon. */}
       {src !== null && status !== "failed" && (
         <img
           ref={checkLoaded}
           src={src}
           alt=""
+          data-private=""
           className={cn("absolute inset-0 size-full object-cover", !loaded && "invisible")}
           onLoad={() => settle("loaded")}
           onError={() => settle("failed")}

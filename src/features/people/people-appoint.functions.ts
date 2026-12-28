@@ -3,7 +3,7 @@ import { createServerFn } from "@tanstack/react-start"
 import { peopleAppointMiddleware } from "@/server/auth.middleware"
 
 import { peopleApi } from "./people.api.server"
-import { appointCapoInputSchema, capoScopeInputSchema, endAssignmentInputSchema } from "./people.contract"
+import { appointCapoInputSchema, capoScopeInputSchema, endAssignmentInputSchema } from "./people.validation"
 
 /** Appoints a current admin Capo Admin of a scope. */
 export const appointCapo = createServerFn({ method: "POST" })

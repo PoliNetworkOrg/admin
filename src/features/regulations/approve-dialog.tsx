@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input"
 import { BODY_LABELS, todayInRome } from "./regulations-format"
 import { failureMessage, useRefreshAfter } from "./regulations-hooks"
 import { approveDraft } from "./regulations-manage.functions"
-import type { DeliberaBody, Draft } from "./regulations.contract"
+import type { DeliberaBody, Draft } from "./regulations.types"
 
 const APPROVE_ERROR = "Non è stato possibile registrare l'approvazione. Riprova."
 

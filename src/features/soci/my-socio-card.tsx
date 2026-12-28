@@ -1,7 +1,15 @@
 import { Receipt, Upload, UserPen } from "lucide-react"
 import type { ReactNode } from "react"
 
-import { buttonMotion, InlineAlert, KeyValueList, type KeyValueItem, SectionCard, Unset } from "@/components/primitives"
+import {
+  buttonMotion,
+  InlineAlert,
+  KeyValueList,
+  type KeyValueItem,
+  SectionCard,
+  Sensitive,
+  Unset,
+} from "@/components/primitives"
 import { Button } from "@/components/ui/button"
 import { formatDay, todayIso } from "@/features/people/people-format"
 import { useDialogState } from "@/features/people/people-hooks"
@@ -12,7 +20,7 @@ import { CopyButton, FeeBadge, feeSummary } from "./fee-ui"
 import { CompleteDetailsDialog, UploadReceiptDialog } from "./my-socio-dialogs"
 import { formatEuro, pastDeadline } from "./soci-fees"
 import { END_REASON, formatMemberNumber, socioStatus } from "./soci-format"
-import type { Fee, Me } from "./soci.contract"
+import type { Fee, Me } from "./types"
 
 const FIELD_NAMES = {
   codiceFiscale: "codice fiscale",
@@ -54,7 +62,14 @@ export function MySocioCards({ me }: { me: Me }) {
   const missing = ended ? [] : me.missing
 
   const membership: KeyValueItem[] = [
-    { key: "Member number", value: <span className="font-mono">{formatMemberNumber(me.number)}</span> },
+    {
+      key: "Member number",
+      value: (
+        <span className="font-mono">
+          <Sensitive>{formatMemberNumber(me.number)}</Sensitive>
+        </span>
+      ),
+    },
     { key: "Admitted on", value: formatDay(me.admittedOn) },
     ...(me.endedOn
       ? [
@@ -65,12 +80,28 @@ export function MySocioCards({ me }: { me: Me }) {
   ]
 
   const value = (text: string | null, mono = false) =>
-    text ? <span className={cn("[overflow-wrap:anywhere]", mono && "font-mono")}>{text}</span> : <Unset />
+    text ? (
+      <span className={cn("[overflow-wrap:anywhere]", mono && "font-mono")}>
+        <Sensitive>{text}</Sensitive>
+      </span>
+    ) : (
+      <Unset />
+    )
   const details: KeyValueItem[] = [
-    { key: "Legal name", value: `${me.details.firstName} ${me.details.lastName}` },
+    {
+      key: "Legal name",
+      value: (
+        <Sensitive>
+          {me.details.firstName} {me.details.lastName}
+        </Sensitive>
+      ),
+    },
     { key: "Alias", value: value(me.details.alias) },
     { key: "Codice fiscale", value: value(me.details.codiceFiscale, true) },
-    { key: "Birth date", value: me.details.birthDate ? formatDay(me.details.birthDate) : <Unset /> },
+    {
+      key: "Birth date",
+      value: me.details.birthDate ? <Sensitive>{formatDay(me.details.birthDate)}</Sensitive> : <Unset />,
+    },
     { key: "Birth place", value: value(me.details.birthPlace) },
     { key: "Residence", value: value(me.details.residence) },
     { key: "Phone", value: value(me.details.phone) },
@@ -189,9 +220,11 @@ function CurrentFee({ me, fee }: { me: Me; fee: Fee | null }) {
     return (
       <p className="text-[14px] text-pretty">
         Your receipt is waiting for the Direttivo's review: a transfer of{" "}
-        <span className="tabular-nums">{formatEuro(fee.upload.declaredCents)}</span> on{" "}
-        {formatDay(fee.upload.transferDate)}, uploaded {formatDay(fee.upload.uploadedAt)}. You'll get an email once it's
-        reviewed.
+        <span className="tabular-nums">
+          <Sensitive>{formatEuro(fee.upload.declaredCents)}</Sensitive>
+        </span>{" "}
+        on <Sensitive>{formatDay(fee.upload.transferDate)}</Sensitive>, uploaded {formatDay(fee.upload.uploadedAt)}.
+        You'll get an email once it's reviewed.
       </p>
     )
   const late = pastDeadline(fee.year, todayIso())
@@ -199,7 +232,8 @@ function CurrentFee({ me, fee }: { me: Me; fee: Fee | null }) {
     <>
       {fee.lastRejection ? (
         <InlineAlert tone="danger">
-          Your receipt was rejected on {formatDay(fee.lastRejection.at)}: {fee.lastRejection.reason}
+          Your receipt was rejected on {formatDay(fee.lastRejection.at)}:{" "}
+          <Sensitive>{fee.lastRejection.reason}</Sensitive>
         </InlineAlert>
       ) : null}
       <p className="text-[14px] text-pretty">
@@ -215,7 +249,9 @@ function CurrentFee({ me, fee }: { me: Me; fee: Fee | null }) {
                 key: "IBAN",
                 value: (
                   <Copyable value={payment.iban.replace(/\s/g, "")} what="IBAN">
-                    <span className="font-mono text-[13px]">{groupedIban(payment.iban)}</span>
+                    <span className="font-mono text-[13px]">
+                      <Sensitive>{groupedIban(payment.iban)}</Sensitive>
+                    </span>
                   </Copyable>
                 ),
               },
@@ -231,7 +267,9 @@ function CurrentFee({ me, fee }: { me: Me; fee: Fee | null }) {
                 key: "Reference",
                 value: (
                   <Copyable value={payment.reference} what="Reference">
-                    <span className="font-mono text-[13px]">{payment.reference}</span>
+                    <span className="font-mono text-[13px]">
+                      <Sensitive>{payment.reference}</Sensitive>
+                    </span>
                   </Copyable>
                 ),
               },

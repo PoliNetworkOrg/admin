@@ -145,6 +145,12 @@ const fieldLabel = new Map([
   ["link", "Link"],
   ["poster", "Locandina"],
   ["coOrganizerIds", "Co-organizzatori"],
+  ["text", "Testo"],
+  ["targets", "Destinatari"],
+  ["description", "Descrizione del destinatario"],
+  ["desiredAt", "Data desiderata"],
+  ["deadlineAt", "Scadenza"],
+  ["noteForReviewers", "Note per PoliNetwork"],
 ])
 
 /**
@@ -160,6 +166,15 @@ export function parseForm<T extends z.ZodType>(schema: T, value: z.input<T>, lin
   const linkIndex = linkAt >= 0 ? Number(path[linkAt + 1]) : Number.NaN
   const linkNumber = links?.[linkIndex] ?? linkIndex + 1
   const key = String(path.at(-1) ?? "")
+  // The lists of courses and campuses: too many, or one listed twice.
+  if (key === "courses" || key === "campuses") {
+    const what = key === "courses" ? "corsi di studio" : "sedi"
+    throw new Error(
+      issue?.code === "too_big"
+        ? `Scegli al massimo ${String(issue.maximum)} ${what}.`
+        : `Indica ogni voce di ${what} una volta sola.`
+    )
+  }
   const label = fieldLabel.get(key)
   const where = Number.isInteger(linkIndex)
     ? `Collegamento ${linkNumber}${label ? ` · ${label}` : ""}`

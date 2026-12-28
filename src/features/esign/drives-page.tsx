@@ -211,6 +211,7 @@ function RuleEditor({
             <Input
               id={searchId}
               aria-label={`Add a role or permission to ${title}`}
+              data-privacy-visible=""
               placeholder="Add a role or permission…"
               value={query}
               className={cn(fieldControl, "h-9 pl-9")}
