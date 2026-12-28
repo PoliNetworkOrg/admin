@@ -79,7 +79,7 @@ export const getPortalInvitation = createServerFn()
     }
   })
 function portalErrorCode(error: Error | null) {
-  const original = error?.cause instanceof TRPCClientError ? error.cause : error
+  const original = error?.cause instanceof TRPCClientError || error?.cause instanceof TRPCError ? error.cause : error
   return original instanceof TRPCClientError
     ? original.data?.code
     : original instanceof TRPCError

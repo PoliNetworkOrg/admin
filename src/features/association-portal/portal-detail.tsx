@@ -878,7 +878,7 @@ export function PortalDetail({
               editable={!a.deletedAt && a.status === "active" && (a.operator || !!a.role)}
               collaborate={!a.deletedAt && a.status === "active" && !!a.role}
               highlight={highlightedContact}
-              onSaveContacts={(contacts, done) => run({ action: "contacts", contacts }, { done })}
+              onSaveContacts={(contacts, done, revision) => run({ action: "contacts", contacts }, { done, revision })}
               onCollaboration={(open, contactId) =>
                 run(
                   { action: "collaboration", open, contactId },
@@ -1383,7 +1383,7 @@ export function PortalDetail({
             <HandoverCard
               association={a}
               onInvite={() => openInvite("responsible", "Passaggio di consegne: nuovo responsabile dell’associazione.")}
-              onSaveContacts={(contacts, done) => run({ action: "contacts", contacts }, { done })}
+              onSaveContacts={(contacts, done, revision) => run({ action: "contacts", contacts }, { done, revision })}
               onConfirm={(step) =>
                 run(
                   { action: "handoverConfirm", contactIds: [], ...step },

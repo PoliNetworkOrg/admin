@@ -63,7 +63,7 @@ export function ContactsTab({
   editable: boolean
   collaborate: boolean
   highlight?: string
-  onSaveContacts: (contacts: Contact[], done: string) => Promise<void>
+  onSaveContacts: (contacts: Contact[], done: string, revision?: number) => Promise<void>
   onCollaboration: (open: boolean, contactId: string | null) => Promise<void>
 }) {
   const rows = associationContacts(a)
@@ -97,7 +97,7 @@ export function ContactsTab({
       ...(pending?.relinked ?? []).map((c) => c.after),
     ].map((c) => c.id)
   )
-  const [editing, setEditing] = useState<{ contact: Contact | null } | null>(null)
+  const [editing, setEditing] = useState<{ contact: Contact | null; revision?: number } | null>(null)
   const [removing, setRemoving] = useState<ContactRow | null>(null)
   const memberName = (sub: string) => a.members.find((m) => m.sub === sub)?.name ?? "Ex referente"
   const canChange = (row: ContactRow) => editable && !(publicLocked && row.visibility === "public")
@@ -258,7 +258,7 @@ export function ContactsTab({
                         icon={Pencil}
                         label="Modifica"
                         ariaLabel={`Modifica ${row.label}`}
-                        onClick={() => setEditing({ contact: withoutStale([row])[0] })}
+                        onClick={() => setEditing({ contact: withoutStale([row])[0], revision: a.revision })}
                       />
                       <IconButton
                         icon={Trash2}
@@ -284,8 +284,11 @@ export function ContactsTab({
           onClose={() => setEditing(null)}
           onSave={async (contact) => {
             const previous = contacts.find((c) => c.id === contact.id)
+            if (editing.contact && !previous) {
+              throw new Error("Questo contatto è stato rimosso nel frattempo. Chiudi la finestra per aggiornare.")
+            }
             const next = withContact(contacts, contact)
-            await onSaveContacts(next, contactSavedMessage(a, previous, contact, next))
+            await onSaveContacts(next, contactSavedMessage(a, previous, contact, next), editing.revision)
             setEditing(null)
           }}
         />

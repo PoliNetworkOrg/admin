@@ -183,14 +183,14 @@ export function HandoverCard({
   association: Detail
   /** Opens the invitation dialog with the role preset to responsible. */
   onInvite: () => void
-  onSaveContacts: (contacts: Contact[], done: string) => Promise<void>
+  onSaveContacts: (contacts: Contact[], done: string, revision?: number) => Promise<void>
   onConfirm: (step: { step: "contacts"; contactIds: string[] } | { step: "openItems" }) => Promise<void>
   onComplete: (leave: boolean) => Promise<void>
   onCancel: () => Promise<void>
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ step: "contacts" | "openItems"; message: string } | null>(null)
-  const [editing, setEditing] = useState<Contact | null>(null)
+  const [editing, setEditing] = useState<{ contact: Contact; revision: number } | null>(null)
   const [removing, setRemoving] = useState<Contact | null>(null)
   const [completing, setCompleting] = useState(false)
   const [choice, setChoice] = useState<"leave" | "stay" | null>(null)
@@ -369,7 +369,7 @@ export function HandoverCard({
                           icon={Pencil}
                           label="Modifica"
                           ariaLabel={`Modifica ${c.label}`}
-                          onClick={() => setEditing(withoutStale([c])[0])}
+                          onClick={() => setEditing({ contact: withoutStale([c])[0], revision: a.revision })}
                         />
                         <IconButton
                           icon={Trash2}
@@ -536,14 +536,17 @@ export function HandoverCard({
       </FormDialog>
       {editing && (
         <ContactDialog
-          contact={editing}
+          contact={editing.contact}
           contacts={contacts}
           members={a.members}
           publicLocked={publicLocked}
           onClose={() => setEditing(null)}
           onSave={async (contact) => {
+            if (!contacts.some((c) => c.id === contact.id)) {
+              throw new Error("Questo contatto è stato rimosso nel frattempo. Chiudi la finestra per aggiornare.")
+            }
             const next = withContact(contacts, contact)
-            await onSaveContacts(next, contactSavedMessage(a, editing, contact, next))
+            await onSaveContacts(next, contactSavedMessage(a, editing.contact, contact, next), editing.revision)
             setEditing(null)
           }}
         />

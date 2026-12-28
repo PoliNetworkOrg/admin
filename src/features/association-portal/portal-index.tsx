@@ -448,6 +448,8 @@ export function PortalIndex({
   async function reload() {
     try {
       await router.invalidate({ sync: true })
+      if (router.state.matches.some((match) => match.status === "error" || match.status === "notFound"))
+        throw new Error("Impossibile ricaricare le associazioni.")
     } catch (error) {
       console.error(error)
       appToast.warning("Salvato. Non è stato possibile aggiornare la pagina: ricaricala.")
