@@ -143,7 +143,7 @@ export const pendingDelivery = (
   ...postWindow(at, deadlineAt),
   updatedAt: now,
 })
-const inDoubt = (d: StoredDelivery) => d.state === "sending" || d.state === "unknown"
+const inDoubt = (d: Pick<StoredDelivery, "state">) => d.state === "sending" || d.state === "unknown"
 const mayBePosted = (d: StoredDelivery) => d.state === "sent" || inDoubt(d)
 const deliveryStarted = (p: Pick<StoredPromotion, "deliveries">) => p.deliveries.some(mayBePosted)
 /** Nothing more will be posted: the groups still waiting are closed. */
@@ -401,12 +401,13 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
       cost: deps.credits?.cost(p, r, [...promotions.values()]) ?? null,
       unlinkedGroups: unlinked,
       delivery: p.delivery,
-      posts: deliveries.map(({ telegramId, title, state, link }) => ({
-        telegramId,
-        title,
-        posted: state === "sent",
-        link: state === "sent" ? link : null,
-      })),
+      posts: deliveries.map((d) => {
+        // Once published, also what a reviewer posted by hand where the bot could not. One in doubt is not posted yet.
+        const links = p.published?.links.filter((link) => link.telegramId === d.telegramId) ?? []
+        const posted = d.state === "sent" || (links.length > 0 && !inDoubt(d))
+        const link = links.find(({ url }) => url)?.url ?? d.link
+        return { telegramId: d.telegramId, title: d.title, posted, link: posted ? link : null }
+      }),
       deliveries: reviewer(v) ? deliveries : [],
       // Once published, a group it was not posted in needs nothing more.
       deliveryIssues: {

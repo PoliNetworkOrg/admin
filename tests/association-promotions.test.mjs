@@ -1165,6 +1165,19 @@ void test("a group the bot can't post in is left out, and is free again", async 
   assert.equal(await holds(), false)
 })
 
+void test("a group posted by hand where the bot could not counts as posted", async () => {
+  const f = botFixture()
+  const url = "https://t.me/analisi/12"
+  const links = [
+    { resolutionIndex: 0, url },
+    { resolutionIndex: 1, url: null },
+  ]
+  assert.equal((await f.get(FAILED)).posts[0].posted, false)
+  await f.act(FAILED, { action: "markPublished", at: at(0), links })
+  const [post] = (await f.get(FAILED)).posts
+  assert.deepEqual([post.posted, post.link], [true, url])
+})
+
 void test("representatives see where it was posted, never what went wrong", async () => {
   const f = botFixture()
   for (const [id, viewer] of [
