@@ -16,7 +16,7 @@ export const whatsappGroupInput = z.object({
   hide: z.boolean().optional(),
 })
 
-export const editWhatsappGroupInput = whatsappGroupInput.extend({ id: z.number() })
+export const editWhatsappGroupInput = whatsappGroupInput.omit({ hide: true }).extend({ id: z.number() })
 export const whatsappGroupIdInput = z.object({ id: z.number() })
 export const whatsappGroupVisibilityInput = z.object({ id: z.number().int(), hide: z.boolean() })
 

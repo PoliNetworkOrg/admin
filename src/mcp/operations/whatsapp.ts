@@ -33,7 +33,8 @@ export const whatsappOperations = [
   write("whatsapp.groups.edit", editWhatsappGroup, {
     guard: "whatsappGroupsWriteMiddleware",
     input: editWhatsappGroupInput,
-    description: "Edit one WhatsApp group's title, invite link or visibility.",
+    description:
+      "Edit one WhatsApp group's title and invite link. For its visibility use whatsapp.groups.setVisibility.",
   }),
   write("whatsapp.groups.setVisibility", setWhatsappGroupVisibility, {
     guard: "whatsappGroupsWriteMiddleware",

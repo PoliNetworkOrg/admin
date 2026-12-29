@@ -119,10 +119,11 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   agent mode (`AGENT_SHORT_LINKS`: `on`, `off` or `stuck`). A group's `joinUrl` is the link to share and its `link` the
   private invite: copy and show `joinUrl` first, and never build or hardcode the shortener's address. `joinUrl` is null
   until the shortener has the current invite: `isLinkPending` marks those groups "Link pending", and `ShortLinksNotice`
-  reloads the page once they arrive and warns when none has for an hour. `getShortLinksStatus` answers null instead of
-  failing; with short links off or unknown the pages show only the invite link. Loaded groups carry the codes that work
-  now, so `useJoinCodeSearch` asks the backend (`getByJoinCode`) for any other. `ShortLinkDialog` follows a saved
-  WhatsApp invite link with the short link to copy.
+  reloads the page once they arrive and warns when two checks in a row find that none has for an hour.
+  `getShortLinksStatus` answers null instead of failing: the pages then show no codes and mark nothing pending, but
+  still share a `joinUrl` they have. With short links off there is none, and the pages show only the invite link. Loaded
+  groups carry the codes that work now, so `useJoinCodeSearch` asks the backend (`getByJoinCode`) for any other.
+  `ShortLinkDialog` follows a saved WhatsApp invite link with the short link to copy.
 - **Audit log** (`src/features/audit-log/`, `audit:read`): the backend's `audit.list`, every change made through it.
   `audit-labels.ts` names each recorded action and target type; a new backend mutation without a name reads from its
   path, so add its label there.

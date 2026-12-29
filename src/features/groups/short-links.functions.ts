@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start"
 import { z } from "zod"
 
+import type { ApiInput } from "@/lib/api/types"
 import { adminMiddleware } from "@/server/auth.middleware"
 
 import { groupsApi } from "./groups.api.server"
@@ -20,7 +21,9 @@ export const getShortLinksStatus = createServerFn()
     }
   })
 
-export const joinCodeInput = z.object({ code: z.string().trim().min(1).max(32) })
+export const joinCodeInput = z.object({
+  code: z.string().trim().min(1).max(32),
+}) satisfies z.ZodType<ApiInput["groups"]["search"]["getByJoinCode"]>
 
 /** The group of a join code, also while its short link is pending. Null for a code that names no group. */
 export const findGroupByJoinCode = createServerFn()

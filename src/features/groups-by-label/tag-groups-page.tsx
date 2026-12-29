@@ -42,7 +42,7 @@ export function TagGroupsPage({ tag, labels, groups, tgGroups, shortLinks }: Tag
   const [addOpen, setAddOpen] = useState(false)
 
   const label = labels.find((candidate) => candidate.label === tag) ?? null
-  const { rows, visible, searching } = useLabelGroups({ label: tag, query, groups, tgGroups })
+  const { rows, visible, searching } = useLabelGroups({ label: tag, query, groups, tgGroups, shortLinks })
   const kind = labelKind(tag)
   const title = labelDisplayName(tag)
 

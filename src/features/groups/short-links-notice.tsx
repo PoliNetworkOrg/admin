@@ -1,6 +1,6 @@
 import { useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { InlineAlert } from "@/components/primitives"
 import { formatDateTime, pluralize } from "@/lib/format"
@@ -10,7 +10,9 @@ import { getShortLinksStatus } from "./short-links.functions"
 
 /** A new invite normally reaches the shortener within a second or two of its change. */
 const FIRST_CHECK_MS = 5_000
-const CHECK_MS = 60_000
+const CHECK_MS = 30_000
+/** The backend tries a push for about 15 seconds: links still waiting after this are stuck, not slow. */
+const CONFIRM_MS = 20_000
 
 type ShortLinksNoticeProps = {
   status: ShortLinksStatus | null
@@ -20,15 +22,20 @@ type ShortLinksNoticeProps = {
 
 /**
  * Follows the pending short links of a groups page: reloads it once the shortener has taken some, and warns when it has
- * taken none for an hour. It checks again before warning, as a link is also pending right after any change.
+ * taken none for an hour. After a quiet hour any new invite looks like that until its push lands, so the warning waits for
+ * a second check that finds the same.
  */
 export function ShortLinksNotice({ status, hold }: ShortLinksNoticeProps) {
   const router = useRouter()
   const readStatus = useServerFn(getShortLinksStatus)
-  const [stale, setStale] = useState<ShortLinksStatus | null>(null)
+  /** When the first of the checks in a row that found the sync stale ran. */
+  const staleSince = useRef<number | null>(null)
+  const [confirmedAt, setConfirmedAt] = useState<number | null>(null)
   const waiting = status !== null && status.enabled && status.pending > 0
+  if (!waiting && confirmedAt !== null) setConfirmedAt(null)
 
   useEffect(() => {
+    if (!waiting) staleSince.current = null
     if (!waiting || hold) return
     let stopped = false
     let timer = window.setTimeout(check, FIRST_CHECK_MS)
@@ -38,7 +45,14 @@ export function ShortLinksNotice({ status, hold }: ShortLinksNoticeProps) {
         const next = await readStatus()
         if (stopped) return
         if (next) {
-          setStale(isSyncStale(next, Date.now()) ? next : null)
+          const now = Date.now()
+          if (!isSyncStale(next, now)) {
+            staleSince.current = null
+            setConfirmedAt(null)
+          } else {
+            staleSince.current ??= now
+            if (now - staleSince.current >= CONFIRM_MS) setConfirmedAt(now)
+          }
           const changed =
             next.pending !== status?.pending || next.lastSyncedAt?.getTime() !== status.lastSyncedAt?.getTime()
           if (changed) await router.invalidate({ sync: true })
@@ -55,12 +69,15 @@ export function ShortLinksNotice({ status, hold }: ShortLinksNoticeProps) {
     }
   }, [waiting, hold, status, readStatus, router])
 
-  if (!waiting || !stale) return null
+  // The page may have loaded a newer status since that check.
+  if (!waiting || confirmedAt === null || !isSyncStale(status, confirmedAt)) return null
   return (
     <InlineAlert tone="warning" className="mb-4">
-      {pluralize(stale.pending, "short link")} {stale.pending === 1 ? "is" : "are"} waiting for the link shortener,
+      {pluralize(status.pending, "short link")} {status.pending === 1 ? "is" : "are"} waiting for the link shortener,
       which{" "}
-      {stale.lastSyncedAt ? `last took a change on ${formatDateTime(stale.lastSyncedAt)}` : "hasn't taken any link yet"}
+      {status.lastSyncedAt
+        ? `last took a change on ${formatDateTime(status.lastSyncedAt)}`
+        : "hasn't taken any link yet"}
       . Until it does, those groups show “Link pending”, and short links already shared may lead to an old invite. Tell
       the IT team if this lasts.
     </InlineAlert>

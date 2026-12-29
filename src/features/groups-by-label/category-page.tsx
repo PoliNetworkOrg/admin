@@ -51,7 +51,7 @@ export function CategoryPage({ path, labels, groups, tgGroups, shortLinks }: Cat
         : undefined,
     [labels, path]
   )
-  const { rows, visible, searching } = useLabelGroups({ label: path, query, groups, tgGroups })
+  const { rows, visible, searching } = useLabelGroups({ label: path, query, groups, tgGroups, shortLinks })
 
   if (!node) {
     return (

@@ -53,7 +53,8 @@ export function resolveLabels(paths: string[], byPath: Map<string, GroupLabel>):
  * read-only rows only the invite slot.
  */
 export function groupActionsWidth(icons: 3 | 4, canWrite: boolean, shortLinks: ShortLinksStatus | null) {
-  const invite = 32 + (shortLinks?.enabled ? 152 : 100)
+  // Without the status a group may still have a short link.
+  const invite = 32 + (shortLinks?.enabled === false ? 100 : 152)
   return canWrite ? invite + 13 + icons * 38 : invite
 }
 
