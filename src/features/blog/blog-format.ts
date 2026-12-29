@@ -1,6 +1,7 @@
 import type { StatusTone } from "@/components/primitives"
+import { slugify } from "@/lib/slug"
 
-import { type MarkdownProblem, POST_STATES } from "./blog.validation"
+import { isReservedSlug, type MarkdownProblem, POST_LIMITS, POST_STATES, postSlugSchema } from "./blog.validation"
 import type { Language, PostDraft, PostField, PostState, PostSummary } from "./types"
 
 export const STATE_LABELS = {
@@ -66,7 +67,7 @@ const REFUSALS = new Map([
   ["NOT_ALLOWED", "Non puoi più modificare questo post."],
   ["POST_NOT_FOUND", "Questo post non esiste più, o non puoi più aprirlo."],
   ["TAG_NOT_FOUND", "Uno dei tag scelti è stato eliminato: toglilo dal post."],
-  ["IMAGE_NOT_FOUND", "La copertina non è un’immagine di questo post."],
+  ["COVER_NOT_FOUND", "La copertina non è un’immagine di questo post."],
   ["SLUG_TAKEN", "Questo indirizzo è già di un altro post, o lo è stato."],
   ["BODY_TOO_LONG", "Il testo supera i 50.000 caratteri: accorcialo per salvarlo."],
   [
@@ -78,6 +79,27 @@ const REFUSALS = new Map([
 /** Why the backend, or the check before it, refused a change that trying again won't fix. */
 export function refusalText(reason: string) {
   return REFUSALS.get(reason) ?? "Il post non è stato salvato."
+}
+
+/** Why an address can't be used, before asking the backend; null when it can. */
+export function slugProblem(slug: string) {
+  if (postSlugSchema.safeParse(slug).success) return null
+  if (isReservedSlug(slug)) return "Il sito usa già questo indirizzo per una sua pagina: scegline un altro."
+  if (/^[\d-]+$/.test(slug)) return "Usa almeno una lettera: festa-2026."
+  return "Usa lettere minuscole senza accenti, numeri e trattini singoli: guida-al-semestre."
+}
+
+/** The address the backend would suggest for a title if no post had it; null without a letter or digit. */
+export function slugFromTitle(title: string) {
+  const slug = slugify(title, POST_LIMITS.slug)
+  if (!slug) return null
+  if (isReservedSlug(slug)) return `${slug}-2`
+  return /[a-z]/.test(slug) ? slug : slugify(`post-${slug}`, POST_LIMITS.slug)
+}
+
+/** Whether the post's address has ever been public: a scheduled post has a first date too, but not yet. */
+export function wasOnline(publication: PostSummary["publication"], now = Date.now()) {
+  return publication !== null && Date.parse(publication.firstAt) <= now
 }
 
 export const POST_STATE_ITEMS = POST_STATES.map((value) => ({ value, label: STATE_LABELS[value] }))

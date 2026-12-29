@@ -1,5 +1,7 @@
+import { slugify } from "@/lib/slug"
+
 import type { BlogApi } from "./blog.api.server"
-import { draftKey, MAX_POSTS_PAGE, type PostIssue } from "./blog.validation"
+import { draftKey, MAX_POSTS_PAGE, POST_LIMITS, type PostIssue } from "./blog.validation"
 import type { PostDetail, PostDraft, PostField, PostState, PostSummary, PostTag } from "./types"
 
 /**
@@ -245,12 +247,8 @@ const normalized = (draft: PostDraft): PostDraft => ({
 })
 
 function suggestedSlug(post: Sample) {
-  const base = post.draft.titleIt
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
+  const words = slugify(post.draft.titleIt, POST_LIMITS.slug)
+  const base = words && !/[a-z]/.test(words) ? `post-${words}` : words
   if (!post.draft.titleIt.trim()) return null
   const taken = state.flatMap(({ id, slug }) => (id === post.id || slug === null ? [] : [slug]))
   let slug = base || "post"
@@ -334,7 +332,7 @@ export function fakeBlogApi(viewer: Viewer): BlogApi {
         draft: EMPTY,
         slug: null,
         author: { sub: viewer.sub, name: viewer.name ?? null },
-        revision: 1,
+        revision: 0,
         reviewRequestedAt: null,
         published: null,
         reviewNote: null,

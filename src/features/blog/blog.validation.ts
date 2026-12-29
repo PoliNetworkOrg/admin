@@ -12,12 +12,14 @@ export const MAX_POSTS_PAGE = 100
 export const POST_STATES = ["draft", "review", "scheduled", "published", "changed"] as const
 /** Addresses of the blog the website uses for its own pages. */
 const RESERVED_SLUGS = ["anteprima"]
+export const isReservedSlug = (slug: string) => RESERVED_SLUGS.includes(slug)
 
 type Admin = ApiInput["web"]["posts"]["admin"]
 
 const idSchema = z.uuid()
 const integerId = z.int32().positive()
-const revisionSchema = z.int32().positive()
+/** A new post is at revision 0. */
+const revisionSchema = z.int32().nonnegative()
 
 const stored = z
   .string()
@@ -82,7 +84,8 @@ export const postSlugSchema = z
   .string()
   .max(POST_LIMITS.slug)
   .regex(SLUG_PATTERN)
-  .refine((slug) => !RESERVED_SLUGS.includes(slug), "The website uses this address")
+  .regex(/[a-z]/, "Use at least one letter")
+  .refine((slug) => !isReservedSlug(slug), "The website uses this address")
 
 export const setSlugInput = z.object({
   id: idSchema,

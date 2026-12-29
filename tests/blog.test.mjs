@@ -16,8 +16,10 @@ registerHooks({
 })
 
 const { fakeBlogApi, resetFakeBlog } = await import("../src/features/blog/blog.fake.server.ts")
-const { answered, draftKey, draftRefusal, postSlugSchema } = await import("../src/features/blog/blog.validation.ts")
-const { missingIn, problemText, refusalText } = await import("../src/features/blog/blog-format.ts")
+const { answered, draftKey, draftRefusal, postSlugSchema, saveDraftInput, setSlugInput } =
+  await import("../src/features/blog/blog.validation.ts")
+const { missingIn, problemText, refusalText, slugFromTitle, slugProblem, wasOnline } =
+  await import("../src/features/blog/blog-format.ts")
 const { imageId, isTooComplex, linkTarget } = await import("../src/features/blog/markdown-rules.ts")
 
 const EMPTY = {
@@ -57,10 +59,10 @@ void test("who publishes opens everyone's posts without writing them, who manage
   const reading = await fakeBlogApi(publisher).get({ id: NEW_ID })
   assert.deepEqual([reading.can.edit, reading.can.publish], [false, true])
   const draft = { ...EMPTY, titleIt: "Titolo" }
-  const change = { id: NEW_ID, revision: 1, draft }
+  const change = { id: NEW_ID, revision: 0, draft }
   await assert.rejects(fakeBlogApi(publisher).saveDraft(change), refused("NOT_ALLOWED"))
   await assert.rejects(fakeBlogApi(publisher).create({ id: NEW_ID }), refused("NOT_ALLOWED"))
-  assert.equal((await fakeBlogApi(manager).saveDraft(change)).revision, 2)
+  assert.equal((await fakeBlogApi(manager).saveDraft(change)).revision, 1)
 })
 
 void test("a save names its revision, and an old one becomes an answer that saved nothing", async (t) => {
@@ -68,14 +70,14 @@ void test("a save names its revision, and an old one becomes an answer that save
   const api = fakeBlogApi(writer)
   await api.create({ id: NEW_ID })
   const first = { ...EMPTY, titleIt: "Primo" }
-  assert.deepEqual(await answered(api.saveDraft({ id: NEW_ID, revision: 1, draft: first })), {
+  assert.deepEqual(await answered(api.saveDraft({ id: NEW_ID, revision: 0, draft: first })), {
     status: "saved",
     id: NEW_ID,
-    revision: 2,
+    revision: 1,
   })
   // The same text again, as after an answer that was lost.
-  assert.equal((await answered(api.saveDraft({ id: NEW_ID, revision: 1, draft: first }))).status, "saved")
-  const late = await answered(api.saveDraft({ id: NEW_ID, revision: 1, draft: { ...EMPTY, titleIt: "Altro" } }))
+  assert.equal((await answered(api.saveDraft({ id: NEW_ID, revision: 0, draft: first }))).status, "saved")
+  const late = await answered(api.saveDraft({ id: NEW_ID, revision: 0, draft: { ...EMPTY, titleIt: "Altro" } }))
   assert.deepEqual(late, { status: "stale" })
   assert.equal((await api.get({ id: NEW_ID })).draft.titleIt, "Primo")
 })
@@ -85,7 +87,7 @@ void test("refused Markdown says what and on which line, and a lost connection i
   const api = fakeBlogApi(writer)
   await api.create({ id: NEW_ID })
   const draft = { ...EMPTY, bodyIt: "Ciao\n\n<b>grassetto</b>", bodyEn: "# Hello" }
-  const answer = await answered(api.saveDraft({ id: NEW_ID, revision: 1, draft }))
+  const answer = await answered(api.saveDraft({ id: NEW_ID, revision: 0, draft }))
   assert.equal(answer.status, "invalid")
   assert.deepEqual(
     answer.issues.map(({ field, problem, line }) => [field, problem, line]),
@@ -109,20 +111,53 @@ void test("a problem or a refusal this dashboard doesn't know still has a text",
 void test("the address is null until it is set, which changes the revision before the first publication", async () => {
   const api = fakeBlogApi(writer)
   await api.create({ id: NEW_ID })
-  await api.saveDraft({ id: NEW_ID, revision: 1, draft: { ...EMPTY, titleIt: "Come nasce un gruppo" } })
+  await api.saveDraft({ id: NEW_ID, revision: 0, draft: { ...EMPTY, titleIt: "Come nasce un gruppo" } })
   const post = await api.get({ id: NEW_ID })
   assert.equal(post.slug, null)
   // Another post has the one the title would give.
   assert.equal(post.suggestedSlug, "come-nasce-un-gruppo-2")
-  const taken = { id: NEW_ID, revision: 2, slug: "come-nasce-un-gruppo" }
+  const taken = { id: NEW_ID, revision: 1, slug: "come-nasce-un-gruppo" }
   await assert.rejects(api.setSlug(taken), refused("SLUG_TAKEN"))
-  const set = await api.setSlug({ id: NEW_ID, revision: 2, slug: post.suggestedSlug })
-  assert.deepEqual([set.slug, set.revision], ["come-nasce-un-gruppo-2", 3])
+  const set = await api.setSlug({ id: NEW_ID, revision: 1, slug: post.suggestedSlug })
+  assert.deepEqual([set.slug, set.revision], ["come-nasce-un-gruppo-2", 2])
+})
+
+void test("a post just created can be saved, and given an address", async () => {
+  const { revision } = await fakeBlogApi(writer).create({ id: NEW_ID })
+  assert.equal(revision, 0)
+  assert.equal(saveDraftInput.safeParse({ id: NEW_ID, revision, draft: EMPTY }).success, true)
+  assert.equal(setSlugInput.safeParse({ id: NEW_ID, revision, slug: "festa" }).success, true)
+  assert.equal(saveDraftInput.safeParse({ id: NEW_ID, revision: -1, draft: EMPTY }).success, false)
+})
+
+void test("a title suggests only an address a post can have, and each refused one says why", () => {
+  assert.equal(slugFromTitle("Festa d’estate 2026"), "festa-d-estate-2026")
+  for (const title of ["", "!!!"]) assert.equal(slugFromTitle(title), null, title)
+  assert.deepEqual(["2026", "Anteprima", "1".repeat(100)].map(slugFromTitle), [
+    "post-2026",
+    "anteprima-2",
+    `post-${"1".repeat(95)}`,
+  ])
+  assert.equal(slugProblem("festa"), null)
+  assert.equal(new Set(["anteprima", "2026", "Festa"].map(slugProblem)).size, 3)
+})
+
+void test("a scheduled post's address was never public, one online or back from offline was", () => {
+  const now = Date.parse("2026-06-01T00:00:00Z")
+  const publication = {
+    online: false,
+    at: "2026-06-02T00:00:00Z",
+    updatedAt: "2026-06-02T00:00:00Z",
+    hasChanges: false,
+  }
+  assert.equal(wasOnline(null, now), false)
+  assert.equal(wasOnline({ ...publication, firstAt: "2026-06-02T00:00:00Z" }, now), false)
+  assert.equal(wasOnline({ ...publication, firstAt: "2026-05-01T00:00:00Z" }, now), true)
 })
 
 void test("an address is lowercase words joined by hyphens", () => {
   for (const slug of ["festa", "festa-2026"]) assert.equal(postSlugSchema.safeParse(slug).success, true, slug)
-  for (const slug of ["", "Festa", "festa di", "festa--x", "-festa", "è"])
+  for (const slug of ["", "2026", "anteprima", "Festa", "festa di", "festa--x", "-festa", "è"])
     assert.equal(postSlugSchema.safeParse(slug).success, false, slug)
 })
 

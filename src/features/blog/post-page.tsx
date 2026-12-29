@@ -1,5 +1,5 @@
 import { Tabs } from "@base-ui/react/tabs"
-import { useBlocker, useRouter } from "@tanstack/react-router"
+import { useBlocker } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
 import { Check, CircleAlert, CloudOff, PencilLine } from "lucide-react"
 import { type ReactNode, type Ref, useDeferredValue, useId, useImperativeHandle, useRef, useState } from "react"
@@ -27,7 +27,6 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { copyText } from "@/lib/clipboard"
-import { slugify } from "@/lib/slug"
 import { cn } from "@/lib/utils"
 
 import type { AutosaveSnapshot } from "./autosave"
@@ -38,17 +37,22 @@ import {
   postTitle,
   problemText,
   refusalText,
+  slugFromTitle,
+  slugProblem,
   STATE_LABELS,
   STATE_TONES,
+  wasOnline,
 } from "./blog-format"
 import { getPost, setPostSlug } from "./blog.functions"
-import { POST_LIMITS, type PostIssue, postSlugSchema } from "./blog.validation"
+import { POST_LIMITS, type PostIssue } from "./blog.validation"
 import { MarkdownEditor, type MarkdownEditorHandle } from "./markdown-editor"
 import { MarkdownPreview } from "./markdown-preview"
 import { TagPicker } from "./tag-picker"
 import { type Language, LANGUAGES, type PostDetail, type PostDraft, type PostTag } from "./types"
 import { useAutosave } from "./use-autosave"
 
+/** How long reading the post again can take. */
+const RELOAD_TIMEOUT_MS = 15_000
 /** How long leaving waits for the last save before asking. */
 const LEAVE_WAIT_MS = 2_000
 
@@ -57,15 +61,22 @@ const LEAVE_WAIT_MS = 2_000
  * else's change starts a new editor from their text.
  */
 export function PostPage(props: { post: PostDetail; tags: PostTag[]; accountUrl: string }) {
-  const router = useRouter()
+  const read = useServerFn(getPost)
   const [generation, setGeneration] = useState(0)
+  /** The post as last read here, until the page loads another one. */
+  const [reloaded, setReloaded] = useState<{ loaded: PostDetail; post: PostDetail } | null>(null)
+  const post = reloaded?.loaded === props.post ? reloaded.post : props.post
 
+  /** The editor, with its text, goes only once the new one has arrived; false when the post is no longer there. */
   async function reload() {
-    await router.invalidate({ sync: true })
+    const next = await read({ data: { id: props.post.id }, signal: AbortSignal.timeout(RELOAD_TIMEOUT_MS) })
+    if (!next) return false
+    setReloaded({ loaded: props.post, post: next })
     setGeneration((current) => current + 1)
+    return true
   }
 
-  return <PostEditor key={generation} {...props} onReload={reload} />
+  return <PostEditor key={generation} {...props} post={post} onReload={reload} />
 }
 
 function PostEditor({
@@ -77,7 +88,7 @@ function PostEditor({
   post: PostDetail
   tags: PostTag[]
   accountUrl: string
-  onReload: () => Promise<void>
+  onReload: () => Promise<boolean>
 }) {
   const { autosave, snapshot } = useAutosave(post)
   const [draft, setDraft] = useState(post.draft)
@@ -257,7 +268,7 @@ function SaveAlert({
   snapshot: AutosaveSnapshot
   draft: PostDraft
   onRetry: () => void
-  onReload: () => Promise<void>
+  onReload: () => Promise<boolean>
   onReveal: (issue: PostIssue) => void
 }) {
   const [reloading, setReloading] = useState(false)
@@ -283,12 +294,13 @@ function SaveAlert({
   async function reload() {
     setReloading(true)
     try {
-      await onReload()
+      if (await onReload()) return
+      appToast.error(refusalText("POST_NOT_FOUND"))
     } catch (error) {
       console.error(error)
       appToast.error("Il post non si è ricaricato. Riprova.")
-      setReloading(false)
     }
+    setReloading(false)
   }
 
   if (snapshot.status === "stale")
@@ -557,13 +569,11 @@ function SlugField({
   const [pending, setPending] = useState(false)
   const slug = value.trim()
   // The backend's suggestion avoids the addresses already taken, for the title it was made from.
-  const suggestion =
-    (titleIt === post.draft.titleIt && post.suggestedSlug) || slugify(titleIt, POST_LIMITS.slug) || null
-  const online = Boolean(post.publication?.firstAt)
+  const suggestion = (titleIt === post.draft.titleIt && post.suggestedSlug) || slugFromTitle(titleIt)
 
   async function save(next: string) {
-    if (!postSlugSchema.safeParse(next).success)
-      return setError("Usa lettere minuscole senza accenti, numeri e trattini singoli: guida-al-semestre.")
+    const problem = slugProblem(next)
+    if (problem) return setError(problem)
     setPending(true)
     setError(null)
     try {
@@ -593,13 +603,19 @@ function SlugField({
         <span className="text-[14px] wrap-anywhere text-(--pn-fg-muted)">
           {saved ? `polinetwork.org/blog/${saved}` : "Non ancora scelto"}
         </span>
-        {online && post.can.edit && (
-          <span className="text-xs text-(--pn-fg-muted)">Dopo la pubblicazione lo cambia solo chi pubblica.</span>
+        {post.publication && post.can.edit && (
+          <span className="text-xs text-(--pn-fg-muted)">
+            {wasOnline(post.publication)
+              ? "Dopo la pubblicazione lo cambia solo chi pubblica."
+              : "Il post è programmato: ora lo cambia solo chi pubblica."}
+          </span>
         )}
       </div>
     )
 
-  let hint: ReactNode = "Scrivi il titolo italiano per averne uno suggerito."
+  let hint: ReactNode = titleIt.trim()
+    ? "Dal titolo non si ricava un indirizzo: scrivine uno."
+    : "Scrivi il titolo italiano per averne uno suggerito."
   if (slug || suggestion) hint = `polinetwork.org/blog/${slug || suggestion}`
   if (!saved && !slug && suggestion) hint = <>Suggerito dal titolo: {hint}</>
   return (
@@ -640,7 +656,7 @@ function SlugField({
           </LoadingButton>
         </div>
       </FormField>
-      {online && slug && slug !== saved && (
+      {wasOnline(post.publication) && slug && slug !== saved && (
         <InlineAlert tone="warning" className="mt-2">
           Il post è già stato pubblicato: il vecchio indirizzo porterà a quello nuovo.
         </InlineAlert>
