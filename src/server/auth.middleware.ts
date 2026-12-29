@@ -3,7 +3,14 @@ import { createMiddleware } from "@tanstack/react-start"
 
 import type { DashboardAccessState } from "@/lib/auth"
 import { signInRedirect } from "@/lib/sign-in"
-import { canModerateTelegram, canReviewSuggestions, hasPermission, type Permission } from "@/server/permissions"
+import {
+  canModerateTelegram,
+  canOpenPosts,
+  canReviewSuggestions,
+  canWritePosts,
+  hasPermission,
+  type Permission,
+} from "@/server/permissions"
 
 /** The session and a backend client that calls with the user's access token (RFC v3 §11). */
 export const sessionMiddleware = createMiddleware({ type: "function" }).server(async ({ next }) => {
@@ -254,6 +261,22 @@ export const groupSuggestionsReviewMiddleware = createMiddleware({ type: "functi
   .middleware([adminMiddleware])
   .server(({ next, context }) => {
     if (!canReviewSuggestions(context.permissions)) throw new Error("UNAUTHORIZED")
+    return next()
+  })
+
+/** The blog's posts: whoever may write or publish one. The backend decides which posts, and what they may do to each. */
+export const postsReadMiddleware = createMiddleware({ type: "function" })
+  .middleware([adminMiddleware])
+  .server(({ next, context }) => {
+    if (!canOpenPosts(context.permissions)) throw new Error("UNAUTHORIZED")
+    return next()
+  })
+
+/** Creating posts and writing their drafts. */
+export const postsWriteMiddleware = createMiddleware({ type: "function" })
+  .middleware([adminMiddleware])
+  .server(({ next, context }) => {
+    if (!canWritePosts(context.permissions)) throw new Error("UNAUTHORIZED")
     return next()
   })
 

@@ -86,6 +86,8 @@ import { Route as DashboardRegulationsDocumentsDocumentKeyRouteImport } from './
 import { Route as DashboardRegulationsDraftsIndexRouteImport } from './routes/dashboard/regulations/drafts/index'
 import { Route as DashboardTelegramUsersIndexRouteImport } from './routes/dashboard/telegram/users/index'
 import { Route as DashboardTelegramUsersUserIdRouteImport } from './routes/dashboard/telegram/users/$userId'
+import { Route as DashboardWebBlogIndexRouteImport } from './routes/dashboard/web/blog/index'
+import { Route as DashboardWebBlogPostIdRouteImport } from './routes/dashboard/web/blog/$postId'
 import { Route as DashboardWebGroupsByLabelIndexRouteImport } from './routes/dashboard/web/groups-by-label/index'
 import { Route as DashboardWebGroupsByLabelSplatRouteImport } from './routes/dashboard/web/groups-by-label/$'
 import { Route as DashboardWebProjectsIndexRouteImport } from './routes/dashboard/web/projects/index'
@@ -512,6 +514,16 @@ const DashboardTelegramUsersUserIdRoute =
     path: '/telegram/users/$userId',
     getParentRoute: () => DashboardRoute,
   } as any)
+const DashboardWebBlogIndexRoute = DashboardWebBlogIndexRouteImport.update({
+  id: '/blog/',
+  path: '/blog/',
+  getParentRoute: () => DashboardWebRoute,
+} as any)
+const DashboardWebBlogPostIdRoute = DashboardWebBlogPostIdRouteImport.update({
+  id: '/blog/$postId',
+  path: '/blog/$postId',
+  getParentRoute: () => DashboardWebRoute,
+} as any)
 const DashboardWebGroupsByLabelIndexRoute =
   DashboardWebGroupsByLabelIndexRouteImport.update({
     id: '/groups-by-label/',
@@ -634,6 +646,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/projects/requests/$requestId': typeof DashboardProjectsRequestsRequestIdRoute
   '/dashboard/regulations/documents/$documentKey': typeof DashboardRegulationsDocumentsDocumentKeyRoute
   '/dashboard/telegram/users/$userId': typeof DashboardTelegramUsersUserIdRoute
+  '/dashboard/web/blog/$postId': typeof DashboardWebBlogPostIdRoute
   '/dashboard/web/groups-by-label/$': typeof DashboardWebGroupsByLabelSplatRoute
   '/dashboard/web/projects/$projectId': typeof DashboardWebProjectsProjectIdRoute
   '/dashboard/web/tags/$tag': typeof DashboardWebTagsTagRoute
@@ -647,6 +660,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/projects/requests/': typeof DashboardProjectsRequestsIndexRoute
   '/dashboard/regulations/drafts/': typeof DashboardRegulationsDraftsIndexRoute
   '/dashboard/telegram/users/': typeof DashboardTelegramUsersIndexRoute
+  '/dashboard/web/blog/': typeof DashboardWebBlogIndexRoute
   '/dashboard/web/groups-by-label/': typeof DashboardWebGroupsByLabelIndexRoute
   '/dashboard/web/projects/': typeof DashboardWebProjectsIndexRoute
   '/dashboard/regulations/drafts/$draftId/diff': typeof DashboardRegulationsDraftsDraftIdDiffRoute
@@ -721,6 +735,7 @@ export interface FileRoutesByTo {
   '/dashboard/projects/requests/$requestId': typeof DashboardProjectsRequestsRequestIdRoute
   '/dashboard/regulations/documents/$documentKey': typeof DashboardRegulationsDocumentsDocumentKeyRoute
   '/dashboard/telegram/users/$userId': typeof DashboardTelegramUsersUserIdRoute
+  '/dashboard/web/blog/$postId': typeof DashboardWebBlogPostIdRoute
   '/dashboard/web/groups-by-label/$': typeof DashboardWebGroupsByLabelSplatRoute
   '/dashboard/web/projects/$projectId': typeof DashboardWebProjectsProjectIdRoute
   '/dashboard/web/tags/$tag': typeof DashboardWebTagsTagRoute
@@ -734,6 +749,7 @@ export interface FileRoutesByTo {
   '/dashboard/projects/requests': typeof DashboardProjectsRequestsIndexRoute
   '/dashboard/regulations/drafts': typeof DashboardRegulationsDraftsIndexRoute
   '/dashboard/telegram/users': typeof DashboardTelegramUsersIndexRoute
+  '/dashboard/web/blog': typeof DashboardWebBlogIndexRoute
   '/dashboard/web/groups-by-label': typeof DashboardWebGroupsByLabelIndexRoute
   '/dashboard/web/projects': typeof DashboardWebProjectsIndexRoute
   '/dashboard/regulations/drafts/$draftId/diff': typeof DashboardRegulationsDraftsDraftIdDiffRoute
@@ -810,6 +826,7 @@ export interface FileRoutesById {
   '/dashboard/projects/requests/$requestId': typeof DashboardProjectsRequestsRequestIdRoute
   '/dashboard/regulations/documents/$documentKey': typeof DashboardRegulationsDocumentsDocumentKeyRoute
   '/dashboard/telegram/users/$userId': typeof DashboardTelegramUsersUserIdRoute
+  '/dashboard/web/blog/$postId': typeof DashboardWebBlogPostIdRoute
   '/dashboard/web/groups-by-label/$': typeof DashboardWebGroupsByLabelSplatRoute
   '/dashboard/web/projects/$projectId': typeof DashboardWebProjectsProjectIdRoute
   '/dashboard/web/tags/$tag': typeof DashboardWebTagsTagRoute
@@ -823,6 +840,7 @@ export interface FileRoutesById {
   '/dashboard/projects/requests/': typeof DashboardProjectsRequestsIndexRoute
   '/dashboard/regulations/drafts/': typeof DashboardRegulationsDraftsIndexRoute
   '/dashboard/telegram/users/': typeof DashboardTelegramUsersIndexRoute
+  '/dashboard/web/blog/': typeof DashboardWebBlogIndexRoute
   '/dashboard/web/groups-by-label/': typeof DashboardWebGroupsByLabelIndexRoute
   '/dashboard/web/projects/': typeof DashboardWebProjectsIndexRoute
   '/dashboard/regulations/drafts/$draftId/diff': typeof DashboardRegulationsDraftsDraftIdDiffRoute
@@ -900,6 +918,7 @@ export interface FileRouteTypes {
     | '/dashboard/projects/requests/$requestId'
     | '/dashboard/regulations/documents/$documentKey'
     | '/dashboard/telegram/users/$userId'
+    | '/dashboard/web/blog/$postId'
     | '/dashboard/web/groups-by-label/$'
     | '/dashboard/web/projects/$projectId'
     | '/dashboard/web/tags/$tag'
@@ -913,6 +932,7 @@ export interface FileRouteTypes {
     | '/dashboard/projects/requests/'
     | '/dashboard/regulations/drafts/'
     | '/dashboard/telegram/users/'
+    | '/dashboard/web/blog/'
     | '/dashboard/web/groups-by-label/'
     | '/dashboard/web/projects/'
     | '/dashboard/regulations/drafts/$draftId/diff'
@@ -987,6 +1007,7 @@ export interface FileRouteTypes {
     | '/dashboard/projects/requests/$requestId'
     | '/dashboard/regulations/documents/$documentKey'
     | '/dashboard/telegram/users/$userId'
+    | '/dashboard/web/blog/$postId'
     | '/dashboard/web/groups-by-label/$'
     | '/dashboard/web/projects/$projectId'
     | '/dashboard/web/tags/$tag'
@@ -1000,6 +1021,7 @@ export interface FileRouteTypes {
     | '/dashboard/projects/requests'
     | '/dashboard/regulations/drafts'
     | '/dashboard/telegram/users'
+    | '/dashboard/web/blog'
     | '/dashboard/web/groups-by-label'
     | '/dashboard/web/projects'
     | '/dashboard/regulations/drafts/$draftId/diff'
@@ -1075,6 +1097,7 @@ export interface FileRouteTypes {
     | '/dashboard/projects/requests/$requestId'
     | '/dashboard/regulations/documents/$documentKey'
     | '/dashboard/telegram/users/$userId'
+    | '/dashboard/web/blog/$postId'
     | '/dashboard/web/groups-by-label/$'
     | '/dashboard/web/projects/$projectId'
     | '/dashboard/web/tags/$tag'
@@ -1088,6 +1111,7 @@ export interface FileRouteTypes {
     | '/dashboard/projects/requests/'
     | '/dashboard/regulations/drafts/'
     | '/dashboard/telegram/users/'
+    | '/dashboard/web/blog/'
     | '/dashboard/web/groups-by-label/'
     | '/dashboard/web/projects/'
     | '/dashboard/regulations/drafts/$draftId/diff'
@@ -1654,6 +1678,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardTelegramUsersUserIdRouteImport
       parentRoute: typeof DashboardRoute
     }
+    '/dashboard/web/blog/': {
+      id: '/dashboard/web/blog/'
+      path: '/blog'
+      fullPath: '/dashboard/web/blog/'
+      preLoaderRoute: typeof DashboardWebBlogIndexRouteImport
+      parentRoute: typeof DashboardWebRoute
+    }
+    '/dashboard/web/blog/$postId': {
+      id: '/dashboard/web/blog/$postId'
+      path: '/blog/$postId'
+      fullPath: '/dashboard/web/blog/$postId'
+      preLoaderRoute: typeof DashboardWebBlogPostIdRouteImport
+      parentRoute: typeof DashboardWebRoute
+    }
     '/dashboard/web/groups-by-label/': {
       id: '/dashboard/web/groups-by-label/'
       path: '/groups-by-label'
@@ -1730,9 +1768,11 @@ interface DashboardWebRouteChildren {
   DashboardWebGroupLabelsRoute: typeof DashboardWebGroupLabelsRoute
   DashboardWebGroupSuggestionsRoute: typeof DashboardWebGroupSuggestionsRoute
   DashboardWebGuidesRoute: typeof DashboardWebGuidesRoute
+  DashboardWebBlogPostIdRoute: typeof DashboardWebBlogPostIdRoute
   DashboardWebGroupsByLabelSplatRoute: typeof DashboardWebGroupsByLabelSplatRoute
   DashboardWebProjectsProjectIdRoute: typeof DashboardWebProjectsProjectIdRoute
   DashboardWebTagsTagRoute: typeof DashboardWebTagsTagRoute
+  DashboardWebBlogIndexRoute: typeof DashboardWebBlogIndexRoute
   DashboardWebGroupsByLabelIndexRoute: typeof DashboardWebGroupsByLabelIndexRoute
   DashboardWebProjectsIndexRoute: typeof DashboardWebProjectsIndexRoute
 }
@@ -1747,9 +1787,11 @@ const DashboardWebRouteChildren: DashboardWebRouteChildren = {
   DashboardWebGroupLabelsRoute: DashboardWebGroupLabelsRoute,
   DashboardWebGroupSuggestionsRoute: DashboardWebGroupSuggestionsRoute,
   DashboardWebGuidesRoute: DashboardWebGuidesRoute,
+  DashboardWebBlogPostIdRoute: DashboardWebBlogPostIdRoute,
   DashboardWebGroupsByLabelSplatRoute: DashboardWebGroupsByLabelSplatRoute,
   DashboardWebProjectsProjectIdRoute: DashboardWebProjectsProjectIdRoute,
   DashboardWebTagsTagRoute: DashboardWebTagsTagRoute,
+  DashboardWebBlogIndexRoute: DashboardWebBlogIndexRoute,
   DashboardWebGroupsByLabelIndexRoute: DashboardWebGroupsByLabelIndexRoute,
   DashboardWebProjectsIndexRoute: DashboardWebProjectsIndexRoute,
 }

@@ -17,6 +17,11 @@ export const PERMISSIONS = [
   "groups:labels:write",
   "web:content:write",
   "web:reports:manage",
+  // The website's blog: writing one's own posts, publishing everyone's, editing everyone's. `web:content:write` gives
+  // nothing here.
+  "web:posts:write",
+  "web:posts:publish",
+  "web:posts:manage",
   "azure:members:read",
   "azure:groups:read",
   "people:self",
@@ -78,6 +83,22 @@ export const SUGGESTION_PERMISSIONS = [
 
 export function canReviewSuggestions(permissions: readonly string[]) {
   return SUGGESTION_PERMISSIONS.some((permission) => hasPermission(permissions, permission))
+}
+
+/** The permissions that open the blog: whoever holds one of them sees the posts it covers, which the backend decides. */
+export const POSTS_PERMISSIONS = [
+  "web:posts:write",
+  "web:posts:publish",
+  "web:posts:manage",
+] as const satisfies readonly Permission[]
+
+export function canOpenPosts(permissions: readonly string[]) {
+  return POSTS_PERMISSIONS.some((permission) => hasPermission(permissions, permission))
+}
+
+/** Creates posts and writes their drafts: `web:posts:publish` alone reads and publishes, but writes nothing. */
+export function canWritePosts(permissions: readonly string[]) {
+  return hasPermission(permissions, "web:posts:write") || hasPermission(permissions, "web:posts:manage")
 }
 
 /**

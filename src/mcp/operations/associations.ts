@@ -4,8 +4,10 @@ import {
   promotionCommandSchema,
   promotionCreateSchema,
   promotionExamSearchSchema,
+  promotionFreeDateSchema,
   promotionListInputSchema,
   promotionPosterFieldsSchema,
+  promotionTargetGroupSearchSchema,
   refSchema,
 } from "@/features/association-portal/portal.contract"
 import { getPortalCourses, getPortalHome } from "@/features/association-portal/portal.functions"
@@ -14,14 +16,16 @@ import {
   createPortalPromotion,
   getPortalPromotion,
   getPortalPromotions,
+  getPromotionFreeDate,
   searchPromotionExams,
+  searchPromotionTargetGroups,
   uploadPromotionPoster,
 } from "@/features/association-portal/promotion.functions"
 
 import { destructive, read, write } from "../operation"
 
 const PROMOTION =
-  "A promotion request: { id, associationId, associationName, eventId, status: draft | submitted | changes_requested | approved | scheduled | published | rejected | withdrawn, revision, content: { title, text, link, poster, targets, desiredAt, deadlineAt, noteForReviewers }, resolution: { groups: [{ targetIndex, telegramId (null for a channel), title }] } after approval, scheduledAt, published: { at, links }, transitions, canEdit, canSubmit, canWithdraw, canComment }."
+  "A promotion request: { id, associationId, associationName, eventId, status: draft | submitted | changes_requested | approved | scheduled | published | rejected | withdrawn, revision, content: { title, text, link, poster, targets, desiredAt, deadlineAt, noteForReviewers }, resolution: { groups: [{ targetIndex, telegramId (null for a WhatsApp group or a channel), whatsappId (only a WhatsApp group), title }] } after approval, unlinkedGroups: [{ targetIndex, platform, id }] (only for reviewers, from associations.promotions.get: chosen groups the directory doesn't link to their target, to look at), scheduledAt, published: { at, links }, transitions, canEdit, canSubmit, canWithdraw, canComment }."
 
 export const associationsOperations = [
   read("associations.courses.list", getPortalCourses, {
@@ -52,11 +56,23 @@ export const associationsOperations = [
     description:
       "Politecnico exams for an examGroup target, by name or code, optionally of one course: [{ examCode, nameIt, nameEn, courses }] (courses: those whose tracks list the exam, for the course discount).",
   }),
+  read("associations.groups.search", searchPromotionTargetGroups, {
+    guard: "associationSelfMiddleware",
+    input: promotionTargetGroupSearchSchema,
+    description:
+      "PoliNetwork's Telegram (tg) and WhatsApp (wa) groups by title or label (at least 2 characters), to choose in a promotion's targets for an active association the account represents: [{ platform, id, title, labels }], at most 20, never the hidden ones.",
+  }),
+  read("associations.promotions.freeDate", getPromotionFreeDate, {
+    guard: "associationSelfMiddleware",
+    input: promotionFreeDateSchema,
+    description:
+      "The first time, at or after `at`, that the 15-day rule leaves free in all the groups together, and in each: { at, groups: [{ platform, id, freeAt }] }. It never says which association holds a group. A later desired date is only a suggestion: the reviewers' approval is what the rule refuses.",
+  }),
   write("associations.promotions.create", createPortalPromotion, {
     guard: "associationSelfMiddleware",
     input: promotionCreateSchema,
     description:
-      "Create a promotion request as a draft, for an active association the account represents; with eventId, from one of its published events (or one it confirmed as co-organizer). The client picks the id, so a retry finds the request already made. Targets: courseAll, courseBroadcast, levelGeneral, examGroup, poliassociazioni, other; at most 4096 characters of text, 1024 with a poster; the desired date at least 3 days ahead when sent.",
+      "Create a promotion request as a draft, for an active association the account represents; with eventId, from one of its published events (or one it confirmed as co-organizer). The client picks the id, so a retry finds the request already made. Targets: courseAll, courseBroadcast, levelGeneral, examGroup, poliassociazioni, other; courseAll, levelGeneral and examGroup may name the groups to post in (groups: [{ platform, id, title }] from associations.groups.search, each once in a request, at most 100), and leave the choice to the reviewers otherwise; at most 4096 characters of text, 1024 with a poster; the desired date at least 3 days ahead when sent.",
   }),
   destructive("associations.promotions.change", changePortalPromotion, {
     guard: "associationSelfMiddleware",

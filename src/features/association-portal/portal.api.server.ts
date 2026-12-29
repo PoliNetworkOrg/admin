@@ -88,6 +88,8 @@ export function portalPromotionsApi(context: Context): PortalPromotionsApi {
     command: (input) => promotions.command.mutate(input),
     checkGroups: (input) => promotions.checkGroups.query(input),
     searchGroups: (input) => promotions.searchGroups.query(input),
+    searchTargetGroups: (input) => promotions.searchTargetGroups.query(input),
+    firstFreeDate: (input) => promotions.firstFreeDate.query(input),
     searchExams: (input) => promotions.searchExams.query(input),
     uploadPoster: (input) => promotions.uploadPoster.mutate(input),
   }

@@ -138,6 +138,9 @@ void test("each kind follows the rule of its own section", () => {
   assert.equal(visible(["admin:access", "soci:read"]).includes("soci"), true)
   assert.equal(visible([], { ...NO_PEOPLE_ROLES, regulations: true }).includes("drafts"), true)
   assert.equal(visible([]).includes("drafts"), false)
+  for (const permission of ["web:posts:write", "web:posts:publish", "web:posts:manage"])
+    assert.equal(visible(["admin:access", permission]).includes("posts"), true, permission)
+  assert.equal(visible(["admin:access", "web:content:write"]).includes("posts"), false)
 })
 
 void test("Telegram users travel packed and unpack to the same result", () => {

@@ -2,6 +2,7 @@ import type { Operation } from "../operation"
 import { acknowledgementsOperations } from "./acknowledgements"
 import { associationsOperations } from "./associations"
 import { auditOperations } from "./audit"
+import { blogOperations } from "./blog"
 import { creditsOperations } from "./credits"
 import { esignOperations } from "./esign"
 import { labelsOperations } from "./labels"
@@ -28,6 +29,7 @@ export const OPERATIONS: readonly Operation[] = [
   ...whatsappOperations,
   ...labelsOperations,
   ...websiteOperations,
+  ...blogOperations,
   ...acknowledgementsOperations,
   ...associationsOperations,
   ...promotionsOperations,

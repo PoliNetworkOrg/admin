@@ -3,6 +3,7 @@
 // estimate is tested against the same fixtures as the backend's.
 
 import { courseName, degreeCodes } from "./portal-courses.ts"
+import { chosenGroups } from "./portal-promotions.ts"
 import type {
   CatalogueCourse,
   CourseCatalogue,
@@ -213,7 +214,7 @@ export type CostInput = {
   examCourses?: (examCode: string) => readonly number[]
   /** What the bonus bucket holds: targets use it in order, each whole or not at all. */
   bonusBalance: number
-  /** At approval, the confirmed groups of each target; the estimate counts one. */
+  /** At approval, the confirmed groups of each target; the estimate counts the chosen ones, or one. */
   groupCount?: (targetIndex: number) => number
   /** At approval, the reviewer's price of each "other" target; unpriced in the estimate. */
   otherPrices?: ReadonlyMap<number, number>
@@ -235,11 +236,11 @@ function targetCourses(target: PromotionTarget, examCourses: CostInput["examCour
 
 /**
  * Each target's cost (c. 5): PoliAssociazioni, a course's broadcast channel and all of a course's groups are flat; a
- * level's general groups and exam groups are per group (one in the estimate, the confirmed ones at approval); "other" is
- * the reviewer's price. ×`ownCourseMultiplierPercent` in a course the association lists (c. 6), by either of
- * its degree's codes. A target goes to the
- * bonus bucket when its course is both listed and eligible (c. 7) and the bonus still covers it whole; otherwise to the
- * general credits.
+ * level's general groups and exam groups are per group (in the estimate the ones the association chose, or one; at
+ * approval the confirmed ones), on Telegram and WhatsApp alike; "other" is the reviewer's price.
+ * ×`ownCourseMultiplierPercent` in a course the association lists (c. 6), by either of its degree's codes. A target goes
+ * to the bonus bucket when its course is both listed and eligible (c. 7) and the bonus still covers it whole; otherwise
+ * to the general credits.
  */
 export function promotionCost(targets: readonly PromotionTarget[], input: CostInput): CostResult {
   const { costs, ownCourseMultiplierPercent, bonus } = input.rules
@@ -247,11 +248,11 @@ export function promotionCost(targets: readonly PromotionTarget[], input: CostIn
   const eligible = degreeCodes(bonus.courseCodes, input.catalogue)
   let bonusLeft = Math.max(0, input.bonusBalance)
   const breakdown = targets.map((target, targetIndex): CreditBreakdown => {
-    const groups = Math.max(1, input.groupCount?.(targetIndex) ?? 1)
+    const groups = Math.max(1, input.groupCount?.(targetIndex) ?? chosenGroups(target).length)
     const base =
       target.kind === "other"
         ? (input.otherPrices?.get(targetIndex) ?? null)
-        : target.kind === "levelGeneral" || target.kind === "examGroup"
+        : isPerGroup(target)
           ? costs[target.kind] * groups
           : costs[target.kind]
     const own = targetCourses(target, input.examCourses).filter((code) => published.has(code))
@@ -291,9 +292,23 @@ export function costProvisional(
   })
 }
 
-/** Whether the estimate may be exceeded: these targets cost per confirmed group, and it counts one. */
+/** Whether a target costs per group; the others that name groups (all of a course's) are flat. */
+export const isPerGroup = (target: PromotionTarget) => target.kind === "levelGeneral" || target.kind === "examGroup"
+/** Whether the estimate may be exceeded: these targets cost per group, and without a choice it counts one. */
 export const pricedPerGroup = (targets: readonly (PromotionTarget | null)[]) =>
-  targets.some((target) => target?.kind === "levelGeneral" || target?.kind === "examGroup")
+  targets.some((target) => !!target && isPerGroup(target) && !chosenGroups(target).length)
+
+/**
+ * A target's cost group by group, for the `count` groups chosen or confirmed: whole hundredths that add up to it. Null
+ * for a target that costs the same whatever its groups.
+ */
+export const costPerGroup = (target: PromotionTarget, amount: number | null, count: number) =>
+  isPerGroup(target) && amount !== null
+    ? Array.from(
+        { length: count },
+        (_, index) => Math.round((amount * (index + 1)) / count) - Math.round((amount * index) / count)
+      )
+    : null
 
 /** What a cost takes from each bucket. */
 export function bucketTotals(breakdown: readonly CreditBreakdown[]) {

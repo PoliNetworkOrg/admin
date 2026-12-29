@@ -562,7 +562,7 @@ export function DataTable<T>({
         </TableHeader>
         <TableBody>{renderBody()}</TableBody>
       </Table>
-      {showPagination && <TablePaginationBar {...pagination} />}
+      {showPagination && <TablePaginationBar {...pagination} locale={locale} />}
     </div>
   )
 }

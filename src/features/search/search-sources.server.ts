@@ -1,4 +1,6 @@
 import { portalApi, portalEventsApi } from "@/features/association-portal/portal.api.server"
+import { allPosts } from "@/features/blog/all-posts"
+import { blogApi } from "@/features/blog/blog.api.server"
 import { type GroupsApi, groupsApi } from "@/features/groups/groups.api.server"
 import { peopleApi } from "@/features/people/people.api.server"
 import { projectPortalApi } from "@/features/project-portal/project-portal.api.server"
@@ -21,6 +23,7 @@ import {
   m365GroupDocs,
   packUsers,
   peopleDocs,
+  postDocs,
   projectDocs,
   projectRequestDocs,
   regulationDocs,
@@ -37,7 +40,8 @@ type Context = Parameters<typeof portalApi>[0] &
   Parameters<typeof peopleApi>[0] &
   Parameters<typeof groupsApi>[0] &
   Parameters<typeof sociApi>[0] &
-  Parameters<typeof regulationsApi>[0] & { backend: BackendClient; permissions: readonly string[] }
+  Parameters<typeof regulationsApi>[0] &
+  Parameters<typeof blogApi>[0] & { backend: BackendClient; permissions: readonly string[] }
 
 /** Labels only add ways to find a group: without them the groups are still found by title. */
 async function groupsWithLabels(api: GroupsApi): Promise<GroupWithLabels[]> {
@@ -75,6 +79,7 @@ const SOURCES = {
         scope: hasPermission(permissions, "esign:requests:manage") ? "all" : "mine",
       })
     ),
+  posts: async (context) => postDocs(await allPosts(await blogApi(context))),
   "web-documents": async ({ backend }) => webDocumentDocs(await backend.web.documents.getAdminCatalog.query()),
   faqs: async ({ backend }) => faqDocs(await backend.web.faqs.getAllFaqs.query()),
   labels: async (context) => labelDocs(await (await groupsApi(context)).labels()),

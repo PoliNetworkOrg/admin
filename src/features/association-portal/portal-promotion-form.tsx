@@ -23,10 +23,14 @@ import { formatMoment, romeParts } from "./portal-dates"
 import { parseForm } from "./portal-form"
 import { PortalMedia } from "./portal-media"
 import { MomentFields, momentError, momentFrom } from "./portal-moment-fields"
+import { ChosenGroups, FreeDateNotice, GroupSearch } from "./portal-promotion-groups"
 import {
   describeTarget,
+  editTarget,
   EMPTY_TARGET,
+  groupKey,
   meetsNotice,
+  namesGroups,
   PROMOTION_LEVEL_LABEL,
   sendWithFreshRevision,
   TARGET_KIND_LABEL,
@@ -37,6 +41,7 @@ import {
 } from "./portal-promotions"
 import { TextField, useSubmission } from "./portal-ui"
 import {
+  MAX_PROMOTION_GROUPS,
   MAX_PROMOTION_TARGETS,
   POSTER_MAX_BYTES,
   PROMOTION_CAPTION_MAX,
@@ -59,6 +64,7 @@ import {
   createPortalPromotion,
   getPortalPromotion,
   searchPromotionExams,
+  searchPromotionTargetGroups,
   uploadPromotionPoster,
 } from "./promotion.functions"
 
@@ -182,23 +188,33 @@ function ExamSearch({
   )
 }
 
-/** One destination: its type (c. 5) and what that type needs. */
+/** One destination: its type (c. 5), what that type needs and, where it goes to groups, which ones. */
 function TargetRow({
+  associationId,
   number,
   value,
+  taken,
+  full,
   onChange,
   onRemove,
   onExamCourses,
 }: {
+  associationId: string
   number: number
   value: TargetDraft
+  /** `groupKey` of the groups the other destinations have. */
+  taken: ReadonlySet<string>
+  /** The request has as many groups as it can. */
+  full: boolean
   onChange: (value: TargetDraft) => void
   onRemove: () => void
   onExamCourses: (examCode: string, courses: number[]) => void
 }) {
   const id = useId()
   const catalogue = useCourseCatalogue()
-  const set = <K extends keyof TargetDraft>(key: K, next: TargetDraft[K]) => onChange({ ...value, [key]: next })
+  const searchGroups = useServerFn(searchPromotionTargetGroups)
+  const edit = (change: Partial<TargetDraft>) => onChange(editTarget(value, change))
+  const chosen = new Set(value.groups.map(groupKey))
   const courseField = (label: string, optional = false) =>
     catalogue ? (
       <FormField htmlFor={`${id}-course`} label={label}>
@@ -206,12 +222,13 @@ function TargetRow({
           id={`${id}-course`}
           catalogue={catalogue}
           value={value.courseCode === null ? [] : [value.courseCode]}
-          onChange={(codes) => {
-            const next = { ...value, courseCode: codes.at(-1) ?? null }
-            // Another course: the exam chosen may not be one of its own.
-            if (optional) Object.assign(next, { examCode: "", examName: "" })
-            onChange(next)
-          }}
+          onChange={(codes) =>
+            edit({
+              courseCode: codes.at(-1) ?? null,
+              // Another course: the exam chosen may not be one of its own.
+              ...(optional && { examCode: "", examName: "" }),
+            })
+          }
           max={1}
           label={label}
         />
@@ -229,7 +246,7 @@ function TargetRow({
             id={`${id}-kind`}
             value={value.kind}
             options={kindOptions}
-            onChange={(kind) => set("kind", kind)}
+            onChange={(kind) => edit({ kind })}
           />
         </FormField>
         <IconButton label={`Togli il destinatario ${number}`} icon={X} onClick={onRemove} />
@@ -242,7 +259,7 @@ function TargetRow({
             value={value.level}
             placeholder="Scegli il livello"
             options={levelOptions}
-            onChange={(level) => set("level", level)}
+            onChange={(level) => edit({ level })}
           />
         </FormField>
       )}
@@ -254,7 +271,7 @@ function TargetRow({
             value={value}
             onChange={({ courses, ...exam }) => {
               if (courses) onExamCourses(exam.examCode, courses)
-              onChange({ ...value, ...exam })
+              edit(exam)
             }}
           />
         </>
@@ -263,10 +280,42 @@ function TargetRow({
         <TextField
           label="Descrizione"
           value={value.description}
-          onChange={(description) => set("description", description)}
+          onChange={(description) => edit({ description })}
           maxLength={300}
           hint="Dove vorreste il messaggio, ad esempio un gruppo che non è nell’elenco."
         />
+      )}
+      {namesGroups(value.kind) && targetFromDraft(value, number).target && (
+        <>
+          <GroupSearch
+            // Another course, level or exam: the results on screen were for the one before.
+            key={[value.kind, value.courseCode, value.level, value.examCode].join(":")}
+            label="Gruppi (facoltativo)"
+            hint={
+              full
+                ? `Una richiesta può indicare al massimo ${MAX_PROMOTION_GROUPS} gruppi.`
+                : "Cerca i gruppi Telegram e WhatsApp in cui pubblicare. Se non ne scegli, li sceglie PoliNetwork."
+            }
+            search={(query) => searchGroups({ data: { associationId, query } })}
+            chosen={chosen}
+            taken={taken}
+            full={full}
+            onToggle={({ platform, id: groupId, title }) => {
+              const group = { platform, id: groupId, title }
+              edit({
+                groups: chosen.has(groupKey(group))
+                  ? value.groups.filter((other) => groupKey(other) !== groupKey(group))
+                  : [...value.groups, group],
+              })
+            }}
+          />
+          <ChosenGroups
+            label={`Gruppi scelti per il destinatario ${number}`}
+            items={value.groups}
+            refOf={(group) => group}
+            onRemove={(group) => edit({ groups: value.groups.filter((other) => other !== group) })}
+          />
+        </>
       )}
     </li>
   )
@@ -333,6 +382,7 @@ export function PromotionDialog({
   // Each row with a key of its own, so that removing one keeps the others' searches as they are.
   const [rows, setRows] = useState(() => initialTargets.map((draft) => ({ key: crypto.randomUUID(), draft })))
   const targets = rows.map((row) => row.draft)
+  const chosenInRequest = targets.flatMap((target) => (namesGroups(target.kind) ? target.groups : []))
   const catalogue = useCourseCatalogue()
   const credit = useCreditContext(associationId)
   // Each row's target once complete, in words, for the estimate.
@@ -350,6 +400,7 @@ export function PromotionDialog({
   )
   const overBalance = canSend && credit.state === "ready" && creditEstimate(credit, priced, examLookup, catalogue).over
   const [desired, setDesired] = useState(() => romeParts(initial.desiredAt))
+  const desiredFields = useRef<HTMLDivElement>(null)
   const [deadline, setDeadline] = useState(() => romeParts(initial.deadlineAt))
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState("")
@@ -668,15 +719,24 @@ export function PromotionDialog({
         <fieldset className="space-y-3">
           <legend className="text-sm font-medium">Destinatari</legend>
           <p className="text-sm text-(--pn-fg-muted)">
-            I canali e i gruppi in cui pubblicare. PoliNetwork sceglie i gruppi Telegram esatti quando approva; due
+            I canali e i gruppi in cui pubblicare. PoliNetwork conferma i gruppi quando approva e può cambiarli; due
             promozioni nello stesso gruppo devono distare almeno 15 giorni.
           </p>
           <ul className="space-y-3">
             {rows.map((row, index) => (
               <TargetRow
                 key={row.key}
+                associationId={associationId}
                 number={index + 1}
                 value={row.draft}
+                taken={
+                  new Set(
+                    rows.flatMap((other) =>
+                      other.key !== row.key && namesGroups(other.draft.kind) ? other.draft.groups.map(groupKey) : []
+                    )
+                  )
+                }
+                full={chosenInRequest.length >= MAX_PROMOTION_GROUPS}
                 onChange={(draft) =>
                   setRows(rows.map((other) => (other.key === row.key ? { ...other, draft } : other)))
                 }
@@ -695,10 +755,22 @@ export function PromotionDialog({
           </Button>
           <CostEstimate context={credit} rows={priced} exams={examLookup} />
         </fieldset>
-        <MomentFields label="Data desiderata" timeLabel="Ora (Italia)" value={desired} onChange={setDesired} />
+        <div ref={desiredFields}>
+          <MomentFields label="Data desiderata" timeLabel="Ora (Italia)" value={desired} onChange={setDesired} />
+        </div>
         <p className="-mt-2 text-sm text-(--pn-fg-muted)">
           Almeno 3 giorni dopo l’invio, perché PoliNetwork possa valutarla.
         </p>
+        <FreeDateNotice
+          associationId={associationId}
+          groups={chosenInRequest}
+          at={desiredAt}
+          onUse={(at) => {
+            setDesired(romeParts(at))
+            // The notice goes away with its button: the keyboard goes on from the date it changed.
+            desiredFields.current?.querySelector<HTMLElement>("button, input")?.focus()
+          }}
+        />
         <MomentFields
           label="Scadenza (facoltativa)"
           timeLabel="Ora (Italia)"

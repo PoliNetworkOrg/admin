@@ -567,8 +567,8 @@ the theme reveal and the skeleton pulse switch off; the signed box is removed at
 
 ## 7. Copy
 
-Regolamenti is the one Italian part of the dashboard: its pages, dialogs, toasts and empty states follow these rules in
-Italian ("Crea bozza", "Bozza creata.", "Non è stato possibile creare la bozza."), dates as the documents print them
+Regolamenti, Associazioni, Progetti and the Blog are the Italian parts of the dashboard: their pages, dialogs, toasts
+and empty states follow these rules in Italian ("Crea bozza", "Bozza creata.", "Non è stato possibile creare la bozza."), dates as the documents print them
 ("12/03/2026", `regulations-format.ts`), and pass `locale="it"` to the primitives that print their own words.
 
 - Sentence case everywhere. Verb first, object named: "Delete passkey", "Save labels".
