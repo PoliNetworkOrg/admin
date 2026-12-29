@@ -413,6 +413,9 @@ test("dashboard mutation controls use their server's write scope", async () => {
     "src/features/association-portal/portal-credits-page.tsx": [
       "associations:review",
       "associations:promotions:review",
+      // The link to Switches: nothing here changes the switch.
+      "audit:read",
+      "switches:manage",
     ],
     "src/features/association-portal/portal-promotion-page.tsx": "associations:promotions:review",
     "src/features/azure/members-page.tsx": "soci:read",

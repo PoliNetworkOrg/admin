@@ -21,8 +21,9 @@ export const env = createEnv({
     /** Membership fixture for the association portal in agent mode. */
     AGENT_ASSOCIATION_ROLE: z.enum(["operator", "responsible", "collaborator", "none"]).default("operator"),
     /**
-     * Development only: promotion credits in the Associazioni sample register, `on` (default) or `off` as the backend
-     * seeds them. The fake reads it from `process.env` (`portal.fake.server.ts`).
+     * Development only: how the sample switch `association-credits` starts, `on` (default) or `off`, its default in the
+     * backend: the Associazioni samples have promotion credits while it is on. The fake reads it from `process.env`
+     * (`switches.fake.server.ts`).
      */
     AGENT_CREDITS: z.enum(["on", "off"]).default("on"),
     /**
