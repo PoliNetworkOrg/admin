@@ -135,6 +135,20 @@ void test("a save whose answer was lost isn't taken for someone else's change", 
   assert.deepEqual([status(), server.draft], ["saved", "ab"])
 })
 
+void test("nor when more is typed while the same text is sent again", async (t) => {
+  const { autosave, calls, server, tick, status } = setup(t)
+  autosave.update("a")
+  await tick(1_500)
+  await calls[0].lose({ saved: true })
+  await tick(2_000)
+  assert.deepEqual([calls[1].draft, calls[1].revision], ["a", 1])
+  autosave.update("ab")
+  await calls[1].answer({ status: "stale" })
+  assert.deepEqual([calls[2].draft, calls[2].revision], ["ab", 2])
+  await calls[2].accept()
+  assert.deepEqual([status(), server.draft], ["saved", "ab"])
+})
+
 void test("a refused text waits for a correction, with its problem shown until then", async (t) => {
   const { autosave, calls, tick, status } = setup(t)
   const invalid = { status: "invalid", issues: [{ field: "bodyIt", problem: "RAW_HTML", line: 1 }] }

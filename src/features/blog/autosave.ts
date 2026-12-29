@@ -116,11 +116,12 @@ export function createAutosave<Draft>({ initial, revision, save, reload, keyOf, 
   async function send() {
     const sent = draft
     const key = keyOf(sent)
+    const wasUnanswered = unanswered.has(key)
     unanswered.add(key)
     const answer = await save({ revision, draft: sent }, AbortSignal.timeout(SAVE_TIMEOUT_MS))
     if (answer.status === "saved") adopt(answer, key)
-    // An answer that saved nothing leaves only the earlier ones without one.
-    else unanswered.delete(key)
+    // An answer that saved nothing leaves only the earlier requests without one, this same text's included.
+    else if (!wasUnanswered) unanswered.delete(key)
     return { answer, key }
   }
 
