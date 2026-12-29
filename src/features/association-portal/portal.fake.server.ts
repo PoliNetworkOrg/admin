@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { TRPCError } from "@trpc/server"
 
 import { lastMonths, monthOf } from "../../lib/calendar.ts"
+import { isFakeSwitchOn } from "../switches/switches.fake.server.ts"
 import { currentPeriod, DEFAULT_CREDIT_RULES, previousPeriod } from "./portal-credits.ts"
 import { withAssociationEmail } from "./portal-form.ts"
 import type { PortalApi, PortalCreditsApi, PortalEventsApi, PortalPromotionsApi } from "./portal.api.server"
@@ -239,7 +240,7 @@ export function createPortalFixture(
     samples = false,
     homeSamples = false,
     catalogue = SAMPLE_CATALOGUE,
-    credits = false,
+    credits = () => false,
     handoverSamples = false,
   }: {
     samples?: boolean
@@ -247,10 +248,10 @@ export function createPortalFixture(
     homeSamples?: boolean
     catalogue?: C.CatalogueCourse[]
     /**
-     * Promotion credits on (backend#280): agent mode's default, `AGENT_CREDITS=off` leaves them off as the backend
-     * seeds them. With `samples`, last semester's ledger is there either way (`sampleCredits`).
+     * Whether promotion credits are on (backend#280), read at every call: agent mode's is the Switches page's
+     * `association-credits`. With `samples`, last semester's ledger is there either way (`sampleCredits`).
      */
-    credits?: boolean
+    credits?: () => boolean
     /**
      * With `samples`, what previews the guided handover (backend#281): Alfa gains a contact linked to a former
      * collaborator, Beta has a handover in progress (Marco Rossi's), with `homeSamples` Delta has a second
@@ -630,17 +631,16 @@ export function createPortalFixture(
   const chessPoster = new URL("/association-preview/torneo-scacchi.webp", dashboardUrl).href
   const eventStore = memoryEventStore(store, samples ? sampleEvents(id, member, partnerId, chessPoster) : [])
   const events = createEventService(eventStore, store, dashboardUrl.origin, isFakeUpload)
-  const creditRules = { ...DEFAULT_CREDIT_RULES, enabled: credits }
+  const creditRules = DEFAULT_CREDIT_RULES
   const creditService = createCreditService(
     {
       registry: store,
       catalogue,
       exams: SAMPLE_EXAMS,
       promotions: () => promotions.all(),
+      enabled: credits,
     },
-    samples
-      ? sampleCredits(creditRules, [...records.values()], id, partnerId)
-      : { rules: { ...creditRules, bonus: { ...creditRules.bonus } } }
+    samples ? sampleCredits(creditRules, [...records.values()], id, partnerId) : { rules: creditRules }
   )
   const promotions = createPromotionService(
     {
@@ -1186,8 +1186,7 @@ function fixtureFor(user: User, scenario: Scenario) {
       samples: true,
       homeSamples: true,
       handoverSamples: true,
-      // As `AGENT_CREDITS` says (`src/env.ts`): on unless it's `off`.
-      credits: process.env.AGENT_CREDITS !== "off",
+      credits: () => isFakeSwitchOn("association-credits"),
     })
     fixtures.set(scenario, fixture)
   }

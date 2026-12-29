@@ -43,9 +43,11 @@ import {
 import { createCreditService } from "../src/features/association-portal/portal.fake-credits.server.ts"
 import {
   createPortalFixture,
+  fakePortalCreditsApi,
   SAMPLE_CATALOGUE,
   SAMPLE_GROUPS,
 } from "../src/features/association-portal/portal.fake.server.ts"
+import { fakeSwitchesApi } from "../src/features/switches/switches.fake.server.ts"
 
 const DAY = 86_400_000
 const ALFA = "ad324998-e174-40f9-bf42-a8edb86a5b31"
@@ -56,7 +58,7 @@ const giulia = { sub: "sample-responsible", name: "Giulia Bianchi" }
 const marco = { sub: "sample-beta", name: "Marco Rossi" }
 
 /** Agent mode's samples with credits on: Alfa has a bonus course (531), Beta is sanctioned. */
-function fixture({ credits = true } = {}) {
+function fixture({ credits = () => true } = {}) {
   const f = createPortalFixture(operatorUser, "operator", { samples: true, credits })
   return {
     ...f,
@@ -485,10 +487,13 @@ function alone() {
     deletedAt: null,
     members: [],
     profile: { name: "Alfa" },
+    /** The switch. */
+    creditsOn: true,
   }
   const registry = { get: async () => structuredClone(record), list: async () => [structuredClone(record)] }
   const deps = { registry, catalogue: SAMPLE_CATALOGUE, exams: [], promotions: async () => [] }
-  return { record, manager: f.manager, credits: createCreditService(deps, { rules: RULES }) }
+  const credits = createCreditService({ ...deps, enabled: () => record.creditsOn }, { rules: RULES })
+  return { record, manager: f.manager, credits }
 }
 
 void test("a sanction before any semester was opened skips the current one; credits off expect nothing", async () => {
@@ -503,7 +508,7 @@ void test("a sanction before any semester was opened skips the current one; cred
   record.published = { courses: [531] }
   await credits.settle(ALFA, null, manager.sub)
   assert.deepEqual((await credits.account(manager, ALFA)).entries, [])
-  await credits.saveRules(manager, { rules: { ...RULES, enabled: false }, from: RULES })
+  record.creditsOn = false
   assert.deepEqual(plain((await credits.account(manager, ALFA)).expected), { general: 0, bonus: 0 })
 })
 
@@ -569,7 +574,7 @@ void test("opening a semester: a dry run counts, the run expires and grants, and
     [`${current.slice(0, 4)}-03-15`, "Choose the first day of a semester in the rules"],
   ])
     assert.equal(await refusal(f.credits.openPeriod(f.manager, { period, dryRun: true })), message)
-  const off = fixture({ credits: false })
+  const off = fixture({ credits: () => false })
   assert.equal(
     await refusal(off.credits.openPeriod(off.manager, { period: current, dryRun: true })),
     "Turn credits on before opening a semester"
@@ -649,17 +654,45 @@ void test("only credit managers see the overview, save the rules, adjust and san
 
 void test("rules saved from an old copy are refused, so nobody's change is undone in silence", async () => {
   const f = fixture()
-  const mine = { ...RULES, enabled: false }
+  const mine = { ...RULES, sanctionSemesters: 1 }
   const theirs = { ...RULES, semesterGrant: 400 }
   await f.credits.saveRules(f.manager, { rules: theirs, from: RULES })
   const message = await refusal(f.credits.saveRules(f.manager, { rules: mine, from: RULES }))
   assert.equal(message, "The credit rules changed in the meantime")
   assert.match(portalSubmissionError(message), /ha cambiato le regole/)
-  assert.equal((await f.credits.rules()).enabled, true)
   // The same rules again (a retry) change nothing and pass.
   await f.credits.saveRules(f.manager, { rules: theirs, from: RULES })
-  await f.credits.saveRules(f.manager, { rules: { ...theirs, enabled: false }, from: theirs })
-  assert.deepEqual(plain(await f.credits.rules()), plain({ ...theirs, enabled: false }))
+  assert.deepEqual(plain(await f.credits.rules()), plain(theirs))
+})
+
+void test("only the switch turns credits on and off: saving the rules keeps it as it is", async () => {
+  let on = true
+  const f = fixture({ credits: () => on })
+  const message = await refusal(f.credits.saveRules(f.manager, { rules: { ...RULES, enabled: false }, from: RULES }))
+  assert.equal(message, "Turn credits on and off in Switches")
+  assert.match(portalSubmissionError(message), /in Switches/)
+  // The switch moved while the page was open: the prices are saved, and credits stay off.
+  on = false
+  const next = { ...RULES, semesterGrant: 400 }
+  const saved = await f.credits.saveRules(f.manager, { rules: next, from: RULES })
+  assert.deepEqual(plain(saved), plain({ ...next, enabled: false }))
+  assert.equal((await f.promotions.get(f.reviewer, PRICED)).cost, null)
+  on = true
+  assert.deepEqual(plain(await f.credits.rules()), plain(next))
+  assert.notEqual((await f.promotions.get(f.reviewer, PRICED)).cost, null)
+})
+
+void test("agent mode's samples follow the Switches page", async () => {
+  const switches = fakeSwitchesApi({ sub: "sample-admin", name: "Ada Admin" })
+  const credits = fakePortalCreditsApi(operatorUser, ["admin:access"], "operator")
+  const flip = (on) =>
+    switches.set({ name: "association-credits", on, expected: !on, reason: "Approvato dal Direttivo." })
+  // From whatever `AGENT_CREDITS` starts it at, and back.
+  const { on } = (await switches.list()).find((s) => s.name === "association-credits")
+  await flip(!on)
+  assert.equal((await credits.rules()).enabled, !on)
+  await flip(on)
+  assert.equal((await credits.rules()).enabled, on)
 })
 
 void test("an adjustment or a sanction sent again with its id counts once", async () => {
@@ -683,7 +716,7 @@ void test("an adjustment or a sanction sent again with its id counts once", asyn
 })
 
 void test("with credits off nothing costs, nothing is checked and nothing is debited", async () => {
-  const f = fixture({ credits: false })
+  const f = fixture({ credits: () => false })
   const id = randomUUID()
   await f.promotions.create(f.responsible, {
     id,
@@ -729,13 +762,10 @@ void test("the form's notes, the rules' diff and the contract's checks", () => {
   assert.deepEqual(
     rulesChanges(
       DEFAULT_CREDIT_RULES,
-      { ...DEFAULT_CREDIT_RULES, enabled: true, bonus: { amount: 100, courseCodes: [531] } },
+      { ...DEFAULT_CREDIT_RULES, bonus: { amount: 100, courseCodes: [531] } },
       catalogue
     ),
-    [
-      { label: "Crediti attivi", before: "no", after: "sì" },
-      { label: "Corsi con il bonus", before: "nessuno", after: "Ingegneria Informatica (531)" },
-    ]
+    [{ label: "Corsi con il bonus", before: "nessuno", after: "Ingegneria Informatica (531)" }]
   )
   assert.deepEqual(rulesChanges(DEFAULT_CREDIT_RULES, DEFAULT_CREDIT_RULES, catalogue), [])
   assert.equal(creditRulesSchema.safeParse(DEFAULT_CREDIT_RULES).success, true)

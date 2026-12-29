@@ -89,7 +89,10 @@ function SwitchRow({ item, onChange }: { item: Switch; onChange: (() => void) | 
   )
 }
 
-/** Who last changed it, when and why, and the way to its earlier changes in the audit log. */
+/**
+ * Who last changed it, when and why (nobody, for a value that an earlier release or a migration copied from another
+ * setting), and the way to its earlier changes in the audit log.
+ */
 function LastChange({ item }: { item: Switch }) {
   const { changed } = item
   return (
@@ -99,7 +102,7 @@ function LastChange({ item }: { item: Switch }) {
       ) : (
         <>
           {changed.bySub === null ? (
-            "Set by the server's configuration"
+            "Carried over from an earlier setting"
           ) : (
             <>
               Last changed by <Sensitive>{changed.byName ?? changed.bySub}</Sensitive>
