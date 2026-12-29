@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Copy, Download, FileText, RotateCcw } from "lucide-react"
+import { ArrowLeft, ArrowRight, Code, Copy, Download, FileText, Monitor, RotateCcw, Smartphone } from "lucide-react"
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 import { z } from "zod"
 
@@ -8,16 +8,25 @@ import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 import {
-  applyTemplate,
+  applyForm,
+  applyScope,
   checkLogoUrl,
   fieldOrder,
   type FieldId,
+  type Form,
+  FORMS,
   initialValues,
+  type Layout,
   LAYOUTS,
   logoMediaType,
   LOGO_SIZES,
   LOGO_SOURCES,
   MAX_ROLES,
+  recheckErrors,
+  presetBlocked,
+  type RolePreset,
+  type Scope,
+  SCOPES,
   type SignatureErrors,
   type SignatureValues,
   type Stage,
@@ -28,38 +37,56 @@ import {
   signatureDocument,
   signatureHtml,
   signatureText,
-  TEMPLATE_IDS,
-  type TemplateId,
+  togglePreset,
   validate,
   webUrl,
 } from "./signature"
-import { ContactFields, type FieldRefs, InfoFields, StyleFields, TemplatePicker } from "./signature-form"
+import {
+  ContactFields,
+  type FieldRefs,
+  InfoFields,
+  SignatureFrame,
+  StyleFields,
+  TemplateLibrary,
+} from "./signature-form"
 
 /**
  * The signature this browser remembers between visits, so coming back to change one detail doesn't mean filling it
  * all in again. It stays on this device; Start over forgets it.
  */
-const draftKey = (accountId: string) => `pn-email-signature:v3:${accountId}`
+const draftKey = (accountId: string) => `pn-email-signature:v4:${accountId}`
 
-const roleSchema = z.object({ title: z.string(), detail: z.string() })
-const storedSchema = z.object({
-  template: z.enum(TEMPLATE_IDS),
+const roleSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  detail: z.string(),
+  email: z.string(),
+  preset: z.string().nullable(),
+  joiner: z.string().optional(),
+})
+const scopeSchema = z.object({
   layout: z.enum(LAYOUTS),
-  name: z.string(),
-  pronouns: z.string(),
-  roles: z.array(roleSchema).max(MAX_ROLES),
   headline: z.boolean(),
   organization: z.string(),
-  email: z.string(),
-  phone: z.string(),
-  linkedin: z.string(),
-  telegram: z.string(),
-  personalLink: z.string(),
   website: z.string(),
   logo: z.enum(LOGO_SOURCES),
   logoUrl: z.string(),
   logoSize: z.enum(LOGO_SIZES),
   color: z.string(),
+})
+const storedSchema = scopeSchema.extend({
+  savedScopes: z.partialRecord(z.enum(SCOPES), scopeSchema).optional(),
+  scope: z.enum(SCOPES),
+  form: z.enum(FORMS),
+  name: z.string(),
+  pronouns: z.string(),
+  roles: z.array(roleSchema).max(MAX_ROLES),
+  email: z.string(),
+  phone: z.string(),
+  linkedin: z.string(),
+  telegram: z.string(),
+  personalLink: z.string(),
+  icons: z.boolean(),
 }) satisfies z.ZodType<SignatureValues>
 
 function readStored(accountId: string): SignatureValues | null {
@@ -83,27 +110,39 @@ function store(accountId: string, values: SignatureValues | null) {
   }
 }
 
+/** Values as one string whatever order their keys came in, to tell whether two signatures are the same. */
+function canonical(values: SignatureValues) {
+  return JSON.stringify(storedSchema.parse(values))
+}
+
 type LogoState =
   | { url: null; status: "idle" }
   | { url: string; status: "loading" | "error" }
-  | { url: string; status: "ok"; ratio: number }
+  /** `preview` holds the verified bytes, for the page to show; the signature itself links the address. */
+  | { url: string; status: "ok"; ratio: number; preview: string }
 
-/** Verifies the format and measures the actual image using the same download. */
+/**
+ * Verifies the format and measures the actual image using the same download, and keeps those bytes for the preview:
+ * the page shows what it checked, never a second response. The caller revokes `preview`.
+ */
 async function measureLogo(url: string, signal: AbortSignal) {
   const response = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", signal })
   if (!response.ok || !response.url.startsWith("https:")) throw new Error("Custom logo could not be fetched over HTTPS")
   const blob = await response.blob()
   const type = logoMediaType(new Uint8Array(await blob.slice(0, 8).arrayBuffer()))
   if (!type) throw new Error("Custom logo is not a PNG or JPEG")
-  const objectUrl = URL.createObjectURL(blob.slice(0, blob.size, type))
+  const preview = URL.createObjectURL(blob.slice(0, blob.size, type))
+  let measured = false
   try {
     const image = new Image()
-    image.src = objectUrl
+    image.src = preview
     await image.decode()
     if (!image.naturalWidth || !image.naturalHeight) throw new Error("Custom logo has no measurable dimensions")
-    return image.naturalWidth / image.naturalHeight
+    measured = true
+    return { ratio: image.naturalWidth / image.naturalHeight, preview }
   } finally {
-    URL.revokeObjectURL(objectUrl)
+    // Kept only for a logo that will show; the caller logs the failure.
+    if (!measured) URL.revokeObjectURL(preview)
   }
 }
 
@@ -117,10 +156,17 @@ function useLogo(values: Pick<SignatureValues, "logo" | "logoUrl">): LogoState {
   useEffect(() => {
     if (url === null) return
     const controller = new AbortController()
+    let preview: string | null = null
     const timer = window.setTimeout(async () => {
       try {
-        const ratio = await measureLogo(url, controller.signal)
-        if (!controller.signal.aborted) setState({ status: "ok", ratio, url })
+        const measured = await measureLogo(url, controller.signal)
+        if (controller.signal.aborted) {
+          // The cleanup already ran, without this address to revoke.
+          URL.revokeObjectURL(measured.preview)
+          return
+        }
+        preview = measured.preview
+        setState({ status: "ok", ...measured, url })
       } catch (error) {
         if (controller.signal.aborted) return
         console.error(error)
@@ -130,6 +176,7 @@ function useLogo(values: Pick<SignatureValues, "logo" | "logoUrl">): LogoState {
     return () => {
       window.clearTimeout(timer)
       controller.abort()
+      if (preview) URL.revokeObjectURL(preview)
     }
   }, [url])
 
@@ -137,14 +184,14 @@ function useLogo(values: Pick<SignatureValues, "logo" | "logoUrl">): LogoState {
 }
 
 /**
- * Account › Email signature: a signature for any mail client, from a template (Team, Admin, Direttivo, Carica, Socio,
- * or a personal one with the person's own logo). Every field is the person's to fill in; nothing is checked against
- * their roles. The name and email start from their account.
+ * Account › Email signature: a signature for any mail client, for PoliNetwork, a project or oneself, from the role
+ * templates the person picks (they combine: Presidente and Team Lead · IT, Socia and Admin), each with its reference
+ * mailbox. Every field is the person's to fill in; nothing is checked against their roles. The name and email start
+ * from their account.
  */
 export function SignaturePage({ accountId, user }: { accountId: string; user: { name: string; email: string } }) {
   const [values, setValues] = useState(() => initialValues(user))
   const [errors, setErrors] = useState<SignatureErrors>({})
-  const [restored, setRestored] = useState(false)
   const [stage, setStage] = useState<Stage>("you")
   // A field to focus once its stage shows: a new object each time, so asking twice for the same field still focuses it.
   const [focusRequest, setFocusRequest] = useState<{ field: FieldId } | null>(null)
@@ -154,9 +201,14 @@ export function SignaturePage({ accountId, user }: { accountId: string; user: { 
     if (focusRequest) refs.current.get(focusRequest.field)?.focus()
   }, [focusRequest])
 
-  /** Opens the stage an invalid field is in and focuses it. */
-  const showField = (field: FieldId) => {
+  // The role line open for editing, one at a time.
+  const [openRole, setOpenRole] = useState<string | null>(null)
+
+  /** Opens the stage a field is in, and its role's line, and focuses it. */
+  const showField = (field: FieldId, roles = values.roles) => {
     setStage(stageOf(field))
+    const line = /^role-(\d+)-/.exec(field)?.[1]
+    if (line) setOpenRole(roles[Number(line)]?.id ?? null)
     setFocusRequest({ field })
   }
 
@@ -164,35 +216,62 @@ export function SignaturePage({ accountId, user }: { accountId: string; user: { 
   useEffect(() => {
     const stored = readStored(accountId)
     if (stored) setValues(stored)
-    setRestored(true)
   }, [accountId])
 
+  // Only edits in this tab write a draft. Echoing a storage event could overwrite newer keystrokes in another tab.
+  const pristine = useMemo(() => canonical(initialValues(user)), [user])
+  const edit = (next: SignatureValues) => {
+    setValues(next)
+    store(accountId, canonical(next) === pristine ? null : next)
+  }
+
+  // Another tab of this page writes the same draft: follow it, so an older tab can't bring back what was changed or
+  // forgotten there.
   useEffect(() => {
-    if (restored) store(accountId, values)
-  }, [accountId, restored, values])
+    const follow = (event: StorageEvent) => {
+      if (event.key !== draftKey(accountId)) return
+      // What is stored now, not what the event says: this tab may have saved since.
+      setValues(readStored(accountId) ?? initialValues(user))
+    }
+    window.addEventListener("storage", follow)
+    return () => window.removeEventListener("storage", follow)
+  }, [accountId, user])
 
   const logo = useLogo(values)
+  // Until a custom logo is verified, the preview shows the initials in its place; copying waits for the logo.
   const content = useMemo(
     () =>
       values.logo === "custom" && logo.status !== "ok"
-        ? signatureContent({ ...values, logo: "none" })
+        ? signatureContent({ ...values, logo: "monogram" })
         : signatureContent(values, logo.status === "ok" ? logo.ratio : undefined),
     [values, logo]
   )
   const html = useMemo(() => signatureHtml(content, values.layout), [content, values.layout])
+  // On screen, a custom logo is the bytes the page verified, not the address loaded again.
+  const shown = useMemo(
+    () =>
+      content.logo && logo.status === "ok" && values.logo === "custom"
+        ? { ...content, logo: { ...content.logo, url: logo.preview } }
+        : content,
+    [content, logo, values.logo]
+  )
+  const previews = useMemo(
+    (): Record<Layout, string> => ({
+      side: signatureHtml(shown, "side"),
+      stacked: signatureHtml(shown, "stacked"),
+      compact: signatureHtml(shown, "compact"),
+    }),
+    [shown]
+  )
   const plain = useMemo(() => signatureText(content), [content])
 
-  const change = (patch: Partial<SignatureValues>) => setValues((current) => ({ ...current, ...patch }))
+  const change = (patch: Partial<SignatureValues>) => edit({ ...values, ...patch })
 
-  // Fields that have errored check again as they change, so the message goes as soon as the value is fixed.
+  const previousRoles = useRef(values.roles)
   useEffect(() => {
-    setErrors((found) => {
-      if (Object.keys(found).length === 0) return found
-      const now = validate(values)
-      const next: SignatureErrors = {}
-      for (const field of fieldOrder(values)) if (found[field] && now[field]) next[field] = now[field]
-      return next
-    })
+    const before = previousRoles.current
+    previousRoles.current = values.roles
+    setErrors((found) => recheckErrors(found, before, values))
   }, [values])
 
   const blurField = (field: FieldId) => {
@@ -278,14 +357,29 @@ export function SignaturePage({ accountId, user }: { accountId: string; user: { 
     setTimeout(() => URL.revokeObjectURL(url), 0)
   }
 
-  const chooseTemplate = (template: TemplateId) => {
-    setValues((current) => applyTemplate(current, template))
+  const chooseScope = (scope: Scope) => {
+    if (scope === values.scope) return
+    edit(applyScope(values, scope))
     setErrors({})
   }
 
+  const chooseForm = (form: Form) => edit(applyForm(values, form))
+
+  /** Adds or removes a role template; one whose detail is the person's to write opens it, ready to type. */
+  const toggleRole = (preset: RolePreset) => {
+    if (presetBlocked(values, preset.id)) {
+      appToast.error(`Up to ${MAX_ROLES} roles: remove one first.`)
+      return
+    }
+    const next = togglePreset(values, preset.id)
+    edit(next)
+    const index = next.roles.findIndex((line) => line.preset === preset.id)
+    if (index !== -1 && preset.askDetail && next.roles[index]?.detail.trim() === "")
+      showField(`role-${index}-detail`, next.roles)
+  }
+
   const startOver = () => {
-    store(accountId, null)
-    setValues(initialValues(user))
+    edit(initialValues(user))
     setErrors({})
     setStage("you")
     appToast.success("Started over from your account's name and email.")
@@ -316,18 +410,20 @@ export function SignaturePage({ accountId, user }: { accountId: string; user: { 
       />
       <PageContent>
         {/*
-         * Wide: the preview over the guided path, the template beside both. Narrow: the preview, the template, then
-         * the path. The wide layout keeps the stage height stable.
+         * Wide: the preview over the guided path, the templates beside both. The templates keep their place and scroll
+         * on their own, so the preview stays in sight while roles are picked; in a window at least 900px tall the
+         * preview also stays at the top while the path scrolls under it. Narrow: the preview, the templates, then the
+         * path. The wide layout keeps the stage height stable.
          */}
         <div className="@container">
-          <div className="grid gap-5 @min-[900px]:grid-cols-[minmax(0,1fr)_340px] @min-[1100px]:grid-cols-[minmax(0,1fr)_380px]">
-            <div className="min-w-0 @min-[900px]:col-start-1 @min-[900px]:row-start-1">
-              <PreviewCard html={html} />
+          <div className="grid gap-5 @min-[900px]:grid-cols-[minmax(0,1fr)_340px] @min-[900px]:grid-rows-[auto_1fr] @min-[1100px]:grid-cols-[minmax(0,1fr)_380px]">
+            <div className="min-w-0 @min-[900px]:col-start-1 @min-[900px]:row-start-1 @min-[900px]:[@media(min-height:900px)]:sticky @min-[900px]:[@media(min-height:900px)]:top-0 @min-[900px]:[@media(min-height:900px)]:z-10 @min-[900px]:[@media(min-height:900px)]:-mt-4 @min-[900px]:[@media(min-height:900px)]:bg-(--pn-bg) @min-[900px]:[@media(min-height:900px)]:pt-4">
+              <PreviewCard html={previews[values.layout]} />
             </div>
-            <div className="min-w-0 @min-[900px]:col-start-2 @min-[900px]:row-span-2 @min-[900px]:row-start-1 @min-[900px]:self-start">
-              <TemplatePicker value={values.template} onTemplate={chooseTemplate} />
+            <div className="min-w-0 @min-[900px]:sticky @min-[900px]:top-4 @min-[900px]:col-start-2 @min-[900px]:row-span-2 @min-[900px]:row-start-1 @min-[900px]:max-h-[calc(100dvh-6rem)] @min-[900px]:self-start @min-[900px]:overflow-y-auto @min-[900px]:overscroll-contain @min-[900px]:rounded-(--pn-r-5) @min-[900px]:[scrollbar-width:thin]">
+              <TemplateLibrary values={values} onScope={chooseScope} onForm={chooseForm} onToggle={toggleRole} />
             </div>
-            <div className="min-w-0 @min-[900px]:col-start-1 @min-[900px]:row-start-2">
+            <div className="min-w-0 @min-[900px]:col-start-1 @min-[900px]:row-start-2 @min-[900px]:self-start">
               <GuidedPath
                 stage={stage}
                 invalid={new Set(fieldOrder(values).flatMap((field) => (errors[field] ? [stageOf(field)] : [])))}
@@ -335,9 +431,9 @@ export function SignaturePage({ accountId, user }: { accountId: string; user: { 
                 onNext={goNext}
                 onCopy={() => void copySignature()}
                 stages={{
-                  you: <InfoFields {...fieldProps} />,
+                  you: <InfoFields {...fieldProps} openRole={openRole} onOpenRole={setOpenRole} />,
                   contacts: <ContactFields {...fieldProps} />,
-                  style: <StyleFields {...fieldProps} logoStatus={logo.status} />,
+                  style: <StyleFields {...fieldProps} logoStatus={logo.status} previews={previews} />,
                   install: (
                     <InstallSteps
                       onCopyHtml={() => void copyText("html", html, "HTML code copied.")}
@@ -356,37 +452,26 @@ export function SignaturePage({ accountId, user }: { accountId: string; user: { 
 }
 
 const PREVIEW_WIDTHS = [
-  { value: "desktop", label: "Desktop" },
-  { value: "phone", label: "Phone" },
+  { value: "desktop", label: "Desktop", icon: <Monitor aria-hidden /> },
+  { value: "phone", label: "Phone", icon: <Smartphone aria-hidden /> },
 ] as const
 type PreviewWidth = (typeof PREVIEW_WIDTHS)[number]["value"]
 
+/** The end of a message above the signature, so its size and weight read against real text. */
+const MESSAGE = `<p style="margin:0 0 20px;font:14px/21px Arial,Helvetica,sans-serif;color:#1f2937">Ci vediamo giovedì alle 18, a presto!</p>`
+
 /**
- * The signature as a mail client shows it: in a frame of its own, so none of the dashboard's styles reach it, on the
- * white of a message. Phone narrows the frame to 360px.
+ * The signature as a mail client shows it, at the end of a message, on the white of one. Phone narrows the frame to
+ * 360px.
  */
 function PreviewCard({ html }: { html: string }) {
   const [width, setWidth] = useState<PreviewWidth>("desktop")
-  const [height, setHeight] = useState(180)
-  const frame = useRef<HTMLIFrameElement>(null)
-
-  const measure = () => {
-    // The body, not the root: the root is never shorter than the frame, so the frame would only ever grow.
-    const body = frame.current?.contentDocument?.body
-    if (body) setHeight(Math.ceil(body.getBoundingClientRect().height))
-  }
-
-  useEffect(() => {
-    const body = frame.current?.contentDocument?.body
-    if (!body) return
-    const observer = new ResizeObserver(measure)
-    observer.observe(body)
-    return () => observer.disconnect()
-  })
+  const [height, setHeight] = useState(240)
 
   return (
     <SectionCard
       title="Preview"
+      padding="flush"
       action={
         <SegmentedControl
           className="max-shell:hidden"
@@ -397,27 +482,35 @@ function PreviewCard({ html }: { html: string }) {
         />
       }
     >
-      <div className="overflow-x-auto rounded-(--pn-r-4) border border-(--pn-line) bg-(--pn-muted) p-2">
-        <iframe
-          ref={frame}
-          title="Signature preview"
-          // Same-origin lets the page measure the frame's height; with no `allow-scripts`, nothing in it runs.
-          sandbox="allow-same-origin allow-popups"
-          srcDoc={previewDocument(html)}
-          onLoad={measure}
-          style={{ height }}
+      <div className="overflow-x-auto bg-(--pn-muted) p-4">
+        <div
           className={cn(
-            "block rounded-(--pn-r-2) border-0 transition-[width] duration-200 ease-(--pn-ease-move)",
+            "overflow-hidden rounded-(--pn-r-4) border border-(--pn-line) bg-white shadow-[0_1px_2px_oklch(0.22_0.024_250/0.06),0_8px_24px_-12px_oklch(0.22_0.024_250/0.18)] transition-[width] duration-200 ease-(--pn-ease-move)",
             width === "phone" ? "mx-auto w-[360px] max-w-full" : "w-full"
           )}
-        />
+        >
+          {/*
+           * The person's own name and contacts: privacy mode blurs the frame, as its styles can't reach inside it.
+           * What Copy and Download take stays as it is.
+           */}
+          <div data-private="">
+            <SignatureFrame
+              title="Signature preview"
+              html={MESSAGE + html}
+              css="body{padding:20px}"
+              // The body, not the root: the root is never shorter than the frame, so the frame would only ever grow.
+              onRender={(frame) => {
+                const body = frame.contentDocument?.body
+                if (body) setHeight(Math.ceil(body.getBoundingClientRect().height))
+              }}
+              style={{ height }}
+              className="block w-full border-0"
+            />
+          </div>
+        </div>
       </div>
     </SectionCard>
   )
-}
-
-function previewDocument(html: string) {
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><base target="_blank"><style>html,body{margin:0;background:#fff}body{padding:16px}</style></head><body>${html}</body></html>`
 }
 
 const CLIENTS = [
@@ -613,14 +706,27 @@ function InstallSteps({
       <div className="max-w-full overflow-x-auto">
         <SegmentedControl label="Mail client" items={CLIENTS} value={client} onValueChange={setClient} />
       </div>
-      <ol className="flex list-decimal flex-col gap-2 pl-5 text-[14px] text-pretty text-(--pn-fg-muted) marker:text-(--pn-fg-muted) [&_b]:font-medium [&_b]:text-(--pn-fg)">
+      <ol className="flex flex-col gap-3">
         {STEPS[client].map((step, index) => (
-          <li key={index}>{step}</li>
+          <li key={index} className="flex items-start gap-3 text-[14px] leading-6">
+            <span
+              aria-hidden
+              className="grid size-6 shrink-0 place-items-center rounded-full bg-(--pn-accent-soft) text-xs font-semibold text-(--pn-accent) tabular-nums"
+            >
+              {index + 1}
+            </span>
+            <span className="min-w-0 text-pretty text-(--pn-fg-muted) [&_b]:font-medium [&_b]:text-(--pn-fg)">
+              {step}
+            </span>
+          </li>
         ))}
       </ol>
+      <p className="text-[13px] text-pretty text-(--pn-fg-muted)">
+        The logo and the icons load from the web. Where a mail client blocks images, the text and every link still work.
+      </p>
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" size="sm" className={buttonMotion} onClick={onCopyHtml}>
-          <Copy aria-hidden data-icon="inline-start" />
+          <Code aria-hidden data-icon="inline-start" />
           Copy HTML code
         </Button>
         <Button variant="outline" size="sm" className={buttonMotion} onClick={onCopyText}>

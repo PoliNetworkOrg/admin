@@ -285,7 +285,21 @@ the first invalid field and focuses it. Wide, every stage shares one grid cell (
 the card keeps its height as you move between stages. In a window 900px tall, longer signatures (for example, those
 with several roles and contacts) can extend the preview and require scrolling to reach Back and Next. Below 900px of
 container width, the preview, the templates and the path stack, and each stage takes only its own height. The preview
-renders in a sandboxed `iframe`, so the dashboard's styles don't reach it.
+renders in a sandboxed `iframe`, at the end of a short message, so the dashboard's styles don't reach it. A role is
+one line that opens to be edited, one at a time.
+Templates that combine are toggle chips (`aria-pressed`, a check when on, filled with the accent): pressing one adds
+its line, pressing it again removes it, and past the limit it dims and says why rather than doing nothing. A choice
+between looks (layouts) is a radio group (arrow keys move the choice) showing each option drawn with the person's own
+content, scaled down in a sandboxed `iframe`. Privacy mode can't reach inside a frame, so every frame showing personal
+data carries `data-private` and blurs.
+
+**Email signatures.** What the page produces follows the dashboard's restraint: hierarchy from size, weight and color
+alone. Color says who the person is, gray how to reach them. In order: the name, bold, largest, in a dark shade of the
+accent; the main role, bold, the one line in the accent; the other roles and the organization in plain gray; then,
+after a gap, the contacts, smaller, email and phone on one line, website and networks on the next. Every contact looks
+the same, networks included: a 14px line icon in the quietest gray, then its words; no badges, no brand colors. The
+icons are PNGs drawn by `scripts/build-signature-icons.mjs` and linked at a fixed commit: mail clients show no SVG. No rules, bars or borders, and no glyph between items on a line (dots, pipes):
+space sets them apart. A few lines tall, with the logo beside the text at the height of the block.
 
 <!-- /coderabbit-ai-generated:v1 -->
 

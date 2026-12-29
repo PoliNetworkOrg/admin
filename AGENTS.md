@@ -102,11 +102,19 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   notwithstanding, and its procedure stays closed until the creator makes it visible (`drafts.reveal`, for good). Every PDF opens in `PdfDialog`. The editor connects to the collab service with a single-use ticket
   from a server function, never a token. UI copy is Italian. Details: `docs/regulations/README.md`.
 - **Email signature** (`src/features/signature/`, Account › Email signature, `admin:access` or `people:self`): a signature to
-  paste into Gmail, Outlook, Apple Mail or Thunderbird. Templates (Team, Admin, Direttivo, Carica, Socio, Personal) only
-  fill in roles, organization, logo, layout and color; every field stays editable and nothing is checked against the
-  person's roles. Personal takes the person's own logo (a public HTTPS PNG/JPG address: mail clients block uploads,
-  `data:` URIs and SVG). Name and email start from the account; the browser remembers the rest (`localStorage`). No
-  server functions. `signature.ts` builds the email-safe HTML (tables, inline styles, sized images) and is unit-tested.
+  paste into Gmail, Outlook, Apple Mail or Thunderbird, for PoliNetwork, a project or oneself (`scope`, which sets
+  organization, logo, layout and color). Roles come from the template library (`ROLE_PRESETS`: offices of the
+  Direttivo, Lead or member of each team, Admin and Capo Admin, Socio, delega, and project and personal starting
+  points), which combine up to `MAX_ROLES` lines ordered by `rank`, presets of one `exclusive` set replacing each
+  other; the important offices carry their reference mailbox (`MAILBOXES`: direttivo@, it@, hr@, events@, social@…),
+  shown once beside its role. Titles switch between masculine and feminine forms (`applyForm`). Every line stays
+  editable and nothing is checked against the person's roles. A project or personal signature takes initials
+  (`monogram`, a table cell of the accent color) or the person's own logo (a public HTTPS PNG/JPG address: mail
+  clients block uploads, `data:` URIs and SVG). Name and email start from the account; the browser remembers the rest
+  (`localStorage`, per account, with separate settings for each scope). Preview and layout thumbnails
+  carry `data-private`. No server functions. The contacts' icons (`signature/icons`) are drawn by `scripts/build-signature-icons.mjs` and linked at `ICONS_COMMIT`;
+  signatures in use keep pointing there, so never rewrite or delete that commit. `signature.ts` builds the email-safe HTML (tables, inline styles, sized
+  images; the look in `docs/design.md`, Email signatures) and is unit-tested.
 - **Group suggestions and exam links** (`src/features/group-suggestions/`, Web › Suggestions and Course exams): through
   `groupSuggestionsApi(context)`, which calls the backend's `groups.suggestions.*` and `groups.exams.*` through the typed
   client and serves `group-suggestions.fake.server.ts` in agent mode (`AGENT_BACKEND_TOKEN` calls the backend instead, so
