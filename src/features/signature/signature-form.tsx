@@ -37,6 +37,7 @@ import {
   IconButton,
   SectionCard,
   SegmentedControl,
+  Sensitive,
 } from "@/components/primitives"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -760,8 +761,8 @@ function logoHint(status: "idle" | "loading" | "ok" | "error"): ReactNode {
   if (status === "error")
     return (
       <span className="text-(--pn-warning-fg)">
-        This browser couldn’t verify a PNG or JPG at this address. The host may block verification. Try another public
-        HTTPS address, or choose Initials.
+        This browser couldn’t verify a PNG or JPG at this address. The host may be slow or block verification. Try
+        another public HTTPS address, or choose Initials.
       </span>
     )
   return "A public https:// link to a PNG or JPG, square or wide. Mail clients can’t show uploaded files or SVG."
@@ -835,7 +836,9 @@ function RolesEditor({
                   </p>
                   {(role.email || place) && (
                     <p className="truncate text-xs text-(--pn-fg-muted)">
-                      {[place, role.email].filter(Boolean).join(", ")}
+                      {place}
+                      {place && role.email && ", "}
+                      <Sensitive>{role.email}</Sensitive>
                     </p>
                   )}
                 </div>

@@ -2,7 +2,7 @@ import { ArrowLeft, ArrowRight, Code, Copy, Download, FileText, Monitor, RotateC
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 import { z } from "zod"
 
-import { buttonMotion, SectionCard, SegmentedControl } from "@/components/primitives"
+import { buttonMotion, SectionCard, SegmentedControl, usePrivacy } from "@/components/primitives"
 import { appToast, PageBar, PageContent } from "@/components/shell"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -159,7 +159,8 @@ function useLogo(values: Pick<SignatureValues, "logo" | "logoUrl">): LogoState {
     let preview: string | null = null
     const timer = window.setTimeout(async () => {
       try {
-        const measured = await measureLogo(url, controller.signal)
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)])
+        const measured = await measureLogo(url, signal)
         if (controller.signal.aborted) {
           // The cleanup already ran, without this address to revoke.
           URL.revokeObjectURL(measured.preview)
@@ -465,6 +466,7 @@ const MESSAGE = `<p style="margin:0 0 20px;font:14px/21px Arial,Helvetica,sans-s
  * 360px.
  */
 function PreviewCard({ html }: { html: string }) {
+  const { privacy } = usePrivacy()
   const [width, setWidth] = useState<PreviewWidth>("desktop")
   const [height, setHeight] = useState(240)
 
@@ -493,7 +495,7 @@ function PreviewCard({ html }: { html: string }) {
            * The person's own name and contacts: privacy mode blurs the frame, as its styles can't reach inside it.
            * What Copy and Download take stays as it is.
            */}
-          <div data-private="">
+          <div data-private="" inert={privacy}>
             <SignatureFrame
               title="Signature preview"
               html={MESSAGE + html}

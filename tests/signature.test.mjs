@@ -285,6 +285,30 @@ void test("links are normalized from what people paste", () => {
   assert.equal(webUrl("localhost"), null)
 })
 
+void test("bare hosts with ports work in contacts while logos still require HTTPS", () => {
+  const address = "example.org:8080/path"
+  const draft = values("project", {
+    personalLink: address,
+    website: "docs.example.org:8443",
+    logo: "custom",
+    logoUrl: "https://cdn.example.org:8443/logo.png",
+  })
+  assert.deepEqual(validate(draft), {})
+  assert.ok(checkLogoUrl("cdn.example.org:8443/logo.png"))
+  assert.equal(webUrl(address), "https://example.org:8080/path")
+  assert.equal(webUrl("example.org:8080?x=1"), "https://example.org:8080/?x=1")
+  assert.equal(webUrl("http://example.org:8080/path"), "http://example.org:8080/path")
+  for (const invalid of [
+    "example.org:65536",
+    "example.org:abc",
+    "ftp://example.org:8080",
+    "javascript:123/example.org",
+    "mailto:user@example.org:8080",
+  ]) {
+    assert.equal(webUrl(invalid), null, invalid)
+  }
+})
+
 void test("the content lists the roles with their mailboxes, then the contacts in order", () => {
   const content = signatureContent(
     values("polinetwork", {

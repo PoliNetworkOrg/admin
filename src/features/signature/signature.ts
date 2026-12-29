@@ -568,7 +568,9 @@ export function telegramHandle(value: string) {
 export function webUrl(value: string) {
   const text = value.trim()
   if (text === "" || /\s/.test(text) || text.length > LIMITS.url) return null
-  const withScheme = /^[a-z][a-z\d+.-]*:/i.test(text) ? text : `https://${text}`
+  // A dotted host followed by a port also matches the URI scheme syntax.
+  const hasPort = /^[a-z\d.-]+\.[a-z\d-]+:\d+(?:[/?#]|$)/i.test(text)
+  const withScheme = !hasPort && /^[a-z][a-z\d+.-]*:/i.test(text) ? text : `https://${text}`
   if (!URL.canParse(withScheme)) return null
   const url = new URL(withScheme)
   if ((url.protocol !== "https:" && url.protocol !== "http:") || !url.hostname.includes(".")) return null
