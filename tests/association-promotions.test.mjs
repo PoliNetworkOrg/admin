@@ -25,6 +25,12 @@ import {
   contentKey,
   editTarget,
   EMPTY_TARGET,
+  deliveredText,
+  deliveryNote,
+  deliveryStarted,
+  fitsTelegram,
+  needsCheck,
+  splitByBot,
 } from "../src/features/association-portal/portal-promotions.ts"
 import {
   isRepresentativePromotionCommand,
@@ -40,8 +46,10 @@ import {
   createPromotionService,
   groupRows,
   nextFreeAt,
+  pendingDelivery,
 } from "../src/features/association-portal/portal.fake-promotions.server.ts"
-import { createPortalFixture } from "../src/features/association-portal/portal.fake.server.ts"
+import { createPortalFixture, fakePortalPromotionsApi } from "../src/features/association-portal/portal.fake.server.ts"
+import { fakeSwitchesApi } from "../src/features/switches/switches.fake.server.ts"
 
 const DAY = 86_400_000
 const ALFA = "ad324998-e174-40f9-bf42-a8edb86a5b31"
@@ -435,6 +443,7 @@ void test("a withdrawn or rejected promotion frees its groups; the first free ti
     content: { targets: [{ kind: "courseAll", courseCode: 531 }], desiredAt: at(5) },
     resolution: { groups: [{ targetIndex: 0, telegramId: INFORMATICA, title: "Informatica" }] },
     scheduledAt: null,
+    deliveries: [],
     published: null,
   }
   const rows = (status) => groupRows([{ ...base, id: "a", status }], () => "Alfa")
@@ -494,8 +503,8 @@ void test("only the organizer and the co-organizers credited online promote an e
   assert.equal(offered(ending("2027-02-20T20:00:00Z"), "2027-02-20T19:59:00Z"), 2)
   assert.equal(offered(ending("2027-02-20T20:00:00Z"), "2027-02-20T20:00:00Z"), 0)
   const start = promotionFromEvent(event, now)
-  // With a poster the text is a caption: cut to 1024 characters, and the form says so.
-  assert.equal(start.text.length, 1024)
+  // With a poster the text is a caption: cut to what 1024 characters leave beside the link, and the form says so.
+  assert.equal(deliveredText(start).length, 1024)
   assert.equal(start.cut, true)
   assert.deepEqual(start.targets, [])
   assert.equal(start.desiredAt, "2027-02-17T18:00:00.000Z")
@@ -549,6 +558,18 @@ void test("every refusal a representative or reviewer can meet reads in Italian"
     "Unknown exam 054399",
     "Reactivate the association before approving",
     "The publication can't be before the approval",
+    "The message and its link are at most 4096 characters, or 1024 with a poster",
+    "The bot's posts are turned off",
+    "The bot posts only in Telegram groups, and none is confirmed",
+    "The bot can only post a poster uploaded through the portal",
+    "Schedule the promotion before its deadline",
+    "The promotion's deadline has passed",
+    "The promotion is not scheduled",
+    "Only a group the bot did not post in can be tried again",
+    "Only a group in doubt can be settled",
+    "The bot has already posted in a group, or may have: mark the promotion published instead",
+    "The bot is still posting, or a group has to be checked first",
+    "Leave out only groups the bot did not post in, and not every destination",
   ])
     assert.notEqual(portalSubmissionError(message, "fallback"), "fallback", message)
 })
@@ -674,7 +695,7 @@ void test("the suggested free date starts no earlier than the date a representat
 })
 
 /** The promotion service over a hand-made association and event, to try what the samples don't hold. */
-function lone({ status = "active", event = null, promotion = {} } = {}) {
+function lone({ status = "active", event = null, promotion = {}, bot } = {}) {
   const record = {
     id: ALFA,
     status,
@@ -696,6 +717,8 @@ function lone({ status = "active", event = null, promotion = {} } = {}) {
     content: content(),
     resolution: null,
     scheduledAt: null,
+    delivery: "manual",
+    deliveries: [],
     published: null,
     createdAt: at(-5),
     updatedAt: at(-5),
@@ -710,6 +733,7 @@ function lone({ status = "active", event = null, promotion = {} } = {}) {
       groups: [],
       event: async () => event,
       isUpload: () => false,
+      bot,
     },
     [stored]
   )
@@ -960,4 +984,254 @@ void test("a target's groups last until it names something else; a renamed group
   const saved = content({ targets: [exam(FONDINF)] })
   assert.equal(contentKey(saved), contentKey({ ...saved, targets: [exam({ ...FONDINF, title: "Rinominato" })] }))
   assert.notEqual(contentKey(saved), contentKey({ ...saved, targets: [exam(FONDINF, FONDINF_WA)] }))
+})
+
+// The bot's posts (backend#322): one sample per state, with the switch on unless said otherwise.
+const BOT = "3f6b1c2d-8e4a-4b5c-9d7e-1a2b3c4d5e"
+const [PENDING, SENDING, FAILED, UNKNOWN, MIXED] = ["10", "11", "12", "13", "14"].map((n) => BOT + n)
+const ANALISI = -1001234554321
+const MAGISTRALI = -1001234509002
+function botFixture(on = true) {
+  const f = createPortalFixture(operatorUser, "operator", { samples: true, botSamples: true, bot: () => on })
+  const reviewer = f.viewer(operatorUser, REVIEWER)
+  const get = (id, viewer = reviewer) => f.promotions.get(viewer, id)
+  return {
+    ...f,
+    reviewer,
+    get,
+    responsible: f.viewer(giulia, []),
+    beta: f.viewer(marco, []),
+    act: async (id, command, viewer = reviewer) =>
+      f.promotions.command(viewer, { id, revision: (await get(id)).revision, ...command }),
+  }
+}
+
+void test("a promotion is left to the bot only with its switch on and a Telegram group", async () => {
+  const off = botFixture(false)
+  assert.equal((await off.get(SCHEDULED)).canUseBot, false)
+  const bot = { action: "schedule", at: at(3), delivery: "bot" }
+  assert.equal(await refusal(off.act(SCHEDULED, bot)), "The bot's posts are turned off")
+  // By hand works as before, and is what an answer without a choice means.
+  await off.act(SCHEDULED, { action: "schedule", at: at(3) })
+  assert.equal((await off.get(SCHEDULED)).delivery, "manual")
+
+  const f = botFixture()
+  assert.equal((await f.get(SCHEDULED)).canUseBot, true)
+  assert.equal((await f.get(SCHEDULED, f.responsible)).canUseBot, false)
+  await f.act(SCHEDULED, bot)
+  const p = await f.get(SCHEDULED)
+  assert.equal(p.delivery, "bot")
+  assert.ok(p.deliveries.length > 0 && p.deliveries.every((d) => d.state === "pending"))
+  // Rescheduling by hand takes it back from the bot.
+  await f.act(SCHEDULED, { action: "schedule", at: at(3), delivery: "manual" })
+  assert.deepEqual((await f.get(SCHEDULED)).deliveries, [])
+
+  const channel = { targetIndex: 0, telegramId: null, title: "PoliAssociazioni" }
+  const onlyChannel = lone({ promotion: { status: "approved", resolution: { groups: [channel] } }, bot: () => true })
+  assert.equal(
+    await refusal(
+      onlyChannel.service.command(reviewerViewer, { ...bot, id: onlyChannel.stored.id, revision: 1, at: at(2) })
+    ),
+    "The bot posts only in Telegram groups, and none is confirmed"
+  )
+})
+
+void test("the bot stops at the promotion's deadline, retries included", async () => {
+  const deadlineAt = at(4)
+  const group = { targetIndex: 0, telegramId: INFORMATICA, title: "Informatica" }
+  const targets = [{ kind: "courseAll", courseCode: 531, groups: [] }]
+  const planned = (promotion) => lone({ promotion: { resolution: { groups: [group] }, ...promotion }, bot: () => true })
+  const schedule = async (when, delivery) => {
+    const { service, stored } = planned({ status: "approved", content: content({ targets, deadlineAt }) })
+    await service.command(reviewerViewer, { action: "schedule", id: stored.id, revision: 1, at: when, delivery })
+    return service.get(reviewerViewer, stored.id)
+  }
+  // At the deadline itself someone may still post by hand; the bot has no time left.
+  assert.equal(await refusal(schedule(deadlineAt, "bot")), "Schedule the promotion before its deadline")
+  assert.equal((await schedule(deadlineAt, "manual")).status, "scheduled")
+  const half = new Date(Date.parse(deadlineAt) - 1_800_000).toISOString()
+  assert.equal((await schedule(half, "bot")).deliveries[0].notAfter, deadlineAt)
+
+  const failed = (deadline) =>
+    planned({
+      status: "scheduled",
+      scheduledAt: at(-1),
+      delivery: "bot",
+      content: content({ targets, deadlineAt: deadline }),
+      deliveries: [
+        { ...pendingDelivery(INFORMATICA, at(-1), deadline, at(-1)), state: "failed", reason: "late", attempts: 1 },
+      ],
+    })
+  const retry = ({ service, stored }) =>
+    service.command(reviewerViewer, {
+      action: "retryDelivery",
+      id: stored.id,
+      revision: 1,
+      telegramIds: [INFORMATICA],
+    })
+  assert.equal(await refusal(retry(failed(at(-0.1)))), "The promotion's deadline has passed")
+  const soon = new Date(Date.now() + 600_000).toISOString()
+  const open = failed(soon)
+  await retry(open)
+  const [row] = (await open.service.get(reviewerViewer, open.stored.id)).deliveries
+  assert.deepEqual([row.state, row.reason, row.notAfter], ["pending", null, soon])
+})
+
+void test("a group in doubt can't be tried again before the reviewer says the message isn't there", async () => {
+  const f = botFixture()
+  const retry = { action: "retryDelivery", telegramIds: [MAGISTRALI] }
+  const settle = { action: "settleDelivery", telegramId: MAGISTRALI }
+  assert.equal(await refusal(f.act(UNKNOWN, retry)), "Only a group the bot did not post in can be tried again")
+  await f.act(UNKNOWN, { ...settle, posted: false, url: null })
+  assert.deepEqual(
+    (await f.get(UNKNOWN)).deliveries.map((d) => [d.state, d.reason]),
+    [["failed", "not_posted"]]
+  )
+  assert.equal(
+    await refusal(f.act(UNKNOWN, { ...settle, posted: true, url: null })),
+    "Only a group in doubt can be settled"
+  )
+  await f.act(UNKNOWN, retry)
+  assert.equal((await f.get(UNKNOWN)).deliveries[0].state, "pending")
+
+  // Found there, with nothing left to post by hand: the promotion is published.
+  const g = botFixture()
+  await g.act(UNKNOWN, { ...settle, posted: true, url: "https://t.me/c/1234509002/7" })
+  const p = await g.get(UNKNOWN)
+  assert.equal(p.status, "published")
+  assert.deepEqual(
+    p.published.links.map((l) => l.url),
+    ["https://t.me/c/1234509002/7"]
+  )
+})
+
+void test("once the bot has posted, or may have, a promotion is only marked published", async () => {
+  const f = botFixture()
+  const started = "The bot has already posted in a group, or may have: mark the promotion published instead"
+  for (const id of [SENDING, UNKNOWN, MIXED]) {
+    assert.equal(deliveryStarted(await f.get(id)), true)
+    assert.equal(await refusal(f.act(id, { action: "reject", reason: "No" })), started)
+    assert.equal(await refusal(f.act(id, { action: "schedule", at: at(3) })), started)
+  }
+  assert.equal(await refusal(f.act(MIXED, { action: "withdraw", reason: "" }, f.responsible)), started)
+  assert.equal((await f.get(MIXED, f.responsible)).canWithdraw, false)
+  const publish = { action: "markPublished", at: at(0), links: [] }
+  for (const id of [SENDING, UNKNOWN])
+    assert.equal(await refusal(f.act(id, publish)), "The bot is still posting, or a group has to be checked first")
+  // Nothing posted yet: still open.
+  await f.act(PENDING, { action: "withdraw", reason: "" }, f.responsible)
+  assert.equal((await f.get(PENDING)).status, "withdrawn")
+})
+
+void test("marking a mixed promotion published asks only for what was posted by hand", async () => {
+  const f = botFixture()
+  assert.deepEqual(splitByBot(await f.get(MIXED)), {
+    bot: ["PoliNetwork · Matricole Triennali"],
+    byHand: ["Triennali PoliMi · WhatsApp", "PoliAssociazioni"],
+  })
+  const publish = { action: "markPublished", at: at(0) }
+  assert.equal(
+    await refusal(f.act(MIXED, { ...publish, links: [{ resolutionIndex: 1, url: null }] })),
+    "Give one link for each confirmed group"
+  )
+  await f.act(MIXED, { ...publish, links: [1, 2].map((resolutionIndex) => ({ resolutionIndex, url: null })) })
+  assert.deepEqual(
+    (await f.get(MIXED)).published.links.map((l) => l.url),
+    ["https://t.me/c/1234509003/1904", null, null]
+  )
+})
+
+void test("a group the bot can't post in is left out, and is free again", async () => {
+  const f = botFixture()
+  const publish = { action: "markPublished", at: at(0) }
+  const channel = { resolutionIndex: 1, url: null }
+  const wrong = "Leave out only groups the bot did not post in, and not every destination"
+  assert.equal(await refusal(f.act(FAILED, { ...publish, links: [], notPosted: [0, 1] })), wrong)
+  assert.equal(
+    await refusal(f.act(FAILED, { ...publish, links: [{ resolutionIndex: 0, url: null }], notPosted: [1] })),
+    wrong
+  )
+  assert.equal(await refusal(f.act(MIXED, { ...publish, links: [channel], notPosted: [0] })), wrong)
+  const holds = async () =>
+    groupRows(await f.promotions.all(), () => "").some((r) => r.promotionId === FAILED && r.id === ANALISI)
+  assert.equal(await holds(), true)
+  await f.act(FAILED, { ...publish, links: [channel], notPosted: [0] })
+  const p = await f.get(FAILED)
+  assert.deepEqual(
+    p.published.links.map((l) => l.title),
+    ["PoliAssociazioni"]
+  )
+  assert.equal(needsCheck(p), false)
+  assert.equal(await holds(), false)
+})
+
+void test("representatives see where it was posted, never what went wrong", async () => {
+  const f = botFixture()
+  for (const [id, viewer] of [
+    [MIXED, f.responsible],
+    [SENDING, f.responsible],
+    [FAILED, f.beta],
+    [UNKNOWN, f.beta],
+  ]) {
+    const p = await f.get(id, viewer)
+    assert.deepEqual([p.deliveries, p.deliveryIssues], [[], { failed: 0, unknown: 0 }])
+    assert.equal(JSON.stringify(p).includes("no_answer") || JSON.stringify(p).includes("not_in_group"), false)
+  }
+  assert.deepEqual(
+    (await f.get(SENDING, f.responsible)).posts.map((post) => [post.posted, post.link]),
+    [
+      [true, "https://t.me/c/1234500514/771"],
+      [false, null],
+    ]
+  )
+  assert.equal(
+    await refusal(f.act(FAILED, { action: "retryDelivery", telegramIds: [ANALISI] }, f.beta)).then(Boolean),
+    true
+  )
+  for (const action of ["retryDelivery", "settleDelivery"]) assert.ok(reviewerPromotionActions.includes(action))
+})
+
+void test("what needs a check comes after the submitted ones; the bot at work isn't late", async () => {
+  const f = botFixture()
+  const get = async (id) => ({ ...(await f.get(id)) })
+  const [failed, unknown, sending, mixed] = await Promise.all([FAILED, UNKNOWN, SENDING, MIXED].map(get))
+  assert.deepEqual([failed, unknown, sending, mixed].map(needsCheck), [true, true, false, false])
+  assert.deepEqual(
+    [sending, mixed].map((p) => isOverdue(p)),
+    [false, true]
+  )
+  const submitted = await get(SUBMITTED)
+  assert.deepEqual(
+    sortQueue([sending, mixed, failed, submitted]).map((p) => p.id),
+    [SUBMITTED, FAILED, MIXED, SENDING]
+  )
+})
+
+void test("the bot's reasons read as sentences, and the link counts in the message's length", () => {
+  assert.equal(
+    deliveryNote({ state: "failed", reason: "rate_limited" }),
+    "Il bot non è riuscito a inviare in quel momento."
+  )
+  assert.match(deliveryNote({ state: "pending", reason: "offline" }), /Riprova da solo\.$/)
+  assert.equal(deliveryNote({ state: "failed", reason: "something_new" }), "Il bot non è riuscito a pubblicare.")
+  assert.equal(deliveryNote({ state: "sent", reason: null }), null)
+  assert.match(deliveryNote({ state: "unknown", reason: "no_answer" }), /potrebbe essere nel gruppo/)
+  const link = "https://example.org"
+  const poster = "https://example.org/locandina.png"
+  assert.equal(fitsTelegram({ text: "x".repeat(1024 - link.length - 1), link, poster }), true)
+  assert.equal(fitsTelegram({ text: "x".repeat(1024 - link.length), link, poster }), false)
+  assert.equal(fitsTelegram({ text: "x".repeat(1024), link: null, poster }), true)
+})
+
+void test("agent mode's bot follows the Switches page", async () => {
+  const switches = fakeSwitchesApi({ sub: "sample-admin", name: "Ada Admin" })
+  const promotions = fakePortalPromotionsApi(operatorUser, REVIEWER, "operator")
+  const flip = (on) =>
+    switches.set({ name: "association-promotions-bot", on, expected: !on, reason: "Prova in anteprima." })
+  const canUseBot = async () => (await promotions.get({ id: SCHEDULED })).canUseBot
+  const { on } = (await switches.list()).find((s) => s.name === "association-promotions-bot")
+  await flip(!on)
+  assert.equal(await canUseBot(), !on)
+  await flip(on)
+  assert.equal(await canUseBot(), on)
 })

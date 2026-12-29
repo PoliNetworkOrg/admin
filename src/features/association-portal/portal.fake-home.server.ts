@@ -220,6 +220,14 @@ export function createHomeService(
             promotionsOverdue: reviewing.filter(
               (p) => p.status === "scheduled" && !!p.scheduledAt && Date.parse(p.scheduledAt) < now
             ).length,
+            // A group the bot did not post in, or may have: once published, only the doubtful ones need a look.
+            promotionsToCheck: reviewing.filter((p) =>
+              p.deliveries.some(
+                (d) =>
+                  (p.status === "scheduled" && (d.state === "failed" || d.state === "unknown")) ||
+                  (p.status === "published" && d.state === "unknown")
+              )
+            ).length,
           }
         : null
       if (!v.operator) return { items, counters: promotionCounters }

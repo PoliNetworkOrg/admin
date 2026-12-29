@@ -699,7 +699,8 @@ export const creditSanctionInputSchema = z.object({
 
 // Promotion requests (the backend's `associationPromotions` router): RRI reg. 4 art. 7. An association asks
 // PoliNetwork to post a message in its channels and groups, choosing the groups if it wants; a reviewer
-// (`associations:promotions:review`) confirms them, schedules it and marks it published once posted by hand.
+// (`associations:promotions:review`) confirms them, schedules it, then the bot posts it in its Telegram groups
+// (backend#322) or the reviewer posts it by hand, and marks it published.
 type PromotionsOutput = ApiOutput["associationPromotions"]
 type PromotionsInput = ApiInput["associationPromotions"]
 /** `transitions`: internal notes only for reviewers, and the lists leave the history out. */
@@ -723,6 +724,12 @@ export type PromotionTargetGroup = Extract<PromotionTarget, { kind: "courseAll" 
  */
 export type PromotionGroupChoice = NonNullable<Promotion["resolution"]>["groups"][number]
 export type PromotionTransition = Promotion["transitions"][number]
+/** Who posts a scheduled promotion: a person, or the bot in the Telegram groups. */
+export type PromotionDeliveryMode = Promotion["delivery"]
+/** What happened in one of the bot's groups; only reviewers receive them. */
+export type PromotionDelivery = Promotion["deliveries"][number]
+export type PromotionDeliveryState = PromotionDelivery["state"]
+export type PromotionDeliveryReason = NonNullable<PromotionDelivery["reason"]>
 /** With credits on (backend#280): the estimate, and the final cost once approved. */
 export type PromotionCost = NonNullable<Promotion["cost"]>
 export type CreditBreakdown = PromotionCost["breakdown"][number]
@@ -867,14 +874,37 @@ export const promotionCommandSchema = z.discriminatedUnion("action", [
       .default([]),
   }),
   z.object({ ...promotionBase, action: z.literal("reject"), reason }),
-  z.object({ ...promotionBase, action: z.literal("schedule"), at: promotionInstant }),
+  z.object({
+    ...promotionBase,
+    action: z.literal("schedule"),
+    at: promotionInstant,
+    /** "bot" (backend#322): the bot posts in the Telegram groups at that time. Without it, by hand. */
+    delivery: z.enum(everyMember<PromotionDeliveryMode>()(["manual", "bot"])).optional(),
+  }),
+  /** The bot tries again, now, in groups it did not post in. */
+  z.object({
+    ...promotionBase,
+    action: z.literal("retryDelivery"),
+    telegramIds: z.array(z.number().int()).min(1).max(MAX_CONFIRMED_GROUPS),
+  }),
+  /** The bot never answered: the reviewer looked in the group and says whether the message is there. */
+  z.object({
+    ...promotionBase,
+    action: z.literal("settleDelivery"),
+    telegramId: z.number().int(),
+    posted: z.boolean(),
+    url: httpUrl.nullable().optional(),
+  }),
   z.object({
     ...promotionBase,
     action: z.literal("markPublished"),
     at: promotionInstant,
+    /** One for each confirmed destination; the groups the bot posted in may be left out. */
     links: z
       .array(z.object({ resolutionIndex: z.number().int().nonnegative(), url: httpUrl.nullable() }))
       .max(MAX_CONFIRMED_GROUPS),
+    /** By `resolutionIndex`: groups the bot did not post in, and nobody will. They leave the publication and are free. */
+    notPosted: z.array(z.number().int().nonnegative()).max(MAX_CONFIRMED_GROUPS).optional(),
   }),
 ]) satisfies z.ZodType<PromotionsInput["command"]>
 /** Commands a representative sends (`changePortalPromotion`); a comment from them is never internal. */
@@ -891,6 +921,8 @@ export const reviewerPromotionActions = [
   "approve",
   "reject",
   "schedule",
+  "retryDelivery",
+  "settleDelivery",
   "markPublished",
 ] as const satisfies readonly PromotionAction[]
 type PromotionAction = PromotionCommand["action"]

@@ -37,6 +37,7 @@ import {
   type TargetDraft,
   targetDraft,
   targetFromDraft,
+  deliveredText,
   textLimit,
 } from "./portal-promotions"
 import { TextField, useSubmission } from "./portal-ui"
@@ -422,6 +423,9 @@ export function PromotionDialog({
   const limit = textLimit(value.poster)
   const length = value.text.trim().length
   const tooLong = length > limit
+  // Telegram counts the link too: a draft may wait, a request can't be sent like this.
+  const delivered = deliveredText({ text: value.text.trim(), link: value.link.trim() || null }).length
+  const tooLongWithLink = delivered > limit
   const dirty =
     associationId !== initialAssociation ||
     value.title !== initial.title ||
@@ -446,6 +450,8 @@ export function PromotionDialog({
           ? `Con la locandina il testo è al massimo ${PROMOTION_CAPTION_MAX} caratteri: accorcialo o togli la locandina.`
           : `Il testo è al massimo ${PROMOTION_TEXT_MAX} caratteri.`
       )
+    if (sending && tooLongWithLink)
+      throw new Error(`Testo e link insieme sono al massimo ${limit} caratteri: accorcia il testo.`)
     if (!targets.length) throw new Error("Aggiungi almeno un destinatario.")
     const chosen = targets.map((target, index) => targetFromDraft(target, index + 1))
     const missing = chosen.find((result) => result.error !== null)
@@ -636,7 +642,7 @@ export function PromotionDialog({
           onChange={(next) => set("text", next)}
           multiline
           maxLength={PROMOTION_TEXT_MAX}
-          hint={`${length}/${limit} caratteri. ${
+          hint={`${delivered}/${limit} caratteri${delivered > length ? ", link compreso" : ""}. ${
             value.poster
               ? "Con la locandina il testo diventa la didascalia della foto, che Telegram limita a 1024 caratteri."
               : "Il messaggio così come sarà pubblicato."
@@ -646,7 +652,9 @@ export function PromotionDialog({
               ? value.poster
                 ? `${length}/${limit} caratteri: con la locandina il testo diventa la didascalia della foto, che Telegram limita a ${PROMOTION_CAPTION_MAX} caratteri. Accorcialo o togli la locandina.`
                 : `${length}/${limit} caratteri: accorcia il testo.`
-              : undefined
+              : tooLongWithLink
+                ? `${delivered}/${limit} caratteri, link compreso: per inviare la richiesta accorcia il testo${value.poster ? " o togli la locandina" : ""}.`
+                : undefined
           }
         />
         <TextField

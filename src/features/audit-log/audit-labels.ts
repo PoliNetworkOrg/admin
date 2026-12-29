@@ -348,6 +348,8 @@ const PROMOTION_COMMANDS = new Map([
   ["approve", "Approved promotion"],
   ["reject", "Rejected promotion"],
   ["schedule", "Scheduled promotion"],
+  ["retryDelivery", "Asked the bot to post a promotion again"],
+  ["settleDelivery", "Checked a promotion's post by the bot"],
   ["markPublished", "Marked promotion published"],
 ])
 const COMMANDS_BY_PROCEDURE = new Map([

@@ -122,6 +122,31 @@ const SAMPLES: readonly Sample[] = [
           },
         }),
   },
+  // Read by the same samples; `AGENT_PROMOTIONS_BOT=off` starts it off.
+  {
+    name: "association-promotions-bot",
+    title: "Association promotions posted by the bot",
+    description:
+      "A reviewer who schedules a promotion can let the bot post it in its Telegram groups at the scheduled time, and sees what happened in each. Off, no one can choose the bot and nothing is posted, not even the promotions already scheduled: turning it off stops one between a group and the next.",
+    default: false,
+    deletes: false,
+    permanent: true,
+    reviewBy: null,
+    waitsFor:
+      "The bot in use must answer postPromotion (telegram#177): an older one never does, and every group would need a check. Start with one promotion in one group, checked by hand.",
+    issue: "https://github.com/PoliNetworkOrg/backend/issues/322",
+    ...(process.env.AGENT_PROMOTIONS_BOT === "off"
+      ? { on: false, changed: null }
+      : {
+          on: true,
+          changed: {
+            at: new Date("2026-12-29T19:30:00Z"),
+            bySub: "sample-andrea-valli",
+            byName: "Andrea Valli",
+            reason: "First promotion posted and checked in one group.",
+          },
+        }),
+  },
 ]
 
 const state = SAMPLES.map((sample) => ({ ...sample }))

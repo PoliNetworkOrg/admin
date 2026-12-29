@@ -308,6 +308,15 @@ void test("agent mode: approvers get the counters, each as its queue's «Da valu
   assert.equal((await load(fixture.viewer(user, ["admin:access"]))).counters, null)
 })
 
+void test("agent mode: only a promotions reviewer counts what the bot left to check", async () => {
+  const f = createPortalFixture(user, "operator", { samples: true, botSamples: true, bot: () => true })
+  const reviewing = await f.home.home(f.viewer(user, ["admin:access", "associations:promotions:review"]))
+  // One group the bot did not post in, one in doubt.
+  assert.equal(reviewing.counters.promotionsToCheck, 2)
+  const approver = await f.home.home(f.viewer(user, OPERATOR))
+  assert.equal(Object.hasOwn(approver.counters, "promotionsToCheck"), false)
+})
+
 void test("«Da valutare» leaves out what no one can decide yet, as the counters do", () => {
   const association = (id, fields = {}) => ({ id, status: "active", registered: true, ...fields })
   const request = (associationId, fields = {}) => ({ associationId, kind: "content", status: "submitted", ...fields })

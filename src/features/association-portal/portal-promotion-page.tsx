@@ -1,6 +1,6 @@
 import { Link, useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
-import { CalendarDays, ExternalLink, Megaphone, Plus } from "lucide-react"
+import { CalendarDays, Megaphone, Plus } from "lucide-react"
 import { useState } from "react"
 
 import {
@@ -34,6 +34,7 @@ import { PromotionCostPanel } from "./portal-credits-ui"
 import { formatMoment } from "./portal-dates"
 import { parseForm } from "./portal-form"
 import { PortalMedia } from "./portal-media"
+import { DeliveryState, DeliverySummary, MessageLink, SettleDialog, startedReason } from "./portal-promotion-delivery"
 import { EMPTY_PROMOTION, PromotionDialog } from "./portal-promotion-form"
 import { GroupNotes, UnlinkedNote } from "./portal-promotion-groups"
 import { ApproveDialog, PublishedDialog, ScheduleDialog } from "./portal-promotion-review"
@@ -41,11 +42,14 @@ import {
   chosenGroups,
   confirmedGroup,
   confirmGroup,
+  deliveryInDoubt,
   describeTarget,
   earliestDesiredAt,
   groupKey,
   isOverdue,
   namesGroups,
+  needsCheck,
+  postedByBot,
   publishedLink,
   PROMOTION_QUEUE_STATUSES,
   PROMOTION_RULES_URL,
@@ -61,6 +65,7 @@ import {
   type CreditAccount,
   type CreditRules,
   type Promotion,
+  type PromotionDelivery,
   promotionCommandSchema,
   type PromotionCommand,
   type PromotionStatus,
@@ -76,6 +81,12 @@ type Action = PromotionCommand extends infer T
   : never
 
 export function PromotionStatusBadge({ promotion, className }: { promotion: Promotion; className?: string }) {
+  if (needsCheck(promotion))
+    return (
+      <PortalBadge tone="warning" className={className}>
+        Da controllare
+      </PortalBadge>
+    )
   if (isOverdue(promotion))
     return (
       <PortalBadge tone="warning" className={className}>
@@ -266,6 +277,7 @@ type Dialog =
   | { kind: "approve" }
   | { kind: "schedule" }
   | { kind: "published" }
+  | { kind: "settle"; delivery: PromotionDelivery }
   | { kind: "reason"; action: "requestChanges" | "reject" | "withdraw"; initial?: string }
 
 const reasonDialogs = {
@@ -346,12 +358,15 @@ export function PromotionPage({
       },
     })
   }
+  async function reload() {
+    await router.invalidate({ sync: true })
+    if (router.state.matches.some((match) => match.status === "error" || match.status === "notFound"))
+      throw new Error("Impossibile ricaricare la richiesta.")
+  }
   async function run(action: Action, done: string) {
     await send(action)
     try {
-      await router.invalidate({ sync: true })
-      if (router.state.matches.some((match) => match.status === "error" || match.status === "notFound"))
-        throw new Error("Impossibile ricaricare la richiesta.")
+      await reload()
     } catch (error) {
       console.error(error)
       appToast.warning(
@@ -361,6 +376,17 @@ export function PromotionPage({
     }
     appToast.success(done)
   }
+  /** What the bot does reaches the page only when it is read again. */
+  async function refresh() {
+    try {
+      await reload()
+    } catch (error) {
+      console.error(error)
+      appToast.error("Non è stato possibile aggiornare la pagina. Riprova.")
+    }
+  }
+  const retry = (telegramIds: number[]) =>
+    run({ action: "retryDelivery", telegramIds }, "Il bot riprova entro pochi minuti.")
   const c = p.content
   const groups = p.resolution?.groups ?? []
   const unlinked = new Set(p.unlinkedGroups.map((group) => `${group.targetIndex}:${groupKey(group)}`))
@@ -375,6 +401,10 @@ export function PromotionPage({
   const overBalance =
     p.canSubmit && !!p.cost && !!credits?.account && affordability(p.cost.breakdown, credits.account).over
   const programme = p.reviewer && (p.status === "approved" || p.status === "scheduled")
+  // Once the bot has begun, the promotion can only be marked published.
+  const started = startedReason(p)
+  const byBot = p.status === "scheduled" && p.delivery === "bot"
+  const canReject = p.reviewer && !started && ["submitted", "approved", "scheduled"].includes(p.status)
   return (
     <>
       {/* Reviewers come from the queue; representatives from the association's Promozioni tab. */}
@@ -440,14 +470,18 @@ export function PromotionPage({
                 )}
                 {programme && (
                   <>
-                    <Button
-                      variant={p.status === "approved" ? "default" : "outline"}
-                      onClick={() => setDialog({ kind: "schedule" })}
-                    >
-                      {p.status === "scheduled" ? "Riprogramma" : "Programma"}
-                    </Button>
+                    {!started && (
+                      <Button
+                        variant={p.status === "approved" ? "default" : "outline"}
+                        onClick={() => setDialog({ kind: "schedule" })}
+                      >
+                        {p.status === "scheduled" ? "Riprogramma" : "Programma"}
+                      </Button>
+                    )}
                     <Button
                       variant={p.status === "scheduled" ? "default" : "outline"}
+                      // The panel of the destinations says what it waits for.
+                      disabled={deliveryInDoubt(p)}
                       onClick={() => setDialog({ kind: "published" })}
                     >
                       Segna come pubblicata
@@ -523,6 +557,7 @@ export function PromotionPage({
             <h2 id="promotion-targets" className="font-medium">
               Destinatari
             </h2>
+            {p.reviewer && <DeliverySummary promotion={p} onRetry={retry} onRefresh={refresh} />}
             <ul className="divide-y divide-(--pn-line)">
               {c.targets.map((target, index) => {
                 // Before an approval, the groups the association chose.
@@ -539,6 +574,15 @@ export function PromotionPage({
                         {listed.map((group) => {
                           const ref = confirmedGroup(group)
                           const link = groups.length ? publishedLink(p.published, group) : null
+                          const post =
+                            groups.length > 0 && postedByBot(c.targets, group)
+                              ? p.posts.find((candidate) => candidate.telegramId === group.telegramId)
+                              : undefined
+                          const delivery =
+                            post && p.deliveries.find((candidate) => candidate.telegramId === post.telegramId)
+                          // Once published, only a group in doubt still asks for something.
+                          const shown = byBot || delivery?.state === "unknown" ? delivery : undefined
+                          const messageUrl = link?.url ?? (shown ? null : post?.link)
                           return (
                             <li
                               key={ref ? groupKey(ref) : `title:${group.title}`}
@@ -547,15 +591,31 @@ export function PromotionPage({
                               {ref && <PlatformGlyph platform={ref.platform} className="mt-0.5 size-3.5" />}
                               <span className="min-w-0">
                                 {ref ? group.title : `Canale: ${group.title}`}
-                                {link?.url && (
+                                {byBot && !p.reviewer && post?.posted && " · pubblicato"}
+                                {messageUrl && (
                                   <>
                                     {" · "}
-                                    <a href={link.url} target="_blank" rel="noreferrer" className={inlineLink}>
-                                      messaggio <ExternalLink className="inline size-3" aria-hidden />
-                                    </a>
+                                    <MessageLink url={messageUrl} />
                                   </>
                                 )}
-                                {p.status !== "published" && (
+                                {p.published && post && !link && " · non pubblicato qui"}
+                                {byBot && p.reviewer && !post && " · da pubblicare a mano"}
+                                {shown && (
+                                  <DeliveryState
+                                    promotion={p}
+                                    delivery={shown}
+                                    actions={
+                                      index ===
+                                      groups.find(
+                                        (other) =>
+                                          other.telegramId === shown.telegramId && postedByBot(c.targets, other)
+                                      )?.targetIndex
+                                    }
+                                    onRetry={retry}
+                                    onSettle={(chosen) => setDialog({ kind: "settle", delivery: chosen })}
+                                  />
+                                )}
+                                {p.status !== "published" && !(byBot && p.reviewer) && (
                                   <GroupNotes group={ref}>
                                     {!groups.length && ref && unlinked.has(`${index}:${groupKey(ref)}`) && (
                                       <UnlinkedNote />
@@ -665,7 +725,13 @@ export function PromotionPage({
               ))}
             </ol>
           </section>
-          {(p.canWithdraw || (p.reviewer && ["submitted", "approved", "scheduled"].includes(p.status))) && (
+          {started && (
+            <section className={panelClass} aria-label="Chiudi la richiesta">
+              <h2 className="font-medium">Chiudi la richiesta</h2>
+              <p className="text-sm text-(--pn-fg-muted)">{started}</p>
+            </section>
+          )}
+          {(p.canWithdraw || canReject) && (
             <section className={panelClass} aria-label="Chiudi la richiesta">
               <h2 className="font-medium">Chiudi la richiesta</h2>
               <p className="text-sm text-(--pn-fg-muted)">
@@ -681,7 +747,7 @@ export function PromotionPage({
                     Ritira richiesta
                   </Button>
                 )}
-                {p.reviewer && ["submitted", "approved", "scheduled"].includes(p.status) && (
+                {canReject && (
                   <Button
                     variant="outline"
                     className={buttonTones.dangerOutline}
@@ -755,15 +821,33 @@ export function PromotionPage({
         <ScheduleDialog
           promotion={p}
           onClose={() => setDialog(null)}
-          onSchedule={(at) => run({ action: "schedule", at }, "Promozione programmata.")}
+          onSchedule={(at, delivery) =>
+            // By hand is what the backend does when nothing is said.
+            run({ action: "schedule", at, ...(delivery === "bot" && { delivery }) }, "Promozione programmata.")
+          }
         />
       )}
       {dialog?.kind === "published" && (
         <PublishedDialog
           promotion={p}
           onClose={() => setDialog(null)}
-          onPublished={(at, links) =>
-            run({ action: "markPublished", at, links }, "Promozione segnata come pubblicata.")
+          onPublished={(at, links, notPosted) =>
+            run(
+              { action: "markPublished", at, links, ...(notPosted.length && { notPosted }) },
+              "Promozione segnata come pubblicata."
+            )
+          }
+        />
+      )}
+      {dialog?.kind === "settle" && (
+        <SettleDialog
+          delivery={dialog.delivery}
+          onClose={() => setDialog(null)}
+          onSettle={(posted, url) =>
+            run(
+              { action: "settleDelivery", telegramId: dialog.delivery.telegramId, posted, url },
+              posted ? "Gruppo segnato come pubblicato." : "Ora puoi far riprovare il bot in questo gruppo."
+            )
           }
         />
       )}

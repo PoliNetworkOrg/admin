@@ -351,6 +351,48 @@ const messages = new Map([
   ["The publication time cannot be in the future", "La data di pubblicazione non può essere nel futuro."],
   ["The publication can't be before the approval", "La pubblicazione non può essere prima dell’approvazione."],
   ["Give one link for each confirmed group", "Indica un link (o nessuno) per ogni gruppo confermato."],
+  // Posts by the bot (backend#322).
+  [
+    "The message and its link are at most 4096 characters, or 1024 with a poster",
+    "Testo e link insieme sono troppo lunghi per un messaggio: al massimo 4096 caratteri, 1024 con la locandina. Accorcia il testo.",
+  ],
+  [
+    "The bot's posts are turned off",
+    "La pubblicazione con il bot è spenta: ricarica la pagina e programma la promozione a mano.",
+  ],
+  [
+    "The bot posts only in Telegram groups, and none is confirmed",
+    "Il bot pubblica solo nei gruppi Telegram, e qui non ne è confermato nessuno: programma la promozione a mano.",
+  ],
+  [
+    "The bot can only post a poster uploaded through the portal",
+    "Il bot può pubblicare solo una locandina caricata dal portale: programma la promozione a mano.",
+  ],
+  [
+    "The bot has already posted in a group, or may have: mark the promotion published instead",
+    "Il bot ha già pubblicato in un gruppo, o potrebbe averlo fatto: la richiesta si può solo segnare come pubblicata.",
+  ],
+  ["The promotion is not scheduled", "La promozione non è più programmata. Ricarica la pagina."],
+  [
+    "Only a group the bot did not post in can be tried again",
+    "Si può riprovare solo in un gruppo in cui il bot non ha pubblicato. Ricarica la pagina.",
+  ],
+  [
+    "The promotion's deadline has passed",
+    "La scadenza della promozione è passata: il bot non può più pubblicarla. Segna la promozione come pubblicata.",
+  ],
+  [
+    "Only a group in doubt can be settled",
+    "Questo gruppo non è più da verificare: nel frattempo il suo stato è cambiato. Ricarica la pagina.",
+  ],
+  [
+    "The bot is still posting, or a group has to be checked first",
+    "Il bot sta ancora pubblicando, o c’è un gruppo da verificare: aspetta o verificalo, poi segna la promozione come pubblicata.",
+  ],
+  [
+    "Leave out only groups the bot did not post in, and not every destination",
+    "Si possono lasciare fuori solo i gruppi in cui il bot non ha pubblicato, e non tutti i destinatari.",
+  ],
   // Promotion credits (backend#280).
   [
     "Not enough credits for this request",

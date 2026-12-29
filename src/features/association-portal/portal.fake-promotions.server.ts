@@ -3,12 +3,19 @@
 // event copy in `portal.fake-events.server.ts`. Notifications are only logged.
 
 import { randomUUID } from "node:crypto"
-import { isDeepStrictEqual } from "node:util"
 
 import { TRPCError } from "@trpc/server"
 
 import { degreeCodes } from "./portal-courses.ts"
-import { chosenGroups, confirmedGroup, contentKey, type GroupRef, groupKey } from "./portal-promotions.ts"
+import {
+  chosenGroups,
+  confirmedGroup,
+  contentKey,
+  fitsTelegram,
+  type GroupRef,
+  groupKey,
+  postedByBot,
+} from "./portal-promotions.ts"
 import {
   type CatalogueCourse,
   MAX_PROMOTION_GROUPS,
@@ -19,6 +26,8 @@ import {
   type Promotion,
   type PromotionCommand,
   type PromotionContent,
+  type PromotionDelivery,
+  type PromotionDeliveryMode,
   type PromotionExam,
   type PromotionFoundGroup,
   type PromotionFreeDate,
@@ -51,11 +60,20 @@ export type StoredPromotion = {
   content: PromotionContent
   resolution: { groups: PromotionGroupChoice[] } | null
   scheduledAt: string | null
+  delivery: PromotionDeliveryMode
+  /** With `delivery: "bot"`, the state of each Telegram group. */
+  deliveries: StoredDelivery[]
   published: Promotion["published"]
   createdAt: string
   updatedAt: string
   transitions: (PromotionTransition & { actorSub: string })[]
 }
+
+/**
+ * A Telegram group's row, without its title. `askedAt`: when the bot was last asked to post there. `postAt`: when it is
+ * planned, as the 15-day rule counts it.
+ */
+export type StoredDelivery = Omit<PromotionDelivery, "title"> & { askedAt: string | null; postAt: string }
 
 /** A Polimi exam of the newest loaded academic year not after the current one, with the courses whose tracks include it (`polimi_track_exams`). */
 export type SampleExam = PromotionExam & { courses: number[] }
@@ -97,6 +115,43 @@ const mayHoldGroup = (target: PromotionTarget) => isGroupTarget(target) || targe
 const BEFORE_PUBLICATION: PromotionStatus[] = ["draft", "submitted", "changes_requested", "approved", "scheduled"]
 const EDITABLE: PromotionStatus[] = ["draft", "changes_requested"]
 const HOLDS_GROUPS: PromotionStatus[] = ["approved", "scheduled", "published"]
+const TOO_LONG = "The message and its link are at most 4096 characters, or 1024 with a poster"
+const DEADLINE = "Schedule the promotion before its deadline"
+const BOT_OFF = "The bot's posts are turned off"
+
+// The bot's posts (backend#322, `promotion-delivery.ts`). There is no bot here: a group waits until the samples or a
+// reviewer say otherwise.
+const HOUR = 3_600_000
+/** Posted from `at`, for an hour or until the promotion's deadline, whichever comes first. */
+const postWindow = (at: string, deadlineAt: string | null) => {
+  const end = Date.parse(at) + HOUR
+  return { postAt: at, notAfter: new Date(deadlineAt ? Math.min(end, Date.parse(deadlineAt)) : end).toISOString() }
+}
+export const pendingDelivery = (
+  telegramId: number,
+  at: string,
+  deadlineAt: string | null,
+  now: string
+): StoredDelivery => ({
+  telegramId,
+  state: "pending",
+  attempts: 0,
+  askedAt: null,
+  messageId: null,
+  link: null,
+  reason: null,
+  ...postWindow(at, deadlineAt),
+  updatedAt: now,
+})
+const inDoubt = (d: StoredDelivery) => d.state === "sending" || d.state === "unknown"
+const mayBePosted = (d: StoredDelivery) => d.state === "sent" || inDoubt(d)
+const deliveryStarted = (p: Pick<StoredPromotion, "deliveries">) => p.deliveries.some(mayBePosted)
+/** Nothing more will be posted: the groups still waiting are closed. */
+function cancelPending(p: StoredPromotion, now: string) {
+  p.deliveries = p.deliveries.map((d) =>
+    d.state === "pending" ? { ...d, state: "failed", reason: "cancelled", updatedAt: now } : d
+  )
+}
 
 /** When a promotion is (or was) in its groups: published, else scheduled, else desired. */
 export const effectiveAt = (p: Pick<StoredPromotion, "published" | "scheduledAt" | "content">) =>
@@ -108,17 +163,29 @@ export function groupRows(promotions: readonly StoredPromotion[], associationNam
   for (const p of promotions) {
     if (!HOLDS_GROUPS.includes(p.status) || !p.resolution) continue
     const seen = new Set<string>()
+    // Once published, only the groups it is in: an association that ended halfway leaves the rest free.
+    const published =
+      p.published &&
+      new Set(
+        p.published.links.flatMap((link) => {
+          const group = confirmedGroup(link)
+          return group ? [groupKey(group)] : []
+        })
+      )
     for (const choice of p.resolution.groups) {
       const target = p.content.targets[choice.targetIndex]
       const group = confirmedGroup(choice)
       if (!target || !mayHoldGroup(target) || !group || seen.has(groupKey(group))) continue
+      if (published && !published.has(groupKey(group))) continue
       seen.add(groupKey(group))
+      // The bot's own time where it posts, or may have.
+      const row = p.deliveries.find((d) => d.telegramId === choice.telegramId && d.state !== "failed")
       rows.push({
         ...group,
         promotionId: p.id,
         title: choice.title,
         associationName: associationName(p.associationId),
-        at: effectiveAt(p),
+        at: row?.postAt ?? effectiveAt(p),
       })
     }
   }
@@ -215,6 +282,39 @@ function isLinkedToTarget(
   }
 }
 
+type Confirmed = PromotionGroupChoice & { delivery: StoredDelivery | null }
+/** The confirmed destinations, each with the bot's row for it: none for the ones by hand. */
+const destinations = (p: StoredPromotion): Confirmed[] =>
+  (p.resolution?.groups ?? []).map((choice) => ({
+    ...choice,
+    delivery: postedByBot(p.content.targets, choice)
+      ? (p.deliveries.find((d) => d.telegramId === choice.telegramId) ?? null)
+      : null,
+  }))
+const isPosted = ({ delivery }: Confirmed) => delivery?.state === "sent"
+/** Where the bot posted, or may have, as a publication: its time is the last one's. */
+function publishedByBot(p: StoredPromotion): Promotion["published"] {
+  const last = p.deliveries
+    .flatMap((d) => (mayBePosted(d) && d.askedAt ? [d.askedAt] : []))
+    .sort()
+    .at(-1)
+  if (!last) return null
+  return {
+    at: last,
+    links: destinations(p).flatMap(({ delivery, targetIndex: _, ...group }) =>
+      delivery && mayBePosted(delivery) ? [{ ...group, url: delivery.link }] : []
+    ),
+  }
+}
+/** The groups the bot posts in: the confirmed Telegram ones, each once. Channels are always by hand. */
+const botGroups = (p: StoredPromotion) => [
+  ...new Set(
+    (p.resolution?.groups ?? []).flatMap((choice) =>
+      choice.telegramId !== null && postedByBot(p.content.targets, choice) ? [choice.telegramId] : []
+    )
+  ),
+]
+
 /** An approved representation of an association that is neither archived nor deleted. */
 const represents = (r: Record, sub: string) =>
   r.status !== "archived" && !r.deletedAt ? r.members.find((m) => m.sub === sub && m.active) : undefined
@@ -230,6 +330,8 @@ export type PromotionDependencies = {
   isUpload: (url: string) => boolean
   /** Promotion credits (backend#280): the cost, the submit check, the debit at approval and the reversal. */
   credits?: Pick<CreditService, "cost" | "checkSubmit" | "prepareDebit" | "planRelease">
+  /** The switch `association-promotions-bot`; without it, off. */
+  bot?: () => boolean
 }
 
 export function createPromotionService(deps: PromotionDependencies, seed: StoredPromotion[] = []) {
@@ -257,11 +359,26 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
     )
   }
 
+  /** Why the bot cannot post it, whatever the switch says. */
+  function botRefusal(p: StoredPromotion) {
+    if (!botGroups(p).length) return "The bot posts only in Telegram groups, and none is confirmed"
+    if (!fitsTelegram(p.content)) return TOO_LONG
+    if (p.content.poster && !deps.isUpload(p.content.poster))
+      return "The bot can only post a poster uploaded through the portal"
+    return null
+  }
+
   function present(p: StoredPromotion, r: Record, v: Viewer, unlinked: Promotion["unlinkedGroups"] = []): Promotion {
     const member = represents(r, v.sub)
     const responsible = member?.role === "responsible"
     const open = EDITABLE.includes(p.status)
     const canEdit = !!member && r.status === "active" && open
+    const titles = new Map(p.resolution?.groups.map((group) => [group.telegramId, group.title]))
+    const deliveries = p.deliveries.map(({ askedAt: _, postAt: __, ...d }) => ({
+      ...d,
+      title: titles.get(d.telegramId) ?? String(d.telegramId),
+    }))
+    const inState = (state: PromotionDelivery["state"]) => p.deliveries.filter((d) => d.state === state).length
     return {
       id: p.id,
       associationId: p.associationId,
@@ -283,12 +400,33 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
       associationCourses: [...(r.published?.courses ?? [])],
       cost: deps.credits?.cost(p, r, [...promotions.values()]) ?? null,
       unlinkedGroups: unlinked,
+      delivery: p.delivery,
+      posts: deliveries.map(({ telegramId, title, state, link }) => ({
+        telegramId,
+        title,
+        posted: state === "sent",
+        link: state === "sent" ? link : null,
+      })),
+      deliveries: reviewer(v) ? deliveries : [],
+      // Once published, a group it was not posted in needs nothing more.
+      deliveryIssues: {
+        failed: reviewer(v) && p.status === "scheduled" ? inState("failed") : 0,
+        unknown: reviewer(v) ? inState("unknown") : 0,
+      },
+      canUseBot:
+        reviewer(v) &&
+        !!deps.bot?.() &&
+        r.status === "active" &&
+        (p.status === "approved" || p.status === "scheduled") &&
+        !deliveryStarted(p) &&
+        !botRefusal(p),
       reviewer: reviewer(v),
       canEdit,
       canSubmit: canEdit && responsible,
       canWithdraw:
         !!member &&
         BEFORE_PUBLICATION.includes(p.status) &&
+        !deliveryStarted(p) &&
         (responsible || (p.status === "draft" && p.authorSub === v.sub)),
       canComment: !!member || reviewer(v),
     }
@@ -456,6 +594,8 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
         content: saved,
         resolution: null,
         scheduledAt: null,
+        delivery: "manual",
+        deliveries: [],
         published: null,
         createdAt: now,
         updatedAt: now,
@@ -491,7 +631,8 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
         to: PromotionStatus | null,
         body = "",
         internal = false,
-        data: PromotionTransition["data"] = null
+        data: PromotionTransition["data"] = null,
+        by = { actorSub: v.sub, actorName: v.name }
       ) => {
         p.transitions.push({
           id: randomUUID(),
@@ -499,8 +640,7 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
           from: to ? p.status : null,
           to,
           at: now,
-          actorSub: v.sub,
-          actorName: v.name,
+          ...by,
           body,
           internal,
           data,
@@ -523,7 +663,7 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
         if (!statuses.includes(p.status)) fail("CONFLICT", message)
       }
       /** The 15-day rule, under the backend's advisory lock per group: refused if any group would clash. */
-      const free = async (groups: PromotionGroupChoice[], at: string) => {
+      const free = async (groups: readonly PromotionGroupChoice[], at: string) => {
         const associations = await byId()
         const rows = groupRows(
           [...promotions.values()].filter((other) => other.id !== p.id),
@@ -531,6 +671,11 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
         )
         if (groupConflicts(rows, p.content.targets, groups, at, p.id).length)
           fail("CONFLICT", "A group already has a promotion within 15 days")
+      }
+      // Or a group with the message would look free under the 15-day rule, and the credits would come back.
+      const notStarted = () => {
+        if (deliveryStarted(p))
+          fail("CONFLICT", "The bot has already posted in a group, or may have: mark the promotion published instead")
       }
       switch (c.action) {
         case "save":
@@ -547,6 +692,8 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
           p.content = await check(p.content, p.content, await eventPosterOf(p))
           if (Date.parse(p.content.desiredAt) < Date.now() + PROMOTION_MIN_NOTICE_DAYS * DAY)
             fail("BAD_REQUEST", "Choose a desired date at least 3 days ahead")
+          // Not when it is saved: a draft may be too long for now.
+          if (!fitsTelegram(p.content)) fail("BAD_REQUEST", TOO_LONG)
           deps.credits?.checkSubmit(p, r, [...promotions.values()])
           p.submittedBySub = v.sub
           record("submitted")
@@ -556,6 +703,8 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
           from(BEFORE_PUBLICATION, "This promotion can no longer be withdrawn")
           if (!responsible && !(p.status === "draft" && p.authorSub === v.sub))
             fail("FORBIDDEN", "Only a responsible can withdraw this promotion")
+          notStarted()
+          p.deliveries = []
           {
             // Its groups are free again: the rows go with the status. Credits debited at approval may come back.
             const release = deps.credits?.planRelease(v, p) ?? null
@@ -612,6 +761,8 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
         case "reject":
           review()
           from(["submitted", "approved", "scheduled"], "This promotion can no longer be rejected")
+          notStarted()
+          p.deliveries = []
           {
             const release = deps.credits?.planRelease(v, p) ?? null
             if (release) commitCredits = release.commit
@@ -622,13 +773,78 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
           review()
           from(["approved", "scheduled"], "Approve the promotion before scheduling it")
           if (r.status !== "active") fail("CONFLICT", "Reactivate the association before approving")
+          notStarted()
+          if (c.delivery === "bot") {
+            if (!deps.bot?.()) fail("CONFLICT", BOT_OFF)
+            const refusal = botRefusal(p)
+            if (refusal) fail("BAD_REQUEST", refusal)
+          }
           if (Date.parse(c.at) < Date.now() - 60_000) fail("BAD_REQUEST", "Choose a time in the future")
-          if (p.content.deadlineAt && Date.parse(c.at) > Date.parse(p.content.deadlineAt))
-            fail("BAD_REQUEST", "Schedule the promotion before its deadline")
+          if (p.content.deadlineAt) {
+            const left = Date.parse(p.content.deadlineAt) - Date.parse(c.at)
+            // At the very deadline no time is left for the bot, though someone may still post by hand.
+            if (left < 0 || (left === 0 && c.delivery === "bot")) fail("BAD_REQUEST", DEADLINE)
+          }
           await free(p.resolution?.groups ?? [], c.at)
           p.scheduledAt = c.at
+          p.delivery = c.delivery ?? "manual"
+          p.deliveries =
+            p.delivery === "bot" ? botGroups(p).map((id) => pendingDelivery(id, c.at, p.content.deadlineAt, now)) : []
           record("scheduled", "", false, { at: c.at })
           break
+        case "retryDelivery": {
+          review()
+          if (r.status !== "active") fail("CONFLICT", "Reactivate the association before approving")
+          from(["scheduled"], "The promotion is not scheduled")
+          const wanted = new Set(c.telegramIds)
+          const retried = p.deliveries.filter((d) => wanted.has(d.telegramId))
+          if (retried.length !== wanted.size || retried.some((d) => d.state !== "failed"))
+            fail("CONFLICT", "Only a group the bot did not post in can be tried again")
+          if (!deps.bot?.()) fail("CONFLICT", BOT_OFF)
+          if (p.content.deadlineAt && Date.parse(now) >= Date.parse(p.content.deadlineAt))
+            fail("BAD_REQUEST", "The promotion's deadline has passed")
+          await free(
+            (p.resolution?.groups ?? []).filter((group) => group.telegramId !== null && wanted.has(group.telegramId)),
+            now
+          )
+          for (const d of retried)
+            Object.assign(d, {
+              state: "pending",
+              reason: null,
+              ...postWindow(now, p.content.deadlineAt),
+              updatedAt: now,
+            })
+          break
+        }
+        case "settleDelivery": {
+          review()
+          const d = p.deliveries.find(({ telegramId }) => telegramId === c.telegramId)
+          if (d?.state !== "unknown") fail("CONFLICT", "Only a group in doubt can be settled")
+          Object.assign(
+            d,
+            c.posted
+              ? { state: "sent", reason: null, link: c.url ?? null, updatedAt: now }
+              : { state: "failed", reason: "not_posted", updatedAt: now }
+          )
+          const published = publishedByBot(p)
+          if (p.status === "published") {
+            // The association ended while the bot was posting: with no group left it was never published.
+            p.published = published
+            if (published) break
+            const release = deps.credits?.planRelease(v, p) ?? null
+            if (release) commitCredits = release.commit
+            const body = p.transitions.findLast((t) => t.to === "published")?.body ?? ""
+            record("withdrawn", body, false, release ? { credits: release.outcome } : null, {
+              actorSub: SYSTEM,
+              actorName: SYSTEM_NAME,
+            })
+          } else if (p.status === "scheduled" && published && destinations(p).every(isPosted)) {
+            // The last destination: nothing is left to post by hand.
+            p.published = published
+            record("published", "", false, { at: published.at })
+          }
+          break
+        }
         case "markPublished": {
           review()
           from(["approved", "scheduled"], "Approve the promotion before marking it published")
@@ -639,24 +855,30 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
           const approvedAt = p.transitions.findLast((t) => t.kind === "transition" && t.to === "approved")?.at
           if (approvedAt && Date.parse(c.at) < Date.parse(approvedAt) - 60_000)
             fail("BAD_REQUEST", "The publication can't be before the approval")
-          const groups = p.resolution?.groups ?? []
-          const indexes = c.links.map((link) => link.resolutionIndex).sort((a, b) => a - b)
+          if (p.deliveries.some(inDoubt))
+            fail("CONFLICT", "The bot is still posting, or a group has to be checked first")
+          const urls = new Map(c.links.map((link) => [link.resolutionIndex, link.url]))
+          const left = new Set(c.notPosted)
+          const groups = destinations(p)
+          // Only what the bot was to post and did not: the rest is posted by hand, or the promotion isn't published.
           if (
-            !isDeepStrictEqual(
-              indexes,
-              groups.map((_, index) => index)
-            )
+            [...left].some((index) => !groups[index]?.delivery || isPosted(groups[index]) || urls.has(index)) ||
+            left.size === groups.length
+          )
+            fail("BAD_REQUEST", "Leave out only groups the bot did not post in, and not every destination")
+          if (
+            c.links.length !== urls.size ||
+            [...urls.keys()].some((index) => !groups[index]) ||
+            !groups.every((group, index) => urls.has(index) || left.has(index) || isPosted(group))
           )
             fail("BAD_REQUEST", "Give one link for each confirmed group")
+          cancelPending(p, now)
           // In the resolution's order, whatever order the links came in.
           p.published = {
             at: c.at,
-            links: c.links
-              .toSorted((a, b) => a.resolutionIndex - b.resolutionIndex)
-              .map(({ resolutionIndex, url }) => {
-                const { targetIndex: _, ...group } = groups[resolutionIndex]
-                return { ...group, url }
-              }),
+            links: groups.flatMap(({ targetIndex: _, delivery, ...group }, index) =>
+              left.has(index) ? [] : [{ ...group, url: urls.get(index) ?? delivery?.link ?? null }]
+            ),
           }
           record("published", "", false, { at: c.at })
           break
@@ -746,7 +968,8 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
     },
     /**
      * Archiving or deleting an association, in the same transaction: the system withdraws every open promotion, which
-     * frees its groups. Restoring the association reopens none of them.
+     * frees its groups. Restoring the association reopens none of them. One the bot had begun to post is published
+     * where it is, or may be.
      */
     retireAssociation(associationId: string, reason: string) {
       const now = new Date().toISOString()
@@ -754,19 +977,24 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
         if (stored.associationId !== associationId || !BEFORE_PUBLICATION.includes(stored.status)) continue
         // A copy replaces the stored promotion, so that a command that read it before is refused as stale.
         const p = structuredClone(stored)
+        const published = publishedByBot(p)
+        if (published) cancelPending(p, now)
+        else p.deliveries = []
+        p.published = published
+        const to = published ? "published" : "withdrawn"
         p.transitions.push({
           id: randomUUID(),
           kind: "transition",
           from: p.status,
-          to: "withdrawn",
+          to,
           at: now,
           actorSub: SYSTEM,
           actorName: SYSTEM_NAME,
           body: reason,
           internal: false,
-          data: null,
+          data: published ? { at: published.at } : null,
         })
-        p.status = "withdrawn"
+        p.status = to
         p.revision++
         p.updatedAt = now
         promotions.set(p.id, p)
