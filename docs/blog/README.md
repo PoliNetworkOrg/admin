@@ -64,6 +64,15 @@ ti chiede di riguardarlo; se è cambiato altrove, chiede di ricaricare.
 
 **Togli dal sito** toglie la pagina: i link al post non funzionano più. Il testo resta come bozza.
 
+### Condividere un post
+
+Un post online ha due link brevi su polinet.cc, uno per l’italiano e uno per l’inglese. Li trovi nel riquadro **Sul
+sito** della sua pagina, anche subito dopo la pubblicazione, e nel menu **⋮** della sua riga nell’elenco.
+
+Il link breve arriva poco dopo la pubblicazione: intanto la dashboard dice che è in preparazione e dà l’indirizzo
+completo. Se i link brevi non sono attivi c’è solo l’indirizzo completo. Un post tolto dal sito conserva i suoi link, che
+però portano a una pagina che non esiste.
+
 ### Far leggere una bozza
 
 **Copia link di anteprima** crea un link che mostra la bozza sul sito a chiunque lo abbia, anche senza un account, per

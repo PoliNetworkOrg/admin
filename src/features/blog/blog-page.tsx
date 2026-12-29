@@ -22,6 +22,7 @@ import { formatDayTime } from "@/features/regulations/regulations-format"
 import { isPublicText, POST_STATE_ITEMS, postTitle, STATE_LABELS, STATE_TONES } from "./blog-format"
 import { createPost, type getPosts } from "./blog.functions"
 import { POST_LIMITS } from "./blog.validation"
+import { PostLinksMenu } from "./post-link-list"
 import { PostTitle } from "./post-title"
 import { TagsDialog } from "./tags-dialog"
 import type { CountedTag, PostState, PostSummary } from "./types"
@@ -197,6 +198,13 @@ export function BlogPage({
           getRowId={(post) => post.id}
           rowLabel={(post) => (isPublicText(post) ? postTitle(post) : unlessPrivate(postTitle(post), "Post"))}
           rowHref={(post) => `/dashboard/web/blog/${post.id}`}
+          // Only a post that is online has links worth sharing; without one the list has no actions column.
+          actions={
+            posts.items.some((post) => post.publication?.online)
+              ? (post) => post.publication?.online && <PostLinksMenu post={post} />
+              : undefined
+          }
+          actionsWidth={68}
           pagination={{
             page: filters.page,
             pageSize: filters.size,
