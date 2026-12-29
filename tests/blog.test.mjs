@@ -1,0 +1,180 @@
+import assert from "node:assert/strict"
+import { registerHooks } from "node:module"
+import test, { beforeEach } from "node:test"
+
+// Run the agent-mode API under Node, resolving the same extensionless source imports as Vite.
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier.startsWith("@/")) {
+      return nextResolve(new URL(`../src/${specifier.slice(2)}.ts`, import.meta.url).href, context)
+    }
+    if (specifier.startsWith(".") && !/\.[cm]?[jt]s$/.test(specifier)) {
+      return nextResolve(new URL(`${specifier}.ts`, context.parentURL).href, context)
+    }
+    return nextResolve(specifier, context)
+  },
+})
+
+const { fakeBlogApi, resetFakeBlog } = await import("../src/features/blog/blog.fake.server.ts")
+const { answered, draftKey, draftRefusal, postSlugSchema } = await import("../src/features/blog/blog.validation.ts")
+const { missingIn, problemText, refusalText } = await import("../src/features/blog/blog-format.ts")
+const { imageId, isTooComplex, linkTarget } = await import("../src/features/blog/markdown-rules.ts")
+
+const EMPTY = {
+  titleIt: "",
+  titleEn: "",
+  summaryIt: "",
+  summaryEn: "",
+  bodyIt: "",
+  bodyEn: "",
+  cover: null,
+  tagIds: [],
+}
+const NEW_ID = "00000000-0000-4000-8000-0000000000aa"
+const writer = { sub: "test-writer", name: "Ada Prova", permissions: ["web:posts:write"] }
+const publisher = { sub: "test-publisher", name: "Bruno Prova", permissions: ["web:posts:publish"] }
+const manager = { sub: "test-manager", name: "Carla Prova", permissions: ["web:posts:manage"] }
+
+const refused = (reason) => (error) => error.data?.reason === reason
+
+beforeEach(() => resetFakeBlog())
+
+void test("a writer sees and edits only their own posts", async () => {
+  const mine = fakeBlogApi(writer)
+  assert.equal((await mine.list({})).total, 0)
+  await mine.create({ id: NEW_ID })
+  assert.deepEqual(
+    (await mine.list({})).items.map(({ id }) => id),
+    [NEW_ID]
+  )
+  const [other] = (await fakeBlogApi(publisher).list({})).items.filter((post) => post.id !== NEW_ID)
+  await assert.rejects(mine.get({ id: other.id }), refused("POST_NOT_FOUND"))
+  await assert.rejects(mine.saveDraft({ id: other.id, revision: 1, draft: EMPTY }), refused("POST_NOT_FOUND"))
+})
+
+void test("who publishes opens everyone's posts without writing them, who manages writes them too", async () => {
+  await fakeBlogApi(writer).create({ id: NEW_ID })
+  const reading = await fakeBlogApi(publisher).get({ id: NEW_ID })
+  assert.deepEqual([reading.can.edit, reading.can.publish], [false, true])
+  const draft = { ...EMPTY, titleIt: "Titolo" }
+  const change = { id: NEW_ID, revision: 1, draft }
+  await assert.rejects(fakeBlogApi(publisher).saveDraft(change), refused("NOT_ALLOWED"))
+  await assert.rejects(fakeBlogApi(publisher).create({ id: NEW_ID }), refused("NOT_ALLOWED"))
+  assert.equal((await fakeBlogApi(manager).saveDraft(change)).revision, 2)
+})
+
+void test("a save names its revision, and an old one becomes an answer that saved nothing", async (t) => {
+  t.mock.method(console, "error", () => {})
+  const api = fakeBlogApi(writer)
+  await api.create({ id: NEW_ID })
+  const first = { ...EMPTY, titleIt: "Primo" }
+  assert.deepEqual(await answered(api.saveDraft({ id: NEW_ID, revision: 1, draft: first })), {
+    status: "saved",
+    id: NEW_ID,
+    revision: 2,
+  })
+  // The same text again, as after an answer that was lost.
+  assert.equal((await answered(api.saveDraft({ id: NEW_ID, revision: 1, draft: first }))).status, "saved")
+  const late = await answered(api.saveDraft({ id: NEW_ID, revision: 1, draft: { ...EMPTY, titleIt: "Altro" } }))
+  assert.deepEqual(late, { status: "stale" })
+  assert.equal((await api.get({ id: NEW_ID })).draft.titleIt, "Primo")
+})
+
+void test("refused Markdown says what and on which line, and a lost connection is thrown", async (t) => {
+  t.mock.method(console, "error", () => {})
+  const api = fakeBlogApi(writer)
+  await api.create({ id: NEW_ID })
+  const draft = { ...EMPTY, bodyIt: "Ciao\n\n<b>grassetto</b>", bodyEn: "# Hello" }
+  const answer = await answered(api.saveDraft({ id: NEW_ID, revision: 1, draft }))
+  assert.equal(answer.status, "invalid")
+  assert.deepEqual(
+    answer.issues.map(({ field, problem, line }) => [field, problem, line]),
+    [
+      ["bodyIt", "RAW_HTML", 3],
+      ["bodyEn", "HEADING_LEVEL", 1],
+    ]
+  )
+  await assert.rejects(answered(Promise.reject(new Error("fetch failed"))), /fetch failed/)
+})
+
+void test("a problem or a refusal this dashboard doesn't know still has a text", async (t) => {
+  t.mock.method(console, "error", () => {})
+  const issues = [{ field: "bodyIt", problem: "SOMETHING_NEW", line: 2 }, "not an issue"]
+  const error = Object.assign(new Error("x"), { data: { reason: "INVALID_MARKDOWN", issues } })
+  assert.deepEqual((await answered(Promise.reject(error))).issues, [issues[0]])
+  for (const text of [problemText("SOMETHING_NEW"), refusalText("SOMETHING_NEW")]) assert.ok(text.length > 0)
+  assert.notEqual(refusalText("SLUG_TAKEN"), refusalText("SOMETHING_NEW"))
+})
+
+void test("the address is null until it is set, which changes the revision before the first publication", async () => {
+  const api = fakeBlogApi(writer)
+  await api.create({ id: NEW_ID })
+  await api.saveDraft({ id: NEW_ID, revision: 1, draft: { ...EMPTY, titleIt: "Come nasce un gruppo" } })
+  const post = await api.get({ id: NEW_ID })
+  assert.equal(post.slug, null)
+  // Another post has the one the title would give.
+  assert.equal(post.suggestedSlug, "come-nasce-un-gruppo-2")
+  const taken = { id: NEW_ID, revision: 2, slug: "come-nasce-un-gruppo" }
+  await assert.rejects(api.setSlug(taken), refused("SLUG_TAKEN"))
+  const set = await api.setSlug({ id: NEW_ID, revision: 2, slug: post.suggestedSlug })
+  assert.deepEqual([set.slug, set.revision], ["come-nasce-un-gruppo-2", 3])
+})
+
+void test("an address is lowercase words joined by hyphens", () => {
+  for (const slug of ["festa", "festa-2026"]) assert.equal(postSlugSchema.safeParse(slug).success, true, slug)
+  for (const slug of ["", "Festa", "festa di", "festa--x", "-festa", "è"])
+    assert.equal(postSlugSchema.safeParse(slug).success, false, slug)
+})
+
+void test("a language lacks its empty texts, and English ones copied from the Italian", () => {
+  assert.deepEqual(missingIn("it", EMPTY), ["titolo", "riassunto", "testo"])
+  const draft = { ...EMPTY, titleIt: "Festa", summaryIt: "Una festa", bodyIt: "Ciao", titleEn: " Festa ", bodyEn: "Hi" }
+  assert.deepEqual(missingIn("it", draft), [])
+  assert.deepEqual(missingIn("en", draft), ["titolo da tradurre", "riassunto"])
+})
+
+void test("drafts the backend stores alike have one key, any other change has its own", () => {
+  const draft = { ...EMPTY, titleIt: "Festa", bodyIt: "Ciao", tagIds: [1, 2] }
+  assert.equal(draftKey(draft), draftKey({ ...draft, titleIt: " Festa ", tagIds: [2, 1] }))
+  for (const change of [{ titleEn: "Festa" }, { bodyIt: "Ciao " }, { tagIds: [1] }])
+    assert.notEqual(draftKey(draft), draftKey({ ...draft, ...change }))
+})
+
+void test("a draft that can't be sent says why before trying", () => {
+  assert.equal(draftRefusal(EMPTY), null)
+  assert.equal(draftRefusal({ ...EMPTY, bodyIt: "a".repeat(50_000) }), null)
+  assert.equal(draftRefusal({ ...EMPTY, bodyEn: "a".repeat(50_001) }), "BODY_TOO_LONG")
+  assert.equal(draftRefusal({ ...EMPTY, bodyIt: "\uD800" }), "INVALID_TEXT")
+})
+
+void test("the preview follows only the addresses a post can have", () => {
+  assert.equal(linkTarget("https://example.org/a"), "https://example.org/a")
+  assert.equal(linkTarget("mailto:info@example.org"), "mailto:info@example.org")
+  assert.equal(linkTarget("/progetti#uno"), "https://polinetwork.org/progetti#uno")
+  for (const url of [
+    "javascript:alert(1)",
+    "JAVASCRIPT:alert(1)",
+    "data:text/html,x",
+    "//example.org",
+    "/\\example.org",
+    "/\t/example.org",
+    "pagina",
+    "#sezione",
+    "",
+  ])
+    assert.equal(linkTarget(url), null, JSON.stringify(url))
+})
+
+void test("only an uploaded image has an id", () => {
+  assert.equal(imageId("image:123"), 123)
+  for (const url of ["image:0", "image:01", "image:9999999999", "image:1x", "https://example.org/a.png"])
+    assert.equal(imageId(url), null, url)
+})
+
+void test("the preview doesn't read a body that would hold up the page", () => {
+  assert.equal(isTooComplex("Un paragrafo **normale**.\n\n> - uno\n"), false)
+  assert.equal(isTooComplex("a\n".repeat(5_001)), true)
+  assert.equal(isTooComplex("*".repeat(1_001)), true)
+  assert.equal(isTooComplex(`${"*".repeat(600)}\n\n${"*".repeat(600)}`), false)
+  assert.equal(isTooComplex(`${"> ".repeat(11)}a`), true)
+})

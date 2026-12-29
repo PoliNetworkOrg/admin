@@ -22,6 +22,10 @@ agent mode serves a fake with a local collab server and `xelatex`. Permissions: 
 `regulations:manage`, `regulations:rectify`; a draft assignment or a delega alone admits anyone to Bozze. See
 [`docs/regulations/README.md`](docs/regulations/README.md).
 
+**Blog** (Web › Blog) writes the website's posts in Italian and English, with autosave and a Markdown preview, through
+the backend's `web.posts.*`. Permissions: `web:posts:write` (one's own posts), `web:posts:publish` (opens everyone's),
+`web:posts:manage`. Writers' guide: [`docs/blog/README.md`](docs/blog/README.md).
+
 AI agents (Claude Code, Codex, Antigravity) can use the dashboard as the signed-in person, with their permissions,
 through the downloadable MCP bridge linked from Account; see [`docs/mcp.md`](docs/mcp.md).
 

@@ -4,6 +4,8 @@ import type { StatusTone } from "@/components/primitives"
 import { labelDisplayName, labelKind } from "@/components/primitives/label-name"
 import { eventStatusLabel, eventStatusTone } from "@/features/association-portal/portal-events"
 import type { CalendarEvent, DirectoryEntry } from "@/features/association-portal/portal.contract"
+import { STATE_LABELS as POST_STATE_LABELS, STATE_TONES as POST_STATE_TONES } from "@/features/blog/blog-format"
+import type { PostSummary } from "@/features/blog/types"
 import { isUnlisted } from "@/features/documents/types"
 import { requestBadge } from "@/features/esign/request-card"
 import { formatLabelBreadcrumb, labelPathToUrlSegments } from "@/features/group-labels/label-tree"
@@ -301,6 +303,20 @@ export function draftDocs(drafts: readonly DraftSummary[]): SearchDoc[] {
     path: `/dashboard/regulations/drafts/${encodeURIComponent(draft.id)}`,
     at: draft.updatedAt,
     hidden: draft.secret,
+  }))
+}
+
+export function postDocs(posts: readonly PostSummary[]): SearchDoc[] {
+  return posts.map((post) => ({
+    id: post.id,
+    title: post.titleIt || post.titleEn || "Senza titolo",
+    contact: post.author.name ?? undefined,
+    keys: texts(post.slug),
+    words: line(post.titleEn),
+    detail: line(post.tags.map((tag) => tag.nameIt).join(", "), formatItalianDay(post.updatedAt)),
+    badge: { label: POST_STATE_LABELS[post.state], tone: POST_STATE_TONES[post.state] },
+    path: `/dashboard/web/blog/${encodeURIComponent(post.id)}`,
+    at: post.updatedAt,
   }))
 }
 

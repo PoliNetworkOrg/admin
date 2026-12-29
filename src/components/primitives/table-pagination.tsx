@@ -44,11 +44,40 @@ const pageButton = cn(
   "h-8 w-auto min-w-8 max-shell:h-9 max-shell:min-w-9 px-2 text-[13px] font-normal text-(--pn-fg-muted) tabular-nums active:not-aria-[haspopup]:translate-y-0 hover:bg-(--pn-hover) hover:text-(--pn-fg) aria-[current=page]:bg-(--pn-surface-raised) aria-[current=page]:text-(--pn-fg) aria-[current=page]:shadow-[inset_0_0_0_1px_var(--pn-line-strong)]"
 )
 
+const COPY = {
+  en: {
+    showing: "Showing",
+    of: "of",
+    pageSize: "Rows per page",
+    nav: "Pagination",
+    previous: "Previous page",
+    next: "Next page",
+    page: (page: number) => `Page ${page}`,
+  },
+  it: {
+    showing: "Righe",
+    of: "di",
+    pageSize: "Righe per pagina",
+    nav: "Pagine",
+    previous: "Pagina precedente",
+    next: "Pagina successiva",
+    page: (page: number) => `Pagina ${page}`,
+  },
+} as const
+
 /**
  * Table footer: "Showing 1–20 of 1,318", rows per page and ‹ 1 2 3 … 66 ›. Below 640px of table width the range
  * text goes and the pages collapse to "‹ 3 of 66 ›".
  */
-export function TablePaginationBar({ page, pageSize, total, onPage, onPageSize }: TablePagination) {
+export function TablePaginationBar({
+  page,
+  pageSize,
+  total,
+  onPage,
+  onPageSize,
+  locale = "en",
+}: TablePagination & { locale?: keyof typeof COPY }) {
+  const copy = COPY[locale]
   const pageCount = Math.max(1, Math.ceil(total / pageSize))
   const first = total === 0 ? 0 : (page - 1) * pageSize + 1
   const last = Math.min(page * pageSize, total)
@@ -59,17 +88,17 @@ export function TablePaginationBar({ page, pageSize, total, onPage, onPageSize }
   return (
     <div className="flex min-h-13 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-(--pn-line) py-2.5 pr-3 pl-4 text-[13px] text-(--pn-fg-muted) @max-[640px]:justify-center @max-[640px]:px-2.5">
       <p className="whitespace-nowrap tabular-nums @max-[640px]:hidden">
-        Showing{" "}
+        {copy.showing}{" "}
         <span className="text-(--pn-fg)">
           {formatNumber(first)}–{formatNumber(last)}
         </span>{" "}
-        of {formatNumber(total)}
+        {copy.of} {formatNumber(total)}
       </p>
 
       <div className="flex flex-wrap items-center gap-4">
         <div className="flex items-center gap-2">
           <span id={labelId} className="whitespace-nowrap">
-            Rows per page
+            {copy.pageSize}
           </span>
           <Select
             value={pageSize}
@@ -97,9 +126,9 @@ export function TablePaginationBar({ page, pageSize, total, onPage, onPageSize }
           </Select>
         </div>
 
-        <nav aria-label="Pagination" className="flex items-center gap-0.5">
+        <nav aria-label={copy.nav} className="flex items-center gap-0.5">
           <IconButton
-            label="Previous page"
+            label={copy.previous}
             icon={ChevronLeft}
             disabled={atStart}
             onClick={() => onPage(page - 1)}
@@ -115,7 +144,7 @@ export function TablePaginationBar({ page, pageSize, total, onPage, onPageSize }
                 key={item.page}
                 variant="ghost"
                 size="icon-sm"
-                aria-label={`Page ${item.page}`}
+                aria-label={copy.page(item.page)}
                 aria-current={item.page === page ? "page" : undefined}
                 onClick={() => onPage(item.page)}
                 className={cn(pageButton, item.page !== page && "@max-[640px]:hidden")}
@@ -125,10 +154,10 @@ export function TablePaginationBar({ page, pageSize, total, onPage, onPageSize }
             )
           )}
           <span className="hidden px-2 whitespace-nowrap tabular-nums @max-[640px]:inline">
-            of {formatNumber(pageCount)}
+            {copy.of} {formatNumber(pageCount)}
           </span>
           <IconButton
-            label="Next page"
+            label={copy.next}
             icon={ChevronRight}
             disabled={atEnd}
             onClick={() => onPage(page + 1)}

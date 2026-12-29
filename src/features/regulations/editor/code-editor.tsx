@@ -185,7 +185,7 @@ export function CodeEditor({
 const SOURCE_MODE = [lineNumbers(), highlightActiveLineGutter(), lintGutter(), sourceModeMarks]
 
 /** CodeMirror's own words (search panel, completions, lint), in Italian. */
-const ITALIAN_PHRASES = {
+export const ITALIAN_PHRASES = {
   Find: "Trova",
   Replace: "Sostituisci",
   next: "successivo",

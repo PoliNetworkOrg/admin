@@ -35,6 +35,7 @@ import {
   MessageCircle,
   MessagesSquare,
   MonitorDown,
+  Newspaper,
   PenLine,
   Rocket,
   ScrollText,
@@ -53,7 +54,13 @@ import telegramLogo from "@/assets/svg/telegram.svg"
 import whatsappLogo from "@/assets/svg/whatsapp.svg"
 import { urlSegmentsToLabelPath } from "@/features/group-labels/label-tree"
 import type { FileRoutesByTo } from "@/routeTree.gen"
-import { hasPermission, MODERATION_PERMISSIONS, type Permission, SUGGESTION_PERMISSIONS } from "@/server/permissions"
+import {
+  hasPermission,
+  MODERATION_PERMISSIONS,
+  type Permission,
+  POSTS_PERMISSIONS,
+  SUGGESTION_PERMISSIONS,
+} from "@/server/permissions"
 
 /** Every navigable dashboard route path, as TanStack `Link`'s `to` accepts it. */
 export type DashboardPath = Extract<keyof FileRoutesByTo, `/dashboard${string}`>
@@ -170,6 +177,8 @@ export type PageMatch =
   | { kind: "m365-members" }
   | { kind: "web-projects" }
   | { kind: "web-project"; projectId: number }
+  | { kind: "web-blog" }
+  | { kind: "web-post"; postId: string }
   | { kind: "web-freshman" }
   | { kind: "web-documents" }
   | { kind: "web-faqs" }
@@ -400,6 +409,14 @@ const web: Service = {
   path: "/dashboard/web/projects",
   sections: [
     { id: "projects", title: "Projects", icon: FolderKanban, path: "/dashboard/web/projects" },
+    {
+      id: "blog",
+      title: "Blog",
+      icon: Newspaper,
+      path: "/dashboard/web/blog",
+      anyPermission: POSTS_PERMISSIONS,
+      searchPlaceholder: "Cerca per titolo…",
+    },
     { id: "freshman", title: "Freshman", icon: BookOpen, path: "/dashboard/web/freshman" },
     { id: "documents", title: "Documents", icon: FileText, path: "/dashboard/web/documents" },
     {
@@ -811,6 +828,7 @@ export function matchPath(pathname: string): PageMatch {
     if (third === undefined) {
       if (second === "projects") return { kind: "web-projects" }
       if (second === "associations") return { kind: "association-portal" }
+      if (second === "blog") return { kind: "web-blog" }
       if (second === "freshman") return { kind: "web-freshman" }
       if (second === "guides") return { kind: "web-freshman" }
       if (second === "documents") return { kind: "web-documents" }
@@ -822,6 +840,8 @@ export function matchPath(pathname: string): PageMatch {
       if (second === "group-suggestions") return { kind: "web-suggestions" }
     }
     if (second === "tags" && third !== undefined) return { kind: "web-tag", tag: third }
+    if (second === "blog" && third !== undefined && /^[0-9a-f-]{36}$/i.test(third))
+      return { kind: "web-post", postId: third }
     if (second === "projects" && third !== undefined && /^[1-9]\d*$/.test(third)) {
       return { kind: "web-project", projectId: Number(third) }
     }
@@ -909,6 +929,8 @@ export function serviceFor(match: PageMatch): Service {
       return m365
     case "web-projects":
     case "web-project":
+    case "web-blog":
+    case "web-post":
     case "web-freshman":
     case "web-documents":
     case "web-faqs":
@@ -1017,6 +1039,9 @@ export function sectionFor(match: PageMatch): Section | null {
     case "web-projects":
     case "web-project":
       return section(web, "projects")
+    case "web-blog":
+    case "web-post":
+      return section(web, "blog")
     case "web-freshman":
       return section(web, "freshman")
     case "web-documents":
@@ -1084,6 +1109,7 @@ export function isDeepPage(match: PageMatch): boolean {
     match.kind === "web-category" ||
     match.kind === "web-tag" ||
     match.kind === "web-project" ||
+    match.kind === "web-post" ||
     match.kind === "people-person" ||
     match.kind === "people-team" ||
     match.kind === "people-socio" ||
