@@ -12,12 +12,16 @@ import {
   PROMOTION_TITLE_MAX,
   type Promotion,
   type PromotionConflict,
+  type PromotionContent,
   type PromotionGroupChoice,
   type PromotionLevel,
+  type PromotionPlatform,
   type PromotionStatus,
   type PromotionTarget,
+  type PromotionTargetGroup,
   type PromotionTargetKind,
   type PromotionTransition,
+  type PromotionWhatsappConflict,
 } from "./portal.contract.ts"
 
 const DAY = 86_400_000
@@ -75,8 +79,34 @@ export const PROMOTION_LEVEL_LABEL = {
 } satisfies Record<PromotionLevel, string>
 
 const groupKinds = new Set<string>(PROMOTION_GROUP_KINDS)
-/** Whether a target always names a Telegram group. An "other" may: the 15-day rule covers it only then. */
+/** Whether a target always names a group. An "other" may: the 15-day rule covers it only then. */
 export const namesGroups = (kind: PromotionTargetKind) => groupKinds.has(kind)
+
+/** A group of either platform: Telegram's by chat ID, WhatsApp's by its ID in the directory. */
+export type GroupRef = { platform: PromotionPlatform; id: number }
+export const groupKey = ({ platform, id }: GroupRef) => `${platform}:${id}`
+/** The groups the association chose for a target; none for the kinds without groups. */
+export const chosenGroups = (target: PromotionTarget): readonly PromotionTargetGroup[] =>
+  "groups" in target ? target.groups : []
+/** The group a confirmed destination, or a published link, is in; null for one confirmed by name alone. */
+export const confirmedGroup = ({
+  telegramId,
+  whatsappId,
+}: Pick<PromotionGroupChoice, "telegramId" | "whatsappId">): GroupRef | null => {
+  if (telegramId !== null) return { platform: "tg", id: telegramId }
+  return whatsappId === undefined ? null : { platform: "wa", id: whatsappId }
+}
+/** A group as an approval confirms it for a target. */
+export const confirmGroup = (
+  targetIndex: number,
+  { platform, id, title }: PromotionTargetGroup
+): PromotionGroupChoice => ({
+  targetIndex,
+  ...(platform === "tg" ? { telegramId: id } : { telegramId: null, whatsappId: id }),
+  title,
+})
+/** Said of every WhatsApp group: the bot isn't there. */
+export const POSTED_BY_HAND = "Pubblicato a mano da PoliNetwork"
 
 /** The text's limit: a Telegram message, or a photo's caption once a poster is added. */
 export const textLimit = (poster: string | null) => (poster ? PROMOTION_CAPTION_MAX : PROMOTION_TEXT_MAX)
@@ -115,6 +145,8 @@ export type TargetDraft = {
   examCode: string
   examName: string
   description: string
+  /** The groups chosen for this destination; empty leaves the choice to PoliNetwork. */
+  groups: readonly PromotionTargetGroup[]
 }
 export const EMPTY_TARGET: TargetDraft = {
   kind: "poliassociazioni",
@@ -123,6 +155,7 @@ export const EMPTY_TARGET: TargetDraft = {
   examCode: "",
   examName: "",
   description: "",
+  groups: [],
 }
 export function targetDraft(target: PromotionTarget): TargetDraft {
   return {
@@ -132,7 +165,18 @@ export function targetDraft(target: PromotionTarget): TargetDraft {
     level: target.kind === "levelGeneral" ? target.level : null,
     examCode: target.kind === "examGroup" ? target.examCode : "",
     description: target.kind === "other" ? target.description : "",
+    groups: chosenGroups(target),
   }
+}
+/** A row after a change: its groups go once it names another kind, course, level or exam. */
+export function editTarget(draft: TargetDraft, change: Partial<TargetDraft>): TargetDraft {
+  const next = { ...draft, ...change }
+  const same =
+    next.kind === draft.kind &&
+    next.courseCode === draft.courseCode &&
+    next.level === draft.level &&
+    next.examCode === draft.examCode
+  return same ? next : { ...next, groups: [] }
 }
 export type DraftResult = { target: PromotionTarget; error: null } | { target: null; error: string }
 /** The target a row names, or what it still lacks (in Italian), numbered as the form shows it. */
@@ -140,19 +184,25 @@ export function targetFromDraft(draft: TargetDraft, number: number): DraftResult
   const where = `Destinatario ${number}`
   const ok = (target: PromotionTarget): DraftResult => ({ target, error: null })
   const missing = (what: string): DraftResult => ({ target: null, error: `${where}: ${what}` })
+  const groups = [...draft.groups]
   switch (draft.kind) {
     case "poliassociazioni":
       return ok({ kind: "poliassociazioni" })
     case "courseBroadcast":
+      return draft.courseCode === null
+        ? missing("scegli il corso.")
+        : ok({ kind: "courseBroadcast", courseCode: draft.courseCode })
     case "courseAll":
       return draft.courseCode === null
         ? missing("scegli il corso.")
-        : ok({ kind: draft.kind, courseCode: draft.courseCode })
+        : ok({ kind: "courseAll", courseCode: draft.courseCode, groups })
     case "levelGeneral":
-      return draft.level === null ? missing("scegli il livello.") : ok({ kind: "levelGeneral", level: draft.level })
+      return draft.level === null
+        ? missing("scegli il livello.")
+        : ok({ kind: "levelGeneral", level: draft.level, groups })
     case "examGroup":
       return /^[0-9]{6}$/.test(draft.examCode)
-        ? ok({ kind: "examGroup", examCode: draft.examCode, courseCode: draft.courseCode })
+        ? ok({ kind: "examGroup", examCode: draft.examCode, courseCode: draft.courseCode, groups })
         : missing("cerca e scegli l’esame.")
     case "other":
       return draft.description.trim()
@@ -270,28 +320,35 @@ export function promotionTransitionLabel(t: PromotionTransition, format: (iso: s
 }
 
 /**
- * The message a confirmed group's publication links to: by its Telegram ID, or by name for a channel the bot doesn't
- * know. Never by position, since `published.links` keeps no `resolutionIndex` and needn't follow the resolution's order.
+ * The message a confirmed group's publication links to: by its ID on Telegram or WhatsApp, or by name for a channel the bot
+ * doesn't know. Never by position, since `published.links` keeps no `resolutionIndex` and needn't follow the resolution's order.
  */
 export function publishedLink(
   published: Promotion["published"],
-  group: Pick<PromotionGroupChoice, "telegramId" | "title">
+  group: Pick<PromotionGroupChoice, "telegramId" | "whatsappId" | "title">
 ) {
+  const ref = confirmedGroup(group)
   const found =
-    published?.links.filter((link) =>
-      group.telegramId === null
-        ? link.telegramId === null && link.title === group.title
-        : link.telegramId === group.telegramId
-    ) ?? []
+    published?.links.filter((link) => {
+      const posted = confirmedGroup(link)
+      if (!ref || !posted) return !ref && !posted && link.title === group.title
+      return groupKey(posted) === groupKey(ref)
+    }) ?? []
   // One group may serve two targets, each with an entry: the one that has a link says where the message is.
   return found.find((link) => link.url) ?? found[0] ?? null
 }
 
+/** The 15-day rule's conflicts of both platforms, as the pages list them: Telegram's first. */
+export type AnyConflict = PromotionConflict | PromotionWhatsappConflict
+export const allConflicts = (answer: {
+  conflicts: readonly PromotionConflict[]
+  whatsappConflicts: readonly PromotionWhatsappConflict[]
+}): AnyConflict[] => [...answer.conflicts, ...answer.whatsappConflicts]
 /** "Il gruppo X ha già una promozione il …; prima data libera …", for the reviewer before confirming. */
-export const conflictText = (conflict: PromotionConflict, format: (iso: string) => string) =>
+export const conflictText = (conflict: AnyConflict, format: (iso: string) => string) =>
   `Il gruppo ${conflict.title} ha già una promozione il ${format(conflict.at)} (${conflict.associationName}); prima data libera ${format(conflict.nextFreeAt)}.`
 /** The latest of the conflicts' own free dates: free for each group alone, not yet for all of them together. */
-export const firstFreeAt = (conflicts: readonly PromotionConflict[]) =>
+export const firstFreeAt = (conflicts: readonly AnyConflict[]) =>
   conflicts.reduce<string | null>(
     (latest, c) => (!latest || Date.parse(c.nextFreeAt) > Date.parse(latest) ? c.nextFreeAt : latest),
     null
@@ -303,8 +360,8 @@ export const firstFreeAt = (conflicts: readonly PromotionConflict[]) =>
  * ends; null after `attempts` checks, or with no conflicts to start from. `notBefore` is the earliest date to suggest.
  */
 export async function jointFreeAt(
-  conflicts: readonly PromotionConflict[],
-  recheck: (at: string) => Promise<readonly PromotionConflict[]>,
+  conflicts: readonly AnyConflict[],
+  recheck: (at: string) => Promise<readonly AnyConflict[]>,
   attempts = 10,
   notBefore: string | null = null
 ) {
@@ -346,16 +403,13 @@ export function sortQueue<T extends Pick<Promotion, "status" | "content" | "sche
   })
 }
 
-/** Whether every target has at least one confirmed destination, and every group target a Telegram group. */
-export function groupsComplete(
-  targets: readonly PromotionTarget[],
-  groups: readonly { targetIndex: number; telegramId: number | null; title: string }[]
-) {
+/** Whether every target has at least one confirmed destination, and every group target a group. */
+export function groupsComplete(targets: readonly PromotionTarget[], groups: readonly PromotionGroupChoice[]) {
   return targets.every((target, index) => {
     const chosen = groups.filter((group) => group.targetIndex === index)
     return (
       chosen.length > 0 &&
-      chosen.every((group) => group.title.trim() && (!namesGroups(target.kind) || group.telegramId !== null))
+      chosen.every((group) => group.title.trim() && (!namesGroups(target.kind) || confirmedGroup(group) !== null))
     )
   })
 }
@@ -376,9 +430,19 @@ const COPY_THEN_RELOAD =
 
 /** What a dialog compares to know whether a refused command may be sent again: the promotion's state, date and text. */
 export type PromotionSnapshot = Pick<Promotion, "status" | "scheduledAt" | "content">
-// Both sides come out of the contract's schema, which fixes the order of the keys.
+/**
+ * A content to compare, without the groups' titles: the backend writes the directory's again at every save. Both sides
+ * come out of the contract's schema, which fixes the order of the keys.
+ */
+export const contentKey = (content: PromotionContent) =>
+  JSON.stringify({
+    ...content,
+    targets: content.targets.map((target) =>
+      namesGroups(target.kind) ? { ...target, groups: chosenGroups(target).map(groupKey) } : target
+    ),
+  })
 const samePromotion = (a: PromotionSnapshot, b: PromotionSnapshot) =>
-  a.status === b.status && a.scheduledAt === b.scheduledAt && JSON.stringify(a.content) === JSON.stringify(b.content)
+  a.status === b.status && a.scheduledAt === b.scheduledAt && contentKey(a.content) === contentKey(b.content)
 
 /**
  * Sends a command with `revision`; if the backend answers that the promotion changed (a comment does that, with

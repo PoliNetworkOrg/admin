@@ -10,8 +10,10 @@ import {
   promotionCommandSchema,
   promotionCreateSchema,
   promotionExamSearchSchema,
+  promotionFreeDateSchema,
   promotionListInputSchema,
   promotionPosterFormSchema,
+  promotionTargetGroupSearchSchema,
   refSchema,
 } from "./portal.contract"
 
@@ -37,6 +39,37 @@ export const searchPromotionExams = createServerFn()
       console.error(error)
       throw new Error(
         portalSubmissionError(error instanceof Error ? error.message : "", "Impossibile cercare gli esami.")
+      )
+    }
+  })
+/** The Telegram and WhatsApp groups an association may ask for, by name or tag: never a hidden one. */
+export const searchPromotionTargetGroups = createServerFn()
+  .middleware([associationSelfMiddleware])
+  .validator(promotionTargetGroupSearchSchema)
+  .handler(async ({ context, data }) => {
+    try {
+      return await portalPromotionsApi(context).searchTargetGroups(data)
+    } catch (error) {
+      console.error(error)
+      throw new Error(
+        portalSubmissionError(error instanceof Error ? error.message : "", "Impossibile cercare i gruppi.")
+      )
+    }
+  })
+/** When the 15-day rule leaves the chosen groups free, from the desired date on; never which association holds one. */
+export const getPromotionFreeDate = createServerFn()
+  .middleware([associationSelfMiddleware])
+  .validator(promotionFreeDateSchema)
+  .handler(async ({ context, data }) => {
+    try {
+      return await portalPromotionsApi(context).firstFreeDate(data)
+    } catch (error) {
+      console.error(error)
+      throw new Error(
+        portalSubmissionError(
+          error instanceof Error ? error.message : "",
+          "Impossibile controllare quando i gruppi sono liberi."
+        )
       )
     }
   })

@@ -20,6 +20,10 @@ import {
   sortQueue,
   STALE_PROMOTION,
   targetFromDraft,
+  allConflicts,
+  confirmGroup,
+  contentKey,
+  editTarget,
   EMPTY_TARGET,
 } from "../src/features/association-portal/portal-promotions.ts"
 import {
@@ -207,7 +211,9 @@ void test("a representative's request goes draft → submitted, with three days'
 void test("the 15-day rule covers an «Altro» confirmed as a Telegram group, not one by name alone", () => {
   const targets = [{ kind: "other", description: "Il gruppo del primo anno" }, { kind: "poliassociazioni" }]
   const at = new Date().toISOString()
-  const rows = [{ promotionId: "a", telegramId: INFORMATICA, title: "Informatica", associationName: "Beta", at }]
+  const rows = [
+    { promotionId: "a", platform: "tg", id: INFORMATICA, title: "Informatica", associationName: "Beta", at },
+  ]
   const found = (targetIndex, telegramId) =>
     groupConflicts(rows, targets, [{ targetIndex, telegramId, title: "Informatica" }], at, "b").length
   assert.equal(found(0, INFORMATICA), 1)
@@ -391,10 +397,11 @@ void test("the first date free in every chosen group asks again until no group c
   const iso = (days) => new Date(t + days * DAY).toISOString()
   const A = -1001
   const B = -1002
-  const row = (promotionId, telegramId, days) => ({
+  const row = (promotionId, id, days) => ({
     promotionId,
-    telegramId,
-    title: String(telegramId),
+    platform: "tg",
+    id,
+    title: String(id),
     associationName: "Alfa",
     at: iso(days),
   })
@@ -515,6 +522,7 @@ void test("the form's helpers: cut text, targets in words or an error, complete 
       kind: "examGroup",
       examCode: "054322",
       courseCode: 531,
+      groups: [],
     }
   )
   const targets = [
@@ -809,4 +817,141 @@ void test("an organizer that declined the Direttivo's event can't promote it as 
   assert.equal(shown("polinetwork", "declined"), 0)
   assert.equal(shown("polinetwork", "confirmed"), 1)
   assert.equal(shown("association", "declined"), 1)
+})
+
+const FONDINF = { platform: "tg", id: -1001234554322, title: "Fondamenti di Informatica" }
+const FONDINF_WA = { platform: "wa", id: 13, title: "Fondamenti di Informatica · Scaglione A-L" }
+const RESERVED = { platform: "tg", id: -1001234500999, title: "Rappresentanti Informatica (riservato)" }
+const exam = (...groups) => ({ kind: "examGroup", examCode: "054322", courseCode: null, groups })
+
+void test("representatives find Telegram and WhatsApp groups, never a hidden one, and only for their association", async () => {
+  const f = fixture()
+  const search = (viewer, query) => f.promotions.searchTargetGroups(viewer, { associationId: ALFA, query })
+  const found = await search(f.responsible, "informatica")
+  assert.deepEqual(
+    ["tg", "wa"].filter((platform) => found.some((group) => group.platform === platform)),
+    ["tg", "wa"]
+  )
+  assert.ok(found.every((group) => group.id !== RESERVED.id))
+  assert.deepEqual(await search(f.responsible, "riservato"), [])
+  // A reviewer correcting the choice searches as the representatives do; someone else's association stays closed.
+  assert.equal((await search(f.reviewer, "informatica")).length, found.length)
+  const refused = "Only the representatives of an active association can request a promotion"
+  assert.equal(await refusal(search(f.outsider, "informatica")), refused)
+  assert.equal(
+    await refusal(
+      f.promotions.firstFreeDate(f.outsider, { associationId: ALFA, groups: [FONDINF], at: new Date().toISOString() })
+    ),
+    refused
+  )
+})
+
+void test("a request keeps the groups' real titles and refuses hidden, unknown, repeated or too many ones", async () => {
+  const f = fixture()
+  const create = async (targets) => {
+    const id = randomUUID()
+    await f.promotions.create(f.responsible, { id, associationId: ALFA, content: content({ targets }) })
+    return (await f.promotions.get(f.responsible, id)).content.targets
+  }
+  assert.deepEqual(await create([exam({ ...FONDINF, title: "Un altro nome" }, FONDINF_WA)]), [
+    exam(FONDINF, FONDINF_WA),
+  ])
+  // Hidden and unknown read the same: neither says whether the group exists.
+  const gone = { platform: "tg", id: -1, title: "Gruppo sparito" }
+  for (const group of [RESERVED, gone]) {
+    const message = `The group "${group.title}" is not available: choose another one`
+    assert.equal(await refusal(create([exam(group)])), message)
+    assert.match(portalSubmissionError(message, "fallback"), /toglilo e scegline un altro/)
+  }
+  assert.equal(
+    await refusal(create([exam(FONDINF), { kind: "courseAll", courseCode: 531, groups: [FONDINF] }])),
+    "Choose each group once in a request"
+  )
+  const many = (from) => Array.from({ length: 60 }, (_, i) => ({ platform: "wa", id: from + i, title: "G" }))
+  assert.equal(
+    await refusal(create([exam(...many(100)), { kind: "courseAll", courseCode: 531, groups: many(200) }])),
+    "Choose at most 100 groups in one request"
+  )
+})
+
+void test("the first free date covers both platforms and never says who holds a group", async () => {
+  const f = fixture()
+  const published = await f.promotions.get(f.reviewer, PUBLISHED)
+  const when = published.published.at
+  const informatica = { platform: "tg", id: INFORMATICA }
+  const wa = { platform: "wa", id: FONDINF_WA.id }
+  const free = await f.promotions.firstFreeDate(f.responsible, {
+    associationId: ALFA,
+    groups: [informatica, wa],
+    at: when,
+  })
+  const expected = Date.parse(when) + 15 * DAY
+  assert.equal(Date.parse(free.at), expected)
+  assert.deepEqual(
+    free.groups.map((group) => [group.platform, group.id, Date.parse(group.freeAt)]),
+    [
+      ["tg", INFORMATICA, expected],
+      ["wa", wa.id, Date.parse(when)],
+    ]
+  )
+  assert.deepEqual(Object.keys(free).sort(), ["at", "groups"])
+  for (const group of free.groups) assert.deepEqual(Object.keys(group).sort(), ["freeAt", "id", "platform"])
+  assert.equal(
+    await refusal(f.promotions.firstFreeDate(f.responsible, { associationId: ALFA, groups: [RESERVED], at: when })),
+    "One of the groups is not available: choose another one"
+  )
+})
+
+void test("only a reviewer is told which chosen groups nothing links to their target", async () => {
+  const f = fixture()
+  const unlinked = (await f.promotions.get(f.reviewer, SUBMITTED)).unlinkedGroups
+  assert.deepEqual(unlinked, [{ targetIndex: 0, platform: "wa", id: 14 }])
+  assert.deepEqual((await f.promotions.get(f.responsible, SUBMITTED)).unlinkedGroups, [])
+  assert.deepEqual((await f.promotions.get(f.approver, SUBMITTED)).unlinkedGroups, [])
+})
+
+void test("a WhatsApp group confirmed at approval holds its 15 days like a Telegram one", async () => {
+  const f = fixture()
+  const approveWith = async (id, group) => {
+    const p = await f.promotions.get(f.reviewer, id)
+    return f.promotions.command(f.reviewer, { action: "approve", id, revision: p.revision, groups: [group] })
+  }
+  const send = async () => {
+    const id = randomUUID()
+    await f.promotions.create(f.responsible, {
+      id,
+      associationId: ALFA,
+      content: content({ targets: [exam(FONDINF_WA)] }),
+    })
+    const p = await f.promotions.get(f.responsible, id)
+    await f.promotions.command(f.responsible, { action: "submit", id, revision: p.revision })
+    return id
+  }
+  const [first, second] = [await send(), await send()]
+  const choice = confirmGroup(0, FONDINF_WA)
+  assert.deepEqual(choice, { targetIndex: 0, telegramId: null, whatsappId: FONDINF_WA.id, title: FONDINF_WA.title })
+  await approveWith(first, choice)
+  const p = await f.promotions.get(f.reviewer, second)
+  const answer = await f.promotions.checkGroups(f.reviewer, {
+    promotionId: second,
+    groups: [choice],
+    at: p.content.desiredAt,
+  })
+  assert.deepEqual(answer.conflicts, [])
+  assert.deepEqual(
+    allConflicts(answer).map((conflict) => [conflict.whatsappId, conflict.promotionId]),
+    [[FONDINF_WA.id, first]]
+  )
+  assert.equal(await refusal(approveWith(second, choice)), "A group already has a promotion within 15 days")
+})
+
+void test("a target's groups last until it names something else; a renamed group is the same content", () => {
+  const draft = { ...EMPTY_TARGET, kind: "examGroup", examCode: "054322", groups: [FONDINF] }
+  assert.deepEqual(editTarget(draft, { groups: [FONDINF, FONDINF_WA] }).groups, [FONDINF, FONDINF_WA])
+  assert.deepEqual(editTarget(draft, { examCode: "054322" }).groups, [FONDINF])
+  assert.deepEqual(editTarget(draft, { examCode: "054321" }).groups, [])
+  assert.deepEqual(editTarget(draft, { kind: "courseAll" }).groups, [])
+  const saved = content({ targets: [exam(FONDINF)] })
+  assert.equal(contentKey(saved), contentKey({ ...saved, targets: [exam({ ...FONDINF, title: "Rinominato" })] }))
+  assert.notEqual(contentKey(saved), contentKey({ ...saved, targets: [exam(FONDINF, FONDINF_WA)] }))
 })

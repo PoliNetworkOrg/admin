@@ -1002,6 +1002,7 @@ void test("every refusal the portal fixture shares with the backend has an Itali
       .replaceAll("${MAX_REPRESENTATIVES}", "10")
       .replaceAll("${MAX_PUBLIC_CONTACTS}", "10")
       .replaceAll("${MAX_OTHER_CONTACTS}", "20")
+      .replaceAll("${MAX_PROMOTION_GROUPS}", "100")
     const calls = [...source.matchAll(/(?<!function )\bfail\(|new TRPCError\(/g)].map((m) =>
       argumentsOf(source, m.index + m[0].length - 1)
     )

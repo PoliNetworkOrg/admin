@@ -1,5 +1,5 @@
 import { useServerFn } from "@tanstack/react-start"
-import { Plus, Search, X } from "lucide-react"
+import { Plus } from "lucide-react"
 import { useEffect, useId, useState } from "react"
 
 import { FormDialog, FormField, InlineAlert, sensitive } from "@/components/primitives"
@@ -21,29 +21,36 @@ import {
 import { PromotionCostPanel, useExamCourses } from "./portal-credits-ui"
 import { formatMoment, romeMoment, romeParts } from "./portal-dates"
 import { MomentFields, momentError } from "./portal-moment-fields"
+import { ChosenGroups, GroupSearch, type SearchedGroup, UnlinkedNote } from "./portal-promotion-groups"
 import {
+  allConflicts,
+  type AnyConflict,
   approvedAt,
+  chosenGroups,
+  confirmedGroup,
+  confirmGroup,
   conflictText,
   cutText,
   describeTarget,
   earliestDesiredAt,
+  groupKey,
   groupsComplete,
   jointFreeAt,
   namesGroups,
 } from "./portal-promotions"
 import { TextField, useSubmission } from "./portal-ui"
 import {
+  MAX_CONFIRMED_GROUPS,
   type CreditAccount,
   type CreditRules,
   httpUrl,
   type Promotion,
-  type PromotionConflict,
-  type PromotionGroup,
   type PromotionGroupChoice,
   type PromotionTarget,
   CREDIT_MAX,
 } from "./portal.contract"
 import { checkPromotionGroups, searchPromotionGroups } from "./promotion-review.functions"
+import { searchPromotionTargetGroups } from "./promotion.functions"
 
 /**
  * A channel's name the reviewer can start from: PoliAssociazioni, the course's broadcast channel. None for "other":
@@ -60,8 +67,14 @@ function suggestedTitle(target: PromotionTarget, course: (code: number) => strin
   }
 }
 
+/** One confirmed destination: its group, or its name for a channel. */
+const choiceKey = (choice: Pick<PromotionGroupChoice, "telegramId" | "whatsappId" | "title">) => {
+  const group = confirmedGroup(choice)
+  return group ? groupKey(group) : `title:${choice.title}`
+}
+
 /** The conflicts the 15-day rule finds, each in a sentence. */
-function Conflicts({ conflicts }: { conflicts: PromotionConflict[] }) {
+function Conflicts({ conflicts }: { conflicts: AnyConflict[] }) {
   return (
     <InlineAlert tone="warning">
       <span className="block font-medium">
@@ -69,90 +82,29 @@ function Conflicts({ conflicts }: { conflicts: PromotionConflict[] }) {
       </span>
       <ul className="mt-1 list-disc space-y-1 pl-5">
         {conflicts.map((conflict) => (
-          <li key={`${conflict.telegramId}:${conflict.promotionId}`}>{conflictText(conflict, formatMoment)}</li>
+          <li key={`${choiceKey({ telegramId: null, ...conflict })}:${conflict.promotionId}`}>
+            {conflictText(conflict, formatMoment)}
+          </li>
         ))}
       </ul>
     </InlineAlert>
   )
 }
 
-/** Telegram groups by title or tag (`searchPromotionGroups`); choosing one adds it. */
-function GroupSearch({ label, onPick }: { label: string; onPick: (group: PromotionGroup) => void }) {
-  const id = useId()
-  const search = useServerFn(searchPromotionGroups)
-  const [query, setQuery] = useState("")
-  const [results, setResults] = useState<PromotionGroup[] | null>(null)
-  const [error, setError] = useState("")
-  const [searching, setSearching] = useState(false)
-  async function run() {
-    if (query.trim().length < 2) {
-      setError("Scrivi almeno 2 caratteri del nome o del tag.")
-      return
-    }
-    setError("")
-    setSearching(true)
-    try {
-      setResults(await search({ data: { query: query.trim() } }))
-    } catch (caught) {
-      console.error(caught)
-      setError(caught instanceof Error ? caught.message : "Impossibile cercare i gruppi.")
-    } finally {
-      setSearching(false)
-    }
+/**
+ * Both platforms' groups for a reviewer: Telegram's also by tag and with those kept out of the public list, which the
+ * representatives' search leaves out, then WhatsApp's.
+ */
+function useReviewerGroupSearch(associationId: string) {
+  const telegram = useServerFn(searchPromotionGroups)
+  const directory = useServerFn(searchPromotionTargetGroups)
+  return async (query: string): Promise<SearchedGroup[]> => {
+    const [bot, all] = await Promise.all([telegram({ data: { query } }), directory({ data: { associationId, query } })])
+    return [
+      ...bot.map(({ telegramId, ...group }) => ({ platform: "tg" as const, id: telegramId, ...group })),
+      ...all.filter((group) => group.platform === "wa"),
+    ]
   }
-  return (
-    <FormField htmlFor={id} label={label} error={error}>
-      <div className="space-y-2">
-        <div className="flex gap-2">
-          <Input
-            id={id}
-            type="search"
-            value={query}
-            maxLength={100}
-            placeholder="Nome o tag del gruppo"
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key !== "Enter") return
-              e.preventDefault()
-              void run()
-            }}
-          />
-          <Button variant="outline" disabled={searching} onClick={() => void run()}>
-            <Search data-icon="inline-start" aria-hidden />
-            {searching ? "Ricerca…" : "Cerca gruppo"}
-          </Button>
-        </div>
-        {results && (
-          <ul
-            aria-label="Gruppi trovati"
-            className="max-h-44 space-y-0.5 overflow-y-auto rounded-lg border border-(--pn-line) p-1"
-          >
-            {results.length === 0 && (
-              <li className="px-2 py-1.5 text-sm text-(--pn-fg-muted)">Nessun gruppo trovato.</li>
-            )}
-            {results.map((group) => (
-              <li key={group.telegramId}>
-                <button
-                  type="button"
-                  className="flex w-full flex-col items-start rounded-md px-2 py-1.5 text-left text-sm hover:bg-(--pn-hover)"
-                  onClick={() => {
-                    onPick(group)
-                    setResults(null)
-                    setQuery("")
-                  }}
-                >
-                  <span className="wrap-anywhere">{group.title}</span>
-                  <span className="text-xs text-(--pn-fg-muted)">
-                    {[group.tag, ...group.labels].filter(Boolean).join(" · ")}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </FormField>
-  )
 }
 
 /** A channel the bot may not know, or an "other" that is no Telegram group, by its name. */
@@ -200,7 +152,8 @@ function ChannelName({
 type Credits = { rules: CreditRules; account: CreditAccount | null } | null
 
 /**
- * Approva: for each target, the groups or channels it goes to. Before approving, `checkPromotionGroups` shows each
+ * Approva: for each target, the groups or channels it goes to, starting from those the association chose, which the
+ * reviewer may remove or replace. Before approving, `checkPromotionGroups` shows each
  * 15-day conflict at the desired date; then the dialog offers "Chiedi modifiche", with the first free date, instead.
  * While credits are on (`credits`), each "other" target needs a price, and the dialog shows the final cost from the
  * confirmed groups against the association's balance: the backend refuses an approval the balance doesn't cover. The
@@ -230,11 +183,12 @@ export function ApproveDialog({
   const course = (code: number) => courseName(catalogue, code)
   const [groups, setGroups] = useState<PromotionGroupChoice[]>(() =>
     p.content.targets.flatMap((target, targetIndex) => {
+      const asked = chosenGroups(target).map((group) => confirmGroup(targetIndex, group))
       const title = suggestedTitle(target, course)
-      return title ? [{ targetIndex, telegramId: null, title }] : []
+      return asked.length ? asked : title ? [{ targetIndex, telegramId: null, title }] : []
     })
   )
-  const [conflicts, setConflicts] = useState<PromotionConflict[] | null>(null)
+  const [conflicts, setConflicts] = useState<AnyConflict[] | null>(null)
   const [prices, setPrices] = useState<Record<number, string>>({})
   const [credits, setCredits] = useState(loadedCredits)
   const [costChanged, setCostChanged] = useState(false)
@@ -299,17 +253,15 @@ export function ApproveDialog({
     setFree(null)
     setCostChanged(false)
   }
+  const same = (a: PromotionGroupChoice) => (b: PromotionGroupChoice) =>
+    a.targetIndex === b.targetIndex && choiceKey(a) === choiceKey(b)
   const add = (choice: PromotionGroupChoice) => {
-    if (
-      groups.some(
-        (group) =>
-          group.targetIndex === choice.targetIndex &&
-          (choice.telegramId === null ? group.title === choice.title : group.telegramId === choice.telegramId)
-      )
-    )
-      return
-    change([...groups, choice])
+    if (!groups.some(same(choice))) change([...groups, choice])
   }
+  const toggle = (choice: PromotionGroupChoice) =>
+    change(groups.some(same(choice)) ? groups.filter((group) => !same(choice)(group)) : [...groups, choice])
+  const searchGroups = useReviewerGroupSearch(p.associationId)
+  const unlinked = new Set(p.unlinkedGroups.map((group) => `${group.targetIndex}:${groupKey(group)}`))
   const [submitting, submission] = useSubmission()
   return (
     <FormDialog
@@ -351,12 +303,13 @@ export function ApproveDialog({
       onSubmit={() =>
         submission(async () => {
           const found = await check({ data: { promotionId: p.id, groups, at: p.content.desiredAt } })
-          if (found.conflicts.length) {
+          const taken = allConflicts(found)
+          if (taken.length) {
             let joint: string | null = null
             try {
               joint = await jointFreeAt(
-                found.conflicts,
-                async (at) => (await check({ data: { promotionId: p.id, groups, at } })).conflicts,
+                taken,
+                async (at) => allConflicts(await check({ data: { promotionId: p.id, groups, at } })),
                 10,
                 // Whoever follows the date must be able to send it: three days' notice, with room for the answer.
                 earliestDesiredAt()
@@ -366,7 +319,7 @@ export function ApproveDialog({
               console.error(error)
             }
             setFree(joint)
-            setConflicts(found.conflicts)
+            setConflicts(taken)
             return
           }
           const now = await readCredits(credits)
@@ -395,35 +348,28 @@ export function ApproveDialog({
                   <p className="text-sm font-medium">{describeTarget(target, catalogue, examNames)}</p>
                   <p className="text-xs text-(--pn-fg-muted)">
                     {group
-                      ? "Scegli almeno un gruppo Telegram: vale la regola dei 15 giorni."
+                      ? chosenGroups(target).length
+                        ? "I gruppi scelti dall’associazione: puoi toglierli o cambiarli. Vale la regola dei 15 giorni."
+                        : "Scegli almeno un gruppo: vale la regola dei 15 giorni."
                       : target.kind === "other"
-                        ? "Se è un gruppo Telegram cercalo e sceglilo: vale la regola dei 15 giorni. Altrimenti controlla il nome e premi “Aggiungi”."
+                        ? "Se è un gruppo cercalo e sceglilo: vale la regola dei 15 giorni. Altrimenti controlla il nome e premi “Aggiungi”."
                         : "Un canale: cercalo tra i gruppi o scrivine il nome. La regola dei 15 giorni non vale."}
                   </p>
                 </div>
-                {chosen.length > 0 && (
-                  <ul className="flex flex-wrap gap-1.5" aria-label="Destinazioni confermate">
-                    {chosen.map((choice) => (
-                      <li
-                        key={`${choice.telegramId ?? ""}:${choice.title}`}
-                        className="flex items-center gap-1 rounded-full border border-(--pn-line) py-0.5 pr-0.5 pl-2.5 text-[13px]"
-                      >
-                        <span className="wrap-anywhere">{choice.title}</span>
-                        <button
-                          type="button"
-                          aria-label={`Togli ${choice.title}`}
-                          className="grid size-6 place-items-center rounded-full text-(--pn-fg-muted) hover:bg-(--pn-hover)"
-                          onClick={() => change(groups.filter((other) => other !== choice))}
-                        >
-                          <X aria-hidden className="size-3.5" />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+                <ChosenGroups
+                  label="Destinazioni confermate"
+                  items={chosen}
+                  refOf={confirmedGroup}
+                  note={(choice) => unlinked.has(`${targetIndex}:${choiceKey(choice)}`) && <UnlinkedNote />}
+                  onRemove={(choice) => change(groups.filter((other) => other !== choice))}
+                />
                 <GroupSearch
                   label="Cerca gruppo"
-                  onPick={({ telegramId, title }) => add({ targetIndex, telegramId, title })}
+                  placeholder="Nome o tag del gruppo"
+                  search={searchGroups}
+                  chosen={new Set(chosen.map(choiceKey))}
+                  full={groups.length >= MAX_CONFIRMED_GROUPS}
+                  onToggle={(found) => toggle(confirmGroup(targetIndex, found))}
                 />
                 {!group && (
                   <ChannelName
@@ -462,6 +408,7 @@ export function ApproveDialog({
             <PromotionCostPanel
               cost={{ ...price.final, final: null }}
               targets={p.content.targets}
+              confirmed={groups}
               exams={examNames}
               percent={credits.rules.ownCourseMultiplierPercent}
               title={`${price.provisional ? "Costo provvisorio" : "Costo finale"}: ${creditsText(price.final.estimate)}${unpriced ? " più «Altro», da indicare" : ""}`}
@@ -508,7 +455,7 @@ export function ScheduleDialog({
   const check = useServerFn(checkPromotionGroups)
   const start = p.scheduledAt ?? (Date.parse(p.content.desiredAt) > Date.now() ? p.content.desiredAt : null)
   const [moment, setMoment] = useState(() => romeParts(start))
-  const [conflicts, setConflicts] = useState<PromotionConflict[] | null>(null)
+  const [conflicts, setConflicts] = useState<AnyConflict[] | null>(null)
   const [submitting, submission] = useSubmission()
   return (
     <FormDialog
@@ -540,8 +487,9 @@ export function ScheduleDialog({
           if (p.content.deadlineAt && Date.parse(at) > Date.parse(p.content.deadlineAt))
             throw new Error("Programma la promozione entro la scadenza indicata.")
           const found = await check({ data: { promotionId: p.id, groups: p.resolution?.groups ?? [], at } })
-          setConflicts(found.conflicts)
-          if (found.conflicts.length) return
+          const taken = allConflicts(found)
+          setConflicts(taken)
+          if (taken.length) return
           await onSchedule(at)
           onClose()
         })
@@ -562,12 +510,9 @@ export function ScheduleDialog({
   )
 }
 
-/** One link per distinct group, though the same group may serve two targets: its Telegram ID, or its name for a channel. */
-const groupKey = (group: { telegramId: number | null; title: string }) =>
-  group.telegramId === null ? `title:${group.title}` : `id:${group.telegramId}`
-
 /**
- * Segna come pubblicata: when it was posted (default now) and, for each confirmed group, the message's link. It records
+ * Segna come pubblicata: when it was posted (default now) and, for each confirmed group, the message's link (one per
+ * distinct group, though the same group may serve two targets). It records
  * what has already happened, so a time less than 15 days from another promotion is only pointed out.
  */
 export function PublishedDialog({
@@ -581,14 +526,14 @@ export function PublishedDialog({
 }) {
   const groups = p.resolution?.groups ?? []
   const distinct = groups.filter(
-    (group, index) => groups.findIndex((other) => groupKey(other) === groupKey(group)) === index
+    (group, index) => groups.findIndex((other) => choiceKey(other) === choiceKey(group)) === index
   )
   const approved = approvedAt(p)
   const [moment, setMoment] = useState(() => romeParts(new Date().toISOString()))
   const [links, setLinks] = useState<Record<string, string>>({})
   const check = useServerFn(checkPromotionGroups)
   // Null until the time chosen has been checked.
-  const [conflicts, setConflicts] = useState<PromotionConflict[] | null>(null)
+  const [conflicts, setConflicts] = useState<AnyConflict[] | null>(null)
   const [submitting, submission] = useSubmission()
   return (
     <FormDialog
@@ -629,7 +574,7 @@ export function PublishedDialog({
           if (approved && Date.parse(at) < Date.parse(approved) - 60_000)
             throw new Error("La pubblicazione non può essere prima dell’approvazione.")
           const parsed = groups.map((group, resolutionIndex) => {
-            const url = (links[groupKey(group)] ?? "").trim()
+            const url = (links[choiceKey(group)] ?? "").trim()
             if (url && !httpUrl.safeParse(url).success)
               throw new Error(`Il link per ${group.title} non è un indirizzo valido.`)
             return { resolutionIndex, url: url || null }
@@ -638,10 +583,11 @@ export function PublishedDialog({
             const found = await check({ data: { promotionId: p.id, groups, at } }).catch((error) => {
               // Only the warning is lost: what has been posted can be recorded all the same.
               console.error(error)
-              return { conflicts: [] }
+              return { conflicts: [], whatsappConflicts: [] }
             })
-            setConflicts(found.conflicts)
-            if (found.conflicts.length) return
+            const taken = allConflicts(found)
+            setConflicts(taken)
+            if (taken.length) return
           }
           await onPublished(at, parsed)
           onClose()
@@ -662,11 +608,11 @@ export function PublishedDialog({
         />
         {distinct.map((group) => (
           <TextField
-            key={groupKey(group)}
+            key={choiceKey(group)}
             label={`Link al messaggio in ${group.title} (facoltativo)`}
             type="url"
-            value={links[groupKey(group)] ?? ""}
-            onChange={(value) => setLinks({ ...links, [groupKey(group)]: value })}
+            value={links[choiceKey(group)] ?? ""}
+            onChange={(value) => setLinks({ ...links, [choiceKey(group)]: value })}
             maxLength={2048}
             hint="Ad esempio https://t.me/… Lascialo vuoto se il gruppo non ha un link pubblico."
           />
