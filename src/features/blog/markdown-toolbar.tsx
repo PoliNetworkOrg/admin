@@ -1,0 +1,120 @@
+import { Toolbar } from "@base-ui/react/toolbar"
+import type { EditorView } from "@codemirror/view"
+import {
+  Bold,
+  Code,
+  Heading2,
+  Heading3,
+  Italic,
+  Link2,
+  List,
+  ListOrdered,
+  type LucideIcon,
+  Table,
+  TextQuote,
+} from "lucide-react"
+import { Fragment, type RefObject } from "react"
+
+import { buttonMotion, Hint, useModifierKey } from "@/components/primitives"
+import { Button } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
+
+import {
+  insertLink,
+  insertTable,
+  toggleBold,
+  toggleBulletList,
+  toggleCode,
+  toggleHeading,
+  toggleItalic,
+  toggleNumberedList,
+  toggleQuote,
+} from "./markdown-commands"
+
+export type MarkdownAction = {
+  id: string
+  label: string
+  icon: LucideIcon
+  /** A CodeMirror key ("Mod-b"): it works while the text has the focus. */
+  shortcut?: string
+  /** Changes the text, or opens what will; false when it can't here. */
+  run: (view: EditorView) => boolean
+}
+
+/** The toolbar's buttons, in the groups its separators divide. */
+export const MARKDOWN_ACTIONS: readonly (readonly MarkdownAction[])[] = [
+  [
+    { id: "heading", label: "Titolo", icon: Heading2, shortcut: "Mod-Alt-2", run: toggleHeading(2) },
+    { id: "subheading", label: "Sottotitolo", icon: Heading3, shortcut: "Mod-Alt-3", run: toggleHeading(3) },
+  ],
+  [
+    { id: "bold", label: "Grassetto", icon: Bold, shortcut: "Mod-b", run: toggleBold },
+    { id: "italic", label: "Corsivo", icon: Italic, shortcut: "Mod-i", run: toggleItalic },
+    { id: "link", label: "Link", icon: Link2, shortcut: "Mod-k", run: insertLink },
+    { id: "code", label: "Codice", icon: Code, shortcut: "Mod-e", run: toggleCode },
+  ],
+  [
+    { id: "bullets", label: "Elenco puntato", icon: List, shortcut: "Mod-Shift-8", run: toggleBulletList },
+    { id: "numbers", label: "Elenco numerato", icon: ListOrdered, shortcut: "Mod-Shift-7", run: toggleNumberedList },
+    { id: "quote", label: "Citazione", icon: TextQuote, shortcut: "Mod-Shift-9", run: toggleQuote },
+    { id: "table", label: "Tabella", icon: Table, run: insertTable },
+  ],
+]
+
+/** One stop for Tab, then the arrow keys move between the buttons. */
+export function MarkdownToolbar({
+  view,
+  actions,
+  label,
+}: {
+  view: RefObject<EditorView | null>
+  actions: readonly (readonly MarkdownAction[])[]
+  label: string
+}) {
+  const modifier = useModifierKey()
+  return (
+    <Toolbar.Root
+      aria-label={label}
+      className="flex flex-wrap items-center gap-0.5 border-b border-(--pn-line) px-1.5 py-1"
+    >
+      {actions.map((group, index) => (
+        <Fragment key={group[0]?.id}>
+          {index > 0 && <Toolbar.Separator className="mx-1 h-5 w-px bg-(--pn-line)" />}
+          {group.map((action) => (
+            <Hint key={action.id} label={hint(action, modifier)}>
+              <Toolbar.Button
+                aria-label={action.label}
+                onClick={() => {
+                  if (!view.current) return
+                  action.run(view.current)
+                  view.current.focus()
+                }}
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className={cn(buttonMotion, "text-(--pn-fg-muted) hover:bg-(--pn-hover) hover:text-(--pn-fg)")}
+                  />
+                }
+              >
+                <action.icon aria-hidden strokeWidth={1.75} className="size-4.5" />
+              </Toolbar.Button>
+            </Hint>
+          ))}
+        </Fragment>
+      ))}
+    </Toolbar.Root>
+  )
+}
+
+const KEY_NAMES = new Map([
+  ["Alt", "Alt"],
+  ["Shift", "Maiusc"],
+])
+
+/** "Grassetto (Ctrl+B)". */
+function hint({ label, shortcut }: MarkdownAction, modifier: string) {
+  if (!shortcut) return label
+  const keys = shortcut.split("-").map((key) => (key === "Mod" ? modifier : (KEY_NAMES.get(key) ?? key.toUpperCase())))
+  return `${label} (${keys.join("+")})`
+}

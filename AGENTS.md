@@ -135,6 +135,16 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   (`previewSwitch`) and the switch's name typed. A `CONFLICT` reloads the list and is never retried. The MCP only reads
   them (`switches.list`): never give it `setSwitch` or `previewSwitch` (test). No card on Overview: the backend has no
   procedure that counts them.
+- **Blog** (`src/features/blog/`, Web › Blog): the website's posts, written in Italian and English, through
+  `blogApi(context)`, which calls the backend's `web.posts.*` through the typed client (inputs in `blog.validation.ts`)
+  and serves `blog.fake.server.ts` in agent mode (`AGENT_PERMISSIONS` picks the viewer). `POSTS_PERMISSIONS` open it:
+  `web:posts:write` one's own posts, `web:posts:publish` everyone's without editing their text, `web:posts:manage`
+  everyone's; `web:content:write` gives nothing here. Pages act on the post's `can`. `autosave.ts` saves the draft one
+  save at a time, naming its revision; on `STALE_REVISION` it stops and never overwrites. Any action on the saved post
+  that names its revision (address, publication) goes through its `withSaved`, never beside it. A refusal travels as an
+  answer (`PostAnswer`), since only an error's message reaches the browser. `MarkdownEditor` takes more `extensions`
+  and `actions`, `MarkdownPreview` an `image`; what a body can contain is the backend's `docs/blog.md`, which
+  `markdown-rules.ts` follows for the preview. UI copy is Italian. Writers' guide: `docs/blog/README.md`.
 - **MCP** (`src/mcp/`, `docs/mcp.md`): `POST /api/mcp` serves the dashboard's server functions to AI agents as the
   caller (bearer access token plus the MCP client's ID token), each operation in `src/mcp/operations/<area>.ts` behind
   its own middleware. `src/mcp/client/` is the downloadable stdio bridge (`pnpm mcp:build`): Node only, nothing from

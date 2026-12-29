@@ -266,6 +266,7 @@ test("dashboard server functions attach their scoped authorization middleware", 
     "src/features/regulations/regulations-rectify.functions.ts",
     "src/features/search/search.functions.ts",
     "src/features/favorites/favorites.functions.ts",
+    "src/features/blog/blog.functions.ts",
   ]
 
   for (const file of adminFunctionFiles) {
@@ -346,6 +347,12 @@ test("dashboard mutations enforce their exact write scope", async () => {
         "src/features/freshman/freshman.functions.ts",
       ],
     ],
+    [
+      "postsWriteMiddleware",
+      ["src/features/blog/blog.functions.ts#createPost", "src/features/blog/blog.functions.ts#savePostDraft"],
+    ],
+    // Whoever writes a post sets its address, and whoever publishes after that: the backend checks each post.
+    ["postsReadMiddleware", ["src/features/blog/blog.functions.ts#setPostSlug"]],
     ["reportsManageMiddleware", ["src/features/group-link-reports/reports.functions.ts"]],
     [
       "peopleWriteMiddleware",
@@ -430,6 +437,7 @@ test("dashboard mutation controls use their server's write scope", async () => {
     "src/features/telegram/moderation/person-link.tsx": "tg:users:read",
     "src/features/whatsapp/whatsapp-groups-page.tsx": ["wa:groups:manage", "groups:labels:write"],
     "src/features/faqs/faqs-page.tsx": "web:content:write",
+    "src/features/blog/blog-page.tsx": ["web:posts:write", "web:posts:publish", "web:posts:manage"],
     "src/features/group-labels/group-labels-page.tsx": "groups:labels:write",
     "src/features/group-suggestions/course-exams-page.tsx": "groups:labels:write",
     "src/features/group-suggestions/group-suggestions-page.tsx": "groups:labels:write",
@@ -611,6 +619,9 @@ test("event handlers integrate protected server-function redirects with the rout
     "src/features/esign/sign-with-cie.tsx": ["startEsignSignature", "cancelEsignSignature"],
     "src/features/esign/drives-page.tsx": ["setEsignDriveAccess"],
     "src/features/esign/drive-browser.tsx": ["createEsignDriveFolder"],
+    "src/features/blog/blog-page.tsx": ["createPost"],
+    "src/features/blog/post-page.tsx": ["setPostSlug"],
+    "src/features/blog/use-autosave.ts": ["savePostDraft"],
     "src/features/faqs/faqs-page.tsx": [
       "addFAQ",
       "editFAQ",
