@@ -15,6 +15,7 @@ import {
   IconButton,
   inlineLink,
   InlineAlert,
+  PlatformGlyph,
   RecordHeader,
   SectionHeading,
   Sensitive,
@@ -34,11 +35,17 @@ import { formatMoment } from "./portal-dates"
 import { parseForm } from "./portal-form"
 import { PortalMedia } from "./portal-media"
 import { EMPTY_PROMOTION, PromotionDialog } from "./portal-promotion-form"
+import { GroupNotes, UnlinkedNote } from "./portal-promotion-groups"
 import { ApproveDialog, PublishedDialog, ScheduleDialog } from "./portal-promotion-review"
 import {
+  chosenGroups,
+  confirmedGroup,
+  confirmGroup,
   describeTarget,
   earliestDesiredAt,
+  groupKey,
   isOverdue,
+  namesGroups,
   publishedLink,
   PROMOTION_QUEUE_STATUSES,
   PROMOTION_RULES_URL,
@@ -356,6 +363,7 @@ export function PromotionPage({
   }
   const c = p.content
   const groups = p.resolution?.groups ?? []
+  const unlinked = new Set(p.unlinkedGroups.map((group) => `${group.targetIndex}:${groupKey(group)}`))
   const feedback =
     p.status === "changes_requested"
       ? p.transitions.findLast((t) => t.kind === "transition" && t.to === "changes_requested")?.body
@@ -517,28 +525,44 @@ export function PromotionPage({
             </h2>
             <ul className="divide-y divide-(--pn-line)">
               {c.targets.map((target, index) => {
-                const confirmed = groups.flatMap((group, resolutionIndex) =>
-                  group.targetIndex === index ? [{ ...group, resolutionIndex }] : []
-                )
+                // Before an approval, the groups the association chose.
+                const listed = groups.length
+                  ? groups.filter((group) => group.targetIndex === index)
+                  : chosenGroups(target).map((group) => confirmGroup(index, group))
                 return (
                   // Targets are positions in the request; the confirmed groups point at them by index.
                   // oxlint-disable-next-line react/no-array-index-key
                   <li key={index} className="space-y-1 py-2.5 first:pt-0 last:pb-0">
                     <p className="text-sm">{describeTarget(target, catalogue, examNames)}</p>
-                    {confirmed.length > 0 && (
-                      <ul className="space-y-0.5 text-[13px] text-(--pn-fg-muted)">
-                        {confirmed.map((group) => {
-                          const link = publishedLink(p.published, group)
+                    {listed.length > 0 && (
+                      <ul className="space-y-1 text-[13px] text-(--pn-fg-muted)">
+                        {listed.map((group) => {
+                          const ref = confirmedGroup(group)
+                          const link = groups.length ? publishedLink(p.published, group) : null
                           return (
-                            <li key={group.resolutionIndex} className="flex flex-wrap items-center gap-x-1.5">
-                              <span>
-                                {group.telegramId === null ? `Canale: ${group.title}` : `Gruppo: ${group.title}`}
+                            <li
+                              key={ref ? groupKey(ref) : `title:${group.title}`}
+                              className="flex items-start gap-2 wrap-anywhere"
+                            >
+                              {ref && <PlatformGlyph platform={ref.platform} className="mt-0.5 size-3.5" />}
+                              <span className="min-w-0">
+                                {ref ? group.title : `Canale: ${group.title}`}
+                                {link?.url && (
+                                  <>
+                                    {" · "}
+                                    <a href={link.url} target="_blank" rel="noreferrer" className={inlineLink}>
+                                      messaggio <ExternalLink className="inline size-3" aria-hidden />
+                                    </a>
+                                  </>
+                                )}
+                                {p.status !== "published" && (
+                                  <GroupNotes group={ref}>
+                                    {!groups.length && ref && unlinked.has(`${index}:${groupKey(ref)}`) && (
+                                      <UnlinkedNote />
+                                    )}
+                                  </GroupNotes>
+                                )}
                               </span>
-                              {link?.url && (
-                                <a href={link.url} target="_blank" rel="noreferrer" className={inlineLink}>
-                                  messaggio <ExternalLink className="inline size-3" aria-hidden />
-                                </a>
-                              )}
                             </li>
                           )
                         })}
@@ -550,13 +574,16 @@ export function PromotionPage({
             </ul>
             {groups.length === 0 && ["submitted", "changes_requested", "draft"].includes(p.status) && (
               <p className="text-[13px] text-(--pn-fg-muted)">
-                PoliNetwork sceglie i gruppi Telegram esatti quando approva la richiesta.
+                {c.targets.some((target) => namesGroups(target.kind) && !chosenGroups(target).length)
+                  ? "Dove non sono indicati gruppi, li sceglie PoliNetwork quando approva la richiesta."
+                  : "PoliNetwork conferma i gruppi quando approva la richiesta, e può cambiarli."}
               </p>
             )}
           </section>
           {p.cost && (
             <PromotionCostPanel
               cost={p.cost}
+              confirmed={p.cost.final ? groups : undefined}
               targets={c.targets}
               exams={examNames}
               percent={credits?.rules.ownCourseMultiplierPercent ?? null}

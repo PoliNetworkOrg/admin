@@ -9,6 +9,7 @@ import {
   EmptyState,
   InlineAlert,
   inlineLink,
+  PlatformGlyph,
   Sensitive,
   sensitive,
 } from "@/components/primitives"
@@ -24,6 +25,7 @@ import {
   CREDIT_ENTRY_LABEL,
   CREDIT_RULES_CITATION,
   type CreditContext,
+  costPerGroup,
   costProvisional,
   creditsText,
   formatCredits,
@@ -37,7 +39,7 @@ import {
   semesterStartLabel,
 } from "./portal-credits"
 import { formatMoment } from "./portal-dates"
-import { describeTarget, PROMOTION_RULES_URL } from "./portal-promotions"
+import { chosenGroups, confirmedGroup, describeTarget, groupKey, PROMOTION_RULES_URL } from "./portal-promotions"
 import { panelClass } from "./portal-ui"
 import type {
   CourseCatalogue,
@@ -46,7 +48,9 @@ import type {
   CreditEntry,
   CreditRules,
   PromotionCost,
+  PromotionGroupChoice,
   PromotionTarget,
+  PromotionTargetGroup,
 } from "./portal.contract"
 import { searchPromotionExams } from "./promotion.functions"
 
@@ -345,25 +349,50 @@ export function useExamCourses(targets: readonly (PromotionTarget | null)[], ena
 
 type ExamLookup = Pick<ReturnType<typeof useExamCourses>, "examCourses" | "examKnown">
 
-/** One target's line: its name, its cost, and why. */
-function BreakdownLine({ label, item, percent }: { label: string; item: CreditBreakdown | null; percent: number }) {
+/** One target's line: its name, its cost and why, then its groups, each with its part of the cost. */
+function BreakdownLine({
+  label,
+  target,
+  groups = target ? chosenGroups(target) : [],
+  item,
+  percent,
+}: {
+  label: string
+  target: PromotionTarget | null
+  /** The groups the cost counts: those chosen in the request, unless an approval confirmed others. */
+  groups?: readonly PromotionTargetGroup[]
+  item: CreditBreakdown | null
+  percent: number
+}) {
   const notes = item ? breakdownNotes(item, percent) : []
+  const amounts = target && item ? costPerGroup(target, item.amount, groups.length) : null
   return (
     <li className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-1.5">
       <span className="min-w-0 wrap-anywhere">{label}</span>
-      <span className="text-right">
+      <span className="ml-auto text-right">
         <span className="font-medium tabular-nums">
           {item === null ? "—" : item.amount === null ? "Altro: lo valuta PoliNetwork" : creditsText(item.amount)}
         </span>
         {notes.length > 0 && <span className="block text-xs text-(--pn-fg-muted)">{notes.join(" · ")}</span>}
       </span>
+      {item && groups.length > 0 && (
+        <ul className="w-full space-y-0.5 pl-3 text-xs text-(--pn-fg-muted)">
+          {groups.map((group, index) => (
+            <li key={groupKey(group)} className="flex items-center gap-2">
+              <PlatformGlyph platform={group.platform} className="size-3" />
+              <span className="min-w-0 flex-1 wrap-anywhere">{group.title}</span>
+              <span className="tabular-nums">{amounts ? creditsText(amounts[index]) : "compreso"}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </li>
   )
 }
 
 /** What the estimate counts for a target that costs per confirmed group. */
 const PER_GROUP =
-  "I gruppi di livello e di esame costano per gruppo: la stima ne conta uno per destinatario, con più gruppi il costo sale."
+  "I gruppi di livello e di esame costano per gruppo: dove non ne è stato scelto nessuno la stima ne conta uno, con più gruppi il costo sale."
 
 /**
  * Under Destinatari, while credits are on: "Costo stimato: 1,5 crediti", each target's cost, and the balance after.
@@ -407,6 +436,7 @@ export function CostEstimate({
               // oxlint-disable-next-line react/no-array-index-key
               key={index}
               label={row.label}
+              target={row.target}
               item={items[index]}
               percent={context.rules.ownCourseMultiplierPercent}
             />
@@ -466,6 +496,13 @@ export function creditEstimate(
   return { cost, items, fit, provisional, over: fit.over && !provisional }
 }
 
+/** The groups an approval confirmed for a target, without the channels known only by name. */
+const confirmedFor = (confirmed: readonly PromotionGroupChoice[], targetIndex: number): PromotionTargetGroup[] =>
+  confirmed.flatMap((choice) => {
+    const group = choice.targetIndex === targetIndex ? confirmedGroup(choice) : null
+    return group ? [{ ...group, title: choice.title }] : []
+  })
+
 /**
  * The request page's cost, from the backend: what approval debited (and in which semester), or the estimate. Shown
  * only while credits are on, when the backend sends it.
@@ -476,9 +513,12 @@ export function PromotionCostPanel({
   exams,
   percent,
   title,
+  confirmed,
 }: {
   cost: PromotionCost
   targets: readonly PromotionTarget[]
+  /** The approval's groups, once there are any: the cost counts these, not those the association chose. */
+  confirmed?: readonly PromotionGroupChoice[]
   /** The names of the exam codes the targets use. */
   exams?: ReadonlyMap<string, string>
   percent: number | null
@@ -512,6 +552,8 @@ export function PromotionCostPanel({
             <BreakdownLine
               key={item.targetIndex}
               label={target ? describeTarget(target, catalogue, exams) : `Destinatario ${item.targetIndex + 1}`}
+              target={target ?? null}
+              groups={confirmed && confirmedFor(confirmed, item.targetIndex)}
               item={item}
               percent={percent ?? 50}
             />

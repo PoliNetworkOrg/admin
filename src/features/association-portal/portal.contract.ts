@@ -698,8 +698,8 @@ export const creditSanctionInputSchema = z.object({
 }) satisfies z.ZodType<CreditsInput["sanction"]>
 
 // Promotion requests (the backend's `associationPromotions` router): RRI reg. 4 art. 7. An association asks
-// PoliNetwork to post a message in its channels and groups; a reviewer (`associations:promotions:review`) confirms the
-// Telegram groups, schedules it and marks it published once posted by hand.
+// PoliNetwork to post a message in its channels and groups, choosing the groups if it wants; a reviewer
+// (`associations:promotions:review`) confirms them, schedules it and marks it published once posted by hand.
 type PromotionsOutput = ApiOutput["associationPromotions"]
 type PromotionsInput = ApiInput["associationPromotions"]
 /** `transitions`: internal notes only for reviewers, and the lists leave the history out. */
@@ -709,9 +709,17 @@ export type PromotionContent = Promotion["content"]
 export type PromotionTarget = PromotionContent["targets"][number]
 export type PromotionTargetKind = PromotionTarget["kind"]
 export type PromotionLevel = Extract<PromotionTarget, { kind: "levelGeneral" }>["level"]
+/** Where a group is: Telegram, or the WhatsApp directory, whose groups PoliNetwork posts in by hand. */
+export type PromotionPlatform = PromotionFoundGroup["platform"]
 /**
- * A confirmed destination: for a group target, a Telegram group the bot knows; for a channel, a name; for "other", the
- * Telegram group if it is one (the 15-day rule then applies), otherwise a name.
+ * A group the association chose for a target (backend#321). `id`: the chat ID on Telegram, the directory's on
+ * WhatsApp. `title`: the directory's, which the backend writes again at every save.
+ */
+export type PromotionTargetGroup = Extract<PromotionTarget, { kind: "courseAll" }>["groups"][number]
+/**
+ * A confirmed destination: for a group target, a Telegram group the bot knows or a WhatsApp group of the directory
+ * (`whatsappId`, with a null `telegramId`); for a channel, a name; for "other", the group if it is one (the 15-day rule
+ * then applies), otherwise a name.
  */
 export type PromotionGroupChoice = NonNullable<Promotion["resolution"]>["groups"][number]
 export type PromotionTransition = Promotion["transitions"][number]
@@ -720,7 +728,13 @@ export type PromotionCost = NonNullable<Promotion["cost"]>
 export type CreditBreakdown = PromotionCost["breakdown"][number]
 /** `at`: when the other promotion is (or was) posted there. `nextFreeAt`: the first free time from the requested one. */
 export type PromotionConflict = PromotionsOutput["checkGroups"]["conflicts"][number]
+/** The same for a WhatsApp group, by its directory ID. */
+export type PromotionWhatsappConflict = PromotionsOutput["checkGroups"]["whatsappConflicts"][number]
 export type PromotionGroup = PromotionsOutput["searchGroups"][number]
+/** A group a representative may choose: never a hidden one, and without its links. */
+export type PromotionFoundGroup = PromotionsOutput["searchTargetGroups"][number]
+/** The first date free in every chosen group, and in each: never which association holds one. */
+export type PromotionFreeDate = PromotionsOutput["firstFreeDate"]
 export type PromotionExam = PromotionsOutput["searchExams"][number]
 export type PromotionCommand = z.infer<typeof promotionCommandSchema>
 export type PromotionQueueFilter = z.infer<typeof promotionQueueSchema>
@@ -741,9 +755,14 @@ export const PROMOTION_CAPTION_MAX = 1024
 export const PROMOTION_TITLE_MAX = 120
 /** `PROMOTION_MIN_NOTICE_DAYS` in the backend: at submission, the desired date is at least this far ahead. */
 export const PROMOTION_MIN_NOTICE_DAYS = 3
-/** RRI c. 8: two promotions in the same Telegram group at least this far apart, whichever association sent them. */
+/** RRI c. 8: two promotions in the same group, on Telegram or WhatsApp, at least this far apart, whichever association sent them. */
 export const PROMOTION_GROUP_GAP_DAYS = 15
 export const MAX_PROMOTION_TARGETS = 10
+/** The groups an association may choose in one request, over all its destinations. */
+export const MAX_PROMOTION_GROUPS = 100
+/** Every chosen group, plus a name for each destination that has none. */
+export const MAX_CONFIRMED_GROUPS = MAX_PROMOTION_GROUPS + MAX_PROMOTION_TARGETS
+export const PROMOTION_GROUP_TITLE_MAX = 200
 export const promotionLevels = everyMember<PromotionLevel>()(["bachelor", "master", "single-cycle", "bachelor-master"])
 /** The channel types of c. 5, in the order the form offers them. */
 export const promotionTargetKinds = everyMember<PromotionTargetKind>()([
@@ -755,7 +774,7 @@ export const promotionTargetKinds = everyMember<PromotionTargetKind>()([
   "other",
 ])
 /**
- * The target kinds that always name a Telegram group. The 15-day rule covers their groups, and the one confirmed for an
+ * The target kinds that always name a group, on Telegram or WhatsApp. The 15-day rule covers their groups, and the one confirmed for an
  * "other", if any; never channels.
  */
 export const PROMOTION_GROUP_KINDS = [
@@ -763,16 +782,27 @@ export const PROMOTION_GROUP_KINDS = [
   "levelGeneral",
   "examGroup",
 ] as const satisfies readonly PromotionTargetKind[]
+export const promotionPlatforms = everyMember<PromotionPlatform>()(["tg", "wa"])
+export const promotionPlatform = z.enum(promotionPlatforms)
+const promotionGroupTitle = storedText(z.string().trim().min(1).max(PROMOTION_GROUP_TITLE_MAX))
+export const promotionTargetGroupSchema = z.object({
+  platform: promotionPlatform,
+  id: z.number().int(),
+  title: storedText(z.string().trim().max(PROMOTION_GROUP_TITLE_MAX)),
+}) satisfies z.ZodType<PromotionTargetGroup>
+/** The groups the association chose; empty leaves the choice to PoliNetwork. */
+const promotionTargetGroups = z.array(promotionTargetGroupSchema).max(MAX_PROMOTION_GROUPS).default([])
 export const promotionTargetSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("poliassociazioni") }),
   z.object({ kind: z.literal("courseBroadcast"), courseCode: z.number().int() }),
-  z.object({ kind: z.literal("courseAll"), courseCode: z.number().int() }),
-  z.object({ kind: z.literal("levelGeneral"), level: z.enum(promotionLevels) }),
+  z.object({ kind: z.literal("courseAll"), courseCode: z.number().int(), groups: promotionTargetGroups }),
+  z.object({ kind: z.literal("levelGeneral"), level: z.enum(promotionLevels), groups: promotionTargetGroups }),
   /** An exam's code in `polimi_exams` (six digits), optionally narrowed to one course's tracks. */
   z.object({
     kind: z.literal("examGroup"),
     examCode: z.string().regex(/^[0-9]{6}$/),
     courseCode: z.number().int().nullable(),
+    groups: promotionTargetGroups,
   }),
   z.object({ kind: z.literal("other"), description: storedText(z.string().trim().min(1).max(300)) }),
 ]) satisfies z.ZodType<PromotionTarget>
@@ -799,7 +829,9 @@ export const promotionContentSchema = z
 export const promotionGroupChoiceSchema = z.object({
   targetIndex: z.number().int().nonnegative(),
   telegramId: z.number().int().nullable(),
-  title: storedText(z.string().trim().min(1).max(200)),
+  /** A WhatsApp group of the directory; `telegramId` is then null. */
+  whatsappId: z.number().int().positive().optional(),
+  title: promotionGroupTitle,
 }) satisfies z.ZodType<PromotionGroupChoice>
 export const promotionListInputSchema = z.object({ associationId: commandUuid }) satisfies z.ZodType<
   PromotionsInput["list"]
@@ -827,7 +859,7 @@ export const promotionCommandSchema = z.discriminatedUnion("action", [
   z.object({
     ...promotionBase,
     action: z.literal("approve"),
-    groups: z.array(promotionGroupChoiceSchema).min(1).max(100),
+    groups: z.array(promotionGroupChoiceSchema).min(1).max(MAX_CONFIRMED_GROUPS),
     /** With credits on (backend#280): the reviewer's price for every "other" target, in hundredths. */
     otherPrices: z
       .array(z.object({ targetIndex: z.number().int().nonnegative(), amount: z.number().int().min(0).max(100_000) }))
@@ -840,7 +872,9 @@ export const promotionCommandSchema = z.discriminatedUnion("action", [
     ...promotionBase,
     action: z.literal("markPublished"),
     at: promotionInstant,
-    links: z.array(z.object({ resolutionIndex: z.number().int().nonnegative(), url: httpUrl.nullable() })).max(100),
+    links: z
+      .array(z.object({ resolutionIndex: z.number().int().nonnegative(), url: httpUrl.nullable() }))
+      .max(MAX_CONFIRMED_GROUPS),
   }),
 ]) satisfies z.ZodType<PromotionsInput["command"]>
 /** Commands a representative sends (`changePortalPromotion`); a comment from them is never internal. */
@@ -875,12 +909,26 @@ export const isReviewerPromotionAction = (action: string) => reviewerPromotionSe
 /** Before approving or scheduling: the conflicts the 15-day rule would refuse, changing nothing. */
 export const promotionCheckGroupsSchema = z.object({
   promotionId: commandUuid,
-  groups: z.array(promotionGroupChoiceSchema).max(100),
+  groups: z.array(promotionGroupChoiceSchema).max(MAX_CONFIRMED_GROUPS),
   at: promotionInstant,
 }) satisfies z.ZodType<PromotionsInput["checkGroups"]>
 export const promotionGroupSearchSchema = z.object({
   query: storedText(z.string().trim().min(2).max(100)),
 }) satisfies z.ZodType<PromotionsInput["searchGroups"]>
+/** The representatives' search for the groups to ask for, on Telegram and WhatsApp. */
+export const promotionTargetGroupSearchSchema = z.object({
+  associationId: commandUuid,
+  query: storedText(z.string().trim().min(2).max(100)),
+}) satisfies z.ZodType<PromotionsInput["searchTargetGroups"]>
+/** The first date, from `at` on, that the 15-day rule leaves free in the chosen groups. */
+export const promotionFreeDateSchema = z.object({
+  associationId: commandUuid,
+  groups: z
+    .array(z.object({ platform: promotionPlatform, id: z.number().int() }))
+    .min(1)
+    .max(MAX_PROMOTION_GROUPS),
+  at: promotionInstant,
+}) satisfies z.ZodType<PromotionsInput["firstFreeDate"]>
 export const promotionExamSearchSchema = z.object({
   query: storedText(z.string().trim().min(2).max(100)),
   courseCode: z.number().int().optional(),
