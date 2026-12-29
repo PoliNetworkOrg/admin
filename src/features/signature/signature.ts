@@ -47,6 +47,7 @@ export type RoleLine = {
 /** Everything a signature is made of. Every field is the person's to change; a template only fills them in. */
 export type SignatureValues = {
   scope: Scope
+  savedScopes?: Partial<Record<Scope, ScopeFields & { logoUrl: string }>>
   form: Form
   layout: Layout
   name: string
@@ -456,13 +457,23 @@ export const SCOPE_DETAILS = {
 export const LAYOUT_LABELS = { side: "Side", stacked: "Stacked", compact: "Compact" } satisfies Record<Layout, string>
 
 /**
- * A scope's style over the current values. The person's own details stay, and so do the lines typed by hand. A line
+ * Restore each scope's last settings, using its defaults on the first visit. The person's own details stay, and so do the lines typed by hand. A line
  * from another scope's template goes, unless the person changed it: then it stays, as a line of their own. A custom
  * logo already given is kept for a project or a personal signature.
  */
 export function applyScope(values: SignatureValues, scope: Scope): SignatureValues {
-  const fields = SCOPE_DETAILS[scope].fields
-  const logo = scope !== "polinetwork" && values.logo === "custom" && values.logoUrl.trim() ? "custom" : fields.logo
+  if (scope === values.scope) return values
+  const { layout, headline, organization, website, logo, logoUrl, logoSize, color } = values
+  const savedScopes = {
+    ...values.savedScopes,
+    [values.scope]: { layout, headline, organization, website, logo, logoUrl, logoSize, color },
+  }
+  const defaults = SCOPE_DETAILS[scope].fields
+  const fields = savedScopes[scope] ?? {
+    ...defaults,
+    logo: scope !== "polinetwork" && logo === "custom" && logoUrl.trim() ? "custom" : defaults.logo,
+    logoUrl,
+  }
   const roles = values.roles.flatMap((line): RoleLine[] => {
     const preset = presetById(line.preset)
     if (!preset || preset.scope === scope) return [line]
@@ -470,7 +481,7 @@ export function applyScope(values: SignatureValues, scope: Scope): SignatureValu
       line.title !== presetTitle(preset, values.form) || line.detail !== preset.detail || line.email !== preset.email
     return edited ? [{ ...line, preset: null, joiner: preset.joiner }] : []
   })
-  return { ...values, ...fields, logo, roles, scope }
+  return { ...values, ...fields, savedScopes, roles, scope }
 }
 
 /** A first signature: PoliNetwork's style, with the account's name and email and no role yet. */
@@ -806,6 +817,9 @@ export function signatureContent(values: SignatureValues, logoRatio = 1): Signat
       web.push(
         isGitHub(href) ? { kind: "github", label: "GitHub", href } : { kind: "link", label: linkLabel(href), href }
       )
+  }
+  if (web.length === 2 && web.every((contact) => contact.kind === "github")) {
+    for (const contact of web) contact.label = linkLabel(contact.href)
   }
   const linkedin = linkedinUrl(values.linkedin)
   if (values.linkedin.trim() && linkedin) web.push({ kind: "linkedin", label: "LinkedIn", href: linkedin })

@@ -164,6 +164,54 @@ void test("switching scope keeps the person's details and hand-written roles, an
   assert.equal(applyScope(withLogo, "personal").logo, "custom")
 })
 
+void test("each scope remembers its own settings across switches and draft reloads", () => {
+  const settings = {
+    organization: "Orari",
+    website: "github.com/PoliNetworkOrg/orari",
+    color: "#123456",
+    layout: "compact",
+    headline: true,
+    logo: "custom",
+    logoUrl: "https://example.org/orari.png",
+    logoSize: "large",
+  }
+  const project = values("project", settings)
+  const personal = {
+    ...applyScope(project, "personal"),
+    website: "maria.example.org",
+    logoUrl: "https://example.org/maria.png",
+    phone: "+39 333 123 4567",
+  }
+  const draft = JSON.parse(JSON.stringify(applyScope(personal, "polinetwork")))
+  const restored = applyScope(draft, "project")
+  for (const [key, value] of Object.entries(settings)) assert.equal(restored[key], value, key)
+  assert.equal(restored.phone, personal.phone)
+  const back = applyScope({ ...restored, organization: "Orari Plus" }, "personal")
+  assert.equal(back.website, personal.website)
+  assert.equal(back.logoUrl, personal.logoUrl)
+  assert.equal(applyScope(back, "project").organization, "Orari Plus")
+})
+
+void test("two GitHub links show their distinct destinations with GitHub icons", () => {
+  const website = "github.com/PoliNetworkOrg/orari"
+  const personalLink = "github.com/mariarossi"
+  const content = signatureContent(values("project", { website, personalLink }))
+  assert.deepEqual(
+    content.web.map(({ kind, label }) => [kind, label]),
+    [
+      ["github", website],
+      ["github", personalLink],
+    ]
+  )
+  const html = signatureHtml(content, "side")
+  for (const link of [website, personalLink]) assert.ok(html.includes(">" + link + "</a>"))
+  const same = signatureContent(values("project", { website, personalLink: website }))
+  assert.deepEqual(
+    same.web.map(({ label }) => label),
+    ["GitHub"]
+  )
+})
+
 void test("checks name each invalid field and accept empty optional ones", () => {
   const errors = validate(
     values("personal", {

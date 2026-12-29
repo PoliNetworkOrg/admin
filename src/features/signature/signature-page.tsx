@@ -65,27 +65,30 @@ const roleSchema = z.object({
   preset: z.string().nullable(),
   joiner: z.string().optional(),
 })
-const storedSchema = z.object({
+const scopeSchema = z.object({
+  layout: z.enum(LAYOUTS),
+  headline: z.boolean(),
+  organization: z.string(),
+  website: z.string(),
+  logo: z.enum(LOGO_SOURCES),
+  logoUrl: z.string(),
+  logoSize: z.enum(LOGO_SIZES),
+  color: z.string(),
+})
+const storedSchema = scopeSchema.extend({
+  savedScopes: z.partialRecord(z.enum(SCOPES), scopeSchema).optional(),
   scope: z.enum(SCOPES),
   form: z.enum(FORMS),
-  layout: z.enum(LAYOUTS),
   name: z.string(),
   pronouns: z.string(),
   roles: z.array(roleSchema).max(MAX_ROLES),
-  headline: z.boolean(),
-  organization: z.string(),
   email: z.string(),
   phone: z.string(),
   linkedin: z.string(),
   telegram: z.string(),
   personalLink: z.string(),
-  website: z.string(),
-  logo: z.enum(LOGO_SOURCES),
-  logoUrl: z.string(),
-  logoSize: z.enum(LOGO_SIZES),
   // Drafts saved before the icons get them.
   icons: z.boolean().default(true),
-  color: z.string(),
 }) satisfies z.ZodType<SignatureValues>
 
 /** The draft of the first version of this page, which had one template instead of combining roles. */
