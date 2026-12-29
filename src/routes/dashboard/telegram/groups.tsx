@@ -4,6 +4,7 @@ import { z } from "zod"
 import { TableSkeleton } from "@/components/primitives"
 import { PageBar, PageContent } from "@/components/shell"
 import { listGroupLabels, listGroupsWithLabels } from "@/features/group-labels/group-labels.functions"
+import { getShortLinksStatus } from "@/features/groups/short-links.functions"
 import { parseVisibility } from "@/features/groups/visibility"
 import { TelegramGroupsPage } from "@/features/telegram/groups-page"
 import { getTelegramGroups } from "@/features/telegram/groups.functions"
@@ -14,12 +15,13 @@ export const Route = createFileRoute("/dashboard/telegram/groups")({
     visibility: z.string().optional().transform(parseVisibility),
   }),
   loader: async () => {
-    const [groups, groupLabels, groupsWithLabels] = await Promise.all([
+    const [groups, groupLabels, groupsWithLabels, shortLinks] = await Promise.all([
       getTelegramGroups(),
       listGroupLabels(),
       listGroupsWithLabels(),
+      getShortLinksStatus(),
     ])
-    return { groups, groupLabels, groupsWithLabels }
+    return { groups, groupLabels, groupsWithLabels, shortLinks }
   },
   pendingComponent: () => (
     <>
@@ -33,7 +35,7 @@ export const Route = createFileRoute("/dashboard/telegram/groups")({
 })
 
 function TelegramGroupsRoute() {
-  const { groups, groupLabels, groupsWithLabels } = Route.useLoaderData()
+  const { groups, groupLabels, groupsWithLabels, shortLinks } = Route.useLoaderData()
   const { q, visibility } = Route.useSearch()
   const navigate = Route.useNavigate()
   return (
@@ -41,6 +43,7 @@ function TelegramGroupsRoute() {
       groups={groups}
       labels={groupLabels}
       groupsWithLabels={groupsWithLabels}
+      shortLinks={shortLinks}
       initialQuery={q ?? ""}
       visibility={visibility ?? "all"}
       onVisibilityChange={(next) =>

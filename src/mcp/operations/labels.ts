@@ -39,6 +39,7 @@ import {
   suggestionListInput,
   unlinkExamInput,
 } from "@/features/group-suggestions/group-suggestions.validation"
+import { findGroupByJoinCode, getShortLinksStatus, joinCodeInput } from "@/features/groups/short-links.functions"
 
 import { destructive, read, write } from "../operation"
 
@@ -51,6 +52,17 @@ export const labelsOperations = [
   read("labels.groups.list", listGroupsWithLabels, {
     guard: "adminMiddleware",
     description: "Every Telegram and WhatsApp group with its labels resolved.",
+  }),
+  read("labels.groups.findByJoinCode", findGroupByJoinCode, {
+    guard: "adminMiddleware",
+    input: joinCodeInput,
+    description:
+      'The Telegram or WhatsApp group of a join code, the last part of its short link ("K7MX3P"), in either case. Null if the code names no group now.',
+  }),
+  read("labels.shortLinks.status", getShortLinksStatus, {
+    guard: "adminMiddleware",
+    description:
+      "The groups' short links: whether they are on, how many the link shortener still has to take, and when it last took one. Null when it can't be read.",
   }),
   read("labels.groups.listByPlatform", listGroupsForLabels, {
     guard: "adminMiddleware",

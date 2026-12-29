@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start"
 import { z } from "zod"
 
+import { groupsApi } from "@/features/groups/groups.api.server"
 import { adminMiddleware, labelsWriteMiddleware } from "@/server/auth.middleware"
 
 import {
@@ -13,12 +14,12 @@ import {
 
 export const listGroupLabels = createServerFn()
   .middleware([adminMiddleware])
-  .handler(({ context }) => context.backend.groups.labels.getAll.query())
+  .handler(async ({ context }) => (await groupsApi(context)).labels())
 
 /** All groups (Telegram + WhatsApp) with their labels already resolved. */
 export const listGroupsWithLabels = createServerFn()
   .middleware([adminMiddleware])
-  .handler(({ context }) => context.backend.groups.search.getAll.query())
+  .handler(async ({ context }) => (await groupsApi(context)).withLabels())
 
 /** Platform is required because Telegram and WhatsApp group IDs may collide. */
 export const groupLabelTagInput = z.object({
@@ -31,10 +32,8 @@ export const groupLabelTagInput = z.object({
 export const listGroupsForLabels = createServerFn()
   .middleware([adminMiddleware])
   .handler(async ({ context }) => {
-    const [tgGroups, waGroups] = await Promise.all([
-      context.backend.tg.groups.getAll.query(),
-      context.backend.wa.groups.getAll.query(),
-    ])
+    const api = await groupsApi(context)
+    const [tgGroups, waGroups] = await Promise.all([api.telegram(), api.whatsapp()])
     return { tgGroups, waGroups }
   })
 
@@ -42,12 +41,12 @@ export const listGroupsForLabels = createServerFn()
 export const tagGroup = createServerFn({ method: "POST" })
   .middleware([labelsWriteMiddleware])
   .validator(groupLabelTagInput)
-  .handler(({ data, context }) => context.backend.groups.labels.tagGroup.mutate(data))
+  .handler(async ({ data, context }) => (await groupsApi(context)).tag(data))
 
 export const untagGroup = createServerFn({ method: "POST" })
   .middleware([labelsWriteMiddleware])
   .validator(groupLabelTagInput)
-  .handler(({ data, context }) => context.backend.groups.labels.untagGroup.mutate(data))
+  .handler(async ({ data, context }) => (await groupsApi(context)).untag(data))
 
 export const createGroupLabel = createServerFn({ method: "POST" })
   .middleware([labelsWriteMiddleware])

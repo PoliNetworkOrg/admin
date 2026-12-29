@@ -26,6 +26,8 @@ import { getSuggestions } from "@/features/group-suggestions/group-suggestions.f
 import { suggestionsByGroup } from "@/features/group-suggestions/suggestion-format"
 import { useLabelGroupsCall } from "@/features/group-suggestions/use-label-groups-call"
 import { type PickedGroup, GroupPicker, pickedKey } from "@/features/groups/group-picker"
+import { ShortLinkDialog } from "@/features/groups/short-link-dialog"
+import type { ShortLinksStatus } from "@/features/groups/short-links"
 import { useLoaded } from "@/features/people/people-hooks"
 import { createWhatsappGroup } from "@/features/whatsapp/groups.functions"
 import { isValidWhatsappInviteLink, WHATSAPP_INVITE_LINK_MAX } from "@/features/whatsapp/whatsapp.validation"
@@ -59,6 +61,8 @@ type AddGroupToLabelDialogProps = {
   labels: GroupLabel[]
   groups: GroupWithLabels[]
   tgGroups: TgGroup[]
+  /** With short links, a new group is followed by the short link to share. */
+  shortLinks: ShortLinksStatus | null
   /**
    * Off on tag pages: a group created there would carry the tag and no category, so once published it would sit on
    * the site uncategorized. The dialog then opens on the existing-groups step.
@@ -74,6 +78,7 @@ export function AddGroupToLabelDialog({
   labels,
   groups,
   tgGroups,
+  shortLinks,
   allowCreate = true,
 }: AddGroupToLabelDialogProps) {
   const router = useRouter()
@@ -93,6 +98,9 @@ export function AddGroupToLabelDialog({
   const [linkError, setLinkError] = useState<string | null>(null)
   const [hide, setHide] = useState(false)
   const [tags, setTags] = useState<string[]>([])
+  /** The new group whose short link shows after the save; kept while that dialog fades out. */
+  const [shared, setShared] = useState<{ id: number; title: string } | null>(null)
+  const [sharing, setSharing] = useState(false)
   const telegramTags = useTelegramTags(tgGroups)
 
   useResetOnOpen(open, () => {
@@ -158,6 +166,10 @@ export function AddGroupToLabelDialog({
       )
     } else {
       appToast.success(`${trimmedTitle} added and labeled ${breadcrumb}.`)
+    }
+    if (shortLinks?.enabled) {
+      setShared({ id: created.id, title: trimmedTitle })
+      setSharing(true)
     }
   }
 
@@ -228,131 +240,134 @@ export function AddGroupToLabelDialog({
   const existingReady = selected.length > 0 && (suggested.data !== null || suggested.failed)
 
   return (
-    <FormDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      size="lg"
-      title={`Add group to ${breadcrumb}`}
-      description={descriptions[step]}
-      noun="group"
-      dirty={step === "new" ? title !== "" || link !== "" || tags.length > 0 : selected.length > 0}
-      submitLabel={
-        step === "choose"
-          ? undefined
-          : step === "existing" && selected.length > 1
-            ? `Add ${selected.length} groups`
-            : "Add group"
-      }
-      canSubmit={step === "new" ? newReady : step === "existing" && existingReady}
-      onSubmit={async () => {
-        setSubmitting(true)
-        try {
-          await (step === "new" ? submitNew() : submitExisting())
-        } finally {
-          setSubmitting(false)
+    <>
+      <FormDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        size="lg"
+        title={`Add group to ${breadcrumb}`}
+        description={descriptions[step]}
+        noun="group"
+        dirty={step === "new" ? title !== "" || link !== "" || tags.length > 0 : selected.length > 0}
+        submitLabel={
+          step === "choose"
+            ? undefined
+            : step === "existing" && selected.length > 1
+              ? `Add ${selected.length} groups`
+              : "Add group"
         }
-      }}
-      submitOnEnter={step === "new"}
-      footerStart={back}
-    >
-      <fieldset disabled={submitting} className="contents">
-        {step === "choose" && (
-          <div className="grid gap-3 min-[480px]:grid-cols-2">
-            <NavCard
-              title="New group"
-              description="Create a group that doesn't exist yet."
-              onClick={() => {
-                setStep("new")
-                focusFieldSoon(ids.title)
-              }}
-            />
-            <NavCard
-              title="Existing groups"
-              description={
-                suggestedCount > 0
-                  ? `Label groups you already have: ${suggestedCount} suggested.`
-                  : "Label groups you already have."
-              }
-              onClick={() => {
-                setStep("existing")
-                focusFieldSoon(ids.search)
-              }}
-            />
-          </div>
-        )}
-
-        {step === "new" && (
-          <>
-            <FormField label="Title" htmlFor={ids.title} counter={{ length: title.length, max: TITLE_MAX }}>
-              <Input
-                id={ids.title}
-                value={title}
-                onChange={(event) => setTitle(event.target.value)}
-                placeholder="Gruppo Informatica 1"
-                maxLength={TITLE_MAX}
-                autoComplete="off"
-                className={cn("h-9", fieldControl)}
-              />
-            </FormField>
-            <FormField
-              label="Invite link"
-              htmlFor={ids.link}
-              hint="Must start with https://chat.whatsapp.com/"
-              error={linkError}
-            >
-              <Input
-                id={ids.link}
-                type="url"
-                value={link}
-                onChange={(event) => setLink(event.target.value)}
-                onBlur={() => {
-                  if (linkError !== null) setLinkError(isValidWhatsappInviteLink(link.trim()) ? null : LINK_ERROR)
+        canSubmit={step === "new" ? newReady : step === "existing" && existingReady}
+        onSubmit={async () => {
+          setSubmitting(true)
+          try {
+            await (step === "new" ? submitNew() : submitExisting())
+          } finally {
+            setSubmitting(false)
+          }
+        }}
+        submitOnEnter={step === "new"}
+        footerStart={back}
+      >
+        <fieldset disabled={submitting} className="contents">
+          {step === "choose" && (
+            <div className="grid gap-3 min-[480px]:grid-cols-2">
+              <NavCard
+                title="New group"
+                description="Create a group that doesn't exist yet."
+                onClick={() => {
+                  setStep("new")
+                  focusFieldSoon(ids.title)
                 }}
-                placeholder="https://chat.whatsapp.com/…"
-                maxLength={WHATSAPP_INVITE_LINK_MAX}
-                autoComplete="off"
-                spellCheck={false}
-                aria-invalid={linkError !== null || undefined}
-                aria-describedby={fieldHintId(ids.link)}
-                className={cn("h-9", fieldControl)}
               />
-            </FormField>
-            <label htmlFor={ids.hide} className="flex cursor-pointer items-start gap-3">
-              <Checkbox
-                id={ids.hide}
-                checked={hide}
-                onCheckedChange={(checked) => setHide(checked)}
-                className={checkboxControl}
+              <NavCard
+                title="Existing groups"
+                description={
+                  suggestedCount > 0
+                    ? `Label groups you already have: ${suggestedCount} suggested.`
+                    : "Label groups you already have."
+                }
+                onClick={() => {
+                  setStep("existing")
+                  focusFieldSoon(ids.search)
+                }}
               />
-              <span className="flex flex-col gap-0.5">
-                <span className="text-[13px] leading-5 font-medium text-(--pn-fg)">Hide until published</span>
-                <span className="text-xs text-(--pn-fg-muted)">
-                  Keeps this group off the site until you make it visible later.
-                </span>
-              </span>
-            </label>
-            <div className="flex flex-col gap-1.5">
-              <p id={ids.tags} className="text-[13px] leading-5 font-medium text-(--pn-fg)">
-                Attributes and publications <span className="font-normal text-(--pn-fg-muted)">(optional)</span>
-              </p>
-              <div role="group" aria-labelledby={ids.tags}>
-                <LabelTreeSelector allLabels={labels} selected={tags} onToggleMany={toggleTags} tagsOnly />
-              </div>
             </div>
-          </>
-        )}
+          )}
 
-        {step === "existing" && (
-          <GroupPicker
-            searchId={ids.search}
-            groups={pickable}
-            tags={telegramTags}
-            selected={selected}
-            onToggle={toggle}
-            suggested={{ suggestions: suggested.data, failed: suggested.failed }}
-          />
-        )}
-      </fieldset>
-    </FormDialog>
+          {step === "new" && (
+            <>
+              <FormField label="Title" htmlFor={ids.title} counter={{ length: title.length, max: TITLE_MAX }}>
+                <Input
+                  id={ids.title}
+                  value={title}
+                  onChange={(event) => setTitle(event.target.value)}
+                  placeholder="Gruppo Informatica 1"
+                  maxLength={TITLE_MAX}
+                  autoComplete="off"
+                  className={cn("h-9", fieldControl)}
+                />
+              </FormField>
+              <FormField
+                label="Invite link"
+                htmlFor={ids.link}
+                hint="Must start with https://chat.whatsapp.com/"
+                error={linkError}
+              >
+                <Input
+                  id={ids.link}
+                  type="url"
+                  value={link}
+                  onChange={(event) => setLink(event.target.value)}
+                  onBlur={() => {
+                    if (linkError !== null) setLinkError(isValidWhatsappInviteLink(link.trim()) ? null : LINK_ERROR)
+                  }}
+                  placeholder="https://chat.whatsapp.com/…"
+                  maxLength={WHATSAPP_INVITE_LINK_MAX}
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-invalid={linkError !== null || undefined}
+                  aria-describedby={fieldHintId(ids.link)}
+                  className={cn("h-9", fieldControl)}
+                />
+              </FormField>
+              <label htmlFor={ids.hide} className="flex cursor-pointer items-start gap-3">
+                <Checkbox
+                  id={ids.hide}
+                  checked={hide}
+                  onCheckedChange={(checked) => setHide(checked)}
+                  className={checkboxControl}
+                />
+                <span className="flex flex-col gap-0.5">
+                  <span className="text-[13px] leading-5 font-medium text-(--pn-fg)">Hide until published</span>
+                  <span className="text-xs text-(--pn-fg-muted)">
+                    Keeps this group off the site until you make it visible later.
+                  </span>
+                </span>
+              </label>
+              <div className="flex flex-col gap-1.5">
+                <p id={ids.tags} className="text-[13px] leading-5 font-medium text-(--pn-fg)">
+                  Attributes and publications <span className="font-normal text-(--pn-fg-muted)">(optional)</span>
+                </p>
+                <div role="group" aria-labelledby={ids.tags}>
+                  <LabelTreeSelector allLabels={labels} selected={tags} onToggleMany={toggleTags} tagsOnly />
+                </div>
+              </div>
+            </>
+          )}
+
+          {step === "existing" && (
+            <GroupPicker
+              searchId={ids.search}
+              groups={pickable}
+              tags={telegramTags}
+              selected={selected}
+              onToggle={toggle}
+              suggested={{ suggestions: suggested.data, failed: suggested.failed }}
+            />
+          )}
+        </fieldset>
+      </FormDialog>
+      {shared && <ShortLinkDialog open={sharing} onOpenChange={setSharing} group={shared} />}
+    </>
   )
 }

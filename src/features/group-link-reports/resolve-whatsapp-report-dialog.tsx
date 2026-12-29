@@ -19,7 +19,8 @@ type ResolveWhatsappReportDialogProps = {
   onOpenChange: (open: boolean) => void
   /** The reported group as it is now. */
   group: { id: number; title: string; link: string | null }
-  reportedLink: string | null
+  /** The invite link that was reported, or that the reported short link led to. */
+  brokenLink: string | null
   /** Closes the reports, once the group has a working link. May throw. */
   onResolve: (linkChanged: boolean) => Promise<void>
   finalFocus: () => HTMLElement | null
@@ -30,7 +31,7 @@ export function ResolveWhatsappReportDialog({
   open,
   onOpenChange,
   group,
-  reportedLink,
+  brokenLink,
   onResolve,
   finalFocus,
 }: ResolveWhatsappReportDialogProps) {
@@ -44,7 +45,7 @@ export function ResolveWhatsappReportDialog({
   function validate() {
     const value = link.trim()
     if (!isValidWhatsappInviteLink(value)) return "Enter a valid WhatsApp group invite link."
-    if (reportedLink && isSameWhatsappInvite(value, reportedLink)) {
+    if (brokenLink && isSameWhatsappInvite(value, brokenLink)) {
       return "This is the reported link. If it works, close this and choose Not an issue."
     }
     return null

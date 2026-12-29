@@ -114,6 +114,16 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   Course exams shows `exams.byCourse` by track (one with `sameAs` shows the other's exams; an exam can have several
   placements in a section), and a group for another course's edition doesn't count as this course's. A group's own exams are
   edited in "Edit labels". `GroupPicker` (`src/features/groups/`) is the one picker of groups in dialogs.
+- **Groups and short links** (`src/features/groups/`): Telegram and WhatsApp groups, their labels (reading and tagging)
+  and link reports go through `groupsApi(context)`, which calls the typed client and serves `groups.fake.server.ts` in
+  agent mode (`AGENT_SHORT_LINKS`: `on`, `off` or `stuck`). A group's `joinUrl` is the link to share and its `link` the
+  private invite: copy and show `joinUrl` first, and never build or hardcode the shortener's address. `joinUrl` is null
+  until the shortener has the current invite: `isLinkPending` marks those groups "Link pending", and `ShortLinksNotice`
+  reloads the page once they arrive and warns when two checks in a row find that none has for an hour.
+  `getShortLinksStatus` answers null instead of failing: the pages then show no codes and mark nothing pending, but
+  still share a `joinUrl` they have. With short links off there is none, and the pages show only the invite link. Loaded
+  groups carry the codes that work now, so `useJoinCodeSearch` asks the backend (`getByJoinCode`) for any other.
+  `ShortLinkDialog` follows a saved WhatsApp invite link with the short link to copy.
 - **Audit log** (`src/features/audit-log/`, `audit:read`): the backend's `audit.list`, every change made through it.
   `audit-labels.ts` names each recorded action and target type; a new backend mutation without a name reads from its
   path, so add its label there.
