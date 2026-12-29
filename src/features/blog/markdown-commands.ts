@@ -210,10 +210,12 @@ export const toggleCode: StateCommand = ({ state, dispatch }) => {
   if (state.readOnly) return false
   const spec = state.changeByRange((range) => {
     const selected = state.sliceDoc(range.from, range.to)
-    if (selected.includes("\n")) {
-      const lines = selectedLines(state, range.from, range.to)
-      const from = lines[0]?.from ?? range.from
-      const to = lines.at(-1)?.to ?? range.to
+    const lines = selectedLines(state, range.from, range.to)
+    const from = lines[0]?.from ?? range.from
+    const to = lines.at(-1)?.to ?? range.to
+    const several = selected.includes("\n")
+    // A block of one line leaves that line selected without its break.
+    if (several || (!range.empty && range.from === from && range.to === to)) {
       const fences = fencesAround(state, state.doc.lineAt(from).number, state.doc.lineAt(to).number)
       if (fences) {
         const [opening, closing] = fences
@@ -225,6 +227,8 @@ export const toggleCode: StateCommand = ({ state, dispatch }) => {
           range: EditorSelection.range(opening.from, opening.from + to - from),
         }
       }
+    }
+    if (several) {
       const longest = Math.max(2, ...backtickRuns(state.sliceDoc(from, to)))
       const fence = "`".repeat(longest + 1)
       return {

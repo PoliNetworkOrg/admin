@@ -88,6 +88,11 @@ void test("pressing code again takes the fences back, only when they are this bl
   assert.equal(after(toggleCode, "x\n```\n‹a\nb›\n```\ny"), "x\n‹a\nb›\ny")
   assert.equal(after(toggleCode, "```js\n‹a\nb›\n```"), "‹a\nb›")
   assert.equal(after(toggleCode, after(toggleCode, "‹```\nb›")), "‹```\nb›")
+  // One whole line, selected with its break as a triple click does.
+  assert.equal(after(toggleCode, "‹riga sola\n›y"), "```\n‹riga sola›\n```\ny")
+  assert.equal(after(toggleCode, "```\n‹riga sola›\n```\ny"), "‹riga sola›\ny")
+  assert.equal(after(toggleCode, "```\nriga ‹sola›\n```"), "```\nriga `‹sola›`\n```")
+  assert.equal(after(toggleCode, "‹riga sola›"), "`‹riga sola›`")
   // The fence above closes a block, the one below opens another.
   const between = "```\nx\n```\n‹a\nb›\n```\ny\n```"
   assert.equal(after(toggleCode, between), "```\nx\n```\n```\n‹a\nb›\n```\n```\ny\n```")
