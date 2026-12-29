@@ -184,7 +184,15 @@ export function ChosenGroups<T extends { title: string }>({
               type="button"
               aria-label={`Togli ${item.title}`}
               className="grid size-8 shrink-0 place-items-center rounded-md text-(--pn-fg-muted) hover:bg-(--pn-hover)"
-              onClick={() => onRemove(item)}
+              onClick={(e) => {
+                // The button goes with its row: the keyboard moves to the next one, or back to the search.
+                const row = e.currentTarget.closest("li")
+                const next =
+                  (row?.nextElementSibling ?? row?.previousElementSibling)?.querySelector("button") ??
+                  row?.parentElement?.parentElement?.querySelector<HTMLElement>("input[type=search]")
+                onRemove(item)
+                next?.focus()
+              }}
             >
               <X aria-hidden className="size-4" />
             </button>
