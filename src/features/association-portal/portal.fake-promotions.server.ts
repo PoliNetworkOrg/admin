@@ -240,7 +240,9 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
 
   const found = (query: string) => {
     const q = query.trim().toLocaleLowerCase("it")
-    return deps.groups.filter((group) => `${group.title} ${group.tag ?? ""}`.toLocaleLowerCase("it").includes(q))
+    return deps.groups.filter((group) =>
+      [group.title, group.tag ?? "", ...group.labels].some((text) => text.toLocaleLowerCase("it").includes(q))
+    )
   }
   const directory = new Map(deps.groups.map((group) => [groupKey(group), group]))
 
@@ -720,7 +722,7 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
         })),
       }
     },
-    /** Telegram groups by title or tag, as the dashboard's group search finds them. */
+    /** Telegram groups by title, tag or label, as the dashboard's group search finds them. */
     async searchGroups(v: Viewer, query: string) {
       if (!reviewer(v)) fail("FORBIDDEN", "Promotion review permission is required")
       return found(query)

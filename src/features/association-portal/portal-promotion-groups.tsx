@@ -278,7 +278,7 @@ export function FreeDateNotice({
           prima di approvare.
         </InlineAlert>
       )}
-      {first && at && isLater(first, at) && (
+      {free && first && at && isLater(free.at, at) && (
         <InlineAlert tone="warning">
           <p>
             In questa data{" "}

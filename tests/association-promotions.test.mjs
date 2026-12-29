@@ -834,6 +834,9 @@ void test("representatives find Telegram and WhatsApp groups, never a hidden one
   )
   assert.ok(found.every((group) => group.id !== RESERVED.id))
   assert.deepEqual(await search(f.responsible, "riservato"), [])
+  // By label too: an exam's code is in no title.
+  const byLabel = await search(f.responsible, "054322")
+  assert.deepEqual(byLabel.map((group) => group.platform).sort(), ["tg", "wa"])
   // A reviewer correcting the choice searches as the representatives do; someone else's association stays closed.
   assert.equal((await search(f.reviewer, "informatica")).length, found.length)
   const refused = "Only the representatives of an active association can request a promotion"
