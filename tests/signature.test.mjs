@@ -22,6 +22,7 @@ import {
   POLINETWORK_LOGO,
   PRESET_GROUPS,
   presetBlocked,
+  recheckErrors,
   ROLE_PRESETS,
   SCOPES,
   signatureContent,
@@ -210,6 +211,16 @@ void test("two GitHub links show their distinct destinations with GitHub icons",
     same.web.map(({ label }) => label),
     ["GitHub"]
   )
+})
+
+void test("shown errors follow role ids through moves, corrections and removal", () => {
+  const a = { ...role("First"), id: "a", email: "broken" }
+  const b = { ...role("Second"), id: "b", email: "also broken" }
+  const next = values("project", { roles: [b, a], name: "" })
+  const shown = recheckErrors({ "role-0-email": "error", name: "error" }, [a, b], next)
+  assert.deepEqual(Object.keys(shown), ["name", "role-1-email"])
+  assert.deepEqual(recheckErrors(shown, next.roles, { ...values(), roles: [b] }), {})
+  assert.deepEqual(recheckErrors(shown, next.roles, { ...values(), roles: [{ ...a, email: "" }, b] }), {})
 })
 
 void test("checks name each invalid field and accept empty optional ones", () => {

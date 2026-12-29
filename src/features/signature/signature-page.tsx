@@ -22,7 +22,7 @@ import {
   LOGO_SIZES,
   LOGO_SOURCES,
   MAX_ROLES,
-  newRoleId,
+  recheckErrors,
   presetBlocked,
   type RolePreset,
   type Scope,
@@ -57,8 +57,7 @@ import {
 const draftKey = (accountId: string) => `pn-email-signature:v4:${accountId}`
 
 const roleSchema = z.object({
-  // Drafts saved before lines had an id get one.
-  id: z.string().default(() => newRoleId()),
+  id: z.string(),
   title: z.string(),
   detail: z.string(),
   email: z.string(),
@@ -87,41 +86,15 @@ const storedSchema = scopeSchema.extend({
   linkedin: z.string(),
   telegram: z.string(),
   personalLink: z.string(),
-  // Drafts saved before the icons get them.
-  icons: z.boolean().default(true),
+  icons: z.boolean(),
 }) satisfies z.ZodType<SignatureValues>
-
-/** The draft of the first version of this page, which had one template instead of combining roles. */
-const legacyDraftKey = (accountId: string) => `pn-email-signature:v3:${accountId}`
-
-const legacySchema = storedSchema.omit({ scope: true, form: true, roles: true }).extend({
-  template: z.string(),
-  roles: z.array(z.object({ title: z.string(), detail: z.string() })).max(MAX_ROLES),
-})
-
-/** A legacy draft in today's shape: its roles become lines written by hand, its Personal template a personal signature. */
-function fromLegacy(raw: string): SignatureValues | null {
-  const legacy = legacySchema.safeParse(JSON.parse(raw))
-  if (!legacy.success) return null
-  const { template, roles, ...rest } = legacy.data
-  return {
-    ...rest,
-    scope: template === "personal" ? "personal" : "polinetwork",
-    form: "m",
-    roles: roles.map((role) => ({ ...role, id: newRoleId(), email: "", preset: null })),
-  }
-}
 
 function readStored(accountId: string): SignatureValues | null {
   try {
     const raw = window.localStorage.getItem(draftKey(accountId))
-    if (raw !== null) {
-      const stored = storedSchema.safeParse(JSON.parse(raw))
-      return stored.success ? stored.data : null
-    }
-    // The old draft goes once the new key holds it (`store`), so a failed write loses nothing.
-    const legacy = window.localStorage.getItem(legacyDraftKey(accountId))
-    return legacy === null ? null : fromLegacy(legacy)
+    if (raw === null) return null
+    const stored = storedSchema.safeParse(JSON.parse(raw))
+    return stored.success ? stored.data : null
   } catch (error) {
     console.error(error)
     return null
@@ -132,7 +105,6 @@ function store(accountId: string, values: SignatureValues | null) {
   try {
     if (values === null) window.localStorage.removeItem(draftKey(accountId))
     else window.localStorage.setItem(draftKey(accountId), JSON.stringify(values))
-    window.localStorage.removeItem(legacyDraftKey(accountId))
   } catch (error) {
     console.error(error)
   }
@@ -220,7 +192,6 @@ function useLogo(values: Pick<SignatureValues, "logo" | "logoUrl">): LogoState {
 export function SignaturePage({ accountId, user }: { accountId: string; user: { name: string; email: string } }) {
   const [values, setValues] = useState(() => initialValues(user))
   const [errors, setErrors] = useState<SignatureErrors>({})
-  const [restored, setRestored] = useState(false)
   const [stage, setStage] = useState<Stage>("you")
   // A field to focus once its stage shows: a new object each time, so asking twice for the same field still focuses it.
   const [focusRequest, setFocusRequest] = useState<{ field: FieldId } | null>(null)
@@ -245,14 +216,14 @@ export function SignaturePage({ accountId, user }: { accountId: string; user: { 
   useEffect(() => {
     const stored = readStored(accountId)
     if (stored) setValues(stored)
-    setRestored(true)
   }, [accountId])
 
-  // A signature still as it started isn't a draft: nothing is kept, so Start over leaves nothing behind.
+  // Only edits in this tab write a draft. Echoing a storage event could overwrite newer keystrokes in another tab.
   const pristine = useMemo(() => canonical(initialValues(user)), [user])
-  useEffect(() => {
-    if (restored) store(accountId, canonical(values) === pristine ? null : values)
-  }, [accountId, restored, values, pristine])
+  const edit = (next: SignatureValues) => {
+    setValues(next)
+    store(accountId, canonical(next) === pristine ? null : next)
+  }
 
   // Another tab of this page writes the same draft: follow it, so an older tab can't bring back what was changed or
   // forgotten there.
@@ -294,17 +265,13 @@ export function SignaturePage({ accountId, user }: { accountId: string; user: { 
   )
   const plain = useMemo(() => signatureText(content), [content])
 
-  const change = (patch: Partial<SignatureValues>) => setValues((current) => ({ ...current, ...patch }))
+  const change = (patch: Partial<SignatureValues>) => edit({ ...values, ...patch })
 
-  // Fields that have errored check again as they change, so the message goes as soon as the value is fixed.
+  const previousRoles = useRef(values.roles)
   useEffect(() => {
-    setErrors((found) => {
-      if (Object.keys(found).length === 0) return found
-      const now = validate(values)
-      const next: SignatureErrors = {}
-      for (const field of fieldOrder(values)) if (found[field] && now[field]) next[field] = now[field]
-      return next
-    })
+    const before = previousRoles.current
+    previousRoles.current = values.roles
+    setErrors((found) => recheckErrors(found, before, values))
   }, [values])
 
   const blurField = (field: FieldId) => {
@@ -392,11 +359,11 @@ export function SignaturePage({ accountId, user }: { accountId: string; user: { 
 
   const chooseScope = (scope: Scope) => {
     if (scope === values.scope) return
-    setValues((current) => applyScope(current, scope))
+    edit(applyScope(values, scope))
     setErrors({})
   }
 
-  const chooseForm = (form: Form) => setValues((current) => applyForm(current, form))
+  const chooseForm = (form: Form) => edit(applyForm(values, form))
 
   /** Adds or removes a role template; one whose detail is the person's to write opens it, ready to type. */
   const toggleRole = (preset: RolePreset) => {
@@ -405,15 +372,14 @@ export function SignaturePage({ accountId, user }: { accountId: string; user: { 
       return
     }
     const next = togglePreset(values, preset.id)
-    setValues(next)
+    edit(next)
     const index = next.roles.findIndex((line) => line.preset === preset.id)
     if (index !== -1 && preset.askDetail && next.roles[index]?.detail.trim() === "")
       showField(`role-${index}-detail`, next.roles)
   }
 
   const startOver = () => {
-    store(accountId, null)
-    setValues(initialValues(user))
+    edit(initialValues(user))
     setErrors({})
     setStage("you")
     appToast.success("Started over from your account's name and email.")

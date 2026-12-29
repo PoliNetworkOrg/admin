@@ -853,6 +853,7 @@ function RolesEditor({
                         label="Move up"
                         ariaLabel={`Move role ${index + 1} up`}
                         icon={ArrowUp}
+                        focusableWhenDisabled
                         disabled={index === 0}
                         onClick={() => move(index, -1)}
                       />
@@ -860,6 +861,7 @@ function RolesEditor({
                         label="Move down"
                         ariaLabel={`Move role ${index + 1} down`}
                         icon={ArrowDown}
+                        focusableWhenDisabled
                         disabled={index === values.roles.length - 1}
                         onClick={() => move(index, 1)}
                       />

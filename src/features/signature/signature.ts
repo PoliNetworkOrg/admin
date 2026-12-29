@@ -168,7 +168,12 @@ export const PRESET_GROUPS: PresetGroup[] = [
     label: "Consiglio Direttivo",
     description: "Offices of the board, with direttivo@polinetwork.org.",
   },
-  { id: "teams", scope: "polinetwork", label: "Teams", description: "Leads and members, with the team's mailbox." },
+  {
+    id: "teams",
+    scope: "polinetwork",
+    label: "Teams",
+    description: "Only leads include the team’s mailbox by default.",
+  },
   { id: "groups", scope: "polinetwork", label: "Telegram groups", description: "Admins of PoliNetwork's groups." },
   {
     id: "association",
@@ -636,6 +641,25 @@ export function validate(values: SignatureValues): SignatureErrors {
   if (values.logo === "custom") set("logoUrl", checkLogoUrl(values.logoUrl))
   set("color", HEX.test(values.color) ? null : "Use a color like #1156ae.")
   return errors
+}
+
+/** Keep shown errors with their role when lines move, without revealing errors on untouched fields. */
+export function recheckErrors(found: SignatureErrors, before: RoleLine[], values: SignatureValues): SignatureErrors {
+  if (Object.keys(found).length === 0) return found
+  const now = validate(values)
+  const next: SignatureErrors = {}
+  for (const field of fieldOrder(values)) {
+    if (!field.startsWith("role-") && found[field] && now[field]) next[field] = now[field]
+  }
+  values.roles.forEach((role, index) => {
+    const previous = before.findIndex((line) => line.id === role.id)
+    if (previous < 0) return
+    for (const part of ["title", "detail", "email"] as const) {
+      const field = `role-${index}-${part}` as const
+      if (found[`role-${previous}-${part}`] && now[field]) next[field] = now[field]
+    }
+  })
+  return next
 }
 
 /** The order the page focuses the first invalid field in, top to bottom. */

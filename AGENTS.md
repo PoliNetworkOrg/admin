@@ -111,7 +111,7 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   editable and nothing is checked against the person's roles. A project or personal signature takes initials
   (`monogram`, a table cell of the accent color) or the person's own logo (a public HTTPS PNG/JPG address: mail
   clients block uploads, `data:` URIs and SVG). Name and email start from the account; the browser remembers the rest
-  (`localStorage`, per account; the first version's draft is read once and removed). Preview and layout thumbnails
+  (`localStorage`, per account, with separate settings for each scope). Preview and layout thumbnails
   carry `data-private`. No server functions. The contacts' icons (`signature/icons`) are drawn by `scripts/build-signature-icons.mjs` and linked at `ICONS_COMMIT`;
   signatures in use keep pointing there, so never rewrite or delete that commit. `signature.ts` builds the email-safe HTML (tables, inline styles, sized
   images; the look in `docs/design.md`, Email signatures) and is unit-tested.
