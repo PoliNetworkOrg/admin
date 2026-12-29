@@ -2,7 +2,7 @@ import { Tabs } from "@base-ui/react/tabs"
 import { useBlocker } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
 import { Check, CircleAlert, CloudOff, PencilLine } from "lucide-react"
-import { type ReactNode, type Ref, useDeferredValue, useId, useImperativeHandle, useRef, useState } from "react"
+import { type ReactNode, type Ref, useId, useImperativeHandle, useRef, useState } from "react"
 
 import {
   buttonMotion,
@@ -52,6 +52,7 @@ import { PostTitle } from "./post-title"
 import { TagPicker } from "./tag-picker"
 import { type Language, LANGUAGES, type PostDetail, type PostDraft, type PostTag } from "./types"
 import { useAutosave } from "./use-autosave"
+import { usePreviewSource } from "./use-preview-source"
 
 /** How long reading the post again can take. */
 const RELOAD_TIMEOUT_MS = 15_000
@@ -436,8 +437,7 @@ function LanguagePanel({
   /** What a narrow page shows; a wide one has room for both. */
   const [view, setView] = useState<"write" | "preview">(readOnly ? "preview" : "write")
   const editor = useRef<MarkdownEditorHandle>(null)
-  // Typing stays quick while a long text is drawn, and the hidden language isn't drawn at all.
-  const source = useDeferredValue(shown ? body : "")
+  const source = usePreviewSource(body, shown)
   const own = issues.filter((issue) => issue.field === fields.body)
   const [initialBody] = useState(body)
   const [startsEmpty] = useState(!title && !summary && !body)

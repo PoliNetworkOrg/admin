@@ -143,8 +143,10 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   save at a time, naming its revision; on `STALE_REVISION` it stops and never overwrites. Any action on the saved post
   that names its revision (address, publication) goes through its `withSaved`, never beside it. A refusal travels as an
   answer (`PostAnswer`), since only an error's message reaches the browser. `MarkdownEditor` takes more `extensions`
-  and `actions`, `MarkdownPreview` an `image`; what a body can contain is the backend's `docs/blog.md`, which
-  `markdown-rules.ts` follows for the preview. UI copy is Italian. Writers' guide: `docs/blog/README.md`.
+  and `actions`, `MarkdownPreview` an `image`. `live-preview.ts` formats the text while it is written with decorations
+  alone: never let one change the text, or the line of a running composition (accents, phone keyboards). What a body can
+  contain is the backend's `docs/blog.md`, which `markdown-rules.ts` follows for the preview. UI copy is Italian.
+  Writers' guide: `docs/blog/README.md`.
 - **MCP** (`src/mcp/`, `docs/mcp.md`): `POST /api/mcp` serves the dashboard's server functions to AI agents as the
   caller (bearer access token plus the MCP client's ID token), each operation in `src/mcp/operations/<area>.ts` behind
   its own middleware. `src/mcp/client/` is the downloadable stdio bridge (`pnpm mcp:build`): Node only, nothing from
