@@ -21,6 +21,7 @@ import {
   Sensitive,
   Spinner,
   StatusBadge,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { appToast, PageBar, PageContent } from "@/components/shell"
 import { Button } from "@/components/ui/button"
@@ -32,9 +33,9 @@ import { cn } from "@/lib/utils"
 import type { AutosaveSnapshot } from "./autosave"
 import {
   FIELDS,
+  isPublicText,
   LANGUAGE_LABELS,
   missingIn,
-  postTitle,
   problemText,
   refusalText,
   slugFromTitle,
@@ -47,6 +48,7 @@ import { getPost, setPostSlug } from "./blog.functions"
 import { POST_LIMITS, type PostIssue } from "./blog.validation"
 import { MarkdownEditor, type MarkdownEditorHandle } from "./markdown-editor"
 import { MarkdownPreview } from "./markdown-preview"
+import { PostTitle } from "./post-title"
 import { TagPicker } from "./tag-picker"
 import { type Language, LANGUAGES, type PostDetail, type PostDraft, type PostTag } from "./types"
 import { useAutosave } from "./use-autosave"
@@ -125,7 +127,11 @@ function PostEditor({
       <PageContent width="record">
         <div className="flex flex-col gap-5">
           <RecordHeader
-            title={<span className="wrap-anywhere">{postTitle(draft)}</span>}
+            title={
+              <span className="wrap-anywhere">
+                <PostTitle post={{ ...draft, state: snapshot.dirty ? "changed" : state }} />
+              </span>
+            }
             badge={<StatusBadge tone={STATE_TONES[state]}>{STATE_LABELS[state]}</StatusBadge>}
             meta={<AuthorLine post={post} accountUrl={accountUrl} />}
           />
@@ -549,6 +555,11 @@ function LanguagePanel({
   )
 }
 
+/** The address tells the title, so privacy mode hides it the same way. */
+function PostAddress({ slug, post }: { slug: string; post: PostDetail }) {
+  return <>polinetwork.org/blog/{isPublicText(post) ? slug : <Sensitive>{slug}</Sensitive>}</>
+}
+
 /** The post's address on the website: set on its own, not with the draft, since another post may already have it. */
 function SlugField({
   id,
@@ -563,6 +574,7 @@ function SlugField({
 }) {
   const setSlug = useServerFn(setPostSlug)
   const read = useServerFn(getPost)
+  const unlessPrivate = useUnlessPrivate()
   const [saved, setSaved] = useState(post.slug)
   const [value, setValue] = useState(post.slug ?? "")
   const [error, setError] = useState<string | null>(null)
@@ -577,7 +589,9 @@ function SlugField({
     setPending(true)
     setError(null)
     try {
-      const answer = await autosave.withSaved((revision) => setSlug({ data: { id: post.id, revision, slug: next } }))
+      const answer = await autosave.withSaved((revision, signal) =>
+        setSlug({ data: { id: post.id, revision, slug: next }, signal })
+      )
       if (answer?.status === "saved") {
         setSaved(next)
         setValue(next)
@@ -586,7 +600,10 @@ function SlugField({
         setError(refusalText(answer.reason))
         // The title's own address is another post's: the backend knows the next free one.
         if (answer.reason === "SLUG_TAKEN" && next === suggestion)
-          setValue((await read({ data: { id: post.id } }))?.suggestedSlug ?? next)
+          setValue(
+            (await read({ data: { id: post.id }, signal: AbortSignal.timeout(RELOAD_TIMEOUT_MS) }))?.suggestedSlug ??
+              next
+          )
       } else setError("Prima va salvato il testo: guarda l’avviso in alto.")
     } catch (caught) {
       console.error(caught)
@@ -601,7 +618,7 @@ function SlugField({
       <div className="flex flex-col gap-1.5">
         <span className="text-[13px] leading-5 font-medium">Indirizzo</span>
         <span className="text-[14px] wrap-anywhere text-(--pn-fg-muted)">
-          {saved ? `polinetwork.org/blog/${saved}` : "Non ancora scelto"}
+          {saved ? <PostAddress slug={saved} post={post} /> : "Non ancora scelto"}
         </span>
         {post.publication && post.can.edit && (
           <span className="text-xs text-(--pn-fg-muted)">
@@ -616,7 +633,8 @@ function SlugField({
   let hint: ReactNode = titleIt.trim()
     ? "Dal titolo non si ricava un indirizzo: scrivine uno."
     : "Scrivi il titolo italiano per averne uno suggerito."
-  if (slug || suggestion) hint = `polinetwork.org/blog/${slug || suggestion}`
+  const address = slug || suggestion
+  if (address) hint = <PostAddress slug={address} post={post} />
   if (!saved && !slug && suggestion) hint = <>Suggerito dal titolo: {hint}</>
   return (
     <form
@@ -631,7 +649,9 @@ function SlugField({
           <Input
             id={id}
             value={value}
-            placeholder={suggestion ?? undefined}
+            // The answer replaces the text: nothing typed meanwhile may be lost.
+            readOnly={pending}
+            placeholder={suggestion ? unlessPrivate(suggestion, "indirizzo-suggerito") : undefined}
             maxLength={POST_LIMITS.slug}
             autoComplete="off"
             autoCapitalize="none"

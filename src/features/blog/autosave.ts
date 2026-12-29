@@ -4,7 +4,7 @@ import type { PostAnswer, PostIssue } from "./blog.validation"
 const SAVE_DELAY_MS = 1_500
 /** Waits before a failed save is tried again; the last one repeats. */
 const RETRY_DELAYS_MS = [2_000, 5_000, 15_000, 30_000]
-/** After this a save counts as failed: a connection can hang without ever failing. */
+/** After this a save, or an action on the saved post, counts as failed: a connection can hang without ever failing. */
 const SAVE_TIMEOUT_MS = 30_000
 
 export type SaveStatus =
@@ -201,6 +201,8 @@ export function createAutosave<Draft>({ initial, revision, save, reload, keyOf, 
     update(next: Draft) {
       draft = next
       const { status } = snapshot
+      // While an action holds the saves, a text typed meanwhile is not saved yet: they go on when it ends.
+      if (running && (status === "saved" || status === "pending")) return publish(isDirty() ? "pending" : "saved")
       // Each of these goes on by itself, with the text as it is then.
       if (running || status === "retrying" || status === "stale") return publish(status)
       settle()
@@ -211,15 +213,19 @@ export function createAutosave<Draft>({ initial, revision, save, reload, keyOf, 
     /**
      * Does something to the saved post (its address, a publication): saves first, holds the next saves while `action`
      * runs, then goes on from the revision it answers with. Null when the text could not be saved. `action` may run
-     * twice, when the post was still this page's under a later revision.
+     * twice, when the post was still this page's under a later revision. It must pass the signal to its request: one
+     * that hangs would hold the saves with it.
      */
-    async withSaved<Answer extends PostAnswer>(action: (revision: number) => Promise<Answer>): Promise<Answer | null> {
+    async withSaved<Answer extends PostAnswer>(
+      action: (revision: number, signal: AbortSignal) => Promise<Answer>
+    ): Promise<Answer | null> {
+      const act = () => action(revision, AbortSignal.timeout(SAVE_TIMEOUT_MS))
       if (!(await flush())) return null
       let answer: Answer | undefined
       await run(async () => {
         try {
-          answer = await action(revision)
-          if (answer.status === "stale" && (await catchUp())) answer = await action(revision)
+          answer = await act()
+          if (answer.status === "stale" && (await catchUp())) answer = await act()
           if (answer.status === "stale") return publish("stale")
           if (answer.status === "saved") revision = answer.revision
         } finally {

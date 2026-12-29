@@ -188,10 +188,13 @@ function samples(): Sample[] {
 }
 
 let state = samples()
+/** The addresses that posts had while online, and whose they are: each leads to its post's new one. */
+let formerSlugs = new Map<string, string>()
 
 /** Back to the samples, for the tests. */
 export function resetFakeBlog() {
   state = samples()
+  formerSlugs = new Map()
 }
 
 /** A refusal where the real backend puts it (`error.data`). */
@@ -246,13 +249,16 @@ const normalized = (draft: PostDraft): PostDraft => ({
   tagIds: [...new Set(draft.tagIds)].toSorted((a, b) => a - b),
 })
 
+const slugTaken = (slug: string, id: string) =>
+  state.some((post) => post.id !== id && post.slug === slug) || (formerSlugs.get(slug) ?? id) !== id
+
 function suggestedSlug(post: Sample) {
-  const words = slugify(post.draft.titleIt, POST_LIMITS.slug)
-  const base = words && !/[a-z]/.test(words) ? `post-${words}` : words
   if (!post.draft.titleIt.trim()) return null
-  const taken = state.flatMap(({ id, slug }) => (id === post.id || slug === null ? [] : [slug]))
-  let slug = base || "post"
-  for (let number = 2; taken.includes(slug) || slug === "anteprima"; number++) slug = `${base || "post"}-${number}`
+  const words = slugify(post.draft.titleIt, POST_LIMITS.slug)
+  const base = words && !/[a-z]/.test(words) ? slugify(`post-${words}`, POST_LIMITS.slug) : words || "post"
+  let slug = base
+  for (let number = 2; slugTaken(slug, post.id) || slug === "anteprima"; number++)
+    slug = `${slugify(base, POST_LIMITS.slug - `-${number}`.length)}-${number}`
   return slug
 }
 
@@ -351,6 +357,8 @@ export function fakeBlogApi(viewer: Viewer): BlogApi {
       if (post.revision !== revision) refuse("CONFLICT", "STALE_REVISION")
       const issues = [...problemsIn("bodyIt", draft.bodyIt), ...problemsIn("bodyEn", draft.bodyEn)]
       if (issues.length > 0) refuse("BAD_REQUEST", "INVALID_MARKDOWN", issues)
+      // No images here, so no cover can be this post's.
+      if (draft.cover) refuse("BAD_REQUEST", "COVER_NOT_FOUND")
       if (draft.tagIds.some((tagId) => TAGS.every((tag) => tag.id !== tagId))) refuse("CONFLICT", "TAG_NOT_FOUND")
       Object.assign(post, { draft, revision: revision + 1, updatedAt: new Date().toISOString() })
       return { id, revision: post.revision }
@@ -359,13 +367,17 @@ export function fakeBlogApi(viewer: Viewer): BlogApi {
       const post = find(id)
       if (!canSetSlug(post)) refuse("FORBIDDEN", "NOT_ALLOWED")
       if (post.revision !== revision) refuse("CONFLICT", "STALE_REVISION")
-      if (state.some((other) => other.id !== id && other.slug === slug)) refuse("CONFLICT", "SLUG_TAKEN")
-      if (post.slug !== slug)
+      if (slugTaken(slug, id)) refuse("CONFLICT", "SLUG_TAKEN")
+      if (post.slug !== slug) {
+        // The post can take back an address of its own.
+        formerSlugs.delete(slug)
+        if (post.slug && post.published && Date.parse(post.published.at) <= Date.now()) formerSlugs.set(post.slug, id)
         Object.assign(post, {
           slug,
           revision: post.published ? post.revision : post.revision + 1,
           updatedAt: new Date().toISOString(),
         })
+      }
       return summaryOf(post)
     },
     tags: async () =>

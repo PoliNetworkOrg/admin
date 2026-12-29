@@ -175,6 +175,36 @@ export const insertLink: StateCommand = ({ state, dispatch }) => {
   return true
 }
 
+const FENCE = /^ {0,3}(`{3,})([^`]*)$/
+
+/** The two fences right around these lines, if they are the whole of one block: read from the top, where fences pair up. */
+function fencesAround(state: EditorState, first: number, last: number) {
+  let open: { number: number; length: number } | null = null
+  for (let number = 1; number <= Math.min(last + 1, state.doc.lines); number++) {
+    const [, mark, info] = FENCE.exec(state.doc.line(number).text) ?? []
+    if (!mark) continue
+    if (!open) open = { number, length: mark.length }
+    else if (mark.length >= open.length && !info?.trim()) {
+      if (open.number === first - 1 && number === last + 1) return [state.doc.line(first - 1), state.doc.line(last + 1)]
+      open = null
+    }
+  }
+  return null
+}
+
+const backtickRuns = (text: string) => (text.match(/`+/g) ?? []).map((run) => run.length)
+
+/** How far the marks of inline code right around the selection reach on each side: 0 when there are none. */
+function codeMarksAround(state: EditorState, from: number, to: number) {
+  const selected = state.sliceDoc(from, to)
+  // Markdown takes one space off each side, where the code itself starts or ends with a backtick.
+  const spaced = state.sliceDoc(from - 1, from) === " " && state.sliceDoc(to, to + 1) === " "
+  const pad = /^`|`$/.test(selected) && spaced ? 1 : 0
+  const length = runLength(state, from - pad, "`", -1)
+  if (length === 0 || length !== runLength(state, to + pad, "`", 1) || backtickRuns(selected).includes(length)) return 0
+  return length + pad
+}
+
 /** `` `code` `` within a line, a fenced block around several. */
 export const toggleCode: StateCommand = ({ state, dispatch }) => {
   if (state.readOnly) return false
@@ -184,7 +214,18 @@ export const toggleCode: StateCommand = ({ state, dispatch }) => {
       const lines = selectedLines(state, range.from, range.to)
       const from = lines[0]?.from ?? range.from
       const to = lines.at(-1)?.to ?? range.to
-      const longest = Math.max(2, ...(state.sliceDoc(from, to).match(/`+/g) ?? []).map((run) => run.length))
+      const fences = fencesAround(state, state.doc.lineAt(from).number, state.doc.lineAt(to).number)
+      if (fences) {
+        const [opening, closing] = fences
+        return {
+          changes: [
+            { from: opening.from, to: from },
+            { from: to, to: closing.to },
+          ],
+          range: EditorSelection.range(opening.from, opening.from + to - from),
+        }
+      }
+      const longest = Math.max(2, ...backtickRuns(state.sliceDoc(from, to)))
       const fence = "`".repeat(longest + 1)
       return {
         changes: [
@@ -194,20 +235,24 @@ export const toggleCode: StateCommand = ({ state, dispatch }) => {
         range: EditorSelection.range(from + fence.length + 1, to + fence.length + 1),
       }
     }
-    if (runLength(state, range.from, "`", -1) === 1 && runLength(state, range.to, "`", 1) === 1)
+    const around = codeMarksAround(state, range.from, range.to)
+    if (around > 0)
       return {
         changes: [
-          { from: range.from - 1, to: range.from },
-          { from: range.to, to: range.to + 1 },
+          { from: range.from - around, to: range.from },
+          { from: range.to, to: range.to + around },
         ],
-        range: EditorSelection.range(range.from - 1, range.to - 1),
+        range: EditorSelection.range(range.from - around, range.to - around),
       }
+    // Longer than any run inside, which would end the code.
+    const mark = "`".repeat(Math.max(0, ...backtickRuns(selected)) + 1)
+    const pad = /^`|`$/.test(selected) ? " " : ""
     return {
       changes: [
-        { from: range.from, insert: "`" },
-        { from: range.to, insert: "`" },
+        { from: range.from, insert: mark + pad },
+        { from: range.to, insert: pad + mark },
       ],
-      range: EditorSelection.range(range.from + 1, range.to + 1),
+      range: EditorSelection.range(range.from + mark.length + pad.length, range.to + mark.length + pad.length),
     }
   })
   dispatch(state.update(spec, { userEvent: "input.format", scrollIntoView: true }))

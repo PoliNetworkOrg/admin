@@ -83,3 +83,25 @@ void test("nothing changes in a post that is only read", () => {
   for (const command of [toggleBold, toggleBulletList, toggleHeading(2), insertLink, toggleCode, insertTable])
     assert.deepEqual(run(command, "un ‹testo›", { readOnly: true }), { done: false, result: "un ‹testo›" })
 })
+
+void test("pressing code again takes the fences back, only when they are this block's own", () => {
+  assert.equal(after(toggleCode, "x\n```\n‹a\nb›\n```\ny"), "x\n‹a\nb›\ny")
+  assert.equal(after(toggleCode, "```js\n‹a\nb›\n```"), "‹a\nb›")
+  assert.equal(after(toggleCode, after(toggleCode, "‹```\nb›")), "‹```\nb›")
+  // The fence above closes a block, the one below opens another.
+  const between = "```\nx\n```\n‹a\nb›\n```\ny\n```"
+  assert.equal(after(toggleCode, between), "```\nx\n```\n```\n‹a\nb›\n```\n```\ny\n```")
+})
+
+void test("inline code with backticks inside gets longer marks, and is taken back", () => {
+  for (const [text, code] of [
+    ["un ‹a`b› qui", "un ``‹a`b›`` qui"],
+    ["‹`a›", "`` ‹`a› ``"],
+    ["‹a``b`›", "``` ‹a``b`› ```"],
+  ]) {
+    assert.equal(after(toggleCode, text), code)
+    assert.equal(after(toggleCode, code), text)
+  }
+  assert.equal(after(toggleCode, "a |"), "a `|`")
+  assert.equal(after(toggleCode, "a `|`"), "a |")
+})

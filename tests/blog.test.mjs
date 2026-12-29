@@ -20,6 +20,7 @@ const { answered, draftKey, draftRefusal, postSlugSchema, saveDraftInput, setSlu
   await import("../src/features/blog/blog.validation.ts")
 const { missingIn, problemText, refusalText, slugFromTitle, slugProblem, wasOnline } =
   await import("../src/features/blog/blog-format.ts")
+const { allPosts } = await import("../src/features/blog/all-posts.ts")
 const { imageId, isTooComplex, linkTarget } = await import("../src/features/blog/markdown-rules.ts")
 
 const EMPTY = {
@@ -212,4 +213,58 @@ void test("the preview doesn't read a body that would hold up the page", () => {
   assert.equal(isTooComplex("*".repeat(1_001)), true)
   assert.equal(isTooComplex(`${"*".repeat(600)}\n\n${"*".repeat(600)}`), false)
   assert.equal(isTooComplex(`${"> ".repeat(11)}a`), true)
+})
+
+void test("an address that was online stays its post's, and a suggested one always fits", async () => {
+  const manager = fakeBlogApi({ sub: "sample-chiara", name: "Chiara", permissions: ["web:posts:manage"] })
+  const online = (await manager.list({ state: "published" })).items[0]
+  const { id, revision, slug: old } = online
+  await manager.setSlug({ id, revision, slug: "nuovo-indirizzo" })
+  await manager.create({ id: NEW_ID })
+  await assert.rejects(manager.setSlug({ id: NEW_ID, revision: 0, slug: old }), refused("SLUG_TAKEN"))
+  for (const titleIt of ["1".repeat(100), "a".repeat(100)]) {
+    const post = await manager.get({ id: NEW_ID })
+    await manager.saveDraft({ id: NEW_ID, revision: post.revision, draft: { ...EMPTY, titleIt } })
+    const { suggestedSlug } = await manager.get({ id: NEW_ID })
+    assert.equal(slugProblem(suggestedSlug), null)
+    // The next one has to make room for a number.
+    await manager.setSlug({ id, revision, slug: suggestedSlug })
+    const next = (await manager.get({ id: NEW_ID })).suggestedSlug
+    assert.notEqual(next, suggestedSlug)
+    assert.equal(slugProblem(next), null)
+  }
+  assert.equal((await manager.setSlug({ id, revision, slug: old })).slug, old)
+})
+
+void test("a cover has to be one of the post's images", async () => {
+  const api = fakeBlogApi(writer)
+  await api.create({ id: NEW_ID })
+  const cover = { imageId: 1, altIt: "", altEn: "" }
+  await assert.rejects(
+    api.saveDraft({ id: NEW_ID, revision: 0, draft: { ...EMPTY, cover } }),
+    refused("COVER_NOT_FOUND")
+  )
+})
+
+void test("the search reads the posts again when one moves between two pages, and not forever", async () => {
+  const posts = Array.from({ length: 101 }, (_, index) => ({ id: `post-${index}` }))
+  /** The last post is saved, and moves to the front, before each of the first `moves` second pages. */
+  const api = (moves) => {
+    let order = posts
+    let reads = 0
+    return {
+      reads: () => reads,
+      list: async ({ page = 1, limit }) => {
+        reads++
+        if (page === 2 && moves-- > 0) order = [order.at(-1), ...order.slice(0, -1)]
+        return { items: order.slice((page - 1) * limit, page * limit), total: order.length }
+      },
+    }
+  }
+  const once = api(1)
+  assert.equal((await allPosts(once)).length, 101)
+  assert.equal(once.reads(), 4)
+  const always = api(Infinity)
+  assert.equal((await allPosts(always)).length, 100)
+  assert.equal(always.reads(), 6)
 })

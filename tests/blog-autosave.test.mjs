@@ -215,3 +215,22 @@ void test("an action that fails is heard by who asked for it, and the saves go o
   assert.equal(calls.length, 1)
   await calls[0].accept()
 })
+
+void test("a text typed during an action shows as not saved yet, and the action has a limit", async (t) => {
+  const { autosave, status } = setup(t)
+  const action = Promise.withResolvers()
+  let signal
+  const result = autosave.withSaved((_revision, given) => {
+    signal = given
+    return action.promise
+  })
+  await settled()
+  assert.ok(signal instanceof AbortSignal)
+  autosave.update("a")
+  assert.deepEqual([status(), autosave.getSnapshot().dirty], ["pending", true])
+  autosave.update("")
+  assert.deepEqual([status(), autosave.getSnapshot().dirty], ["saved", false])
+  action.resolve({ status: "saved", revision: 2 })
+  await result
+  assert.equal(status(), "saved")
+})

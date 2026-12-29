@@ -1,5 +1,6 @@
 import { portalApi, portalEventsApi } from "@/features/association-portal/portal.api.server"
-import { allPosts, blogApi } from "@/features/blog/blog.api.server"
+import { allPosts } from "@/features/blog/all-posts"
+import { blogApi } from "@/features/blog/blog.api.server"
 import { type GroupsApi, groupsApi } from "@/features/groups/groups.api.server"
 import { peopleApi } from "@/features/people/people.api.server"
 import { projectPortalApi } from "@/features/project-portal/project-portal.api.server"

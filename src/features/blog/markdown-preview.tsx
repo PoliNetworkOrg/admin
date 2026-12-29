@@ -111,7 +111,8 @@ const TEXT_COMPONENTS: Components = {
         className={inlineLink}
         onClick={(event) => {
           event.preventDefault()
-          const target = document.getElementById(decodeURIComponent(href.slice(1)))
+          // A note's id is escaped like its address.
+          const target = document.getElementById(href.slice(1))
           target?.scrollIntoView({ block: "center" })
           target?.focus({ preventScroll: true })
         }}

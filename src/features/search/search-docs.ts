@@ -4,7 +4,11 @@ import type { StatusTone } from "@/components/primitives"
 import { labelDisplayName, labelKind } from "@/components/primitives/label-name"
 import { eventStatusLabel, eventStatusTone } from "@/features/association-portal/portal-events"
 import type { CalendarEvent, DirectoryEntry } from "@/features/association-portal/portal.contract"
-import { STATE_LABELS as POST_STATE_LABELS, STATE_TONES as POST_STATE_TONES } from "@/features/blog/blog-format"
+import {
+  isPublicText,
+  STATE_LABELS as POST_STATE_LABELS,
+  STATE_TONES as POST_STATE_TONES,
+} from "@/features/blog/blog-format"
 import type { PostSummary } from "@/features/blog/types"
 import { isUnlisted } from "@/features/documents/types"
 import { requestBadge } from "@/features/esign/request-card"
@@ -317,6 +321,7 @@ export function postDocs(posts: readonly PostSummary[]): SearchDoc[] {
     badge: { label: POST_STATE_LABELS[post.state], tone: POST_STATE_TONES[post.state] },
     path: `/dashboard/web/blog/${encodeURIComponent(post.id)}`,
     at: post.updatedAt,
+    hidden: !isPublicText(post),
   }))
 }
 

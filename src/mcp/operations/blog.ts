@@ -37,6 +37,6 @@ export const blogOperations = [
   write("blog.posts.setSlug", setPostSlug, {
     guard: "postsReadMiddleware",
     input: setSlugInput,
-    description: `Set the post's address, polinetwork.org/blog/<slug>: lowercase kebab-case, never used by another post. Before the first publication whoever can edit the post sets it (suggestedSlug in blog.posts.get comes from the Italian title); after it, only who can publish, and only when the user asks for it. ${ANSWER} SLUG_TAKEN: choose another one.`,
+    description: `Set the post's address, polinetwork.org/blog/<slug>: lowercase kebab-case, never used by another post. can.setSlug in blog.posts.get tells whether the account may, which can.edit doesn't: until the post is published or scheduled whoever can edit it sets the address (suggestedSlug in blog.posts.get comes from the Italian title); from then on only who can publish, and only when the user asks for it. ${ANSWER} SLUG_TAKEN: choose another one.`,
   }),
 ]

@@ -108,3 +108,6 @@ export const POST_STATE_ITEMS = POST_STATES.map((value) => ({ value, label: STAT
 export function postTitle({ titleIt, titleEn }: Pick<PostSummary, "titleIt" | "titleEn">) {
   return titleIt || titleEn || "Senza titolo"
 }
+
+/** Whether a post's draft is what everyone reads on the website: any other text is hidden in privacy mode. */
+export const isPublicText = ({ state }: Pick<PostSummary, "state">) => state === "published"

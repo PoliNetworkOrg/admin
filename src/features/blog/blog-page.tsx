@@ -13,19 +13,24 @@ import {
   LoadingButton,
   Sensitive,
   StatusBadge,
+  useUnlessPrivate,
 } from "@/components/primitives"
 import { appToast, PageBar, PageContent, Toolbar, useCan } from "@/components/shell"
 import { Button } from "@/components/ui/button"
 import { formatDayTime } from "@/features/regulations/regulations-format"
 
-import { POST_STATE_ITEMS, postTitle, STATE_LABELS, STATE_TONES } from "./blog-format"
+import { isPublicText, POST_STATE_ITEMS, postTitle, STATE_LABELS, STATE_TONES } from "./blog-format"
 import { createPost, type getPosts } from "./blog.functions"
 import { POST_LIMITS } from "./blog.validation"
+import { PostTitle } from "./post-title"
 import type { PostState, PostSummary, PostTag } from "./types"
 
 const SEARCH_DELAY_MS = 300
 
 export type PostFilters = { q: string; state?: PostState; tag?: number; page: number; size: number }
+
+/** The search as the address holds it. */
+const searchOf = (query: string) => query.trim().slice(0, POST_LIMITS.search).trim()
 
 const columns: DataTableColumn<PostSummary>[] = [
   {
@@ -36,7 +41,9 @@ const columns: DataTableColumn<PostSummary>[] = [
     mobile: "main",
     cell: (post) => (
       <span className="flex min-w-0 flex-col">
-        <span className="truncate font-medium">{postTitle(post)}</span>
+        <span className="truncate font-medium">
+          <PostTitle post={post} />
+        </span>
         <span className="truncate text-xs text-(--pn-fg-muted)">
           {post.author.name ? (
             <>
@@ -101,17 +108,18 @@ export function BlogPage({
   const canPublish = useCan("web:posts:publish")
   const canManage = useCan("web:posts:manage")
   const seesAll = canPublish || canManage
+  const unlessPrivate = useUnlessPrivate()
   const [query, setQuery] = useState(filters.q)
   // The search in the address wins when it changes on its own: Back, a cleared filter.
   const [shownQ, setShownQ] = useState(filters.q)
   if (filters.q !== shownQ) {
     setShownQ(filters.q)
-    if (query.trim() === shownQ) setQuery(filters.q)
+    if (searchOf(query) === shownQ) setQuery(filters.q)
   }
   const filtered = Boolean(filters.q || filters.state || filters.tag)
 
   useEffect(() => {
-    const q = query.trim().slice(0, POST_LIMITS.search)
+    const q = searchOf(query)
     if (q === filters.q) return
     const timer = setTimeout(
       () => void navigate({ search: (prev) => ({ ...prev, q: q || undefined, page: undefined }), replace: true }),
@@ -173,7 +181,7 @@ export function BlogPage({
           columns={columns}
           rows={posts.items}
           getRowId={(post) => post.id}
-          rowLabel={postTitle}
+          rowLabel={(post) => (isPublicText(post) ? postTitle(post) : unlessPrivate(postTitle(post), "Post"))}
           rowHref={(post) => `/dashboard/web/blog/${post.id}`}
           pagination={{
             page: filters.page,

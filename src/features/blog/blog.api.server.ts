@@ -4,7 +4,6 @@ import type { ApiOutput } from "@/lib/api/types"
 import { createBackendClient } from "@/server/backend.server"
 
 import type { postIdInput, postListInput, saveDraftInput, setSlugInput } from "./blog.validation"
-import { MAX_POSTS_PAGE } from "./blog.validation"
 import type { PostDetail, PostSummary } from "./types"
 
 type Posts = ApiOutput["web"]["posts"]
@@ -48,13 +47,4 @@ export async function blogApi(context: BlogContext): Promise<BlogApi> {
     return fakeBlogApi({ ...context.session.user, permissions: context.permissions })
   }
   return backendBlogApi(context.session.accessToken)
-}
-
-/** Every post the account can open, for the search. */
-export async function allPosts(api: Pick<BlogApi, "list">): Promise<PostSummary[]> {
-  const first = await api.list({ limit: MAX_POSTS_PAGE })
-  const pages = Array.from({ length: Math.ceil(first.total / MAX_POSTS_PAGE) - 1 }, (_, index) => index + 2)
-  const others = await Promise.all(pages.map((page) => api.list({ limit: MAX_POSTS_PAGE, page })))
-  // A post saved between two pages moves to the first one and can come twice.
-  return [...new Map([first, ...others].flatMap(({ items }) => items.map((post) => [post.id, post]))).values()]
 }
