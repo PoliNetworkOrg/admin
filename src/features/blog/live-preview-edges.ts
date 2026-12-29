@@ -46,15 +46,21 @@ function outOfSymbols(state: EditorState, drawn: DecorationSet, range: Selection
     }
     return position
   }
+  // Kept, or Up and Down would forget the column they started from.
+  const { goalColumn } = range
+  const bidiLevel = range.bidiLevel ?? undefined
   if (range.empty) {
     const end = past(range.head, "end", () => true)
     const position = end === range.head ? past(range.head, "start", () => true) : end
-    return position === range.head ? range : EditorSelection.cursor(position, end === range.head ? 1 : -1)
+    if (position === range.head) return range
+    return EditorSelection.cursor(position, end === range.head ? 1 : -1, bidiLevel, goalColumn)
   }
   const from = past(range.from, "start", (element) => range.to >= element.to)
   const to = past(range.to, "end", (element) => range.from <= element.from)
   if (from === range.from && to === range.to) return range
-  return range.anchor < range.head ? EditorSelection.range(from, to) : EditorSelection.range(to, from)
+  return range.anchor < range.head
+    ? EditorSelection.range(from, to, goalColumn, bidiLevel)
+    : EditorSelection.range(to, from, goalColumn, bidiLevel)
 }
 
 /** The selection with its ends out of the symbols hidden at the edges of lines; the same one when none is there. */

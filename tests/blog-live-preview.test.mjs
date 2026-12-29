@@ -145,6 +145,19 @@ test("a selection up to the edge takes the symbols of what it covers, and no oth
   assert.equal(placed("e [a ¦**forte¦**](https://example.org)"), "e [a ¦**forte**¦](https://example.org)")
 })
 
+test("out of the symbols a selection keeps the column that Up and Down go back to", () => {
+  const doc = "uno due **qui**"
+  const state = stateOf(doc)
+  const drawn = drawMarkdown(state, [{ from: 0, to: doc.length }], null)
+  const moved = (range) => outsideHiddenEdges(state, drawn, EditorSelection.create([range])).main
+  const cursor = moved(EditorSelection.cursor(13, -1, undefined, 30))
+  assert.deepEqual([cursor.head, cursor.goalColumn], [15, 30])
+  const forward = moved(EditorSelection.range(4, 13, 30))
+  assert.deepEqual([forward.anchor, forward.head, forward.goalColumn], [4, 15, 30])
+  const backward = moved(EditorSelection.range(13, 4, 30))
+  assert.deepEqual([backward.anchor, backward.head, backward.goalColumn], [15, 4, 30])
+})
+
 test("inside a line, and before a heading or a quote, the cursor stays where it was put", () => {
   assert.equal(placed("e **forte¦** e altro"), "e **forte¦** e altro")
   assert.equal(placed("## ¦Titolo"), "## ¦Titolo")
