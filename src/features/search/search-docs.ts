@@ -7,6 +7,7 @@ import type { CalendarEvent, DirectoryEntry } from "@/features/association-porta
 import { isUnlisted } from "@/features/documents/types"
 import { requestBadge } from "@/features/esign/request-card"
 import { formatLabelBreadcrumb, labelPathToUrlSegments } from "@/features/group-labels/label-tree"
+import { joinCodeOf } from "@/features/groups/short-links"
 import {
   CAMPUS_LABEL,
   currentAssignments,
@@ -159,7 +160,14 @@ function groupBadge(hidden: boolean, link: string | null): SearchDoc["badge"] {
 
 /** Telegram and WhatsApp groups, with their labels from the cross-platform list when it could be read. */
 function chatGroupDoc(
-  group: { id: string; title: string; link: string | null; hide: boolean; tag?: string | null },
+  group: {
+    id: string
+    title: string
+    link: string | null
+    joinUrl: string | null
+    hide: boolean
+    tag?: string | null
+  },
   labels: readonly string[],
   path: string
 ): SearchDoc {
@@ -173,6 +181,8 @@ function chatGroupDoc(
     keys: texts(group.tag),
     words: names.slice(3).join(" ") || undefined,
     facts: facts(
+      { label: "Join code", value: group.joinUrl && joinCodeOf(group.joinUrl), id: true },
+      { label: "Short link", value: group.joinUrl, id: true },
       { label: "Invite link", value: group.link, id: true },
       { label: "Labels", value: names.slice(3).join(", "), open: true },
       { label: "ID", value: group.id, id: true }
@@ -187,19 +197,19 @@ function labelsById(groups: readonly GroupWithLabels[], type: GroupWithLabels["t
 
 export function telegramGroupDocs(groups: readonly TgGroup[], labelled: readonly GroupWithLabels[]): SearchDoc[] {
   const labels = labelsById(labelled, "tg")
-  return groups.map(({ telegramId, title, tag, link, hide }) => {
+  return groups.map(({ telegramId, title, tag, link, joinUrl, hide }) => {
     const id = String(telegramId)
     // Titles repeat across courses; the page finds the one group by its ID.
     const path = searchedPath("/dashboard/telegram/groups", id)
-    return chatGroupDoc({ id, title, tag, link, hide }, labels.get(id) ?? [], path)
+    return chatGroupDoc({ id, title, tag, link, joinUrl, hide }, labels.get(id) ?? [], path)
   })
 }
 
 export function whatsappGroupDocs(groups: readonly WaGroup[], labelled: readonly GroupWithLabels[]): SearchDoc[] {
   const labels = labelsById(labelled, "wa")
-  return groups.map(({ id, title, link, hide }) =>
+  return groups.map(({ id, title, link, joinUrl, hide }) =>
     chatGroupDoc(
-      { id: String(id), title, link, hide },
+      { id: String(id), title, link, joinUrl, hide },
       labels.get(String(id)) ?? [],
       searchedPath("/dashboard/whatsapp/groups", title)
     )
@@ -393,6 +403,7 @@ export function reportDocs(reports: readonly GroupLinkReport[]): SearchDoc[] {
       words: line(latest.reportType === "broken_link" && label, latest.details && excerpt(latest.details)),
       facts: facts(
         { label: "Reported link", value: latest.reportedLink, id: true },
+        { label: "Invite link", value: latest.inviteLink !== latest.reportedLink && latest.inviteLink, id: true },
         { label: "Details", value: latest.details && excerpt(latest.details) }
       ),
       path: searchedPath(

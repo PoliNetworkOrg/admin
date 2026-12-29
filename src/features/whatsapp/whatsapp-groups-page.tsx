@@ -30,6 +30,10 @@ import {
   sortRows,
   useGroupListState,
 } from "@/features/groups/labels-filter-popover"
+import { shortLinkColumn } from "@/features/groups/short-link-column"
+import type { ShortLinksStatus } from "@/features/groups/short-links"
+import { ShortLinksNotice } from "@/features/groups/short-links-notice"
+import { useJoinCodeSearch } from "@/features/groups/use-join-code-search"
 import { matchesVisibility, type VisibilityFilter, visibilityItems } from "@/features/groups/visibility"
 import { WhatsappGroupDialog } from "@/features/whatsapp/whatsapp-group-dialog"
 import type { GroupWithLabels, WaGroup } from "@/lib/api/types"
@@ -39,6 +43,7 @@ type WhatsappGroupsPageProps = {
   groups: WaGroup[]
   labels: GroupLabel[]
   groupsWithLabels: GroupWithLabels[]
+  shortLinks: ShortLinksStatus | null
   initialQuery: string
   visibility: VisibilityFilter
   onVisibilityChange: (visibility: VisibilityFilter) => void
@@ -49,6 +54,7 @@ export function WhatsappGroupsPage({
   groups,
   labels,
   groupsWithLabels,
+  shortLinks,
   initialQuery,
   visibility,
   onVisibilityChange,
@@ -75,22 +81,24 @@ export function WhatsappGroupsPage({
       id: group.id,
       title: group.title,
       link: group.link,
+      joinUrl: group.joinUrl,
       hide: group.hide,
       labels: labelsById.get(group.id) ?? [],
     }))
   }, [groups, groupsWithLabels])
-  const groupActions = useGroupActions(labels, all)
+  const groupActions = useGroupActions(labels, all, shortLinks)
 
   const { deferredQuery, filter, sort } = list
+  const hasSearchedCode = useJoinCodeSearch(deferredQuery, all, shortLinks?.enabled === true)
   const matching = useMemo(() => {
     const filtered = all.filter(
       (group) =>
-        group.title.toLocaleLowerCase().includes(deferredQuery) &&
+        (hasSearchedCode(group) || group.title.toLocaleLowerCase().includes(deferredQuery)) &&
         matchesVisibility(group.hide, visibility) &&
         matchesLabelFilter(group.labels, filter)
     )
     return sortRows(filtered, (a, b) => compareText(a.title, b.title), sort.direction)
-  }, [all, deferredQuery, filter, sort, visibility])
+  }, [all, deferredQuery, filter, hasSearchedCode, sort, visibility])
 
   const { rows, pagination } = list.paginate(matching)
 
@@ -108,6 +116,7 @@ export function WhatsappGroupsPage({
         </Hint>
       ),
     },
+    ...shortLinkColumn<GroupWithLabels>(shortLinks, 2),
     {
       id: "labels",
       label: "Labels",
@@ -153,7 +162,11 @@ export function WhatsappGroupsPage({
         description={`${pluralize(all.length, "group")}, registered by hand`}
         left={
           <Toolbar
-            search={{ value: list.query, onChange: list.setQuery, placeholder: "Search by group name…" }}
+            search={{
+              value: list.query,
+              onChange: list.setQuery,
+              placeholder: shortLinks?.enabled ? "Search by name or join code…" : "Search by group name…",
+            }}
             filters={
               <>
                 <LabelsFilterPopover
@@ -178,6 +191,7 @@ export function WhatsappGroupsPage({
         right={canWrite ? addGroup("default") : undefined}
       />
       <PageContent width="wide">
+        <ShortLinksNotice status={shortLinks} hold={groupActions.busy || creating} />
         <div ref={groupActions.surfaceRef} tabIndex={-1} className="rounded-(--pn-r-4)">
           <DataTable
             label="WhatsApp groups"
@@ -187,7 +201,7 @@ export function WhatsappGroupsPage({
             sort={sort}
             onSort={list.setSort}
             actions={(row) => <GroupRowActions group={row} controller={groupActions} canWrite={canWrite} />}
-            actionsWidth={groupActionsWidth(4, canWrite || canLabels)}
+            actionsWidth={groupActionsWidth(4, canWrite || canLabels, shortLinks)}
             pagination={pagination}
             empty={empty}
           />
@@ -197,6 +211,7 @@ export function WhatsappGroupsPage({
           <WhatsappGroupDialog
             open={creating}
             onOpenChange={setCreating}
+            shortLinks={shortLinks}
             onSaved={() => refresh("The group was saved, but the group list could not be refreshed.")}
           />
         )}

@@ -35,7 +35,7 @@ function TelegramDetail({ card }: { card: FreshmanTelegramCard }) {
   return (
     <p className={line}>
       {group.link ? (
-        <span className="break-all">{group.link}</span>
+        <span className="break-all">{group.joinUrl ?? group.link}</span>
       ) : (
         <StatusBadge tone="warning">Group has no invite link</StatusBadge>
       )}

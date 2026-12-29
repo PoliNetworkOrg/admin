@@ -23,6 +23,9 @@ import {
   useLabelsByPath,
 } from "@/features/groups/group-row-actions"
 import { compareText, sortRows } from "@/features/groups/labels-filter-popover"
+import { shortLinkColumn } from "@/features/groups/short-link-column"
+import type { ShortLinksStatus } from "@/features/groups/short-links"
+import { ShortLinksNotice } from "@/features/groups/short-links-notice"
 import { useLiveReload } from "@/features/live/live-provider"
 import type { LiveTopic } from "@/features/live/live.types"
 import type { GroupWithLabels, TgGroup } from "@/lib/api/types"
@@ -41,18 +44,27 @@ type CombinedGroupsTableProps = {
   /** Telegram groups (`listGroupsForLabels().tgGroups` or `getTelegramGroups`), for the Tag column. */
   tgGroups: Pick<TgGroup, "telegramId" | "tag">[]
   search: string
+  shortLinks: ShortLinksStatus | null
 }
 
 /**
  * Telegram + WhatsApp groups in one table with the per-platform row actions. The
  * categories and tag pages pass rows and an empty state; mutations reload the route through `router.invalidate()`.
  */
-export function CombinedGroupsTable({ rows, empty, canWrite, labels, tgGroups, search }: CombinedGroupsTableProps) {
+export function CombinedGroupsTable({
+  rows,
+  empty,
+  canWrite,
+  labels,
+  tgGroups,
+  search,
+  shortLinks,
+}: CombinedGroupsTableProps) {
   const canTelegram = useCan("tg:groups:manage")
   const canWhatsapp = useCan("wa:groups:manage")
   const canAct = canWrite || canTelegram || canWhatsapp
   const labelsByPath = useLabelsByPath(labels)
-  const groupActions = useGroupActions(labels, rows)
+  const groupActions = useGroupActions(labels, rows, shortLinks)
   useLiveReload(LIVE, groupActions.busy)
   const [sort, setSort] = useState<TableSort>({ column: "title", direction: "asc" })
   const [page, setPage] = useState(1)
@@ -103,12 +115,13 @@ export function CombinedGroupsTable({ rows, empty, canWrite, labels, tgGroups, s
         </span>
       ),
     },
+    ...shortLinkColumn<CombinedRow>(shortLinks, 2),
     {
       id: "tag",
       label: "Tag",
       sortable: true,
       mono: true,
-      priority: 2,
+      priority: 3,
       width: 176,
       cell: (row) =>
         row.tag ? (
@@ -123,13 +136,15 @@ export function CombinedGroupsTable({ rows, empty, canWrite, labels, tgGroups, s
       id: "labels",
       label: "Labels",
       priority: 1,
-      width: 320,
+      // Leaves room for the join code beside a full set of actions at 1440px.
+      width: shortLinks?.enabled ? 300 : 320,
       cell: (row) => <GroupLabelBadges labels={resolveLabels(row.labels, labelsByPath)} renderLink={labelLink} />,
     },
   ]
 
   return (
     <>
+      <ShortLinksNotice status={shortLinks} hold={groupActions.busy} />
       <div ref={groupActions.surfaceRef} tabIndex={-1} className="rounded-(--pn-r-4)">
         <DataTable
           label="Groups"
@@ -144,7 +159,7 @@ export function CombinedGroupsTable({ rows, empty, canWrite, labels, tgGroups, s
           actions={(row) => (
             <GroupRowActions group={row} controller={groupActions} canWrite={canWrite} alignEdit={mixed} />
           )}
-          actionsWidth={groupActionsWidth(rows.some((row) => row.type === "wa") ? 4 : 3, canAct)}
+          actionsWidth={groupActionsWidth(rows.some((row) => row.type === "wa") ? 4 : 3, canAct, shortLinks)}
           pagination={{
             page: current,
             pageSize,

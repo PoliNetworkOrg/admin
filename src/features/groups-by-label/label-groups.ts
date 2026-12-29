@@ -1,5 +1,6 @@
 import { useDeferredValue, useMemo } from "react"
 
+import { hasJoinCode, joinCodeFrom } from "@/features/groups/short-links"
 import type { GroupWithLabels, TgGroup } from "@/lib/api/types"
 
 export const GROUP_SEARCH_PLACEHOLDER = "Search by group name or tag…"
@@ -41,7 +42,10 @@ export function useLabelGroups({
   return useMemo(() => {
     const rows = groups.filter((group) => group.labels.includes(label))
     const normalized = normalizeGroupQuery(deferredQuery)
-    const visible = normalized ? rows.filter((group) => groupSearchText(group, tags).includes(normalized)) : rows
+    const code = joinCodeFrom(normalized)
+    const visible = normalized
+      ? rows.filter((group) => hasJoinCode(group, code) || groupSearchText(group, tags).includes(normalized))
+      : rows
     return { rows, visible, searching: normalized !== "" }
   }, [groups, tags, label, deferredQuery])
 }

@@ -15,6 +15,8 @@ import { setWhatsappGroupVisibility } from "@/features/whatsapp/groups.functions
 import { WhatsappGroupDialog } from "@/features/whatsapp/whatsapp-group-dialog"
 import type { GroupWithLabels } from "@/lib/api/types"
 
+import { isLinkPending, type ShortLinksStatus } from "./short-links"
+
 /** Verbatim production copy, shown for any visibility failure (server codes are not user-facing). */
 const VISIBILITY_ERROR = "The visibility setting could not be updated. Check your permissions and try again."
 
@@ -46,12 +48,13 @@ export function resolveLabels(paths: string[], byPath: Map<string, GroupLabel>):
 
 /**
  * Width the actions column needs, with 32px cell padding: the invite slot (the copy/open pair, or the wider "Not
- * shared" badge, 100px), then a 1px separator with 6px on each side and 38px per further icon. Telegram rows have
- * three more icons, WhatsApp (and mixed) rows four; read-only rows only the invite slot.
+ * shared" badge, 100px; with short links "Link pending" and the private invite link, 152px), then a 1px separator with
+ * 6px on each side and 38px per further icon. Telegram rows have three more icons, WhatsApp (and mixed) rows four;
+ * read-only rows only the invite slot.
  */
-export function groupActionsWidth(icons: 3 | 4, canWrite: boolean) {
-  if (!canWrite) return 32 + 100
-  return 32 + 100 + 13 + icons * 38
+export function groupActionsWidth(icons: 3 | 4, canWrite: boolean, shortLinks: ShortLinksStatus | null) {
+  const invite = 32 + (shortLinks?.enabled ? 152 : 100)
+  return canWrite ? invite + 13 + icons * 38 : invite
 }
 
 /** `router.invalidate({ sync: true })` after a mutation; a failed reload is a warning, the mutation itself succeeded. */
@@ -74,7 +77,7 @@ type DialogKind = "labels" | "leave" | "edit" | "delete"
  * failure) and the labels / leave / edit / delete dialogs. Render `dialogs` once next to the table, and wrap the table
  * in an element with `surfaceRef` and `tabIndex={-1}` so focus stays in the list after a leave or delete.
  */
-export function useGroupActions(labels: GroupLabel[], groups: GroupWithLabels[]) {
+export function useGroupActions(labels: GroupLabel[], groups: GroupWithLabels[], shortLinks: ShortLinksStatus | null) {
   const refresh = useRefreshGroups()
   const setTelegramVisibility = useServerFn(setGroupVisibility)
   const setWhatsappVisibility = useServerFn(setWhatsappGroupVisibility)
@@ -173,6 +176,7 @@ export function useGroupActions(labels: GroupLabel[], groups: GroupWithLabels[])
           open={open}
           onOpenChange={setOpen}
           group={{ id: editGroup.id, title: editGroup.title, link: editGroup.link }}
+          shortLinks={shortLinks}
           onSaved={() => refresh("The group was saved, but the group list could not be refreshed.")}
         />
       )}
@@ -195,6 +199,7 @@ export function useGroupActions(labels: GroupLabel[], groups: GroupWithLabels[])
     /** A dialog is open or a visibility is being saved. */
     busy: open || toggling !== null,
     show,
+    shortLinks,
     dialogs,
     surfaceRef: focus.surfaceRef,
   }
@@ -214,12 +219,19 @@ type GroupRowActionsProps = {
 }
 
 /**
- * Per-platform cluster: copy/open invite link | visibility · edit labels · [edit] · leave/delete (other actions, then
+ * Per-platform cluster: copy/open the short link (the invite link without one), private invite link | visibility · edit labels · [edit] · leave/delete (other actions, then
  * edit, then the destructive one).
- * Without write access only the invite link remains.
+ * Without write access only the links remain.
  */
 export function GroupRowActions({ group, controller, alignEdit = false }: GroupRowActionsProps) {
-  const invite = <InviteLinkActions link={group.link} name={group.title} />
+  const invite = (
+    <InviteLinkActions
+      link={group.link}
+      joinUrl={group.joinUrl}
+      pending={isLinkPending(group, controller.shortLinks)}
+      name={group.title}
+    />
+  )
   const canLabels = useCan("groups:labels:write")
   const canTelegram = useCan("tg:groups:manage")
   const canWhatsapp = useCan("wa:groups:manage")

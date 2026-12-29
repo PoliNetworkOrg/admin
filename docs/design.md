@@ -384,8 +384,11 @@ never start with a separator, and keep destructive actions last after one. Alway
 including destructive actions; `tone="info"` marks an "on" state in accent (the visibility eye). Group row actions keep their semantic
 colors at rest: labels use `--pn-warning-fg`, edit uses `--pn-success-fg`, and leave/delete use `--pn-danger-fg`.
 Visibility, labels, edit and leave/delete all hover in brand blue (`--pn-accent` on `--pn-accent-soft`);
-the hidden visibility eye and invite-link actions remain muted. Group rows separate the invite-link pair
-from the rest with a 1px divider; a group without a link shows an amber "Not shared" badge in place of the pair. In
+the hidden visibility eye and link actions remain muted. Group rows copy and open the group's short link; the invite link
+is a third button with a padlock, named "Copy private invite link (don't share it publicly)". While the backend has no short
+links the pair is the invite link's and there is no third button. A 1px divider separates them from the rest; a group
+without an invite link shows an amber "Not shared" badge in place of the pair, and one whose short link hasn't reached the
+shortener "Link pending", with the padlock. In
 tables mixing Telegram and WhatsApp rows an action one platform lacks keeps an empty 36px slot, so the columns of icons
 align. Queues use labelled buttons instead (Reports: ghost "Not an issue", outline "Resolve" or "Update link", after the icon that opens the link). Outside tables,
 `appearance="boxed"` draws a bordered 36px button (Microsoft 365 add/remove member).
@@ -654,7 +657,7 @@ Rules that the templates above don't imply.
   their own icon. "Open reported link" comes before Not an issue and Resolve, and stays on Closed and
   without write access: anyone can send a report, so a confirmation shows the full link and warns that it may not be
   safe before it opens in a new tab. The link is one line that scrolls sideways, with a button that wraps it when it
-  doesn't fit. On a broken WhatsApp link "Update link"
+  doesn't fit. A reported short link has the invite it led to at the time under it ("Led to t.me/…"). On a broken WhatsApp link "Update link"
   takes the place of Resolve: it asks for the group's new invite link, saves it and closes the reports. Without
   `wa:groups:manage`, and for Telegram links (the bot's) and missing groups, Resolve only marks them as resolved.
 - **Signatures**: the request and batch pages put the PDF viewer (pdf.js, so every browser renders the same) left of

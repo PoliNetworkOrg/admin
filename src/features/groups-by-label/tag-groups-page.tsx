@@ -13,6 +13,7 @@ import {
 import { type PageBarBack, PageBar, PageContent, SearchField, useCan } from "@/components/shell"
 import { Button } from "@/components/ui/button"
 import type { GroupLabel } from "@/features/group-labels/types"
+import type { ShortLinksStatus } from "@/features/groups/short-links"
 import type { GroupWithLabels, TgGroup } from "@/lib/api/types"
 import { pluralize } from "@/lib/format"
 
@@ -29,10 +30,11 @@ type TagGroupsPageProps = {
   labels: GroupLabel[]
   groups: GroupWithLabels[]
   tgGroups: TgGroup[]
+  shortLinks: ShortLinksStatus | null
 }
 
 /** One flat tag's groups: the category node layout without sub-categories. */
-export function TagGroupsPage({ tag, labels, groups, tgGroups }: TagGroupsPageProps) {
+export function TagGroupsPage({ tag, labels, groups, tgGroups, shortLinks }: TagGroupsPageProps) {
   const canWrite = useCan("groups:labels:write")
   const canTelegram = useCan("tg:groups:manage")
   const canWhatsapp = useCan("wa:groups:manage")
@@ -131,6 +133,7 @@ export function TagGroupsPage({ tag, labels, groups, tgGroups }: TagGroupsPagePr
               rows={visible}
               labels={labels}
               tgGroups={tgGroups}
+              shortLinks={shortLinks}
               canWrite={canWrite}
               empty={
                 searching ? (
@@ -172,6 +175,7 @@ export function TagGroupsPage({ tag, labels, groups, tgGroups }: TagGroupsPagePr
         labels={labels}
         groups={groups}
         tgGroups={tgGroups}
+        shortLinks={shortLinks}
         allowCreate={false}
       />
     </>
