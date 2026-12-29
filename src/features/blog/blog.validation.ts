@@ -3,7 +3,7 @@ import { z } from "zod"
 import type { ApiInput } from "@/lib/api/types"
 import { SLUG_PATTERN } from "@/lib/slug"
 
-import type { PostDraft } from "./types"
+import type { PostDraft, PostImage } from "./types"
 
 /** The backend's limits for a post. */
 export const POST_LIMITS = { title: 150, summary: 400, body: 50_000, coverAlt: 300, slug: 100, tags: 10, search: 150 }
@@ -137,5 +137,19 @@ export async function answered<T extends { revision: number }>(saving: Promise<T
     if (reason === "INVALID_MARKDOWN")
       return { status: "invalid", issues: (issues ?? []).flatMap((issue) => issueSchema.safeParse(issue).data ?? []) }
     return { status: "refused", reason }
+  }
+}
+
+/** What an upload came to: a refusal is an answer, anything else is thrown and can be tried again. */
+export type UploadAnswer = { status: "uploaded"; image: PostImage } | { status: "refused"; reason: string }
+
+export async function answeredUpload(upload: Promise<PostImage>): Promise<UploadAnswer> {
+  try {
+    return { status: "uploaded", image: await upload }
+  } catch (error) {
+    console.error(error)
+    const parsed = refusal.safeParse(error)
+    if (!parsed.success) throw error
+    return { status: "refused", reason: parsed.data.data.reason }
   }
 }

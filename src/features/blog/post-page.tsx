@@ -46,13 +46,18 @@ import {
 } from "./blog-format"
 import { getPost, setPostSlug } from "./blog.functions"
 import { POST_LIMITS, type PostIssue } from "./blog.validation"
+import { bodyImages } from "./body-images"
+import { CoverCard } from "./cover-card"
 import { MarkdownEditor, type MarkdownEditorHandle } from "./markdown-editor"
 import { MarkdownPreview } from "./markdown-preview"
+import type { PostImages } from "./post-images"
 import { PostTitle } from "./post-title"
 import { TagPicker } from "./tag-picker"
 import { type Language, LANGUAGES, type PostDetail, type PostDraft, type PostTag } from "./types"
 import { useAutosave } from "./use-autosave"
+import { usePostImages, usePostImagesSnapshot } from "./use-post-images"
 import { usePreviewSource } from "./use-preview-source"
+import { useTextImages } from "./use-text-images"
 
 /** How long reading the post again can take. */
 const RELOAD_TIMEOUT_MS = 15_000
@@ -94,7 +99,11 @@ function PostEditor({
   onReload: () => Promise<boolean>
 }) {
   const { autosave, snapshot } = useAutosave(post)
+  const images = usePostImages(post)
+  const { isUploading } = usePostImagesSnapshot(images)
   const [draft, setDraft] = useState(post.draft)
+  // An upload ends whenever it does: its change goes on the draft of then, not of the render it started in.
+  const latest = useRef(post.draft)
   const [language, setLanguage] = useState<Language>("it")
   const editors = { it: useRef<MarkdownEditorHandle>(null), en: useRef<MarkdownEditorHandle>(null) }
   const alert = useRef<HTMLDivElement>(null)
@@ -105,10 +114,16 @@ function PostEditor({
   const state = post.state === "published" && snapshot.revision !== post.revision ? "changed" : post.state
 
   function change(next: Partial<PostDraft>) {
-    const changed = { ...draft, ...next }
+    const changed = { ...latest.current, ...next }
+    latest.current = changed
     setDraft(changed)
     autosave.update(changed)
   }
+
+  /** What the draft calls an image, in one language's text. */
+  const textsOf = (imageId: number, lang: Language) =>
+    bodyImages(draft[FIELDS[lang].body]).find((image) => image.id === imageId && image.alt)
+  const altOf = (imageId: number) => (textsOf(imageId, "it") ?? textsOf(imageId, "en"))?.alt
 
   function reveal(issue: PostIssue) {
     const target = issue.field === "bodyIt" ? "it" : "en"
@@ -171,6 +186,8 @@ function PostEditor({
                   id={`${id}-${lang}`}
                   lang={lang}
                   draft={draft}
+                  images={images}
+                  textsOf={textsOf}
                   onChange={change}
                   readOnly={readOnly}
                   shown={language === lang}
@@ -192,6 +209,13 @@ function PostEditor({
               </Tabs.Panel>
             ))}
           </Tabs.Root>
+          <CoverCard
+            cover={draft.cover}
+            images={images}
+            altOf={altOf}
+            onChange={(cover) => change({ cover })}
+            readOnly={readOnly}
+          />
           <SectionCard title="Indirizzo e tag">
             <div className="grid gap-5 shell:grid-cols-2">
               <SlugField id={`${id}-slug`} post={post} titleIt={draft.titleIt} autosave={autosave} />
@@ -212,7 +236,7 @@ function PostEditor({
           </SectionCard>
         </div>
       </PageContent>
-      <LeaveGuard dirty={snapshot.dirty} flush={autosave.flush} />
+      <LeaveGuard dirty={snapshot.dirty} uploading={isUploading} flush={autosave.flush} />
     </>
   )
 }
@@ -413,6 +437,8 @@ function LanguagePanel({
   id,
   lang,
   draft,
+  images,
+  textsOf,
   onChange,
   readOnly,
   shown,
@@ -423,6 +449,8 @@ function LanguagePanel({
   id: string
   lang: Language
   draft: PostDraft
+  images: PostImages
+  textsOf: Parameters<typeof useTextImages>[0]["textsOf"]
   onChange: (next: Partial<PostDraft>) => void
   readOnly: boolean
   shown: boolean
@@ -437,6 +465,7 @@ function LanguagePanel({
   /** What a narrow page shows; a wide one has room for both. */
   const [view, setView] = useState<"write" | "preview">(readOnly ? "preview" : "write")
   const editor = useRef<MarkdownEditorHandle>(null)
+  const textImages = useTextImages({ images, lang, textsOf, readOnly })
   const source = usePreviewSource(body, shown)
   const own = issues.filter((issue) => issue.field === fields.body)
   const [initialBody] = useState(body)
@@ -529,8 +558,10 @@ function LanguagePanel({
               lang={lang}
               readOnly={readOnly}
               issues={own}
+              {...textImages.editor}
               handle={editor}
             />
+            {textImages.dialogs}
           </div>
           <section
             aria-label={`Anteprima in ${LANGUAGE_LABELS[lang].toLowerCase()}`}
@@ -544,7 +575,7 @@ function LanguagePanel({
             )}
           >
             {source.trim() ? (
-              <MarkdownPreview source={source} lang={lang} />
+              <MarkdownPreview source={source} lang={lang} image={textImages.preview} />
             ) : (
               <p className="text-[14px] text-(--pn-fg-muted)">Qui vedi il testo come apparirà sul sito.</p>
             )}
@@ -685,17 +716,36 @@ function SlugField({
   )
 }
 
-/** Leaving saves first, and asks only when the text couldn't be saved. */
-function LeaveGuard({ dirty, flush }: { dirty: boolean; flush: () => Promise<boolean> }) {
+const UNSAVED = {
+  title: "Uscire senza salvare?",
+  description: "Le ultime modifiche non sono salvate e vanno perse. Quello che era già salvato resta.",
+  confirmLabel: "Esci senza salvare",
+}
+const UPLOADING = {
+  title: "Interrompere il caricamento?",
+  description: "Un’immagine si sta ancora caricando: se esci non sarà nel post. Il testo è salvato.",
+  confirmLabel: "Esci",
+}
+
+/** Leaving saves first, and asks only when the text couldn't be saved or an image is still uploading. */
+function LeaveGuard({
+  dirty,
+  uploading,
+  flush,
+}: {
+  dirty: boolean
+  uploading: boolean
+  flush: () => Promise<boolean>
+}) {
   const blocker = useBlocker({
     async shouldBlockFn() {
-      if (!dirty) return false
+      if (!dirty) return uploading
       const waited = new Promise<boolean>((resolve) => {
         setTimeout(() => resolve(false), LEAVE_WAIT_MS)
       })
-      return !(await Promise.race([flush(), waited]))
+      return !(await Promise.race([flush(), waited])) || uploading
     },
-    enableBeforeUnload: () => dirty,
+    enableBeforeUnload: () => dirty || uploading,
     withResolver: true,
   })
   return (
@@ -704,9 +754,7 @@ function LeaveGuard({ dirty, flush }: { dirty: boolean; flush: () => Promise<boo
       onOpenChange={(open) => {
         if (!open) blocker.reset?.()
       }}
-      title="Uscire senza salvare?"
-      description="Le ultime modifiche non sono salvate e vanno perse. Quello che era già salvato resta."
-      confirmLabel="Esci senza salvare"
+      {...(dirty ? UNSAVED : UPLOADING)}
       cancelLabel="Continua a scrivere"
       onConfirm={async () => blocker.proceed?.()}
     />

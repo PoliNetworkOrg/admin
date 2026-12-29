@@ -67,6 +67,22 @@ void test("a server function call answers 503 when the session cannot be read", 
   assert.equal(pulls.count, 0)
 })
 
+void test("a call the account may not make is refused before its body is read", async () => {
+  const { request, pulls } = countedRequest("abc", "defghijk")
+  const asked = []
+  const allowed = async (session) => {
+    asked.push(session.key)
+    return false
+  }
+  const response = await gateServerFunctionPost(request, signedIn, { ...LIMIT, allowed })
+  assert.equal(response.status, 403)
+  assert.deepEqual(asked, ["key"])
+  assert.equal(pulls.count, 0)
+
+  const sent = countedRequest("abc")
+  assert.equal(await gateServerFunctionPost(sent.request, signedIn, { ...LIMIT, allowed: async () => true }), undefined)
+})
+
 void test("a signed-in call over its limit is refused by the bytes it sends, without a Content-Length", async () => {
   const { request } = countedRequest("abc", "defg")
   assert.equal(request.headers.get("content-length"), null)

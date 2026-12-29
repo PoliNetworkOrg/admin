@@ -349,7 +349,11 @@ test("dashboard mutations enforce their exact write scope", async () => {
     ],
     [
       "postsWriteMiddleware",
-      ["src/features/blog/blog.functions.ts#createPost", "src/features/blog/blog.functions.ts#savePostDraft"],
+      [
+        "src/features/blog/blog.functions.ts#createPost",
+        "src/features/blog/blog.functions.ts#savePostDraft",
+        "src/features/blog/blog.functions.ts#uploadPostImage",
+      ],
     ],
     // Whoever writes a post sets its address, and whoever publishes after that: the backend checks each post.
     ["postsReadMiddleware", ["src/features/blog/blog.functions.ts#setPostSlug"]],
@@ -622,6 +626,7 @@ test("event handlers integrate protected server-function redirects with the rout
     "src/features/blog/blog-page.tsx": ["createPost"],
     "src/features/blog/post-page.tsx": ["setPostSlug"],
     "src/features/blog/use-autosave.ts": ["savePostDraft"],
+    "src/features/blog/use-post-images.ts": ["uploadPostImage"],
     "src/features/faqs/faqs-page.tsx": [
       "addFAQ",
       "editFAQ",

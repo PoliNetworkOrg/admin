@@ -90,6 +90,7 @@ const ACTIONS = new Map([
   ["web.posts.admin.publish", "Published post"],
   ["web.posts.admin.unpublish", "Took post offline"],
   ["web.posts.admin.setSlug", "Changed post address"],
+  ["web.posts.images.upload", "Uploaded post image"],
   ["web.posts.admin.delete", "Deleted post"],
   ["web.posts.tags.create", "Created post tag"],
   ["web.posts.tags.update", "Edited post tag"],
