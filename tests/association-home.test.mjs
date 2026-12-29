@@ -317,6 +317,22 @@ void test("agent mode: only a promotions reviewer counts what the bot left to ch
   assert.equal(Object.hasOwn(approver.counters, "promotionsToCheck"), false)
 })
 
+void test("agent mode: a group in doubt still counts once its association is archived, not once deleted", async () => {
+  const promotion = (associationId) => ({ associationId, status: "published", deliveries: [{ state: "unknown" }] })
+  const registry = [
+    { id: "archived", status: "archived", deletedAt: null },
+    { id: "deleted", status: "archived", deletedAt: "2026-12-01T10:00:00.000Z" },
+  ]
+  const service = createHomeService(
+    { list: async () => registry },
+    {},
+    { all: async () => registry.map((r) => promotion(r.id)) }
+  )
+  const { items, counters } = await service.home({ sub: "reviewer", operator: false, promotionReviewer: true })
+  assert.deepEqual(items, [])
+  assert.equal(counters.promotionsToCheck, 1)
+})
+
 void test("«Da valutare» leaves out what no one can decide yet, as the counters do", () => {
   const association = (id, fields = {}) => ({ id, status: "active", registered: true, ...fields })
   const request = (associationId, fields = {}) => ({ associationId, kind: "content", status: "submitted", ...fields })

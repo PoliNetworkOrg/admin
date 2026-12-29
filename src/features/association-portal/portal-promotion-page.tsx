@@ -34,7 +34,14 @@ import { PromotionCostPanel } from "./portal-credits-ui"
 import { formatMoment } from "./portal-dates"
 import { parseForm } from "./portal-form"
 import { PortalMedia } from "./portal-media"
-import { DeliveryState, DeliverySummary, MessageLink, SettleDialog, startedReason } from "./portal-promotion-delivery"
+import {
+  canRetry,
+  DeliveryState,
+  DeliverySummary,
+  MessageLink,
+  SettleDialog,
+  startedReason,
+} from "./portal-promotion-delivery"
 import { EMPTY_PROMOTION, PromotionDialog } from "./portal-promotion-form"
 import { GroupNotes, UnlinkedNote } from "./portal-promotion-groups"
 import { ApproveDialog, PublishedDialog, ScheduleDialog } from "./portal-promotion-review"
@@ -841,12 +848,17 @@ export function PromotionPage({
       )}
       {dialog?.kind === "settle" && (
         <SettleDialog
+          promotion={p}
           delivery={dialog.delivery}
           onClose={() => setDialog(null)}
           onSettle={(posted, url) =>
             run(
               { action: "settleDelivery", telegramId: dialog.delivery.telegramId, posted, url },
-              posted ? "Gruppo segnato come pubblicato." : "Ora puoi far riprovare il bot in questo gruppo."
+              posted
+                ? "Gruppo segnato come pubblicato."
+                : canRetry(p)
+                  ? "Ora puoi far riprovare il bot in questo gruppo."
+                  : "Gruppo segnato come non pubblicato."
             )
           }
         />

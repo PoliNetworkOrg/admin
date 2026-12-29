@@ -21,7 +21,7 @@ const names = new Intl.ListFormat("it", { type: "conjunction" })
 export const listNames = (titles: readonly string[]) => names.format(titles)
 
 /** Whether the bot may still post it: the promotion's deadline ends every attempt. */
-const canRetry = (p: Promotion) =>
+export const canRetry = (p: Promotion) =>
   p.status === "scheduled" && (!p.content.deadlineAt || Date.now() < Date.parse(p.content.deadlineAt))
 
 /** "Riprova": the bot posts again in the groups where it did not, within minutes. */
@@ -171,10 +171,12 @@ export function startedReason(p: Promotion) {
 
 /** "Da verificare": the reviewer looked in the group and says whether the message is there. */
 export function SettleDialog({
+  promotion,
   delivery,
   onClose,
   onSettle,
 }: {
+  promotion: Promotion
   delivery: PromotionDelivery
   onClose: () => void
   onSettle: (posted: boolean, url: string | null) => Promise<void>
@@ -210,7 +212,9 @@ export function SettleDialog({
           <RadioCard
             value="missing"
             label="Non è stato pubblicato"
-            description="Nel gruppo non c’è. Dopo potrai far riprovare il bot."
+            description={
+              canRetry(promotion) ? "Nel gruppo non c’è. Dopo potrai far riprovare il bot." : "Nel gruppo non c’è."
+            }
           />
         </RadioCardGroup>
         {answer === "posted" && (

@@ -135,7 +135,8 @@ export function createHomeService(
       const now = Date.now()
       const allPromotions = await promotions.all()
       // Archived and deleted associations produce nothing.
-      const records = (await store.list()).filter((r) => !r.deletedAt && r.status !== "archived")
+      const kept = (await store.list()).filter((r) => !r.deletedAt)
+      const records = kept.filter((r) => r.status !== "archived")
       const live = new Set(records.map((r) => r.id))
       // An organizer archived or deleted takes its events off the website: none of them is upcoming.
       const listed = async (r: Record) =>
@@ -213,6 +214,8 @@ export function createHomeService(
       sortHomeItems(items)
       // Each counter only with the permission that reviews its queue: promotions apart from the rest.
       const reviewing = allPromotions.filter((p) => live.has(p.associationId))
+      // An archived association's stay in the queue, where a group in doubt still has to be checked.
+      const queued = new Set(kept.map((r) => r.id))
       const promotionCounters = v.promotionReviewer
         ? {
             promotions: reviewing.filter((p) => p.status === "submitted").length,
@@ -221,12 +224,14 @@ export function createHomeService(
               (p) => p.status === "scheduled" && !!p.scheduledAt && Date.parse(p.scheduledAt) < now
             ).length,
             // A group the bot did not post in, or may have: once published, only the doubtful ones need a look.
-            promotionsToCheck: reviewing.filter((p) =>
-              p.deliveries.some(
-                (d) =>
-                  (p.status === "scheduled" && (d.state === "failed" || d.state === "unknown")) ||
-                  (p.status === "published" && d.state === "unknown")
-              )
+            promotionsToCheck: allPromotions.filter(
+              (p) =>
+                queued.has(p.associationId) &&
+                p.deliveries.some(
+                  (d) =>
+                    (p.status === "scheduled" && (d.state === "failed" || d.state === "unknown")) ||
+                    (p.status === "published" && d.state === "unknown")
+                )
             ).length,
           }
         : null
