@@ -21,12 +21,12 @@ const integerId = z.int32().positive()
 /** A new post is at revision 0. */
 const revisionSchema = z.int32().nonnegative()
 
-const stored = z
+export const stored = z
   .string()
   .refine((value) => !value.includes("\u0000"), "Text cannot contain NUL characters")
   // The backend's `isWellFormed()`, which this dashboard's TypeScript lib doesn't have.
   .refine((value) => !/[\uD800-\uDFFF]/u.test(value), "Text must be valid Unicode")
-const line = (max: number) =>
+export const line = (max: number) =>
   stored
     .refine((value) => value.trim().length <= max, `Use at most ${max} characters`)
     .refine((value) => !/[\r\n]/.test(value.trim()), "Use a single line")
@@ -112,7 +112,7 @@ const issueSchema = z.object({
 /** Something a body can't contain, on a line of it. */
 export type PostIssue = z.output<typeof issueSchema>
 
-const refusal = z.object({ data: z.object({ reason: z.string(), issues: z.array(z.unknown()).nullish() }) })
+export const refusal = z.object({ data: z.object({ reason: z.string(), issues: z.array(z.unknown()).nullish() }) })
 
 /**
  * What a change to a post came to. Only an error's message reaches the browser, so what it has to act on travels as an

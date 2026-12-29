@@ -3,6 +3,7 @@ import type { z } from "zod"
 import {
   canModerateTelegram,
   canOpenPosts,
+  canPublishPosts,
   canReviewSuggestions,
   canWritePosts,
   hasPermission,
@@ -56,6 +57,8 @@ export const GUARDS = {
     admin(permissions) && canReviewSuggestions(permissions),
   postsReadMiddleware: (permissions: readonly string[]) => admin(permissions) && canOpenPosts(permissions),
   postsWriteMiddleware: (permissions: readonly string[]) => admin(permissions) && canWritePosts(permissions),
+  postsReviewMiddleware: (permissions: readonly string[]) => admin(permissions) && canPublishPosts(permissions),
+  postsManageMiddleware: adminWith("web:posts:manage"),
   webContentWriteMiddleware: adminWith("web:content:write"),
   reportsManageMiddleware: adminWith("web:reports:manage"),
   azureMembersReadMiddleware: adminWith("azure:members:read"),

@@ -3,6 +3,7 @@ import {
   getPortalEventsPendingCount,
   getPortalRequestsPendingCount,
 } from "@/features/association-portal/portal-review.functions"
+import { getPostsToReviewCount } from "@/features/blog/publication.functions"
 import { getEsignPendingCount } from "@/features/esign/esign.functions"
 import { getPendingGroupLinkReportsCount } from "@/features/group-link-reports/reports.functions"
 import { getSuggestionsPendingCount } from "@/features/group-suggestions/group-suggestions.functions"
@@ -11,7 +12,13 @@ import { getProjectRequestsPendingCount } from "@/features/project-portal/projec
 import { getDraftsInApprovalCount } from "@/features/regulations/regulations-manage.functions"
 import { getFeesToReviewCount } from "@/features/soci/soci.functions"
 import { getModerationPendingCount } from "@/features/telegram/moderation/moderation.functions"
-import { canModerateTelegram, canReviewSuggestions, hasPermission, type Permission } from "@/server/permissions"
+import {
+  canModerateTelegram,
+  canPublishPosts,
+  canReviewSuggestions,
+  hasPermission,
+  type Permission,
+} from "@/server/permissions"
 
 async function load(count: () => Promise<number>) {
   try {
@@ -58,6 +65,7 @@ export function loadPendingCounts(permissions: readonly string[]): PendingCounts
       associationRequests: load(getPortalRequestsPendingCount),
     }),
     ...(can("projects:review") && { projectRequests: load(getProjectRequestsPendingCount) }),
+    ...(can() && canPublishPosts(permissions) && { posts: load(getPostsToReviewCount) }),
     ...(can("regulations:manage") && { drafts: load(getDraftsInApprovalCount) }),
     // Only the ones they can decide.
     ...(can() && canReviewSuggestions(permissions) && { groupSuggestions: load(getSuggestionsPendingCount) }),

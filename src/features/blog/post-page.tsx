@@ -1,5 +1,5 @@
 import { Tabs } from "@base-ui/react/tabs"
-import { useBlocker } from "@tanstack/react-router"
+import { useBlocker, useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
 import { Check, CircleAlert, CloudOff, PencilLine } from "lucide-react"
 import { type ReactNode, type Ref, useId, useImperativeHandle, useRef, useState } from "react"
@@ -33,7 +33,6 @@ import { cn } from "@/lib/utils"
 import type { AutosaveSnapshot } from "./autosave"
 import {
   FIELDS,
-  isPublicText,
   LANGUAGE_LABELS,
   missingIn,
   problemText,
@@ -50,12 +49,15 @@ import { bodyImages } from "./body-images"
 import { CoverCard } from "./cover-card"
 import { MarkdownEditor, type MarkdownEditorHandle } from "./markdown-editor"
 import { MarkdownPreview } from "./markdown-preview"
+import { PostActions } from "./post-actions"
 import type { PostImages } from "./post-images"
-import { PostTitle } from "./post-title"
+import { PostAddress, PostTitle } from "./post-title"
+import type { TextPlace } from "./publication-format"
+import { PublicationNotices } from "./publication-notices"
 import { TagPicker } from "./tag-picker"
 import { type Language, LANGUAGES, type PostDetail, type PostDraft, type PostTag } from "./types"
 import { useAutosave } from "./use-autosave"
-import { usePostImages } from "./use-post-images"
+import { usePostImages, usePostImagesSnapshot } from "./use-post-images"
 import { usePreviewSource } from "./use-preview-source"
 import { useTextImages } from "./use-text-images"
 
@@ -100,6 +102,7 @@ function PostEditor({
 }) {
   const { autosave, snapshot } = useAutosave(post)
   const images = usePostImages(post)
+  const { isUploading } = usePostImagesSnapshot(images)
   const [draft, setDraft] = useState(post.draft)
   // An upload ends whenever it does: its change goes on the draft of then, not of the render it started in.
   const latest = useRef(post.draft)
@@ -111,6 +114,8 @@ function PostEditor({
   const issues = snapshot.problem?.status === "invalid" ? snapshot.problem.issues : NO_ISSUES
   // What is online stays as it was published while its draft changes.
   const state = post.state === "published" && snapshot.revision !== post.revision ? "changed" : post.state
+  const changed =
+    !post.publication || post.publication.hasChanges || snapshot.dirty || snapshot.revision !== post.revision
 
   function change(next: Partial<PostDraft>) {
     const changed = { ...latest.current, ...next }
@@ -131,13 +136,35 @@ function PostEditor({
     requestAnimationFrame(() => editors[target].current?.revealLine(issue.line))
   }
 
+  function revealText({ language: target, part, line }: TextPlace) {
+    if (part === "body" && line) return reveal({ field: target === "it" ? "bodyIt" : "bodyEn", problem: "", line })
+    setLanguage(target)
+    // After the closing dialog has given the focus back, too.
+    requestAnimationFrame(() => {
+      if (part === "body") editors[target].current?.focus()
+      else document.getElementById(`${id}-${target}-${part}`)?.focus()
+    })
+  }
+
   return (
     <>
       <PageBar
         width="record"
         back={{ label: "blog", link: { to: "/dashboard/web/blog" } }}
-        // The publication's actions go here, after the save's state: `autosave.withSaved` runs each on the saved post.
-        right={readOnly ? null : <SaveStatus snapshot={snapshot} />}
+        right={
+          <>
+            {!readOnly && <SaveStatus snapshot={snapshot} />}
+            <PostActions
+              post={post}
+              changed={changed}
+              autosave={autosave}
+              uploading={isUploading}
+              accountUrl={accountUrl}
+              onReveal={revealText}
+              onBlocked={() => alert.current?.scrollIntoView({ block: "center" })}
+            />
+          </>
+        }
       />
       <PageContent width="record">
         <div className="flex flex-col gap-5">
@@ -162,8 +189,10 @@ function PostEditor({
               onRetry={() => void autosave.retry()}
               onReload={onReload}
               onReveal={reveal}
+              readOnly={readOnly}
             />
           </div>
+          <PublicationNotices post={post} changed={changed} />
           <Tabs.Root value={language} onValueChange={(value: Language) => setLanguage(value)}>
             <Tabs.List
               aria-label="Lingua del testo"
@@ -193,6 +222,7 @@ function PostEditor({
                   issues={issues}
                   notice={
                     // The alert is up the page, out of sight of whoever is writing.
+                    !readOnly &&
                     (snapshot.problem || snapshot.status === "stale") && (
                       <button
                         type="button"
@@ -209,6 +239,7 @@ function PostEditor({
             ))}
           </Tabs.Root>
           <CoverCard
+            id={id}
             cover={draft.cover}
             images={images}
             altOf={altOf}
@@ -294,12 +325,14 @@ function SaveAlert({
   onRetry,
   onReload,
   onReveal,
+  readOnly,
 }: {
   snapshot: AutosaveSnapshot
   draft: PostDraft
   onRetry: () => void
   onReload: () => Promise<boolean>
   onReveal: (issue: PostIssue) => void
+  readOnly: boolean
 }) {
   const [reloading, setReloading] = useState(false)
   const copy = (
@@ -333,6 +366,20 @@ function SaveAlert({
     setReloading(false)
   }
 
+  if (snapshot.status === "stale" && readOnly)
+    return (
+      <InlineAlert
+        tone="warning"
+        action={
+          <LoadingButton pending={reloading} onClick={reload}>
+            Ricarica il post
+          </LoadingButton>
+        }
+      >
+        <strong className="font-semibold">Il testo è cambiato</strong> da quando hai aperto questa pagina: ricarica e
+        riguardalo prima di decidere.
+      </InlineAlert>
+    )
   if (snapshot.status === "stale")
     return (
       <InlineAlert
@@ -471,7 +518,10 @@ function LanguagePanel({
   const [startsEmpty] = useState(!title && !summary && !body)
 
   useImperativeHandle(handle, () => ({
-    focus: () => editor.current?.focus(),
+    focus() {
+      setView("write")
+      requestAnimationFrame(() => editor.current?.focus())
+    },
     revealLine(line) {
       setView("write")
       requestAnimationFrame(() => editor.current?.revealLine(line))
@@ -585,11 +635,6 @@ function LanguagePanel({
   )
 }
 
-/** The address tells the title, so privacy mode hides it the same way. */
-function PostAddress({ slug, post }: { slug: string; post: PostDetail }) {
-  return <>polinetwork.org/blog/{isPublicText(post) ? slug : <Sensitive>{slug}</Sensitive>}</>
-}
-
 /** The post's address on the website: set on its own, not with the draft, since another post may already have it. */
 function SlugField({
   id,
@@ -602,6 +647,7 @@ function SlugField({
   titleIt: string
   autosave: ReturnType<typeof useAutosave>["autosave"]
 }) {
+  const router = useRouter()
   const setSlug = useServerFn(setPostSlug)
   const read = useServerFn(getPost)
   const unlessPrivate = useUnlessPrivate()
@@ -609,6 +655,13 @@ function SlugField({
   const [value, setValue] = useState(post.slug ?? "")
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
+  // Publishing a post without an address gives it the suggested one.
+  const [loaded, setLoaded] = useState(post.slug)
+  if (post.slug !== loaded) {
+    setLoaded(post.slug)
+    setSaved(post.slug)
+    setValue(post.slug ?? "")
+  }
   const slug = value.trim()
   // The backend's suggestion avoids the addresses already taken, for the title it was made from.
   const suggestion = (titleIt === post.draft.titleIt && post.suggestedSlug) || slugFromTitle(titleIt)
@@ -626,6 +679,8 @@ function SlugField({
         setSaved(next)
         setValue(next)
         appToast.success("Indirizzo salvato")
+        // The links to the post are made of it.
+        if (post.publication) void router.invalidate().catch((error) => console.error(error))
       } else if (answer?.status === "refused") {
         setError(refusalText(answer.reason))
         // The title's own address is another post's: the backend knows the next free one.

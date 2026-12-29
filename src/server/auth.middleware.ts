@@ -6,6 +6,7 @@ import { signInRedirect } from "@/lib/sign-in"
 import {
   canModerateTelegram,
   canOpenPosts,
+  canPublishPosts,
   canReviewSuggestions,
   canWritePosts,
   hasPermission,
@@ -277,6 +278,22 @@ export const postsWriteMiddleware = createMiddleware({ type: "function" })
   .middleware([adminMiddleware])
   .server(({ next, context }) => {
     if (!canWritePosts(context.permissions)) throw new Error("UNAUTHORIZED")
+    return next()
+  })
+
+/** What waits for a review, and what comes of it: publishing posts, sending them back, taking them offline. */
+export const postsReviewMiddleware = createMiddleware({ type: "function" })
+  .middleware([adminMiddleware])
+  .server(({ next, context }) => {
+    if (!canPublishPosts(context.permissions)) throw new Error("UNAUTHORIZED")
+    return next()
+  })
+
+/** The blog's tags. */
+export const postsManageMiddleware = createMiddleware({ type: "function" })
+  .middleware([adminMiddleware])
+  .server(({ next, context }) => {
+    requirePermission(context.permissions, "web:posts:manage")
     return next()
   })
 
