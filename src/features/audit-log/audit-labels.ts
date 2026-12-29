@@ -18,6 +18,7 @@ export const AREA_LABEL = {
   associationEvents: "Association events",
   associationPromotions: "Association promotions",
   associationCredits: "Association credits",
+  switches: "Switches",
 } satisfies Record<AuditArea, string>
 
 export const OUTCOME = {
@@ -145,6 +146,14 @@ const ACTIONS = new Map([
   ["groups.labels.delete", "Deleted label"],
   ["groups.labels.tagGroup", "Labelled group"],
   ["groups.labels.untagGroup", "Unlabelled group"],
+  ["groups.exams.link", "Linked group to exam"],
+  ["groups.exams.unlink", "Unlinked group from exam"],
+  // A bulk decision records one event per row under the action it applied, then its own with the counts.
+  ["groups.suggestions.accept", "Accepted group suggestion"],
+  ["groups.suggestions.reject", "Rejected group suggestion"],
+  ["groups.suggestions.acceptMany", "Accepted group suggestions"],
+  ["groups.suggestions.rejectMany", "Rejected group suggestions"],
+  ["groups.suggestions.run", "Searched for group suggestions"],
   // Microsoft 365's members moved to Soci; their events stay until the retention deletes them.
   ["azure.members.create", "Created member"],
   ["azure.members.setAssocNumber", "Set member number"],
@@ -203,6 +212,7 @@ const ACTIONS = new Map([
   ["soci.fees.reject", "Rejected fee receipt"],
   ["soci.fees.markPaid", "Marked fee as paid"],
   ["soci.greetings.send", "Sent season's greetings"],
+  ["switches.set", "Changed switch"],
   ["soci.me.uploadReceipt", "Uploaded transfer receipt"],
   ["soci.me.completeDetails", "Completed own details"],
   ["regulations.documents.create", "Created document"],
@@ -269,6 +279,7 @@ const TARGET_TYPES = new Map([
   ["web.guide", "Freshman guide"],
   ["web.report", "Report"],
   ["groups.label", "Label"],
+  ["groups.suggestion", "Group suggestion"],
   ["azure.member", "Member"],
   ["azure.group", "Microsoft 365 group"],
   ["esign.signer", "Signer"],
@@ -282,6 +293,7 @@ const TARGET_TYPES = new Map([
   ["soci.member", "Socio"],
   ["soci.greetings", "Season's greetings"],
   ["regulations.document", "Document"],
+  ["switches.switch", "Switch"],
 ])
 
 /** "Edited FAQ"; an action without a name reads from its path ("web.faqs.pinFaq": "Pin faq"). */

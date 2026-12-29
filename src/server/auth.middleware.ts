@@ -3,7 +3,7 @@ import { createMiddleware } from "@tanstack/react-start"
 
 import type { DashboardAccessState } from "@/lib/auth"
 import { signInRedirect } from "@/lib/sign-in"
-import { canModerateTelegram, hasPermission, type Permission } from "@/server/permissions"
+import { canModerateTelegram, canReviewSuggestions, hasPermission, type Permission } from "@/server/permissions"
 
 /** The session and a backend client that calls with the user's access token (RFC v3 §11). */
 export const sessionMiddleware = createMiddleware({ type: "function" }).server(async ({ next }) => {
@@ -246,6 +246,17 @@ export const labelsWriteMiddleware = createMiddleware({ type: "function" })
     return next()
   })
 
+/**
+ * Suggestions about groups: accept and reject them, with any of the permissions behind them. The backend lists only those
+ * the account may decide and checks the permission each one needs.
+ */
+export const groupSuggestionsReviewMiddleware = createMiddleware({ type: "function" })
+  .middleware([adminMiddleware])
+  .server(({ next, context }) => {
+    if (!canReviewSuggestions(context.permissions)) throw new Error("UNAUTHORIZED")
+    return next()
+  })
+
 /** Website content: projects, associations, freshman guides, FAQs. */
 export const webContentWriteMiddleware = createMiddleware({ type: "function" })
   .middleware([adminMiddleware])
@@ -336,6 +347,15 @@ export const auditReadMiddleware = createMiddleware({ type: "function" })
   .middleware([adminMiddleware])
   .server(({ next, context }) => {
     requirePermission(context.permissions, "audit:read")
+    return next()
+  })
+
+/** Switches: turn backend features on and off (Master Admins), on a page `audit:read` opens. */
+export const switchesManageMiddleware = createMiddleware({ type: "function" })
+  .middleware([adminMiddleware])
+  .server(({ next, context }) => {
+    requirePermission(context.permissions, "audit:read")
+    requirePermission(context.permissions, "switches:manage")
     return next()
   })
 

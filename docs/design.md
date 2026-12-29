@@ -215,19 +215,19 @@ applied before the first paint, and header and content animate their shared edge
 pointer meanwhile, so the controls that slide under it don't light up or open tooltips. Every route's `pendingComponent`
 renders the same `PageBar` (deep pages: with their `back`), so the title does not move when data arrives.
 
-| Template        | `width`    | Used by                                                        |
-| --------------- | ---------- | -------------------------------------------------------------- |
-| List            | `wide`     | Telegram users, groups, grants; WhatsApp groups; Members; FAQs |
-| Queue           | `wide`     | Reports › Open, Reports › Closed; Telegram moderation          |
-| Card collection | `wide`     | Projects, Associations                                         |
-| Grouped         | `wide`     | Microsoft 365 groups                                           |
-| Browser         | `wide`     | Categories root and nodes, tag page                            |
-| Tree            | `tree`     | Labels, Freshman guide                                         |
-| Record          | `record`   | Telegram user, website project                                 |
-| Workspace       | `record`   | New signature request (`PageContent fill`)                     |
-| Settings        | `settings` | Account                                                        |
-| Editor          | `wide`     | Email signature (preview over a guided path, template right)   |
-| Overview        | `overview` | Overview                                                       |
+| Template        | `width`    | Used by                                                            |
+| --------------- | ---------- | ------------------------------------------------------------------ |
+| List            | `wide`     | Telegram users, groups, grants; WhatsApp groups; Members; FAQs     |
+| Queue           | `wide`     | Reports › Open, Reports › Closed; Telegram moderation; Suggestions |
+| Card collection | `wide`     | Projects, Associations                                             |
+| Grouped         | `wide`     | Microsoft 365 groups; Course exams                                 |
+| Browser         | `wide`     | Categories root and nodes, tag page                                |
+| Tree            | `tree`     | Labels, Freshman guide                                             |
+| Record          | `record`   | Telegram user, website project                                     |
+| Workspace       | `record`   | New signature request (`PageContent fill`)                         |
+| Settings        | `settings` | Account                                                            |
+| Editor          | `wide`     | Email signature (preview over a guided path, template right)       |
+| Overview        | `overview` | Overview                                                           |
 
 **List.** A `DataTable` with search and filters in the toolbar. One row height (52px), no dense mode. Columns declare a
 priority; from 760px the lowest hide first when the table surface narrows, never the first or the actions column.
@@ -244,6 +244,10 @@ write access the primary action and mutation controls disappear (read-only actio
 
 **Queue.** A list whose rows are worked off: segmented filter with totals, row click opens the reported group or
 category, and closing a report (Resolve, Not an issue) removes the row optimistically; Update link asks for the link first.
+A queue of hundreds (Suggestions) is worked from the keyboard: the rows' checkboxes are one tab stop, `↑/↓` move, `Shift`
+extends the selection, `Space` selects, and a letter per action (`A`, `R`) decides the focused row and moves to the next;
+the legend above the list hides on coarse pointers. Rows are grouped by what they change, and a decision on the selection asks
+first, shows its progress and then names the rows that failed.
 
 **Card collection.** Cards edited in place (`InlineEditCard`, §5). New items start as a draft card on top. Cards in a
 row share their height so footers line up.
@@ -411,8 +415,11 @@ never start with a separator, and keep destructive actions last after one. Alway
 including destructive actions; `tone="info"` marks an "on" state in accent (the visibility eye). Group row actions keep their semantic
 colors at rest: labels use `--pn-warning-fg`, edit uses `--pn-success-fg`, and leave/delete use `--pn-danger-fg`.
 Visibility, labels, edit and leave/delete all hover in brand blue (`--pn-accent` on `--pn-accent-soft`);
-the hidden visibility eye and invite-link actions remain muted. Group rows separate the invite-link pair
-from the rest with a 1px divider; a group without a link shows an amber "Not shared" badge in place of the pair. In
+the hidden visibility eye and link actions remain muted. Group rows copy and open the group's short link; the invite link
+is a third button with a padlock, named "Copy private invite link (don't share it publicly)". While the backend has no short
+links the pair is the invite link's and there is no third button. A 1px divider separates them from the rest; a group
+without an invite link shows an amber "Not shared" badge in place of the pair, and one whose short link hasn't reached the
+shortener "Link pending", with the padlock. In
 tables mixing Telegram and WhatsApp rows an action one platform lacks keeps an empty 36px slot, so the columns of icons
 align. Queues use labelled buttons instead (Reports: ghost "Not an issue", outline "Resolve" or "Update link", after the icon that opens the link). Outside tables,
 `appearance="boxed"` draws a bordered 36px button (Microsoft 365 add/remove member).
@@ -681,7 +688,7 @@ Rules that the templates above don't imply.
   their own icon. "Open reported link" comes before Not an issue and Resolve, and stays on Closed and
   without write access: anyone can send a report, so a confirmation shows the full link and warns that it may not be
   safe before it opens in a new tab. The link is one line that scrolls sideways, with a button that wraps it when it
-  doesn't fit. On a broken WhatsApp link "Update link"
+  doesn't fit. A reported short link has the invite it led to at the time under it ("Led to t.me/…"). On a broken WhatsApp link "Update link"
   takes the place of Resolve: it asks for the group's new invite link, saves it and closes the reports. Without
   `wa:groups:manage`, and for Telegram links (the bot's) and missing groups, Resolve only marks them as resolved.
 - **Signatures**: the request and batch pages put the PDF viewer (pdf.js, so every browser renders the same) left of

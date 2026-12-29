@@ -9,7 +9,7 @@ import {
 } from "@/features/group-labels/group-labels.functions"
 import { isCategoryLabel, labelPathToUrlSegments } from "@/features/group-labels/label-tree"
 import { TagGroupsPage } from "@/features/groups-by-label/tag-groups-page"
-
+import { getShortLinksStatus } from "@/features/groups/short-links.functions"
 export const Route = createFileRoute("/dashboard/web/tags/$tag")({
   beforeLoad: ({ params }) => {
     // A category already has a browsable page of its own; routing it here too would be a second, competing view
@@ -22,12 +22,13 @@ export const Route = createFileRoute("/dashboard/web/tags/$tag")({
     }
   },
   loader: async () => {
-    const [groups, groupLabels, groupsWithLabels] = await Promise.all([
+    const [groups, groupLabels, groupsWithLabels, shortLinks] = await Promise.all([
       listGroupsForLabels(),
       listGroupLabels(),
       listGroupsWithLabels(),
+      getShortLinksStatus(),
     ])
-    return { ...groups, groupLabels, groupsWithLabels }
+    return { ...groups, groupLabels, groupsWithLabels, shortLinks }
   },
   pendingComponent: TagPending,
   component: TagGroupsRoute,
@@ -46,7 +47,16 @@ function TagPending() {
 
 function TagGroupsRoute() {
   const { tag } = Route.useParams()
-  const { tgGroups, groupLabels, groupsWithLabels } = Route.useLoaderData()
+  const { tgGroups, groupLabels, groupsWithLabels, shortLinks } = Route.useLoaderData()
 
-  return <TagGroupsPage key={tag} tag={tag} labels={groupLabels} groups={groupsWithLabels} tgGroups={tgGroups} />
+  return (
+    <TagGroupsPage
+      key={tag}
+      tag={tag}
+      labels={groupLabels}
+      groups={groupsWithLabels}
+      tgGroups={tgGroups}
+      shortLinks={shortLinks}
+    />
+  )
 }

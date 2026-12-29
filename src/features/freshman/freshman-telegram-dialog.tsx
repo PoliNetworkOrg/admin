@@ -81,7 +81,7 @@ export function FreshmanTelegramDialog({
         label="Group"
         htmlFor={`${fieldPrefix}-group`}
         error={groupError}
-        hint={group?.link ?? "Only groups with an invite link are listed."}
+        hint={group?.joinUrl ?? group?.link ?? "Only groups with an invite link are listed."}
       >
         <Combobox
           items={groups}
@@ -111,7 +111,9 @@ export function FreshmanTelegramDialog({
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate">{item.title}</span>
                     <span className="truncate text-xs text-(--pn-fg-muted)">
-                      {[item.tag && `@${item.tag}`, item.hide && "Hidden", item.link].filter(Boolean).join(" · ")}
+                      {[item.tag && `@${item.tag}`, item.hide && "Hidden", item.joinUrl ?? item.link]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </span>
                   </span>
                 </ComboboxItem>

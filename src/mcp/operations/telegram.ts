@@ -58,7 +58,8 @@ const moderationListJsonInput = itemListInputSchema.extend({
 export const telegramOperations = [
   read("telegram.groups.list", getTelegramGroups, {
     guard: "adminMiddleware",
-    description: "List the Telegram groups the bot is in, hidden ones included, with their telegramId.",
+    description:
+      "List the Telegram groups the bot is in, hidden ones included, with their telegramId. joinUrl is the short link to share, null while there is none (labels.shortLinks.status); link is the private invite link, never to be shared publicly.",
   }),
   write("telegram.groups.setVisibility", setGroupVisibility, {
     guard: "telegramGroupsWriteMiddleware",

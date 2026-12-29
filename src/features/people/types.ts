@@ -102,6 +102,8 @@ export type PersonRef = NonNullable<Assignment["capoOfReference"]>
 
 /** A Politecnico degree course, from the official manifesti. `code` is Polimi's own course code (`k_corso_la`). */
 export type Course = People["courses"]["list"][number]
+/** What a course picker shows, as every list of Politecnico's courses has it. */
+export type CourseOption = Omit<Course, "languages">
 export type CourseLevel = Course["level"]
 export const COURSE_LEVELS = everyMember<CourseLevel>()(["bachelor", "master", "single-cycle"])
 

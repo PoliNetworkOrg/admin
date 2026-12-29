@@ -197,7 +197,7 @@ function OpenReportedLink({ report }: { report: GroupLinkReport }) {
 }
 
 /** "t.me/joinchat/abc": the host without "www." plus the path. */
-function shortLink(url: string) {
+function hostAndPath(url: string) {
   if (!URL.canParse(url)) return url
   const { pathname } = new URL(url)
   return `${hostOf(url)}${pathname === "/" ? "" : pathname}`
@@ -209,6 +209,7 @@ function searchText(report: GroupLinkReport) {
     report.label,
     report.label && formatLabelBreadcrumb(report.label),
     report.reportedLink,
+    report.inviteLink,
     report.details,
   ]
     .filter(Boolean)
@@ -454,12 +455,25 @@ export function ReportsPage({
         const link = latest.reportType === "broken_link" ? latest.reportedLink : null
         const text = link ?? latest.details
         if (!text) return open ? <Unset /> : null
+        const invite = link && latest.inviteLink !== link ? latest.inviteLink : null
         return (
-          <Hint overflowOnly label={<Sensitive>{text}</Sensitive>}>
-            <span className={cn("block max-w-[320px] truncate", link && "font-mono")}>
-              <Sensitive>{link ? shortLink(link) : text}</Sensitive>
-            </span>
-          </Hint>
+          <>
+            <Hint overflowOnly label={<Sensitive>{text}</Sensitive>}>
+              <span className={cn("block max-w-[320px] truncate", link && "font-mono")}>
+                <Sensitive>{link ? hostAndPath(link) : text}</Sensitive>
+              </span>
+            </Hint>
+            {invite && (
+              <Hint label={<Sensitive>{invite}</Sensitive>}>
+                <span className="block max-w-[320px] truncate text-xs text-(--pn-fg-muted)">
+                  Led to{" "}
+                  <span className="font-mono">
+                    <Sensitive>{hostAndPath(invite)}</Sensitive>
+                  </span>
+                </span>
+              </Hint>
+            )}
+          </>
         )
       },
     },
@@ -599,7 +613,7 @@ export function ReportsPage({
             open={replacingOpen}
             onOpenChange={setReplacingOpen}
             group={replacing.group}
-            reportedLink={replacing.report.latest.reportedLink}
+            brokenLink={replacing.report.latest.inviteLink ?? replacing.report.latest.reportedLink}
             onResolve={(linkChanged) => resolveReplaced(replacing.report, linkChanged)}
             finalFocus={focus.target}
           />
