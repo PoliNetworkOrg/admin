@@ -26,6 +26,11 @@ export const env = createEnv({
      */
     AGENT_CREDITS: z.enum(["on", "off"]).default("on"),
     /**
+     * Development only: the short links of the sample groups: `on` (default, with two still pending), `off` as in a
+     * backend without the shortener, or `stuck` with nothing synced for hours.
+     */
+    AGENT_SHORT_LINKS: z.enum(["on", "off", "stuck"]).default("on"),
+    /**
      * Development only: the agent-mode user in the Progetti sample data: the IT Lead (`reviewer`, with
      * `admin:access,projects:review`), an `owner` of one project, or a new account (`none`) with a claim of its own.
      */

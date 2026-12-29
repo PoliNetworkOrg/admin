@@ -13,7 +13,7 @@ export const reportsOperations = [
   read("reports.links.listOpen", getPendingGroupLinkReports, {
     guard: "adminMiddleware",
     description:
-      "Open reports from the website: broken Telegram or WhatsApp group links and missing groups. The backend requires web:reports:manage.",
+      "Open reports from the website: broken Telegram or WhatsApp group links and missing groups. inviteLink is the invite the reported link led to at the time. The backend requires web:reports:manage.",
   }),
   read("reports.links.openCount", getPendingGroupLinkReportsCount, {
     guard: "adminMiddleware",

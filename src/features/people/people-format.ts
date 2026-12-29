@@ -5,7 +5,7 @@ import {
   type AccountStatus,
   type Assignment,
   type CampusId,
-  type Course,
+  type CourseOption,
   type CourseLevel,
   type Invite,
   type PersonLike,
@@ -241,7 +241,7 @@ export const COURSE_LEVEL = {
  * "Bachelor's · 3I · DM 270 · 358": what tells two courses with similar names apart, such as one degree under the
  * current and the older regulation.
  */
-export function courseDetail(course: Course) {
+export function courseDetail(course: CourseOption) {
   return `${COURSE_LEVEL[course.level]} · ${SCHOOLS[course.school].short} · DM ${course.regulation} · ${course.code}`
 }
 

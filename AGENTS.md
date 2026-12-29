@@ -17,7 +17,7 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   a way a retry fixes (expired, interrupted, Auth's `login_required`) restarts once towards it, and `/login?error=`
   explains the rest with Try again towards it (a fresh attempt, which may restart once again) (`afterFailedLogin` in `src/server/oidc-login.ts`).
 - **Server functions** attach `adminMiddleware` for reads, and their exact permission middleware for mutations:
-  grants, Telegram groups, WhatsApp groups, labels, website content, reports, People (write, appoint, link, delete, team), and
+  grants, Telegram groups, WhatsApp groups, labels, group suggestions, website content, reports, People (write, appoint, link, delete, team), and
   Soci (`soci:write`: admit, register, edit, change number), and Regolamenti (`regulations:write`, `:manage`,
   `:rectify`). Soci reads use `sociReadMiddleware` (`soci:read`).
   The backend independently checks every procedure. `context.backend` forwards a bearer token, never cookies.
@@ -107,9 +107,40 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   person's roles. Personal takes the person's own logo (a public HTTPS PNG/JPG address: mail clients block uploads,
   `data:` URIs and SVG). Name and email start from the account; the browser remembers the rest (`localStorage`). No
   server functions. `signature.ts` builds the email-safe HTML (tables, inline styles, sized images) and is unit-tested.
+- **Group suggestions and exam links** (`src/features/group-suggestions/`, Web › Suggestions and Course exams): through
+  `groupSuggestionsApi(context)`, which calls the backend's `groups.suggestions.*` and `groups.exams.*` through the typed
+  client and serves `group-suggestions.fake.server.ts` in agent mode (`AGENT_BACKEND_TOKEN` calls the backend instead, so
+  decisions change its data). The backend's matchers and AI propose, a person
+  decides: `SUGGESTION_PERMISSIONS` open the queue (`groupSuggestionsReviewMiddleware`), the backend lists only the kinds
+  the account may accept and checks each row. One call decides up to `DECISION_MAX` ids and answers row by row:
+  `decideInChunks` sends a longer selection one call at a time, stops at a lost answer and never sends an id twice, and the
+  dialogs name every row that failed with its reason. An exam's row says which courses list it (`ExamProgrammes`, from the
+  backend's `exam.courses`), since many exams share a name; the search finds them by course too. Labelling a group that has a pending suggestion goes through `accept`
+  (`useLabelGroupsCall`), since `tagGroup` leaves the suggestion in the queue; `linkExam` and `unlinkExam` settle theirs.
+  Course exams shows `exams.byCourse` by track (one with `sameAs` shows the other's exams; an exam can have several
+  placements in a section), and a group for another course's edition doesn't count as this course's. A group's own exams are
+  edited in "Edit labels". `GroupPicker` (`src/features/groups/`) is the one picker of groups in dialogs.
+- **Groups and short links** (`src/features/groups/`): Telegram and WhatsApp groups, their labels (reading and tagging)
+  and link reports go through `groupsApi(context)`, which calls the typed client and serves `groups.fake.server.ts` in
+  agent mode (`AGENT_SHORT_LINKS`: `on`, `off` or `stuck`). A group's `joinUrl` is the link to share and its `link` the
+  private invite: copy and show `joinUrl` first, and never build or hardcode the shortener's address. `joinUrl` is null
+  until the shortener has the current invite: `isLinkPending` marks those groups "Link pending", and `ShortLinksNotice`
+  reloads the page once they arrive and warns when two checks in a row find that none has for an hour.
+  `getShortLinksStatus` answers null instead of failing: the pages then show no codes and mark nothing pending, but
+  still share a `joinUrl` they have. With short links off there is none, and the pages show only the invite link. Loaded
+  groups carry the codes that work now, so `useJoinCodeSearch` asks the backend (`getByJoinCode`) for any other.
+  `ShortLinkDialog` follows a saved WhatsApp invite link with the short link to copy.
 - **Audit log** (`src/features/audit-log/`, `audit:read`): the backend's `audit.list`, every change made through it.
   `audit-labels.ts` names each recorded action and target type; a new backend mutation without a name reads from its
   path, so add its label there.
+- **Switches** (`src/features/switches/`, `/dashboard/switches`): the backend's switches (`switches.*`, declared in its
+  code), through `switchesApi(context)`, which calls the typed client and serves `switches.fake.server.ts` in agent
+  mode. `audit:read` opens the page; `switches:manage`, which no role grants (only the Master Admin, so agent mode
+  leaves it out unless `AGENT_PERMISSIONS` lists it), changes a switch (`switchesManageMiddleware` asks for both). Every
+  change goes through `SwitchDialog` with a reason; turning on one that deletes data also needs the backend's count
+  (`previewSwitch`) and the switch's name typed. A `CONFLICT` reloads the list and is never retried. The MCP only reads
+  them (`switches.list`): never give it `setSwitch` or `previewSwitch` (test). No card on Overview: the backend has no
+  procedure that counts them.
 - **MCP** (`src/mcp/`, `docs/mcp.md`): `POST /api/mcp` serves the dashboard's server functions to AI agents as the
   caller (bearer access token plus the MCP client's ID token), each operation in `src/mcp/operations/<area>.ts` behind
   its own middleware. `src/mcp/client/` is the downloadable stdio bridge (`pnpm mcp:build`): Node only, nothing from

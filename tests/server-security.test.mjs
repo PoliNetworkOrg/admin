@@ -127,13 +127,15 @@ test("agent mode is limited to development", () => {
   assert.equal(isAgentModeEnabled("development", false), false)
 })
 
-test("agent mode leaves out the Master Admin's bypass unless it is listed", () => {
+test("agent mode leaves out what only the Master Admin may do unless it is listed", () => {
   assert.equal(agentPermissions(undefined).includes("associations:override"), false)
   assert.equal(agentPermissions(undefined).includes("associations:review"), true)
   assert.deepEqual(agentPermissions("admin:access, associations:override, unknown"), [
     "admin:access",
     "associations:override",
   ])
+  assert.equal(agentPermissions(undefined).includes("switches:manage"), false)
+  assert.deepEqual(agentPermissions("switches:manage"), ["switches:manage"])
 })
 
 test("only the sign agent's ticket proxy skips the Origin check", async () => {
@@ -222,6 +224,7 @@ test("dashboard server functions attach their scoped authorization middleware", 
     "src/features/project-portal/project-review.functions.ts",
     "src/features/dashboard/overview.functions.ts",
     "src/features/audit-log/audit-log.functions.ts",
+    "src/features/switches/switches.functions.ts",
     "src/features/azure/azure.functions.ts",
     "src/features/azure/groups.functions.ts",
     "src/features/esign/esign.functions.ts",
@@ -233,6 +236,8 @@ test("dashboard server functions attach their scoped authorization middleware", 
     "src/features/freshman/freshman.functions.ts",
     "src/features/projects/projects.functions.ts",
     "src/features/group-labels/group-labels.functions.ts",
+    "src/features/group-suggestions/group-suggestions.functions.ts",
+    "src/features/group-suggestions/exam-links.functions.ts",
     "src/features/faqs/faqs.functions.ts",
     "src/features/telegram/grants.functions.ts",
     "src/features/telegram/groups.functions.ts",
@@ -314,7 +319,22 @@ test("dashboard mutations enforce their exact write scope", async () => {
     ["telegramGroupsWriteMiddleware", ["src/features/telegram/groups.functions.ts"]],
     ["telegramModerationManageMiddleware", ["src/features/telegram/moderation/moderation.functions.ts"]],
     ["whatsappGroupsWriteMiddleware", ["src/features/whatsapp/groups.functions.ts"]],
-    ["labelsWriteMiddleware", ["src/features/group-labels/group-labels.functions.ts"]],
+    [
+      "labelsWriteMiddleware",
+      [
+        "src/features/group-labels/group-labels.functions.ts",
+        "src/features/group-suggestions/group-suggestions.functions.ts#runSuggestions",
+        "src/features/group-suggestions/exam-links.functions.ts",
+      ],
+    ],
+    // Labels and exam links need `groups:labels:write`, hiding each platform's own: the backend checks each row.
+    [
+      "groupSuggestionsReviewMiddleware",
+      [
+        "src/features/group-suggestions/group-suggestions.functions.ts#acceptSuggestions",
+        "src/features/group-suggestions/group-suggestions.functions.ts#rejectSuggestions",
+      ],
+    ],
     [
       "webContentWriteMiddleware",
       [
@@ -357,6 +377,7 @@ test("dashboard mutations enforce their exact write scope", async () => {
     ],
     ["regulationsWriteMiddleware", ["src/features/regulations/regulations-write.functions.ts"]],
     ["regulationsManageMiddleware", ["src/features/regulations/regulations-manage.functions.ts"]],
+    ["switchesManageMiddleware", ["src/features/switches/switches.functions.ts"]],
     ["regulationsRectifyMiddleware", ["src/features/regulations/regulations-rectify.functions.ts"]],
   ].map(([expectedMiddleware, files]) => ({ expectedMiddleware, files }))
 
@@ -407,6 +428,8 @@ test("dashboard mutation controls use their server's write scope", async () => {
     "src/features/whatsapp/whatsapp-groups-page.tsx": ["wa:groups:manage", "groups:labels:write"],
     "src/features/faqs/faqs-page.tsx": "web:content:write",
     "src/features/group-labels/group-labels-page.tsx": "groups:labels:write",
+    "src/features/group-suggestions/course-exams-page.tsx": "groups:labels:write",
+    "src/features/group-suggestions/group-suggestions-page.tsx": "groups:labels:write",
     "src/features/groups-by-label/categories-page.tsx": "groups:labels:write",
     "src/features/groups-by-label/category-page.tsx": "groups:labels:write",
     "src/features/groups-by-label/tag-groups-page.tsx": ["groups:labels:write", "tg:groups:manage", "wa:groups:manage"],
@@ -448,6 +471,7 @@ test("dashboard mutation controls use their server's write scope", async () => {
     "src/features/regulations/drafts-page.tsx": "regulations:write",
     "src/features/regulations/deleghe-page.tsx": "regulations:rectify",
     "src/features/audit-log/event-dialog.tsx": ["tg:users:read", "people:read", "soci:read"],
+    "src/features/switches/switches-page.tsx": "switches:manage",
     "src/features/project-portal/project-portal-detail.tsx": "projects:review",
     "src/features/project-portal/project-requests-page.tsx": "projects:review",
   }
@@ -541,6 +565,7 @@ test("event handlers integrate protected server-function redirects with the rout
     ],
     "src/features/soci/fee-dialogs.tsx": ["confirmFee", "rejectFee", "markFeePaid"],
     "src/features/soci/season-greetings.tsx": ["sendSeasonGreetings"],
+    "src/features/switches/switch-dialog.tsx": ["setSwitch"],
     "src/features/soci/my-socio-dialogs.tsx": ["uploadMyReceipt", "completeMyDetails"],
     "src/features/people/person-dialog.tsx": ["createPerson", "updatePerson"],
     "src/features/people/notes-dialog.tsx": ["setPersonNote"],
@@ -594,9 +619,18 @@ test("event handlers integrate protected server-function redirects with the rout
     "src/features/faqs/faq-category-dialog.tsx": ["addFAQCategory", "editFAQCategory"],
     "src/features/group-labels/add-category-dialog.tsx": ["createGroupLabel"],
     "src/features/group-labels/add-tag-dialog.tsx": ["createGroupLabel", "createReleaseLabel"],
-    "src/features/group-labels/group-labels-dialog.tsx": ["tagGroup", "untagGroup"],
+    "src/features/group-labels/group-labels-dialog.tsx": ["untagGroup", "linkExam", "unlinkExam"],
     "src/features/group-labels/group-labels-page.tsx": ["editGroupLabel", "deleteGroupLabel"],
     "src/features/group-labels/rename-label-dialog.tsx": ["renameGroupLabel"],
+    "src/features/group-suggestions/bulk-decision-dialog.tsx": ["acceptSuggestions", "rejectSuggestions"],
+    "src/features/group-suggestions/course-exams-page.tsx": ["unlinkExam"],
+    "src/features/group-suggestions/group-suggestions-page.tsx": [
+      "acceptSuggestions",
+      "rejectSuggestions",
+      "runSuggestions",
+    ],
+    "src/features/group-suggestions/link-groups-dialog.tsx": ["linkExam"],
+    "src/features/group-suggestions/use-label-groups-call.ts": ["acceptSuggestions", "tagGroup"],
     "src/features/group-link-reports/reports-page.tsx": ["resolveGroupLinkReport", "dismissGroupLinkReport"],
     "src/features/group-link-reports/resolve-whatsapp-report-dialog.tsx": ["editWhatsappGroup"],
     "src/features/groups/group-row-actions.tsx": ["setGroupVisibility", "setWhatsappGroupVisibility"],

@@ -1,4 +1,5 @@
 import { portalApi, portalEventsApi } from "@/features/association-portal/portal.api.server"
+import { type GroupsApi, groupsApi } from "@/features/groups/groups.api.server"
 import { peopleApi } from "@/features/people/people.api.server"
 import { projectPortalApi } from "@/features/project-portal/project-portal.api.server"
 import { regulationsApi } from "@/features/regulations/regulations.api.server"
@@ -34,13 +35,14 @@ import type { SourceKindId } from "./search-kinds"
 
 type Context = Parameters<typeof portalApi>[0] &
   Parameters<typeof peopleApi>[0] &
+  Parameters<typeof groupsApi>[0] &
   Parameters<typeof sociApi>[0] &
   Parameters<typeof regulationsApi>[0] & { backend: BackendClient; permissions: readonly string[] }
 
 /** Labels only add ways to find a group: without them the groups are still found by title. */
-async function groupsWithLabels(backend: BackendClient): Promise<GroupWithLabels[]> {
+async function groupsWithLabels(api: GroupsApi): Promise<GroupWithLabels[]> {
   try {
-    return await backend.groups.search.getAll.query()
+    return await api.withLabels()
   } catch (error) {
     console.error(error)
     return []
@@ -51,10 +53,14 @@ const SOURCES = {
   people: async (context) => peopleDocs(await (await peopleApi(context)).listPeople()),
   soci: async (context) => sociDocs((await (await sociApi(context)).list()).members),
   "m365-accounts": async ({ backend }) => m365AccountDocs(await backend.azure.members.getAll.query()),
-  "telegram-groups": async ({ backend }) =>
-    telegramGroupDocs(...(await Promise.all([backend.tg.groups.getAll.query(), groupsWithLabels(backend)]))),
-  "whatsapp-groups": async ({ backend }) =>
-    whatsappGroupDocs(...(await Promise.all([backend.wa.groups.getAll.query(), groupsWithLabels(backend)]))),
+  "telegram-groups": async (context) => {
+    const api = await groupsApi(context)
+    return telegramGroupDocs(...(await Promise.all([api.telegram(), groupsWithLabels(api)])))
+  },
+  "whatsapp-groups": async (context) => {
+    const api = await groupsApi(context)
+    return whatsappGroupDocs(...(await Promise.all([api.whatsapp(), groupsWithLabels(api)])))
+  },
   "m365-groups": async ({ backend }) => m365GroupDocs(await backend.azure.groups.getAll.query()),
   associations: async (context) => associationDocs(await portalApi(context).directory()),
   events: async (context) => eventDocs(await portalEventsApi(context).queue({})),
@@ -71,10 +77,10 @@ const SOURCES = {
     ),
   "web-documents": async ({ backend }) => webDocumentDocs(await backend.web.documents.getAdminCatalog.query()),
   faqs: async ({ backend }) => faqDocs(await backend.web.faqs.getAllFaqs.query()),
-  labels: async ({ backend }) => labelDocs(await backend.groups.labels.getAll.query()),
+  labels: async (context) => labelDocs(await (await groupsApi(context)).labels()),
   // Without statuses the backend lists only the pending ones, not the history.
-  reports: async ({ backend }) =>
-    reportDocs(await backend.web.reports.list.query({ statuses: ["pending", "resolved", "dismissed"] })),
+  reports: async (context) =>
+    reportDocs(await (await groupsApi(context)).reports({ statuses: ["pending", "resolved", "dismissed"] })),
   grants: async ({ backend }) => {
     const [ongoing, scheduled] = await Promise.all([
       backend.tg.grants.getOngoing.query(),

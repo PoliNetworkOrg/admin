@@ -9,15 +9,16 @@ import {
 } from "@/features/group-labels/group-labels.functions"
 import { urlSegmentsToLabelPath } from "@/features/group-labels/label-tree"
 import { CategoryPage } from "@/features/groups-by-label/category-page"
-
+import { getShortLinksStatus } from "@/features/groups/short-links.functions"
 export const Route = createFileRoute("/dashboard/web/groups-by-label/$")({
   loader: async () => {
-    const [groups, groupLabels, groupsWithLabels] = await Promise.all([
+    const [groups, groupLabels, groupsWithLabels, shortLinks] = await Promise.all([
       listGroupsForLabels(),
       listGroupLabels(),
       listGroupsWithLabels(),
+      getShortLinksStatus(),
     ])
-    return { ...groups, groupLabels, groupsWithLabels }
+    return { ...groups, groupLabels, groupsWithLabels, shortLinks }
   },
   pendingComponent: CategoryPending,
   component: CategoryRoute,
@@ -36,8 +37,17 @@ function CategoryPending() {
 
 function CategoryRoute() {
   const { _splat } = Route.useParams()
-  const { tgGroups, groupLabels, groupsWithLabels } = Route.useLoaderData()
+  const { tgGroups, groupLabels, groupsWithLabels, shortLinks } = Route.useLoaderData()
   const path = urlSegmentsToLabelPath((_splat ?? "").split("/"))
 
-  return <CategoryPage key={path} path={path} labels={groupLabels} groups={groupsWithLabels} tgGroups={tgGroups} />
+  return (
+    <CategoryPage
+      key={path}
+      path={path}
+      labels={groupLabels}
+      groups={groupsWithLabels}
+      tgGroups={tgGroups}
+      shortLinks={shortLinks}
+    />
+  )
 }

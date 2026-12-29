@@ -15,6 +15,7 @@ import {
   labelPathToUrlSegments,
 } from "@/features/group-labels/label-tree"
 import type { GroupLabel } from "@/features/group-labels/types"
+import type { ShortLinksStatus } from "@/features/groups/short-links"
 import type { GroupWithLabels, TgGroup } from "@/lib/api/types"
 import { formatNumber, pluralize } from "@/lib/format"
 
@@ -29,6 +30,7 @@ type CategoryPageProps = {
   labels: GroupLabel[]
   groups: GroupWithLabels[]
   tgGroups: TgGroup[]
+  shortLinks: ShortLinksStatus | null
 }
 
 function categoryPath(path: string) {
@@ -36,7 +38,7 @@ function categoryPath(path: string) {
 }
 
 /** One category node: its sub-categories as cards, then the groups tagged with exactly this category. */
-export function CategoryPage({ path, labels, groups, tgGroups }: CategoryPageProps) {
+export function CategoryPage({ path, labels, groups, tgGroups, shortLinks }: CategoryPageProps) {
   const canWrite = useCan("groups:labels:write")
   const [query, setQuery] = useState("")
   const [childOpen, setChildOpen] = useState(false)
@@ -49,7 +51,7 @@ export function CategoryPage({ path, labels, groups, tgGroups }: CategoryPagePro
         : undefined,
     [labels, path]
   )
-  const { rows, visible, searching } = useLabelGroups({ label: path, query, groups, tgGroups })
+  const { rows, visible, searching } = useLabelGroups({ label: path, query, groups, tgGroups, shortLinks })
 
   if (!node) {
     return (
@@ -174,6 +176,7 @@ export function CategoryPage({ path, labels, groups, tgGroups }: CategoryPagePro
               rows={visible}
               labels={labels}
               tgGroups={tgGroups}
+              shortLinks={shortLinks}
               canWrite={canWrite}
               empty={
                 searching ? (
@@ -213,6 +216,7 @@ export function CategoryPage({ path, labels, groups, tgGroups }: CategoryPagePro
         labels={labels}
         groups={groups}
         tgGroups={tgGroups}
+        shortLinks={shortLinks}
       />
     </>
   )

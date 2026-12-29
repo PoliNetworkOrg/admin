@@ -34,7 +34,7 @@ import { formatMemberNumber } from "@/features/soci/soci-format"
 import { cn } from "@/lib/utils"
 
 import { assignmentState, courseDetail } from "./people-format"
-import { type Assignment, type Course, type InviteMail, type PersonRow, SCHOOLS } from "./types"
+import { type Assignment, type CourseOption, type InviteMail, type PersonRow, SCHOOLS } from "./types"
 
 /**
  * `text` with every occurrence of `values` through `Sensitive`: a message built as a string that names someone
@@ -285,7 +285,7 @@ export function PersonPicker({
 }
 
 /** Matches a course by name, code or school, ignoring case. */
-function courseMatches(course: Course, query: string) {
+function courseMatches(course: CourseOption, query: string) {
   const needle = query.trim().toLocaleLowerCase()
   if (!needle) return true
   return `${course.name} ${course.code} ${SCHOOLS[course.school].short}`.toLocaleLowerCase().includes(needle)
@@ -295,7 +295,7 @@ function courseMatches(course: Course, query: string) {
  * Searchable course field: each option shows its level, school and code, since two versions of a degree can share a
  * name. Emptying the field clears the course. A course no longer offered says so.
  */
-export function CoursePicker({
+export function CoursePicker<C extends CourseOption>({
   id,
   courses,
   value,
@@ -305,9 +305,9 @@ export function CoursePicker({
   disabled = false,
 }: {
   id: string
-  courses: readonly Course[]
-  value: Course | null
-  onChange: (course: Course | null) => void
+  courses: readonly C[]
+  value: C | null
+  onChange: (course: C | null) => void
   placeholder?: string
   invalid?: boolean
   disabled?: boolean
@@ -317,10 +317,10 @@ export function CoursePicker({
       items={courses}
       value={value}
       onValueChange={(next) => onChange(next)}
-      itemToStringLabel={(item: Course) => item.name}
-      itemToStringValue={(item: Course) => String(item.code)}
-      isItemEqualToValue={(item: Course, current: Course) => item.code === current.code}
-      filter={(item: Course, query: string) => courseMatches(item, query)}
+      itemToStringLabel={(item: C) => item.name}
+      itemToStringValue={(item: C) => String(item.code)}
+      isItemEqualToValue={(item: C, current: C) => item.code === current.code}
+      filter={(item: C, query: string) => courseMatches(item, query)}
       disabled={disabled}
     >
       <ComboboxInput
@@ -334,7 +334,7 @@ export function CoursePicker({
       <ComboboxContent>
         <ComboboxEmpty>No courses match</ComboboxEmpty>
         <ComboboxList>
-          {(item: Course) => (
+          {(item: C) => (
             <ComboboxItem key={item.code} value={item} className="py-1.5">
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate">{item.name}</span>

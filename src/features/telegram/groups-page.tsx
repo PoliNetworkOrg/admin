@@ -31,6 +31,10 @@ import {
   sortRows,
   useGroupListState,
 } from "@/features/groups/labels-filter-popover"
+import { shortLinkColumn } from "@/features/groups/short-link-column"
+import type { ShortLinksStatus } from "@/features/groups/short-links"
+import { ShortLinksNotice } from "@/features/groups/short-links-notice"
+import { useJoinCodeSearch } from "@/features/groups/use-join-code-search"
 import { matchesVisibility, type VisibilityFilter, visibilityItems } from "@/features/groups/visibility"
 import { useLiveReload } from "@/features/live/live-provider"
 import type { LiveTopic } from "@/features/live/live.types"
@@ -51,6 +55,7 @@ type TelegramGroupsPageProps = {
   groups: TgGroup[]
   labels: GroupLabel[]
   groupsWithLabels: GroupWithLabels[]
+  shortLinks: ShortLinksStatus | null
   initialQuery: string
   visibility: VisibilityFilter
   onVisibilityChange: (visibility: VisibilityFilter) => void
@@ -61,6 +66,7 @@ export function TelegramGroupsPage({
   groups,
   labels,
   groupsWithLabels,
+  shortLinks,
   initialQuery,
   visibility,
   onVisibilityChange,
@@ -85,21 +91,25 @@ export function TelegramGroupsPage({
       id: group.telegramId,
       title: group.title,
       link: group.link,
+      joinUrl: group.joinUrl,
       hide: group.hide,
       labels: labelsById.get(group.telegramId) ?? [],
       tag: group.tag,
     }))
   }, [groups, groupsWithLabels])
-  const groupActions = useGroupActions(labels, all)
+  const groupActions = useGroupActions(labels, all, shortLinks)
   useLiveReload(LIVE, groupActions.busy)
 
   const { deferredQuery, filter, sort } = list
+  const hasSearchedCode = useJoinCodeSearch(deferredQuery, all, shortLinks?.enabled === true)
   const matching = useMemo(() => {
     const query = deferredQuery.replace(/^@/, "")
     const filtered = all.filter(
       (group) =>
         // A whole ID is that one group: how the search opens it.
-        (String(group.id) === query || [group.title, group.tag].join(" ").toLocaleLowerCase().includes(query)) &&
+        (String(group.id) === query ||
+          hasSearchedCode(group) ||
+          [group.title, group.tag].join(" ").toLocaleLowerCase().includes(query)) &&
         matchesVisibility(group.hide, visibility) &&
         matchesLabelFilter(group.labels, filter)
     )
@@ -109,7 +119,7 @@ export function TelegramGroupsPage({
       sort.direction,
       (row) => sort.column === "tag" && row.tag === null
     )
-  }, [all, deferredQuery, filter, sort, visibility])
+  }, [all, deferredQuery, filter, hasSearchedCode, sort, visibility])
 
   const { rows, pagination } = list.paginate(matching)
 
@@ -127,12 +137,13 @@ export function TelegramGroupsPage({
         </Hint>
       ),
     },
+    ...shortLinkColumn<TelegramGroupRow>(shortLinks, 2),
     {
       id: "telegramId",
       label: "Telegram ID",
       sortable: true,
       mono: true,
-      priority: 2,
+      priority: 3,
       width: 150,
       cell: (row) => <CopyableText value={String(row.id)} what="Telegram ID" />,
     },
@@ -141,7 +152,7 @@ export function TelegramGroupsPage({
       label: "Tag",
       sortable: true,
       mono: true,
-      priority: 3,
+      priority: 4,
       width: 128,
       cell: (row) =>
         row.tag ? (
@@ -183,7 +194,11 @@ export function TelegramGroupsPage({
         description={`${pluralize(all.length, "group")} managed by the bot`}
         left={
           <Toolbar
-            search={{ value: list.query, onChange: list.setQuery, placeholder: "Search by group name or tag…" }}
+            search={{
+              value: list.query,
+              onChange: list.setQuery,
+              placeholder: shortLinks?.enabled ? "Search by name, tag or join code…" : "Search by group name or tag…",
+            }}
             filters={
               <>
                 <LabelsFilterPopover
@@ -207,6 +222,7 @@ export function TelegramGroupsPage({
         }
       />
       <PageContent width="wide">
+        <ShortLinksNotice status={shortLinks} hold={groupActions.busy} />
         <div ref={groupActions.surfaceRef} tabIndex={-1} className="rounded-(--pn-r-4)">
           <DataTable
             label="Telegram groups"
@@ -216,7 +232,7 @@ export function TelegramGroupsPage({
             sort={sort}
             onSort={list.setSort}
             actions={(row) => <GroupRowActions group={row} controller={groupActions} canWrite={canWrite} />}
-            actionsWidth={groupActionsWidth(3, canWrite || canLabels)}
+            actionsWidth={groupActionsWidth(3, canWrite || canLabels, shortLinks)}
             pagination={pagination}
             empty={empty}
           />
