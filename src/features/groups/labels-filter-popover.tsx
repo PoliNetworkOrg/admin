@@ -1,5 +1,5 @@
 import { ChevronDown, Tags, X } from "lucide-react"
-import { useDeferredValue, useEffect, useState } from "react"
+import { useDeferredValue, useState } from "react"
 
 import {
   buttonMotion,
@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import type { GroupLabel } from "@/features/group-labels/types"
 import { pluralize } from "@/lib/format"
+import { useBelowShell } from "@/lib/use-below-shell"
 import { cn } from "@/lib/utils"
 
 import type { VisibilityFilter } from "./visibility"
@@ -170,14 +171,7 @@ type LabelsFilterPopoverProps = {
 export function LabelsFilterPopover({ labels, value, onChange, groupCount }: LabelsFilterPopoverProps) {
   const [open, setOpen] = useState(false)
   const [expanded, setExpanded] = useState<"include" | "exclude" | null>(null)
-  const [mobile, setMobile] = useState(false)
-  useEffect(() => {
-    const query = window.matchMedia("(width < 760px)")
-    const update = () => setMobile(query.matches)
-    update()
-    query.addEventListener("change", update)
-    return () => query.removeEventListener("change", update)
-  }, [])
+  const mobile = useBelowShell()
   const count = labelFilterCount(value)
   const active = count > 0
 
