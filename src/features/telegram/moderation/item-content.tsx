@@ -28,7 +28,7 @@ import { cn } from "@/lib/utils"
 
 import { GroupLink } from "./group-link"
 import { type BotStep, botSteps, deedOf, personName, SUSPICION } from "./moderation-copy"
-import type { ItemReview, ModerationItem } from "./moderation.types"
+import type { ItemReview, ItemTranslation, ModerationItem } from "./moderation.types"
 import { PersonLink } from "./person-link"
 
 type Suspicion = ItemReview["suspicion"]
@@ -57,23 +57,42 @@ function mediaName(media: string) {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-/** What the person wrote, three lines of it until opened. How much fits depends on the width, so it is measured. */
-function Bubble({ text }: { text: string }) {
+const languageNames = new Intl.DisplayNames("en", { type: "language" })
+const quotedText = "whitespace-pre-wrap [overflow-wrap:anywhere]"
+
+/**
+ * What the person wrote, and smaller under it the same in English when it is in another language: three lines of each
+ * until opened. How much fits depends on the width, so it is measured.
+ */
+function Bubble({ text, translation }: { text: string; translation?: ItemTranslation | null }) {
   const [open, setOpen] = useState(false)
   const [long, setLong] = useState(false)
-  const ref = useRef<HTMLParagraphElement>(null)
+  const ref = useRef<HTMLQuoteElement>(null)
   useEffect(() => {
-    const paragraph = ref.current
-    if (!paragraph || open) return
-    const observer = new ResizeObserver(() => setLong(paragraph.scrollHeight > paragraph.clientHeight + 1))
-    observer.observe(paragraph)
+    if (!ref.current || open) return
+    const paragraphs = [...ref.current.querySelectorAll("[data-clamped]")]
+    const observer = new ResizeObserver(() =>
+      setLong(paragraphs.some(({ scrollHeight, clientHeight }) => scrollHeight > clientHeight + 1))
+    )
+    for (const paragraph of paragraphs) observer.observe(paragraph)
     return () => observer.disconnect()
-  }, [open])
+  }, [open, translation])
   return (
-    <blockquote className="relative w-full rounded-(--pn-r-3) bg-(--pn-muted) py-3 pr-12 pl-3.5 text-[14px] leading-[22px] text-(--pn-fg)">
-      <p ref={ref} className={cn("whitespace-pre-wrap [overflow-wrap:anywhere]", !open && "line-clamp-3")}>
+    <blockquote
+      ref={ref}
+      className="relative w-full rounded-(--pn-r-3) bg-(--pn-muted) py-3 pr-12 pl-3.5 text-[14px] leading-[22px] text-(--pn-fg)"
+    >
+      <p data-clamped className={cn(quotedText, !open && "line-clamp-3")}>
         <Sensitive>{text}</Sensitive>
       </p>
+      {translation && (
+        <div className="mt-2 text-xs leading-[18px] text-(--pn-fg-muted)">
+          <p className="font-medium">Translated from {languageNames.of(translation.from)}</p>
+          <p data-clamped className={cn(quotedText, !open && "line-clamp-3")}>
+            <Sensitive>{translation.text}</Sensitive>
+          </p>
+        </div>
+      )}
       {long && (
         <IconButton
           label={open ? "Show less" : "Show the whole message"}
@@ -169,7 +188,7 @@ export function Story({ item, className }: { item: ModerationItem; className?: s
             {deedOf(item)} <GroupLink chat={item.chat} className="font-medium text-(--pn-fg)" />
           </p>
         </div>
-        {message?.text && <Bubble text={message.text} />}
+        {message?.text && <Bubble text={message.text} translation={message.translation} />}
         {message?.media && (
           <p className="flex items-center gap-1.5 text-[13px] leading-5 text-(--pn-fg-muted)">
             <Paperclip aria-hidden className="size-4 shrink-0" />

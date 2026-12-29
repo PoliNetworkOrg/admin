@@ -24,8 +24,15 @@ type Output = ApiOutput["tg"]
  * - `resolution` is null while the item is open, and when it expired without a decision; its `by` is null when the bot
  *   closed it itself.
  * - `actions`: what the viewer may do now, from their permissions; empty once the item ended.
+ * - `message.translation`: the message in English, for a report or a review of one in neither Italian nor English. The
+ *   backend makes it when the bot posts the card; null or missing when there is none.
  */
-export type ModerationItem = TgModerationItem
+export type ModerationItem = Omit<TgModerationItem, "message"> & {
+  // TODO: back to `TgModerationItem` once `@polinetwork/backend` has `translation`.
+  message: (NonNullable<TgModerationItem["message"]> & { translation?: ItemTranslation | null }) | null
+}
+/** `from` is the language the message was in, as a BCP 47 tag such as "fr" or "zh-Hans". */
+export type ItemTranslation = { text: string; from: string }
 export type ItemKind = TgModerationKind
 export type ItemAction = TgModerationAction
 /**

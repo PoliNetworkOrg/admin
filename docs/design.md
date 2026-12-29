@@ -575,7 +575,9 @@ and empty states follow these rules in Italian ("Crea bozza", "Bozza creata.", "
   report, gray for a granted message: only High is a solid fill, like the Ban all button. Below come the person the
   decision is about, the group (underlined, it opens Telegram > Groups searched for it), and what they wrote, across
   the whole column and three lines of it until opened; a review adds the filter's reasons on the right (below under
-  860px of card width), with everything else it knows behind Details. The footer has, on the left, the link to the
+  860px of card width), with everything else it knows behind Details. A message in neither Italian nor English,
+  reported or under review, has its English translation under it, in the same bubble but smaller and muted, with the
+  language it was in. The footer has, on the left, the link to the
   message and what the bot already did (muted for how long and until when, or since when that is over; a warning when
   it couldn't delete the message; without a message, writing blocked until someone decides), and on the right the
   buttons. The buttons have an icon and a label and run from the mildest to the strongest, one color per strength:

@@ -5,6 +5,7 @@ import {
   type ItemKind,
   type ItemOutcome,
   type ItemReview,
+  type ItemTranslation,
   type LogRecord,
   type LogType,
   type ModerationItem,
@@ -64,10 +65,11 @@ type Seed = Pick<Stored, "kind" | "target" | "chat"> &
     ago: number
     text?: string | null
     media?: string
+    translation?: ItemTranslation | null
     review?: Partial<ItemReview>
   }
 
-function item(index: number, { ago, text, media, review, ...seed }: Seed, now: number): Stored {
+function item(index: number, { ago, text, media, translation = null, review, ...seed }: Seed, now: number): Stored {
   const at = now - ago
   const chat = String(seed.chat.id).replace("-100", "")
   const link = (message: number) => `https://t.me/c/${chat}/${message}`
@@ -81,7 +83,13 @@ function item(index: number, { ago, text, media, review, ...seed }: Seed, now: n
     message:
       text === undefined
         ? null
-        : { text, media: media ?? null, sentAt: new Date(at - 3 * MINUTE), url: deleted ? null : link(4000 + index) },
+        : {
+            text,
+            translation,
+            media: media ?? null,
+            sentAt: new Date(at - 3 * MINUTE),
+            url: deleted ? null : link(4000 + index),
+          },
     review:
       seed.kind === "campaign_review"
         ? {
@@ -140,11 +148,27 @@ function seedItems(now: number): Stored[] {
       answer: "ended",
     },
     {
+      kind: "report",
+      ago: 6 * HOUR,
+      target: person(7100000021, "Camille Exemple", "camille_ex"),
+      chat: GROUPS.analisi,
+      reporter: person(7100000002, "Giulia Prova", "giuliaprova"),
+      text: "Bonjour à tous, je vends les solutions de l'examen de janvier. Écrivez-moi en privé, places limitées !",
+      translation: {
+        text: "Hello everyone, I'm selling the solutions to the January exam. Write to me privately, limited places!",
+        from: "fr",
+      },
+    },
+    {
       kind: "campaign_review",
       ago: 11 * MINUTE,
       target: person(7100000007, "PG电子 注册送", null),
       chat: GROUPS.matricole,
       text: "来收米 日入9K 两分钟一单 @example_contact",
+      translation: {
+        text: "Come and collect money, 9K a day, two minutes per order @example_contact",
+        from: "zh-Hans",
+      },
       review: {
         suspicion: "high",
         attempts: 3,
