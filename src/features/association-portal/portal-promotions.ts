@@ -106,7 +106,7 @@ export const confirmGroup = (
   title,
 })
 /** Said of every WhatsApp group: the bot isn't there. */
-export const POSTED_BY_HAND = "Pubblicato a mano da PoliNetwork"
+export const POSTED_BY_HAND = "Lo pubblica PoliNetwork a mano"
 
 /** The text's limit: a Telegram message, or a photo's caption once a poster is added. */
 export const textLimit = (poster: string | null) => (poster ? PROMOTION_CAPTION_MAX : PROMOTION_TEXT_MAX)
