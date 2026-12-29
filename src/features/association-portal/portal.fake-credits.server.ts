@@ -77,11 +77,20 @@ export type CreditDependencies = {
   exams: readonly SampleExam[]
   /** Every stored promotion, for what submitted requests are expected to use. */
   promotions: () => Promise<StoredPromotion[]>
+  /** The switch `association-credits`, read at every call: the rules only report it. */
+  enabled: () => boolean
 }
 
 export function createCreditService(deps: CreditDependencies, seed: CreditSeed) {
   // `web_association_credit_rules` is append-only and the latest row wins: only the latest is needed here.
-  let rules = structuredClone(seed.rules)
+  // Its `enabled` is the switch as it is at each read, whatever the row says.
+  const withSwitch = (row: CreditRules): CreditRules => ({
+    ...structuredClone(row),
+    get enabled() {
+      return deps.enabled()
+    },
+  })
+  let rules = withSwitch(seed.rules)
   const periods = structuredClone(seed.periods ?? [])
   const entries = structuredClone(seed.entries ?? [])
   const sanctions = structuredClone(seed.sanctions ?? [])
@@ -210,15 +219,21 @@ export function createCreditService(deps: CreditDependencies, seed: CreditSeed) 
     async rules() {
       return structuredClone(rules)
     },
-    /** `from`: the rules the change was made on. */
+    /**
+     * `from`: the rules the change was made on. Only the switch changes `enabled`: asking for another one is refused,
+     * unless it only moved since `from` was read.
+     */
     async saveRules(v: Viewer, { rules: next, from }: { rules: CreditRules; from: CreditRules }) {
       manager(v)
       for (const code of next.bonus.courseCodes)
         if (!deps.catalogue.some((course) => course.code === code)) fail("BAD_REQUEST", `Unknown course ${code}`)
-      if (!isDeepStrictEqual(next, rules) && !isDeepStrictEqual(from, rules))
+      if (next.enabled !== from.enabled) fail("BAD_REQUEST", "Turn credits on and off in Switches")
+      const before = structuredClone(rules)
+      const saved = { ...next, enabled: before.enabled }
+      if (!isDeepStrictEqual(saved, before) && !isDeepStrictEqual({ ...from, enabled: before.enabled }, before))
         fail("CONFLICT", "The credit rules changed in the meantime")
       // A new row: past entries keep what they were.
-      rules = structuredClone(next)
+      rules = withSwitch(saved)
       return structuredClone(rules)
     },
     /** That association's representatives, approvers, promotion reviewers and credit managers. */

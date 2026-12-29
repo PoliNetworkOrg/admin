@@ -29,7 +29,7 @@ export const creditsOperations = [
     guard: "associationCreditsManageMiddleware",
     input: creditSaveRulesSchema,
     description:
-      "Save the whole credit rules (rules) in place of the ones the change was made on (from, exactly as associations.credits.rules.get returned them; enabled turns credits on or off). Refused with a conflict if the rules changed meanwhile: read them again and redo the change. A new version: past movements are not recalculated.",
+      "Save the whole credit rules (rules) in place of the ones the change was made on (from, exactly as associations.credits.rules.get returned them; enabled only reports the switch association-credits: send it as it was read, changing it is refused). Refused with a conflict if the rules changed meanwhile: read them again and redo the change. A new version: past movements are not recalculated.",
   }),
   destructive("credits.periods.open", openCreditPeriod, {
     guard: "associationCreditsManageMiddleware",

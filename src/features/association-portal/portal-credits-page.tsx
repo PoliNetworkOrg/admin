@@ -4,7 +4,6 @@ import { Coins, Gavel, List, SlidersHorizontal } from "lucide-react"
 import { useEffect, useId, useState } from "react"
 
 import {
-  checkboxControl,
   ConfirmDialog,
   DataTable,
   type DataTableColumn,
@@ -22,7 +21,6 @@ import {
 } from "@/components/primitives"
 import { appToast, PageBar, PageContent, useCan } from "@/components/shell"
 import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 
 import {
@@ -134,7 +132,7 @@ const formOf = (rules: CreditRules): RulesForm => ({
   sanctionSemesters: String(rules.sanctionSemesters),
 })
 
-/** The rules the form names, or an Italian sentence saying what to fix. */
+/** The rules the form names, or an Italian sentence saying what to fix. `enabled` is the switch's, as it was read. */
 function rulesFrom(form: RulesForm, enabled: boolean): CreditRules {
   const amount = (label: string, text: string) => {
     const value = parseCredits(text)
@@ -181,14 +179,13 @@ function rulesFrom(form: RulesForm, enabled: boolean): CreditRules {
 
 const monthOptions = MONTH_NAMES.map((name, index) => ({ value: String(index + 1), label: name }))
 
-/** Regole: the switch, then every rule, saved together after a diff of what changes. */
+/** Regole: every rule, saved together after a diff of what changes. `enabled` goes back as it was read. */
 function RulesSection({ rules }: { rules: CreditRules }) {
   const id = useId()
   const router = useRouter()
   const catalogue = useCourseCatalogue()
   const save = useServerFn(saveCreditRules)
   const [form, setForm] = useState(() => formOf(rules))
-  const [toggling, setToggling] = useState(false)
   const [diff, setDiff] = useState<{ next: CreditRules; changes: ReturnType<typeof rulesChanges> } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const set = <K extends keyof RulesForm>(key: K, value: RulesForm[K]) => setForm({ ...form, [key]: value })
@@ -207,34 +204,6 @@ function RulesSection({ rules }: { rules: CreditRules }) {
           . Gli importi sono in crediti (0,5 è mezzo credito); cambiarli non tocca i movimenti già registrati.
         </p>
       </div>
-      <label className="flex items-start gap-2.5 rounded-lg border border-(--pn-line) p-3 text-[14px]">
-        <Checkbox checked={rules.enabled} onCheckedChange={() => setToggling(true)} className={checkboxControl} />
-        <span className="flex flex-col gap-0.5">
-          <span className="font-medium">Attiva i crediti</span>
-          <span className="text-[13px] text-(--pn-fg-muted)">
-            {rules.enabled
-              ? "Attivi: le richieste mostrano il costo, l’invio si ferma oltre il saldo e l’approvazione addebita i crediti."
-              : "Spenti: nessun costo, nessun controllo e nessun addebito; i referenti non vedono la scheda Crediti."}
-          </span>
-        </span>
-      </label>
-      <ConfirmDialog
-        open={toggling}
-        onOpenChange={setToggling}
-        title={rules.enabled ? "Disattivare i crediti?" : "Attivare i crediti?"}
-        description={`${
-          rules.enabled
-            ? "Da subito le promozioni non costano nulla e non si controlla il saldo. I movimenti registrati restano, e le richieste già approvate non vengono ricalcolate."
-            : "Da subito i referenti vedono il saldo e il costo stimato, non possono inviare richieste oltre il saldo, e ogni approvazione addebita i crediti. Le richieste già approvate non vengono addebitate. Poi apri il semestre per assegnare i crediti."
-        }${dirty ? " Vale con le regole salvate: le modifiche non ancora salvate restano nel modulo, da salvare a parte." : ""}`}
-        confirmLabel={rules.enabled ? "Disattiva" : "Attiva i crediti"}
-        cancelLabel="Annulla"
-        tone={rules.enabled ? "danger" : "primary"}
-        onConfirm={async () => {
-          await save({ data: { rules: { ...rules, enabled: !rules.enabled }, from: rules } })
-          await reload(router, rules.enabled ? "Crediti disattivati." : "Crediti attivati.")
-        }}
-      />
       <div className="grid gap-4 sm:grid-cols-2">
         <TextField
           label="Crediti a semestre"
@@ -452,9 +421,7 @@ function SemesterSection({ overview, rules }: { overview: CreditOverview; rules:
           {checking ? "Controllo…" : "Apri il semestre"}
         </Button>
       </div>
-      {!rules.enabled && (
-        <p className="text-sm text-(--pn-fg-muted)">Attiva i crediti, in Regole, per aprire il semestre.</p>
-      )}
+      {!rules.enabled && <p className="text-sm text-(--pn-fg-muted)">Il semestre si apre con i crediti attivi.</p>}
       {overview.periods.length > 0 && (
         <details className="border-t border-(--pn-line) pt-3">
           <summary className="cursor-pointer text-sm font-medium">Semestri aperti</summary>
@@ -785,6 +752,41 @@ function AssociationsSection({ overview, rules }: { overview: CreditOverview; ru
   )
 }
 
+/** Whether credits are on, and where that changes: the switch in Switches, which only a Master Admin may change. */
+function CreditsState({ enabled }: { enabled: boolean }) {
+  // Switches opens with `audit:read` and changes with `switches:manage`: the link is for who can do both.
+  const canRead = useCan("audit:read")
+  const canSwitch = useCan("switches:manage") && canRead
+  return (
+    <section className={panelClass} aria-labelledby="credits-state">
+      <h2 id="credits-state" className="flex flex-wrap items-center gap-2 text-[17px] leading-6 font-semibold">
+        Stato
+        <PortalBadge tone={enabled ? "success" : "neutral"}>{enabled ? "Attivi" : "Spenti"}</PortalBadge>
+      </h2>
+      <p className="text-sm">
+        {enabled
+          ? "Le richieste mostrano il costo, l’invio si ferma oltre il saldo e l’approvazione addebita i crediti."
+          : "Le promozioni non costano nulla e i referenti non vedono i crediti. Prima si controllano le regole, poi si attivano i crediti, poi si apre il semestre."}
+      </p>
+      <p className="text-sm text-(--pn-fg-muted)">
+        {canSwitch ? (
+          <>
+            {enabled ? "Si spengono" : "Si attivano"} in{" "}
+            <Link to="/dashboard/switches" className={inlineLink}>
+              Switches
+            </Link>
+            , alla voce «Association credits».
+          </>
+        ) : enabled ? (
+          "Li spegne un Master Admin."
+        ) : (
+          "Li attiva un Master Admin."
+        )}
+      </p>
+    </section>
+  )
+}
+
 /**
  * Associazioni › Crediti, for the credit managers (`associations:credits:manage`): the rules, the semesters' grants
  * and every association's balance and movements, with adjustments and sanctions.
@@ -798,13 +800,8 @@ export function CreditsPage({ overview, rules }: { overview: CreditOverview; rul
       />
       <PageContent width="wide">
         <div className="space-y-6">
-          {!rules.enabled && (
-            <InlineAlert tone="info">
-              I crediti sono spenti: le promozioni non costano nulla e i referenti non li vedono. Controlla le regole,
-              attivale e apri il semestre.
-            </InlineAlert>
-          )}
-          {/* New rules reset the form to them; turning credits on or off keeps the edits not yet saved. */}
+          <CreditsState enabled={rules.enabled} />
+          {/* New rules reset the form to them; the switch changing meanwhile keeps the edits not yet saved. */}
           <RulesSection key={JSON.stringify({ ...rules, enabled: null })} rules={rules} />
           <SemesterSection overview={overview} rules={rules} />
           <AssociationsSection overview={overview} rules={rules} />
