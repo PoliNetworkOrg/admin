@@ -36,7 +36,14 @@ Il post si salva da solo poco dopo l’ultima modifica: in alto trovi lo stato.
 
 ## Formattare il testo
 
-Il testo è in Markdown. I pulsanti sopra l’editor scrivono i segni al posto tuo; su Mac usa ⌘ al posto di Ctrl.
+Il testo è in Markdown, e l’editor lo mostra già formattato: i segni ricompaiono dove metti il cursore. I pulsanti sopra
+l’editor li scrivono al posto tuo; su Mac usa ⌘ al posto di Ctrl.
+
+- **#**, l’ultimo pulsante, mostra tutto il Markdown com’è scritto, e poi di nuovo il testo formattato. Il testo non
+  cambia, e il browser ricorda la scelta.
+- Un clic su un link ci mette il cursore; Ctrl+clic lo apre.
+- Le caselle delle cose da fare si spuntano con un clic.
+- Con un testo lungo l’anteprima si aggiorna quando smetti di scrivere per un momento.
 
 | Cosa                     | Come si scrive                                                  | Scorciatoia                                         |
 | ------------------------ | --------------------------------------------------------------- | --------------------------------------------------- |
