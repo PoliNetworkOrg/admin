@@ -3,6 +3,7 @@ import type { EditorView } from "@codemirror/view"
 import {
   Bold,
   Code,
+  Hash,
   Heading2,
   Heading3,
   Italic,
@@ -30,6 +31,7 @@ import {
   toggleNumberedList,
   toggleQuote,
 } from "./markdown-commands"
+import type { EditorMode } from "./use-editor-mode"
 
 export type MarkdownAction = {
   id: string
@@ -61,48 +63,70 @@ export const MARKDOWN_ACTIONS: readonly (readonly MarkdownAction[])[] = [
   ],
 ]
 
-/** One stop for Tab, then the arrow keys move between the buttons. */
+/** One stop for Tab, then the arrow keys move between the buttons. The last one shows the Markdown as it is written. */
 export function MarkdownToolbar({
   view,
   actions,
   label,
+  mode,
+  onModeChange,
 }: {
   view: RefObject<EditorView | null>
   actions: readonly (readonly MarkdownAction[])[]
   label: string
+  mode: EditorMode
+  onModeChange: (mode: EditorMode) => void
 }) {
   const modifier = useModifierKey()
   return (
-    <Toolbar.Root
-      aria-label={label}
-      className="flex flex-wrap items-center gap-0.5 border-b border-(--pn-line) px-1.5 py-1"
-    >
-      {actions.map((group, index) => (
-        <Fragment key={group[0]?.id}>
-          {index > 0 && <Toolbar.Separator className="mx-1 h-5 w-px bg-(--pn-line)" />}
-          {group.map((action) => (
-            <Hint key={action.id} label={hint(action, modifier)}>
-              <Toolbar.Button
-                aria-label={action.label}
-                onClick={() => {
-                  if (!view.current) return
-                  action.run(view.current)
-                  view.current.focus()
-                }}
-                render={
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    className={cn(buttonMotion, "text-(--pn-fg-muted) hover:bg-(--pn-hover) hover:text-(--pn-fg)")}
-                  />
-                }
-              >
-                <action.icon aria-hidden strokeWidth={1.75} className="size-4.5" />
-              </Toolbar.Button>
-            </Hint>
-          ))}
-        </Fragment>
-      ))}
+    <Toolbar.Root aria-label={label} className="flex items-start gap-0.5 border-b border-(--pn-line) px-1 py-1">
+      <div className="flex flex-1 flex-wrap items-center gap-0.5">
+        {actions.map((group, index) => (
+          <Fragment key={group[0]?.id}>
+            {index > 0 && <Toolbar.Separator className="mx-0.5 h-5 w-px bg-(--pn-line)" />}
+            {group.map((action) => (
+              <Hint key={action.id} label={hint(action, modifier)}>
+                <Toolbar.Button
+                  aria-label={action.label}
+                  onClick={() => {
+                    if (!view.current) return
+                    action.run(view.current)
+                    view.current.focus()
+                  }}
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className={cn(buttonMotion, "text-(--pn-fg-muted) hover:bg-(--pn-hover) hover:text-(--pn-fg)")}
+                    />
+                  }
+                >
+                  <action.icon aria-hidden strokeWidth={1.75} className="size-4.5" />
+                </Toolbar.Button>
+              </Hint>
+            ))}
+          </Fragment>
+        ))}
+      </div>
+      <Hint label={mode === "source" ? "Mostra il testo formattato" : "Mostra il Markdown"}>
+        <Toolbar.Button
+          aria-label="Sorgente Markdown"
+          aria-pressed={mode === "source"}
+          onClick={() => onModeChange(mode === "source" ? "live" : "source")}
+          render={
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className={cn(
+                buttonMotion,
+                "text-(--pn-fg-muted) hover:bg-(--pn-hover) hover:text-(--pn-fg) aria-pressed:bg-(--pn-accent-soft) aria-pressed:text-(--pn-accent)"
+              )}
+            />
+          }
+        >
+          <Hash aria-hidden strokeWidth={1.75} className="size-4.5" />
+        </Toolbar.Button>
+      </Hint>
     </Toolbar.Root>
   )
 }
