@@ -1,5 +1,5 @@
-import { dayOf } from "@/lib/calendar"
-
+// Relative, with extensions: Node's tests load it through the associations' samples, without Vite's aliases.
+import { dayOf } from "../../lib/calendar.ts"
 import type { SwitchesApi } from "./switches.api.server"
 import type { Deletion, Switch } from "./types"
 
@@ -98,6 +98,30 @@ const SAMPLES: readonly Sample[] = [
     issue: "https://github.com/PoliNetworkOrg/backend/issues/306",
     changed: null,
   },
+  // The associations' sample register reads this one (`isFakeSwitchOn`); `AGENT_CREDITS=off` starts it off.
+  {
+    name: "association-credits",
+    title: "Association credits",
+    description:
+      "Promotions asked by associations cost credits: the request shows the cost, sending it checks the balance and approving it charges it. Off, promotions are free and nothing is checked or charged. Prices, semesters and sanctions stay on the Crediti page, where each semester is still opened by hand.",
+    default: false,
+    deletes: false,
+    permanent: true,
+    reviewBy: null,
+    waitsFor: "The Direttivo must have approved the prices and the semesters on the Crediti page.",
+    issue: "https://github.com/PoliNetworkOrg/backend/issues/320",
+    ...(process.env.AGENT_CREDITS === "off"
+      ? { on: false, changed: null }
+      : {
+          on: true,
+          changed: {
+            at: new Date("2026-12-29T18:41:00Z"),
+            bySub: null,
+            byName: null,
+            reason: "Already on in the credit rules",
+          },
+        }),
+  },
 ]
 
 const state = SAMPLES.map((sample) => ({ ...sample }))
@@ -110,6 +134,9 @@ function refuse(code: "NOT_FOUND" | "CONFLICT" | "BAD_REQUEST" | "SERVICE_UNAVAI
 function find(name: string) {
   return state.find((item) => item.name === name) ?? refuse("NOT_FOUND", "This switch does not exist")
 }
+
+/** For the other areas' samples, which follow the switch as the backend does. */
+export const isFakeSwitchOn = (name: string) => find(name).on
 
 function shown({ deletion: _deletion, ...item }: Sample): Switch {
   return { ...item, reviewDue: item.reviewBy !== null && item.reviewBy <= dayOf(new Date()) }

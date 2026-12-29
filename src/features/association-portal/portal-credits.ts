@@ -392,7 +392,7 @@ export function bonusCourses(
   return courses.filter((code) => eligible.has(code)).map((code) => courseName(catalogue, code))
 }
 
-/** The rules' fields in the order the Regole form shows them, with their labels, for the diff before saving. */
+/** The rules' fields in the order the Regole form shows them, with their labels, for the diff before saving. The switch isn't one. */
 export function rulesChanges(before: CreditRules, after: CreditRules, catalogue: CourseCatalogue | null) {
   const starts = (rules: CreditRules) => rules.semesterStarts.map(semesterStartLabel).join(" e ")
   const courses = (rules: CreditRules) =>
@@ -400,7 +400,6 @@ export function rulesChanges(before: CreditRules, after: CreditRules, catalogue:
       ? rules.bonus.courseCodes.map((code) => courseName(catalogue, code)).join(", ")
       : "nessuno"
   const rows: [string, (rules: CreditRules) => string][] = [
-    ["Crediti attivi", (r) => (r.enabled ? "sì" : "no")],
     ["Crediti a semestre", (r) => formatCredits(r.semesterGrant)],
     ["Inizio dei semestri", starts],
     ["Gruppo generale di livello", (r) => formatCredits(r.costs.levelGeneral)],

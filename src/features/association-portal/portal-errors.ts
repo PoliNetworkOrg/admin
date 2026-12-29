@@ -355,7 +355,14 @@ const messages = new Map([
   ["Credit management permission is required", "Serve il permesso di gestire i crediti (associations:credits:manage)."],
   ["Only registered associations have credits", "Solo le associazioni registrate hanno crediti."],
   ["A balance cannot go below zero", "Il saldo non può scendere sotto zero."],
-  ["Turn credits on before opening a semester", "Attiva i crediti prima di aprire il semestre."],
+  [
+    "Turn credits on before opening a semester",
+    "I crediti sono spenti: si apre il semestre dopo che sono stati attivati.",
+  ],
+  [
+    "Turn credits on and off in Switches",
+    "I crediti si attivano e si spengono in Switches, non dalle regole. Ricarica la pagina e riprova.",
+  ],
   ["Choose the first day of a semester in the rules", "Scegli il primo giorno di un semestre previsto dalle regole."],
   ["This semester has not started yet", "Il semestre non è ancora iniziato."],
   ["A later semester is already open", "È già aperto un semestre successivo."],
