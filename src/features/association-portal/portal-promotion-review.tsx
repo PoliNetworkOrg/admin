@@ -21,7 +21,7 @@ import {
 import { PromotionCostPanel, useExamCourses } from "./portal-credits-ui"
 import { formatMoment, romeMoment, romeParts } from "./portal-dates"
 import { MomentFields, momentError } from "./portal-moment-fields"
-import { listNames, MessageLink } from "./portal-promotion-delivery"
+import { listNames, MessageLink, startedReason } from "./portal-promotion-delivery"
 import { ChosenGroups, GroupSearch, type SearchedGroup, UnlinkedNote } from "./portal-promotion-groups"
 import {
   allConflicts,
@@ -757,8 +757,10 @@ export function PublishedDialog({
         ))}
         {of("byHand").map(linkField)}
         {missed.some((d) => d.waiting) && (
-          <InlineAlert tone="info">
-            Segnandola come pubblicata fermi il bot: nei gruppi in attesa non pubblicherà più.
+          <InlineAlert tone="warning">
+            Finché non la segni come pubblicata, il bot può ancora pubblicare nei gruppi in attesa: se ci pubblichi
+            anche tu, il messaggio può uscire due volte.
+            {!startedReason(p) && " Per pubblicare tu, prima riprogrammala «A mano»."}
           </InlineAlert>
         )}
         {nowhere && (

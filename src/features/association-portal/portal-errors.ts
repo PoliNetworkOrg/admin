@@ -358,7 +358,7 @@ const messages = new Map([
   ],
   [
     "The bot's posts are turned off",
-    "La pubblicazione con il bot è spenta: ricarica la pagina e programma la promozione a mano.",
+    "La pubblicazione con il bot è spenta: ricarica la pagina e programma la promozione a mano o, se in qualche gruppo è già uscita, pubblica tu negli altri e segnala come pubblicata.",
   ],
   [
     "The bot posts only in Telegram groups, and none is confirmed",

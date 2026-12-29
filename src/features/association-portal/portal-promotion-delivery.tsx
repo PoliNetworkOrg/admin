@@ -120,7 +120,7 @@ export function DeliverySummary({
       ? "Il bot non ha pubblicato in tutti i suoi gruppi: guarda qui sotto cosa manca."
       : "Il bot ha pubblicato in tutti i suoi gruppi."
     : due
-      ? "Il bot sta pubblicando nei gruppi Telegram."
+      ? "L’orario è arrivato: il bot pubblica nei gruppi Telegram appena può."
       : `Il bot pubblica nei gruppi Telegram ${p.scheduledAt ? `il ${formatMoment(p.scheduledAt)}` : "all’orario previsto"}.`
   return (
     <InlineAlert tone={failed.length || unknown ? "warning" : "info"}>
@@ -155,7 +155,7 @@ export function DeliverySummary({
 
 /**
  * Why a scheduled promotion can't be rejected, withdrawn or rescheduled any more; null while it can. A representative
- * never learns of a group in doubt: for them the bot has simply begun.
+ * never learns of a group in doubt: until a message is out, they read only the rule.
  */
 export function startedReason(p: Promotion) {
   if (p.status !== "scheduled" || p.delivery !== "bot") return null
@@ -163,10 +163,10 @@ export function startedReason(p: Promotion) {
     return deliveryStarted(p)
       ? "Il bot ha già pubblicato in un gruppo, o potrebbe averlo fatto: la richiesta non si può più rifiutare, ritirare o riprogrammare. Si chiude segnandola come pubblicata."
       : null
+  if (!p.canComment || p.canWithdraw) return null
+  if (p.posts.some((post) => post.posted)) return "La pubblicazione è iniziata: la richiesta non si può più ritirare."
   const due = !!p.scheduledAt && Date.parse(p.scheduledAt) <= Date.now()
-  return p.canComment && !p.canWithdraw && (deliveryStarted(p) || due)
-    ? "La pubblicazione è iniziata: la richiesta non si può più ritirare."
-    : null
+  return due ? "Quando la pubblicazione è iniziata la richiesta non si può più ritirare." : null
 }
 
 /** "Da verificare": the reviewer looked in the group and says whether the message is there. */
