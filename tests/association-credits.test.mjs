@@ -687,11 +687,12 @@ void test("agent mode's samples follow the Switches page", async () => {
   const credits = fakePortalCreditsApi(operatorUser, ["admin:access"], "operator")
   const flip = (on) =>
     switches.set({ name: "association-credits", on, expected: !on, reason: "Approvato dal Direttivo." })
-  assert.equal((await credits.rules()).enabled, true)
-  await flip(false)
-  assert.equal((await credits.rules()).enabled, false)
-  await flip(true)
-  assert.equal((await credits.rules()).enabled, true)
+  // From whatever `AGENT_CREDITS` starts it at, and back.
+  const { on } = (await switches.list()).find((s) => s.name === "association-credits")
+  await flip(!on)
+  assert.equal((await credits.rules()).enabled, !on)
+  await flip(on)
+  assert.equal((await credits.rules()).enabled, on)
 })
 
 void test("an adjustment or a sanction sent again with its id counts once", async () => {
