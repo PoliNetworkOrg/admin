@@ -400,6 +400,7 @@ export function PromotionDialog({
   )
   const overBalance = canSend && credit.state === "ready" && creditEstimate(credit, priced, examLookup, catalogue).over
   const [desired, setDesired] = useState(() => romeParts(initial.desiredAt))
+  const desiredFields = useRef<HTMLDivElement>(null)
   const [deadline, setDeadline] = useState(() => romeParts(initial.deadlineAt))
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState("")
@@ -754,7 +755,9 @@ export function PromotionDialog({
           </Button>
           <CostEstimate context={credit} rows={priced} exams={examLookup} />
         </fieldset>
-        <MomentFields label="Data desiderata" timeLabel="Ora (Italia)" value={desired} onChange={setDesired} />
+        <div ref={desiredFields}>
+          <MomentFields label="Data desiderata" timeLabel="Ora (Italia)" value={desired} onChange={setDesired} />
+        </div>
         <p className="-mt-2 text-sm text-(--pn-fg-muted)">
           Almeno 3 giorni dopo l’invio, perché PoliNetwork possa valutarla.
         </p>
@@ -762,7 +765,11 @@ export function PromotionDialog({
           associationId={associationId}
           groups={chosenInRequest}
           at={desiredAt}
-          onUse={(at) => setDesired(romeParts(at))}
+          onUse={(at) => {
+            setDesired(romeParts(at))
+            // The notice goes away with its button: the keyboard goes on from the date it changed.
+            desiredFields.current?.querySelector<HTMLElement>("button, input")?.focus()
+          }}
         />
         <MomentFields
           label="Scadenza (facoltativa)"

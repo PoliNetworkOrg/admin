@@ -864,7 +864,10 @@ void test("a request keeps the groups' real titles and refuses hidden, unknown, 
   for (const group of [RESERVED, gone]) {
     const message = `The group "${group.title}" is not available: choose another one`
     assert.equal(await refusal(create([exam(group)])), message)
-    assert.match(portalSubmissionError(message, "fallback"), /toglilo e scegline un altro/)
+    const italian = `Il gruppo «${group.title}» non è più disponibile: toglilo e scegline un altro.`
+    assert.equal(portalSubmissionError(message, "fallback"), italian)
+    // The browser translates again what the server function already did.
+    assert.equal(portalSubmissionError(italian, "fallback"), italian)
   }
   assert.equal(
     await refusal(create([exam(FONDINF), { kind: "courseAll", courseCode: 531, groups: [FONDINF] }])),

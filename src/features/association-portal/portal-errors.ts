@@ -429,16 +429,21 @@ const messages = new Map([
   ["Give a reason for closing the handover", "Indica perché chiudi il passaggio di consegne."],
 ])
 
-/** Refusals that name a course code, a campus or a limit: one Italian sentence each, whatever they name. */
+/**
+ * Refusals that name a course code, a campus or a limit: one Italian sentence each, whatever they name (`$1` for the
+ * group a request names, which its author has to find among many).
+ */
 const patterns: [RegExp, string][] = [
   [
     /^Choose at most \d+ groups in one request$/,
     "Una richiesta può indicare al massimo 100 gruppi: togline qualcuno e riprova.",
   ],
   [
-    /^The group ".*" is not available: choose another one$/s,
-    "Uno dei gruppi scelti non è più disponibile: toglilo e scegline un altro.",
+    /^The group "(.*)" is not available: choose another one$/s,
+    "Il gruppo «$1» non è più disponibile: toglilo e scegline un altro.",
   ],
+  // The sentence above, already translated.
+  [/^(Il gruppo «.*» non è più disponibile: toglilo e scegline un altro\.)$/s, "$1"],
   [
     /^Unknown course \S+$/,
     "Uno dei corsi di studio scelti non è nel catalogo del Politecnico. Ricarica la pagina e riprova.",
@@ -464,11 +469,11 @@ const translated = new Set([...messages.values(), ...patterns.map(([, italian]) 
  * message a server function already translated passes unchanged, so the browser may translate it again.
  */
 export function portalSubmissionError(message: string, fallback: string) {
-  return (
-    messages.get(message) ??
-    patterns.find(([pattern]) => pattern.test(message))?.[1] ??
-    (translated.has(message) ? message : fallback)
-  )
+  const known = messages.get(message)
+  if (known) return known
+  const named = patterns.find(([pattern]) => pattern.test(message))
+  if (named) return message.replace(...named)
+  return translated.has(message) ? message : fallback
 }
 
 /**

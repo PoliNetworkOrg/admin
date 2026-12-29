@@ -614,7 +614,7 @@ export function PublishedDialog({
             value={links[choiceKey(group)] ?? ""}
             onChange={(value) => setLinks({ ...links, [choiceKey(group)]: value })}
             maxLength={2048}
-            hint="Ad esempio https://t.me/… Lascialo vuoto se il gruppo non ha un link pubblico."
+            hint={`${group.whatsappId === undefined ? "Ad esempio https://t.me/… " : ""}Lascialo vuoto se il gruppo non ha un link pubblico.`}
           />
         ))}
       </fieldset>
