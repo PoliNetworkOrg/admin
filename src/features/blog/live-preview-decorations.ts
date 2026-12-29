@@ -95,7 +95,7 @@ class TaskWidget extends WidgetType {
   }
 }
 
-const hidden = Decoration.replace({})
+export const hidden = Decoration.replace({})
 const bullet = Decoration.replace({ widget: new BulletWidget() })
 const separator = Decoration.replace({ widget: new SeparatorWidget() })
 const listMark = Decoration.mark({ class: "cm-md-mark" })
@@ -122,7 +122,7 @@ type DrawnLine = {
   marks: number
   /** Where its text starts, after the marks of its quotes. */
   start: number
-  /** Spaces at its start that only say which list item it belongs to. */
+  /** Columns of space at its start that only say which list item it belongs to. */
   indent: number
 }
 
@@ -131,8 +131,12 @@ function addressNode(state: EditorState, node: SyntaxNode): SyntaxNode | null {
   if (node.name === "URL") return node
   const own = node.getChild("URL")
   if (own || node.name !== "Link") return own
-  const label = node.getChild("LinkLabel") ?? node
-  const key = labelKey(state.sliceDoc(label.from, label.to))
+  const label = node.getChild("LinkLabel")
+  const isNamed = label && state.sliceDoc(label.from, label.to) !== "[]"
+  // `[text]` and `[text][]` are named by their text.
+  const key = labelKey(
+    isNamed ? state.sliceDoc(label.from, label.to) : state.sliceDoc(node.from, label?.from ?? node.to)
+  )
   const definitions = syntaxTree(state).topNode.getChildren("LinkReference")
   const definition = definitions.find((candidate) => {
     const name = candidate.getChild("LinkLabel")
@@ -153,6 +157,18 @@ function wholeLines(doc: Text, visible: readonly { from: number; to: number }[])
     else parts.push({ from, to })
   }
   return parts
+}
+
+/** How many of a line's spaces, from `start`, take up `columns`: a tab reaches the next multiple of four. */
+function spacesIn(text: string, start: number, columns: number) {
+  let column = 0
+  let end = Number.POSITIVE_INFINITY
+  for (let at = 0; at < text.length; at++) {
+    if (at === start) end = column + columns
+    if (at >= start && (column >= end || !/[ \t]/.test(text.charAt(at)))) return at - start
+    column += text[at] === "\t" ? 4 - (column % 4) : 1
+  }
+  return text.length - start
 }
 
 const labelKey = (label: string) => label.replace(/\s+/g, " ").toLowerCase()
@@ -340,7 +356,7 @@ export function drawMarkdown(
 
   for (const { line, classes, quotes, lists, marks, start, indent } of lines.values()) {
     const spaces = /^[ \t]*/.exec(line.text.slice(start - line.from))?.[0].length ?? 0
-    const text = start + Math.min(spaces, indent)
+    const text = start + spacesIn(line.text, start - line.from, indent)
     if (start + spaces < line.to && !isIn(start, text)) add(start, text, hidden)
     if (quotes > 0) classes.add("cm-md-quote")
     if (lists > 0) classes.add("cm-md-list")

@@ -19,6 +19,7 @@ registerHooks({
 
 const { drawMarkdown, linkAt } = await import("../src/features/blog/live-preview-decorations.ts")
 const { livePreview } = await import("../src/features/blog/live-preview.ts")
+const { outsideHiddenEdges } = await import("../src/features/blog/live-preview-edges.ts")
 
 function stateOf(doc, extensions = []) {
   const language = markdown({ base: markdownLanguage, extensions: { remove: ["Subscript", "Superscript", "Emoji"] } })
@@ -105,11 +106,57 @@ test("lists keep a mark, and give their source back only when the cursor goes in
   assert.equal(shown("- [ ¦] da fare\n- [X] fatto"), "- [ ] da fare\n{x}fatto")
 })
 
+test("in a list a tab counts as the columns it takes", () => {
+  assert.equal(shown("- voce\n\n  ```\n\tif x:\n\t\ty()\n  ```"), "{BulletWidget}voce\n\n\nif x:\n\ty()\n")
+  assert.equal(shown("- voce\n\n\ttesto"), "{BulletWidget}voce\n\ntesto")
+  assert.equal(shown("- voce\n\n  ```\n  if x:\n    y()\n  ```"), "{BulletWidget}voce\n\n\nif x:\n  y()\n")
+})
+
+/** Where the selection between the `¦` ends up, when nobody was writing: in the text, with its marks. */
+function placed(text) {
+  const [before, ...rest] = text.split("¦")
+  const doc = [before, ...rest].join("")
+  const state = stateOf(doc)
+  const head = before.length + (rest.length > 1 ? rest[0].length : 0)
+  const drawn = drawMarkdown(state, [{ from: 0, to: doc.length }], null)
+  const mirrored = [EditorSelection.single(before.length, head), EditorSelection.single(head, before.length)].map(
+    (selection) => outsideHiddenEdges(state, drawn, selection).main
+  )
+  assert.deepEqual([mirrored[0].from, mirrored[0].to], [mirrored[1].from, mirrored[1].to])
+  const { from, to, empty } = mirrored[0]
+  return empty
+    ? `${doc.slice(0, from)}¦${doc.slice(from)}`
+    : `${doc.slice(0, from)}¦${doc.slice(from, to)}¦${doc.slice(to)}`
+}
+
+test("the edge of a line is outside its hidden symbols", () => {
+  assert.equal(placed("e [sito¦](https://example.org)"), "e [sito](https://example.org)¦")
+  assert.equal(placed("e **forte¦**"), "e **forte**¦")
+  assert.equal(placed("**¦forte** e altro"), "¦**forte** e altro")
+  assert.equal(placed("e [**forte¦**](https://example.org)\n\nx"), "e [**forte**](https://example.org)¦\n\nx")
+  assert.equal(placed("- [ ] **¦forte** e altro"), "- [ ] ¦**forte** e altro")
+  assert.equal(placed("> **¦forte** e altro"), "> ¦**forte** e altro")
+})
+
+test("a selection up to the edge takes the symbols of what it covers, and no others", () => {
+  assert.equal(placed("al¦tro e [sito¦](https://example.org)"), "al¦tro e [sito](https://example.org)¦")
+  assert.equal(placed("**¦forte** e¦ altro"), "¦**forte** e¦ altro")
+  assert.equal(placed("e **¦forte¦**"), "e **¦forte¦**")
+  assert.equal(placed("e [a ¦**forte¦**](https://example.org)"), "e [a ¦**forte**¦](https://example.org)")
+})
+
+test("inside a line, and before a heading or a quote, the cursor stays where it was put", () => {
+  assert.equal(placed("e **forte¦** e altro"), "e **forte¦** e altro")
+  assert.equal(placed("## ¦Titolo"), "## ¦Titolo")
+  assert.equal(placed("> ¦uno"), "> ¦uno")
+})
+
 test("links show their text, and those that lead nowhere their source", () => {
   assert.equal(shown('vai [al sito](https://example.org "x") ora'), "vai al sito ora")
   assert.equal(shown("[al s¦ito](https://example.org)"), "[al sito](https://example.org)")
   assert.equal(shown("<https://example.org>"), "https://example.org")
   assert.equal(shown("[uno][Sito]\n\n[sito]: https://example.org"), "uno\n\n[sito]: https://example.org")
+  assert.equal(shown("[Sito][] e [sito]\n\n[sito]: https://example.org"), "Sito e sito\n\n[sito]: https://example.org")
   assert.equal(shown("[uno][boh] e nota[^1]\n\n[^1]: testo"), "[uno][boh] e nota[^1]\n\n[^1]: testo")
 })
 

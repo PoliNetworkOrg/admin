@@ -1,12 +1,33 @@
 import { syntaxTree } from "@codemirror/language"
-import { type EditorSelection, type Extension, StateEffect } from "@codemirror/state"
-import { type DecorationSet, EditorView, type PluginValue, ViewPlugin, type ViewUpdate } from "@codemirror/view"
+import {
+  type EditorSelection,
+  EditorState,
+  type Extension,
+  StateEffect,
+  StateField,
+  Transaction,
+} from "@codemirror/state"
+import {
+  Decoration,
+  type DecorationSet,
+  EditorView,
+  type PluginValue,
+  ViewPlugin,
+  type ViewUpdate,
+} from "@codemirror/view"
 
 import { drawMarkdown, linkAt } from "./live-preview-decorations"
+import { outsideHiddenEdges } from "./live-preview-edges"
 import { linkTarget } from "./markdown-rules"
 
 /** Draws again what waited for the pointer or for a composition to end. */
 const redraw = StateEffect.define<null>()
+
+/** What an editor shows now, for the filter below, which sees its state and not its view. */
+const shownNow = StateField.define<{ decorations: DecorationSet }>({
+  create: () => ({ decorations: Decoration.none }),
+  update: (value) => value,
+})
 
 /** After a composition the editor takes its last text, up to this long later. */
 const COMPOSITION_END_MS = 60
@@ -28,9 +49,12 @@ class LivePreview implements PluginValue {
     this.view = view
     if (view.hasFocus) this.selection = view.state.selection
     this.decorations = this.draw()
+    this.publish()
     const { ownerDocument } = view.dom
     ownerDocument.addEventListener("mouseup", this.release)
     ownerDocument.addEventListener("dragend", this.release)
+    // A menu may keep the end of the press for itself.
+    ownerDocument.addEventListener("contextmenu", this.release)
     ownerDocument.defaultView?.addEventListener("blur", this.release)
   }
 
@@ -38,6 +62,7 @@ class LivePreview implements PluginValue {
     const { ownerDocument } = this.view.dom
     ownerDocument.removeEventListener("mouseup", this.release)
     ownerDocument.removeEventListener("dragend", this.release)
+    ownerDocument.removeEventListener("contextmenu", this.release)
     ownerDocument.defaultView?.removeEventListener("blur", this.release)
   }
 
@@ -71,6 +96,7 @@ class LivePreview implements PluginValue {
     const drawn = this.draw()
     if (!view.composing) {
       this.decorations = drawn
+      this.publish()
       return
     }
     // An accent or a word being composed lives in the page's own text: its line changes only once it is written.
@@ -81,6 +107,12 @@ class LivePreview implements PluginValue {
       add: rangesOf(drawn, (from, to) => !isHere(from, to)),
       sort: true,
     })
+    this.publish()
+  }
+
+  private publish() {
+    const shown = this.view.state.field(shownNow, false)
+    if (shown) shown.decorations = this.decorations
   }
 
   private draw() {
@@ -98,13 +130,24 @@ function rangesOf(set: DecorationSet, keep: (from: number, to: number) => boolea
 const plugin = ViewPlugin.fromClass(LivePreview, {
   decorations: (value) => value.decorations,
   eventObservers: {
-    mousedown() {
-      this.press()
+    mousedown(event) {
+      if (event.button === 0) this.press()
     },
     compositionend() {
       this.composed()
     },
   },
+})
+
+/** Only where someone put the cursor: a search, or a button of the toolbar, selects exactly what it means to. */
+const edges = EditorState.transactionFilter.of((transaction) => {
+  const event = transaction.annotation(Transaction.userEvent)
+  if (!transaction.selection || transaction.docChanged || (event !== "select" && event !== "select.pointer"))
+    return transaction
+  const { startState, selection } = transaction
+  const shown = startState.field(shownNow, false)
+  const outside = shown && outsideHiddenEdges(startState, shown.decorations, selection)
+  return outside && outside !== selection ? [transaction, { selection: outside, sequential: true }] : transaction
 })
 
 /** The space of a list's mark. */
@@ -168,7 +211,13 @@ const theme = EditorView.theme({
 })
 
 /** Formats a post's Markdown while it is written, as Obsidian's Live Preview does. The text itself never changes. */
-export const livePreview: Extension = [plugin, theme, EditorView.contentAttributes.of({ "data-mode": "visual" })]
+export const livePreview: Extension = [
+  shownNow,
+  edges,
+  plugin,
+  theme,
+  EditorView.contentAttributes.of({ "data-mode": "visual" }),
+]
 
 /** Ctrl and a click opens a link, Cmd on Apple's: there, Ctrl and a click is the other button's. */
 export const openLinks: Extension = EditorView.domEventHandlers({
