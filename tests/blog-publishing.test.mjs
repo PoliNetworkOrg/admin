@@ -20,7 +20,7 @@ const { createAutosave } = await import("../src/features/blog/autosave.ts")
 const { asksTitle, changesSince, diffParts, missingItems, onlyInText, onShown } =
   await import("../src/features/blog/publication-format.ts")
 const { momentFrom } = await import("../src/features/association-portal/portal-dates.ts")
-const { isShortLinkPending, postLinks } = await import("../src/features/blog/post-links.ts")
+const { isShortLinkPending, postLinks, withShortLinks } = await import("../src/features/blog/post-links.ts")
 const { createTagInput, decided, publishInput, sendBackInput, tagSlug } =
   await import("../src/features/blog/publication.validation.ts")
 
@@ -303,4 +303,15 @@ void test("with short links off there is only the full address, and nothing is a
       [post.urlEn, false],
     ]
   )
+})
+
+void test("short links turned off while they were awaited are awaited no more", async () => {
+  const revision = await written()
+  await fakeBlogApi(publisher).publish({ id: ID, revision })
+  const pending = await fakeBlogApi(publisher).get({ id: ID })
+  assert.equal(isShortLinkPending(pending), true)
+
+  const post = withShortLinks(pending, await fakeBlogApi(publisher, "off").get({ id: ID }))
+  assert.equal(isShortLinkPending(post), false)
+  assert.equal(postLinks(post)[0].url, pending.urlIt)
 })

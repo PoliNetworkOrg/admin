@@ -35,3 +35,11 @@ export function isShortLinkPending(post: Addressed) {
     (post.shortUrlIt === null || post.shortUrlEn === null)
   )
 }
+
+/** The post with the short links of a later reading, and whether there are any: they may have been turned off. */
+export function withShortLinks<P extends Addressed>(
+  post: P,
+  { shortUrlIt, shortUrlEn, shortLinksEnabled }: Addressed
+): P {
+  return { ...post, shortUrlIt, shortUrlEn, shortLinksEnabled }
+}

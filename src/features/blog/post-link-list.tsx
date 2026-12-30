@@ -18,7 +18,7 @@ import { copyText } from "@/lib/clipboard"
 
 import { isPublicText, LANGUAGE_LABELS, postTitle } from "./blog-format"
 import { getPost } from "./blog.functions"
-import { isShortLinkPending, type PostLink, postLinks } from "./post-links"
+import { isShortLinkPending, type PostLink, postLinks, withShortLinks } from "./post-links"
 import type { PostDetail, PostSummary } from "./types"
 
 const RETRY_MS = 3_000
@@ -26,15 +26,17 @@ const ATTEMPTS = 10
 
 /**
  * The post, read again for a while when its short links are still being prepared, so they appear without reloading the
- * page under the editor.
+ * page (under the editor, or the list). `active` says when to look, `delay` how long to wait before the first time.
  */
-export function useShortLinks(post: PostDetail): PostDetail {
+export function useShortLinks<P extends PostSummary>(post: P, { active = true, delay = RETRY_MS } = {}): P {
   const read = useServerFn(getPost)
   const [found, setFound] = useState<PostDetail | null>(null)
-  const pending = isShortLinkPending(post)
+  // Only the links: the rest of the page is what the loaded post says.
+  const current = found?.id === post.id && isShortLinkPending(post) ? withShortLinks(post, found) : post
+  const looking = active && isShortLinkPending(current)
 
   useEffect(() => {
-    if (!pending) return
+    if (!looking) return
     let stopped = false
     let timer: number | undefined
 
@@ -50,16 +52,14 @@ export function useShortLinks(post: PostDetail): PostDetail {
       else if (attempt < ATTEMPTS) timer = window.setTimeout(() => void look(attempt + 1), RETRY_MS)
     }
 
-    timer = window.setTimeout(() => void look(1), RETRY_MS)
+    timer = window.setTimeout(() => void look(1), delay)
     return () => {
       stopped = true
       window.clearTimeout(timer)
     }
-  }, [pending, post.id, read])
+  }, [looking, delay, post.id, read])
 
-  if (!pending || found?.id !== post.id) return post
-  // Only the links: the rest of the page is what the loaded post says.
-  return { ...post, shortUrlIt: found.shortUrlIt, shortUrlEn: found.shortUrlEn }
+  return current
 }
 
 const named = ({ language, short }: PostLink) =>
@@ -105,7 +105,10 @@ export function PostLinkList({ links, online }: { links: PostLink[]; online: boo
 }
 
 /** The list's row actions for a post that is online: copy its link in either language. */
-export function PostLinksMenu({ post }: { post: PostSummary }) {
+export function PostLinksMenu({ post: listed }: { post: PostSummary }) {
+  const [open, setOpen] = useState(false)
+  // The list may have been read before the short links were ready.
+  const post = useShortLinks(listed, { active: open, delay: 0 })
   const pending = isShortLinkPending(post)
   const unlessPrivate = useUnlessPrivate()
   const title = isPublicText(post) ? postTitle(post) : unlessPrivate(postTitle(post), "un post")
@@ -123,7 +126,7 @@ export function PostLinksMenu({ post }: { post: PostSummary }) {
   }
 
   return (
-    <Menu>
+    <Menu open={open} onOpenChange={setOpen}>
       <MenuTrigger
         render={<IconButton label="Copia link" ariaLabel={`Copia link di ${title}`} icon={EllipsisVertical} />}
       />
