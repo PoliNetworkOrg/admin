@@ -28,9 +28,9 @@ const RECENT = 4
 const recent = new Map<string, BodyImage[]>()
 
 export function bodyImages(source: string): readonly BodyImage[] {
-  const known = recent.get(source)
-  if (known) return known
-  const images = readImages(source)
+  const images = recent.get(source) ?? readImages(source)
+  // Last again, so that the text not being typed in stays.
+  recent.delete(source)
   recent.set(source, images)
   for (const oldest of recent.keys()) {
     if (recent.size <= RECENT) break
@@ -43,6 +43,8 @@ export function bodyImages(source: string): readonly BodyImage[] {
 function readImages(source: string) {
   if (!source.includes("![") || isTooComplex(source)) return []
   const images: BodyImage[] = []
+  // The parser leaves out a byte order mark, pasted from a file, and counts from after it.
+  const skipped = source.startsWith("\uFEFF") ? 1 : 0
   // A stack rather than recursion, as in the backend.
   const nodes: Nodes[] = [fromMarkdown(source, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] })]
   for (let node = nodes.pop(); node; node = nodes.pop()) {
@@ -51,8 +53,8 @@ function readImages(source: string) {
       const id = imageId(node.url)
       if (id !== null)
         images.push({
-          from: start.offset,
-          to: end.offset,
+          from: start.offset + skipped,
+          to: end.offset + skipped,
           line: start.line,
           id,
           alt: oneLine(node.alt ?? ""),

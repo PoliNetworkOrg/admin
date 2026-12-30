@@ -134,6 +134,7 @@ void test("the images are the ones the page shows, where a block of code ends or
     [4, "![x \\| y](image:4)"],
     [5, "![](image:5)"],
   ])
+  assert.deepEqual(found("\uFEFF![](image:6) fine"), [[6, "![](image:6)"]])
 })
 
 void test("a caption added to an image doesn't change how its alternative text reads", () => {
