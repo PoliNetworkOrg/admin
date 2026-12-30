@@ -101,6 +101,12 @@ export function PostActions({
   const [pending, setPending] = useState<"publish" | "review" | "withdraw" | null>(null)
   /** Made on this page and still working: the backend keeps a few per post, so each preview doesn't need its own. */
   const [link, setLink] = useState<PreviewLink | null>(null)
+  const [activeLinks, setActiveLinks] = useState(post.previewLinks)
+  if (post.previewLinks !== activeLinks) {
+    setActiveLinks(post.previewLinks)
+    // Someone turned them all off: this one stays off, also once there are others.
+    if (post.previewLinks === 0) setLink(null)
+  }
 
   /** The request whose text is on the page: reading the post again brings a newer request here, but not its text. */
   const [shownRequest] = useState(post.reviewRequestedAt)
