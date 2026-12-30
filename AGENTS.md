@@ -145,8 +145,9 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   answer (`PostAnswer`), since only an error's message reaches the browser. `MarkdownEditor` takes more `extensions`
   and `actions`, `MarkdownPreview` an `image`. `live-preview.ts` formats the text while it is written with decorations
   alone: never let one change the text, or the line of a running composition (accents, phone keyboards). What a body can
-  contain is the backend's `docs/blog.md`, which `markdown-rules.ts` follows for the preview. UI copy is Italian.
-  Writers' guide: `docs/blog/README.md`.
+  contain is the backend's `docs/blog.md`, which `markdown-rules.ts` follows for the preview. Images go through
+  `post-images.ts`, one upload at a time; an upload under way lives in the editor's state (`image-field.ts`), never in
+  the text, so the draft can't save a piece of one. UI copy is Italian. Writers' guide: `docs/blog/README.md`.
 - **MCP** (`src/mcp/`, `docs/mcp.md`): `POST /api/mcp` serves the dashboard's server functions to AI agents as the
   caller (bearer access token plus the MCP client's ID token), each operation in `src/mcp/operations/<area>.ts` behind
   its own middleware. `src/mcp/client/` is the downloadable stdio bridge (`pnpm mcp:build`): Node only, nothing from

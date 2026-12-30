@@ -1,8 +1,10 @@
 import { slugify } from "@/lib/slug"
 
 import type { BlogApi } from "./blog.api.server"
-import { draftKey, MAX_POSTS_PAGE, POST_LIMITS, type PostIssue } from "./blog.validation"
-import type { PostDetail, PostDraft, PostField, PostState, PostSummary, PostTag } from "./types"
+import { draftKey, MAX_POSTS_PAGE, POST_LIMITS, postIdInput, type PostIssue } from "./blog.validation"
+import { bodyImages } from "./body-images"
+import { fakePostImage } from "./post-image.fake.server"
+import type { PostDetail, PostDraft, PostField, PostImage, PostState, PostSummary, PostTag } from "./types"
 
 /**
  * In-memory posts for agent mode, in every state and by several authors, with the backend's rules and refusals: who
@@ -190,11 +192,18 @@ function samples(): Sample[] {
 let state = samples()
 /** The addresses that posts had while online, and whose they are: each leads to its post's new one. */
 let formerSlugs = new Map<string, string>()
+/** Every image uploaded, the ones no draft shows too. */
+let uploads: { postId: string; by: string; at: number; image: PostImage }[] = []
+let lastImageId = 0
+const UPLOADS_AN_HOUR = 20
+const HOUR_MS = 3_600_000
 
 /** Back to the samples, for the tests. */
 export function resetFakeBlog() {
   state = samples()
   formerSlugs = new Map()
+  uploads = []
+  lastImageId = 0
 }
 
 /** A refusal where the real backend puts it (`error.data`). */
@@ -216,14 +225,36 @@ const FIELD_PAIRS = [
 ] as const
 
 function missing(draft: PostDraft): PostField[] {
-  return FIELD_PAIRS.flatMap(([it, en]) => [
-    ...(draft[it].trim() ? [] : [it]),
-    ...(draft[en].trim() && draft[en].trim() !== draft[it].trim() ? [] : [en]),
-  ])
+  const { cover } = draft
+  return [
+    ...FIELD_PAIRS.flatMap(([it, en]) => [
+      ...(draft[it].trim() ? [] : [it]),
+      ...(draft[en].trim() && draft[en].trim() !== draft[it].trim() ? [] : [en]),
+    ]),
+    ...(cover && !cover.altIt ? ["coverAltIt" as const] : []),
+    ...(cover && (!cover.altEn || cover.altEn === cover.altIt) ? ["coverAltEn" as const] : []),
+  ]
 }
 
+const imagesOf = (postId: string) => uploads.flatMap((upload) => (upload.postId === postId ? [upload.image] : []))
+
+/** The images a draft shows, its cover too. */
+function shownImages({ id, draft }: Sample) {
+  // Each on its own: a code block left open in one hides nothing of the other.
+  const inBodies = [draft.bodyIt, draft.bodyEn].flatMap((body) => bodyImages(body).map((image) => image.id))
+  const shown = [draft.cover?.imageId, ...inBodies]
+  return imagesOf(id).filter((image) => shown.includes(image.id))
+}
+
+const missingAlts = (draft: PostDraft) =>
+  (["bodyIt", "bodyEn"] as const).flatMap((field) =>
+    bodyImages(draft[field]).flatMap(({ alt, line }) => (alt ? [] : [{ field, line }]))
+  )
+
 /** The problems a line can tell, outside fenced code: the backend parses the whole text. */
-function problemsIn(field: "bodyIt" | "bodyEn", text: string): PostIssue[] {
+function problemsIn(postId: string, field: "bodyIt" | "bodyEn", text: string): PostIssue[] {
+  const known = imagesOf(postId).map(({ id }) => id)
+  const unknown = bodyImages(text).filter(({ id }) => !known.includes(id))
   let fenced = false
   return text.split("\n").flatMap((content, index) => {
     if (/^\s*(```|~~~)/.test(content)) fenced = !fenced
@@ -234,8 +265,8 @@ function problemsIn(field: "bodyIt" | "bodyEn", text: string): PostIssue[] {
       ...(/(?<!\\)<\/?[a-z][^>:@]*>|<!--/i.test(plain) ? [issue("RAW_HTML")] : []),
       ...(/^#\s/.test(plain) ? [issue("HEADING_LEVEL")] : []),
       ...(/(?<!!)\[[^\]]*\]\((?!https?:\/\/|mailto:|\/(?!\/))/i.test(plain) ? [issue("LINK_ADDRESS")] : []),
-      ...(/!\[[^\]]*\]\((?!image:\d+)/.test(plain) ? [issue("IMAGE_ADDRESS")] : []),
-      ...(/!\[[^\]]*\]\(image:\d+/.test(plain) ? [issue("IMAGE_NOT_FOUND")] : []),
+      ...(/!\[[^\]]*\]\((?!\s*<?image:[1-9]\d{0,9}>?[\s)])/.test(plain) ? [issue("IMAGE_ADDRESS")] : []),
+      ...(unknown.some(({ line }) => line === index + 1) ? [issue("IMAGE_NOT_FOUND")] : []),
     ]
   })
 }
@@ -247,6 +278,7 @@ const normalized = (draft: PostDraft): PostDraft => ({
   summaryIt: draft.summaryIt.trim(),
   summaryEn: draft.summaryEn.trim(),
   tagIds: [...new Set(draft.tagIds)].toSorted((a, b) => a - b),
+  cover: draft.cover && { ...draft.cover, altIt: draft.cover.altIt.trim(), altEn: draft.cover.altEn.trim() },
 })
 
 const slugTaken = (slug: string, id: string) =>
@@ -324,6 +356,9 @@ export function fakeBlogApi(viewer: Viewer): BlogApi {
         suggestedSlug: suggestedSlug(post),
         reviewNote: post.reviewNote,
         missing: missing(post.draft),
+        missingAlts: missingAlts(post.draft),
+        images: shownImages(post),
+        previewLinks: 0,
         can: { edit: canEdit(post), publish, setSlug: canSetSlug(post), delete: manage || (write && mine(post)) },
       }
     },
@@ -355,11 +390,11 @@ export function fakeBlogApi(viewer: Viewer): BlogApi {
       // The same draft again changes nothing, so a retry whose answer was lost succeeds.
       if (draftKey(draft) === draftKey(post.draft)) return { id, revision: post.revision }
       if (post.revision !== revision) refuse("CONFLICT", "STALE_REVISION")
-      const issues = [...problemsIn("bodyIt", draft.bodyIt), ...problemsIn("bodyEn", draft.bodyEn)]
+      const issues = [...problemsIn(id, "bodyIt", draft.bodyIt), ...problemsIn(id, "bodyEn", draft.bodyEn)]
       if (issues.length > 0) refuse("BAD_REQUEST", "INVALID_MARKDOWN", issues)
-      // No images here, so no cover can be this post's.
-      if (draft.cover) refuse("BAD_REQUEST", "COVER_NOT_FOUND")
       if (draft.tagIds.some((tagId) => TAGS.every((tag) => tag.id !== tagId))) refuse("CONFLICT", "TAG_NOT_FOUND")
+      const { cover } = draft
+      if (cover && imagesOf(id).every((image) => image.id !== cover.imageId)) refuse("BAD_REQUEST", "COVER_NOT_FOUND")
       Object.assign(post, { draft, revision: revision + 1, updatedAt: new Date().toISOString() })
       return { id, revision: post.revision }
     },
@@ -379,6 +414,18 @@ export function fakeBlogApi(viewer: Viewer): BlogApi {
         })
       }
       return summaryOf(post)
+    },
+    uploadImage: async (form) => {
+      const post = find(postIdInput.parse({ id: form.get("id") }).id)
+      if (!canEdit(post)) refuse("FORBIDDEN", "NOT_ALLOWED")
+      const now = Date.now()
+      if (uploads.filter(({ by, at }) => by === viewer.sub && at > now - HOUR_MS).length >= UPLOADS_AN_HOUR)
+        refuse("TOO_MANY_REQUESTS", "TOO_MANY_UPLOADS")
+      const file = form.get("file")
+      const image = file instanceof File ? await fakePostImage(++lastImageId, file) : null
+      if (!image) return refuse("BAD_REQUEST", "INVALID_IMAGE")
+      uploads = [...uploads, { postId: post.id, by: viewer.sub, at: now, image }]
+      return image
     },
     tags: async () =>
       TAGS.map((tag) => ({ ...tag, posts: state.filter((post) => post.draft.tagIds.includes(tag.id)).length })),

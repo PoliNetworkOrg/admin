@@ -18,7 +18,8 @@ const LABELS = {
 
 const REMARK_PLUGINS: Options["remarkPlugins"] = [remarkGfm]
 
-function PlaceholderImage({ alt, caption }: PreviewImage) {
+/** An image the page has no file for. */
+export function PlaceholderImage({ alt, caption }: PreviewImage) {
   return (
     <span className="flex flex-col items-center gap-1 rounded-(--pn-r-4) border border-dashed border-(--pn-line-strong) bg-(--pn-muted) p-6 text-center text-[13px] text-(--pn-fg-muted)">
       <ImageIcon aria-hidden strokeWidth={1.75} className="size-5" />

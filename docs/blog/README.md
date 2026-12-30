@@ -2,7 +2,7 @@
 
 Il blog di PoliNetwork si scrive da Web › Blog (`/dashboard/web/blog`), in italiano e in inglese. Un post salvato non va
 online da solo: lo pubblica chi ne ha il permesso. Per ora la dashboard serve a scrivere: pubblicare,
-eliminare, gestire i tag e caricare immagini non hanno ancora i loro comandi.
+eliminare e gestire i tag non hanno ancora i loro comandi.
 
 ## Chi può fare cosa
 
@@ -23,7 +23,8 @@ ha in PoliNetwork Auth: se è sbagliato si corregge lì, non nel post.
    all’italiano conta come da tradurre.
 3. Imposta l’**indirizzo** (`/blog/festa-di-primavera`), suggerito dal titolo italiano. Dopo la prima pubblicazione lo
    cambia solo chi pubblica, e il vecchio indirizzo porta al nuovo.
-4. Scegli i **tag**, al massimo 10.
+4. Aggiungi le **immagini** e la **copertina**, come spiegato sotto.
+5. Scegli i **tag**, al massimo 10.
 
 Il post si salva da solo poco dopo l’ultima modifica: in alto trovi lo stato.
 
@@ -68,8 +69,32 @@ Non sono ammessi:
 - i link che non iniziano con `https://`, `http://`, `mailto:` o `/` (una pagina del sito, come `/progetti`);
 - le immagini prese da altri siti.
 
+## Immagini
+
+Incolla un’immagine nel testo, trascinala dove la vuoi o usa **Carica immagini** sopra l’editor. Vanno bene PNG e JPEG
+fino a 10 MB, anche più di una alla volta; le foto fatte col telefono si raddrizzano da sole. Si caricano una dopo
+l’altra, e intanto puoi continuare a scrivere.
+
+- **Un caricamento non riesce**: al posto dell’immagine leggi perché. Se è caduta la connessione, **Riprova** la carica di
+  nuovo.
+- **Esci prima che finisca**: la dashboard te lo chiede. Se esci, quell’immagine non entra nel post e nel testo non resta
+  nulla.
+
+Ogni immagine ha un **testo alternativo**, che dice cosa si vede a chi non vede l’immagine, e una didascalia facoltativa.
+Puoi scriverli subito o dopo, con **Descrivi** sotto l’immagine, ma il testo alternativo serve in tutte e due le lingue
+per pubblicare.
+
+Per mettere la stessa immagine nel testo inglese non serve caricarla di nuovo: **Usa un’immagine di questo post** mostra
+quelle che ci sono già, e mentre la descrivi leggi i testi dell’altra lingua. Un’immagine che togli da tutto il post
+resta tra queste solo finché non chiudi la pagina.
+
+Nel testo un’immagine è `![testo alternativo](image:12 "didascalia")`: puoi spostare la riga come ogni altra.
+
+La **copertina** è una sola per le due lingue, con un testo alternativo in ognuna. La scheda Copertina mostra come viene
+tagliata nell’elenco del blog e nell’anteprima di un link: tieni al centro quello che conta.
+
 ## Con un agente
 
 Attraverso l’[MCP della dashboard](../mcp.md) un agente può preparare una bozza con i permessi di chi lo usa
-(`blog.posts.create`, `blog.posts.saveDraft`, `blog.posts.setSlug`). Rileggila nell’editor prima di chiederne la
-pubblicazione.
+(`blog.posts.create`, `blog.posts.saveDraft`, `blog.posts.setSlug`) e caricare le sue immagini (`blog.images.upload`).
+Rileggila nell’editor prima di chiederne la pubblicazione.

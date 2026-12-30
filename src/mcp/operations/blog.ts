@@ -1,4 +1,12 @@
-import { createPost, getPost, getPosts, getPostTags, savePostDraft, setPostSlug } from "@/features/blog/blog.functions"
+import {
+  createPost,
+  getPost,
+  getPosts,
+  getPostTags,
+  savePostDraft,
+  setPostSlug,
+  uploadPostImage,
+} from "@/features/blog/blog.functions"
 import { postIdInput, postListInput, saveDraftInput, setSlugInput } from "@/features/blog/blog.validation"
 
 import { read, write } from "../operation"
@@ -17,7 +25,7 @@ export const blogOperations = [
     guard: "postsReadMiddleware",
     input: postIdInput,
     description:
-      "One post with its working draft in both languages, its revision, the fields still missing before it can be published, and what the account may do to it (can). Null when it doesn't exist or the account can't open it. The draft may differ from what the website shows.",
+      "One post with its working draft in both languages, its revision, the fields still missing before it can be published (missing), the lines of the images without alternative text (missingAlts), the images the draft shows with their copies (images), and what the account may do to it (can). Null when it doesn't exist or the account can't open it. The draft may differ from what the website shows.",
   }),
   read("blog.tags.list", getPostTags, {
     guard: "postsReadMiddleware",
@@ -32,7 +40,14 @@ export const blogOperations = [
   write("blog.posts.saveDraft", savePostDraft, {
     guard: "postsWriteMiddleware",
     input: saveDraftInput,
-    description: `Replace a post's whole draft: send every field, starting from blog.posts.get, with the revision read there. Nothing goes online: publishing is a person's decision. Either language may stay empty in a draft; both are needed to publish. Titles and summaries are plain text; bodies are Markdown with GFM: headings from ##, no raw HTML, links to https://, http://, mailto: or a website path starting with /, images only as image:<id> of images already in the post. ${ANSWER}`,
+    description: `Replace a post's whole draft: send every field, starting from blog.posts.get, with the revision read there. Nothing goes online: publishing is a person's decision. Either language may stay empty in a draft; both are needed to publish. Titles and summaries are plain text; bodies are Markdown with GFM: headings from ##, no raw HTML, links to https://, http://, mailto: or a website path starting with /, images only as ![alternative text](image:<id> "optional caption"), with an id from blog.images.upload or already in the post. Every image needs an alternative text to publish, in each language's body. The cover is one image for both languages, {imageId, altIt, altEn}, or null. ${ANSWER}`,
+  }),
+  write("blog.images.upload", uploadPostImage, {
+    guard: "postsWriteMiddleware",
+    input: postIdInput,
+    files: [{ field: "file", required: true, description: "One PNG or JPEG image, up to 10 MiB and 50 megapixels." }],
+    description:
+      'Upload an image to a post the account can edit (id). It answers {status: "uploaded", image} with the image\'s id, its size and its copies, or {status: "refused", reason}. The image shows only once blog.posts.saveDraft puts it in a body or makes it the cover; the same id works in both languages, so never upload it twice. One at a time, 20 an hour.',
   }),
   write("blog.posts.setSlug", setPostSlug, {
     guard: "postsReadMiddleware",

@@ -4,7 +4,7 @@ import type { ApiOutput } from "@/lib/api/types"
 import { createBackendClient } from "@/server/backend.server"
 
 import type { postIdInput, postListInput, saveDraftInput, setSlugInput } from "./blog.validation"
-import type { PostDetail, PostSummary } from "./types"
+import type { PostDetail, PostImage, PostSummary } from "./types"
 
 type Posts = ApiOutput["web"]["posts"]
 
@@ -16,17 +16,20 @@ export type BlogApi = {
   create: (input: z.output<typeof postIdInput>) => Promise<PostSummary>
   saveDraft: (input: z.output<typeof saveDraftInput>) => Promise<{ id: string; revision: number }>
   setSlug: (input: z.output<typeof setSlugInput>) => Promise<PostSummary>
+  /** The form has the post's `id` and the `file`. */
+  uploadImage: (form: FormData) => Promise<PostImage>
   tags: () => Promise<Posts["tags"]["list"]>
 }
 
 function backendBlogApi(accessToken: string | null): BlogApi {
-  const { admin, tags } = createBackendClient(accessToken).web.posts
+  const { admin, images, tags } = createBackendClient(accessToken).web.posts
   return {
     list: (input) => admin.list.query(input),
     get: (input) => admin.get.query(input),
     create: (input) => admin.create.mutate(input),
     saveDraft: (input) => admin.saveDraft.mutate(input),
     setSlug: (input) => admin.setSlug.mutate(input),
+    uploadImage: (form) => images.upload.mutate(form),
     tags: () => tags.list.query(),
   }
 }
