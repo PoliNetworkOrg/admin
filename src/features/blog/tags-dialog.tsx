@@ -50,8 +50,8 @@ export function TagsDialog({
   const [deleting, setDeleting] = useState<CountedTag | null>(null)
 
   async function done(message: string) {
-    appToast.success(message)
     await router.invalidate({ sync: true }).catch((error) => console.error(error))
+    appToast.success(message)
   }
 
   return (
@@ -149,8 +149,8 @@ function TagForm({
       if (!(caught instanceof OwnWordsError)) throw caught
       return setError(caught.message)
     }
-    onOpenChange(false)
     await onSaved()
+    onOpenChange(false)
   }
 
   const fields = [

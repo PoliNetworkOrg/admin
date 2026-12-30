@@ -115,6 +115,8 @@ export function PostActions({
     // Someone turned them all off: this one stays off, also once there are others.
     if (post.previewLinks === 0) setLink(null)
   }
+  /** The link that a read which began after it was made could count: until then the count says nothing about it. */
+  const [counted, setCounted] = useState<PreviewLink | null>(null)
 
   /** The request whose text is on the page: reading the post again brings a newer request here, but not its text. */
   const [shownRequest] = useState(post.reviewRequestedAt)
@@ -126,7 +128,16 @@ export function PostActions({
   const canRequest = can.edit && (post.mine || !can.publish)
   const close = () => setOpen(null)
   // Someone else may have turned the links off since.
-  const workingLink = () => (link && post.previewLinks > 0 && Date.parse(link.expiresAt) > Date.now() ? link : null)
+  const workingLink = () => {
+    if (!link || Date.parse(link.expiresAt) <= Date.now()) return null
+    return post.previewLinks > 0 || counted !== link ? link : null
+  }
+
+  async function refresh(made = link) {
+    const read = await onRefresh()
+    if (read && made) setCounted(made)
+    return read
+  }
 
   /** The page reads the post again: a failure there is not one of the action, which is done. */
   async function done(message: string) {
@@ -134,7 +145,7 @@ export function PostActions({
     // A list read ahead, by pointing at its link, is from before the action.
     router.clearCache({ filter: (match) => match.routeId === "/dashboard/web/blog/" })
     void reloadCount("posts")
-    if (!(await onRefresh()))
+    if (!(await refresh()))
       appToast.error("È fatto, ma qui il post non si è aggiornato. Quando il testo è salvato, ricarica la pagina.")
   }
 
@@ -234,7 +245,7 @@ export function PostActions({
     const created = { url: answer.url, expiresAt: answer.expiresAt }
     setLink(created)
     // For the count of the links that work.
-    void onRefresh()
+    void refresh(created)
     return created
   }
 
@@ -257,7 +268,7 @@ export function PostActions({
   function showLinks() {
     setOpen({ dialog: "link" })
     // For the links that work now, not when the page was opened.
-    void onRefresh()
+    void refresh()
   }
 
   /** Takes offline or cancels what the dialog said: a post that went online meanwhile is asked about again. */
@@ -265,7 +276,7 @@ export function PostActions({
     if (!online) {
       const fresh = await read({ data: { id: post.id } })
       if (fresh?.publication?.online) {
-        await onRefresh()
+        await refresh()
         throw new OwnWordsError("Intanto il post è andato online. Per toglierlo dal sito, conferma di nuovo.")
       }
     }
@@ -287,7 +298,7 @@ export function PostActions({
     if (!asksTitle(post, canManage)) {
       const fresh = await read({ data: { id: post.id } })
       if (fresh && asksTitle(fresh, canManage)) {
-        await onRefresh()
+        await refresh()
         throw new OwnWordsError("Intanto il post è cambiato, e ora per eliminarlo serve scriverne il titolo.")
       }
     }
