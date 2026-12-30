@@ -2,7 +2,7 @@ import { Tabs } from "@base-ui/react/tabs"
 import { useBlocker } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
 import { Check, CircleAlert, CloudOff, PencilLine } from "lucide-react"
-import { type ReactNode, type Ref, useId, useImperativeHandle, useRef, useState } from "react"
+import { type ReactNode, type Ref, useEffect, useId, useImperativeHandle, useRef, useState } from "react"
 
 import {
   buttonMotion,
@@ -48,6 +48,7 @@ import { getPost, setPostSlug } from "./blog.functions"
 import { POST_LIMITS, type PostIssue } from "./blog.validation"
 import { bodyImages } from "./body-images"
 import { CoverCard } from "./cover-card"
+import { ignoreMissedFiles } from "./image-extension"
 import { MarkdownEditor, type MarkdownEditorHandle } from "./markdown-editor"
 import { MarkdownPreview } from "./markdown-preview"
 import type { PostImages } from "./post-images"
@@ -108,6 +109,8 @@ function PostEditor({
   const alert = useRef<HTMLDivElement>(null)
   const id = useId()
   const readOnly = !post.can.edit
+
+  useEffect(() => ignoreMissedFiles(window), [])
   const issues = snapshot.problem?.status === "invalid" ? snapshot.problem.issues : NO_ISSUES
   // What is online stays as it was published while its draft changes.
   const state = post.state === "published" && snapshot.revision !== post.revision ? "changed" : post.state

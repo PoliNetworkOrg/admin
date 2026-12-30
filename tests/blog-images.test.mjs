@@ -100,11 +100,11 @@ void test("what is typed as alternative text and caption is what the page shows"
   }
 })
 
-void test("backticks written by hand in an image's texts are kept, whatever comes after", () => {
+void test("an image's texts are read as the page reads them, with code written in them too", () => {
   const source = '![Il comando `ls`](image:1 "Foto di `Ada`") e `![due](image:2)`'
   assert.deepEqual(
     bodyImages(source).map(({ id, alt, caption }) => [id, alt, caption]),
-    [[1, "Il comando `ls`", "Foto di `Ada`"]]
+    [[1, "Il comando ls", "Foto di `Ada`"]]
   )
 })
 
@@ -123,6 +123,26 @@ void test("images are found in a text but not in its code, and other sites' imag
       [6, "", "nota", 11],
     ]
   )
+})
+
+void test("the images are the ones the page shows, where a block of code ends or starts", () => {
+  const found = (source) => bodyImages(source).map(({ id, from, to }) => [id, source.slice(from, to)])
+  assert.deepEqual(found("- un ` solo\n- ![](image:1)\n- un altro `"), [[1, "![](image:1)"]])
+  assert.deepEqual(found("> ```\n> codice\n\n![](image:2)"), [[2, "![](image:2)"]])
+  assert.deepEqual(found("Per esempio:\n\n    ![](image:3)\n\nfine"), [])
+  assert.deepEqual(found("| a | b |\n| - | - |\n|\t![x \\| y](image:4) | ![](image:5) |"), [
+    [4, "![x \\| y](image:4)"],
+    [5, "![](image:5)"],
+  ])
+})
+
+void test("a caption added to an image doesn't change how its alternative text reads", () => {
+  const source = "![Aula *Rogers* &amp; cortile](image:13)"
+  const view = editor(source)
+  const [{ alt }] = bodyImages(source)
+  assert.equal(alt, "Aula Rogers & cortile")
+  describeImage(view, { id: 13, nth: 0 }, { alt, caption: "Foto di prova" })
+  assert.equal(textOf(view), '![Aula Rogers & cortile](image:13 "Foto di prova")')
 })
 
 void test("files are uploaded one at a time, in order, and only the valid ones", async () => {
