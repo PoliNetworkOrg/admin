@@ -58,6 +58,16 @@ function mediaName(media: string) {
 }
 
 const languageNames = new Intl.DisplayNames("en", { type: "language" })
+/** "zh-Hans" → "Simplified Chinese". A tag it can't name shows as it is, instead of breaking the page. */
+function languageName(tag: string) {
+  try {
+    return languageNames.of(tag) ?? tag
+  } catch (error) {
+    console.error(error)
+    return tag
+  }
+}
+
 const quotedText = "whitespace-pre-wrap [overflow-wrap:anywhere]"
 
 /**
@@ -87,7 +97,7 @@ function Bubble({ text, translation }: { text: string; translation?: ItemTransla
       </p>
       {translation && (
         <div className="mt-2 text-xs leading-[18px] text-(--pn-fg-muted)">
-          <p className="font-medium">Translated from {languageNames.of(translation.from)}</p>
+          <p className="font-medium">Translated from {languageName(translation.from)}</p>
           <p data-clamped className={cn(quotedText, !open && "line-clamp-3")}>
             <Sensitive>{translation.text}</Sensitive>
           </p>
