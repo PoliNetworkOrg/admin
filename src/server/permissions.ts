@@ -101,6 +101,11 @@ export function canWritePosts(permissions: readonly string[]) {
   return hasPermission(permissions, "web:posts:write") || hasPermission(permissions, "web:posts:manage")
 }
 
+/** Publishes everyone's posts, sends them back and takes them offline. */
+export function canPublishPosts(permissions: readonly string[]) {
+  return hasPermission(permissions, "web:posts:publish") || hasPermission(permissions, "web:posts:manage")
+}
+
 /**
  * Whether these permissions open the dashboard: `admin:access` for the full dashboard, or `people:self` alone for the
  * restricted view (My area, plus Capo Admin or a team page when the person's record gives them that role). Without

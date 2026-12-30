@@ -1,5 +1,5 @@
 import { ImageIcon } from "lucide-react"
-import { useId, useRef, useState } from "react"
+import { useRef, useState } from "react"
 
 import {
   buttonMotion,
@@ -28,19 +28,21 @@ const ALT_LABELS = { it: "Testo alternativo in italiano", en: "Testo alternativo
 
 /** The post's cover, one for both languages, with how the website's list and a link's preview crop it. */
 export function CoverCard({
+  id,
   cover,
   images,
   altOf,
   onChange,
   readOnly,
 }: {
+  /** The page's: each language's alternative text is `<id>-<language>-cover`. */
+  id: string
   cover: PostDraft["cover"]
   images: PostImages
   altOf: (id: number) => string | undefined
   onChange: (cover: PostDraft["cover"]) => void
   readOnly: boolean
 }) {
-  const id = useId()
   const { images: all } = usePostImagesSnapshot(images)
   const upload = useRef<Upload | null>(null)
   const [state, setState] = useState<UploadState | null>(null)
@@ -142,7 +144,7 @@ export function CoverCard({
         {cover && (
           <div className="grid gap-4 shell:grid-cols-2">
             {LANGUAGES.map((lang) => {
-              const field = `${id}-${lang}`
+              const field = `${id}-${lang}-cover`
               const alt = cover[COVER_ALTS[lang]]
               return (
                 <FormField

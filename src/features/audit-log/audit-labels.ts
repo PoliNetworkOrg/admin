@@ -92,6 +92,8 @@ const ACTIONS = new Map([
   ["web.posts.admin.setSlug", "Changed post address"],
   ["web.posts.images.upload", "Uploaded post image"],
   ["web.posts.admin.delete", "Deleted post"],
+  ["web.posts.admin.createPreviewLink", "Created post preview link"],
+  ["web.posts.admin.revokePreviewLinks", "Revoked post preview links"],
   ["web.posts.tags.create", "Created post tag"],
   ["web.posts.tags.update", "Edited post tag"],
   ["web.posts.tags.delete", "Deleted post tag"],

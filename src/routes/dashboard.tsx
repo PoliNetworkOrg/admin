@@ -3,7 +3,7 @@ import { createFileRoute, redirect } from "@tanstack/react-router"
 import { RouteNotFound } from "@/components/route-error"
 import { canOpenPage, DashboardShell, documentTitle, matchPath, NO_PEOPLE_ROLES } from "@/components/shell"
 import { getDashboardAccess } from "@/features/auth/auth.functions"
-import { PendingCountsProvider, useLivePending } from "@/features/dashboard/live-pending"
+import { PendingCountsProvider, ReloadPendingProvider, useLivePending } from "@/features/dashboard/live-pending"
 import { loadPendingCounts } from "@/features/dashboard/pending-counts"
 import { EsignSigningHost } from "@/features/esign/signing-host"
 import { FavoritesProvider, loadFavorites } from "@/features/favorites/favorites-provider"
@@ -89,13 +89,15 @@ function DashboardLayout() {
 
 function LiveShell() {
   const { user } = Route.useRouteContext()
-  const pending = useLivePending(Route.useLoaderData({ select: (data) => data.pending }))
+  const { pending, reload } = useLivePending(Route.useLoaderData({ select: (data) => data.pending }))
   const favorites = Route.useLoaderData({ select: (data) => data.favorites })
   return (
     <PendingCountsProvider value={pending}>
-      <FavoritesProvider loaded={favorites}>
-        <DashboardShell user={user} pending={pending} />
-      </FavoritesProvider>
+      <ReloadPendingProvider value={reload}>
+        <FavoritesProvider loaded={favorites}>
+          <DashboardShell user={user} pending={pending} />
+        </FavoritesProvider>
+      </ReloadPendingProvider>
     </PendingCountsProvider>
   )
 }

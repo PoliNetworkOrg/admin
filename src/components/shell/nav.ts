@@ -1143,6 +1143,7 @@ export type PendingKey =
   | "associationRequests"
   | "projectRequests"
   | "drafts"
+  | "posts"
   | "groupSuggestions"
 
 /** What waits for the user in one section. `label` names it in To do and on Overview ("Open reports"). */
@@ -1169,6 +1170,7 @@ export const pendingItems: readonly PendingItem[] = [
   { key: "projectRequests", label: "Project requests", icon: Rocket, service: "projects", section: "requests" },
   { key: "drafts", label: "Drafts in approval", icon: Scale, service: "regulations", section: "drafts" },
   { key: "groupSuggestions", label: "Group suggestions", icon: Lightbulb, service: "web", section: "suggestions" },
+  { key: "posts", label: "Posts to review", icon: Newspaper, service: "web", section: "blog" },
 ]
 
 /** The counts the user may load, streaming in. A missing one isn't theirs to see; null couldn't be loaded. */

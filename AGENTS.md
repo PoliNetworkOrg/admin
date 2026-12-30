@@ -142,7 +142,9 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   everyone's; `web:content:write` gives nothing here. Pages act on the post's `can`. `autosave.ts` saves the draft one
   save at a time, naming its revision; on `STALE_REVISION` it stops and never overwrites. Any action on the saved post
   that names its revision (address, publication) goes through its `withSaved`, never beside it. A refusal travels as an
-  answer (`PostAnswer`), since only an error's message reaches the browser. `MarkdownEditor` takes more `extensions`
+  answer (`PostAnswer`), since only an error's message reaches the browser. Reviews, publication, preview links and
+  deletion are in `publication.functions.ts` and `post-actions.tsx`: a decision opens on the post read again and sends
+  the revision that was shown. Dates are Rome's (`portal-dates.ts`). `MarkdownEditor` takes more `extensions`
   and `actions`, `MarkdownPreview` an `image`. `live-preview.ts` formats the text while it is written with decorations
   alone: never let one change the text, or the line of a running composition (accents, phone keyboards). What a body can
   contain is the backend's `docs/blog.md`, which `markdown-rules.ts` follows for the preview. Images go through

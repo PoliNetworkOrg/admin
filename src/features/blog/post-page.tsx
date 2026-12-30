@@ -33,7 +33,6 @@ import { cn } from "@/lib/utils"
 import type { AutosaveSnapshot } from "./autosave"
 import {
   FIELDS,
-  isPublicText,
   LANGUAGE_LABELS,
   missingIn,
   problemText,
@@ -51,8 +50,11 @@ import { CoverCard } from "./cover-card"
 import { ignoreMissedFiles } from "./image-extension"
 import { MarkdownEditor, type MarkdownEditorHandle } from "./markdown-editor"
 import { MarkdownPreview } from "./markdown-preview"
+import { PostActions } from "./post-actions"
 import type { PostImages } from "./post-images"
-import { PostTitle } from "./post-title"
+import { PostAddress, PostTitle } from "./post-title"
+import type { TextPlace } from "./publication-format"
+import { PublicationNotices } from "./publication-notices"
 import { TagPicker } from "./tag-picker"
 import { type Language, LANGUAGES, type PostDetail, type PostDraft, type PostTag } from "./types"
 import { useAutosave } from "./use-autosave"
@@ -67,40 +69,70 @@ const LEAVE_WAIT_MS = 2_000
 
 /**
  * Web › Blog › a post: its texts in both languages, address and tags. The draft saves itself; reloading after someone
- * else's change starts a new editor from their text.
+ * else's change starts a new editor from their text. Nothing here may invalidate the router: when that can't read the
+ * dashboard again, its error page takes the place of the editor and of the text that isn't saved.
  */
 export function PostPage(props: { post: PostDetail; tags: PostTag[]; accountUrl: string }) {
   const read = useServerFn(getPost)
   const [generation, setGeneration] = useState(0)
   /** The post as last read here, until the page loads another one. */
-  const [reloaded, setReloaded] = useState<{ loaded: PostDetail; post: PostDetail } | null>(null)
-  const post = reloaded?.loaded === props.post ? reloaded.post : props.post
+  const [reloaded, setReloaded] = useState<{ loaded: PostDetail; post: PostDetail; readAt: number } | null>(null)
+  const { post, readAt } = reloaded?.loaded === props.post ? reloaded : { post: props.post, readAt: 0 }
+
+  /** Reads can answer out of order: one that started before what is shown is older than it. */
+  const reads = useRef({ started: 0, shown: 0 })
+
+  /** False when the post is no longer there. */
+  async function readAgain() {
+    const started = ++reads.current.started
+    const readAt = performance.now()
+    const next = await read({ data: { id: props.post.id }, signal: AbortSignal.timeout(RELOAD_TIMEOUT_MS) })
+    if (!next) return false
+    if (started > reads.current.shown) {
+      reads.current.shown = started
+      setReloaded({ loaded: props.post, post: next, readAt })
+    }
+    return true
+  }
 
   /** The editor, with its text, goes only once the new one has arrived; false when the post is no longer there. */
   async function reload() {
-    const next = await read({ data: { id: props.post.id }, signal: AbortSignal.timeout(RELOAD_TIMEOUT_MS) })
-    if (!next) return false
-    setReloaded({ loaded: props.post, post: next })
+    if (!(await readAgain())) return false
     setGeneration((current) => current + 1)
     return true
   }
 
-  return <PostEditor key={generation} {...props} post={post} onReload={reload} />
+  /** What is around the text, after an action: the editor and its text stay, also when it fails, which is false. */
+  async function refresh() {
+    try {
+      return await readAgain()
+    } catch (error) {
+      console.error(error)
+      return false
+    }
+  }
+
+  return <PostEditor key={generation} {...props} post={post} readAt={readAt} onReload={reload} onRefresh={refresh} />
 }
 
 function PostEditor({
   post,
+  readAt,
   tags,
   accountUrl,
   onReload,
+  onRefresh,
 }: {
   post: PostDetail
+  readAt: number
   tags: PostTag[]
   accountUrl: string
   onReload: () => Promise<boolean>
+  onRefresh: () => Promise<boolean>
 }) {
   const { autosave, snapshot } = useAutosave(post)
   const images = usePostImages(post)
+  const address = useAddress(post)
   const [draft, setDraft] = useState(post.draft)
   // An upload ends whenever it does: its change goes on the draft of then, not of the render it started in.
   const latest = useRef(post.draft)
@@ -114,6 +146,8 @@ function PostEditor({
   const issues = snapshot.problem?.status === "invalid" ? snapshot.problem.issues : NO_ISSUES
   // What is online stays as it was published while its draft changes.
   const state = post.state === "published" && snapshot.revision !== post.revision ? "changed" : post.state
+  const changed =
+    !post.publication || post.publication.hasChanges || snapshot.dirty || snapshot.revision !== post.revision
 
   function change(next: Partial<PostDraft>) {
     const changed = { ...latest.current, ...next }
@@ -134,13 +168,38 @@ function PostEditor({
     requestAnimationFrame(() => editors[target].current?.revealLine(issue.line))
   }
 
+  function revealText({ language: target, part, line }: TextPlace) {
+    if (part === "body" && line) return reveal({ field: target === "it" ? "bodyIt" : "bodyEn", problem: "", line })
+    setLanguage(target)
+    // After the closing dialog has given the focus back, too.
+    requestAnimationFrame(() => {
+      if (part === "body") editors[target].current?.focus()
+      else document.getElementById(`${id}-${target}-${part}`)?.focus()
+    })
+  }
+
   return (
     <>
       <PageBar
         width="record"
         back={{ label: "blog", link: { to: "/dashboard/web/blog" } }}
-        // The publication's actions go here, after the save's state: `autosave.withSaved` runs each on the saved post.
-        right={readOnly ? null : <SaveStatus snapshot={snapshot} />}
+        right={
+          <>
+            {!readOnly && <SaveStatus snapshot={snapshot} />}
+            <PostActions
+              post={post}
+              readAt={readAt}
+              changed={changed}
+              autosave={autosave}
+              isUploading={() => images.getSnapshot().isUploading}
+              accountUrl={accountUrl}
+              unsavedSlug={address.unsaved}
+              onRefresh={onRefresh}
+              onReveal={revealText}
+              onBlocked={() => alert.current?.scrollIntoView({ block: "center" })}
+            />
+          </>
+        }
       />
       <PageContent width="record">
         <div className="flex flex-col gap-5">
@@ -165,8 +224,10 @@ function PostEditor({
               onRetry={() => void autosave.retry()}
               onReload={onReload}
               onReveal={reveal}
+              readOnly={readOnly}
             />
           </div>
+          <PublicationNotices post={post} changed={changed} />
           <Tabs.Root value={language} onValueChange={(value: Language) => setLanguage(value)}>
             <Tabs.List
               aria-label="Lingua del testo"
@@ -196,6 +257,7 @@ function PostEditor({
                   issues={issues}
                   notice={
                     // The alert is up the page, out of sight of whoever is writing.
+                    !readOnly &&
                     (snapshot.problem || snapshot.status === "stale") && (
                       <button
                         type="button"
@@ -212,6 +274,7 @@ function PostEditor({
             ))}
           </Tabs.Root>
           <CoverCard
+            id={id}
             cover={draft.cover}
             images={images}
             altOf={altOf}
@@ -220,7 +283,14 @@ function PostEditor({
           />
           <SectionCard title="Indirizzo e tag">
             <div className="grid gap-5 shell:grid-cols-2">
-              <SlugField id={`${id}-slug`} post={post} titleIt={draft.titleIt} autosave={autosave} />
+              <SlugField
+                id={`${id}-slug`}
+                post={post}
+                titleIt={draft.titleIt}
+                autosave={autosave}
+                address={address}
+                onRefresh={onRefresh}
+              />
               <FormField
                 label="Tag"
                 htmlFor={`${id}-tags`}
@@ -297,12 +367,14 @@ function SaveAlert({
   onRetry,
   onReload,
   onReveal,
+  readOnly,
 }: {
   snapshot: AutosaveSnapshot
   draft: PostDraft
   onRetry: () => void
   onReload: () => Promise<boolean>
   onReveal: (issue: PostIssue) => void
+  readOnly: boolean
 }) {
   const [reloading, setReloading] = useState(false)
   const copy = (
@@ -336,6 +408,20 @@ function SaveAlert({
     setReloading(false)
   }
 
+  if (snapshot.status === "stale" && readOnly)
+    return (
+      <InlineAlert
+        tone="warning"
+        action={
+          <LoadingButton pending={reloading} onClick={reload}>
+            Ricarica il post
+          </LoadingButton>
+        }
+      >
+        <strong className="font-semibold">Il testo è cambiato</strong> da quando hai aperto questa pagina: ricarica e
+        riguardalo prima di decidere.
+      </InlineAlert>
+    )
   if (snapshot.status === "stale")
     return (
       <InlineAlert
@@ -474,7 +560,10 @@ function LanguagePanel({
   const [startsEmpty] = useState(!title && !summary && !body)
 
   useImperativeHandle(handle, () => ({
-    focus: () => editor.current?.focus(),
+    focus() {
+      setView("write")
+      requestAnimationFrame(() => editor.current?.focus())
+    },
     revealLine(line) {
       setView("write")
       requestAnimationFrame(() => editor.current?.revealLine(line))
@@ -588,9 +677,20 @@ function LanguagePanel({
   )
 }
 
-/** The address tells the title, so privacy mode hides it the same way. */
-function PostAddress({ slug, post }: { slug: string; post: PostDetail }) {
-  return <>polinetwork.org/blog/{isPublicText(post) ? slug : <Sensitive>{slug}</Sensitive>}</>
+/** The address as saved and as written in its field, which publishing doesn't save. */
+function useAddress(post: PostDetail) {
+  const [saved, setSaved] = useState(post.slug)
+  const [value, setValue] = useState(post.slug ?? "")
+  // Publishing a post without an address gives it the suggested one.
+  const [loaded, setLoaded] = useState(post.slug)
+  if (post.slug !== loaded) {
+    setLoaded(post.slug)
+    setSaved(post.slug)
+    // One being written stays.
+    if (value.trim() === (saved ?? "")) setValue(post.slug ?? "")
+  }
+  const written = value.trim()
+  return { saved, setSaved, value, setValue, unsaved: written && written !== saved ? written : null }
 }
 
 /** The post's address on the website: set on its own, not with the draft, since another post may already have it. */
@@ -599,17 +699,19 @@ function SlugField({
   post,
   titleIt,
   autosave,
+  address: { saved, setSaved, value, setValue },
+  onRefresh,
 }: {
   id: string
   post: PostDetail
   titleIt: string
   autosave: ReturnType<typeof useAutosave>["autosave"]
+  address: ReturnType<typeof useAddress>
+  onRefresh: () => Promise<boolean>
 }) {
   const setSlug = useServerFn(setPostSlug)
   const read = useServerFn(getPost)
   const unlessPrivate = useUnlessPrivate()
-  const [saved, setSaved] = useState(post.slug)
-  const [value, setValue] = useState(post.slug ?? "")
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const slug = value.trim()
@@ -629,6 +731,8 @@ function SlugField({
         setSaved(next)
         setValue(next)
         appToast.success("Indirizzo salvato")
+        // The links to the post are made of it.
+        if (post.publication) void onRefresh()
       } else if (answer?.status === "refused") {
         setError(refusalText(answer.reason))
         // The title's own address is another post's: the backend knows the next free one.

@@ -19,10 +19,10 @@ import { cn } from "@/lib/utils"
 
 import { CoursePicker, useCourseCatalogue } from "./portal-course-fields"
 import { CostEstimate, creditEstimate, useCreditContext, useExamCourses } from "./portal-credits-ui"
-import { formatMoment, romeParts } from "./portal-dates"
+import { formatMoment, momentFrom, romeParts } from "./portal-dates"
 import { parseForm } from "./portal-form"
 import { PortalMedia } from "./portal-media"
-import { MomentFields, momentError, momentFrom } from "./portal-moment-fields"
+import { MomentFields, momentError } from "./portal-moment-fields"
 import { ChosenGroups, FreeDateNotice, GroupSearch } from "./portal-promotion-groups"
 import {
   describeTarget,

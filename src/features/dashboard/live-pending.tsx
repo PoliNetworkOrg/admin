@@ -9,12 +9,13 @@ const MODERATION: readonly LiveTopic[] = ["tg.moderation"]
 const REPORTS: readonly LiveTopic[] = ["web.reports"]
 
 const PendingCountsContext = createContext<PendingCounts>({})
+const ReloadPendingContext = createContext<(key: LivePendingKey) => Promise<void>>(async () => {})
 
 /**
  * The counts the dashboard's loader returned, with those the bot and the website change read again as they do. Only the
  * count: reloading the route would reload the open page too, whatever the user is doing there.
  */
-export function useLivePending(loaded: PendingCounts): PendingCounts {
+export function useLivePending(loaded: PendingCounts) {
   const [fresh, setFresh] = useState({ loaded, counts: loaded })
   // A newer load has every count already.
   const pending = fresh.loaded === loaded ? fresh.counts : loaded
@@ -34,12 +35,18 @@ export function useLivePending(loaded: PendingCounts): PendingCounts {
 
   useLiveTopics(MODERATION, () => reload("moderation"))
   useLiveTopics(REPORTS, () => reload("reports"))
-  return pending
+  return { pending, reload }
 }
 
 export const PendingCountsProvider = PendingCountsContext.Provider
+export const ReloadPendingProvider = ReloadPendingContext.Provider
 
 /** What waits for the user, as the shell shows it. */
 export function usePendingCounts() {
   return use(PendingCountsContext)
+}
+
+/** Reads one count again after an action that changes it, without touching the open page. */
+export function useReloadPendingCount() {
+  return use(ReloadPendingContext)
 }

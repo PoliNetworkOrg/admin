@@ -4,11 +4,12 @@ import type { ApiOutput } from "@/lib/api/types"
 import { createBackendClient } from "@/server/backend.server"
 
 import type { postIdInput, postListInput, saveDraftInput, setSlugInput } from "./blog.validation"
-import type { PostDetail, PostImage, PostSummary } from "./types"
+import type { createTagInput, publishInput, sendBackInput, tagIdInput, updateTagInput } from "./publication.validation"
+import type { PostDetail, PostImage, PostRevision, PostSummary, PostTag, PublishedContent } from "./types"
 
 type Posts = ApiOutput["web"]["posts"]
 
-/** The backend's `web.posts.*` procedures the dashboard writes posts with, one method each. */
+/** The backend's `web.posts.*` procedures the dashboard writes and publishes posts with, one method each. */
 export type BlogApi = {
   list: (input: z.output<typeof postListInput>) => Promise<{ items: PostSummary[]; total: number }>
   get: (input: z.output<typeof postIdInput>) => Promise<PostDetail>
@@ -19,6 +20,21 @@ export type BlogApi = {
   /** The form has the post's `id` and the `file`. */
   uploadImage: (form: FormData) => Promise<PostImage>
   tags: () => Promise<Posts["tags"]["list"]>
+  /** What is online or scheduled, to compare with the draft; null for a post that is neither. */
+  published: (input: z.output<typeof postIdInput>) => Promise<PublishedContent>
+  pendingCount: () => Promise<number>
+  requestReview: (input: PostRevision) => Promise<PostSummary>
+  withdrawReview: (input: z.output<typeof postIdInput>) => Promise<PostSummary>
+  sendBack: (input: z.output<typeof sendBackInput>) => Promise<PostSummary>
+  publish: (input: z.output<typeof publishInput>) => Promise<PostSummary>
+  unpublish: (input: z.output<typeof postIdInput>) => Promise<PostSummary>
+  delete: (input: z.output<typeof postIdInput>) => Promise<{ id: string }>
+  /** The link is given only here: the backend keeps just its hash. */
+  createPreviewLink: (input: z.output<typeof postIdInput>) => Promise<{ url: string; expiresAt: string }>
+  revokePreviewLinks: (input: z.output<typeof postIdInput>) => Promise<{ revoked: number }>
+  createTag: (input: z.output<typeof createTagInput>) => Promise<PostTag>
+  updateTag: (input: z.output<typeof updateTagInput>) => Promise<PostTag>
+  deleteTag: (input: z.output<typeof tagIdInput>) => Promise<{ id: number }>
 }
 
 function backendBlogApi(accessToken: string | null): BlogApi {
@@ -31,6 +47,19 @@ function backendBlogApi(accessToken: string | null): BlogApi {
     setSlug: (input) => admin.setSlug.mutate(input),
     uploadImage: (form) => images.upload.mutate(form),
     tags: () => tags.list.query(),
+    published: (input) => admin.published.query(input),
+    pendingCount: () => admin.pendingCount.query(),
+    requestReview: (input) => admin.requestReview.mutate(input),
+    withdrawReview: (input) => admin.withdrawReview.mutate(input),
+    sendBack: (input) => admin.sendBack.mutate(input),
+    publish: (input) => admin.publish.mutate(input),
+    unpublish: (input) => admin.unpublish.mutate(input),
+    delete: (input) => admin.delete.mutate(input),
+    createPreviewLink: (input) => admin.createPreviewLink.mutate(input),
+    revokePreviewLinks: (input) => admin.revokePreviewLinks.mutate(input),
+    createTag: (input) => tags.create.mutate(input),
+    updateTag: (input) => tags.update.mutate(input),
+    deleteTag: (input) => tags.delete.mutate(input),
   }
 }
 

@@ -1,8 +1,7 @@
 # Blog
 
 Il blog di PoliNetwork si scrive da Web › Blog (`/dashboard/web/blog`), in italiano e in inglese. Un post salvato non va
-online da solo: lo pubblica chi ne ha il permesso. Per ora la dashboard serve a scrivere: pubblicare,
-eliminare e gestire i tag non hanno ancora i loro comandi.
+online da solo: lo pubblica chi ne ha il permesso.
 
 ## Chi può fare cosa
 
@@ -34,6 +33,51 @@ Il post si salva da solo poco dopo l’ultima modifica: in alto trovi lo stato.
   righe, e ognuna porta al punto da correggere.
 - **Il post è cambiato altrove** (un’altra scheda, un’altra persona): il salvataggio si ferma e non sovrascrive nulla.
   Copia il tuo testo, ricarica il post e riporta le tue modifiche.
+
+## Dalla bozza al sito
+
+I comandi sono in alto nella pagina del post, gli altri sotto **⋮**.
+
+1. L’autore preme **Pronto per la revisione**. Se manca qualcosa, la dashboard dice che cosa e porta al punto; si può
+   chiedere la revisione lo stesso, ma per pubblicare servirà tutto. Intanto può continuare a scrivere, o ritirare la
+   richiesta.
+2. Chi pubblica trova il post tra le cose da fare (**To do**) e nel conteggio accanto a Blog. Lo legge, anche con
+   **Apri anteprima**, che mostra la bozza sul sito vero.
+3. Se va bene lo pubblica. Se no **Rimanda all’autore**, con una nota che resta in cima al post fino alla pubblicazione.
+
+Chi pubblica può pubblicare anche i propri post, senza passare dalla revisione.
+
+### Pubblicare
+
+**Pubblica** mostra che cosa manca, il nome dell’autore come comparirà e l’indirizzo. Poi scegli:
+
+- **Ora**: il post è subito online, in italiano e in inglese.
+- **A una data e un’ora**: va online da solo. L’ora è quella italiana, anche se il computer è altrove. Per spostarla usa
+  **Cambia data**, per rinunciare **Annulla la programmazione**.
+
+Un post già online resta com’è mentre ne modifichi il testo, finché non premi **Pubblica le modifiche**. Prima vedi le
+differenze con la versione online, e un avviso se è cambiata una lingua sola. Lo stesso vale per un post programmato:
+esce la versione che era stata programmata.
+
+Se il testo cambia mentre lo stai guardando, la dashboard non lo pubblica. Se sei tu che hai scritto ancora, lo salva e
+ti chiede di riguardarlo; se è cambiato altrove, chiede di ricaricare.
+
+**Togli dal sito** toglie la pagina: i link al post non funzionano più. Il testo resta come bozza.
+
+### Far leggere una bozza
+
+**Copia link di anteprima** crea un link che mostra la bozza sul sito a chiunque lo abbia, anche senza un account, per
+7 giorni. Mostra sempre l’ultimo testo salvato. Dalla stessa finestra puoi disattivare tutti i link del post.
+
+### Eliminare
+
+L’autore elimina i propri post finché non sono stati pubblicati; dopo, solo chi ha `web:posts:manage`. Se il post è
+stato pubblicato bisogna scriverne il titolo. Un post eliminato non si recupera.
+
+## Tag
+
+Chi ha `web:posts:manage` li gestisce con **Tag**, sopra l’elenco dei post: nome italiano, nome inglese e quanti post li
+usano. Un nome nuovo compare subito anche nei post già online. Eliminare un tag lo toglie da tutti i post.
 
 ## Formattare il testo
 
@@ -95,6 +139,7 @@ tagliata nell’elenco del blog e nell’anteprima di un link: tieni al centro q
 
 ## Con un agente
 
-Attraverso l’[MCP della dashboard](../mcp.md) un agente può preparare una bozza con i permessi di chi lo usa
-(`blog.posts.create`, `blog.posts.saveDraft`, `blog.posts.setSlug`) e caricare le sue immagini (`blog.images.upload`).
-Rileggila nell’editor prima di chiederne la pubblicazione.
+Attraverso l’[MCP della dashboard](../mcp.md) un agente può fare le stesse cose, con i permessi di chi lo usa: preparare
+una bozza (`blog.posts.create`, `blog.posts.saveDraft`), caricare le sue immagini (`blog.images.upload`), chiederne la
+revisione, pubblicarla. Pubblicare, togliere dal sito, rimandare ed eliminare sono operazioni distruttive, che chiedono
+conferma. Rileggi il testo nell’editor prima di farlo pubblicare.
