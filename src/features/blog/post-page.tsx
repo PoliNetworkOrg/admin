@@ -75,8 +75,8 @@ export function PostPage(props: { post: PostDetail; tags: PostTag[]; accountUrl:
   const read = useServerFn(getPost)
   const [generation, setGeneration] = useState(0)
   /** The post as last read here, until the page loads another one. */
-  const [reloaded, setReloaded] = useState<{ loaded: PostDetail; post: PostDetail } | null>(null)
-  const post = reloaded?.loaded === props.post ? reloaded.post : props.post
+  const [reloaded, setReloaded] = useState<{ loaded: PostDetail; post: PostDetail; readAt: number } | null>(null)
+  const { post, readAt } = reloaded?.loaded === props.post ? reloaded : { post: props.post, readAt: 0 }
 
   /** Reads can answer out of order: one that started before what is shown is older than it. */
   const reads = useRef({ started: 0, shown: 0 })
@@ -84,11 +84,12 @@ export function PostPage(props: { post: PostDetail; tags: PostTag[]; accountUrl:
   /** False when the post is no longer there. */
   async function readAgain() {
     const started = ++reads.current.started
+    const readAt = performance.now()
     const next = await read({ data: { id: props.post.id }, signal: AbortSignal.timeout(RELOAD_TIMEOUT_MS) })
     if (!next) return false
     if (started > reads.current.shown) {
       reads.current.shown = started
-      setReloaded({ loaded: props.post, post: next })
+      setReloaded({ loaded: props.post, post: next, readAt })
     }
     return true
   }
@@ -110,17 +111,19 @@ export function PostPage(props: { post: PostDetail; tags: PostTag[]; accountUrl:
     }
   }
 
-  return <PostEditor key={generation} {...props} post={post} onReload={reload} onRefresh={refresh} />
+  return <PostEditor key={generation} {...props} post={post} readAt={readAt} onReload={reload} onRefresh={refresh} />
 }
 
 function PostEditor({
   post,
+  readAt,
   tags,
   accountUrl,
   onReload,
   onRefresh,
 }: {
   post: PostDetail
+  readAt: number
   tags: PostTag[]
   accountUrl: string
   onReload: () => Promise<boolean>
@@ -182,6 +185,7 @@ function PostEditor({
             {!readOnly && <SaveStatus snapshot={snapshot} />}
             <PostActions
               post={post}
+              readAt={readAt}
               changed={changed}
               autosave={autosave}
               isUploading={() => images.getSnapshot().isUploading}

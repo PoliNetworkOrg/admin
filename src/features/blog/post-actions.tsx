@@ -68,6 +68,7 @@ async function attempt<T>(work: () => Promise<T>, failed: string): Promise<T> {
  */
 export function PostActions({
   post,
+  readAt,
   changed,
   autosave,
   isUploading,
@@ -78,6 +79,8 @@ export function PostActions({
   onBlocked,
 }: {
   post: PostDetail
+  /** When the read that brought the post began, on the page's clock: 0 for the one the page opened with. */
+  readAt: number
   /** The draft has something that isn't published nor scheduled. */
   changed: boolean
   autosave: Autosave<PostDraft>
@@ -108,11 +111,10 @@ export function PostActions({
   const [open, setOpen] = useState<Open | null>(null)
   const [pending, setPending] = useState<"publish" | "review" | "withdraw" | null>(null)
   /** Made on this page and still working: the backend keeps a few per post, so each preview doesn't need its own. */
-  const [link, setLink] = useState<PreviewLink | null>(null)
-  /** The link that a read which began after it was made could count: until then the count says nothing about it. */
-  const [counted, setCounted] = useState<PreviewLink | null>(null)
-  // Someone turned them all off: this one stays off, also once there are others.
-  if (link && counted === link && post.previewLinks === 0) setLink(null)
+  const [link, setLink] = useState<(PreviewLink & { madeAt: number }) | null>(null)
+  // Someone turned them all off: this one stays off, also once there are others. A count read before it was made says
+  // nothing about it.
+  if (link && post.previewLinks === 0 && readAt >= link.madeAt) setLink(null)
 
   /** The request whose text is on the page: reading the post again brings a newer request here, but not its text. */
   const [shownRequest] = useState(post.reviewRequestedAt)
@@ -125,19 +127,13 @@ export function PostActions({
   const close = () => setOpen(null)
   const workingLink = () => (link && Date.parse(link.expiresAt) > Date.now() ? link : null)
 
-  async function refresh(made = link) {
-    const read = await onRefresh()
-    if (read && made) setCounted(made)
-    return read
-  }
-
   /** The page reads the post again: a failure there is not one of the action, which is done. */
   async function done(message: string) {
     appToast.success(message)
     // A list read ahead, by pointing at its link, is from before the action.
     router.clearCache({ filter: (match) => match.routeId === "/dashboard/web/blog/" })
     void reloadCount("posts")
-    if (!(await refresh()))
+    if (!(await onRefresh()))
       appToast.error("È fatto, ma qui il post non si è aggiornato. Quando il testo è salvato, ricarica la pagina.")
   }
 
@@ -234,10 +230,10 @@ export function PostActions({
       "Il link di anteprima non è stato creato. Riprova."
     )
     if (answer.status === "refused") throw new OwnWordsError(actionRefusalText(answer.reason))
-    const created = { url: answer.url, expiresAt: answer.expiresAt }
+    const created = { url: answer.url, expiresAt: answer.expiresAt, madeAt: performance.now() }
     setLink(created)
     // For the count of the links that work.
-    void refresh(created)
+    void onRefresh()
     return created
   }
 
@@ -260,7 +256,7 @@ export function PostActions({
   function showLinks() {
     setOpen({ dialog: "link" })
     // For the links that work now, not when the page was opened.
-    void refresh()
+    void onRefresh()
   }
 
   /** Takes offline or cancels what the dialog said: a post that went online meanwhile is asked about again. */
@@ -268,7 +264,7 @@ export function PostActions({
     if (!online) {
       const fresh = await read({ data: { id: post.id } })
       if (fresh?.publication?.online) {
-        await refresh()
+        await onRefresh()
         throw new OwnWordsError("Intanto il post è andato online. Per toglierlo dal sito, conferma di nuovo.")
       }
     }
@@ -290,7 +286,7 @@ export function PostActions({
     if (!asksTitle(post, canManage)) {
       const fresh = await read({ data: { id: post.id } })
       if (fresh && asksTitle(fresh, canManage)) {
-        await refresh()
+        await onRefresh()
         throw new OwnWordsError("Intanto il post è cambiato, e ora per eliminarlo serve scriverne il titolo.")
       }
     }
