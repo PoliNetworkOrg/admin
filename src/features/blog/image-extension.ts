@@ -164,6 +164,23 @@ function pendingDecorations(state: EditorState, unlessPrivate: Options["unlessPr
   )
 }
 
+/**
+ * A file that misses the text does nothing, where the browser would open it in place of the page. Returns how to stop.
+ */
+export function ignoreMissedFiles(page: Window) {
+  function onDragOver(event: DragEvent) {
+    // The text took it, or it is over a field that takes files by itself.
+    if (event.defaultPrevented) return
+    if (event.target instanceof HTMLInputElement && event.target.type === "file") return
+    const data = event.dataTransfer
+    if (!data?.types.includes("Files")) return
+    event.preventDefault()
+    data.dropEffect = "none"
+  }
+  page.addEventListener("dragover", onDragOver)
+  return () => page.removeEventListener("dragover", onDragOver)
+}
+
 /** Files on the clipboard or dragged. A copied piece of a document has its text too, and that is what is wanted. */
 function filesOf(data: DataTransfer | null) {
   const files = [...(data?.files ?? [])]

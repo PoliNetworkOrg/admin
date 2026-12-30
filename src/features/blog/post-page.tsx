@@ -2,7 +2,7 @@ import { Tabs } from "@base-ui/react/tabs"
 import { useBlocker } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
 import { Check, CircleAlert, CloudOff, PencilLine } from "lucide-react"
-import { type ReactNode, type Ref, useId, useImperativeHandle, useRef, useState } from "react"
+import { type ReactNode, type Ref, useEffect, useId, useImperativeHandle, useRef, useState } from "react"
 
 import {
   buttonMotion,
@@ -47,6 +47,7 @@ import { getPost, setPostSlug } from "./blog.functions"
 import { POST_LIMITS, type PostIssue } from "./blog.validation"
 import { bodyImages } from "./body-images"
 import { CoverCard } from "./cover-card"
+import { ignoreMissedFiles } from "./image-extension"
 import { MarkdownEditor, type MarkdownEditorHandle } from "./markdown-editor"
 import { MarkdownPreview } from "./markdown-preview"
 import { PostActions } from "./post-actions"
@@ -75,8 +76,8 @@ export function PostPage(props: { post: PostDetail; tags: PostTag[]; accountUrl:
   const read = useServerFn(getPost)
   const [generation, setGeneration] = useState(0)
   /** The post as last read here, until the page loads another one. */
-  const [reloaded, setReloaded] = useState<{ loaded: PostDetail; post: PostDetail } | null>(null)
-  const post = reloaded?.loaded === props.post ? reloaded.post : props.post
+  const [reloaded, setReloaded] = useState<{ loaded: PostDetail; post: PostDetail; readAt: number } | null>(null)
+  const { post, readAt } = reloaded?.loaded === props.post ? reloaded : { post: props.post, readAt: 0 }
 
   /** Reads can answer out of order: one that started before what is shown is older than it. */
   const reads = useRef({ started: 0, shown: 0 })
@@ -84,11 +85,12 @@ export function PostPage(props: { post: PostDetail; tags: PostTag[]; accountUrl:
   /** False when the post is no longer there. */
   async function readAgain() {
     const started = ++reads.current.started
+    const readAt = performance.now()
     const next = await read({ data: { id: props.post.id }, signal: AbortSignal.timeout(RELOAD_TIMEOUT_MS) })
     if (!next) return false
     if (started > reads.current.shown) {
       reads.current.shown = started
-      setReloaded({ loaded: props.post, post: next })
+      setReloaded({ loaded: props.post, post: next, readAt })
     }
     return true
   }
@@ -110,17 +112,19 @@ export function PostPage(props: { post: PostDetail; tags: PostTag[]; accountUrl:
     }
   }
 
-  return <PostEditor key={generation} {...props} post={post} onReload={reload} onRefresh={refresh} />
+  return <PostEditor key={generation} {...props} post={post} readAt={readAt} onReload={reload} onRefresh={refresh} />
 }
 
 function PostEditor({
   post,
+  readAt,
   tags,
   accountUrl,
   onReload,
   onRefresh,
 }: {
   post: PostDetail
+  readAt: number
   tags: PostTag[]
   accountUrl: string
   onReload: () => Promise<boolean>
@@ -137,6 +141,8 @@ function PostEditor({
   const alert = useRef<HTMLDivElement>(null)
   const id = useId()
   const readOnly = !post.can.edit
+
+  useEffect(() => ignoreMissedFiles(window), [])
   const issues = snapshot.problem?.status === "invalid" ? snapshot.problem.issues : NO_ISSUES
   // What is online stays as it was published while its draft changes.
   const state = post.state === "published" && snapshot.revision !== post.revision ? "changed" : post.state
@@ -182,6 +188,7 @@ function PostEditor({
             {!readOnly && <SaveStatus snapshot={snapshot} />}
             <PostActions
               post={post}
+              readAt={readAt}
               changed={changed}
               autosave={autosave}
               isUploading={() => images.getSnapshot().isUploading}

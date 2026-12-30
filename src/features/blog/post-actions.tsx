@@ -68,6 +68,7 @@ async function attempt<T>(work: () => Promise<T>, failed: string): Promise<T> {
  */
 export function PostActions({
   post,
+  readAt,
   changed,
   autosave,
   isUploading,
@@ -78,6 +79,8 @@ export function PostActions({
   onBlocked,
 }: {
   post: PostDetail
+  /** When the read that brought the post began, on the page's clock: 0 for the one the page opened with. */
+  readAt: number
   /** The draft has something that isn't published nor scheduled. */
   changed: boolean
   autosave: Autosave<PostDraft>
@@ -108,13 +111,10 @@ export function PostActions({
   const [open, setOpen] = useState<Open | null>(null)
   const [pending, setPending] = useState<"publish" | "review" | "withdraw" | null>(null)
   /** Made on this page and still working: the backend keeps a few per post, so each preview doesn't need its own. */
-  const [link, setLink] = useState<PreviewLink | null>(null)
-  const [activeLinks, setActiveLinks] = useState(post.previewLinks)
-  if (post.previewLinks !== activeLinks) {
-    setActiveLinks(post.previewLinks)
-    // Someone turned them all off: this one stays off, also once there are others.
-    if (post.previewLinks === 0) setLink(null)
-  }
+  const [link, setLink] = useState<(PreviewLink & { madeAt: number }) | null>(null)
+  // Someone turned them all off: this one stays off, also once there are others. A count read before it was made says
+  // nothing about it.
+  if (link && post.previewLinks === 0 && readAt >= link.madeAt) setLink(null)
 
   /** The request whose text is on the page: reading the post again brings a newer request here, but not its text. */
   const [shownRequest] = useState(post.reviewRequestedAt)
@@ -125,8 +125,7 @@ export function PostActions({
   // Who publishes reviews the others' posts, and has no need to ask for their own.
   const canRequest = can.edit && (post.mine || !can.publish)
   const close = () => setOpen(null)
-  // Someone else may have turned the links off since.
-  const workingLink = () => (link && post.previewLinks > 0 && Date.parse(link.expiresAt) > Date.now() ? link : null)
+  const workingLink = () => (link && Date.parse(link.expiresAt) > Date.now() ? link : null)
 
   /** The page reads the post again: a failure there is not one of the action, which is done. */
   async function done(message: string) {
@@ -231,7 +230,7 @@ export function PostActions({
       "Il link di anteprima non è stato creato. Riprova."
     )
     if (answer.status === "refused") throw new OwnWordsError(actionRefusalText(answer.reason))
-    const created = { url: answer.url, expiresAt: answer.expiresAt }
+    const created = { url: answer.url, expiresAt: answer.expiresAt, madeAt: performance.now() }
     setLink(created)
     // For the count of the links that work.
     void onRefresh()

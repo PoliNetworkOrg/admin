@@ -34,7 +34,8 @@ export function PreviewLinkDialog({
   const [revoking, setRevoking] = useState(false)
   const [notCopied, setNotCopied] = useState(false)
   const id = useId()
-  const links = post.previewLinks
+  // The count may not have been read again since this link was made.
+  const links = Math.max(post.previewLinks, link ? 1 : 0)
 
   async function copy() {
     const created = await onCreate()
