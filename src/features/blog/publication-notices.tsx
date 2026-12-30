@@ -71,7 +71,10 @@ function PublicationCard({
                       <ExternalLink aria-hidden className="ml-1 inline size-3.5" />
                     </a>
                   ) : (
-                    <span className="wrap-anywhere">{url.replace("https://", "")}</span>
+                    // It tells the title, which privacy mode hides until the post is online.
+                    <span className="wrap-anywhere">
+                      <Sensitive>{url.replace("https://", "")}</Sensitive>
+                    </span>
                   )}
                 </li>
               )

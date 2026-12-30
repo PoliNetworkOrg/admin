@@ -1,7 +1,7 @@
 import { z } from "zod"
 
 import type { ApiInput } from "@/lib/api/types"
-import { SLUG_PATTERN } from "@/lib/slug"
+import { SLUG_PATTERN, slugify } from "@/lib/slug"
 
 import { line, POST_LIMITS, postIdInput, refusal, setSlugInput, stored } from "./blog.validation"
 
@@ -31,10 +31,17 @@ const tagName = line(PUBLICATION_LIMITS.tagName).refine((name) => name.trim() !=
 export const tagIdInput = z.object({ id: tagId }) satisfies z.ZodType<Posts["tags"]["delete"]>
 
 export const createTagInput = z.object({
-  slug: z.string().max(POST_LIMITS.slug).regex(SLUG_PATTERN),
+  slug: z.string().max(POST_LIMITS.slug).regex(SLUG_PATTERN).regex(/[a-z]/, "Use at least one letter"),
   nameIt: tagName,
   nameEn: tagName,
 }) satisfies z.ZodType<Posts["tags"]["create"]>
+
+/** The address of a new tag, from its Italian name; null without a letter or digit. */
+export function tagSlug(name: string) {
+  const slug = slugify(name, POST_LIMITS.slug)
+  if (!slug) return null
+  return /[a-z]/.test(slug) ? slug : slugify(`tag-${slug}`, POST_LIMITS.slug)
+}
 
 /** Only the names: a tag keeps the address it was created with, which the website's links carry. */
 export const updateTagInput = createTagInput.omit({ slug: true }).extend({ id: tagId }) satisfies z.ZodType<

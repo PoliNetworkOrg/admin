@@ -19,7 +19,7 @@ const { fakeBlogApi, resetFakeBlog } = await import("../src/features/blog/blog.f
 const { createAutosave } = await import("../src/features/blog/autosave.ts")
 const { asksTitle, changesSince, diffParts, missingItems, onlyInText, onShown } =
   await import("../src/features/blog/publication-format.ts")
-const { createTagInput, decided, publishInput, sendBackInput } =
+const { createTagInput, decided, publishInput, sendBackInput, tagSlug } =
   await import("../src/features/blog/publication.validation.ts")
 
 const ID = "00000000-0000-4000-8000-0000000000aa"
@@ -228,6 +228,17 @@ void test("the inputs refuse an empty note, a time without its offset and a two-
   assert.equal(publishInput.safeParse({ id: ID, revision: 1, at: "2026-05-04T18:00:00" }).success, false)
   assert.equal(publishInput.safeParse({ id: ID, revision: 1, at: "2026-05-04T18:00:00+02:00" }).success, true)
   assert.equal(createTagInput.safeParse({ slug: "guide", nameIt: "Gui\nde", nameEn: "Guides" }).success, false)
+})
+
+void test("a new tag's address always has the letter the backend asks for", () => {
+  assert.deepEqual(["Vita d’ateneo", "2026", "1".repeat(100), "!!!"].map(tagSlug), [
+    "vita-d-ateneo",
+    "tag-2026",
+    `tag-${"1".repeat(96)}`,
+    null,
+  ])
+  assert.equal(createTagInput.safeParse({ slug: "tag-2026", nameIt: "2026", nameEn: "2026" }).success, true)
+  assert.equal(createTagInput.safeParse({ slug: "2026", nameIt: "2026", nameEn: "2026" }).success, false)
 })
 
 void test("a refusal becomes an answer, and anything else is still thrown", async (t) => {

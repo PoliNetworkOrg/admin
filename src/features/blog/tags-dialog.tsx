@@ -16,11 +16,9 @@ import { appToast } from "@/components/shell"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { OwnWordsError } from "@/lib/errors"
-import { slugify } from "@/lib/slug"
 
-import { POST_LIMITS } from "./blog.validation"
 import { actionRefusalText } from "./publication-format"
-import { type Decided, PUBLICATION_LIMITS } from "./publication.validation"
+import { type Decided, PUBLICATION_LIMITS, tagSlug } from "./publication.validation"
 import { createPostTag, deletePostTag, updatePostTag } from "./tags.functions"
 import type { CountedTag } from "./types"
 
@@ -127,7 +125,7 @@ function TagForm({
   const [nameIt, setNameIt] = useState(tag?.nameIt ?? "")
   const [nameEn, setNameEn] = useState(tag?.nameEn ?? "")
   const id = useId()
-  const slug = slugify(nameIt, POST_LIMITS.slug)
+  const slug = tagSlug(nameIt)
 
   async function save() {
     const names = { nameIt, nameEn }

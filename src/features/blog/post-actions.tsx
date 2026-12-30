@@ -225,6 +225,18 @@ export function PostActions({
     void router.invalidate().catch((error) => console.error(error))
   }
 
+  /** Takes offline or cancels what the dialog said: a post that went online meanwhile is asked about again. */
+  async function withdrawPublication() {
+    if (!online) {
+      const fresh = await read({ data: { id: post.id } })
+      if (fresh?.publication?.online) {
+        await router.invalidate({ sync: true }).catch((error) => console.error(error))
+        throw new OwnWordsError("Intanto il post è andato online. Per toglierlo dal sito, conferma di nuovo.")
+      }
+    }
+    return unpublish({ data: { id: post.id } })
+  }
+
   function reveal(place: TextPlace) {
     close()
     onReveal(place)
@@ -359,7 +371,7 @@ export function PostActions({
         cancelLabel={online ? "Annulla" : "Lascia programmato"}
         onConfirm={async () => {
           const answer = await attempt(
-            () => unpublish({ data: { id: post.id } }),
+            withdrawPublication,
             online ? "Il post è ancora online. Riprova." : "Il post è ancora programmato. Riprova."
           )
           if (settled(answer)) await done(online ? "Post tolto dal sito" : "Programmazione annullata")
@@ -379,7 +391,7 @@ export function PostActions({
             appToast.success("Post eliminato")
             // Its text is gone with it: there is nothing left to save before leaving.
             await navigate({ to: "/dashboard/web/blog", ignoreBlocker: true })
-            await router.invalidate({ sync: true })
+            await router.invalidate({ sync: true }).catch((error) => console.error(error))
           }}
         />
       )}

@@ -56,7 +56,8 @@ export function PreviewLinkDialog({
       const answer = await revoke({ data: { id: post.id } })
       if (answer.status === "refused") return appToast.error(actionRefusalText(answer.reason))
       onRevoked()
-      await router.invalidate({ sync: true })
+      // A failure to read the post again is not one of the links, which are off.
+      await router.invalidate({ sync: true }).catch((error) => console.error(error))
       appToast.success(answer.revoked === 1 ? "Il link non funziona più" : "I link non funzionano più")
     } catch (error) {
       console.error(error)
