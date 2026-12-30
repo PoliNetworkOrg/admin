@@ -29,12 +29,13 @@ async function load(count: () => Promise<number>) {
   }
 }
 
-/** The counts that change without the user, from the bot or the website: live updates read them again. */
+/** The counts read again on their own: those the bot and the website change, and the posts, which the editor changes. */
 const LIVE_COUNTS = {
   // Reading reports needs the same permission as managing them.
   reports: getPendingGroupLinkReportsCount,
   // User reports and spam reviews; a message sent with a grant only asks to be looked at.
   moderation: getModerationPendingCount,
+  posts: getPostsToReviewCount,
 }
 
 export type LivePendingKey = keyof typeof LIVE_COUNTS
@@ -65,7 +66,7 @@ export function loadPendingCounts(permissions: readonly string[]): PendingCounts
       associationRequests: load(getPortalRequestsPendingCount),
     }),
     ...(can("projects:review") && { projectRequests: load(getProjectRequestsPendingCount) }),
-    ...(can() && canPublishPosts(permissions) && { posts: load(getPostsToReviewCount) }),
+    ...(can() && canPublishPosts(permissions) && { posts: load(LIVE_COUNTS.posts) }),
     ...(can("regulations:manage") && { drafts: load(getDraftsInApprovalCount) }),
     // Only the ones they can decide.
     ...(can() && canReviewSuggestions(permissions) && { groupSuggestions: load(getSuggestionsPendingCount) }),

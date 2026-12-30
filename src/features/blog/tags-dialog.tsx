@@ -35,7 +35,15 @@ async function decide(change: () => Promise<Decided>, failure = "Il tag non è s
 }
 
 /** The blog's tags in both languages, with how many posts have each: who manages the blog adds and changes them. */
-export function TagsDialog({ tags, onOpenChange }: { tags: CountedTag[]; onOpenChange: (open: boolean) => void }) {
+export function TagsDialog({
+  tags,
+  onOpenChange,
+  onDeleted,
+}: {
+  tags: CountedTag[]
+  onOpenChange: (open: boolean) => void
+  onDeleted: (id: number) => Promise<void>
+}) {
   const router = useRouter()
   const remove = useServerFn(deletePostTag)
   const [editing, setEditing] = useState<CountedTag | "new" | null>(null)
@@ -104,6 +112,7 @@ export function TagsDialog({ tags, onOpenChange }: { tags: CountedTag[]; onOpenC
         onConfirm={async () => {
           if (!deleting) return
           await decide(() => remove({ data: { id: deleting.id } }), "Il tag non è stato eliminato. Riprova.")
+          await onDeleted(deleting.id)
           await done("Tag eliminato")
         }}
       />

@@ -23,6 +23,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { formatMoment } from "@/features/association-portal/portal-dates"
 import { sameTypedName } from "@/features/association-portal/portal-form"
+import { useReloadPendingCount } from "@/features/dashboard/live-pending"
 import { OwnWordsError } from "@/lib/errors"
 
 import type { Autosave } from "./autosave"
@@ -71,6 +72,8 @@ export function PostActions({
   autosave,
   isUploading,
   accountUrl,
+  unsavedSlug,
+  onRefresh,
   onReveal,
   onBlocked,
 }: {
@@ -81,6 +84,10 @@ export function PostActions({
   /** An image isn't in the post yet: it would go out without it. Asked again at each step, since one can start late. */
   isUploading: () => boolean
   accountUrl: string
+  /** Written in the address field but not saved: the post doesn't go out with it. */
+  unsavedSlug: string | null
+  /** Reads the post again around the text on the page; false when it couldn't. */
+  onRefresh: () => Promise<boolean>
   onReveal: (place: TextPlace) => void
   /** The text couldn't be saved, or changed elsewhere: the page says why. */
   onBlocked: () => void
@@ -88,6 +95,7 @@ export function PostActions({
   const router = useRouter()
   const navigate = useNavigate()
   const canManage = useCan("web:posts:manage")
+  const reloadCount = useReloadPendingCount()
   const read = useServerFn(getPost)
   const readPublished = useServerFn(getPublishedPost)
   const requestReview = useServerFn(requestPostReview)
@@ -123,7 +131,11 @@ export function PostActions({
   /** The page reads the post again: a failure there is not one of the action, which is done. */
   async function done(message: string) {
     appToast.success(message)
-    await router.invalidate({ sync: true }).catch((error) => console.error(error))
+    // A list read ahead, by pointing at its link, is from before the action.
+    router.clearCache({ filter: (match) => match.routeId === "/dashboard/web/blog/" })
+    void reloadCount("posts")
+    if (!(await onRefresh()))
+      appToast.error("È fatto, ma qui il post non si è aggiornato. Quando il testo è salvato, ricarica la pagina.")
   }
 
   /** The answer of an action, once it is good; otherwise throws why not, or closes and shows what blocks the save. */
@@ -222,7 +234,7 @@ export function PostActions({
     const created = { url: answer.url, expiresAt: answer.expiresAt }
     setLink(created)
     // For the count of the links that work.
-    void router.invalidate().catch((error) => console.error(error))
+    void onRefresh()
     return created
   }
 
@@ -245,7 +257,7 @@ export function PostActions({
   function showLinks() {
     setOpen({ dialog: "link" })
     // For the links that work now, not when the page was opened.
-    void router.invalidate().catch((error) => console.error(error))
+    void onRefresh()
   }
 
   /** Takes offline or cancels what the dialog said: a post that went online meanwhile is asked about again. */
@@ -253,7 +265,7 @@ export function PostActions({
     if (!online) {
       const fresh = await read({ data: { id: post.id } })
       if (fresh?.publication?.online) {
-        await router.invalidate({ sync: true }).catch((error) => console.error(error))
+        await onRefresh()
         throw new OwnWordsError("Intanto il post è andato online. Per toglierlo dal sito, conferma di nuovo.")
       }
     }
@@ -275,7 +287,7 @@ export function PostActions({
     if (!asksTitle(post, canManage)) {
       const fresh = await read({ data: { id: post.id } })
       if (fresh && asksTitle(fresh, canManage)) {
-        await router.invalidate({ sync: true }).catch((error) => console.error(error))
+        await onRefresh()
         throw new OwnWordsError("Intanto il post è cambiato, e ora per eliminarlo serve scriverne il titolo.")
       }
     }
@@ -366,6 +378,7 @@ export function PostActions({
         <PublishDialog
           reviewed={open.reviewed}
           accountUrl={accountUrl}
+          unsavedSlug={unsavedSlug}
           onOpenChange={close}
           onReveal={reveal}
           onPublish={(at) => publishReviewed(open.reviewed.post.revision, at)}
@@ -440,7 +453,10 @@ export function PostActions({
           link={workingLink()}
           onOpenChange={close}
           onCreate={previewLink}
-          onRevoked={() => setLink(null)}
+          onRevoked={(message) => {
+            setLink(null)
+            return done(message)
+          }}
         />
       )}
     </>

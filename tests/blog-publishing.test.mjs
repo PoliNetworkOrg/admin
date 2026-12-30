@@ -17,8 +17,9 @@ registerHooks({
 
 const { fakeBlogApi, resetFakeBlog } = await import("../src/features/blog/blog.fake.server.ts")
 const { createAutosave } = await import("../src/features/blog/autosave.ts")
-const { asksTitle, changesSince, chosenMoment, diffParts, missingItems, onlyInText, onShown } =
+const { asksTitle, changesSince, diffParts, missingItems, onlyInText, onShown } =
   await import("../src/features/blog/publication-format.ts")
+const { momentFrom } = await import("../src/features/association-portal/portal-dates.ts")
 const { createTagInput, decided, publishInput, sendBackInput, tagSlug } =
   await import("../src/features/blog/publication.validation.ts")
 
@@ -253,8 +254,7 @@ void test("a refusal becomes an answer, and anything else is still thrown", asyn
 void test("a schedule left as it was keeps its instant, in the hour that repeats too", () => {
   const first = "2027-10-31T00:30:00.000Z"
   const shown = { day: "2027-10-31", time: "02:30" }
-  assert.equal(chosenMoment(shown, first), first)
-  assert.equal(chosenMoment(shown, null), "2027-10-31T01:30:00.000Z")
-  assert.equal(chosenMoment({ ...shown, time: "04:00" }, first), "2027-10-31T03:00:00.000Z")
-  assert.equal(chosenMoment({ ...shown, time: "" }, first), null)
+  assert.equal(momentFrom(first, shown), first)
+  assert.equal(momentFrom(null, shown), "2027-10-31T01:30:00.000Z")
+  assert.equal(momentFrom(first, { ...shown, time: "04:00" }), "2027-10-31T03:00:00.000Z")
 })

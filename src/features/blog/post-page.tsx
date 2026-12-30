@@ -1,5 +1,5 @@
 import { Tabs } from "@base-ui/react/tabs"
-import { useBlocker, useRouter } from "@tanstack/react-router"
+import { useBlocker } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
 import { Check, CircleAlert, CloudOff, PencilLine } from "lucide-react"
 import { type ReactNode, type Ref, useId, useImperativeHandle, useRef, useState } from "react"
@@ -68,7 +68,8 @@ const LEAVE_WAIT_MS = 2_000
 
 /**
  * Web › Blog › a post: its texts in both languages, address and tags. The draft saves itself; reloading after someone
- * else's change starts a new editor from their text.
+ * else's change starts a new editor from their text. Nothing here may invalidate the router: when that can't read the
+ * dashboard again, its error page takes the place of the editor and of the text that isn't saved.
  */
 export function PostPage(props: { post: PostDetail; tags: PostTag[]; accountUrl: string }) {
   const read = useServerFn(getPost)
@@ -77,16 +78,39 @@ export function PostPage(props: { post: PostDetail; tags: PostTag[]; accountUrl:
   const [reloaded, setReloaded] = useState<{ loaded: PostDetail; post: PostDetail } | null>(null)
   const post = reloaded?.loaded === props.post ? reloaded.post : props.post
 
-  /** The editor, with its text, goes only once the new one has arrived; false when the post is no longer there. */
-  async function reload() {
+  /** Reads can answer out of order: one that started before what is shown is older than it. */
+  const reads = useRef({ started: 0, shown: 0 })
+
+  /** False when the post is no longer there. */
+  async function readAgain() {
+    const started = ++reads.current.started
     const next = await read({ data: { id: props.post.id }, signal: AbortSignal.timeout(RELOAD_TIMEOUT_MS) })
     if (!next) return false
-    setReloaded({ loaded: props.post, post: next })
+    if (started > reads.current.shown) {
+      reads.current.shown = started
+      setReloaded({ loaded: props.post, post: next })
+    }
+    return true
+  }
+
+  /** The editor, with its text, goes only once the new one has arrived; false when the post is no longer there. */
+  async function reload() {
+    if (!(await readAgain())) return false
     setGeneration((current) => current + 1)
     return true
   }
 
-  return <PostEditor key={generation} {...props} post={post} onReload={reload} />
+  /** What is around the text, after an action: the editor and its text stay, also when it fails, which is false. */
+  async function refresh() {
+    try {
+      return await readAgain()
+    } catch (error) {
+      console.error(error)
+      return false
+    }
+  }
+
+  return <PostEditor key={generation} {...props} post={post} onReload={reload} onRefresh={refresh} />
 }
 
 function PostEditor({
@@ -94,14 +118,17 @@ function PostEditor({
   tags,
   accountUrl,
   onReload,
+  onRefresh,
 }: {
   post: PostDetail
   tags: PostTag[]
   accountUrl: string
   onReload: () => Promise<boolean>
+  onRefresh: () => Promise<boolean>
 }) {
   const { autosave, snapshot } = useAutosave(post)
   const images = usePostImages(post)
+  const address = useAddress(post)
   const [draft, setDraft] = useState(post.draft)
   // An upload ends whenever it does: its change goes on the draft of then, not of the render it started in.
   const latest = useRef(post.draft)
@@ -159,6 +186,8 @@ function PostEditor({
               autosave={autosave}
               isUploading={() => images.getSnapshot().isUploading}
               accountUrl={accountUrl}
+              unsavedSlug={address.unsaved}
+              onRefresh={onRefresh}
               onReveal={revealText}
               onBlocked={() => alert.current?.scrollIntoView({ block: "center" })}
             />
@@ -247,7 +276,14 @@ function PostEditor({
           />
           <SectionCard title="Indirizzo e tag">
             <div className="grid gap-5 shell:grid-cols-2">
-              <SlugField id={`${id}-slug`} post={post} titleIt={draft.titleIt} autosave={autosave} />
+              <SlugField
+                id={`${id}-slug`}
+                post={post}
+                titleIt={draft.titleIt}
+                autosave={autosave}
+                address={address}
+                onRefresh={onRefresh}
+              />
               <FormField
                 label="Tag"
                 htmlFor={`${id}-tags`}
@@ -634,26 +670,10 @@ function LanguagePanel({
   )
 }
 
-/** The post's address on the website: set on its own, not with the draft, since another post may already have it. */
-function SlugField({
-  id,
-  post,
-  titleIt,
-  autosave,
-}: {
-  id: string
-  post: PostDetail
-  titleIt: string
-  autosave: ReturnType<typeof useAutosave>["autosave"]
-}) {
-  const router = useRouter()
-  const setSlug = useServerFn(setPostSlug)
-  const read = useServerFn(getPost)
-  const unlessPrivate = useUnlessPrivate()
+/** The address as saved and as written in its field, which publishing doesn't save. */
+function useAddress(post: PostDetail) {
   const [saved, setSaved] = useState(post.slug)
   const [value, setValue] = useState(post.slug ?? "")
-  const [error, setError] = useState<string | null>(null)
-  const [pending, setPending] = useState(false)
   // Publishing a post without an address gives it the suggested one.
   const [loaded, setLoaded] = useState(post.slug)
   if (post.slug !== loaded) {
@@ -662,6 +682,31 @@ function SlugField({
     // One being written stays.
     if (value.trim() === (saved ?? "")) setValue(post.slug ?? "")
   }
+  const written = value.trim()
+  return { saved, setSaved, value, setValue, unsaved: written && written !== saved ? written : null }
+}
+
+/** The post's address on the website: set on its own, not with the draft, since another post may already have it. */
+function SlugField({
+  id,
+  post,
+  titleIt,
+  autosave,
+  address: { saved, setSaved, value, setValue },
+  onRefresh,
+}: {
+  id: string
+  post: PostDetail
+  titleIt: string
+  autosave: ReturnType<typeof useAutosave>["autosave"]
+  address: ReturnType<typeof useAddress>
+  onRefresh: () => Promise<boolean>
+}) {
+  const setSlug = useServerFn(setPostSlug)
+  const read = useServerFn(getPost)
+  const unlessPrivate = useUnlessPrivate()
+  const [error, setError] = useState<string | null>(null)
+  const [pending, setPending] = useState(false)
   const slug = value.trim()
   // The backend's suggestion avoids the addresses already taken, for the title it was made from.
   const suggestion = (titleIt === post.draft.titleIt && post.suggestedSlug) || slugFromTitle(titleIt)
@@ -680,7 +725,7 @@ function SlugField({
         setValue(next)
         appToast.success("Indirizzo salvato")
         // The links to the post are made of it.
-        if (post.publication) void router.invalidate().catch((error) => console.error(error))
+        if (post.publication) void onRefresh()
       } else if (answer?.status === "refused") {
         setError(refusalText(answer.reason))
         // The title's own address is another post's: the backend knows the next free one.

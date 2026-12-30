@@ -242,7 +242,17 @@ export function BlogPage({
           }
         />
       </PageContent>
-      {managingTags && <TagsDialog tags={tags} onOpenChange={setManagingTags} />}
+      {managingTags && (
+        <TagsDialog
+          tags={tags}
+          onOpenChange={setManagingTags}
+          onDeleted={async (id) => {
+            // Left in the filter it would match nothing, without a name to say so.
+            if (id === filters.tag)
+              await navigate({ search: (prev) => ({ ...prev, tag: undefined, page: undefined }), replace: true })
+          }}
+        />
+      )}
     </>
   )
 }

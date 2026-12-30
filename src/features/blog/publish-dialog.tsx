@@ -9,13 +9,13 @@ import {
   RadioCardGroup,
   Sensitive,
 } from "@/components/primitives"
-import { formatMoment, formatMomentWithOffset, romeParts } from "@/features/association-portal/portal-dates"
+import { formatMoment, formatMomentWithOffset, momentFrom, romeParts } from "@/features/association-portal/portal-dates"
 import { momentError, MomentFields } from "@/features/association-portal/portal-moment-fields"
 
 import { LANGUAGE_LABELS } from "./blog-format"
 import { PostAddress } from "./post-title"
 import { PublicationDiff } from "./publication-diff"
-import { chosenMoment, type MissingItem, missingItems, type TextPlace } from "./publication-format"
+import { type MissingItem, missingItems, type TextPlace } from "./publication-format"
 import { LANGUAGES, type PostDetail, type PublishedContent } from "./types"
 
 /** The saved post as it was read when the dialog opened: what the person looks at is what goes online. */
@@ -52,12 +52,15 @@ export function MissingList({ items, onReveal }: { items: MissingItem[]; onRevea
 export function PublishDialog({
   reviewed: { post, published },
   accountUrl,
+  unsavedSlug,
   onOpenChange,
   onReveal,
   onPublish,
 }: {
   reviewed: Reviewed
   accountUrl: string
+  /** Written in the address field but not saved. */
+  unsavedSlug: string | null
   onOpenChange: (open: boolean) => void
   onReveal: (place: TextPlace) => void
   /** `at` is missing for now. Throws why not. */
@@ -71,7 +74,7 @@ export function PublishDialog({
   const items = missingItems(post)
   const slug = post.slug ?? post.suggestedSlug
   const later = !online && when === "later"
-  const at = later ? chosenMoment(moment, scheduledAt) : null
+  const at = later && moment.day && moment.time ? momentFrom(scheduledAt, moment) : null
   const changed = Boolean(post.publication?.hasChanges)
 
   async function submit() {
@@ -101,7 +104,8 @@ export function PublishDialog({
       // Nothing written here is worth asking about.
       dirty={false}
       submitLabel={submitLabel}
-      canSubmit={items.length === 0 && post.author.name !== null}
+      // Without a name it can still be tried: the one read here may be a minute old, and the backend reads it again.
+      canSubmit={items.length === 0}
       onSubmit={submit}
       error={error}
     >
@@ -119,11 +123,21 @@ export function PublishDialog({
               <a href={accountUrl} target="_blank" rel="noreferrer" className={inlineLink}>
                 Aggiungilo
               </a>
-              , poi riapri questa finestra.
+              , poi torna qui e conferma.
             </>
           ) : (
             "L’autore non ha un nome in PoliNetwork Auth, e un post non può uscire senza: chiedigli di aggiungerlo."
           )}
+        </InlineAlert>
+      )}
+      {unsavedSlug && (
+        <InlineAlert tone="warning">
+          <strong className="font-semibold">L’indirizzo che hai scritto non è salvato</strong>: il post non uscirà su{" "}
+          <span className="wrap-anywhere">
+            {/* Not public, whatever the post is. */}
+            <PostAddress slug={unsavedSlug} post={{ state: "draft" }} />
+          </span>
+          , ma su quello qui sotto. Per usare il tuo, chiudi e salvalo prima.
         </InlineAlert>
       )}
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[13px]">

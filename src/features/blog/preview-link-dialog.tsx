@@ -1,4 +1,3 @@
-import { useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
 import { useId, useState } from "react"
 
@@ -28,9 +27,9 @@ export function PreviewLinkDialog({
   onOpenChange: (open: boolean) => void
   /** The link to share, of the saved text; null when that couldn't be saved. Throws why not. */
   onCreate: () => Promise<PreviewLink | null>
-  onRevoked: () => void
+  /** Says it and reads again how many links there are. */
+  onRevoked: (message: string) => Promise<void>
 }) {
-  const router = useRouter()
   const revoke = useServerFn(revokePostPreviewLinks)
   const [revoking, setRevoking] = useState(false)
   const [notCopied, setNotCopied] = useState(false)
@@ -55,10 +54,8 @@ export function PreviewLinkDialog({
     try {
       const answer = await revoke({ data: { id: post.id } })
       if (answer.status === "refused") return appToast.error(actionRefusalText(answer.reason))
-      onRevoked()
-      // A failure to read the post again is not one of the links, which are off.
-      await router.invalidate({ sync: true }).catch((error) => console.error(error))
-      appToast.success(answer.revoked === 1 ? "Il link non funziona più" : "I link non funzionano più")
+      setNotCopied(false)
+      await onRevoked(answer.revoked === 1 ? "Il link non funziona più" : "I link non funzionano più")
     } catch (error) {
       console.error(error)
       appToast.error("I link non sono stati disattivati. Riprova.")

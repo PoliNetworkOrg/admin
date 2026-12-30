@@ -1,6 +1,5 @@
 import { diffWordsWithSpace } from "diff"
 
-import { romeMoment, romeParts } from "@/features/association-portal/portal-dates"
 import { OwnWordsError } from "@/lib/errors"
 
 import type { Autosave } from "./autosave"
@@ -150,16 +149,6 @@ export function diffParts(before: string, after: string): DiffPart[] {
       { kind: "same" as const, text: tail },
     ].filter(({ text }) => text)
   })
-}
-
-/**
- * The instant of a day and time in Rome; null until both are there. Left as they were they keep the scheduled one: in
- * the hour that repeats when clocks go back they name two, and the first can only be scheduled elsewhere.
- */
-export function chosenMoment({ day, time }: { day: string; time: string }, scheduledAt: string | null) {
-  if (!day || !time) return null
-  const scheduled = romeParts(scheduledAt)
-  return scheduledAt && scheduled.day === day && scheduled.time === time ? scheduledAt : romeMoment(day, time)
 }
 
 /**
