@@ -124,14 +124,22 @@ function TagForm({
   const update = useServerFn(updatePostTag)
   const [nameIt, setNameIt] = useState(tag?.nameIt ?? "")
   const [nameEn, setNameEn] = useState(tag?.nameEn ?? "")
+  const [error, setError] = useState<string | null>(null)
   const id = useId()
   const slug = tagSlug(nameIt)
 
   async function save() {
     const names = { nameIt, nameEn }
-    if (tag) await decide(() => update({ data: { id: tag.id, ...names } }))
-    else if (!slug) throw new OwnWordsError("Il nome italiano deve avere almeno una lettera o un numero.")
-    else await decide(() => create({ data: { slug, ...names } }))
+    setError(null)
+    if (!tag && !slug) return setError("Il nome italiano deve avere almeno una lettera o un numero.")
+    try {
+      if (tag) await decide(() => update({ data: { id: tag.id, ...names } }))
+      else if (slug) await decide(() => create({ data: { slug, ...names } }))
+    } catch (caught) {
+      console.error(caught)
+      if (!(caught instanceof OwnWordsError)) throw caught
+      return setError(caught.message)
+    }
     onOpenChange(false)
     await onSaved()
   }
@@ -154,6 +162,7 @@ function TagForm({
       submitLabel={tag ? "Salva" : "Crea tag"}
       canSubmit={nameIt.trim() !== "" && nameEn.trim() !== ""}
       onSubmit={save}
+      error={error}
     >
       {fields.map(({ lang, label, value, set }) => (
         <FormField key={lang} label={label} htmlFor={`${id}-${lang}`}>
@@ -164,7 +173,10 @@ function TagForm({
             maxLength={PUBLICATION_LIMITS.tagName}
             autoComplete="off"
             className={fieldControl}
-            onChange={(event) => set(event.target.value)}
+            onChange={(event) => {
+              set(event.target.value)
+              setError(null)
+            }}
           />
         </FormField>
       ))}

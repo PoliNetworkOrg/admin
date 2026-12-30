@@ -9,13 +9,13 @@ import {
   RadioCardGroup,
   Sensitive,
 } from "@/components/primitives"
-import { formatMoment, formatMomentWithOffset, romeMoment, romeParts } from "@/features/association-portal/portal-dates"
+import { formatMoment, formatMomentWithOffset, romeParts } from "@/features/association-portal/portal-dates"
 import { momentError, MomentFields } from "@/features/association-portal/portal-moment-fields"
 
 import { LANGUAGE_LABELS } from "./blog-format"
 import { PostAddress } from "./post-title"
 import { PublicationDiff } from "./publication-diff"
-import { type MissingItem, missingItems, type TextPlace } from "./publication-format"
+import { chosenMoment, type MissingItem, missingItems, type TextPlace } from "./publication-format"
 import { LANGUAGES, type PostDetail, type PublishedContent } from "./types"
 
 /** The saved post as it was read when the dialog opened: what the person looks at is what goes online. */
@@ -71,7 +71,7 @@ export function PublishDialog({
   const items = missingItems(post)
   const slug = post.slug ?? post.suggestedSlug
   const later = !online && when === "later"
-  const at = later && moment.day && moment.time ? romeMoment(moment.day, moment.time) : null
+  const at = later ? chosenMoment(moment, scheduledAt) : null
   const changed = Boolean(post.publication?.hasChanges)
 
   async function submit() {

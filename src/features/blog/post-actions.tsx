@@ -69,7 +69,7 @@ export function PostActions({
   post,
   changed,
   autosave,
-  uploading,
+  isUploading,
   accountUrl,
   onReveal,
   onBlocked,
@@ -78,8 +78,8 @@ export function PostActions({
   /** The draft has something that isn't published nor scheduled. */
   changed: boolean
   autosave: Autosave<PostDraft>
-  /** An image isn't in the post yet: it would go out without it. */
-  uploading: boolean
+  /** An image isn't in the post yet: it would go out without it. Asked again at each step, since one can start late. */
+  isUploading: () => boolean
   accountUrl: string
   onReveal: (place: TextPlace) => void
   /** The text couldn't be saved, or changed elsewhere: the page says why. */
@@ -102,6 +102,9 @@ export function PostActions({
   /** Made on this page and still working: the backend keeps a few per post, so each preview doesn't need its own. */
   const [link, setLink] = useState<PreviewLink | null>(null)
 
+  /** The request whose text is on the page: reading the post again brings a newer request here, but not its text. */
+  const [shownRequest] = useState(post.reviewRequestedAt)
+
   const inReview = post.reviewRequestedAt !== null
   const { publication, can } = post
   const online = publication?.online ?? false
@@ -109,7 +112,7 @@ export function PostActions({
   const canRequest = can.edit && (post.mine || !can.publish)
   const close = () => setOpen(null)
   // Someone else may have turned the links off since.
-  const working = link && post.previewLinks > 0 && Date.parse(link.expiresAt) > Date.now() ? link : null
+  const workingLink = () => (link && post.previewLinks > 0 && Date.parse(link.expiresAt) > Date.now() ? link : null)
 
   /** The page reads the post again: a failure there is not one of the action, which is done. */
   async function done(message: string) {
@@ -126,11 +129,16 @@ export function PostActions({
     return false
   }
 
+  function checkUploads() {
+    if (isUploading())
+      throw new OwnWordsError("Un’immagine si sta ancora caricando: aspetta che sia nel post, o annullala.")
+  }
+
   /** Opens a decision on the stored text, saved first and read again: never on one that changed elsewhere. */
   async function review(dialog: "publish" | "review") {
-    if (uploading) return appToast.error("Un’immagine si sta ancora caricando: aspetta che sia nel post, o annullala.")
     setPending(dialog)
     try {
+      checkUploads()
       const answer = await autosave.withSaved(async (revision, signal) => {
         const request = { data: { id: post.id }, signal }
         const [fresh, published] = await Promise.all([read(request), readPublished(request)])
@@ -152,7 +160,11 @@ export function PostActions({
 
   async function askReview(revision: number) {
     const answer = await attempt(
-      () => onShown(autosave, revision, (signal) => requestReview({ data: { id: post.id, revision }, signal })),
+      () =>
+        onShown(autosave, revision, (signal) => {
+          checkUploads()
+          return requestReview({ data: { id: post.id, revision }, signal })
+        }),
       "La richiesta non è partita. Riprova."
     )
     if (!settled(answer)) return
@@ -175,7 +187,11 @@ export function PostActions({
 
   async function publishReviewed(revision: number, at?: string) {
     const answer = await attempt(
-      () => onShown(autosave, revision, (signal) => publish({ data: { id: post.id, revision, at }, signal })),
+      () =>
+        onShown(autosave, revision, (signal) => {
+          checkUploads()
+          return publish({ data: { id: post.id, revision, at }, signal })
+        }),
       "Il post non è stato pubblicato. Riprova."
     )
     if (!settled(answer)) return
@@ -190,6 +206,7 @@ export function PostActions({
       onBlocked()
       return null
     }
+    const working = workingLink()
     if (working) return working
     const answer = await attempt(
       () => createLink({ data: { id: post.id } }),
@@ -235,6 +252,28 @@ export function PostActions({
       }
     }
     return unpublish({ data: { id: post.id } })
+  }
+
+  /** Sends back the request that was read: the author may have withdrawn it and asked again for another text. */
+  async function sendBackShown(note: string) {
+    const fresh = await read({ data: { id: post.id } })
+    if (fresh?.reviewRequestedAt && fresh.reviewRequestedAt !== shownRequest)
+      throw new OwnWordsError(
+        "Intanto l’autore ha chiesto un’altra revisione. Copia la nota, ricarica la pagina e rileggi il post."
+      )
+    return sendBack({ data: { id: post.id, note } })
+  }
+
+  /** Deletes without the title only what still doesn't need it: a post published meanwhile is asked about again. */
+  async function deleteShown() {
+    if (!asksTitle(post, canManage)) {
+      const fresh = await read({ data: { id: post.id } })
+      if (fresh && asksTitle(fresh, canManage)) {
+        await router.invalidate({ sync: true }).catch((error) => console.error(error))
+        throw new OwnWordsError("Intanto il post è cambiato, e ora per eliminarlo serve scriverne il titolo.")
+      }
+    }
+    return remove({ data: { id: post.id } })
   }
 
   function reveal(place: TextPlace) {
@@ -348,10 +387,7 @@ export function PostActions({
         <SendBackDialog
           onOpenChange={close}
           onSend={async (note) => {
-            const answer = await attempt(
-              () => sendBack({ data: { id: post.id, note } }),
-              "Il post non è stato rimandato. Riprova."
-            )
+            const answer = await attempt(() => sendBackShown(note), "Il post non è stato rimandato. Riprova.")
             if (!settled(answer)) return
             close()
             await done("Post rimandato all’autore")
@@ -383,10 +419,7 @@ export function PostActions({
           typed={asksTitle(post, canManage)}
           onOpenChange={close}
           onDelete={async () => {
-            const answer = await attempt(
-              () => remove({ data: { id: post.id } }),
-              "Il post non è stato eliminato. Riprova."
-            )
+            const answer = await attempt(deleteShown, "Il post non è stato eliminato. Riprova.")
             if (answer.status === "refused") throw new OwnWordsError(actionRefusalText(answer.reason))
             appToast.success("Post eliminato")
             // Its text is gone with it: there is nothing left to save before leaving.
@@ -398,7 +431,7 @@ export function PostActions({
       {open?.dialog === "link" && (
         <PreviewLinkDialog
           post={post}
-          link={working}
+          link={workingLink()}
           onOpenChange={close}
           onCreate={previewLink}
           onRevoked={() => setLink(null)}

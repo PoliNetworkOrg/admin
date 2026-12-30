@@ -57,7 +57,7 @@ import { PublicationNotices } from "./publication-notices"
 import { TagPicker } from "./tag-picker"
 import { type Language, LANGUAGES, type PostDetail, type PostDraft, type PostTag } from "./types"
 import { useAutosave } from "./use-autosave"
-import { usePostImages, usePostImagesSnapshot } from "./use-post-images"
+import { usePostImages } from "./use-post-images"
 import { usePreviewSource } from "./use-preview-source"
 import { useTextImages } from "./use-text-images"
 
@@ -102,7 +102,6 @@ function PostEditor({
 }) {
   const { autosave, snapshot } = useAutosave(post)
   const images = usePostImages(post)
-  const { isUploading } = usePostImagesSnapshot(images)
   const [draft, setDraft] = useState(post.draft)
   // An upload ends whenever it does: its change goes on the draft of then, not of the render it started in.
   const latest = useRef(post.draft)
@@ -158,7 +157,7 @@ function PostEditor({
               post={post}
               changed={changed}
               autosave={autosave}
-              uploading={isUploading}
+              isUploading={() => images.getSnapshot().isUploading}
               accountUrl={accountUrl}
               onReveal={revealText}
               onBlocked={() => alert.current?.scrollIntoView({ block: "center" })}
@@ -660,7 +659,8 @@ function SlugField({
   if (post.slug !== loaded) {
     setLoaded(post.slug)
     setSaved(post.slug)
-    setValue(post.slug ?? "")
+    // One being written stays.
+    if (value.trim() === (saved ?? "")) setValue(post.slug ?? "")
   }
   const slug = value.trim()
   // The backend's suggestion avoids the addresses already taken, for the title it was made from.
