@@ -25,11 +25,11 @@ import type { CountedTag } from "./types"
 const usage = (posts: number) =>
   posts === 0 ? "Nessun post" : posts === 1 ? "1 post" : `${posts.toLocaleString("it-IT")} post`
 
-/** Throws why a tag wasn't changed, in the dashboard's words. */
-async function decide(change: () => Promise<Decided>) {
+/** Throws why a tag wasn't changed, in the dashboard's words: `failure` when it isn't known. */
+async function decide(change: () => Promise<Decided>, failure = "Il tag non è stato salvato. Riprova.") {
   const answer = await change().catch((error) => {
     console.error(error)
-    throw new OwnWordsError("Il tag non è stato salvato. Riprova.")
+    throw new OwnWordsError(failure)
   })
   if (answer.status === "refused") throw new OwnWordsError(actionRefusalText(answer.reason))
 }
@@ -103,7 +103,7 @@ export function TagsDialog({ tags, onOpenChange }: { tags: CountedTag[]; onOpenC
         cancelLabel="Annulla"
         onConfirm={async () => {
           if (!deleting) return
-          await decide(() => remove({ data: { id: deleting.id } }))
+          await decide(() => remove({ data: { id: deleting.id } }), "Il tag non è stato eliminato. Riprova.")
           await done("Tag eliminato")
         }}
       />
