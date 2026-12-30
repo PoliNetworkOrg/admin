@@ -1,8 +1,13 @@
-import { isTooComplex } from "./markdown-rules"
+import type { Nodes } from "mdast"
+import { fromMarkdown } from "mdast-util-from-markdown"
+import { gfmFromMarkdown } from "mdast-util-gfm"
+import { gfm } from "micromark-extension-gfm"
+
+import { imageId, isTooComplex } from "./markdown-rules"
 
 /**
  * The images in a body's Markdown, `![alternative text](image:123 "caption")`, found in the source so the editor can
- * change them in place. The backend's parser has the last word on what can be published.
+ * change them in place.
  */
 export type BodyImage = {
   /** Where its Markdown starts and ends in the text. */
@@ -15,41 +20,51 @@ export type BodyImage = {
   caption: string
 }
 
-const IMAGE =
-  /(?<!\\)!\[((?:\\.|\[(?:\\.|[^[\]\\])*\]|[^[\]\\])*)\]\(\s*<?image:([1-9]\d{0,9})>?(?:\s+("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^()\\])*\)))?\s*\)/dgs
-const INLINE_CODE = /(?<![\\`])(`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?(?<!`)\1(?!`)/g
+/**
+ * A few texts' images: the editor, the tab and the page ask for the same text on every key, in both languages, and
+ * reading a long one takes milliseconds.
+ */
+const RECENT = 4
+const recent = new Map<string, BodyImage[]>()
 
-/** The same text with its code blanked, so every position stays the same. */
-function withoutCode(source: string) {
-  let fence = ""
-  const lines = source.split("\n").map((text) => {
-    const mark = /^[ \t>]*(?:[-+*][ \t]+|\d{1,9}[.)][ \t]+)?(`{3,}|~{3,})(.*)$/.exec(text)
-    const wasInside = fence !== ""
-    if (mark?.[1]) {
-      if (!wasInside) fence = mark[1]
-      else if (mark[1].startsWith(fence) && !mark[2]?.trim()) fence = ""
-    }
-    return wasInside || fence ? " ".repeat(text.length) : text
-  })
-  return lines.join("\n").replace(INLINE_CODE, (code) => code.replace(/[^\n]/g, " "))
+export function bodyImages(source: string): readonly BodyImage[] {
+  const images = recent.get(source) ?? readImages(source)
+  // Last again, so that the text not being typed in stays.
+  recent.delete(source)
+  recent.set(source, images)
+  for (const oldest of recent.keys()) {
+    if (recent.size <= RECENT) break
+    recent.delete(oldest)
+  }
+  return images
 }
 
-const unescaped = (text: string) => text.replace(/\\([!-/:-@[-`{-~])/g, "$1").replace(/\s+/g, " ")
-
-export function bodyImages(source: string): BodyImage[] {
-  if (!source.includes("](") || isTooComplex(source)) return []
-  return [...withoutCode(source).matchAll(IMAGE)].map((match) => {
-    // From the source: a pair of backticks in its texts is blank here, but it isn't code around the image.
-    const textAt = (group: number) => source.slice(...(match.indices?.[group] ?? [0, 0]))
-    return {
-      from: match.index,
-      to: match.index + match[0].length,
-      line: source.slice(0, match.index).split("\n").length,
-      id: Number(match[2]),
-      alt: unescaped(textAt(1)).trim(),
-      caption: unescaped(textAt(3).slice(1, -1)).trim(),
+/** Read as the backend and the preview do (CommonMark and GFM), so they all agree on which ones there are. */
+function readImages(source: string) {
+  if (!source.includes("![") || isTooComplex(source)) return []
+  const images: BodyImage[] = []
+  // The parser leaves out a byte order mark, pasted from a file, and counts from after it.
+  const skipped = source.startsWith("\uFEFF") ? 1 : 0
+  // A stack rather than recursion, as in the backend.
+  const nodes: Nodes[] = [fromMarkdown(source, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] })]
+  for (let node = nodes.pop(); node; node = nodes.pop()) {
+    const { start, end } = node.position ?? {}
+    if (node.type === "image" && start?.offset !== undefined && end?.offset !== undefined) {
+      const id = imageId(node.url)
+      if (id !== null)
+        images.push({
+          from: start.offset + skipped,
+          to: end.offset + skipped,
+          line: start.line,
+          id,
+          alt: oneLine(node.alt ?? ""),
+          caption: oneLine(node.title ?? ""),
+        })
     }
-  })
+    // Reversed, so that they are read in the order of the text.
+    if ("children" in node) nodes.push(...node.children.toReversed())
+  }
+  return images
 }
 
 const oneLine = (text: string) => text.trim().replace(/\s+/g, " ")

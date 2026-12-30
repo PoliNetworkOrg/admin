@@ -80,9 +80,10 @@ export function MarkdownToolbar({
   const modifier = useModifierKey()
   return (
     <Toolbar.Root aria-label={label} className="flex items-start gap-0.5 border-b border-(--pn-line) px-1.5 py-1">
-      <div className="min-w-0 flex-1 overflow-hidden">
+      {/* The padding is room for the focus ring, which would be cut off too. */}
+      <div className="-m-1 min-w-0 flex-1 overflow-hidden p-1">
         {/* A group's separator is on its left, cut off at the start of every row. */}
-        <div className="-ml-3 flex flex-wrap gap-y-0.5">
+        <div className="-ml-2.75 flex flex-wrap gap-y-0.5">
           {actions.map((group) => (
             <Toolbar.Group key={group[0]?.id} className="flex items-center gap-0.5">
               <Toolbar.Separator className="mx-1 h-5 w-px bg-(--pn-line)" />
