@@ -39,12 +39,16 @@ abstract class ImageWidget extends WidgetType {
 }
 
 class PendingWidget extends ImageWidget {
-  constructor(readonly image: PendingImage) {
+  constructor(
+    readonly image: PendingImage,
+    readonly label: string
+  ) {
     super()
   }
 
   override eq(other: PendingWidget) {
-    return other.image.key === this.image.key && other.image.state === this.image.state
+    const { image, label } = other
+    return image.key === this.image.key && image.state === this.image.state && label === this.label
   }
 
   override toDOM(view: EditorView) {
@@ -61,7 +65,6 @@ class PendingWidget extends ImageWidget {
     if (!failed) {
       const bar = element("progress", `mt-1.5 block w-full ${UPLOAD_BAR}`)
       bar.max = 1
-      bar.setAttribute("aria-label", `Caricamento di ${name}`)
       texts.append(bar)
     }
     const buttons = element("span", "flex shrink-0 gap-2")
@@ -94,6 +97,7 @@ class PendingWidget extends ImageWidget {
     const bar = dom.querySelector("progress")
     const status = bar?.previousElementSibling
     if (!bar || !status || state.status === "failed") return false
+    bar.setAttribute("aria-label", this.label)
     status.textContent = uploadText(state)
     // Without a value the bar shows it can't tell how long.
     if (state.status === "sending" && state.progress < 1) bar.value = state.progress
@@ -108,14 +112,17 @@ class ImageCard extends ImageWidget {
     readonly image: BodyImage,
     readonly nth: number,
     readonly file: PostImage,
+    /** Of the button that opens its texts. */
+    readonly label: string,
     readonly onDescribe: Options["onDescribe"]
   ) {
     super()
   }
 
-  override eq({ image, nth }: ImageCard) {
+  override eq({ image, nth, label }: ImageCard) {
     const { id, alt, caption } = this.image
-    return image.id === id && nth === this.nth && image.alt === alt && image.caption === caption
+    const isSame = image.id === id && image.alt === alt && image.caption === caption
+    return isSame && nth === this.nth && label === this.label
   }
 
   override toDOM(view: EditorView) {
@@ -137,22 +144,21 @@ class ImageCard extends ImageWidget {
     const { onDescribe } = this
     if (onDescribe) {
       const describe = button(alt ? "Modifica" : "Descrivi", () => onDescribe(view, { id, nth: this.nth }))
-      describe.setAttribute("aria-label", alt ? `Modifica la descrizione: ${alt}` : "Descrivi l’immagine")
+      describe.setAttribute("aria-label", this.label)
       dom.firstElementChild?.append(describe)
     }
     return dom
   }
 }
 
-function pendingDecorations(state: EditorState): DecorationSet {
+function pendingDecorations(state: EditorState, unlessPrivate: Options["unlessPrivate"]): DecorationSet {
   return Decoration.set(
     state.field(pendingImages).map((image) => {
       const line = state.doc.lineAt(image.pos)
       // Over the line it starts, or under the one it ends.
       const isAbove = image.pos === line.from
-      return Decoration.widget({ widget: new PendingWidget(image), block: true, side: isAbove ? -1 : 2 }).range(
-        isAbove ? line.from : line.to
-      )
+      const widget = new PendingWidget(image, `Caricamento di ${unlessPrivate(image.name, "un’immagine")}`)
+      return Decoration.widget({ widget, block: true, side: isAbove ? -1 : 2 }).range(isAbove ? line.from : line.to)
     }),
     true
   )
@@ -172,10 +178,12 @@ type Options = {
   images: PostImages
   /** Opens the dialog for an image's texts; null where the text can't be changed. */
   onDescribe: ((view: EditorView, place: ImagePlace) => void) | null
+  /** `useUnlessPrivate`'s: file names and descriptions may name people. */
+  unlessPrivate: (text: string, generic: string) => string
 }
 
 /** Images in a post's text: pasted and dropped files, the uploads under way and a card under each image. */
-export function imageEditing({ images, onDescribe }: Options): Extension {
+export function imageEditing({ images, onDescribe, unlessPrivate }: Options): Extension {
   const cards = StateField.define<DecorationSet>({
     create: (state) => cardsOf(state.sliceDoc()),
     update: (value, { docChanged, state }) => (docChanged ? cardsOf(state.sliceDoc()) : value),
@@ -191,7 +199,10 @@ export function imageEditing({ images, onDescribe }: Options): Extension {
         const file = images.find(image.id)
         if (!file) return []
         const end = source.indexOf("\n", image.to)
-        const widget = new ImageCard(image, nth, file, onDescribe)
+        const label = image.alt
+          ? `Modifica la descrizione: ${unlessPrivate(image.alt, "immagine")}`
+          : "Descrivi l’immagine"
+        const widget = new ImageCard(image, nth, file, label, onDescribe)
         return [Decoration.widget({ widget, block: true, side: 1 }).range(end === -1 ? source.length : end)]
       })
     )
@@ -203,7 +214,7 @@ export function imageEditing({ images, onDescribe }: Options): Extension {
     uploadImages(view, files, { images, position, onInserted: (place) => view.hasFocus && onDescribe(view, place) })
   return [
     pendingImages,
-    EditorView.decorations.compute([pendingImages, "doc"], pendingDecorations),
+    EditorView.decorations.compute([pendingImages, "doc"], (state) => pendingDecorations(state, unlessPrivate)),
     cards,
     dropCursor(),
     EditorView.domEventHandlers({

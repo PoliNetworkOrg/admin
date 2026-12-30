@@ -2,6 +2,8 @@ import type { EditorView } from "@codemirror/view"
 import { Images, ImageUp } from "lucide-react"
 import { useCallback, useMemo, useRef, useState } from "react"
 
+import { useUnlessPrivate } from "@/components/primitives"
+
 import type { BodyImage } from "./body-images"
 import { DescribeImageDialog, PickImageDialog } from "./image-dialogs"
 import { imageEditing } from "./image-extension"
@@ -30,6 +32,7 @@ export function useTextImages({
   readOnly: boolean
 }) {
   const { images: all } = usePostImagesSnapshot(images)
+  const unlessPrivate = useUnlessPrivate()
   const [describing, setDescribing] = useState<{ view: EditorView; place: ImagePlace } | null>(null)
   const [picking, setPicking] = useState<EditorView | null>(null)
   const input = useRef<HTMLInputElement>(null)
@@ -38,8 +41,13 @@ export function useTextImages({
   const other = lang === "it" ? "en" : "it"
 
   const extensions = useMemo(
-    () => imageEditing({ images, onDescribe: readOnly ? null : (view, place) => setDescribing({ view, place }) }),
-    [images, readOnly]
+    () =>
+      imageEditing({
+        images,
+        onDescribe: readOnly ? null : (view, place) => setDescribing({ view, place }),
+        unlessPrivate,
+      }),
+    [images, readOnly, unlessPrivate]
   )
   const actions = useMemo(
     () => [

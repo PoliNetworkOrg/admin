@@ -16,7 +16,7 @@ export type BodyImage = {
 }
 
 const IMAGE =
-  /(?<!\\)!\[((?:\\.|\[(?:\\.|[^[\]\\])*\]|[^[\]\\])*)\]\(\s*<?image:([1-9]\d{0,9})>?(?:\s+("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^()\\])*\)))?\s*\)/gs
+  /(?<!\\)!\[((?:\\.|\[(?:\\.|[^[\]\\])*\]|[^[\]\\])*)\]\(\s*<?image:([1-9]\d{0,9})>?(?:\s+("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^()\\])*\)))?\s*\)/dgs
 const INLINE_CODE = /(?<![\\`])(`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?(?<!`)\1(?!`)/g
 
 /** The same text with its code blanked, so every position stays the same. */
@@ -38,14 +38,18 @@ const unescaped = (text: string) => text.replace(/\\([!-/:-@[-`{-~])/g, "$1").re
 
 export function bodyImages(source: string): BodyImage[] {
   if (!source.includes("](") || isTooComplex(source)) return []
-  return [...withoutCode(source).matchAll(IMAGE)].map((match) => ({
-    from: match.index,
-    to: match.index + match[0].length,
-    line: source.slice(0, match.index).split("\n").length,
-    id: Number(match[2]),
-    alt: unescaped(match[1] ?? "").trim(),
-    caption: unescaped(match[3]?.slice(1, -1) ?? "").trim(),
-  }))
+  return [...withoutCode(source).matchAll(IMAGE)].map((match) => {
+    // From the source: a pair of backticks in its texts is blank here, but it isn't code around the image.
+    const textAt = (group: number) => source.slice(...(match.indices?.[group] ?? [0, 0]))
+    return {
+      from: match.index,
+      to: match.index + match[0].length,
+      line: source.slice(0, match.index).split("\n").length,
+      id: Number(match[2]),
+      alt: unescaped(textAt(1)).trim(),
+      caption: unescaped(textAt(3).slice(1, -1)).trim(),
+    }
+  })
 }
 
 const oneLine = (text: string) => text.trim().replace(/\s+/g, " ")
@@ -53,6 +57,6 @@ const oneLine = (text: string) => text.trim().replace(/\s+/g, " ")
 /** An image's Markdown, with what is typed as alternative text and caption read back as typed. */
 export function imageMarkdown({ id, alt, caption }: Pick<BodyImage, "id" | "alt" | "caption">) {
   const text = oneLine(alt).replace(/[\\[\]*_~`<|]|&(?=#?\w+;)/g, "\\$&")
-  const title = oneLine(caption).replace(/["\\|]|&(?=#?\w+;)/g, "\\$&")
+  const title = oneLine(caption).replace(/["\\`|]|&(?=#?\w+;)/g, "\\$&")
   return `![${text}](image:${id}${title && ` "${title}"`})`
 }

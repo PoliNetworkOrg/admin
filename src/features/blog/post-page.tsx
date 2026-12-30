@@ -55,7 +55,7 @@ import { PostTitle } from "./post-title"
 import { TagPicker } from "./tag-picker"
 import { type Language, LANGUAGES, type PostDetail, type PostDraft, type PostTag } from "./types"
 import { useAutosave } from "./use-autosave"
-import { usePostImages, usePostImagesSnapshot } from "./use-post-images"
+import { usePostImages } from "./use-post-images"
 import { usePreviewSource } from "./use-preview-source"
 import { useTextImages } from "./use-text-images"
 
@@ -100,7 +100,6 @@ function PostEditor({
 }) {
   const { autosave, snapshot } = useAutosave(post)
   const images = usePostImages(post)
-  const { isUploading } = usePostImagesSnapshot(images)
   const [draft, setDraft] = useState(post.draft)
   // An upload ends whenever it does: its change goes on the draft of then, not of the render it started in.
   const latest = useRef(post.draft)
@@ -236,7 +235,7 @@ function PostEditor({
           </SectionCard>
         </div>
       </PageContent>
-      <LeaveGuard dirty={snapshot.dirty} uploading={isUploading} flush={autosave.flush} />
+      <LeaveGuard dirty={snapshot.dirty} images={images} flush={autosave.flush} />
     </>
   )
 }
@@ -728,24 +727,18 @@ const UPLOADING = {
 }
 
 /** Leaving saves first, and asks only when the text couldn't be saved or an image is still uploading. */
-function LeaveGuard({
-  dirty,
-  uploading,
-  flush,
-}: {
-  dirty: boolean
-  uploading: boolean
-  flush: () => Promise<boolean>
-}) {
+function LeaveGuard({ dirty, images, flush }: { dirty: boolean; images: PostImages; flush: () => Promise<boolean> }) {
+  // Read when it is needed: an upload can start or end while the text is saved.
+  const isUploading = () => images.getSnapshot().isUploading
   const blocker = useBlocker({
     async shouldBlockFn() {
-      if (!dirty) return uploading
+      if (!dirty) return isUploading()
       const waited = new Promise<boolean>((resolve) => {
         setTimeout(() => resolve(false), LEAVE_WAIT_MS)
       })
-      return !(await Promise.race([flush(), waited])) || uploading
+      return !(await Promise.race([flush(), waited])) || isUploading()
     },
-    enableBeforeUnload: () => dirty || uploading,
+    enableBeforeUnload: () => dirty || isUploading(),
     withResolver: true,
   })
   return (

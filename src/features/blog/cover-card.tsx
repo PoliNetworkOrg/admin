@@ -124,7 +124,16 @@ export function CoverCard({
               </Button>
             )}
             {cover && (
-              <Button variant="ghost" size="sm" className={buttonMotion} onClick={() => onChange(null)}>
+              <Button
+                variant="ghost"
+                size="sm"
+                className={buttonMotion}
+                onClick={() => {
+                  // Or the image replacing it would come back as the cover.
+                  dismiss()
+                  onChange(null)
+                }}
+              >
                 Rimuovi
               </Button>
             )}

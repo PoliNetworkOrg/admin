@@ -83,6 +83,8 @@ void test("what is typed as alternative text and caption is what the page shows"
   const texts = [
     ['Aula "studio" [piena] *oggi* e `codice`', 'Foto di "Ada" (2026)'],
     ["a_b_c \\ ~~x~~ <b> | &amp; ![x](y)", "\\ fine\\"],
+    ["semplice", "Foto di `Ada`"],
+    ["un ` solo", "e un ` solo"],
     ["semplice", ""],
   ]
   for (const [alt, caption] of texts) {
@@ -96,6 +98,14 @@ void test("what is typed as alternative text and caption is what the page shows"
     )
     assert.deepEqual(shown, [[alt, caption]])
   }
+})
+
+void test("backticks written by hand in an image's texts are kept, whatever comes after", () => {
+  const source = '![Il comando `ls`](image:1 "Foto di `Ada`") e `![due](image:2)`'
+  assert.deepEqual(
+    bodyImages(source).map(({ id, alt, caption }) => [id, alt, caption]),
+    [[1, "Il comando `ls`", "Foto di `Ada`"]]
+  )
 })
 
 void test("images are found in a text but not in its code, and other sites' images aren't ours", () => {
@@ -262,6 +272,15 @@ void test("an image goes after the table or code the cursor is in, and is descri
   )
 })
 
+void test("an image at the first character of a block goes after it too", () => {
+  for (const block of ["```\ncodice\n```", "| a | b |\n| - | - |\n| c | d |", "    codice\n    altro"]) {
+    const view = editor(`Prima.\n\n${block}\n\nFine`)
+    view.dispatch({ selection: { anchor: 8 } })
+    insertImage(view, 7)
+    assert.ok(textOf(view).startsWith(`Prima.\n\n${block}\n\n![](image:7)\n\n`), textOf(view))
+  }
+})
+
 /** The first bytes of a picture: all the fake reads. */
 function png(width, height) {
   const bytes = Buffer.alloc(33)
@@ -323,6 +342,35 @@ void test("the agent-mode backend stores an upload upright and refuses what it c
   await assert.rejects(fakeBlogApi(publisher).uploadImage(formOf(png(4, 3))), refused("NOT_ALLOWED"))
   for (let done = 1; done < 20; done++) await api.uploadImage(formOf(png(4, 3)))
   await assert.rejects(api.uploadImage(formOf(png(4, 3))), refused("TOO_MANY_UPLOADS"))
+})
+
+void test("the agent-mode backend counts the uploads of the last hour and keeps the older images", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-01-01T10:00:00Z") })
+  const api = fakeBlogApi(writer)
+  await api.create({ id: POST })
+  // Together, as from two tabs: each has its own id.
+  const images = await Promise.all(Array.from({ length: 20 }, () => api.uploadImage(formOf(png(4, 3)))))
+  assert.equal(new Set(images.map(({ id }) => id)).size, 20)
+  await assert.rejects(api.uploadImage(formOf(png(4, 3))), refused("TOO_MANY_UPLOADS"))
+  context.mock.timers.tick(3_600_000)
+  const later = await api.uploadImage(formOf(png(4, 3)))
+  const bodyIt = `![Aula](image:${images[0].id})\n\n![Aula](image:${later.id})`
+  await api.saveDraft({ id: POST, revision: 0, draft: { ...EMPTY, bodyIt } })
+  assert.equal((await api.get({ id: POST })).images.length, 2)
+})
+
+void test("the agent-mode backend reads each language's images on its own and refuses other addresses", async () => {
+  const api = fakeBlogApi(writer)
+  await api.create({ id: POST })
+  const { id } = await api.uploadImage(formOf(png(4, 3)))
+  const save = (bodyEn) =>
+    api.saveDraft({ id: POST, revision: 0, draft: { ...EMPTY, bodyIt: "```\ncodice aperto", bodyEn } })
+  const problem = (expected) => (error) => error.data.issues.map((issue) => issue.problem).join() === expected
+  for (const address of ["image:0", `image:${id}junk`, "https://example.org/a.png"])
+    await assert.rejects(save(`![Room](${address})`), problem("IMAGE_ADDRESS"))
+  await assert.rejects(save("![Room](image:99)"), problem("IMAGE_NOT_FOUND"))
+  await save(`![Room](<image:${id}> "Photo")`)
+  assert.equal((await api.get({ id: POST })).images.length, 1)
 })
 
 void test("a post has the images its draft shows, says which lack a description, and takes only its own cover", async () => {

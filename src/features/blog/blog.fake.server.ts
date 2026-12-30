@@ -193,14 +193,17 @@ let state = samples()
 /** The addresses that posts had while online, and whose they are: each leads to its post's new one. */
 let formerSlugs = new Map<string, string>()
 /** Every image uploaded, the ones no draft shows too. */
-let uploads: { postId: string; by: string; image: PostImage }[] = []
+let uploads: { postId: string; by: string; at: number; image: PostImage }[] = []
+let lastImageId = 0
 const UPLOADS_AN_HOUR = 20
+const HOUR_MS = 3_600_000
 
 /** Back to the samples, for the tests. */
 export function resetFakeBlog() {
   state = samples()
   formerSlugs = new Map()
   uploads = []
+  lastImageId = 0
 }
 
 /** A refusal where the real backend puts it (`error.data`). */
@@ -237,7 +240,9 @@ const imagesOf = (postId: string) => uploads.flatMap((upload) => (upload.postId 
 
 /** The images a draft shows, its cover too. */
 function shownImages({ id, draft }: Sample) {
-  const shown = [draft.cover?.imageId, ...bodyImages(`${draft.bodyIt}\n\n${draft.bodyEn}`).map((image) => image.id)]
+  // Each on its own: a code block left open in one hides nothing of the other.
+  const inBodies = [draft.bodyIt, draft.bodyEn].flatMap((body) => bodyImages(body).map((image) => image.id))
+  const shown = [draft.cover?.imageId, ...inBodies]
   return imagesOf(id).filter((image) => shown.includes(image.id))
 }
 
@@ -260,7 +265,7 @@ function problemsIn(postId: string, field: "bodyIt" | "bodyEn", text: string): P
       ...(/(?<!\\)<\/?[a-z][^>:@]*>|<!--/i.test(plain) ? [issue("RAW_HTML")] : []),
       ...(/^#\s/.test(plain) ? [issue("HEADING_LEVEL")] : []),
       ...(/(?<!!)\[[^\]]*\]\((?!https?:\/\/|mailto:|\/(?!\/))/i.test(plain) ? [issue("LINK_ADDRESS")] : []),
-      ...(/!\[[^\]]*\]\((?!image:\d+)/.test(plain) ? [issue("IMAGE_ADDRESS")] : []),
+      ...(/!\[[^\]]*\]\((?!\s*<?image:[1-9]\d{0,9}>?[\s)])/.test(plain) ? [issue("IMAGE_ADDRESS")] : []),
       ...(unknown.some(({ line }) => line === index + 1) ? [issue("IMAGE_NOT_FOUND")] : []),
     ]
   })
@@ -413,12 +418,13 @@ export function fakeBlogApi(viewer: Viewer): BlogApi {
     uploadImage: async (form) => {
       const post = find(postIdInput.parse({ id: form.get("id") }).id)
       if (!canEdit(post)) refuse("FORBIDDEN", "NOT_ALLOWED")
-      if (uploads.filter(({ by }) => by === viewer.sub).length >= UPLOADS_AN_HOUR)
+      const now = Date.now()
+      if (uploads.filter(({ by, at }) => by === viewer.sub && at > now - HOUR_MS).length >= UPLOADS_AN_HOUR)
         refuse("TOO_MANY_REQUESTS", "TOO_MANY_UPLOADS")
       const file = form.get("file")
-      const image = file instanceof File ? await fakePostImage(uploads.length + 1, file) : null
+      const image = file instanceof File ? await fakePostImage(++lastImageId, file) : null
       if (!image) return refuse("BAD_REQUEST", "INVALID_IMAGE")
-      uploads = [...uploads, { postId: post.id, by: viewer.sub, image }]
+      uploads = [...uploads, { postId: post.id, by: viewer.sub, at: now, image }]
       return image
     },
     tags: async () =>

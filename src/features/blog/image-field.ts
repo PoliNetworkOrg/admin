@@ -52,8 +52,9 @@ const WHOLE_BLOCKS = ["Table", "FencedCode", "CodeBlock"]
 
 /** The line an image dropped or pasted at `position` goes after: that line, or the last of the block it is in. */
 function lineBefore(state: EditorState, position: number) {
-  let end = position
-  for (let node = syntaxTree(state).resolveInner(position, -1); node.parent; node = node.parent)
+  // From the line's end: at the start of a block, `position` isn't inside it yet.
+  let end = state.doc.lineAt(position).to
+  for (let node = syntaxTree(state).resolveInner(end, -1); node.parent; node = node.parent)
     if (WHOLE_BLOCKS.includes(node.name)) end = Math.max(end, node.to)
   return state.doc.lineAt(end)
 }

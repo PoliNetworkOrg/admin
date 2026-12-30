@@ -1,8 +1,11 @@
+import { useUnlessPrivate } from "@/components/primitives"
+
 import type { PreviewImage } from "./markdown-preview"
 import type { PostImage } from "./types"
 
 /** An uploaded image in the preview, as wide as the text at most and never larger than it is, with its caption. */
 export function PostImageView({ file, alt, caption }: { file: PostImage } & Omit<PreviewImage, "id">) {
+  const unlessPrivate = useUnlessPrivate()
   return (
     <span className="my-5 flex flex-col items-center gap-2">
       <img
@@ -11,7 +14,7 @@ export function PostImageView({ file, alt, caption }: { file: PostImage } & Omit
         sizes="(min-width: 1000px) 600px, 100vw"
         width={file.width}
         height={file.height}
-        alt={alt}
+        alt={alt && unlessPrivate(alt, "Immagine")}
         loading="lazy"
         // A tall one stays within a screen, as on the website.
         style={{ maxWidth: `min(100%, ${((40 * file.width) / file.height).toFixed(2)}rem)` }}
