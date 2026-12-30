@@ -130,7 +130,7 @@ export function PublishDialog({
           )}
         </InlineAlert>
       )}
-      {unsavedSlug && (
+      {unsavedSlug && unsavedSlug !== slug && (
         <InlineAlert tone="warning">
           <strong className="font-semibold">L’indirizzo che hai scritto non è salvato</strong>: il post non uscirà su{" "}
           <span className="wrap-anywhere">
