@@ -109,14 +109,10 @@ export function PostActions({
   const [pending, setPending] = useState<"publish" | "review" | "withdraw" | null>(null)
   /** Made on this page and still working: the backend keeps a few per post, so each preview doesn't need its own. */
   const [link, setLink] = useState<PreviewLink | null>(null)
-  const [activeLinks, setActiveLinks] = useState(post.previewLinks)
-  if (post.previewLinks !== activeLinks) {
-    setActiveLinks(post.previewLinks)
-    // Someone turned them all off: this one stays off, also once there are others.
-    if (post.previewLinks === 0) setLink(null)
-  }
   /** The link that a read which began after it was made could count: until then the count says nothing about it. */
   const [counted, setCounted] = useState<PreviewLink | null>(null)
+  // Someone turned them all off: this one stays off, also once there are others.
+  if (link && counted === link && post.previewLinks === 0) setLink(null)
 
   /** The request whose text is on the page: reading the post again brings a newer request here, but not its text. */
   const [shownRequest] = useState(post.reviewRequestedAt)
@@ -127,11 +123,7 @@ export function PostActions({
   // Who publishes reviews the others' posts, and has no need to ask for their own.
   const canRequest = can.edit && (post.mine || !can.publish)
   const close = () => setOpen(null)
-  // Someone else may have turned the links off since.
-  const workingLink = () => {
-    if (!link || Date.parse(link.expiresAt) <= Date.now()) return null
-    return post.previewLinks > 0 || counted !== link ? link : null
-  }
+  const workingLink = () => (link && Date.parse(link.expiresAt) > Date.now() ? link : null)
 
   async function refresh(made = link) {
     const read = await onRefresh()
