@@ -4,7 +4,8 @@ import { z } from "zod"
 import { postsReadMiddleware, postsWriteMiddleware } from "@/server/auth.middleware"
 
 import { blogApi } from "./blog.api.server"
-import { answered, postIdInput, postListInput, saveDraftInput, setSlugInput } from "./blog.validation"
+import { answered, answeredUpload, postIdInput, postListInput, saveDraftInput, setSlugInput } from "./blog.validation"
+import { postImageForm } from "./post-image"
 import type { PostDetail } from "./types"
 
 /** The posts the account can open, last changed first: its own, or everyone's for whoever publishes them. */
@@ -45,6 +46,12 @@ export const savePostDraft = createServerFn({ method: "POST" })
   .middleware([postsWriteMiddleware])
   .validator(saveDraftInput)
   .handler(async ({ data, context }) => answered((await blogApi(context)).saveDraft(data)))
+
+/** Uploads an image to the post, or answers why not. It is in the post once the draft names it. */
+export const uploadPostImage = createServerFn({ method: "POST" })
+  .middleware([postsWriteMiddleware])
+  .validator(postImageForm)
+  .handler(async ({ data, context }) => answeredUpload((await blogApi(context)).uploadImage(data)))
 
 /**
  * Sets the post's address, or answers why not. Whoever writes it before its first publication, whoever publishes after:

@@ -3,7 +3,7 @@ import { useId } from "react"
 import { DateField, FormField, TimeField } from "@/components/primitives"
 import { Button } from "@/components/ui/button"
 
-import { romeMoment, romeParts, romeTimeExists } from "./portal-dates"
+import { romeTimeExists } from "./portal-dates"
 
 /** A Rome day and time, edited as two fields. `optional`: it can be removed altogether. */
 export function MomentFields({
@@ -56,10 +56,4 @@ export function momentError(name: string, value: { day: string; time: string }) 
   if (value.day && !romeTimeExists(value.day, value.time))
     return `L’ora di ${name} non esiste in Italia quel giorno, per il passaggio all’ora legale: scegline un’altra.`
   return null
-}
-
-/** The instant the fields name, or the stored one when they still show it: a seconds or DST detail is never lost. */
-export function momentFrom(stored: string | null, value: { day: string; time: string }) {
-  const shown = romeParts(stored)
-  return stored && shown.day === value.day && shown.time === value.time ? stored : romeMoment(value.day, value.time)
 }

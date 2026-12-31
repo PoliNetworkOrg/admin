@@ -1,6 +1,6 @@
 import { useNavigate } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
-import { FilePlus2, Newspaper } from "lucide-react"
+import { FilePlus2, Newspaper, Tags } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 
 import {
@@ -22,8 +22,10 @@ import { formatDayTime } from "@/features/regulations/regulations-format"
 import { isPublicText, POST_STATE_ITEMS, postTitle, STATE_LABELS, STATE_TONES } from "./blog-format"
 import { createPost, type getPosts } from "./blog.functions"
 import { POST_LIMITS } from "./blog.validation"
+import { PostLinksMenu } from "./post-link-list"
 import { PostTitle } from "./post-title"
-import type { PostState, PostSummary, PostTag } from "./types"
+import { TagsDialog } from "./tags-dialog"
+import type { CountedTag, PostState, PostSummary } from "./types"
 
 const SEARCH_DELAY_MS = 300
 
@@ -100,7 +102,7 @@ export function BlogPage({
   filters,
 }: {
   posts: Awaited<ReturnType<typeof getPosts>>
-  tags: PostTag[]
+  tags: CountedTag[]
   filters: PostFilters
 }) {
   const navigate = useNavigate({ from: "/dashboard/web/blog/" })
@@ -109,6 +111,7 @@ export function BlogPage({
   const canManage = useCan("web:posts:manage")
   const seesAll = canPublish || canManage
   const unlessPrivate = useUnlessPrivate()
+  const [managingTags, setManagingTags] = useState(false)
   const [query, setQuery] = useState(filters.q)
   // The search in the address wins when it changes on its own: Back, a cleared filter.
   const [shownQ, setShownQ] = useState(filters.q)
@@ -137,7 +140,19 @@ export function BlogPage({
     <>
       <PageBar
         description={seesAll ? "I post del sito, di tutti gli autori." : "I post che hai scritto per il sito."}
-        right={canWrite || canManage ? <NewPostButton /> : undefined}
+        right={
+          canWrite || canManage ? (
+            <>
+              {canManage && (
+                <Button variant="outline" className={buttonMotion} onClick={() => setManagingTags(true)}>
+                  <Tags aria-hidden />
+                  Tag
+                </Button>
+              )}
+              <NewPostButton />
+            </>
+          ) : undefined
+        }
         left={
           <Toolbar
             search={{ value: query, onChange: setQuery, placeholder: "Cerca per titolo…" }}
@@ -183,6 +198,13 @@ export function BlogPage({
           getRowId={(post) => post.id}
           rowLabel={(post) => (isPublicText(post) ? postTitle(post) : unlessPrivate(postTitle(post), "Post"))}
           rowHref={(post) => `/dashboard/web/blog/${post.id}`}
+          // Only a post that is online has links worth sharing; without one the list has no actions column.
+          actions={
+            posts.items.some((post) => post.publication?.online)
+              ? (post) => post.publication?.online && <PostLinksMenu post={post} />
+              : undefined
+          }
+          actionsWidth={68}
           pagination={{
             page: filters.page,
             pageSize: filters.size,
@@ -228,6 +250,17 @@ export function BlogPage({
           }
         />
       </PageContent>
+      {managingTags && (
+        <TagsDialog
+          tags={tags}
+          onOpenChange={setManagingTags}
+          onDeleted={async (id) => {
+            // Left in the filter it would match nothing, without a name to say so.
+            if (id === filters.tag)
+              await navigate({ search: (prev) => ({ ...prev, tag: undefined, page: undefined }), replace: true })
+          }}
+        />
+      )}
     </>
   )
 }

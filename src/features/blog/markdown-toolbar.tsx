@@ -14,7 +14,7 @@ import {
   Table,
   TextQuote,
 } from "lucide-react"
-import { Fragment, type RefObject } from "react"
+import type { RefObject } from "react"
 
 import { buttonMotion, Hint, useModifierKey } from "@/components/primitives"
 import { Button } from "@/components/ui/button"
@@ -79,34 +79,38 @@ export function MarkdownToolbar({
 }) {
   const modifier = useModifierKey()
   return (
-    <Toolbar.Root aria-label={label} className="flex items-start gap-0.5 border-b border-(--pn-line) px-1 py-1">
-      <div className="flex flex-1 flex-wrap items-center gap-0.5">
-        {actions.map((group, index) => (
-          <Fragment key={group[0]?.id}>
-            {index > 0 && <Toolbar.Separator className="mx-0.5 h-5 w-px bg-(--pn-line)" />}
-            {group.map((action) => (
-              <Hint key={action.id} label={hint(action, modifier)}>
-                <Toolbar.Button
-                  aria-label={action.label}
-                  onClick={() => {
-                    if (!view.current) return
-                    action.run(view.current)
-                    view.current.focus()
-                  }}
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      className={cn(buttonMotion, "text-(--pn-fg-muted) hover:bg-(--pn-hover) hover:text-(--pn-fg)")}
-                    />
-                  }
-                >
-                  <action.icon aria-hidden strokeWidth={1.75} className="size-4.5" />
-                </Toolbar.Button>
-              </Hint>
-            ))}
-          </Fragment>
-        ))}
+    <Toolbar.Root aria-label={label} className="flex items-start gap-0.5 border-b border-(--pn-line) px-1.5 py-1">
+      {/* The padding is room for the focus ring, which would be cut off too. */}
+      <div className="-m-1 min-w-0 flex-1 overflow-hidden p-1">
+        {/* A group's separator is on its left, cut off at the start of every row. */}
+        <div className="-ml-2.75 flex flex-wrap gap-y-0.5">
+          {actions.map((group) => (
+            <Toolbar.Group key={group[0]?.id} className="flex items-center gap-0.5">
+              <Toolbar.Separator className="mx-1 h-5 w-px bg-(--pn-line)" />
+              {group.map((action) => (
+                <Hint key={action.id} label={hint(action, modifier)}>
+                  <Toolbar.Button
+                    aria-label={action.label}
+                    onClick={() => {
+                      if (!view.current) return
+                      action.run(view.current)
+                      view.current.focus()
+                    }}
+                    render={
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        className={cn(buttonMotion, "text-(--pn-fg-muted) hover:bg-(--pn-hover) hover:text-(--pn-fg)")}
+                      />
+                    }
+                  >
+                    <action.icon aria-hidden strokeWidth={1.75} className="size-4.5" />
+                  </Toolbar.Button>
+                </Hint>
+              ))}
+            </Toolbar.Group>
+          ))}
+        </div>
       </div>
       <Hint label={mode === "source" ? "Mostra il testo formattato" : "Mostra il Markdown"}>
         <Toolbar.Button

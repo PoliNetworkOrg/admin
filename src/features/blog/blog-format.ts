@@ -2,6 +2,7 @@ import type { StatusTone } from "@/components/primitives"
 import { slugify } from "@/lib/slug"
 
 import { isReservedSlug, type MarkdownProblem, POST_LIMITS, POST_STATES, postSlugSchema } from "./blog.validation"
+import { bodyImages } from "./body-images"
 import type { Language, PostDraft, PostField, PostState, PostSummary } from "./types"
 
 export const STATE_LABELS = {
@@ -28,26 +29,39 @@ export const FIELDS = {
   en: { title: "titleEn", summary: "summaryEn", body: "bodyEn" },
 } as const satisfies Record<Language, Record<"title" | "summary" | "body", keyof PostDraft & PostField>>
 
+type Cover = NonNullable<PostDraft["cover"]>
+/** The cover's alternative text in each language. */
+export const COVER_ALTS = { it: "altIt", en: "altEn" } as const satisfies Record<Language, keyof Cover>
+
 const sameText = (a: string, b: string) => a.trim().replace(/\s+/g, " ") === b.trim().replace(/\s+/g, " ")
 
 /**
  * What a language still lacks for the post to be published, as the backend counts it: a text that is empty, or an
- * English one identical to the Italian, which was copied and not translated.
+ * English one identical to the Italian, which was copied and not translated. An image in the text only needs its
+ * alternative text not to be empty.
  */
 export function missingIn(language: Language, draft: PostDraft): string[] {
-  const text = (part: "title" | "summary" | "body") => {
-    const own = draft[FIELDS[language][part]]
+  const problem = (own: string, italian: string) => {
     if (!own.trim()) return "empty"
-    return language === "en" && sameText(own, draft[FIELDS.it[part]]) ? "copied" : null
+    return language === "en" && sameText(own, italian) ? "copied" : null
   }
+  const text = (part: "title" | "summary" | "body") => problem(draft[FIELDS[language][part]], draft[FIELDS.it[part]])
+  const { cover } = draft
   const parts = [
     { label: "titolo", problem: text("title") },
     { label: "riassunto", problem: text("summary") },
     { label: "testo", problem: text("body") },
+    { label: "descrizione della copertina", problem: cover && problem(cover[COVER_ALTS[language]], cover.altIt) },
   ]
-  return parts.flatMap(({ label, problem }) =>
-    problem === null ? [] : [problem === "copied" ? `${label} da tradurre` : label]
-  )
+  const undescribed = bodyImages(draft[FIELDS[language].body]).filter(({ alt }) => !alt).length
+  return [
+    ...parts.flatMap(({ label, problem: found }) =>
+      found === null ? [] : [found === "copied" ? `${label} da tradurre` : label]
+    ),
+    ...(undescribed > 0
+      ? [undescribed === 1 ? "descrizione di 1 immagine" : `descrizione di ${undescribed} immagini`]
+      : []),
+  ]
 }
 
 const PROBLEM_TEXTS = {
@@ -68,6 +82,11 @@ const REFUSALS = new Map([
   ["POST_NOT_FOUND", "Questo post non esiste più, o non puoi più aprirlo."],
   ["TAG_NOT_FOUND", "Uno dei tag scelti è stato eliminato: toglilo dal post."],
   ["COVER_NOT_FOUND", "La copertina non è un’immagine di questo post."],
+  [
+    "INVALID_IMAGE",
+    "Il file non è un’immagine PNG o JPEG valida, o è troppo grande: al massimo 50 megapixel (16 se è progressiva o interlacciata) e 20.000 pixel per lato.",
+  ],
+  ["TOO_MANY_UPLOADS", "Hai caricato troppe immagini nell’ultima ora: riprova più tardi."],
   ["SLUG_TAKEN", "Questo indirizzo è già di un altro post, o lo è stato."],
   ["BODY_TOO_LONG", "Il testo supera i 50.000 caratteri: accorcialo per salvarlo."],
   [

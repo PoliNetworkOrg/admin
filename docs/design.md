@@ -146,7 +146,8 @@ in place. **To do** lists what waits for the user. Both, and the section picker,
 on phones, over which the bar stays usable, a card under the title on tablets.
 
 **What waits for the user** (`pendingItems` in `nav.ts`, counts from `pending-counts.ts`): open reports, Telegram
-reports and spam reviews, documents to sign, receipts, roles, events, requests and drafts to approve. A count shows once
+reports and spam reviews, documents to sign, receipts, roles, events, requests and drafts to approve, posts to review. A
+count shows once
 per place: an accent pill on its section and on the area's tile, an accent dot on the area in the rail and on the title,
 the total on To do, the list on To do and Overview. A count the user may not read isn't requested; zero and a failed load
 show nothing.
