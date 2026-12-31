@@ -26,6 +26,7 @@ import { Route as ApiMcpIndexRouteImport } from './routes/api/mcp/index'
 import { Route as ApiMcpConfigRouteImport } from './routes/api/mcp/config'
 import { Route as DashboardAccountIndexRouteImport } from './routes/dashboard/account/index'
 import { Route as DashboardAccountMeRouteImport } from './routes/dashboard/account/me'
+import { Route as DashboardAccountSignatureRouteImport } from './routes/dashboard/account/signature'
 import { Route as DashboardAssociationsIndexRouteImport } from './routes/dashboard/associations/index'
 import { Route as DashboardAssociationsIdRouteImport } from './routes/dashboard/associations/$id'
 import { Route as DashboardAssociationsCreditsRouteImport } from './routes/dashboard/associations/credits'
@@ -182,6 +183,12 @@ const DashboardAccountMeRoute = DashboardAccountMeRouteImport.update({
   path: '/account/me',
   getParentRoute: () => DashboardRoute,
 } as any)
+const DashboardAccountSignatureRoute =
+  DashboardAccountSignatureRouteImport.update({
+    id: '/account/signature',
+    path: '/account/signature',
+    getParentRoute: () => DashboardRoute,
+  } as any)
 const DashboardAssociationsIndexRoute =
   DashboardAssociationsIndexRouteImport.update({
     id: '/associations/',
@@ -587,6 +594,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/': typeof DashboardIndexRoute
   '/api/mcp/config': typeof ApiMcpConfigRoute
   '/dashboard/account/me': typeof DashboardAccountMeRoute
+  '/dashboard/account/signature': typeof DashboardAccountSignatureRoute
   '/dashboard/associations/$id': typeof DashboardAssociationsIdRoute
   '/dashboard/associations/credits': typeof DashboardAssociationsCreditsRoute
   '/dashboard/azure/groups': typeof DashboardAzureGroupsRoute
@@ -675,6 +683,7 @@ export interface FileRoutesByTo {
   '/dashboard': typeof DashboardIndexRoute
   '/api/mcp/config': typeof ApiMcpConfigRoute
   '/dashboard/account/me': typeof DashboardAccountMeRoute
+  '/dashboard/account/signature': typeof DashboardAccountSignatureRoute
   '/dashboard/associations/$id': typeof DashboardAssociationsIdRoute
   '/dashboard/associations/credits': typeof DashboardAssociationsCreditsRoute
   '/dashboard/azure/groups': typeof DashboardAzureGroupsRoute
@@ -765,6 +774,7 @@ export interface FileRoutesById {
   '/dashboard/': typeof DashboardIndexRoute
   '/api/mcp/config': typeof ApiMcpConfigRoute
   '/dashboard/account/me': typeof DashboardAccountMeRoute
+  '/dashboard/account/signature': typeof DashboardAccountSignatureRoute
   '/dashboard/associations/$id': typeof DashboardAssociationsIdRoute
   '/dashboard/associations/credits': typeof DashboardAssociationsCreditsRoute
   '/dashboard/azure/groups': typeof DashboardAzureGroupsRoute
@@ -856,6 +866,7 @@ export interface FileRouteTypes {
     | '/dashboard/'
     | '/api/mcp/config'
     | '/dashboard/account/me'
+    | '/dashboard/account/signature'
     | '/dashboard/associations/$id'
     | '/dashboard/associations/credits'
     | '/dashboard/azure/groups'
@@ -944,6 +955,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/api/mcp/config'
     | '/dashboard/account/me'
+    | '/dashboard/account/signature'
     | '/dashboard/associations/$id'
     | '/dashboard/associations/credits'
     | '/dashboard/azure/groups'
@@ -1033,6 +1045,7 @@ export interface FileRouteTypes {
     | '/dashboard/'
     | '/api/mcp/config'
     | '/dashboard/account/me'
+    | '/dashboard/account/signature'
     | '/dashboard/associations/$id'
     | '/dashboard/associations/credits'
     | '/dashboard/azure/groups'
@@ -1243,6 +1256,13 @@ declare module '@tanstack/react-router' {
       path: '/account/me'
       fullPath: '/dashboard/account/me'
       preLoaderRoute: typeof DashboardAccountMeRouteImport
+      parentRoute: typeof DashboardRoute
+    }
+    '/dashboard/account/signature': {
+      id: '/dashboard/account/signature'
+      path: '/account/signature'
+      fullPath: '/dashboard/account/signature'
+      preLoaderRoute: typeof DashboardAccountSignatureRouteImport
       parentRoute: typeof DashboardRoute
     }
     '/dashboard/associations/': {
@@ -1784,6 +1804,7 @@ interface DashboardRouteChildren {
   DashboardWebRoute: typeof DashboardWebRouteWithChildren
   DashboardIndexRoute: typeof DashboardIndexRoute
   DashboardAccountMeRoute: typeof DashboardAccountMeRoute
+  DashboardAccountSignatureRoute: typeof DashboardAccountSignatureRoute
   DashboardAssociationsIdRoute: typeof DashboardAssociationsIdRoute
   DashboardAssociationsCreditsRoute: typeof DashboardAssociationsCreditsRoute
   DashboardAzureGroupsRoute: typeof DashboardAzureGroupsRoute
@@ -1844,6 +1865,7 @@ const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardWebRoute: DashboardWebRouteWithChildren,
   DashboardIndexRoute: DashboardIndexRoute,
   DashboardAccountMeRoute: DashboardAccountMeRoute,
+  DashboardAccountSignatureRoute: DashboardAccountSignatureRoute,
   DashboardAssociationsIdRoute: DashboardAssociationsIdRoute,
   DashboardAssociationsCreditsRoute: DashboardAssociationsCreditsRoute,
   DashboardAzureGroupsRoute: DashboardAzureGroupsRoute,
