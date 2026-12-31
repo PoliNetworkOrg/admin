@@ -31,7 +31,9 @@ settings and [docs/design.md](docs/design.md) for UI rules.
   `item.actions` and never decides who may act. An action the dashboard doesn't know has no button and an unknown
   outcome reads as Handled, until the package is bumped. `act` answers with an `error` when nothing was done, or returns
   a `refusal` when the backend refused before asking the bot; after a `timeout`, or anything it throws (a lost answer),
-  the bot may still do it, so never retry it automatically.
+  the bot may still do it, so never retry it automatically. A reported message, or one under spam review,
+  in another language comes with `message.translation`, made by the backend when the bot posts the card: the dashboard
+  only shows it.
 - **Live updates** (`src/features/live/`): what the bot or the website changes reaches an open page at once. The browser
   opens a WebSocket on `/api/live` while its tab is visible (`LiveProvider`, `admin:access`); the route checks the Origin
   and the session, then `live.server.ts` opens one to the backend's `/dashboard` namespace with the user's token. Only
