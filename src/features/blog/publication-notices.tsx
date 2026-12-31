@@ -1,8 +1,8 @@
-import { ExternalLink } from "lucide-react"
-
-import { InlineAlert, inlineLink, SectionCard, Sensitive } from "@/components/primitives"
+import { InlineAlert, SectionCard, Sensitive } from "@/components/primitives"
 import { formatMoment } from "@/features/association-portal/portal-dates"
 
+import { PostLinkList, useShortLinks } from "./post-link-list"
+import { isShortLinkPending, postLinks } from "./post-links"
 import type { PostDetail } from "./types"
 
 /** Where the post is between the draft and the website, over its texts: the reviewer's note, the review, the website. */
@@ -30,6 +30,14 @@ export function PublicationNotices({ post, changed }: { post: PostDetail; change
         </InlineAlert>
       )}
       {publication && <PublicationCard post={post} publication={publication} changed={changed} />}
+      {!publication && (post.shortUrlIt || post.shortUrlEn) && (
+        <SectionCard title="Link brevi">
+          <div className="flex flex-col gap-2 text-[13px]">
+            <p>Il post non è sul sito: questi link portano a una pagina che non esiste.</p>
+            <PostLinkList links={postLinks(post)} online={false} />
+          </div>
+        </SectionCard>
+      )}
     </>
   )
 }
@@ -44,10 +52,9 @@ function PublicationCard({
   changed: boolean
 }) {
   const { online, at, updatedAt } = publication
-  const addresses = [
-    { label: "Italiano", url: post.urlIt },
-    { label: "Inglese", url: post.urlEn },
-  ]
+  const linked = useShortLinks(post)
+  // A post that was online before keeps its short links while it waits to go online again.
+  const hasShort = linked.shortUrlIt !== null || linked.shortUrlEn !== null
   return (
     <SectionCard title={online ? "Sul sito" : "Programmato"}>
       <div className="flex flex-col gap-2 text-[13px]">
@@ -59,28 +66,19 @@ function PublicationCard({
               ? " Le ultime modifiche non sono ancora sul sito."
               : " Le modifiche fatte dopo la programmazione non usciranno finché non lo pubblichi o programmi di nuovo.")}
         </p>
-        <ul className="flex flex-col gap-1">
-          {addresses.map(
-            ({ label, url }) =>
-              url && (
-                <li key={label} className="flex flex-wrap gap-x-1.5">
-                  <span className="text-(--pn-fg-muted)">{label}:</span>
-                  {online ? (
-                    <a href={url} target="_blank" rel="noreferrer" className={inlineLink}>
-                      <span className="wrap-anywhere">{url.replace("https://", "")}</span>
-                      <ExternalLink aria-hidden className="ml-1 inline size-3.5" />
-                    </a>
-                  ) : (
-                    // It tells the title, which privacy mode hides until the post is online.
-                    <span className="wrap-anywhere">
-                      <Sensitive>{url.replace("https://", "")}</Sensitive>
-                    </span>
-                  )}
-                </li>
-              )
-          )}
-        </ul>
-        {/* The short links go here (admin#303): the card is on screen right after publishing too. */}
+        <PostLinkList links={postLinks(linked)} online={online} />
+        {isShortLinkPending(linked) && (
+          <p role="status" className="text-(--pn-fg-muted)">
+            Il link breve è in preparazione: intanto usa l’indirizzo completo.
+          </p>
+        )}
+        {!online && linked.shortLinksEnabled && (
+          <p className="text-(--pn-fg-muted)">
+            {hasShort
+              ? "Fino ad allora i link brevi portano a una pagina che non esiste."
+              : "I link brevi si creano quando il post va online."}
+          </p>
+        )}
       </div>
     </SectionCard>
   )

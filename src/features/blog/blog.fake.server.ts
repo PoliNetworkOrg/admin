@@ -1,3 +1,4 @@
+import type { AgentShortLinks } from "@/features/groups/short-links"
 import { slugify } from "@/lib/slug"
 
 import type { BlogApi } from "./blog.api.server"
@@ -18,7 +19,7 @@ import type {
 /**
  * In-memory posts for agent mode, in every state and by several authors, with the backend's rules and refusals: who
  * opens and edits what, the draft's revision, the addresses, reviews and publication. Its Markdown check knows only what
- * a line can tell.
+ * a line can tell. A post gets its short links a moment after it is first online, and keeps them.
  */
 type Sample = {
   id: string
@@ -101,6 +102,9 @@ const EMPTY: PostDraft = {
 const WEBSITE = "https://example.org"
 const PREVIEW_LINK_MS = 7 * 86_400_000
 
+/** How long the shortener takes to have a post's links. */
+const PUSH_MS = 2_000
+const CODE_CHARACTERS = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
 const sampleId = (number: number) => `00000000-0000-4000-8000-${String(number).padStart(12, "0")}`
 const daysFromNow = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString()
 
@@ -236,6 +240,22 @@ function samples(): Sample[] {
   ]
 }
 
+/** A sample online whose links the shortener never takes, to show them being prepared. */
+const UNSYNCED = sampleId(5)
+/** The short codes given, by post and language: two of them for each post that was online. */
+let codes = new Map<string, string>()
+
+function shortUrl(id: string, language: "it" | "en") {
+  const { length } = CODE_CHARACTERS
+  const key = `${id}:${language}`
+  const next = codes.size
+  const code =
+    codes.get(key) ??
+    `B7K${CODE_CHARACTERS.charAt(Math.floor(next / length) % length)}${CODE_CHARACTERS.charAt(next % length)}`
+  codes.set(key, code)
+  return `https://polinet.cc/b/${code}`
+}
+
 let state = samples()
 /** Every image uploaded, the ones no draft shows too. */
 let uploads: { postId: string; by: string; at: number; image: PostImage }[] = []
@@ -253,6 +273,7 @@ export function resetFakeBlog() {
   lastImageId = 0
   tags = TAGS
   formerSlugs = new Map()
+  codes = new Map()
 }
 
 /** A refusal where the real backend puts it (`error.data`). */
@@ -348,7 +369,9 @@ function suggestedSlug(post: Sample) {
   return slug
 }
 
-export function fakeBlogApi(viewer: Viewer): BlogApi {
+export function fakeBlogApi(viewer: Viewer, shortLinks: AgentShortLinks = "on"): BlogApi {
+  const hasShortLinks = ({ id, firstAt }: Sample) =>
+    shortLinks === "on" && id !== UNSYNCED && firstAt !== null && Date.parse(firstAt) <= Date.now() - PUSH_MS
   const manage = viewer.permissions.includes("web:posts:manage")
   // `web:posts:manage` implies the other two in PoliNetwork Auth.
   const write = manage || viewer.permissions.includes("web:posts:write")
@@ -407,6 +430,9 @@ export function fakeBlogApi(viewer: Viewer): BlogApi {
       },
       urlIt: slug && `${WEBSITE}/blog/${slug}`,
       urlEn: slug && `${WEBSITE}/en/blog/${slug}`,
+      shortUrlIt: hasShortLinks(post) ? shortUrl(id, "it") : null,
+      shortUrlEn: hasShortLinks(post) ? shortUrl(id, "en") : null,
+      shortLinksEnabled: shortLinks !== "off",
       createdAt,
       updatedAt,
     }

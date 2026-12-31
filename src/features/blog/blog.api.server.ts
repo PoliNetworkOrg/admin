@@ -1,5 +1,6 @@
 import type { z } from "zod"
 
+import { env } from "@/env"
 import type { ApiOutput } from "@/lib/api/types"
 import { createBackendClient } from "@/server/backend.server"
 
@@ -76,7 +77,7 @@ type BlogContext = {
 export async function blogApi(context: BlogContext): Promise<BlogApi> {
   if (import.meta.env.DEV && context.agentMode && context.session.accessToken === null) {
     const { fakeBlogApi } = await import("./blog.fake.server")
-    return fakeBlogApi({ ...context.session.user, permissions: context.permissions })
+    return fakeBlogApi({ ...context.session.user, permissions: context.permissions }, env.AGENT_SHORT_LINKS)
   }
   return backendBlogApi(context.session.accessToken)
 }

@@ -43,7 +43,7 @@ export const blogOperations = [
     guard: "postsReadMiddleware",
     input: postListInput,
     description:
-      "List the blog's posts, last changed first, by page (limit up to 100): titles, author, state (draft, review, scheduled, published, changed: published with changes not online yet), tags and slug, without the texts. An account that can publish or manage posts sees everyone's; one that can only write sees its own. Filter by state, by tagId (from blog.tags.list) and by title with search.",
+      "List the blog's posts, last changed first, by page (limit up to 100): titles, author, state (draft, review, scheduled, published, changed: published with changes not online yet), tags, slug and links, without the texts. To share a post that is online give shortUrlIt or shortUrlEn, or urlIt or urlEn while that is null; never build a short link. The links of a post that is not online lead to a page that isn't there. An account that can publish or manage posts sees everyone's; one that can only write sees its own. Filter by state, by tagId (from blog.tags.list) and by title with search.",
   }),
   read("blog.posts.get", getPost, {
     guard: "postsReadMiddleware",

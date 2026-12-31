@@ -20,6 +20,7 @@ const { createAutosave } = await import("../src/features/blog/autosave.ts")
 const { asksTitle, changesSince, diffParts, missingItems, onlyInText, onShown } =
   await import("../src/features/blog/publication-format.ts")
 const { momentFrom } = await import("../src/features/association-portal/portal-dates.ts")
+const { isShortLinkPending, postLinks, withShortLinks } = await import("../src/features/blog/post-links.ts")
 const { createTagInput, decided, publishInput, sendBackInput, tagSlug } =
   await import("../src/features/blog/publication.validation.ts")
 
@@ -257,4 +258,60 @@ void test("a schedule left as it was keeps its instant, in the hour that repeats
   assert.equal(momentFrom(first, shown), first)
   assert.equal(momentFrom(null, shown), "2027-10-31T01:30:00.000Z")
   assert.equal(momentFrom(first, { ...shown, time: "04:00" }), "2027-10-31T03:00:00.000Z")
+})
+
+void test("a published post gets its two short links a moment later, and keeps them offline", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() })
+  const api = fakeBlogApi(publisher)
+  const revision = await written()
+  await api.publish({ id: ID, revision })
+
+  const pending = await api.get({ id: ID })
+  assert.equal(pending.shortUrlIt, null)
+  assert.equal(isShortLinkPending(pending), true)
+  assert.deepEqual(postLinks(pending), [
+    { language: "it", url: pending.urlIt, short: false },
+    { language: "en", url: pending.urlEn, short: false },
+  ])
+
+  t.mock.timers.tick(5_000)
+  const ready = await api.get({ id: ID })
+  assert.equal(isShortLinkPending(ready), false)
+  assert.notEqual(ready.shortUrlIt, ready.shortUrlEn)
+  assert.deepEqual(postLinks(ready), [
+    { language: "it", url: ready.shortUrlIt, short: true },
+    { language: "en", url: ready.shortUrlEn, short: true },
+  ])
+
+  await api.unpublish({ id: ID })
+  const offline = await api.get({ id: ID })
+  assert.equal(offline.shortUrlIt, ready.shortUrlIt)
+  assert.equal(isShortLinkPending(offline), false)
+})
+
+void test("with short links off there is only the full address, and nothing is awaited", async () => {
+  const api = fakeBlogApi(publisher, "off")
+  const revision = await written()
+  await api.publish({ id: ID, revision })
+  const post = await api.get({ id: ID })
+  assert.equal(post.shortLinksEnabled, false)
+  assert.equal(isShortLinkPending(post), false)
+  assert.deepEqual(
+    postLinks(post).map(({ url, short }) => [url, short]),
+    [
+      [post.urlIt, false],
+      [post.urlEn, false],
+    ]
+  )
+})
+
+void test("short links turned off while they were awaited are awaited no more", async () => {
+  const revision = await written()
+  await fakeBlogApi(publisher).publish({ id: ID, revision })
+  const pending = await fakeBlogApi(publisher).get({ id: ID })
+  assert.equal(isShortLinkPending(pending), true)
+
+  const post = withShortLinks(pending, await fakeBlogApi(publisher, "off").get({ id: ID }))
+  assert.equal(isShortLinkPending(post), false)
+  assert.equal(postLinks(post)[0].url, pending.urlIt)
 })
