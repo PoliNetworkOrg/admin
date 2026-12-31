@@ -285,6 +285,16 @@ const messages = new Map([
     "A message with a poster is at most 1024 characters",
     "Con la locandina il testo diventa la didascalia della foto: al massimo 1024 caratteri. Accorcialo o togli la locandina.",
   ],
+  ["Choose each group once in a request", "Indica ogni gruppo una volta sola nella richiesta."],
+  [
+    "One of the groups is not available: choose another one",
+    "Uno dei gruppi scelti non è più disponibile: toglilo e scegline un altro.",
+  ],
+  ["Choose a WhatsApp group of the directory", "Scegli un gruppo WhatsApp dell’elenco di PoliNetwork."],
+  [
+    "Confirm a Telegram group and a WhatsApp one separately",
+    "Conferma un gruppo Telegram e uno WhatsApp separatamente.",
+  ],
   ["List each target once", "Indica ogni destinatario una volta sola."],
   ["The deadline cannot be before the desired date", "La scadenza non può essere prima della data desiderata."],
   [
@@ -322,7 +332,7 @@ const messages = new Map([
   ],
   [
     "Choose a Telegram group the bot knows for each group target",
-    "Per ogni destinatario che è un gruppo scegli un gruppo Telegram dall’elenco.",
+    "Per ogni destinatario che è un gruppo scegli un gruppo dall’elenco: su Telegram, uno in cui c’è il bot.",
   ],
   ["Choose each group once for a target", "Scegli ogni gruppo una sola volta per destinatario."],
   [
@@ -419,8 +429,21 @@ const messages = new Map([
   ["Give a reason for closing the handover", "Indica perché chiudi il passaggio di consegne."],
 ])
 
-/** Refusals that name a course code, a campus or a limit: one Italian sentence each, whatever they name. */
+/**
+ * Refusals that name a course code, a campus or a limit: one Italian sentence each, whatever they name (`$1` for the
+ * group a request names, which its author has to find among many).
+ */
 const patterns: [RegExp, string][] = [
+  [
+    /^Choose at most \d+ groups in one request$/,
+    "Una richiesta può indicare al massimo 100 gruppi: togline qualcuno e riprova.",
+  ],
+  [
+    /^The group "(.*)" is not available: choose another one$/s,
+    "Il gruppo «$1» non è più disponibile: toglilo e scegline un altro.",
+  ],
+  // The sentence above, already translated.
+  [/^(Il gruppo «.*» non è più disponibile: toglilo e scegline un altro\.)$/s, "$1"],
   [
     /^Unknown course \S+$/,
     "Uno dei corsi di studio scelti non è nel catalogo del Politecnico. Ricarica la pagina e riprova.",
@@ -446,11 +469,11 @@ const translated = new Set([...messages.values(), ...patterns.map(([, italian]) 
  * message a server function already translated passes unchanged, so the browser may translate it again.
  */
 export function portalSubmissionError(message: string, fallback: string) {
-  return (
-    messages.get(message) ??
-    patterns.find(([pattern]) => pattern.test(message))?.[1] ??
-    (translated.has(message) ? message : fallback)
-  )
+  const known = messages.get(message)
+  if (known) return known
+  const named = patterns.find(([pattern]) => pattern.test(message))
+  if (named) return message.replace(...named)
+  return translated.has(message) ? message : fallback
 }
 
 /**

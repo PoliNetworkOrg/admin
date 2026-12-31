@@ -79,3 +79,9 @@ const spanFormat = new Intl.DateTimeFormat("it-IT", {
 /** "mercoledì 23 dicembre 2026, 17:00–20:00", or both dates when it ends on another day, in Rome. */
 export const formatSpan = (start: string, end: string | null) =>
   end ? spanFormat.formatRange(new Date(start), new Date(end)) : spanFormat.format(new Date(start))
+
+/** The instant the fields name, or the stored one when they still show it: a seconds or DST detail is never lost. */
+export function momentFrom(stored: string | null, value: { day: string; time: string }) {
+  const shown = romeParts(stored)
+  return stored && shown.day === value.day && shown.time === value.time ? stored : romeMoment(value.day, value.time)
+}

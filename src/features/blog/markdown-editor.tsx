@@ -14,7 +14,9 @@ import { editorTheme } from "@/features/regulations/editor/editor-theme"
 
 import { problemText } from "./blog-format"
 import type { PostIssue } from "./blog.validation"
+import { livePreview, openLinks } from "./live-preview"
 import { MARKDOWN_ACTIONS, type MarkdownAction, MarkdownToolbar } from "./markdown-toolbar"
+import { useEditorMode } from "./use-editor-mode"
 
 export type MarkdownEditorHandle = {
   focus: () => void
@@ -23,15 +25,17 @@ export type MarkdownEditorHandle = {
 }
 
 const NO_EXTENSIONS: Extension = []
+const NO_ACTIONS: readonly (readonly MarkdownAction[])[] = []
 
 function shortcuts(actions: readonly (readonly MarkdownAction[])[]) {
   return keymap.of(actions.flat().flatMap(({ shortcut, run }) => (shortcut ? [{ key: shortcut, run }] : [])))
 }
 
 /**
- * A post's body as Markdown source, with its toolbar. It starts from `initialValue` and keeps the text itself: give it
- * a new `key` to start from another one. `actions` are the toolbar's buttons, with their shortcuts, and `extensions`
- * are added to the editor's own: both may change while it is open, so keep the same value between renders.
+ * A post's body in Markdown, formatted while it is written or as plain source, with its toolbar. It starts from
+ * `initialValue` and keeps the text itself: give it a new `key` to start from another one. `actions` are the toolbar's
+ * buttons, with their shortcuts, and `extensions` are added to the editor's own: both may change while it is open, so
+ * keep the same value between renders.
  */
 export function MarkdownEditor({
   initialValue,
@@ -58,7 +62,8 @@ export function MarkdownEditor({
 }) {
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
-  const parts = useRef({ extra: new Compartment(), attributes: new Compartment() })
+  const parts = useRef({ extra: new Compartment(), mode: new Compartment(), attributes: new Compartment() })
+  const [mode, setMode] = useEditorMode()
   const latest = useRef(onChange)
   const initial = useRef(initialValue)
   useEffect(() => {
@@ -87,7 +92,9 @@ export function MarkdownEditor({
             completeHTMLTags: false,
           }),
           syntaxHighlighting(markdownHighlight),
+          openLinks,
           editorTheme,
+          parts.current.mode.of([]),
           placeholder("Scrivi qui il testo del post, in Markdown…"),
           EditorState.phrases.of(ITALIAN_PHRASES),
           parts.current.attributes.of([]),
@@ -109,6 +116,10 @@ export function MarkdownEditor({
   useEffect(() => {
     view.current?.dispatch({ effects: parts.current.extra.reconfigure([extensions, shortcuts(actions)]) })
   }, [extensions, actions])
+
+  useEffect(() => {
+    view.current?.dispatch({ effects: parts.current.mode.reconfigure(mode === "live" ? livePreview : []) })
+  }, [mode])
 
   useEffect(() => {
     view.current?.dispatch({
@@ -150,7 +161,13 @@ export function MarkdownEditor({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {!readOnly && <MarkdownToolbar view={view} actions={actions} label={`Formattazione: ${label}`} />}
+      <MarkdownToolbar
+        view={view}
+        actions={readOnly ? NO_ACTIONS : actions}
+        label={`Formattazione: ${label}`}
+        mode={mode}
+        onModeChange={setMode}
+      />
       <div ref={host} data-private="" className="min-h-0 flex-1 overflow-hidden" />
     </div>
   )

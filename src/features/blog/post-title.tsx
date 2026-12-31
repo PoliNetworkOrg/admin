@@ -7,3 +7,8 @@ import type { PostSummary } from "./types"
 export function PostTitle({ post }: { post: Pick<PostSummary, "titleIt" | "titleEn" | "state"> }) {
   return isPublicText(post) ? postTitle(post) : <Sensitive>{postTitle(post)}</Sensitive>
 }
+
+/** The address tells the title, so privacy mode hides it the same way. */
+export function PostAddress({ slug, post }: { slug: string; post: Pick<PostSummary, "state"> }) {
+  return <>polinetwork.org/blog/{isPublicText(post) ? slug : <Sensitive>{slug}</Sensitive>}</>
+}

@@ -3,7 +3,7 @@ import { z } from "zod"
 import type { ApiInput } from "@/lib/api/types"
 import { SLUG_PATTERN } from "@/lib/slug"
 
-import type { PostDraft } from "./types"
+import type { PostDraft, PostImage } from "./types"
 
 /** The backend's limits for a post. */
 export const POST_LIMITS = { title: 150, summary: 400, body: 50_000, coverAlt: 300, slug: 100, tags: 10, search: 150 }
@@ -21,12 +21,12 @@ const integerId = z.int32().positive()
 /** A new post is at revision 0. */
 const revisionSchema = z.int32().nonnegative()
 
-const stored = z
+export const stored = z
   .string()
   .refine((value) => !value.includes("\u0000"), "Text cannot contain NUL characters")
   // The backend's `isWellFormed()`, which this dashboard's TypeScript lib doesn't have.
   .refine((value) => !/[\uD800-\uDFFF]/u.test(value), "Text must be valid Unicode")
-const line = (max: number) =>
+export const line = (max: number) =>
   stored
     .refine((value) => value.trim().length <= max, `Use at most ${max} characters`)
     .refine((value) => !/[\r\n]/.test(value.trim()), "Use a single line")
@@ -112,7 +112,7 @@ const issueSchema = z.object({
 /** Something a body can't contain, on a line of it. */
 export type PostIssue = z.output<typeof issueSchema>
 
-const refusal = z.object({ data: z.object({ reason: z.string(), issues: z.array(z.unknown()).nullish() }) })
+export const refusal = z.object({ data: z.object({ reason: z.string(), issues: z.array(z.unknown()).nullish() }) })
 
 /**
  * What a change to a post came to. Only an error's message reaches the browser, so what it has to act on travels as an
@@ -137,5 +137,19 @@ export async function answered<T extends { revision: number }>(saving: Promise<T
     if (reason === "INVALID_MARKDOWN")
       return { status: "invalid", issues: (issues ?? []).flatMap((issue) => issueSchema.safeParse(issue).data ?? []) }
     return { status: "refused", reason }
+  }
+}
+
+/** What an upload came to: a refusal is an answer, anything else is thrown and can be tried again. */
+export type UploadAnswer = { status: "uploaded"; image: PostImage } | { status: "refused"; reason: string }
+
+export async function answeredUpload(upload: Promise<PostImage>): Promise<UploadAnswer> {
+  try {
+    return { status: "uploaded", image: await upload }
+  } catch (error) {
+    console.error(error)
+    const parsed = refusal.safeParse(error)
+    if (!parsed.success) throw error
+    return { status: "refused", reason: parsed.data.data.reason }
   }
 }

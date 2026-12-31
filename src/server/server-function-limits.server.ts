@@ -2,6 +2,8 @@ import { uploadPortalPoster } from "@/features/association-portal/event.function
 import { LOGO_MAX_BYTES, POSTER_MAX_BYTES } from "@/features/association-portal/portal.contract"
 import { uploadPortalLogo } from "@/features/association-portal/portal.functions"
 import { uploadPromotionPoster } from "@/features/association-portal/promotion.functions"
+import { uploadPostImage } from "@/features/blog/blog.functions"
+import { MAX_POST_IMAGE_BYTES } from "@/features/blog/post-image"
 import { addDocumentVersion } from "@/features/documents/documents.functions"
 import { MAX_DOCUMENT_FILE_BYTES } from "@/features/documents/documents.validation"
 import { MAX_PDF_BYTES, uploadEsignDocument } from "@/features/esign/requests.functions"
@@ -17,6 +19,9 @@ import { MAX_UPLOAD_BYTES } from "@/features/regulations/regulations.types"
 import { MAX_RECEIPT_BYTES } from "@/features/soci/soci-fees"
 import { uploadMyReceipt } from "@/features/soci/soci-self.functions"
 
+import { loadAccess } from "./auth.server"
+import { createBackendClient } from "./backend.server"
+import { canWritePosts, hasPermission } from "./permissions"
 import type { BodyLimit } from "./server-function-gate"
 
 /** JSON inputs: most take a few short fields, and the longest single text is 100,000 characters. */
@@ -27,6 +32,13 @@ const FORM = 16 * 1024
 /** The project forms also carry the title and both descriptions (5,000 characters each). */
 const PROJECT_FORM = 64 * 1024
 
+/** What `postsWriteMiddleware` asks, before a whole image is read. */
+const writesPosts: BodyLimit["allowed"] = async (session) => {
+  const access = await loadAccess(session, createBackendClient(session.accessToken))
+  if (access.status !== "authorized") return false
+  return hasPermission(access.permissions, "admin:access") && canWritePosts(access.permissions)
+}
+
 /**
  * Every POST server function that takes `FormData`, with the most its form may send: the framework buffers the whole
  * body before the validator can refuse it. Any other POST server function takes `DEFAULT_LIMIT`, except the ones listed
@@ -34,6 +46,10 @@ const PROJECT_FORM = 64 * 1024
  * `tests/server-function-gate.test.mjs` requires an entry for each function that takes `FormData`.
  */
 const BODY_LIMITS: ReadonlyArray<readonly [{ url: string }, BodyLimit]> = [
+  [
+    uploadPostImage,
+    { bytes: MAX_POST_IMAGE_BYTES + FORM, message: "L’immagine supera i 10 MB.", allowed: writesPosts },
+  ],
   [uploadEsignDocument, { bytes: MAX_PDF_BYTES + FORM, message: "The PDF is larger than 30 MB" }],
   [uploadRegulationDocument, { bytes: MAX_UPLOAD_BYTES + FORM, message: "Il PDF supera i 20 MB." }],
   [uploadRegulationVersion, { bytes: MAX_UPLOAD_BYTES + FORM, message: "Il PDF supera i 20 MB." }],

@@ -267,6 +267,8 @@ test("dashboard server functions attach their scoped authorization middleware", 
     "src/features/search/search.functions.ts",
     "src/features/favorites/favorites.functions.ts",
     "src/features/blog/blog.functions.ts",
+    "src/features/blog/publication.functions.ts",
+    "src/features/blog/tags.functions.ts",
   ]
 
   for (const file of adminFunctionFiles) {
@@ -349,10 +351,35 @@ test("dashboard mutations enforce their exact write scope", async () => {
     ],
     [
       "postsWriteMiddleware",
-      ["src/features/blog/blog.functions.ts#createPost", "src/features/blog/blog.functions.ts#savePostDraft"],
+      [
+        "src/features/blog/blog.functions.ts#createPost",
+        "src/features/blog/blog.functions.ts#savePostDraft",
+        "src/features/blog/blog.functions.ts#uploadPostImage",
+        "src/features/blog/publication.functions.ts#requestPostReview",
+        "src/features/blog/publication.functions.ts#withdrawPostReview",
+        // Anyone's post only with web:posts:manage, one's own only until it is published: the backend checks each.
+        "src/features/blog/publication.functions.ts#deletePost",
+      ],
     ],
-    // Whoever writes a post sets its address, and whoever publishes after that: the backend checks each post.
-    ["postsReadMiddleware", ["src/features/blog/blog.functions.ts#setPostSlug"]],
+    [
+      "postsReviewMiddleware",
+      [
+        "src/features/blog/publication.functions.ts#sendBackPost",
+        "src/features/blog/publication.functions.ts#publishPost",
+        "src/features/blog/publication.functions.ts#unpublishPost",
+      ],
+    ],
+    ["postsManageMiddleware", ["src/features/blog/tags.functions.ts"]],
+    [
+      "postsReadMiddleware",
+      [
+        // Whoever writes a post sets its address, and whoever publishes after that: the backend checks each post.
+        "src/features/blog/blog.functions.ts#setPostSlug",
+        // Whoever can open a post can show its draft.
+        "src/features/blog/publication.functions.ts#createPostPreviewLink",
+        "src/features/blog/publication.functions.ts#revokePostPreviewLinks",
+      ],
+    ],
     ["reportsManageMiddleware", ["src/features/group-link-reports/reports.functions.ts"]],
     [
       "peopleWriteMiddleware",
@@ -438,6 +465,7 @@ test("dashboard mutation controls use their server's write scope", async () => {
     "src/features/whatsapp/whatsapp-groups-page.tsx": ["wa:groups:manage", "groups:labels:write"],
     "src/features/faqs/faqs-page.tsx": "web:content:write",
     "src/features/blog/blog-page.tsx": ["web:posts:write", "web:posts:publish", "web:posts:manage"],
+    "src/features/blog/post-actions.tsx": "web:posts:manage",
     "src/features/group-labels/group-labels-page.tsx": "groups:labels:write",
     "src/features/group-suggestions/course-exams-page.tsx": "groups:labels:write",
     "src/features/group-suggestions/group-suggestions-page.tsx": "groups:labels:write",
@@ -622,6 +650,18 @@ test("event handlers integrate protected server-function redirects with the rout
     "src/features/blog/blog-page.tsx": ["createPost"],
     "src/features/blog/post-page.tsx": ["setPostSlug"],
     "src/features/blog/use-autosave.ts": ["savePostDraft"],
+    "src/features/blog/use-post-images.ts": ["uploadPostImage"],
+    "src/features/blog/post-actions.tsx": [
+      "requestPostReview",
+      "withdrawPostReview",
+      "sendBackPost",
+      "publishPost",
+      "unpublishPost",
+      "deletePost",
+      "createPostPreviewLink",
+    ],
+    "src/features/blog/preview-link-dialog.tsx": ["revokePostPreviewLinks"],
+    "src/features/blog/tags-dialog.tsx": ["createPostTag", "updatePostTag", "deletePostTag"],
     "src/features/faqs/faqs-page.tsx": [
       "addFAQ",
       "editFAQ",

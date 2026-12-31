@@ -11,7 +11,12 @@ import * as C from "./portal.contract.ts"
 import { createCreditService, type CreditSeed } from "./portal.fake-credits.server.ts"
 import { type CalendarEvent, createEventService, memoryEventStore, ownUpcoming } from "./portal.fake-events.server.ts"
 import { createHomeService, homeSampleRecords } from "./portal.fake-home.server.ts"
-import { createPromotionService, type SampleExam, type StoredPromotion } from "./portal.fake-promotions.server.ts"
+import {
+  createPromotionService,
+  type SampleExam,
+  type SampleGroup,
+  type StoredPromotion,
+} from "./portal.fake-promotions.server.ts"
 import {
   createAssociationService,
   type Mail,
@@ -83,20 +88,63 @@ export const SAMPLE_EXAMS: SampleExam[] = [
   { examCode: "052500", nameIt: "Fisica Sperimentale", nameEn: "Experimental Physics", courses: [514, 507] },
   { examCode: "095911", nameIt: "Ingegneria del Software 2", nameEn: "Software Engineering 2", courses: [542] },
 ]
-/** Telegram groups the bot knows (`tg_groups`), as the reviewers' search finds them. */
-export const SAMPLE_GROUPS: C.PromotionGroup[] = [
-  group(-1001234500531, "Ingegneria Informatica", "ingegneria-informatica", ["Triennale", "531"]),
-  group(-1001234500542, "Computer Science and Engineering", "cse", ["Magistrale", "542"]),
-  group(-1001234500514, "Ingegneria Aerospaziale", "aerospaziale", ["Triennale", "514"]),
-  group(-1001234501021, "Design della Comunicazione", "design-comunicazione", ["Triennale", "1021"]),
-  group(-1001234509001, "PoliNetwork · Triennali", "triennali", ["Generale"]),
-  group(-1001234509002, "PoliNetwork · Magistrali", "magistrali", ["Generale"]),
-  group(-1001234554321, "Analisi Matematica 1", "analisi-1", ["Esame", "054321"]),
-  group(-1001234554322, "Fondamenti di Informatica", "fondinf", ["Esame", "054322"]),
+/**
+ * The directory's groups: Telegram ones the bot knows (`tg_groups`) and WhatsApp ones (`wa_groups`). One is hidden, which
+ * only the reviewers' Telegram search finds.
+ */
+export const SAMPLE_DIRECTORY: SampleGroup[] = [
+  group("tg", -1001234500531, "Ingegneria Informatica", "ingegneria-informatica", ["Triennale", "531"], {
+    courses: [531],
+    levels: ["bachelor"],
+  }),
+  group("tg", -1001234500542, "Computer Science and Engineering", "cse", ["Magistrale", "542"], {
+    courses: [542],
+    levels: ["master"],
+  }),
+  group("tg", -1001234500514, "Ingegneria Aerospaziale", "aerospaziale", ["Triennale", "514"], {
+    courses: [514],
+    levels: ["bachelor"],
+  }),
+  group("tg", -1001234501021, "Design della Comunicazione", "design-comunicazione", ["Triennale", "1021"], {
+    courses: [1021],
+    levels: ["bachelor"],
+  }),
+  group("tg", -1001234509001, "PoliNetwork · Triennali", "triennali", ["Generale"], { levels: ["bachelor"] }),
+  group("tg", -1001234509002, "PoliNetwork · Magistrali", "magistrali", ["Generale"], { levels: ["master"] }),
+  group("tg", -1001234509003, "PoliNetwork · Matricole Triennali", "matricole", ["Generale"], { levels: ["bachelor"] }),
+  group("tg", -1001234554321, "Analisi Matematica 1", "analisi-1", ["Esame", "054321"], {
+    exams: [{ examCode: "054321", courseCode: null }],
+  }),
+  group("tg", -1001234554322, "Fondamenti di Informatica", "fondinf", ["Esame", "054322"], {
+    exams: [{ examCode: "054322", courseCode: null }],
+  }),
+  group("tg", -1001234500999, "Rappresentanti Informatica (riservato)", null, ["531"], { courses: [531], hide: true }),
+  group("wa", 11, "Informatica Triennale 2026/27", null, ["Triennale", "531"], {
+    courses: [531],
+    levels: ["bachelor"],
+  }),
+  group("wa", 12, "Triennali PoliMi · WhatsApp", null, ["Generale"], { levels: ["bachelor"] }),
+  group("wa", 13, "Fondamenti di Informatica · Scaglione A-L", null, ["Esame", "054322"], {
+    exams: [{ examCode: "054322", courseCode: 531 }],
+  }),
+  group("wa", 14, "Matricole Bovisa", null, []),
 ]
-function group(telegramId: number, title: string, tag: string, labels: string[]): C.PromotionGroup {
-  return { telegramId, title, tag, labels }
+function group(
+  platform: C.PromotionPlatform,
+  id: number,
+  title: string,
+  tag: string | null,
+  labels: string[],
+  about: Partial<Pick<SampleGroup, "hide" | "courses" | "levels" | "exams">> = {}
+): SampleGroup {
+  return { platform, id, title, tag, labels, hide: false, courses: [], levels: [], exams: [], ...about }
 }
+
+/** The directory's Telegram groups that anyone may see, for the other areas' samples. */
+export const SAMPLE_GROUPS: C.PromotionGroup[] = SAMPLE_DIRECTORY.flatMap(
+  ({ platform, id, title, tag, labels, hide }) =>
+    platform === "tg" && !hide ? [{ telegramId: id, title, tag, labels }] : []
+)
 
 /** A collaborator who left Alfa, still linked to its treasury contact: the handover asks to update it. */
 const ALFA_FORMER = { sub: "sample-former-alfa", name: "Andrea Colombo" }
@@ -647,7 +695,7 @@ export function createPortalFixture(
       registry: store,
       catalogue: async () => structuredClone(catalogue),
       exams: SAMPLE_EXAMS,
-      groups: SAMPLE_GROUPS,
+      groups: SAMPLE_DIRECTORY,
       event: (eventId) => eventStore.event(eventId),
       isUpload: isFakeUpload,
       credits: creditService,
@@ -864,6 +912,7 @@ function samplePromotions(alfa: string, author: C.Member, beta: string, chessPos
   const reviewer = { sub: "sample-direttivo", name: "Laura Neri" }
   const marco = { sub: "sample-beta", name: "Marco Rossi" }
   const [INFORMATICA, TRIENNALI, FONDINF] = [-1001234500531, -1001234509001, -1001234554322]
+  const [MATRICOLE, INFORMATICA_WA] = [-1001234509003, 11]
   const promotion = (
     id: string,
     associationId: string,
@@ -936,7 +985,19 @@ function samplePromotions(alfa: string, author: C.Member, beta: string, chessPos
       "submitted",
       {
         title: "Conferenza sull’intelligenza artificiale",
-        targets: [{ kind: "courseAll", courseCode: 531 }, { kind: "poliassociazioni" }],
+        // The last group is about nothing in particular: the reviewer sees it isn't linked to the course.
+        targets: [
+          {
+            kind: "courseAll",
+            courseCode: 531,
+            groups: [
+              { platform: "tg", id: INFORMATICA, title: "Ingegneria Informatica" },
+              { platform: "wa", id: INFORMATICA_WA, title: "Informatica Triennale 2026/27" },
+              { platform: "wa", id: 14, title: "Matricole Bovisa" },
+            ],
+          },
+          { kind: "poliassociazioni" },
+        ],
         desiredAt: at(8),
         noteForReviewers: "Se possibile, prima delle 18.",
       },
@@ -964,7 +1025,16 @@ function samplePromotions(alfa: string, author: C.Member, beta: string, chessPos
       "changes_requested",
       {
         title: "Cena sociale",
-        targets: [{ kind: "levelGeneral", level: "bachelor" }],
+        targets: [
+          {
+            kind: "levelGeneral",
+            level: "bachelor",
+            groups: [
+              { platform: "tg", id: MATRICOLE, title: "PoliNetwork · Matricole Triennali" },
+              { platform: "wa", id: 12, title: "Triennali PoliMi · WhatsApp" },
+            ],
+          },
+        ],
         desiredAt: at(20),
       },
       {},
@@ -979,7 +1049,7 @@ function samplePromotions(alfa: string, author: C.Member, beta: string, chessPos
         title: "Torneo di scacchi",
         text: "Un pomeriggio di partite a scacchi aperto a chiunque voglia mettersi alla prova. Ci troviamo a Milano Leonardo. Le iscrizioni si fanno sul posto.",
         poster: chessPoster,
-        targets: [{ kind: "levelGeneral", level: "bachelor" }, { kind: "poliassociazioni" }],
+        targets: [{ kind: "levelGeneral", level: "bachelor", groups: [] }, { kind: "poliassociazioni" }],
         desiredAt: at(2),
       },
       {
@@ -1001,15 +1071,23 @@ function samplePromotions(alfa: string, author: C.Member, beta: string, chessPos
       "published",
       {
         title: "Torneo di Go",
-        targets: [{ kind: "courseAll", courseCode: 531 }],
+        targets: [{ kind: "courseAll", courseCode: 531, groups: [] }],
         desiredAt: at(-3),
       },
       {
         scheduledAt: at(-3),
-        resolution: { groups: [{ targetIndex: 0, telegramId: INFORMATICA, title: "Ingegneria Informatica" }] },
+        resolution: {
+          groups: [
+            { targetIndex: 0, telegramId: INFORMATICA, title: "Ingegneria Informatica" },
+            { targetIndex: 0, telegramId: null, whatsappId: INFORMATICA_WA, title: "Informatica Triennale 2026/27" },
+          ],
+        },
         published: {
           at: at(-3),
-          links: [{ telegramId: INFORMATICA, title: "Ingegneria Informatica", url: "https://t.me/c/1234500531/4821" }],
+          links: [
+            { telegramId: INFORMATICA, title: "Ingegneria Informatica", url: "https://t.me/c/1234500531/4821" },
+            { telegramId: null, whatsappId: INFORMATICA_WA, title: "Informatica Triennale 2026/27", url: null },
+          ],
         },
       },
       [
@@ -1029,7 +1107,16 @@ function samplePromotions(alfa: string, author: C.Member, beta: string, chessPos
       {
         title: "Ripetizioni di Fondamenti di Informatica",
         targets: [
-          { kind: "examGroup", examCode: "054322", courseCode: null },
+          {
+            kind: "examGroup",
+            examCode: "054322",
+            courseCode: null,
+            // Each costs the same: taking one away while approving halves the cost.
+            groups: [
+              { platform: "tg", id: FONDINF, title: "Fondamenti di Informatica" },
+              { platform: "wa", id: 13, title: "Fondamenti di Informatica · Scaglione A-L" },
+            ],
+          },
           { kind: "other", description: "Bacheca degli annunci del DEIB" },
         ],
         // 16 days before Beta's hackathon in the same exam group: approving it meets the 15-day rule.
@@ -1046,8 +1133,8 @@ function samplePromotions(alfa: string, author: C.Member, beta: string, chessPos
       {
         title: "Hackathon d’inverno",
         targets: [
-          { kind: "levelGeneral", level: "bachelor" },
-          { kind: "examGroup", examCode: "054322", courseCode: 531 },
+          { kind: "levelGeneral", level: "bachelor", groups: [] },
+          { kind: "examGroup", examCode: "054322", courseCode: 531, groups: [] },
         ],
         desiredAt: at(20),
         deadlineAt: at(24),
@@ -1096,7 +1183,7 @@ function samplePromotions(alfa: string, author: C.Member, beta: string, chessPos
  * registered association got its 3 credits, Alfa also the bonus for Ingegneria Informatica (a bonus course here) and a
  * debit for its published promotion ("Torneo di Go": all the groups of its own course, half price) and a credit back by
  * hand (Rettifica), and Beta was then sanctioned, so this semester and the next give it nothing. Alfa has 2,5 credits
- * and its submitted requests expect 1,75: the draft for a course's broadcast channel (1 credit) is over its balance.
+ * and its submitted requests expect 2: the draft for a course's broadcast channel (1 credit) is over its balance.
  */
 function sampleCredits(rules: C.CreditRules, records: Record[], alfa: string, beta: string): CreditSeed {
   const sampleRules: C.CreditRules = { ...rules, bonus: { ...rules.bonus, courseCodes: [531] } }
@@ -1302,6 +1389,8 @@ export function fakePortalPromotionsApi(
     command: (input) => promotions.command(viewer, C.promotionCommandSchema.parse(input)),
     checkGroups: (input) => promotions.checkGroups(viewer, input),
     searchGroups: ({ query }) => promotions.searchGroups(viewer, query),
+    searchTargetGroups: (input) => promotions.searchTargetGroups(viewer, input),
+    firstFreeDate: (input) => promotions.firstFreeDate(viewer, input),
     searchExams: ({ query, courseCode }) => promotions.searchExams(query, courseCode),
     // As for event posters: only a representative of an active association uploads one.
     uploadPoster: async (input: FormData) => {

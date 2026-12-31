@@ -7,17 +7,21 @@ import { isDeepStrictEqual } from "node:util"
 
 import { TRPCError } from "@trpc/server"
 
+import { degreeCodes } from "./portal-courses.ts"
+import { chosenGroups, confirmedGroup, contentKey, type GroupRef, groupKey } from "./portal-promotions.ts"
 import {
   type CatalogueCourse,
+  MAX_PROMOTION_GROUPS,
   PROMOTION_CAPTION_MAX,
   PROMOTION_GROUP_GAP_DAYS,
   PROMOTION_GROUP_KINDS,
   PROMOTION_MIN_NOTICE_DAYS,
   type Promotion,
   type PromotionCommand,
-  type PromotionConflict,
   type PromotionContent,
   type PromotionExam,
+  type PromotionFoundGroup,
+  type PromotionFreeDate,
   type PromotionGroup,
   type PromotionGroupChoice,
   type PromotionQueueFilter,
@@ -56,8 +60,18 @@ export type StoredPromotion = {
 /** A Polimi exam of the newest loaded academic year not after the current one, with the courses whose tracks include it (`polimi_track_exams`). */
 export type SampleExam = PromotionExam & { courses: number[] }
 
-/** What the 15-day rule reads: one row per confirmed Telegram group of an approved, scheduled or published promotion. */
-export type GroupRow = { promotionId: string; telegramId: number; title: string; associationName: string; at: string }
+/** A group of the directory, with what its labels and exam links say it is about. */
+export type SampleGroup = PromotionFoundGroup &
+  Pick<PromotionGroup, "tag"> & {
+    hide: boolean
+    courses: number[]
+    levels: CatalogueCourse["level"][]
+    /** With a course, that course's edition of the exam only. */
+    exams: { examCode: string; courseCode: number | null }[]
+  }
+
+/** What the 15-day rule reads: one row per confirmed group of an approved, scheduled or published promotion. */
+export type GroupRow = GroupRef & { promotionId: string; title: string; associationName: string; at: string }
 
 /** The calendar event a promotion may come from, as the event store keeps it. */
 type SourceEvent = {
@@ -77,7 +91,7 @@ function fail(code: "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "BAD_REQUEST", mess
 
 const groupKinds = new Set<string>(PROMOTION_GROUP_KINDS)
 export const isGroupTarget = (target: PromotionTarget) => groupKinds.has(target.kind)
-/** As the backend: the 15-day rule covers a target once a Telegram group is confirmed for it: any but channels. */
+/** As the backend: the 15-day rule covers a target once a group is confirmed for it: any but channels. */
 const mayHoldGroup = (target: PromotionTarget) => isGroupTarget(target) || target.kind === "other"
 /** Still open: withdraw is possible from every one of these, reject from the last three. */
 const BEFORE_PUBLICATION: PromotionStatus[] = ["draft", "submitted", "changes_requested", "approved", "scheduled"]
@@ -93,14 +107,15 @@ export function groupRows(promotions: readonly StoredPromotion[], associationNam
   const rows: GroupRow[] = []
   for (const p of promotions) {
     if (!HOLDS_GROUPS.includes(p.status) || !p.resolution) continue
-    const seen = new Set<number>()
+    const seen = new Set<string>()
     for (const choice of p.resolution.groups) {
       const target = p.content.targets[choice.targetIndex]
-      if (!target || !mayHoldGroup(target) || choice.telegramId === null || seen.has(choice.telegramId)) continue
-      seen.add(choice.telegramId)
+      const group = confirmedGroup(choice)
+      if (!target || !mayHoldGroup(target) || !group || seen.has(groupKey(group))) continue
+      seen.add(groupKey(group))
       rows.push({
+        ...group,
         promotionId: p.id,
-        telegramId: choice.telegramId,
         title: choice.title,
         associationName: associationName(p.associationId),
         at: effectiveAt(p),
@@ -131,34 +146,73 @@ export function groupConflicts(
   groups: readonly PromotionGroupChoice[],
   at: string,
   promotionId: string
-): PromotionConflict[] {
+): (GroupRow & { nextFreeAt: string })[] {
   const time = Date.parse(at)
-  const requested = new Map<number, string>()
-  for (const choice of groups) {
-    const target = targets[choice.targetIndex]
-    if (target && mayHoldGroup(target) && choice.telegramId !== null) requested.set(choice.telegramId, choice.title)
-  }
-  const conflicts: PromotionConflict[] = []
-  for (const telegramId of [...requested.keys()].sort((a, b) => a - b)) {
-    const others = rows.filter((row) => row.telegramId === telegramId && row.promotionId !== promotionId)
-    const free = new Date(
-      nextFreeAt(
-        others.map((row) => Date.parse(row.at)),
-        time
+  const requested = new Set(
+    groups.flatMap((choice) => {
+      const target = targets[choice.targetIndex]
+      const group = confirmedGroup(choice)
+      return target && mayHoldGroup(target) && group ? [groupKey(group)] : []
+    })
+  )
+  const others = rows.filter((row) => requested.has(groupKey(row)) && row.promotionId !== promotionId)
+  return others
+    .filter((row) => Math.abs(Date.parse(row.at) - time) < GAP)
+    .map((row) => ({
+      ...row,
+      nextFreeAt: freeAt(
+        others.filter((other) => groupKey(other) === groupKey(row)),
+        at
+      ),
+    }))
+    .sort((a, b) => a.platform.localeCompare(b.platform) || a.id - b.id || a.at.localeCompare(b.at))
+}
+const freeAt = (rows: readonly GroupRow[], at: string) =>
+  new Date(
+    nextFreeAt(
+      rows.map((row) => Date.parse(row.at)),
+      Date.parse(at)
+    )
+  ).toISOString()
+
+/** Whether a link or a label ties a group to its target's exam, course or level, as the backend decides it. */
+function isLinkedToTarget(
+  group: SampleGroup,
+  target: PromotionTarget,
+  catalogue: readonly CatalogueCourse[],
+  exams: readonly SampleExam[]
+) {
+  switch (target.kind) {
+    case "levelGeneral":
+      // A course's group is of its level too, but not one of the level's general groups, which cost less.
+      return (
+        !group.courses.length &&
+        group.levels.some((level) =>
+          target.level === "bachelor-master" ? level !== "single-cycle" : level === target.level
+        )
       )
-    ).toISOString()
-    for (const row of others)
-      if (Math.abs(Date.parse(row.at) - time) < GAP)
-        conflicts.push({
-          telegramId,
-          title: row.title,
-          promotionId: row.promotionId,
-          associationName: row.associationName,
-          at: row.at,
-          nextFreeAt: free,
-        })
+    case "courseAll": {
+      const degree = degreeCodes([target.courseCode], catalogue)
+      const inDegree = (codes: readonly number[]) => codes.some((code) => degree.has(code))
+      return (
+        inDegree(group.courses) ||
+        group.exams.some(({ examCode, courseCode }) =>
+          inDegree(
+            courseCode === null ? (exams.find((exam) => exam.examCode === examCode)?.courses ?? []) : [courseCode]
+          )
+        )
+      )
+    }
+    case "examGroup": {
+      const degree = target.courseCode === null ? null : degreeCodes([target.courseCode], catalogue)
+      return group.exams.some(
+        ({ examCode, courseCode }) =>
+          examCode === target.examCode && (!degree || courseCode === null || degree.has(courseCode))
+      )
+    }
+    default:
+      return true
   }
-  return conflicts.sort((a, b) => a.telegramId - b.telegramId || a.at.localeCompare(b.at))
 }
 
 /** An approved representation of an association that is neither archived nor deleted. */
@@ -169,7 +223,7 @@ export type PromotionDependencies = {
   registry: { get(id: string): Promise<Record | null>; list(): Promise<Record[]> }
   catalogue: () => Promise<CatalogueCourse[]>
   exams: readonly SampleExam[]
-  groups: readonly PromotionGroup[]
+  groups: readonly SampleGroup[]
   /** The calendar event, as stored, for a promotion made from one. */
   event: (id: string) => Promise<SourceEvent | null>
   /** Whether a URL is an image uploaded through the portal. */
@@ -184,7 +238,26 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
   const byId = async () => new Map((await deps.registry.list()).map((r) => [r.id, r]))
   const nameOf = (associations: Map<string, Record>) => (id: string) => associations.get(id)?.profile.name ?? ""
 
-  function present(p: StoredPromotion, r: Record, v: Viewer): Promotion {
+  const found = (query: string) => {
+    const q = query.trim().toLocaleLowerCase("it")
+    return deps.groups.filter((group) =>
+      [group.title, group.tag ?? "", ...group.labels].some((text) => text.toLocaleLowerCase("it").includes(q))
+    )
+  }
+  const directory = new Map(deps.groups.map((group) => [groupKey(group), group]))
+
+  /** The chosen groups that nothing ties to their target, or that no longer exist: for the reviewer to look at. */
+  async function unlinkedGroups(c: PromotionContent): Promise<Promotion["unlinkedGroups"]> {
+    const catalogue = await deps.catalogue()
+    return c.targets.flatMap((target, targetIndex) =>
+      chosenGroups(target).flatMap(({ platform, id }) => {
+        const group = directory.get(groupKey({ platform, id }))
+        return group && isLinkedToTarget(group, target, catalogue, deps.exams) ? [] : [{ targetIndex, platform, id }]
+      })
+    )
+  }
+
+  function present(p: StoredPromotion, r: Record, v: Viewer, unlinked: Promotion["unlinkedGroups"] = []): Promotion {
     const member = represents(r, v.sub)
     const responsible = member?.role === "responsible"
     const open = EDITABLE.includes(p.status)
@@ -209,6 +282,7 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
         .map(({ actorSub: _actor, ...t }) => structuredClone(t)),
       associationCourses: [...(r.published?.courses ?? [])],
       cost: deps.credits?.cost(p, r, [...promotions.values()]) ?? null,
+      unlinkedGroups: unlinked,
       reviewer: reviewer(v),
       canEdit,
       canSubmit: canEdit && responsible,
@@ -222,13 +296,29 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
   /** Representatives, `associations:review` operators (read only) and reviewers see an association's promotions. */
   const sees = (r: Record, v: Viewer) => !!represents(r, v.sub) || v.operator || reviewer(v)
 
-  /** The checks every saved content passes; `submit` adds the notice the backend asks at submission. */
-  async function check(c: PromotionContent, stored: PromotionContent | null, eventPoster: string | null) {
+  /** The representatives of an active association ask for promotions, and choose the groups to ask for. */
+  async function requireRequester(v: Viewer, associationId: string) {
+    const r = await deps.registry.get(associationId)
+    const allowed = !!r && !r.deletedAt && r.registered && r.status === "active" && !!represents(r, v.sub)
+    if (!reviewer(v) && !allowed)
+      fail("FORBIDDEN", "Only the representatives of an active association can request a promotion")
+  }
+
+  /**
+   * The checks every saved content passes; `submit` adds the notice the backend asks at submission. Returns the content
+   * as saved, with the groups' titles from the directory.
+   */
+  async function check(
+    c: PromotionContent,
+    stored: PromotionContent | null,
+    eventPoster: string | null
+  ): Promise<PromotionContent> {
     if (c.poster && c.poster !== stored?.poster && c.poster !== eventPoster && !deps.isUpload(c.poster))
       fail("BAD_REQUEST", "Upload the poster through the portal")
     if (c.poster && c.text.length > PROMOTION_CAPTION_MAX)
       fail("BAD_REQUEST", "A message with a poster is at most 1024 characters")
-    const keys = c.targets.map((target) => JSON.stringify(target))
+    // Two of the same target are one, whichever groups each names.
+    const keys = c.targets.map((target) => JSON.stringify("groups" in target ? { ...target, groups: [] } : target))
     if (new Set(keys).size !== keys.length) fail("BAD_REQUEST", "List each target once")
     const catalogue = await deps.catalogue()
     for (const target of c.targets) {
@@ -243,6 +333,21 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
     }
     if (c.deadlineAt && Date.parse(c.deadlineAt) < Date.parse(c.desiredAt))
       fail("BAD_REQUEST", "The deadline cannot be before the desired date")
+    const chosen = c.targets.flatMap(chosenGroups)
+    if (chosen.length > MAX_PROMOTION_GROUPS)
+      fail("BAD_REQUEST", `Choose at most ${MAX_PROMOTION_GROUPS} groups in one request`)
+    if (new Set(chosen.map(groupKey)).size !== chosen.length) fail("BAD_REQUEST", "Choose each group once in a request")
+    const saved = structuredClone(c)
+    for (const target of saved.targets) {
+      if (!("groups" in target)) continue
+      target.groups = target.groups.map(({ platform, id, title }) => {
+        const group = directory.get(groupKey({ platform, id }))
+        // One answer for both: whether a hidden group exists is not theirs to know.
+        if (!group || group.hide) fail("BAD_REQUEST", `The group "${title}" is not available: choose another one`)
+        return { platform, id, title: group.title }
+      })
+    }
+    return saved
   }
 
   /** From an event: the association's own, or one it co-organizes and confirmed; published and not cancelled. */
@@ -289,7 +394,7 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
       const p = promotions.get(id)
       const r = p && (await deps.registry.get(p.associationId))
       if (!p || !r || r.deletedAt || !sees(r, v)) fail("NOT_FOUND", "Promotion not found")
-      return present(p, r, v)
+      return present(p, r, v, reviewer(v) ? await unlinkedGroups(p.content) : [])
     },
     /** Every association's promotions for reviewers: submitted first, then by desired date. */
     async queue(v: Viewer, filter: PromotionQueueFilter) {
@@ -332,12 +437,12 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
         )
           fail("CONFLICT", "This promotion ID is already in use. Reload and try again.")
         // A retry that carries other content would lose it silently: the promotion was saved, but not like this.
-        if (!isDeepStrictEqual(existing.content, input.content))
+        if (contentKey(existing.content) !== contentKey(input.content))
           fail("CONFLICT", "The promotion was already saved. Reload it before changing it.")
         return { id: existing.id }
       }
       const e = input.eventId ? await sourceEvent(input.eventId, input.associationId) : null
-      await check(input.content, null, e ? (e.published?.content.poster ?? e.content.poster) : null)
+      const saved = await check(input.content, null, e ? (e.published?.content.poster ?? e.content.poster) : null)
       const now = new Date().toISOString()
       promotions.set(input.id, {
         id: input.id,
@@ -348,7 +453,7 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
         submittedBySub: null,
         status: "draft",
         revision: 0,
-        content: structuredClone(input.content),
+        content: saved,
         resolution: null,
         scheduledAt: null,
         published: null,
@@ -432,15 +537,14 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
           representative()
           active()
           from(EDITABLE, "This promotion can no longer be changed")
-          await check(c.content, p.content, await eventPosterOf(p))
-          p.content = structuredClone(c.content)
+          p.content = await check(c.content, p.content, await eventPosterOf(p))
           break
         case "submit":
           representative()
           active()
           if (!responsible) fail("FORBIDDEN", "Only a responsible can send a promotion to PoliNetwork")
           from(EDITABLE, "This promotion can no longer be sent")
-          await check(p.content, p.content, await eventPosterOf(p))
+          p.content = await check(p.content, p.content, await eventPosterOf(p))
           if (Date.parse(p.content.desiredAt) < Date.now() + PROMOTION_MIN_NOTICE_DAYS * DAY)
             fail("BAD_REQUEST", "Choose a desired date at least 3 days ahead")
           deps.credits?.checkSubmit(p, r, [...promotions.values()])
@@ -478,12 +582,24 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
           for (const choice of c.groups) {
             const target = p.content.targets[choice.targetIndex]
             if (!target) fail("BAD_REQUEST", "Confirm the groups of the promotion's own targets")
-            const named = isGroupTarget(target) || (mayHoldGroup(target) && choice.telegramId !== null)
-            if (named && !deps.groups.some((group) => group.telegramId === choice.telegramId))
+            const group = confirmedGroup(choice)
+            if (isGroupTarget(target) && !group)
               fail("BAD_REQUEST", "Choose a Telegram group the bot knows for each group target")
+            if (choice.telegramId !== null && choice.whatsappId !== undefined)
+              fail("BAD_REQUEST", "Confirm a Telegram group and a WhatsApp one separately")
+            if (group && mayHoldGroup(target) && !directory.has(groupKey(group)))
+              fail(
+                "BAD_REQUEST",
+                group.platform === "tg"
+                  ? "Choose a Telegram group the bot knows for each group target"
+                  : "Choose a WhatsApp group of the directory"
+              )
           }
           // Each confirmed group is published to, and charged, once.
-          const chosen = c.groups.filter((g) => g.telegramId !== null).map((g) => `${g.targetIndex}:${g.telegramId}`)
+          const chosen = c.groups.flatMap((choice) => {
+            const group = confirmedGroup(choice)
+            return group ? [`${choice.targetIndex}:${groupKey(group)}`] : []
+          })
           if (new Set(chosen).size !== chosen.length) fail("BAD_REQUEST", "Choose each group once for a target")
           if (p.content.targets.some((_, index) => !c.groups.some((choice) => choice.targetIndex === index)))
             fail("BAD_REQUEST", "Confirm at least one group or channel for each target")
@@ -537,11 +653,10 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
             at: c.at,
             links: c.links
               .toSorted((a, b) => a.resolutionIndex - b.resolutionIndex)
-              .map(({ resolutionIndex, url }) => ({
-                telegramId: groups[resolutionIndex].telegramId,
-                title: groups[resolutionIndex].title,
-                url,
-              })),
+              .map(({ resolutionIndex, url }) => {
+                const { targetIndex: _, ...group } = groups[resolutionIndex]
+                return { ...group, url }
+              }),
           }
           record("published", "", false, { at: c.at })
           break
@@ -566,15 +681,54 @@ export function createPromotionService(deps: PromotionDependencies, seed: Stored
         [...promotions.values()].filter((other) => other.id !== p.id),
         nameOf(await byId())
       )
-      return { conflicts: groupConflicts(rows, p.content.targets, input.groups, input.at, p.id) }
+      const clashes = groupConflicts(rows, p.content.targets, input.groups, input.at, p.id)
+      const on = (platform: GroupRef["platform"]) =>
+        clashes.flatMap(({ platform: where, id, ...conflict }) => (where === platform ? [{ id, conflict }] : []))
+      return {
+        conflicts: on("tg").map(({ id, conflict }) => ({ ...conflict, telegramId: id })),
+        whatsappConflicts: on("wa").map(({ id, conflict }) => ({ ...conflict, whatsappId: id })),
+      }
     },
-    /** Telegram groups by title or tag, as the dashboard's group search finds them. */
+    /** The groups a representative chooses among, or a reviewer correcting the choice: never a hidden one. */
+    async searchTargetGroups(
+      v: Viewer,
+      { associationId, query }: { associationId: string; query: string }
+    ): Promise<PromotionFoundGroup[]> {
+      await requireRequester(v, associationId)
+      return found(query)
+        .filter((group) => !group.hide)
+        .slice(0, 20)
+        .map(({ platform, id, title, labels }) => ({ platform, id, title, labels: [...labels] }))
+    },
+    /** When the 15-day rule leaves these groups free, at or after `at`; never which association holds them. */
+    async firstFreeDate(
+      v: Viewer,
+      input: { associationId: string; groups: readonly GroupRef[]; at: string }
+    ): Promise<PromotionFreeDate> {
+      await requireRequester(v, input.associationId)
+      const groups = new Map(input.groups.map((group) => [groupKey(group), group]))
+      if ([...groups.keys()].some((key) => directory.get(key)?.hide !== false))
+        fail("BAD_REQUEST", "One of the groups is not available: choose another one")
+      const rows = groupRows([...promotions.values()], () => "").filter((row) => groups.has(groupKey(row)))
+      return {
+        at: freeAt(rows, input.at),
+        groups: [...groups].map(([key, { platform, id }]) => ({
+          platform,
+          id,
+          freeAt: freeAt(
+            rows.filter((row) => groupKey(row) === key),
+            input.at
+          ),
+        })),
+      }
+    },
+    /** Telegram groups by title, tag or label, as the dashboard's group search finds them. */
     async searchGroups(v: Viewer, query: string) {
       if (!reviewer(v)) fail("FORBIDDEN", "Promotion review permission is required")
-      const q = query.trim().toLocaleLowerCase("it")
-      return deps.groups
-        .filter((group) => `${group.title} ${group.tag ?? ""}`.toLocaleLowerCase("it").includes(q))
+      return found(query)
+        .filter((group) => group.platform === "tg")
         .slice(0, 20)
+        .map(({ id, title, tag, labels }) => ({ telegramId: id, title, tag, labels: [...labels] }))
     },
     /** This academic year's exams by name or code, optionally only those of a course's tracks: at most 20. */
     async searchExams(query: string, courseCode?: number) {

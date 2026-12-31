@@ -41,6 +41,7 @@ import {
   ScrollText,
   Send,
   ShieldCheck,
+  Signature,
   Tags,
   ToggleRight,
   UserCog,
@@ -155,6 +156,7 @@ export type PageMatch =
   | { kind: "projects-request"; requestId: string }
   | { kind: "account" }
   | { kind: "account-me" }
+  | { kind: "account-signature" }
   | { kind: "people-overview" }
   | { kind: "people-person"; personId: string }
   | { kind: "people-soci" }
@@ -232,6 +234,16 @@ const account: Service = {
       icon: UserRound,
       path: "/dashboard/account/me",
       permission: "people:self",
+      selfService: true,
+    },
+    // PoliNetwork's people (admins, team members, soci), whatever their roles: the signature is theirs to fill in. An
+    // association's representative or a project owner without either signs for their own organization, not here.
+    {
+      id: "signature",
+      title: "Email signature",
+      icon: Signature,
+      path: "/dashboard/account/signature",
+      anyPermission: ["admin:access", "people:self"],
       selfService: true,
     },
     { id: "security", title: "Sign-in & security", icon: KeyRound, path: "/dashboard/account", selfService: true },
@@ -775,6 +787,8 @@ export function matchPath(pathname: string): PageMatch {
   }
   if (head === "account" && second === undefined) return { kind: "account" }
   if (head === "account" && second === "me" && third === undefined && rest.length === 0) return { kind: "account-me" }
+  if (head === "account" && second === "signature" && third === undefined && rest.length === 0)
+    return { kind: "account-signature" }
 
   // Category pages take the whole label path as their splat.
   if (head === "web" && second === "groups-by-label" && third !== undefined) {
@@ -902,6 +916,7 @@ export function serviceFor(match: PageMatch): Service {
       return overview
     case "account":
     case "account-me":
+    case "account-signature":
       return account
     case "people-overview":
     case "people-person":
@@ -1001,6 +1016,8 @@ export function sectionFor(match: PageMatch): Section | null {
       return section(account, "security")
     case "account-me":
       return section(account, "me")
+    case "account-signature":
+      return section(account, "signature")
     case "people-overview":
     case "people-person":
       return section(people, "overview")
@@ -1143,6 +1160,7 @@ export type PendingKey =
   | "associationRequests"
   | "projectRequests"
   | "drafts"
+  | "posts"
   | "groupSuggestions"
 
 /** What waits for the user in one section. `label` names it in To do and on Overview ("Open reports"). */
@@ -1169,6 +1187,7 @@ export const pendingItems: readonly PendingItem[] = [
   { key: "projectRequests", label: "Project requests", icon: Rocket, service: "projects", section: "requests" },
   { key: "drafts", label: "Drafts in approval", icon: Scale, service: "regulations", section: "drafts" },
   { key: "groupSuggestions", label: "Group suggestions", icon: Lightbulb, service: "web", section: "suggestions" },
+  { key: "posts", label: "Posts to review", icon: Newspaper, service: "web", section: "blog" },
 ]
 
 /** The counts the user may load, streaming in. A missing one isn't theirs to see; null couldn't be loaded. */

@@ -7,6 +7,7 @@ import {
   affordability,
   breakdownNotes,
   bucketTotals,
+  costPerGroup,
   costProvisional,
   CREDIT_UNCERTAIN,
   creditsText,
@@ -333,9 +334,9 @@ void test("the profile's course hint follows the rules' percentage, and an uncer
 void test("sending is refused over the balance, less what the submitted requests expect to use", async () => {
   const f = fixture()
   const account = await f.credits.account(f.responsible, ALFA)
-  // 3 granted, 1,5 for the Torneo di Go, 1 back by hand; 1,5 + 0,25 expected by the two submitted requests.
+  // 3 granted, 1,5 for the Torneo di Go, 1 back by hand; 1,5 + 2 × 0,25 expected by the two submitted requests.
   assert.deepEqual(plain(account.balance), { general: 250, bonus: 100 })
-  assert.deepEqual(plain(account.expected), { general: 150, bonus: 25 })
+  assert.deepEqual(plain(account.expected), { general: 150, bonus: 50 })
   assert.deepEqual(plain(account.courses), [531, 481])
   assert.equal(account.period, previousPeriod(RULES, currentPeriod(RULES)))
   assert.deepEqual(account.entries.map((e) => e.kind).sort(byText), ["adjustment", "bonus", "debit", "grant"])
@@ -345,7 +346,7 @@ void test("sending is refused over the balance, less what the submitted requests
     {
       over: false,
       available: 100,
-      after: { general: 50, bonus: 75 },
+      after: { general: 50, bonus: 50 },
     }
   )
 
@@ -359,7 +360,7 @@ void test("sending is refused over the balance, less what the submitted requests
   await send([{ kind: "examGroup", examCode: "052500", courseCode: null }])
   // The bonus pays for its own course's channel, whatever the general credits.
   await send([{ kind: "courseBroadcast", courseCode: 531 }])
-  assert.deepEqual(plain((await f.credits.account(f.responsible, ALFA)).expected), { general: 200, bonus: 75 })
+  assert.deepEqual(plain((await f.credits.account(f.responsible, ALFA)).expected), { general: 200, bonus: 100 })
 })
 
 void test("a request still to send is priced with the bonus the submitted ones leave, as when it is sent", async () => {
@@ -371,7 +372,7 @@ void test("a request still to send is priced with the bonus the submitted ones l
     return f.promotions.get(f.responsible, id)
   }
   const buckets = (p) => p.cost.breakdown.map((line) => line.bucket)
-  // 1 of bonus, 0,25 expected by the submitted requests: the first 0,5 fits, a second one doesn't.
+  // 1 of bonus, 0,5 expected by the submitted requests: the first 0,5 fits, a second one doesn't.
   const first = await draft()
   assert.deepEqual(buckets(first), ["bonus"])
   await f.promotions.command(f.responsible, { action: "submit", id: first.id, revision: first.revision })
@@ -386,14 +387,15 @@ void test("approval prices every other target, debits both buckets, and a reject
   const f = fixture()
   let p = await f.promotions.get(f.reviewer, PRICED)
   assert.deepEqual(plain(p.cost), {
-    estimate: 25,
+    estimate: 50,
     unpriced: true,
     breakdown: [
-      { targetIndex: 0, amount: 25, multiplied: true, bucket: "bonus" },
+      { targetIndex: 0, amount: 50, multiplied: true, bucket: "bonus" },
       { targetIndex: 1, amount: null, multiplied: false, bucket: "general" },
     ],
     final: null,
   })
+  // Only one of the two groups the association chose: the exam costs half the estimate.
   const groups = [
     { targetIndex: 0, telegramId: FONDINF, title: "Fondamenti di Informatica" },
     { targetIndex: 1, telegramId: null, title: "Bacheca degli annunci del DEIB" },
@@ -428,6 +430,38 @@ void test("approval prices every other target, debits both buckets, and a reject
   const reversals = account.entries.filter((e) => e.kind === "reversal")
   assert.equal(reversals.length, 2)
   assert.ok(reversals.every((r) => debits.some((d) => d.id === r.reversesId && d.amount === -r.amount)))
+})
+
+void test("the estimate is what the reviewer pays by confirming every chosen group, and one fewer costs less", async () => {
+  const f = fixture()
+  const p = await f.promotions.get(f.reviewer, PRICED)
+  const chosen = p.content.targets[0].groups
+  assert.deepEqual(
+    chosen.map((group) => group.platform),
+    ["tg", "wa"]
+  )
+  // The form (one count per target's chosen groups) and the approval dialog use the same function.
+  const priced = (count) =>
+    costOf([p.content.targets[0]], { courses: p.associationCourses, ...count }).breakdown[0].amount
+  assert.equal(priced({}), priced({ groupCount: () => chosen.length }))
+  assert.equal(priced({ groupCount: () => 1 }) * 2, priced({ groupCount: () => 2 }))
+  // Each group's share adds up to the target's cost, whatever the rounding; a flat target has none.
+  assert.deepEqual(costPerGroup(p.content.targets[0], 25, 2), [13, 12])
+  assert.equal(costPerGroup({ kind: "courseAll", courseCode: 531, groups: [] }, 300, 2), null)
+
+  await f.promotions.command(f.reviewer, {
+    action: "approve",
+    id: PRICED,
+    revision: p.revision,
+    groups: [
+      { targetIndex: 0, telegramId: chosen[0].id, title: chosen[0].title },
+      { targetIndex: 0, telegramId: null, whatsappId: chosen[1].id, title: chosen[1].title },
+      { targetIndex: 1, telegramId: null, title: "Bacheca" },
+    ],
+    otherPrices: [{ targetIndex: 1, amount: 0 }],
+  })
+  const approved = await f.promotions.get(f.responsible, PRICED)
+  assert.equal(approved.cost.final.amount, p.cost.estimate)
 })
 
 void test("after the next semester opens, rejecting an approved request returns nothing", async () => {
