@@ -638,6 +638,41 @@ void test("a comment that made a revision stale is sent again once, unless the p
   assert.equal(other, "Altro")
 })
 
+void test("what a reviewer found about one attempt of the bot is never sent for a later one", async () => {
+  const base = content()
+  const scheduledAt = at(0)
+  const promotion = (attempts) => ({
+    status: "scheduled",
+    scheduledAt,
+    content: base,
+    delivery: "bot",
+    deliveries: [{ telegramId: INFORMATICA, state: "unknown", attempts }],
+  })
+  const started = promotion(1)
+  const settle = async (attempts) => {
+    const sent = []
+    const error = await sendWithFreshRevision({
+      started,
+      revision: 3,
+      read: async () => ({ ...promotion(attempts), revision: 4 }),
+      send: async (revision) => {
+        sent.push(revision)
+        if (sent.length === 1) throw new Error(STALE_PROMOTION)
+      },
+    }).then(
+      () => null,
+      (reason) => reason.message
+    )
+    return { sent, error }
+  }
+  // Only a comment came in between: the answer is still about the same attempt.
+  assert.deepEqual(await settle(1), { sent: [3, 4], error: null })
+  // A colleague had the bot try again, and that attempt is in doubt too.
+  const later = await settle(2)
+  assert.deepEqual(later.sent, [3])
+  assert.match(later.error, /qualcuno ha modificato/)
+})
+
 void test("text cut inside an emoji drops its half, dates compare as instants and the default date has room", () => {
   const cut = cutText(`${"a".repeat(9)}😀bcd`, 11)
   assert.equal(cut.text, `${"a".repeat(9)}…`)

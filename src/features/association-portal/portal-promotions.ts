@@ -525,14 +525,17 @@ const COPY_THEN_RELOAD =
 
 /**
  * What a dialog compares to know whether a refused command may be sent again: the promotion's state, date and text, and
- * the groups where the bot needs someone (one a colleague settled or retried is no longer what the dialog showed).
+ * the groups where the bot needs someone, with its attempts (one a colleague settled or retried is no longer what the
+ * dialog showed, even if the new attempt ended the same way).
  */
 export type PromotionSnapshot = Pick<Promotion, "status" | "scheduledAt" | "content"> &
   Partial<Pick<Promotion, "delivery" | "deliveries">>
 const issuesKey = ({ delivery = "manual", deliveries = [] }: PromotionSnapshot) =>
   [
     delivery,
-    ...deliveries.flatMap((d) => (d.state === "failed" || d.state === "unknown" ? [`${d.telegramId}:${d.state}`] : [])),
+    ...deliveries.flatMap((d) =>
+      d.state === "failed" || d.state === "unknown" ? [`${d.telegramId}:${d.state}:${d.attempts}`] : []
+    ),
   ].join()
 /**
  * A content to compare, without the groups' titles: the backend writes the directory's again at every save. Both sides
