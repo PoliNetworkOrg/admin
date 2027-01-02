@@ -13,8 +13,10 @@ import { type CalendarEvent, createEventService, memoryEventStore, ownUpcoming }
 import { createHomeService, homeSampleRecords } from "./portal.fake-home.server.ts"
 import {
   createPromotionService,
+  pendingDelivery,
   type SampleExam,
   type SampleGroup,
+  type StoredDelivery,
   type StoredPromotion,
 } from "./portal.fake-promotions.server.ts"
 import {
@@ -289,6 +291,8 @@ export function createPortalFixture(
     homeSamples = false,
     catalogue = SAMPLE_CATALOGUE,
     credits = () => false,
+    bot = () => false,
+    botSamples = false,
     handoverSamples = false,
   }: {
     samples?: boolean
@@ -300,6 +304,10 @@ export function createPortalFixture(
      * `association-credits`. With `samples`, last semester's ledger is there either way (`sampleCredits`).
      */
     credits?: () => boolean
+    /** Whether a reviewer can leave a promotion to the bot (backend#322): agent mode's is `association-promotions-bot`. */
+    bot?: () => boolean
+    /** With `samples`, a promotion left to the bot in each state (`sampleBotPromotions`): agent mode's. */
+    botSamples?: boolean
     /**
      * With `samples`, what previews the guided handover (backend#281): Alfa gains a contact linked to a former
      * collaborator, Beta has a handover in progress (Marco Rossi's), with `homeSamples` Delta has a second
@@ -697,10 +705,12 @@ export function createPortalFixture(
       exams: SAMPLE_EXAMS,
       groups: SAMPLE_DIRECTORY,
       event: (eventId) => eventStore.event(eventId),
-      isUpload: isFakeUpload,
+      // The sample event's poster stands for one uploaded through the portal.
+      isUpload: (url) => url === chessPoster || isFakeUpload(url),
       credits: creditService,
+      bot,
     },
-    samples ? samplePromotions(id, member, partnerId, chessPoster) : []
+    samples ? samplePromotions(id, member, partnerId, chessPoster, botSamples) : []
   )
   return {
     store,
@@ -901,7 +911,13 @@ type EventStatus = C.EventStatus
  * scheduled one, from the chess tournament, holds the Triennali group in two days, so scheduling Beta's approved one
  * earlier than its desired date clashes there too.
  */
-function samplePromotions(alfa: string, author: C.Member, beta: string, chessPoster: string): StoredPromotion[] {
+function samplePromotions(
+  alfa: string,
+  author: C.Member,
+  beta: string,
+  chessPoster: string,
+  botSamples: boolean
+): StoredPromotion[] {
   const now = Date.now()
   const at = (days: number, hour = 18) => {
     const day = new Date(now + days * 86_400_000)
@@ -946,6 +962,8 @@ function samplePromotions(alfa: string, author: C.Member, beta: string, chessPos
       },
       resolution: null,
       scheduledAt: null,
+      delivery: "manual",
+      deliveries: [],
       published: null,
       createdAt: created,
       updatedAt: created,
@@ -972,7 +990,107 @@ function samplePromotions(alfa: string, author: C.Member, beta: string, chessPos
     }
   }
   const sent: [C.PromotionStatus, string][] = [["submitted", ""]]
+  const minutes = (from: number) => new Date(now + from * 60_000).toISOString()
+  /**
+   * One left to the bot at `scheduledAt`, in `groups` (its Telegram ones, with their state) and `byHand`. Nothing moves
+   * them on: there is no bot here.
+   */
+  const withBot = (
+    id: string,
+    [associationId, by]: [string, { sub: string; name: string }],
+    title: string,
+    scheduledAt: string,
+    groups: (Pick<C.PromotionDelivery, "telegramId" | "title" | "state"> & Partial<StoredDelivery>)[],
+    byHand: { target: C.PromotionTarget; group: Omit<C.PromotionGroupChoice, "targetIndex"> }[] = []
+  ) =>
+    promotion(
+      id,
+      associationId,
+      by,
+      "scheduled",
+      {
+        title,
+        targets: [
+          { kind: "other", description: "I gruppi Telegram più adatti" },
+          ...byHand.map(({ target }) => target),
+        ],
+        desiredAt: scheduledAt,
+      },
+      {
+        scheduledAt,
+        delivery: "bot",
+        deliveries: groups.map(({ title: _, ...row }) => ({
+          ...pendingDelivery(row.telegramId, scheduledAt, null, scheduledAt),
+          ...(row.state !== "pending" && { attempts: 1, askedAt: scheduledAt }),
+          ...row,
+        })),
+        resolution: {
+          groups: [
+            ...groups.map(({ telegramId, title: name }) => ({ targetIndex: 0, telegramId, title: name })),
+            ...byHand.map(({ group }, index) => ({ targetIndex: index + 1, ...group })),
+          ],
+        },
+      },
+      [...sent, ["approved", ""], ["scheduled", "", { data: { at: scheduledAt } }]]
+    )
+  const [ofAlfa, ofBeta]: [string, { sub: string; name: string }][] = [
+    [alfa, author],
+    [beta, marco],
+  ]
+  const poliassociazioni = {
+    target: { kind: "poliassociazioni" as const },
+    group: { telegramId: null, title: "PoliAssociazioni" },
+  }
+  const leftToBot = () => [
+    withBot("3f6b1c2d-8e4a-4b5c-9d7e-1a2b3c4d5e10", ofAlfa, "Visita al laboratorio di calcolo", at(1), [
+      { telegramId: -1001234500542, title: "Computer Science and Engineering", state: "pending" },
+    ]),
+    withBot("3f6b1c2d-8e4a-4b5c-9d7e-1a2b3c4d5e11", ofAlfa, "Gara di aeroplanini", minutes(-2), [
+      {
+        telegramId: -1001234500514,
+        title: "Ingegneria Aerospaziale",
+        state: "sent",
+        messageId: 771,
+        link: "https://t.me/c/1234500514/771",
+      },
+      { telegramId: -1001234501021, title: "Design della Comunicazione", state: "sending" },
+    ]),
+    withBot(
+      "3f6b1c2d-8e4a-4b5c-9d7e-1a2b3c4d5e12",
+      ofBeta,
+      "Cineforum in Bovisa",
+      minutes(-240),
+      [{ telegramId: -1001234554321, title: "Analisi Matematica 1", state: "failed", reason: "not_in_group" }],
+      [poliassociazioni]
+    ),
+    withBot("3f6b1c2d-8e4a-4b5c-9d7e-1a2b3c4d5e13", ofBeta, "Torneo di pallavolo", minutes(-90), [
+      { telegramId: -1001234509002, title: "PoliNetwork · Magistrali", state: "unknown", reason: "no_answer" },
+    ]),
+    withBot(
+      "3f6b1c2d-8e4a-4b5c-9d7e-1a2b3c4d5e14",
+      ofAlfa,
+      "Giornata delle matricole",
+      minutes(-30),
+      [
+        {
+          telegramId: MATRICOLE,
+          title: "PoliNetwork · Matricole Triennali",
+          state: "sent",
+          messageId: 1904,
+          link: "https://t.me/c/1234509003/1904",
+        },
+      ],
+      [
+        {
+          target: { kind: "levelGeneral", level: "bachelor", groups: [] },
+          group: { telegramId: null, whatsappId: 12, title: "Triennali PoliMi · WhatsApp" },
+        },
+        poliassociazioni,
+      ]
+    ),
+  ]
   return [
+    ...(botSamples ? leftToBot() : []),
     promotion("3f6b1c2d-8e4a-4b5c-9d7e-1a2b3c4d5e01", alfa, author, "draft", {
       title: "Corso di fotografia: iscrizioni aperte",
       targets: [{ kind: "courseBroadcast", courseCode: 1021 }],
@@ -1274,6 +1392,8 @@ function fixtureFor(user: User, scenario: Scenario) {
       homeSamples: true,
       handoverSamples: true,
       credits: () => isFakeSwitchOn("association-credits"),
+      bot: () => isFakeSwitchOn("association-promotions-bot"),
+      botSamples: true,
     })
     fixtures.set(scenario, fixture)
   }

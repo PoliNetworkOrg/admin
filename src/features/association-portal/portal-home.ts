@@ -353,7 +353,7 @@ export type CounterLink =
         | { view: "registry"; handover: true }
     }
   | { to: "/dashboard/associations/events"; search: { status: "submitted" } }
-  | { to: "/dashboard/associations/promotions"; search: { status: "submitted" | "approved" | "scheduled" } }
+  | { to: "/dashboard/associations/promotions"; search: { status?: "submitted" | "approved" | "scheduled" } }
 
 /**
  * The approvers' counters, in the order the tiles show them. A tile shows only when the backend sends its counter: each
@@ -407,6 +407,13 @@ export const COUNTER_TILES: {
     label: "In ritardo",
     description: "Promozioni da segnare pubblicate",
     link: { to: "/dashboard/associations/promotions", search: { status: "scheduled" } },
+  },
+  // A group the bot did not post in, or may have: a published one too, so without a filter. The queue lists them first.
+  {
+    key: "promotionsToCheck",
+    label: "Da controllare",
+    description: "Pubblicazioni del bot non riuscite o dubbie",
+    link: { to: "/dashboard/associations/promotions", search: {} },
   },
   // The registry with only the associations whose handover is in progress, each with its badge.
   {

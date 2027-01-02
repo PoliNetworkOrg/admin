@@ -13,6 +13,8 @@ import {
   type Promotion,
   type PromotionConflict,
   type PromotionContent,
+  type PromotionDelivery,
+  type PromotionDeliveryState,
   type PromotionGroupChoice,
   type PromotionLevel,
   type PromotionPlatform,
@@ -108,8 +110,88 @@ export const confirmGroup = (
 /** Said of every WhatsApp group: the bot isn't there. */
 export const POSTED_BY_HAND = "Lo pubblica PoliNetwork a mano"
 
+/** Whether a confirmed destination is one the bot can post in: a Telegram group. Channels are always by hand. */
+export function postedByBot(
+  targets: readonly PromotionTarget[],
+  { targetIndex, telegramId }: Pick<PromotionGroupChoice, "targetIndex" | "telegramId">
+) {
+  const kind = targets[targetIndex]?.kind
+  return telegramId !== null && !!kind && (namesGroups(kind) || kind === "other")
+}
+/** The confirmed destinations' names, each once, split between the bot and whoever posts by hand. */
+export function splitByBot(p: Pick<Promotion, "content" | "resolution">) {
+  const groups = p.resolution?.groups ?? []
+  const names = (bot: boolean) => [
+    ...new Map(
+      groups
+        .filter((group) => postedByBot(p.content.targets, group) === bot)
+        .map((group) => {
+          const ref = confirmedGroup(group)
+          return [ref ? groupKey(ref) : group.title, group.title]
+        })
+    ).values(),
+  ]
+  return { bot: names(true), byHand: names(false) }
+}
+
 /** The text's limit: a Telegram message, or a photo's caption once a poster is added. */
 export const textLimit = (poster: string | null) => (poster ? PROMOTION_CAPTION_MAX : PROMOTION_TEXT_MAX)
+
+/** The message as the bot sends it: the link on a line of its own. */
+export const deliveredText = ({ text, link }: Pick<PromotionContent, "text" | "link">) =>
+  link ? `${text}\n${link}` : text
+/** Whether text and link fit one Telegram message together, as the backend asks when a request is sent. */
+export const fitsTelegram = (content: Pick<PromotionContent, "text" | "link" | "poster">) =>
+  deliveredText(content).length <= textLimit(content.poster)
+
+export const DELIVERY_STATE_LABEL = {
+  pending: "In attesa",
+  sending: "In invio",
+  sent: "Pubblicato",
+  failed: "Non riuscito",
+  unknown: "Da verificare",
+} satisfies Record<PromotionDeliveryState, string>
+export const DELIVERY_STATE_TONE = {
+  pending: "neutral",
+  sending: "brand",
+  sent: "success",
+  failed: "danger",
+  unknown: "warning",
+} as const satisfies Record<PromotionDeliveryState, "neutral" | "brand" | "warning" | "success" | "danger">
+/** Why the bot did not post in a group, for reviewers. `rate_limited` covers the bot's own passing problems too. */
+const DELIVERY_REASON_TEXT = {
+  not_in_group: "Il bot non è nel gruppo.",
+  no_rights: "Il bot non ha i permessi per scrivere nel gruppo.",
+  rate_limited: "Il bot non è riuscito a inviare in quel momento.",
+  invalid: "Telegram non ha accettato il messaggio.",
+  late: "Il tempo per pubblicare è finito: un’ora dall’orario previsto, o la scadenza della promozione.",
+  offline: "Il bot non era raggiungibile.",
+  no_answer: "Il bot non ha confermato l’invio.",
+  not_posted: "Chi ha controllato il gruppo non ha trovato il messaggio.",
+  association_inactive: "L’associazione non è attiva.",
+  cancelled: "L’invio è stato fermato prima di questo gruppo.",
+} satisfies Record<NonNullable<PromotionDelivery["reason"]>, string>
+const reasonTexts = new Map<string, string>(Object.entries(DELIVERY_REASON_TEXT))
+/** What a reviewer reads under a group's state; null when the state says it all. */
+export function deliveryNote({ state, reason }: Pick<PromotionDelivery, "state" | "reason">) {
+  if (state === "unknown")
+    return "Il bot non ha confermato l’invio: il messaggio potrebbe essere nel gruppo. Aprilo su Telegram e controlla."
+  if (state === "sent" || state === "sending") return null
+  // A reason only a newer backend knows.
+  const text = reason && (reasonTexts.get(reason) ?? "Il bot non è riuscito a pubblicare.")
+  if (state === "pending") return text ? `${text} Riprova da solo.` : null
+  return text
+}
+
+type BotState = Pick<Promotion, "deliveries" | "posts">
+/** Whether the bot is posting in a group, or may have: the message can't be marked published before it is known. */
+export const deliveryInDoubt = ({ deliveries }: Pick<Promotion, "deliveries">) =>
+  deliveries.some((d) => d.state === "sending" || d.state === "unknown")
+/** Whether the message is in a group, or may be: nobody can reject, withdraw or reschedule the promotion any more. */
+export const deliveryStarted = (p: BotState) => p.posts.some((post) => post.posted) || deliveryInDoubt(p)
+/** Whether a group waits for a reviewer: the bot did not post there, or may have. Representatives never see it. */
+export const needsCheck = ({ deliveryIssues }: Partial<Pick<Promotion, "deliveryIssues">>) =>
+  !!deliveryIssues && deliveryIssues.failed + deliveryIssues.unknown > 0
 
 /** Cuts a text to `limit` characters, ending with an ellipsis; `cut` says whether anything was left out. */
 export function cutText(text: string, limit: number) {
@@ -264,8 +346,8 @@ export function promotableFor<T extends { id: string }>(
 }
 
 /**
- * The form's starting point from an event's published version: its title and Italian description (cut to the limit,
- * `cut` then says so), link and poster; desired three days before it starts, or the earliest date allowed, without its
+ * The form's starting point from an event's published version: its title and Italian description (cut to what the
+ * limit leaves beside the link, `cut` then says so), link and poster; desired three days before it starts, or the earliest date allowed, without its
  * day of margin when only that would fall after the start; no targets.
  */
 export function promotionFromEvent(event: Pick<CalendarEvent, "published">, now = Date.now()) {
@@ -273,7 +355,11 @@ export function promotionFromEvent(event: Pick<CalendarEvent, "published">, now 
   if (!content) return null
   const poster = content.poster
   const title = cutText(content.title, PROMOTION_TITLE_MAX)
-  const text = cutText(content.descriptionIt, textLimit(poster))
+  const link = content.link || null
+  // The link goes in the same message: with one longer than the message itself, only the text's own limit is left.
+  const limit = textLimit(poster)
+  const room = link ? limit - link.length - 1 : limit
+  const text = cutText(content.descriptionIt, room > 0 ? room : limit)
   const earliest = earliestDesiredAt(now)
   const targets: PromotionTarget[] = []
   const startsAt = content.startsAt ? Date.parse(content.startsAt) : Number.NaN
@@ -283,7 +369,7 @@ export function promotionFromEvent(event: Pick<CalendarEvent, "published">, now 
   return {
     title: title.text,
     text: text.text,
-    link: content.link || null,
+    link,
     poster,
     desiredAt: before >= Date.parse(earliest) ? new Date(before).toISOString() : soonest,
     deadlineAt: null,
@@ -379,15 +465,23 @@ export async function jointFreeAt(
   return null
 }
 
-/** Scheduled but not marked published once its time has passed. */
-export const isOverdue = (p: Pick<Promotion, "status" | "scheduledAt">, now = Date.now()) =>
-  p.status === "scheduled" && !!p.scheduledAt && Date.parse(p.scheduledAt) < now
+type Schedule = Pick<Promotion, "status" | "scheduledAt"> & Partial<BotState & Pick<Promotion, "delivery">>
+/** Whether the bot still has groups to post in. A representative, who sees no state, gives it its hour. */
+function botAtWork({ delivery, deliveries = [], posts = [], scheduledAt }: Schedule, now: number) {
+  if (delivery !== "bot") return false
+  if (deliveries.length) return deliveries.some((d) => d.state === "pending" || d.state === "sending")
+  return posts.some((post) => !post.posted) && !!scheduledAt && now < Date.parse(scheduledAt) + HOUR
+}
+/** Scheduled but not marked published once its time has passed, unless the bot is still posting it. */
+export const isOverdue = (p: Schedule, now = Date.now()) =>
+  p.status === "scheduled" && !!p.scheduledAt && Date.parse(p.scheduledAt) < now && !botAtWork(p, now)
 
 /**
- * The queue's order: the backend's (submitted first, then by desired date), except that scheduled promotions whose time
- * passed come right after the submitted ones, by scheduled time, since they too wait for the reviewer ("In ritardo").
+ * The queue's order: the backend's (submitted first, then by desired date), except that what else waits for the reviewer
+ * comes right after the submitted ones: a group the bot did not post in, or may have ("Da controllare"), then scheduled
+ * promotions whose time passed ("In ritardo"), by scheduled time.
  */
-export function sortQueue<T extends Pick<Promotion, "status" | "content" | "scheduledAt">>(
+export function sortQueue<T extends Schedule & Pick<Promotion, "content"> & Partial<Pick<Promotion, "deliveryIssues">>>(
   promotions: readonly T[],
   now = Date.now()
 ) {
@@ -396,6 +490,7 @@ export function sortQueue<T extends Pick<Promotion, "status" | "content" | "sche
     const [lateA, lateB] = [late(a), late(b)]
     return (
       Number(b.status === "submitted") - Number(a.status === "submitted") ||
+      Number(needsCheck(b)) - Number(needsCheck(a)) ||
       Number(lateB !== null) - Number(lateA !== null) ||
       (lateA !== null && lateB !== null ? lateA - lateB : 0) ||
       Date.parse(a.content.desiredAt) - Date.parse(b.content.desiredAt)
@@ -428,8 +523,20 @@ export const STALE_PROMOTION = "Nel frattempo la richiesta è cambiata. Ricarica
 const COPY_THEN_RELOAD =
   "Copia quello che hai scritto qui, poi ricarica la pagina per vederla: ricaricando, il testo si perde."
 
-/** What a dialog compares to know whether a refused command may be sent again: the promotion's state, date and text. */
-export type PromotionSnapshot = Pick<Promotion, "status" | "scheduledAt" | "content">
+/**
+ * What a dialog compares to know whether a refused command may be sent again: the promotion's state, date and text, and
+ * the groups where the bot needs someone, with its attempts (one a colleague settled or retried is no longer what the
+ * dialog showed, even if the new attempt ended the same way).
+ */
+export type PromotionSnapshot = Pick<Promotion, "status" | "scheduledAt" | "content"> &
+  Partial<Pick<Promotion, "delivery" | "deliveries">>
+const issuesKey = ({ delivery = "manual", deliveries = [] }: PromotionSnapshot) =>
+  [
+    delivery,
+    ...deliveries.flatMap((d) =>
+      d.state === "failed" || d.state === "unknown" ? [`${d.telegramId}:${d.state}:${d.attempts}`] : []
+    ),
+  ].join()
 /**
  * A content to compare, without the groups' titles: the backend writes the directory's again at every save. Both sides
  * come out of the contract's schema, which fixes the order of the keys.
@@ -442,7 +549,10 @@ export const contentKey = (content: PromotionContent) =>
     ),
   })
 const samePromotion = (a: PromotionSnapshot, b: PromotionSnapshot) =>
-  a.status === b.status && a.scheduledAt === b.scheduledAt && contentKey(a.content) === contentKey(b.content)
+  a.status === b.status &&
+  a.scheduledAt === b.scheduledAt &&
+  issuesKey(a) === issuesKey(b) &&
+  contentKey(a.content) === contentKey(b.content)
 
 /**
  * Sends a command with `revision`; if the backend answers that the promotion changed (a comment does that, with

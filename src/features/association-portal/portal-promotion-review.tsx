@@ -2,7 +2,7 @@ import { useServerFn } from "@tanstack/react-start"
 import { Plus } from "lucide-react"
 import { useEffect, useId, useState } from "react"
 
-import { FormDialog, FormField, InlineAlert, sensitive } from "@/components/primitives"
+import { FormDialog, FormField, InlineAlert, RadioCard, RadioCardGroup, sensitive } from "@/components/primitives"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 
@@ -21,6 +21,7 @@ import {
 import { PromotionCostPanel, useExamCourses } from "./portal-credits-ui"
 import { formatMoment, romeMoment, romeParts } from "./portal-dates"
 import { MomentFields, momentError } from "./portal-moment-fields"
+import { listNames, MessageLink, startedReason } from "./portal-promotion-delivery"
 import { ChosenGroups, GroupSearch, type SearchedGroup, UnlinkedNote } from "./portal-promotion-groups"
 import {
   allConflicts,
@@ -37,6 +38,8 @@ import {
   groupsComplete,
   jointFreeAt,
   namesGroups,
+  postedByBot,
+  splitByBot,
 } from "./portal-promotions"
 import { TextField, useSubmission } from "./portal-ui"
 import {
@@ -45,6 +48,7 @@ import {
   type CreditRules,
   httpUrl,
   type Promotion,
+  type PromotionDeliveryMode,
   type PromotionGroupChoice,
   type PromotionTarget,
   CREDIT_MAX,
@@ -442,7 +446,10 @@ export function ApproveDialog({
   )
 }
 
-/** Programma: date and time, checked again against the 15-day rule before sending. */
+/**
+ * Programma: date and time, checked again against the 15-day rule before sending, and who posts it where the bot can
+ * (`canUseBot`: its switch is on and a Telegram group is confirmed).
+ */
 export function ScheduleDialog({
   promotion: p,
   onClose,
@@ -450,11 +457,14 @@ export function ScheduleDialog({
 }: {
   promotion: Promotion
   onClose: () => void
-  onSchedule: (at: string) => Promise<void>
+  onSchedule: (at: string, delivery: PromotionDeliveryMode) => Promise<void>
 }) {
   const check = useServerFn(checkPromotionGroups)
   const start = p.scheduledAt ?? (Date.parse(p.content.desiredAt) > Date.now() ? p.content.desiredAt : null)
   const [moment, setMoment] = useState(() => romeParts(start))
+  const planned: PromotionDeliveryMode = p.canUseBot ? p.delivery : "manual"
+  const [delivery, setDelivery] = useState(planned)
+  const destinations = splitByBot(p)
   const [conflicts, setConflicts] = useState<AnyConflict[] | null>(null)
   const [submitting, submission] = useSubmission()
   return (
@@ -473,7 +483,7 @@ export function ScheduleDialog({
         .join(" ")}
       noun="programmazione"
       locale="it"
-      dirty={JSON.stringify(moment) !== JSON.stringify(romeParts(start))}
+      dirty={delivery !== planned || JSON.stringify(moment) !== JSON.stringify(romeParts(start))}
       submitLabel="Programma"
       canSubmit={!!moment.day && !!moment.time}
       notice={conflicts?.length ? <Conflicts conflicts={conflicts} /> : undefined}
@@ -486,11 +496,13 @@ export function ScheduleDialog({
           if (Date.parse(at) < Date.now()) throw new Error("Scegli una data e un’ora future.")
           if (p.content.deadlineAt && Date.parse(at) > Date.parse(p.content.deadlineAt))
             throw new Error("Programma la promozione entro la scadenza indicata.")
+          if (delivery === "bot" && p.content.deadlineAt && Date.parse(at) === Date.parse(p.content.deadlineAt))
+            throw new Error("Alla scadenza il bot si ferma: scegli un orario precedente.")
           const found = await check({ data: { promotionId: p.id, groups: p.resolution?.groups ?? [], at } })
           const taken = allConflicts(found)
           setConflicts(taken)
           if (taken.length) return
-          await onSchedule(at)
+          await onSchedule(at, delivery)
           onClose()
         })
       }
@@ -505,14 +517,78 @@ export function ScheduleDialog({
             setConflicts(null)
           }}
         />
+        {p.canUseBot && (
+          <RadioCardGroup label="Pubblicazione" value={delivery} onValueChange={setDelivery} disabled={submitting}>
+            <RadioCard
+              value="manual"
+              label="A mano"
+              description="Pubblichi tu il messaggio in tutti i gruppi e canali, poi lo segni come pubblicato."
+            />
+            <RadioCard
+              value="bot"
+              label="Con il bot"
+              description={
+                <>
+                  All’orario scelto il bot pubblica in {listNames(destinations.bot)}. Se non ci riesce entro un’ora
+                  {p.content.deadlineAt ? ", o entro la scadenza," : ""} si ferma e te lo segnala qui.
+                  {destinations.byHand.length > 0 && (
+                    <span className="mt-1 block">Restano da pubblicare a mano: {listNames(destinations.byHand)}.</span>
+                  )}
+                </>
+              }
+            />
+          </RadioCardGroup>
+        )}
+        {!p.canUseBot && p.delivery === "bot" && (
+          <InlineAlert tone="warning">
+            Ora il bot non può pubblicare questa promozione: se la riprogrammi, va pubblicata a mano.
+          </InlineAlert>
+        )}
       </fieldset>
     </FormDialog>
   )
 }
 
+/** One distinct destination of a publication: where the bot has a row, its state decides what is asked. */
+type Destination = {
+  key: string
+  title: string
+  whatsapp: boolean
+  indexes: number[]
+  /** `posted` by the bot, `missed` where it did not post (or was still to), `byHand` everywhere else. */
+  kind: "posted" | "missed" | "byHand"
+  /** Still in the bot's hands: marking the promotion published stops it. */
+  waiting: boolean
+  link: string | null
+}
+function publishedDestinations(p: Promotion): Destination[] {
+  const found = new Map<string, Destination>()
+  for (const [index, group] of (p.resolution?.groups ?? []).entries()) {
+    const row = postedByBot(p.content.targets, group)
+      ? p.deliveries.find((d) => d.telegramId === group.telegramId)
+      : undefined
+    const kind = !row ? "byHand" : row.state === "sent" ? "posted" : "missed"
+    const key = `${kind}:${choiceKey(group)}`
+    const known = found.get(key)
+    if (known) known.indexes.push(index)
+    else
+      found.set(key, {
+        key,
+        title: group.title,
+        whatsapp: group.whatsappId !== undefined,
+        indexes: [index],
+        kind,
+        waiting: row?.state === "pending",
+        link: row?.link ?? null,
+      })
+  }
+  return [...found.values()]
+}
+
 /**
  * Segna come pubblicata: when it was posted (default now) and, for each confirmed group, the message's link (one per
- * distinct group, though the same group may serve two targets). It records
+ * distinct group, though the same group may serve two targets). What the bot posted is there already; where it did not,
+ * the reviewer says whether they posted it by hand or nobody did, which leaves the group free. It records
  * what has already happened, so a time less than 15 days from another promotion is only pointed out.
  */
 export function PublishedDialog({
@@ -522,19 +598,42 @@ export function PublishedDialog({
 }: {
   promotion: Promotion
   onClose: () => void
-  onPublished: (at: string, links: { resolutionIndex: number; url: string | null }[]) => Promise<void>
+  onPublished: (
+    at: string,
+    links: { resolutionIndex: number; url: string | null }[],
+    notPosted: number[]
+  ) => Promise<void>
 }) {
   const groups = p.resolution?.groups ?? []
-  const distinct = groups.filter(
-    (group, index) => groups.findIndex((other) => choiceKey(other) === choiceKey(group)) === index
-  )
+  const destinations = publishedDestinations(p)
+  const of = (kind: Destination["kind"]) => destinations.filter((d) => d.kind === kind)
+  const posted = of("posted")
+  const missed = of("missed")
   const approved = approvedAt(p)
-  const [moment, setMoment] = useState(() => romeParts(new Date().toISOString()))
+  // With nothing by hand, it went out when the bot last posted.
+  const [moment, setMoment] = useState(() => {
+    const sent = of("byHand").length ? [] : p.deliveries.flatMap((d) => (d.state === "sent" ? [d.updatedAt] : []))
+    return romeParts(sent.sort().at(-1) ?? new Date().toISOString())
+  })
   const [links, setLinks] = useState<Record<string, string>>({})
+  const [answers, setAnswers] = useState<Record<string, "byHand" | "no">>({})
+  const left = missed.filter((d) => answers[d.key] === "no")
+  const nowhere = left.length === destinations.length
   const check = useServerFn(checkPromotionGroups)
   // Null until the time chosen has been checked.
   const [conflicts, setConflicts] = useState<AnyConflict[] | null>(null)
   const [submitting, submission] = useSubmission()
+  const linkField = (d: Destination) => (
+    <TextField
+      key={d.key}
+      label={`Link al messaggio in ${d.title} (facoltativo)`}
+      type="url"
+      value={links[d.key] ?? ""}
+      onChange={(value) => setLinks({ ...links, [d.key]: value })}
+      maxLength={2048}
+      hint={`${d.whatsapp ? "" : "Ad esempio https://t.me/… "}Lascialo vuoto se il gruppo non ha un link pubblico.`}
+    />
+  )
   return (
     <FormDialog
       open
@@ -542,13 +641,17 @@ export function PublishedDialog({
         if (!open) onClose()
       }}
       title="Segna come pubblicata"
-      description={`Pubblica tu il messaggio nei gruppi confermati, poi registra quando e, se c’è, il link a ogni messaggio. I referenti lo vedono nella richiesta.${approved ? ` Non può essere prima dell’approvazione (${formatMoment(approved)}).` : ""}`}
+      description={`${
+        posted.length || missed.length
+          ? "Pubblica tu il messaggio dove il bot non arriva"
+          : "Pubblica tu il messaggio nei gruppi confermati"
+      }, poi registra quando e, se c’è, il link a ogni messaggio. I referenti lo vedono nella richiesta.${approved ? ` Non può essere prima dell’approvazione (${formatMoment(approved)}).` : ""}`}
       noun="pubblicazione"
       locale="it"
       size="lg"
-      dirty={Object.values(links).some(Boolean)}
+      dirty={Object.values(links).some(Boolean) || Object.keys(answers).length > 0}
       submitLabel={conflicts?.length ? "Segna comunque come pubblicata" : "Segna come pubblicata"}
-      canSubmit={!!moment.day && !!moment.time}
+      canSubmit={!!moment.day && !!moment.time && missed.every((d) => answers[d.key]) && !nowhere}
       notice={
         conflicts?.length ? (
           <>
@@ -573,14 +676,20 @@ export function PublishedDialog({
           // The time chosen has no seconds: right after an approval, now is a moment before it.
           if (approved && Date.parse(at) < Date.parse(approved) - 60_000)
             throw new Error("La pubblicazione non può essere prima dell’approvazione.")
-          const parsed = groups.map((group, resolutionIndex) => {
-            const url = (links[choiceKey(group)] ?? "").trim()
-            if (url && !httpUrl.safeParse(url).success)
-              throw new Error(`Il link per ${group.title} non è un indirizzo valido.`)
-            return { resolutionIndex, url: url || null }
-          })
+          // The bot's own links are the backend's already: only what was posted by hand is sent.
+          const parsed = destinations
+            .filter((d) => d.kind !== "posted" && !left.includes(d))
+            .flatMap(({ key, title, indexes }) => {
+              const url = (links[key] ?? "").trim()
+              if (url && !httpUrl.safeParse(url).success)
+                throw new Error(`Il link per ${title} non è un indirizzo valido.`)
+              return indexes.map((resolutionIndex) => ({ resolutionIndex, url: url || null }))
+            })
+          const notPosted = left.flatMap((d) => d.indexes)
           if (!conflicts) {
-            const found = await check({ data: { promotionId: p.id, groups, at } }).catch((error) => {
+            const found = await check({
+              data: { promotionId: p.id, groups: groups.filter((_, index) => !notPosted.includes(index)), at },
+            }).catch((error) => {
               // Only the warning is lost: what has been posted can be recorded all the same.
               console.error(error)
               return { conflicts: [], whatsappConflicts: [] }
@@ -589,7 +698,7 @@ export function PublishedDialog({
             setConflicts(taken)
             if (taken.length) return
           }
-          await onPublished(at, parsed)
+          await onPublished(at, parsed, notPosted)
           onClose()
         })
       }
@@ -606,17 +715,60 @@ export function PublishedDialog({
           }}
           pastYears={1}
         />
-        {distinct.map((group) => (
-          <TextField
-            key={choiceKey(group)}
-            label={`Link al messaggio in ${group.title} (facoltativo)`}
-            type="url"
-            value={links[choiceKey(group)] ?? ""}
-            onChange={(value) => setLinks({ ...links, [choiceKey(group)]: value })}
-            maxLength={2048}
-            hint={`${group.whatsappId === undefined ? "Ad esempio https://t.me/… " : ""}Lascialo vuoto se il gruppo non ha un link pubblico.`}
-          />
+        {posted.length > 0 && (
+          <div className="space-y-1 text-sm">
+            <p className="text-[13px] font-medium">Già pubblicato dal bot</p>
+            <ul className="space-y-1 text-(--pn-fg-muted)">
+              {posted.map((d) => (
+                <li key={d.key} className="wrap-anywhere">
+                  {d.title}
+                  {d.link && (
+                    <>
+                      {" · "}
+                      <MessageLink url={d.link} />
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {missed.map((d) => (
+          <div key={d.key} className="space-y-3">
+            <RadioCardGroup
+              label={`${d.title}: il bot non ha ${d.waiting ? "ancora " : ""}pubblicato`}
+              value={answers[d.key] ?? null}
+              onValueChange={(answer) => {
+                setAnswers({ ...answers, [d.key]: answer })
+                // Another set of groups: the 15-day rule is checked again.
+                setConflicts(null)
+              }}
+              disabled={submitting}
+            >
+              <RadioCard value="byHand" label="L’ho pubblicato a mano" />
+              <RadioCard
+                value="no"
+                label="Non è stato pubblicato"
+                description="Il gruppo resta fuori dalla pubblicazione e torna libero per altre promozioni."
+              />
+            </RadioCardGroup>
+            {answers[d.key] === "byHand" && linkField(d)}
+          </div>
         ))}
+        {of("byHand").map(linkField)}
+        {missed.some((d) => d.waiting) && (
+          <InlineAlert tone="warning">
+            Finché non la segni come pubblicata, il bot può ancora pubblicare nei gruppi in attesa: se ci pubblichi
+            anche tu, il messaggio può uscire due volte.
+            {!startedReason(p) && " Per pubblicare tu, prima riprogrammala «A mano»."}
+          </InlineAlert>
+        )}
+        {nowhere && (
+          <InlineAlert tone="warning">
+            Se il messaggio non è uscito da nessuna parte la promozione non è pubblicata: fai riprovare il bot,
+            riprogrammala o rifiutala.
+          </InlineAlert>
+        )}
       </fieldset>
     </FormDialog>
   )

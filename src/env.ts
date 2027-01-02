@@ -26,6 +26,8 @@ export const env = createEnv({
      * (`switches.fake.server.ts`).
      */
     AGENT_CREDITS: z.enum(["on", "off"]).default("on"),
+    /** Development only: the same for the sample switch `association-promotions-bot`, the promotions the bot posts. */
+    AGENT_PROMOTIONS_BOT: z.enum(["on", "off"]).default("on"),
     /**
      * Development only: the short links of the sample groups: `on` (default, with two still pending), `off` as in a
      * backend without the shortener, or `stuck` with nothing synced for hours.
