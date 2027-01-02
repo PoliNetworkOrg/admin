@@ -524,6 +524,7 @@ saves. It defaults to `tone="danger"` and `role="alert"`, so pass another tone f
 (`appToast.success/info/warning/error`, never raw `toast`) confirm actions; untinted, tone on the icon only, at most
 three, no "Undo", never infinite but for a task that runs in the background for minutes: `appToast.loading` until it
 ends, then its outcome in the same toast (`id`), an error kept until dismissed with its close button (`closeButton`).
+They show bottom-right, and at the top below 760px, where a toast at the bottom would cover the next sheet's buttons.
 
 **Accessibility.** Every input has a label; focus is never removed; dialogs trap focus and return it to the trigger;
 when a row disappears (optimistic removal, confirmed delete) `useFocusAfterRemoval` keeps focus in the list. Color is
